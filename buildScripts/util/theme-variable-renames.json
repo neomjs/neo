@@ -1374,7 +1374,7 @@
                 "--neo-dateselector-cell-background-color-selected",
                 "--neo-dateselector-cell-today-border-color"
             ],
-            "reason": "The selected day's fill reads its own name, and the today outline and the selected day's border keep this one."
+            "reason": "The selected day's fill reads its own name, and the today outline keeps this one."
         },
         "--dateselector-color": {
             "to": "--neo-dateselector-color",
