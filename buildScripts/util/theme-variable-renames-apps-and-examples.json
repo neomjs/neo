@@ -268,6 +268,11 @@
             "to": "--neo-examples-layouts-stage-background-color",
             "rule": "neo-prefix+css-property-suffix"
         },
+        "--examples-tab-component-background-color": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Retired in #22585: unread across the repository; ConfigurationPanel was replaced by ConfigurationViewport."
+        },
         "--planning-active": {
             "to": "--neo-planning-active-color",
             "rule": "neo-prefix+css-property-suffix"
