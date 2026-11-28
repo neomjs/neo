@@ -1021,4 +1021,364 @@ test.describe('Neo.form.field.Text', () => {
         geom = await readInlineGeometry(narrowField);
         expect(Math.abs(geom.centerWidth - geom.labelWidth)).toBeLessThanOrEqual(2)
     });
+
+    test('styles dirty values in opt-in light and dark themes on direct and trigger-wrapped fields, clears on reset/revert, respects focus/invalid/readOnly/disabled, and restores upright defaults in nested themes', async ({page}) => {
+        await expect.poll(() => page.workers().some(w => w.url().includes('/worker/App'))).toBe(true);
+        const appWorker = page.workers().find(w => w.url().includes('/worker/App'));
+
+        await page.evaluate(async () => {
+            const sheets = [
+                '/dist/development/css/src/Global.css',
+                '/dist/development/css/src/form/field/Text.css',
+                '/dist/development/css/src/form/field/ComboBox.css',
+                '/dist/development/css/src/form/field/trigger/Base.css',
+                '/dist/development/css/theme-base/form/field/Text.css',
+                '/dist/development/css/theme-base/form/field/ComboBox.css',
+                '/dist/development/css/theme-base/form/field/trigger/Base.css',
+                '/dist/development/css/theme-neo/Global.css'
+            ];
+
+            await Promise.all(sheets.map(href =>
+                Neo.main.addon.Stylesheet.hasStyleSheet(href)
+                    ? Promise.resolve()
+                    : Neo.main.addon.Stylesheet.createStyleSheet({href})
+            ));
+
+            const optInStyle = document.createElement('style');
+            optInStyle.id = 'dirty-field-opt-in-theme';
+            optInStyle.textContent = [
+                '.neo-theme-neo-light.dirty-opt-in {',
+                '    --neo-textfield-input-color-dirty     : rgb(180, 83, 9);',
+                '    --neo-textfield-input-font-style-dirty: italic;',
+                '}',
+                '.neo-theme-neo-dark.dirty-opt-in {',
+                '    --neo-textfield-input-color-dirty     : rgb(251, 191, 36);',
+                '    --neo-textfield-input-font-style-dirty: italic;',
+                '}'
+            ].join('\n');
+            document.head.appendChild(optInStyle)
+        });
+
+        const setup = await appWorker.evaluate(async () => {
+            const [
+                {default: Container},
+                {default: ComboBox},
+                {default: TextField}
+            ] = await Promise.all([
+                import('../container/Base.mjs'),
+                import('../form/field/ComboBox.mjs'),
+                import('../form/field/Text.mjs')
+            ]);
+
+            const viewport = Neo.getComponent('component-test-viewport'),
+                  host     = Neo.create(Container, {
+                      appName : viewport.appName,
+                      cls     : ['neo-theme-neo-light', 'dirty-opt-in'],
+                      parentId: viewport.id,
+                      style   : {display: 'flex', flexDirection: 'column', gap: '12px', padding: '16px'},
+                      windowId: viewport.windowId,
+                      items   : [{
+                          module         : TextField,
+                          clearable      : false,
+                          labelPosition  : 'top',
+                          labelText      : 'Direct title',
+                          minLength      : 4,
+                          placeholderText: 'Enter title',
+                          required       : true,
+                          value          : 'Saved title',
+                          width          : 280
+                      }, {
+                          module         : TextField,
+                          clearable      : true,
+                          labelPosition  : 'top',
+                          labelText      : 'Wrapped summary',
+                          placeholderText: 'Enter summary',
+                          value          : 'Saved summary',
+                          width          : 280
+                      }, {
+                          module      : ComboBox,
+                          displayField: 'name',
+                          labelText   : 'Station',
+                          store       : {
+                              data: [
+                                  {id: 'alpha', name: 'Alpha Station'},
+                                  {id: 'beta',  name: 'Beta Station'}
+                              ]
+                          },
+                          typeAhead : true,
+                          value     : 'alpha',
+                          valueField: 'id',
+                          width     : 280
+                      }, {
+                          module: Container,
+                          cls   : ['neo-theme-neo-dark'],
+                          style : {padding: '12px'},
+                          items : [{
+                              module       : TextField,
+                              clearable    : false,
+                              labelPosition: 'top',
+                              labelText    : 'Nested stock field',
+                              value        : 'Saved nested',
+                              width        : 260
+                          }]
+                      }]
+                  });
+
+            viewport.add(host);
+
+            return {
+                comboId  : host.items[2].id,
+                directId : host.items[0].id,
+                hostId   : host.id,
+                nestedId : host.items[3].items[0].id,
+                wrappedId: host.items[1].id
+            }
+        });
+
+        componentId = setup.hostId;
+
+        const directField  = page.locator(`#${setup.directId}`),
+              directInput  = directField.locator('input.neo-textfield-input'),
+              wrappedField = page.locator(`#${setup.wrappedId}`),
+              wrappedInput = wrappedField.locator('input.neo-textfield-input'),
+              comboField   = page.locator(`#${setup.comboId}`),
+              comboInput   = comboField.locator('input.neo-textfield-input:not(.neo-typeahead-input)'),
+              comboHint    = comboField.locator('input.neo-typeahead-input'),
+              nestedField  = page.locator(`#${setup.nestedId}`),
+              nestedInput  = nestedField.locator('input.neo-textfield-input');
+
+        const readFieldStyles = field => field.evaluate(el => {
+            const input       = el.querySelector('input.neo-textfield-input:not(.neo-typeahead-input)'),
+                  typeahead   = el.querySelector('input.neo-typeahead-input'),
+                  label       = el.querySelector('.neo-textfield-label'),
+                  error       = el.querySelector('.neo-textfield-error'),
+                  wrapper     = el.querySelector('.neo-input-wrapper'),
+                  inputStyle  = getComputedStyle(input),
+                  labelStyle  = label ? getComputedStyle(label) : null,
+                  errorStyle  = error ? getComputedStyle(error) : null,
+                  hintStyle   = typeahead ? getComputedStyle(typeahead) : null,
+                  placeholder = getComputedStyle(input, '::placeholder'),
+                  borderEl    = wrapper || input,
+                  borderStyle = getComputedStyle(borderEl);
+
+            return {
+                borderColor     : borderStyle.borderTopColor,
+                errorColor      : errorStyle?.color ?? null,
+                errorFontStyle  : errorStyle?.fontStyle ?? null,
+                hintColor       : hintStyle?.color ?? null,
+                hintFontStyle   : hintStyle?.fontStyle ?? null,
+                inputColor      : inputStyle.color,
+                inputFontStyle  : inputStyle.fontStyle,
+                labelColor      : labelStyle?.color ?? null,
+                labelFontStyle  : labelStyle?.fontStyle ?? null,
+                placeholderColor: placeholder.color,
+                placeholderStyle: placeholder.fontStyle
+            }
+        });
+
+        await expect(directInput).toHaveValue('Saved title');
+        await expect(directField).not.toHaveClass(/neo-is-dirty/);
+        await expect(wrappedField).not.toHaveClass(/neo-is-dirty/);
+
+        // 1. Light & dark scheme edit + blur on direct and trigger-wrapped Text fields (AC-1)
+        const hostLocator = page.locator(`#${setup.hostId}`);
+
+        for (const [schemeCls, dirtyRgb] of [
+            ['neo-theme-neo-light', 'rgb(180, 83, 9)'],
+            ['neo-theme-neo-dark',  'rgb(251, 191, 36)']
+        ]) {
+            await appWorker.evaluate(async ({hostId, schemeCls}) => {
+                const host = Neo.getComponent(hostId);
+                host.cls = [schemeCls, 'dirty-opt-in'];
+                await host.promiseUpdate()
+            }, {hostId: setup.hostId, schemeCls});
+            await expect(hostLocator).toHaveClass(new RegExp(schemeCls));
+
+            const pristineDirect  = await readFieldStyles(directField),
+                  pristineWrapped = await readFieldStyles(wrappedField);
+
+            expect(pristineDirect.inputFontStyle).toBe('normal');
+            expect(pristineWrapped.inputFontStyle).toBe('normal');
+            expect(pristineDirect.inputColor).not.toBe(dirtyRgb);
+
+            await directInput.click();
+            await directInput.fill('Edited title');
+            await directInput.blur();
+
+            await wrappedInput.click();
+            await wrappedInput.fill('Edited summary');
+            await wrappedInput.blur();
+
+            await expect(directField).toHaveClass(/neo-is-dirty/);
+            await expect(wrappedField).toHaveClass(/neo-is-dirty/);
+
+            const editedDirect  = await readFieldStyles(directField),
+                  editedWrapped = await readFieldStyles(wrappedField);
+
+            expect(editedDirect.inputColor).toBe(dirtyRgb);
+            expect(editedDirect.inputFontStyle).toBe('italic');
+            expect(editedWrapped.inputColor).toBe(dirtyRgb);
+            expect(editedWrapped.inputFontStyle).toBe('italic');
+
+            // Label and placeholder keep their own upright color/style
+            expect(editedDirect.labelColor).toBe(pristineDirect.labelColor);
+            expect(editedDirect.labelFontStyle).toBe('normal');
+            expect(editedWrapped.labelColor).toBe(pristineWrapped.labelColor);
+            expect(editedWrapped.placeholderColor).toBe(pristineWrapped.placeholderColor);
+            expect(editedWrapped.placeholderStyle).toBe('normal');
+
+            // Clearing a seeded field makes it dirty while displaying upright muted placeholder copy
+            await wrappedInput.click();
+            await wrappedInput.fill('');
+            await wrappedInput.blur();
+            await expect(wrappedField).toHaveClass(/neo-is-dirty/);
+
+            const emptyDirtyWrapped = await readFieldStyles(wrappedField);
+            expect(emptyDirtyWrapped.placeholderColor).toBe(pristineWrapped.placeholderColor);
+            expect(emptyDirtyWrapped.placeholderStyle).toBe('normal');
+
+            // Reverting to the original value clears isDirty, neo-is-dirty, and the visual cue (AC-2)
+            await directInput.fill('Saved title');
+            await directInput.blur();
+            await wrappedInput.fill('Saved summary');
+            await wrappedInput.blur();
+
+            await expect(directField).not.toHaveClass(/neo-is-dirty/);
+            await expect(wrappedField).not.toHaveClass(/neo-is-dirty/);
+            expect((await readFieldStyles(directField)).inputColor).toBe(pristineDirect.inputColor);
+            expect((await readFieldStyles(directField)).inputFontStyle).toBe('normal');
+            expect((await readFieldStyles(wrappedField)).inputColor).toBe(pristineWrapped.inputColor);
+            expect((await readFieldStyles(wrappedField)).inputFontStyle).toBe('normal')
+        }
+
+        // ComboBox typeahead hint keeps its distinct muted hint color while matching the front input's font-style so stacked prefix glyphs never ghost
+        const pristineCombo = await readFieldStyles(comboField);
+        await comboInput.click();
+        await comboInput.fill('Bet');
+        await expect(comboField).toHaveClass(/neo-is-dirty/);
+        await expect(comboHint).toHaveValue('Beta Station');
+
+        const typingCombo = await readFieldStyles(comboField);
+        expect(typingCombo.inputColor).toBe('rgb(251, 191, 36)');
+        expect(typingCombo.inputFontStyle).toBe('italic');
+        expect(typingCombo.hintColor).toBe(pristineCombo.hintColor);
+        expect(typingCombo.hintFontStyle).toBe('italic');
+
+        await comboInput.blur();
+        await page.keyboard.press('Escape');
+        await expect(comboInput).toHaveValue('Beta Station');
+        await expect(comboField).toHaveClass(/neo-is-dirty/);
+
+        const dirtyCombo = await readFieldStyles(comboField);
+        expect(dirtyCombo.inputColor).toBe('rgb(251, 191, 36)');
+        expect(dirtyCombo.inputFontStyle).toBe('italic');
+        expect(dirtyCombo.hintColor).toBe(pristineCombo.hintColor);
+        expect(dirtyCombo.hintFontStyle).toBe('italic');
+
+        // 2. reset(currentEditedValue) and reset(otherAcceptedValue) clear isDirty, neo-is-dirty, and cue (AC-2)
+        const darkBaseline = await readFieldStyles(directField);
+
+        await directInput.click();
+        await directInput.fill('Accepted draft');
+        await directInput.blur();
+        await expect(directField).toHaveClass(/neo-is-dirty/);
+        expect((await readFieldStyles(directField)).inputColor).toBe('rgb(251, 191, 36)');
+        expect((await readFieldStyles(directField)).inputFontStyle).toBe('italic');
+
+        const afterAcceptCurrent = await appWorker.evaluate(id => {
+            const field = Neo.getComponent(id);
+            field.reset('Accepted draft');
+            return {cls: [...field.cls], isDirty: field.isDirty, value: field.value}
+        }, setup.directId);
+
+        expect(afterAcceptCurrent).toEqual({
+            cls    : expect.not.arrayContaining(['neo-is-dirty']),
+            isDirty: false,
+            value  : 'Accepted draft'
+        });
+        await expect(directField).not.toHaveClass(/neo-is-dirty/);
+        expect((await readFieldStyles(directField)).inputColor).toBe(darkBaseline.inputColor);
+        expect((await readFieldStyles(directField)).inputFontStyle).toBe('normal');
+
+        await directInput.fill('Transient edit');
+        await directInput.blur();
+        await expect(directField).toHaveClass(/neo-is-dirty/);
+
+        const afterResetOther = await appWorker.evaluate(id => {
+            const field = Neo.getComponent(id);
+            field.reset('Server baseline');
+            return {cls: [...field.cls], isDirty: field.isDirty, value: field.value}
+        }, setup.directId);
+
+        expect(afterResetOther.isDirty).toBe(false);
+        await expect(directInput).toHaveValue('Server baseline');
+        await expect(directField).not.toHaveClass(/neo-is-dirty/);
+        expect((await readFieldStyles(directField)).inputColor).toBe(darkBaseline.inputColor);
+        expect((await readFieldStyles(directField)).inputFontStyle).toBe('normal');
+
+        // 3. Focus, invalid, readOnly, disabled precedence + nested alternate theme restoration (AC-3)
+        await directInput.click();
+        await directInput.fill('ab'); // dirty AND violates minLength: 4
+        await expect(directField).toHaveClass(/neo-focus/);
+        await expect(directField).toHaveClass(/neo-is-dirty/);
+
+        const focusedDirty = await readFieldStyles(directField);
+        expect(focusedDirty.inputColor).toBe('rgb(251, 191, 36)');
+        expect(focusedDirty.inputFontStyle).toBe('italic');
+        expect(focusedDirty.borderColor).not.toBe(darkBaseline.borderColor);
+
+        await directInput.blur();
+        await appWorker.evaluate(id => Neo.getComponent(id).validate(false), setup.directId);
+        await expect(directField).toHaveClass(/neo-invalid/);
+        await expect(directField.locator('.neo-textfield-error')).toBeVisible();
+
+        const invalidDirty = await readFieldStyles(directField);
+        expect(invalidDirty.inputColor).toBe('rgb(251, 191, 36)');
+        expect(invalidDirty.inputFontStyle).toBe('italic');
+        expect(invalidDirty.errorFontStyle).toBe('normal');
+        expect(invalidDirty.errorColor).not.toBe('rgb(251, 191, 36)');
+
+        // readOnly and disabled suppress the active-edit pencil cue until editable again
+        await appWorker.evaluate(async id => {
+            const field = Neo.getComponent(id);
+            field.readOnly = true;
+            await field.promiseUpdate()
+        }, setup.directId);
+        await expect(directField).toHaveClass(/neo-readonly/);
+        const readOnlyDirty = await readFieldStyles(directField);
+        expect(readOnlyDirty.inputColor).not.toBe('rgb(251, 191, 36)');
+        expect(readOnlyDirty.inputFontStyle).toBe('normal');
+
+        await appWorker.evaluate(async id => {
+            const field = Neo.getComponent(id);
+            field.readOnly = false;
+            field.disabled = true;
+            await field.promiseUpdate()
+        }, setup.directId);
+        await expect(directField).toHaveClass(/neo-disabled/);
+        const disabledDirty = await readFieldStyles(directField);
+        expect(disabledDirty.inputColor).not.toBe('rgb(251, 191, 36)');
+        expect(disabledDirty.inputFontStyle).toBe('normal');
+
+        await appWorker.evaluate(async id => {
+            const field = Neo.getComponent(id);
+            field.disabled = false;
+            await field.promiseUpdate()
+        }, setup.directId);
+        await expect(directField).not.toHaveClass(/neo-disabled/);
+        expect((await readFieldStyles(directField)).inputColor).toBe('rgb(251, 191, 36)');
+        expect((await readFieldStyles(directField)).inputFontStyle).toBe('italic');
+
+        // Alternate nested theme restores stock upright default value styling even inside an opt-in outer scope
+        const pristineNested = await readFieldStyles(nestedField);
+        await nestedInput.click();
+        await nestedInput.fill('Nested edited');
+        await nestedInput.blur();
+        await expect(nestedField).toHaveClass(/neo-is-dirty/);
+
+        const editedNested = await readFieldStyles(nestedField);
+        expect(editedNested.inputColor).toBe(pristineNested.inputColor);
+        expect(editedNested.inputColor).not.toBe('rgb(251, 191, 36)');
+        expect(editedNested.inputFontStyle).toBe('normal')
+    });
 });
