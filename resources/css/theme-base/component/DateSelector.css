@@ -1,5 +1,6 @@
 /* Date selector, every theme: chrome on the surface. The selected day fills with the accent and today keeps an accent
-   outline, two names split by reader (ADR 0044 decision 4, rules 1, 6 and 17 of #22295). */
+   outline; the selected fill, its border and the today outline each have a name (ADR 0044 decision 4, rules 1, 6 and
+   17 of #22295). */
 [class*="neo-theme-"] { /* .neo-dateselector */
     --neo-dateselector-background-color              : var(--neo-color-background-surface);
     --neo-dateselector-border-color                  : var(--neo-color-border-default);
@@ -8,6 +9,7 @@
     --neo-dateselector-cell-background-color         : var(--neo-color-background-surface);
     --neo-dateselector-cell-background-color-disabled: var(--neo-color-background-surface);
     --neo-dateselector-cell-background-color-selected: var(--neo-color-background-accent);
+    --neo-dateselector-cell-border-color-selected    : var(--neo-color-border-accent);
     --neo-dateselector-cell-color                    : var(--neo-color-text-default);
     --neo-dateselector-cell-color-disabled           : var(--neo-color-text-disabled);
     --neo-dateselector-cell-color-selected           : var(--neo-color-text-on-accent);

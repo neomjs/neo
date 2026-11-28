@@ -1,4 +1,5 @@
-import {test, expect} from '../../fixtures.mjs';
+import {test, expect}    from '../../fixtures.mjs';
+import {themeSheetHrefs} from '../../util/themeSheets.mjs';
 
 let componentId, extraComponentId;
 const navigationModelId = 'date-preview-selection';
@@ -63,6 +64,54 @@ test.describe('Neo.component.DateSelector', () => {
         componentId = await createDateSelector(page);
         const dateSelector = page.locator(`#${componentId}`);
         await expect(dateSelector).toBeVisible()
+    });
+
+    test('a selected day other than today keeps the classic border and reads the accent border in theme Neo', async ({page}) => {
+        const hrefs = [
+            '/dist/development/css/src/component/DateSelector.css',
+            ...themeSheetHrefs(['neo-theme-dark', 'neo-theme-neo-light', 'neo-theme-neo-dark'], ['component.DateSelector'])
+        ];
+
+        for (const url of hrefs) {
+            await page.addStyleTag({url})
+        }
+
+        // October 2023 has no today cell, so the 15th is selected and nothing else
+        componentId = await createDateSelector(page, {value: '2023-10-15'});
+
+        const
+            root     = page.locator(`#${componentId}`),
+            selected = page.locator(`#${componentId} .neo-selected .neo-cell-content`),
+            paint    = async theme => {
+                await page.evaluate(({id, theme}) => Neo.worker.App.setConfigs({id, theme}), {id: componentId, theme});
+                await expect(root).toHaveClass(new RegExp(`\\b${theme}\\b`));
+
+                return selected.evaluate(element => {
+                    const probe = document.createElement('span');
+
+                    // The accent border as this theme paints it, resolved through the cell's own scheme
+                    probe.style.color = 'var(--neo-color-border-accent)';
+                    element.appendChild(probe);
+
+                    const
+                        style  = getComputedStyle(element),
+                        values = {accent: getComputedStyle(probe).color, border: style.borderTopColor, fill: style.backgroundColor};
+
+                    probe.remove();
+                    return values
+                })
+            };
+
+        const classicDark = await paint('neo-theme-dark');
+
+        expect(classicDark.border).toBe('rgb(51, 52, 61)');
+        expect(classicDark.fill).toBe('rgb(93, 131, 167)');
+
+        for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
+            const neo = await paint(theme);
+
+            expect(neo.border, theme).toBe(neo.accent)
+        }
     });
 
     test('focuses the destination day cell after animated cross-month and cross-year keyboard navigation and preserves same-month continuation', async ({page}) => {
