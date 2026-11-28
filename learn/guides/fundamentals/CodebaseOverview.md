@@ -25,13 +25,13 @@ Neo.mjs is not a library. It's a **comprehensive web platform**. Methodology: `s
 **Classes (State of November 28, 2026, `dev` at `ccb9b91`):** a class is a file under `src/` that calls `Neo.setupClass(`; `_export.mjs` barrels and modules without a class do not count. This one command is the rule, the same one `buildScripts/release/engineInventory.mjs` uses for the figures in the README, so any reader can re-verify the number:
 
 ```bash
-grep -rl 'Neo.setupClass(' src --include='*.mjs' | wc -l
+grep -rFl --include='*.mjs' 'Neo.setupClass(' src | wc -l
 ```
 
 It printed **526 classes** in **45** first-level directories of `src/`. The per-directory counts used in [Component Library](#component-library-the-batteries) come from:
 
 ```bash
-grep -rl 'Neo.setupClass(' src --include='*.mjs' | awk -F/ 'NF>2{print $2}' | sort | uniq -c | sort -rn
+grep -rFl --include='*.mjs' 'Neo.setupClass(' src | awk -F/ 'NF>2{print $2}' | sort | uniq -c | sort -rn
 ```
 
 The documentation and cognitive content count. Issues, discussions, PR conversations, and agent skills aren't artifacts; they're the agents' working memory and execution substrate, parsed by the Knowledge Base and Memory Core for context priming + retrieval.
