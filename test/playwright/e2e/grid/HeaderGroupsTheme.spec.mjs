@@ -239,9 +239,17 @@ test('the theme reveal grows from the click with the old skin outside the circle
     await expect(page.getByRole('button', {name: 'Dark theme', exact: true})).toBeVisible();
     expect(await page.evaluate(() => typeof document.startViewTransition)).toBe('function');
     await page.evaluate(() => {
+        // A theme colour can compute as oklch(): a canvas resolves it to the sRGB channels a screenshot holds
+        const rgb = node => {
+            const context = document.createElement('canvas').getContext('2d');
+            context.fillStyle = getComputedStyle(node).backgroundColor;
+            context.fillRect(0, 0, 1, 1);
+            return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
+        };
         const animate = document.documentElement.animate.bind(document.documentElement),
               start   = document.startViewTransition.bind(document),
-              color   = () => getComputedStyle(document.querySelector('.neo-examples-grid-header-groups')).backgroundColor;
+              color   = () => rgb(document.querySelector('.neo-examples-grid-header-groups'));
+        window.headerGroupsRgb    = rgb;
         window.headerGroupsReveal = {calls: [], effects: []};
         document.startViewTransition = callback => start(() => {
             window.headerGroupsReveal.beforeCapture = color();
@@ -263,7 +271,7 @@ test('the theme reveal grows from the click with the old skin outside the circle
     });
 
     const root       = page.locator('.neo-examples-grid-header-groups'),
-          background = () => root.evaluate(node => getComputedStyle(node).backgroundColor.match(/\d+/g).map(Number));
+          background = () => root.evaluate(node => window.headerGroupsRgb(node));
 
     for (const [label, nextLabel] of [['Dark theme', 'Light theme'], ['Light theme', 'Dark theme']]) {
         const button = page.getByRole('button', {name: label, exact: true}),
@@ -294,7 +302,7 @@ test('the theme reveal grows from the click with the old skin outside the circle
                   context.drawImage(img, 0, 0);
                   return points.map(([x, y]) => [...context.getImageData(x, y, 1, 1).data].slice(0, 3))
               }, {image: shot.toString('base64'), points: [[8, 8], [size.width - 8, 8]]});
-        const captured = await page.evaluate(() => window.headerGroupsReveal.beforeCapture.match(/\d+/g).map(Number));
+        const captured = await page.evaluate(() => window.headerGroupsReveal.beforeCapture);
         await testInfo.attach(`${label}-reveal.png`, {body: shot, contentType: 'image/png'});
         expect(captured, 'the old theme remains when native capture enters its update callback').toEqual(old);
         expect(current).not.toEqual(old);
