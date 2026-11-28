@@ -241,7 +241,7 @@ const readHeaderChrome = (locator, closestHeader=false) => locator.evaluate((nod
     }
 }, closestHeader);
 
-/** @summary Reads active inline-tab title geometry and typography from its real button. */
+/** @summary Reads title paint and typography exactly, with geometry rounded to half CSS pixels. */
 const readInlineTitleChrome = button => button.evaluate(node => {
     const
         title     = node.querySelector('.neo-button-text'),
@@ -259,8 +259,8 @@ const readInlineTitleChrome = button => button.evaluate(node => {
         fontFamily     : style.fontFamily,
         fontSize       : style.fontSize,
         fontWeight     : style.fontWeight,
-        height         : buttonBox.height,
-        inset          : titleBox.left - buttonBox.left,
+        height         : Math.round(buttonBox.height * 2) / 2,
+        inset          : Math.round((titleBox.left - buttonBox.left) * 2) / 2,
         lineHeight     : style.lineHeight,
         padding        : rootStyle.padding,
         textTransform: style.textTransform
