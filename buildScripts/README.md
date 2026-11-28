@@ -342,7 +342,7 @@ a snapshot of the base's current values. Future base changes are not copied auto
 snapshot includes the base's seven motion roles in its `Global.css`. The Engine's `src/Global.css`
 sets the duration roles to zero when reduced motion is enabled.
 
-To scaffold an editable light/dark OKLCH palette ramp on a palette-and-roles base (`theme-neo` by default), pass hue (`0..360`) and target chroma (`>= 0`) for all seven functional slots via `--slot <slot=hue,chroma>` (or `--palette <json-or-file>`), plus an optional 11-grade descending `--lightness` ladder:
+To scaffold an editable light/dark OKLCH palette ramp on a palette-and-roles base (`theme-neo` by default), pass hue (`0..360`) and target chroma (`>= 0`) for all seven functional slots via `--slot <slot=hue,chroma>` (or `--palette <json-or-file>` mapping slots to `{hue, chroma}` or `[hue, chroma]`, optionally wrapped as `{slots, lightness}`), plus an optional 11-grade descending `--lightness` ladder:
 
 ```bash
 npm run create-theme -- \

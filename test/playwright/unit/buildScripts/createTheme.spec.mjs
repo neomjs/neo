@@ -7,12 +7,8 @@ import path                        from 'node:path';
 import {fileURLToPath}             from 'node:url';
 import postcss                     from 'postcss';
 import {
-    LINEAR_SRGB_GAMUT_TOLERANCE,
-    fitOklchChromaToSrgb,
     generateTheme,
-    listThemes,
-    oklchToUnclampedLinearSrgb,
-    verifySerializedPaletteGamut
+    listThemes
 }                                  from '../../../../buildScripts/create/theme.mjs';
 import {
     inspectThemePalettes,
@@ -23,6 +19,13 @@ import {
     PALETTE_GRADES,
     PALETTE_SLOTS
 }                                  from '../../../../buildScripts/util/themeNameShapes.mjs';
+import {
+    LINEAR_SRGB_GAMUT_TOLERANCE,
+    fitOklchChromaToSrgb,
+    inspectGeneratedThemePalette,
+    oklchToUnclampedLinearSrgb,
+    verifySerializedPaletteGamut
+}                                  from '../../../../buildScripts/util/themeOklchPalette.mjs';
 
 const repoRoot      = fileURLToPath(new URL('../../../../', import.meta.url)),
       createPath    = path.join(repoRoot, 'buildScripts/create/theme.mjs'),
@@ -575,6 +578,29 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
         expect(diagnostics).not.toBeNull();
         expect(diagnostics.failures).toEqual([]);
         expect(diagnostics.palettes).toEqual([
+            'neo-theme-studio-light (light)',
+            'neo-theme-studio-dark (dark)'
+        ]);
+
+        // Sibling theme whose slug extends theme-studio must not leak into theme-studio's isolated diagnostics
+        generate({
+            baseTheme: 'theme-neo',
+            themeName: 'theme-studio-pro',
+            palette  : {
+                ...palette,
+                accent: {hue: 142, chroma: 0.058}
+            }
+        });
+
+        const isolatedStudio = inspectGeneratedThemePalette({
+            cwd      : root,
+            roots    : [path.join(engineRoot, 'resources/css'), cssRoot],
+            themeName: 'theme-studio'
+        });
+
+        expect(isolatedStudio.allFailures.some(line => line.includes('theme-studio-pro'))).toBe(true);
+        expect(isolatedStudio.failures).toEqual([]);
+        expect(isolatedStudio.palettes).toEqual([
             'neo-theme-studio-light (light)',
             'neo-theme-studio-dark (dark)'
         ]);

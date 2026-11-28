@@ -2,7 +2,9 @@ import fs      from 'node:fs';
 import path    from 'node:path';
 import postcss from 'postcss';
 import {
+    encodeLinearSrgbChannel,
     inspectThemePalettes,
+    oklchToLinearSrgb,
     parseColor
 } from './check-theme-palette.mjs';
 import {
@@ -75,27 +77,16 @@ function formatHue(value) {
 }
 
 /**
- * @summary Converts an OKLCH colour into **unclamped** linear-light sRGB channels `[r, g, b]`.
- * Unclamped channels outside `[0, 1]` reveal out-of-gamut colours that display-clamped RGB hides.
+ * @summary Converts an OKLCH colour into **unclamped** linear-light sRGB channels `[r, g, b]` via
+ * `check-theme-palette.mjs` (`oklchToLinearSrgb`). Unclamped channels outside `[0, 1]` reveal out-of-gamut
+ * colours that display-clamped RGB hides.
  * @param {Number} lightness OKLCH lightness `0..1`.
  * @param {Number} chroma OKLCH chroma `>= 0`.
  * @param {Number} hue OKLCH hue in degrees `0..360`.
  * @returns {Number[]} Unclamped `[r, g, b]` linear-sRGB channels.
  */
 export function oklchToUnclampedLinearSrgb(lightness, chroma, hue) {
-    const
-        radians = hue * Math.PI / 180,
-        a       = chroma * Math.cos(radians),
-        b       = chroma * Math.sin(radians),
-        l       = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3,
-        m       = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3,
-        s       = (lightness - 0.0894841775 * a - 1.2914855480 * b) ** 3;
-
-    return [
-         4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-        -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
-    ]
+    return oklchToLinearSrgb([lightness, chroma, hue])
 }
 
 /**
@@ -111,17 +102,14 @@ export function isLinearSrgbInGamut(linearRgb, tolerance = 0) {
 }
 
 /**
- * @summary Formats linear-sRGB channels as a 6-digit `#rrggbb` preview string after clamping to `[0, 1]`.
+ * @summary Formats linear-sRGB channels as a 6-digit `#rrggbb` preview string using `encodeLinearSrgbChannel`.
  * @param {Number[]} linearRgb Linear-light `[r, g, b]` channels.
  * @returns {String}
  */
 export function linearSrgbToHex(linearRgb) {
-    const hex = linearRgb.map(channel => {
-        const clamped = Math.min(1, Math.max(0, channel)),
-              encoded = clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * (clamped ** (1 / 2.4)) - 0.055;
-
-        return Math.round(Math.min(1, Math.max(0, encoded)) * 255).toString(16).padStart(2, '0')
-    }).join('');
+    const hex = linearRgb.map(channel =>
+        Math.round(encodeLinearSrgbChannel(channel) * 255).toString(16).padStart(2, '0')
+    ).join('');
 
     return `#${hex}`
 }
@@ -696,35 +684,46 @@ export function applyOklchPaletteToGlobalCss({baseTheme, globalCss, lightness, p
 
 /**
  * @summary Measures a newly scaffolded theme with `inspectThemePalettes` and isolates diagnostics affecting
- * the generated theme folder or its `.neo-theme-<slug>*` classes so authors see any remaining role-contrast
- * failures immediately.
+ * the generated theme folder or its exact target theme classes so authors see any remaining role-contrast
+ * failures immediately without matching longer sibling theme slugs.
  * @param {Object} options
  * @param {String} options.cwd Workspace or Engine root.
  * @param {String[]} options.roots Theme CSS source roots in build override order.
+ * @param {String[]} [options.themeClasses] Exact target `.neo-theme-*` class names (without leading dot).
  * @param {String} options.themeName Generated theme folder (`theme-<slug>`).
  * @returns {{allFailures: String[], failures: String[], names: Number, palettes: String[]}}
  */
-export function inspectGeneratedThemePalette({cwd, roots, themeName}) {
+export function inspectGeneratedThemePalette({cwd, roots, themeClasses, themeName}) {
     const
-        slug         = themeName.replace(/^theme-/, ''),
-        classPrefix  = `.neo-theme-${slug}`,
-        folderNeedle = `${themeName}/`,
-        result       = inspectThemePalettes({
+        slug          = themeName.replace(/^theme-/, ''),
+        targetClasses = new Set(themeClasses?.length ? themeClasses : [
+            `neo-theme-${slug}`,
+            `neo-theme-${slug}-light`,
+            `neo-theme-${slug}-dark`
+        ]),
+        folderNeedle  = `${themeName}/`,
+        hasTargetClass = line => {
+            for (const cls of targetClasses) {
+                if (line.includes(`.${cls} `) || line.includes(`.${cls})`)) {
+                    return true
+                }
+            }
+            return false
+        },
+        result        = inspectThemePalettes({
             baseColoursAllowed: {},
             cssRoots          : roots,
             root              : cwd
         }),
-        failures     = result.failures.filter(line =>
-            line.includes(folderNeedle) ||
-            line.includes(`${classPrefix} `) ||
-            line.includes(`${classPrefix})`) ||
-            line.includes(`${classPrefix}-`)
-        ),
-        palettes     = result.palettes.filter(entry =>
-            entry === `neo-theme-${slug}` ||
-            entry.startsWith(`neo-theme-${slug} `) ||
-            entry.startsWith(`neo-theme-${slug}-`)
-        );
+        failures      = result.failures.filter(line => line.includes(folderNeedle) || hasTargetClass(line)),
+        palettes      = result.palettes.filter(entry => {
+            for (const cls of targetClasses) {
+                if (entry === cls || entry.startsWith(`${cls} `)) {
+                    return true
+                }
+            }
+            return false
+        });
 
     return {
         allFailures: result.failures,

@@ -14,21 +14,10 @@ import {
 }                           from '../util/themeCss.mjs';
 import {themeCssRoots}      from '../util/themeCssRoots.mjs';
 import {
-    LINEAR_SRGB_GAMUT_TOLERANCE,
     applyOklchPaletteToGlobalCss,
-    fitOklchChromaToSrgb,
     inspectGeneratedThemePalette,
-    oklchToUnclampedLinearSrgb,
-    parseCliPaletteArgs,
-    verifySerializedPaletteGamut
+    parseCliPaletteArgs
 }                           from '../util/themeOklchPalette.mjs';
-
-export {
-    LINEAR_SRGB_GAMUT_TOLERANCE,
-    fitOklchChromaToSrgb,
-    oklchToUnclampedLinearSrgb,
-    verifySerializedPaletteGamut
-};
 
 const baseFolderPattern  = /^[a-z0-9]+(?:[_-][a-z0-9]+)*$/i,
       destinationPattern = /^theme-[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -303,7 +292,12 @@ export function generateTheme({cwd, baseTheme, themeName, palette, lightness, on
     }
 
     if (hasPalette) {
-        const diagnostics = inspectGeneratedThemePalette({cwd, roots, themeName});
+        const diagnostics = inspectGeneratedThemePalette({
+            cwd,
+            roots,
+            themeClasses: [...replacements.values()],
+            themeName
+        });
         onDiagnostics?.(diagnostics);
     }
 
@@ -331,7 +325,7 @@ async function main() {
             '  -b, --base <theme>              Base folder, e.g. theme-neo or theme-neo-dark\n' +
             '  -n, --name <theme>              New folder, e.g. theme-acme\n' +
             '  -s, --slot <slot=hue,chroma>    Repeatable 7-slot OKLCH ramp input (neutral, accent, brand, danger, warning, success, info)\n' +
-            '  -p, --palette <json-or-file>    JSON object or file path with 7-slot {hue, chroma} inputs\n' +
+            '  -p, --palette <json-or-file>    JSON object or file path mapping 7 slots to {hue, chroma} or [hue, chroma] (or {slots, lightness})\n' +
             '  -l, --lightness <l50,...,l950>  Optional 11 descending OKLCH lightness values in (0, 1)\n' +
             '  --noquestions                   Require explicit --name and --base (defaults --base to theme-neo with --slot/--palette)\n' +
             '  -h, --help                      Display help');
