@@ -335,16 +335,6 @@
     gap        : 8px;
 }
 
-.sp-btn-primary.neo-button {
-    background  : var(--neo-sp-btn-primary-background-color);
-    border-color: var(--neo-sp-btn-primary-border-color);
-    color       : var(--neo-sp-btn-primary-color);
-
-    .neo-button-glyph {
-        color: var(--neo-sp-btn-primary-color);
-    }
-}
-
 .sp-btn-secondary.neo-button {
     background  : var(--neo-sp-item-background-color);
     border-color: var(--neo-sp-frame-border-color);

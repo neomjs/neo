@@ -3,9 +3,6 @@
     --neo-sp-avatar-color                       : var(--neo-color-text-accent);
     --neo-sp-background-color                   : var(--neo-color-background-canvas);
     --neo-sp-border-color                       : var(--neo-color-border-default);
-    --neo-sp-btn-primary-background-color       : var(--neo-color-background-accent);
-    --neo-sp-btn-primary-border-color           : var(--neo-color-border-accent);
-    --neo-sp-btn-primary-color                  : var(--neo-color-text-on-accent);
     --neo-sp-card-background-color              : var(--neo-color-background-surface);
     --neo-sp-card-box-shadow                    : var(--neo-elevation-2);
     --neo-sp-color                              : var(--neo-color-text-default);
