@@ -61,6 +61,15 @@ async function bootOrderReviewDeskTouch(page, neuralLink) {
                 })
             }, {capture: true, passive: true})
         }
+
+        // A timeout reports whether the tracked contact's target was still in the DOM
+        window.__touchTargets = {};
+
+        document.addEventListener('touchstart', event => {
+            for (const touch of event.changedTouches) {
+                window.__touchTargets[touch.identifier] = touch.target
+            }
+        }, {capture: true, passive: true})
     }, OUTSIDE_HDR);
 
     const gridBox   = await page.locator('.neo-grid-view').boundingBox(),
@@ -78,13 +87,14 @@ async function bootOrderReviewDeskTouch(page, neuralLink) {
  * captured outside-header and terminal touch records.
  * `dragState` names which kind of `activeDrag` is live: `tracking` holds listeners, `tail` an animation frame.
  * @param {import('@playwright/test').Page} page
- * @returns {Promise<{activeDrag: Boolean, dragState: String, monitorDrag: Boolean, outsideLog: Object[], scrollTop: Number, terminalTouches: Object[], trackedTouch: Number|null}>}
+ * @returns {Promise<{activeDrag: Boolean, dragState: String, monitorDrag: Boolean, outsideLog: Object[], scrollTop: Number, terminalTouches: Object[], trackedTarget: (Object|null), trackedTouch: (Number|null)}>}
  */
 async function readTouchProbeState(page) {
     return page.evaluate(() => {
-        const view  = document.querySelector('.neo-grid-view'),
-              addon = Neo.main?.addon?.GridDragScroll,
-              drag  = addon?.activeDrag;
+        const view   = document.querySelector('.neo-grid-view'),
+              addon  = Neo.main?.addon?.GridDragScroll,
+              drag   = addon?.activeDrag,
+              target = drag?.touchId != null ? window.__touchTargets?.[drag.touchId] : null;
 
         return {
             activeDrag     : Boolean(drag),
@@ -93,6 +103,7 @@ async function readTouchProbeState(page) {
             outsideLog     : [...(window.__outsideTouchLog || [])],
             scrollTop      : view ? view.scrollTop : 0,
             terminalTouches: [...(window.__terminalTouches || [])],
+            trackedTarget  : target ? {cls: target.className, connected: target.isConnected} : null,
             trackedTouch   : drag?.touchId ?? null
         }
     })
@@ -114,9 +125,9 @@ async function expectGestureEnded(page, message) {
             throw error
         }
 
-        const {dragState, terminalTouches, trackedTouch} = last;
+        const {dragState, terminalTouches, trackedTarget, trackedTouch} = last;
 
-        throw new Error(`${message}: the drag is still ${dragState} (tracked contact ${trackedTouch}); terminal events ${JSON.stringify(terminalTouches)}`, {cause: error})
+        throw new Error(`${message}: the drag is still ${dragState} (tracked contact ${trackedTouch}, target ${JSON.stringify(trackedTarget)}); terminal events ${JSON.stringify(terminalTouches)}`, {cause: error})
     }
 }
 
