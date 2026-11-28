@@ -21,6 +21,8 @@ flowchart TD
     D --> A
 ```
 
+For the component inventory and how classes are counted, see the [Codebase Overview](../../guides/fundamentals/CodebaseOverview.md).
+
 The rest of this page explains why an engine can offer this where a framework cannot, and what the same design gives the human developers on your team.
 
 ## Why an Engine, Not a Framework
