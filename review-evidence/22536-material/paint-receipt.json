@@ -1,0 +1,1543 @@
+{
+  "head": "20a8bf4430da2b05145c49d9668d594914b02b21",
+  "base": "d3f54d5ffee1e5e88688a47fe49d578853eb5cb3",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "browser": "158.0.8127.38",
+  "cases": [
+    {
+      "theme": "neo-theme-neo-light",
+      "category": "neo",
+      "scheme": "light",
+      "errors": [],
+      "optionalErrors": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "start": {
+        "rest": {
+          "rectangle": [
+            12,
+            850.5,
+            82,
+            40
+          ],
+          "borderRadius": "12px",
+          "background": "rgb(37, 99, 235)",
+          "color": "rgb(0, 0, 0)",
+          "text": "rgb(255, 255, 255)",
+          "glyph": "rgb(255, 255, 255)",
+          "edge": {
+            "color": "oklch(0.875 0.012 270)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "rgb(37, 99, 235) 0px 8px 20px -8px",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        },
+        "hover": {
+          "rectangle": [
+            12,
+            850.5,
+            82,
+            40
+          ],
+          "borderRadius": "12px",
+          "background": "color(srgb 0.273333 0.48 0.933333)",
+          "color": "rgb(0, 0, 0)",
+          "text": "rgb(255, 255, 255)",
+          "glyph": "rgb(255, 255, 255)",
+          "edge": {
+            "color": "oklch(0.875 0.012 270)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "rgb(37, 99, 235) 0px 8px 20px -8px",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": true,
+          "active": false
+        },
+        "held": {
+          "rectangle": [
+            12,
+            850.5,
+            82,
+            40
+          ],
+          "borderRadius": "12px",
+          "background": "color(srgb 0.273333 0.48 0.933333)",
+          "color": "rgb(0, 0, 0)",
+          "text": "rgb(255, 255, 255)",
+          "glyph": "rgb(255, 255, 255)",
+          "edge": {
+            "color": "oklch(0.875 0.012 270)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "rgb(37, 99, 235) 0px 8px 20px -8px",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": true,
+          "active": true
+        }
+      },
+      "noteEditor": {
+        "rest": {
+          "rectangle": [
+            491,
+            291,
+            458,
+            353
+          ],
+          "borderRadius": "4px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(15, 23, 42)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.61 0.04 270)",
+            "width": "0px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        },
+        "focused": {
+          "rectangle": [
+            491,
+            291,
+            458,
+            353
+          ],
+          "borderRadius": "4px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(15, 23, 42)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.544 0.191 267)",
+            "width": "0px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        }
+      },
+      "scene": {
+        "window": {
+          "rectangle": [
+            490,
+            250,
+            460,
+            400
+          ],
+          "borderRadius": "16px",
+          "background": "rgba(255, 255, 255, 0.78)",
+          "color": "rgb(15, 23, 42)",
+          "text": null,
+          "glyph": "rgba(15, 23, 42, 0.66)",
+          "edge": {
+            "color": "rgba(15, 23, 42, 0.08)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "rgba(30, 41, 59, 0.35) 0px 30px 80px -24px",
+          "backdrop": "blur(30px) saturate(1.6)",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        },
+        "menu": {
+          "rectangle": [
+            12,
+            797.5,
+            220,
+            45
+          ],
+          "borderRadius": "14px",
+          "background": "rgba(255, 255, 255, 0.88)",
+          "color": "oklch(0.168 0.008 270)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "rgba(15, 23, 42, 0.08)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "rgba(30, 41, 59, 0.35) 0px 30px 80px -24px",
+          "backdrop": "blur(24px) saturate(1.6)",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        },
+        "tools": {
+          "rectangle": [
+            19,
+            804.5,
+            206,
+            31
+          ],
+          "borderRadius": "9px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(15, 23, 42)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "rgb(15, 23, 42)",
+            "width": "0px",
+            "style": "none"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        },
+        "note": {
+          "rectangle": [
+            491,
+            291,
+            458,
+            353
+          ],
+          "borderRadius": "4px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(15, 23, 42)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.61 0.04 270)",
+            "width": "0px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        },
+        "taskbar": {
+          "rectangle": [
+            0,
+            840,
+            1440,
+            60
+          ],
+          "borderRadius": "0px",
+          "background": "rgba(255, 255, 255, 0.78)",
+          "color": "rgb(15, 23, 42)",
+          "text": "rgb(255, 255, 255)",
+          "glyph": "rgb(255, 255, 255)",
+          "edge": {
+            "color": "rgba(15, 23, 42, 0.08)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "blur(24px) saturate(1.6)",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        },
+        "windowGlyph": {
+          "rectangle": [
+            496,
+            256,
+            24,
+            24
+          ],
+          "borderRadius": "7px",
+          "background": "rgb(234, 179, 8)",
+          "color": "rgb(255, 255, 255)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "rgb(255, 255, 255)",
+            "width": "0px",
+            "style": "none"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        }
+      },
+      "observedTheme": "neo-mouse neo-body neo-body-viewport neo-theme-neo-light",
+      "inViewport": {
+        "window": true,
+        "menu": true,
+        "tools": true,
+        "note": true
+      },
+      "runtime": {
+        "environment": "development",
+        "innerWidth": 1440,
+        "innerHeight": 900
+      },
+      "screenshot": {
+        "file": "neo-light.png",
+        "sha256": "f13f5089e96ab6bfddacabbcc7e3c7b82003ba625f77a29e6601832abc1466a2",
+        "bytes": 542119
+      },
+      "loadedThemeCss": [
+        "/dist/development/css/theme-base/desktop/AppWindow.css",
+        "/dist/development/css/theme-base/desktop/Container.css",
+        "/dist/development/css/theme-base/desktop/Launcher.css",
+        "/dist/development/css/theme-base/desktop/TaskList.css",
+        "/dist/development/css/theme-base/desktop/Taskbar.css",
+        "/dist/development/css/theme-neo/Global.css",
+        "/dist/development/css/theme-neo/desktop/AppWindow.css",
+        "/dist/development/css/theme-neo/desktop/Container.css",
+        "/dist/development/css/theme-neo/desktop/Launcher.css",
+        "/dist/development/css/theme-neo/desktop/TaskList.css",
+        "/dist/development/css/theme-neo/desktop/Taskbar.css"
+      ],
+      "releasedComparison": {
+        "window": {},
+        "menu": {
+          "color": {
+            "before": "rgb(0, 0, 0)",
+            "after": "oklch(0.168 0.008 270)"
+          }
+        },
+        "taskbar": {},
+        "windowGlyph": {}
+      }
+    },
+    {
+      "theme": "neo-theme-neo-dark",
+      "category": "neo",
+      "scheme": "dark",
+      "errors": [],
+      "optionalErrors": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "start": {
+        "rest": {
+          "rectangle": [
+            12,
+            850.5,
+            82,
+            40
+          ],
+          "borderRadius": "12px",
+          "background": "rgb(96, 165, 250)",
+          "color": "rgb(255, 255, 255)",
+          "text": "rgb(255, 255, 255)",
+          "glyph": "rgb(255, 255, 255)",
+          "edge": {
+            "color": "oklch(0.39 0.034 270)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "rgb(96, 165, 250) 0px 8px 20px -8px",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        },
+        "hover": {
+          "rectangle": [
+            12,
+            850.5,
+            82,
+            40
+          ],
+          "borderRadius": "12px",
+          "background": "color(srgb 0.47 0.7 0.983333)",
+          "color": "rgb(255, 255, 255)",
+          "text": "rgb(255, 255, 255)",
+          "glyph": "rgb(255, 255, 255)",
+          "edge": {
+            "color": "oklch(0.39 0.034 270)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "rgb(96, 165, 250) 0px 8px 20px -8px",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": true,
+          "active": false
+        },
+        "held": {
+          "rectangle": [
+            12,
+            850.5,
+            82,
+            40
+          ],
+          "borderRadius": "12px",
+          "background": "color(srgb 0.47 0.7 0.983333)",
+          "color": "rgb(255, 255, 255)",
+          "text": "rgb(255, 255, 255)",
+          "glyph": "rgb(255, 255, 255)",
+          "edge": {
+            "color": "oklch(0.39 0.034 270)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "rgb(96, 165, 250) 0px 8px 20px -8px",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": true,
+          "active": true
+        }
+      },
+      "noteEditor": {
+        "rest": {
+          "rectangle": [
+            491,
+            291,
+            458,
+            353
+          ],
+          "borderRadius": "4px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(241, 245, 249)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.544 0.042 270)",
+            "width": "0px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        },
+        "focused": {
+          "rectangle": [
+            491,
+            291,
+            458,
+            353
+          ],
+          "borderRadius": "4px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(241, 245, 249)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.544 0.191 267)",
+            "width": "0px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        }
+      },
+      "scene": {
+        "window": {
+          "rectangle": [
+            490,
+            250,
+            460,
+            400
+          ],
+          "borderRadius": "16px",
+          "background": "rgba(15, 23, 42, 0.74)",
+          "color": "rgb(241, 245, 249)",
+          "text": null,
+          "glyph": "rgba(226, 232, 240, 0.72)",
+          "edge": {
+            "color": "rgba(255, 255, 255, 0.1)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "rgba(2, 6, 23, 0.7) 0px 30px 80px -20px",
+          "backdrop": "blur(30px) saturate(1.6)",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        },
+        "menu": {
+          "rectangle": [
+            12,
+            797.5,
+            220,
+            45
+          ],
+          "borderRadius": "14px",
+          "background": "rgba(15, 23, 42, 0.84)",
+          "color": "oklch(0.96 0.004 270)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "rgba(255, 255, 255, 0.1)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "rgba(2, 6, 23, 0.7) 0px 30px 80px -20px",
+          "backdrop": "blur(24px) saturate(1.6)",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        },
+        "tools": {
+          "rectangle": [
+            19,
+            804.5,
+            206,
+            31
+          ],
+          "borderRadius": "9px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(241, 245, 249)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "rgb(241, 245, 249)",
+            "width": "0px",
+            "style": "none"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        },
+        "note": {
+          "rectangle": [
+            491,
+            291,
+            458,
+            353
+          ],
+          "borderRadius": "4px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "rgb(241, 245, 249)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.544 0.042 270)",
+            "width": "0px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        },
+        "taskbar": {
+          "rectangle": [
+            0,
+            840,
+            1440,
+            60
+          ],
+          "borderRadius": "0px",
+          "background": "rgba(15, 23, 42, 0.74)",
+          "color": "rgb(241, 245, 249)",
+          "text": "rgb(255, 255, 255)",
+          "glyph": "rgb(255, 255, 255)",
+          "edge": {
+            "color": "rgba(255, 255, 255, 0.1)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "blur(24px) saturate(1.6)",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        },
+        "windowGlyph": {
+          "rectangle": [
+            496,
+            256,
+            24,
+            24
+          ],
+          "borderRadius": "7px",
+          "background": "rgb(234, 179, 8)",
+          "color": "rgb(255, 255, 255)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "rgb(255, 255, 255)",
+            "width": "0px",
+            "style": "none"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        }
+      },
+      "observedTheme": "neo-mouse neo-body neo-theme-neo-dark neo-body-viewport",
+      "inViewport": {
+        "window": true,
+        "menu": true,
+        "tools": true,
+        "note": true
+      },
+      "runtime": {
+        "environment": "development",
+        "innerWidth": 1440,
+        "innerHeight": 900
+      },
+      "screenshot": {
+        "file": "neo-dark.png",
+        "sha256": "8cadbe73d86729f30a8591378ab28bbf9f8774690e1e3d6ca10b39bacd48c295",
+        "bytes": 614851
+      },
+      "loadedThemeCss": [
+        "/dist/development/css/theme-base/desktop/AppWindow.css",
+        "/dist/development/css/theme-base/desktop/Container.css",
+        "/dist/development/css/theme-base/desktop/Launcher.css",
+        "/dist/development/css/theme-base/desktop/TaskList.css",
+        "/dist/development/css/theme-base/desktop/Taskbar.css",
+        "/dist/development/css/theme-neo/Global.css",
+        "/dist/development/css/theme-neo/desktop/AppWindow.css",
+        "/dist/development/css/theme-neo/desktop/Container.css",
+        "/dist/development/css/theme-neo/desktop/Launcher.css",
+        "/dist/development/css/theme-neo/desktop/TaskList.css",
+        "/dist/development/css/theme-neo/desktop/Taskbar.css"
+      ],
+      "releasedComparison": {
+        "window": {},
+        "menu": {
+          "color": {
+            "before": "rgb(240, 241, 244)",
+            "after": "oklch(0.96 0.004 270)"
+          }
+        },
+        "taskbar": {},
+        "windowGlyph": {}
+      }
+    },
+    {
+      "theme": "neo-theme-material-light",
+      "category": "material",
+      "scheme": "light",
+      "errors": [],
+      "optionalErrors": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "start": {
+        "rest": {
+          "rectangle": [
+            12,
+            850.5,
+            102.92,
+            40
+          ],
+          "borderRadius": "12px",
+          "background": "oklch(0.496 0.13 293.7)",
+          "color": "rgb(0, 0, 0)",
+          "text": "rgb(255, 255, 255)",
+          "glyph": "rgb(255, 255, 255)",
+          "edge": {
+            "color": "oklch(0.835 0.012 313.3)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "oklch(0.496 0.13 293.7) 0px 8px 20px -8px",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        },
+        "hover": {
+          "rectangle": [
+            12,
+            850.5,
+            102.92,
+            40
+          ],
+          "borderRadius": "12px",
+          "background": "oklch(0.405 0.134 292.6)",
+          "color": "rgb(0, 0, 0)",
+          "text": "rgb(255, 255, 255)",
+          "glyph": "rgb(255, 255, 255)",
+          "edge": {
+            "color": "oklch(0.835 0.012 313.3)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "oklch(0.496 0.13 293.7) 0px 8px 20px -8px",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": true,
+          "active": false
+        },
+        "held": {
+          "rectangle": [
+            12,
+            850.5,
+            102.92,
+            40
+          ],
+          "borderRadius": "12px",
+          "background": "oklch(0.405 0.134 292.6)",
+          "color": "rgb(0, 0, 0)",
+          "text": "rgb(255, 255, 255)",
+          "glyph": "rgb(255, 255, 255)",
+          "edge": {
+            "color": "oklch(0.835 0.012 313.3)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "oklch(0.496 0.13 293.7) 0px 8px 20px -8px",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": true,
+          "active": true
+        }
+      },
+      "noteEditor": {
+        "rest": {
+          "rectangle": [
+            491,
+            307,
+            458,
+            337
+          ],
+          "borderRadius": "4px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "oklch(0.187 0.012 300.4)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.496 0.012 305.2)",
+            "width": "0px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "1px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        },
+        "focused": {
+          "rectangle": [
+            491,
+            307,
+            458,
+            337
+          ],
+          "borderRadius": "4px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "oklch(0.187 0.012 300.4)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.496 0.13 293.7)",
+            "width": "0px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "2px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        }
+      },
+      "scene": {
+        "window": {
+          "rectangle": [
+            490,
+            250,
+            460,
+            400
+          ],
+          "borderRadius": "28px",
+          "background": "color(srgb 0.95382 0.929682 0.969588 / 0.78)",
+          "color": "oklch(0.187 0.012 300.4)",
+          "text": null,
+          "glyph": "oklch(0.405 0.01 301.4)",
+          "edge": {
+            "color": "oklch(0.835 0.012 313.3)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 1px, rgba(0, 0, 0, 0.2) 0px 2px 3px 0px, rgba(0, 0, 0, 0.2) 0px 6px 10px 4px",
+          "backdrop": "blur(30px) saturate(1.6)",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        },
+        "menu": {
+          "rectangle": [
+            12,
+            797.5,
+            220,
+            45
+          ],
+          "borderRadius": "4px",
+          "background": "color(srgb 0.95382 0.929682 0.969588 / 0.88)",
+          "color": "oklch(0.187 0.012 300.4)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.835 0.012 313.3)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 1px, rgba(0, 0, 0, 0.2) 0px 2px 3px 0px, rgba(0, 0, 0, 0.2) 0px 6px 10px 4px",
+          "backdrop": "blur(24px) saturate(1.6)",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        },
+        "tools": {
+          "rectangle": [
+            19,
+            804.5,
+            206,
+            31
+          ],
+          "borderRadius": "9px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "oklch(0.187 0.012 300.4)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.187 0.012 300.4)",
+            "width": "0px",
+            "style": "none"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        },
+        "note": {
+          "rectangle": [
+            491,
+            307,
+            458,
+            337
+          ],
+          "borderRadius": "4px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "oklch(0.187 0.012 300.4)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.496 0.012 305.2)",
+            "width": "0px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "1px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        },
+        "taskbar": {
+          "rectangle": [
+            0,
+            840,
+            1440,
+            60
+          ],
+          "borderRadius": "0px",
+          "background": "color(srgb 0.95382 0.929682 0.969588 / 0.78)",
+          "color": "oklch(0.187 0.012 300.4)",
+          "text": "rgb(255, 255, 255)",
+          "glyph": "rgb(255, 255, 255)",
+          "edge": {
+            "color": "oklch(0.835 0.012 313.3)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "blur(24px) saturate(1.6)",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        },
+        "windowGlyph": {
+          "rectangle": [
+            496,
+            264,
+            24,
+            24
+          ],
+          "borderRadius": "8px",
+          "background": "rgb(234, 179, 8)",
+          "color": "rgb(255, 255, 255)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "rgb(255, 255, 255)",
+            "width": "0px",
+            "style": "none"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "light",
+          "hovered": false,
+          "active": false
+        }
+      },
+      "observedTheme": "neo-mouse neo-body neo-body-viewport neo-theme-material-light",
+      "inViewport": {
+        "window": true,
+        "menu": true,
+        "tools": true,
+        "note": true
+      },
+      "runtime": {
+        "environment": "development",
+        "innerWidth": 1440,
+        "innerHeight": 900
+      },
+      "screenshot": {
+        "file": "material-light.png",
+        "sha256": "2df68381b5a1806343d24f9ffa25835a789c092f05cfaa89e76fdc6d29a2ce47",
+        "bytes": 461256
+      },
+      "loadedThemeCss": [
+        "/dist/development/css/theme-base/desktop/AppWindow.css",
+        "/dist/development/css/theme-base/desktop/Container.css",
+        "/dist/development/css/theme-base/desktop/Launcher.css",
+        "/dist/development/css/theme-base/desktop/TaskList.css",
+        "/dist/development/css/theme-base/desktop/Taskbar.css",
+        "/dist/development/css/theme-material/Global.css",
+        "/dist/development/css/theme-material/button/Base.css",
+        "/dist/development/css/theme-material/form/field/Text.css",
+        "/dist/development/css/theme-material/tooltip/Base.css"
+      ]
+    },
+    {
+      "theme": "neo-theme-material-dark",
+      "category": "material",
+      "scheme": "dark",
+      "errors": [],
+      "optionalErrors": [],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "start": {
+        "rest": {
+          "rectangle": [
+            12,
+            850.5,
+            102.92,
+            40
+          ],
+          "borderRadius": "12px",
+          "background": "oklch(0.835 0.095 298)",
+          "color": "rgb(255, 255, 255)",
+          "text": "oklch(0.33 0.135 291.2)",
+          "glyph": "oklch(0.33 0.135 291.2)",
+          "edge": {
+            "color": "oklch(0.405 0.01 301.4)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "oklch(0.835 0.095 298) 0px 8px 20px -8px",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        },
+        "hover": {
+          "rectangle": [
+            12,
+            850.5,
+            102.92,
+            40
+          ],
+          "borderRadius": "12px",
+          "background": "oklch(0.745 0.13 295.7)",
+          "color": "rgb(255, 255, 255)",
+          "text": "oklch(0.33 0.135 291.2)",
+          "glyph": "oklch(0.33 0.135 291.2)",
+          "edge": {
+            "color": "oklch(0.405 0.01 301.4)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "oklch(0.835 0.095 298) 0px 8px 20px -8px",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": true,
+          "active": false
+        },
+        "held": {
+          "rectangle": [
+            12,
+            850.5,
+            102.92,
+            40
+          ],
+          "borderRadius": "12px",
+          "background": "oklch(0.745 0.13 295.7)",
+          "color": "rgb(255, 255, 255)",
+          "text": "oklch(0.33 0.135 291.2)",
+          "glyph": "oklch(0.33 0.135 291.2)",
+          "edge": {
+            "color": "oklch(0.405 0.01 301.4)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "oklch(0.835 0.095 298) 0px 8px 20px -8px",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": true,
+          "active": true
+        }
+      },
+      "noteEditor": {
+        "rest": {
+          "rectangle": [
+            491,
+            307,
+            458,
+            337
+          ],
+          "borderRadius": "4px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "oklch(0.916 0.014 314.5)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.745 0.013 313.2)",
+            "width": "0px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "1px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        },
+        "focused": {
+          "rectangle": [
+            491,
+            307,
+            458,
+            337
+          ],
+          "borderRadius": "4px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "oklch(0.916 0.014 314.5)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.835 0.095 298)",
+            "width": "0px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "2px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        }
+      },
+      "scene": {
+        "window": {
+          "rectangle": [
+            490,
+            250,
+            460,
+            400
+          ],
+          "borderRadius": "28px",
+          "background": "color(srgb 0.168744 0.16085 0.188459 / 0.74)",
+          "color": "oklch(0.916 0.014 314.5)",
+          "text": null,
+          "glyph": "oklch(0.835 0.012 313.3)",
+          "edge": {
+            "color": "oklch(0.405 0.01 301.4)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 1px, rgba(0, 0, 0, 0.32) 0px 2px 3px 0px, rgba(0, 0, 0, 0.32) 0px 6px 10px 4px",
+          "backdrop": "blur(30px) saturate(1.6)",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        },
+        "menu": {
+          "rectangle": [
+            12,
+            797.5,
+            220,
+            45
+          ],
+          "borderRadius": "4px",
+          "background": "color(srgb 0.168744 0.16085 0.188459 / 0.84)",
+          "color": "oklch(0.916 0.014 314.5)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.405 0.01 301.4)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "1px",
+            "1px",
+            "1px"
+          ],
+          "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 1px, rgba(0, 0, 0, 0.32) 0px 2px 3px 0px, rgba(0, 0, 0, 0.32) 0px 6px 10px 4px",
+          "backdrop": "blur(24px) saturate(1.6)",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        },
+        "tools": {
+          "rectangle": [
+            19,
+            804.5,
+            206,
+            31
+          ],
+          "borderRadius": "9px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "oklch(0.916 0.014 314.5)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.916 0.014 314.5)",
+            "width": "0px",
+            "style": "none"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        },
+        "note": {
+          "rectangle": [
+            491,
+            307,
+            458,
+            337
+          ],
+          "borderRadius": "4px",
+          "background": "rgba(0, 0, 0, 0)",
+          "color": "oklch(0.916 0.014 314.5)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.745 0.013 313.2)",
+            "width": "0px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "1px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        },
+        "taskbar": {
+          "rectangle": [
+            0,
+            840,
+            1440,
+            60
+          ],
+          "borderRadius": "0px",
+          "background": "color(srgb 0.168744 0.16085 0.188459 / 0.74)",
+          "color": "oklch(0.916 0.014 314.5)",
+          "text": "oklch(0.33 0.135 291.2)",
+          "glyph": "oklch(0.33 0.135 291.2)",
+          "edge": {
+            "color": "oklch(0.405 0.01 301.4)",
+            "width": "1px",
+            "style": "solid"
+          },
+          "borderWidths": [
+            "1px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "blur(24px) saturate(1.6)",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        },
+        "windowGlyph": {
+          "rectangle": [
+            496,
+            264,
+            24,
+            24
+          ],
+          "borderRadius": "8px",
+          "background": "rgb(234, 179, 8)",
+          "color": "oklch(0.33 0.135 291.2)",
+          "text": null,
+          "glyph": null,
+          "edge": {
+            "color": "oklch(0.33 0.135 291.2)",
+            "width": "0px",
+            "style": "none"
+          },
+          "borderWidths": [
+            "0px",
+            "0px",
+            "0px",
+            "0px"
+          ],
+          "shadow": "none",
+          "backdrop": "none",
+          "opacity": "1",
+          "scheme": "dark",
+          "hovered": false,
+          "active": false
+        }
+      },
+      "observedTheme": "neo-mouse neo-body neo-theme-material-dark neo-body-viewport",
+      "inViewport": {
+        "window": true,
+        "menu": true,
+        "tools": true,
+        "note": true
+      },
+      "runtime": {
+        "environment": "development",
+        "innerWidth": 1440,
+        "innerHeight": 900
+      },
+      "screenshot": {
+        "file": "material-dark.png",
+        "sha256": "cb07168ab29517bcc411ea52c4c44470dfa43637c0e2f3070f4befa9a82886f0",
+        "bytes": 592337
+      },
+      "loadedThemeCss": [
+        "/dist/development/css/theme-base/desktop/AppWindow.css",
+        "/dist/development/css/theme-base/desktop/Container.css",
+        "/dist/development/css/theme-base/desktop/Launcher.css",
+        "/dist/development/css/theme-base/desktop/TaskList.css",
+        "/dist/development/css/theme-base/desktop/Taskbar.css",
+        "/dist/development/css/theme-material/Global.css",
+        "/dist/development/css/theme-material/button/Base.css",
+        "/dist/development/css/theme-material/form/field/Text.css",
+        "/dist/development/css/theme-material/tooltip/Base.css"
+      ]
+    }
+  ],
+  "matrix": {
+    "total": 281232,
+    "matched": 60,
+    "unexpected": 0,
+    "unmet": 0
+  }
+}
