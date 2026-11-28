@@ -508,7 +508,7 @@
             outline: none;
         }
 
-        &::-webkit-input-placeholder {
+        &::placeholder {
             color     : var(--neo-textfield-input-placeholder-color) !important;
             font-style: var(--neo-textfield-input-font-style);
             opacity   : var(--neo-textfield-input-placeholder-opacity) !important;
