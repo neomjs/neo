@@ -33,9 +33,9 @@ class PlanningBoard extends Board {
         cardItems       : [{type: 'title'}, {type: 'planning-dates'}, {type: 'planning-person'}],
         cls             : ['planning-board'],
         columns         : [
-            {status: 'ready', title: 'Ready', color: 'var(--planning-ready)'},
-            {status: 'active', title: 'Active', color: 'var(--planning-active)'},
-            {status: 'done', title: 'Done', color: 'var(--planning-done)'}
+            {status: 'ready', title: 'Ready', color: 'var(--neo-planning-ready-color)'},
+            {status: 'active', title: 'Active', color: 'var(--neo-planning-active-color)'},
+            {status: 'done', title: 'Done', color: 'var(--neo-planning-done-color)'}
         ],
         columnsResortable: false,
         /** @member {Neo.data.Store|null} peopleStore The shared resource records. */

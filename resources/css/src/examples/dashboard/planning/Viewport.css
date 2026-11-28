@@ -1,13 +1,13 @@
 .planning-viewport {
-    --planning-ready : var(--neo-board-badge-color);
-    --planning-active: var(--neo-board-accent-color);
-    --planning-done  : color-mix(in srgb, var(--neo-board-accent-color) 40%, var(--neo-board-badge-color));
-    background: var(--neo-sem-color-bg-neutral-default);
-    color: var(--neo-sem-color-fg-neutral-default);
+    --neo-planning-ready-color : var(--neo-board-badge-color);
+    --neo-planning-active-color: var(--neo-board-accent-color);
+    --neo-planning-done-color  : color-mix(in srgb, var(--neo-board-accent-color) 40%, var(--neo-board-badge-color));
+    background: var(--neo-planning-viewport-background-color);
+    color: var(--neo-planning-viewport-color);
 }
 
 .planning-header {
-    border-bottom: 1px solid var(--neo-sem-color-border-subtle);
+    border-bottom: 1px solid var(--neo-planning-header-border-color);
     gap: 6px 24px;
     padding: 9px 16px;
 }

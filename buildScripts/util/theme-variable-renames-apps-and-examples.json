@@ -2,7 +2,8 @@
     "rules": {
         "neo-prefix": "App and example variables gain the --neo- prefix at their package move (ADR 0044 §2.1, I4).",
         "css-property-suffix": "The name identifies the part and the CSS property it paints (ADR 0044 §2.4).",
-        "dropped": "Unread custom property removed at its package move (#22295 rule 9, #22483)."
+        "dropped": "Unread custom property removed at its package move (#22295 rule 9, #22483).",
+        "split-by-reader": "A variable read across different CSS properties or semantic roles splits by reader (#22295 rules 1, 8)."
     },
     "entries": {
         "--breadcrumb-folders-background": {
@@ -43,6 +44,79 @@
         },
         "--context-files-text": {
             "to": "--neo-context-files-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-font-mono": {
+            "to": "--neo-dashboard-example-terminal-font-family",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-font-sans": {
+            "to": "--neo-dashboard-example-font-family",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-ground": {
+            "split": [
+                "--neo-dashboard-example-background-color",
+                "--neo-dashboard-example-tour-play-color"
+            ],
+            "rule": "neo-prefix+css-property-suffix+split-by-reader",
+            "reason": "Splits between workspace/host background-color and .agentos-dockdemo-tour-play foreground color."
+        },
+        "--dashboard-example-ink": {
+            "to": "--neo-dashboard-example-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-ink-dim": {
+            "to": "--neo-dashboard-example-caption-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-line": {
+            "split": [
+                "--neo-dashboard-example-border-color",
+                "--neo-dashboard-example-pip-background-color"
+            ],
+            "rule": "neo-prefix+css-property-suffix+split-by-reader",
+            "reason": "Splits between toolbar/button border-color and .agentos-dockdemo-pip track background-color."
+        },
+        "--dashboard-example-line-soft": {
+            "to": "--neo-dashboard-example-pane-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-panel": {
+            "to": "--neo-dashboard-example-pane-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-panel-2": {
+            "to": "--neo-dashboard-example-metric-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-signal": {
+            "split": [
+                "--neo-dashboard-example-clock-color",
+                "--neo-dashboard-example-restore-report-background-color",
+                "--neo-dashboard-example-tour-play-background-color"
+            ],
+            "rule": "neo-prefix+css-property-suffix+split-by-reader",
+            "reason": "Splits between clock/counter/prompt brand ink, .agentos-dockdemo-restore-report brand-subtle banner fill, and .agentos-dockdemo-tour-play / .agentos-dockdemo-pip-done solid accent fill."
+        },
+        "--desk-blocked": {
+            "to": "--neo-example-desk-blocked-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--desk-idle": {
+            "to": "--neo-example-desk-idle-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--desk-reviewing": {
+            "to": "--neo-example-desk-reviewing-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--desk-warning": {
+            "to": "--neo-example-desk-warning-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--desk-working": {
+            "to": "--neo-example-desk-working-color",
             "rule": "neo-prefix+css-property-suffix"
         },
         "--docs-classdetails-headercomponent-background-color": {
@@ -192,6 +266,22 @@
         },
         "--examples-layouts-stage": {
             "to": "--neo-examples-layouts-stage-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--planning-active": {
+            "to": "--neo-planning-active-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--planning-done": {
+            "to": "--neo-planning-done-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--planning-ready": {
+            "to": "--neo-planning-ready-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--tearout-priority": {
+            "to": "--neo-example-tearout-priority-background-color",
             "rule": "neo-prefix+css-property-suffix"
         }
     }
