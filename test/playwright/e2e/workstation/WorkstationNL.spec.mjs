@@ -263,7 +263,7 @@ const readInlineTitleChrome = button => button.evaluate(node => {
         inset          : Math.round((titleBox.left - buttonBox.left) * 2) / 2,
         lineHeight     : style.lineHeight,
         padding        : rootStyle.padding,
-        textTransform: style.textTransform
+        textTransform  : style.textTransform
     }
 });
 
