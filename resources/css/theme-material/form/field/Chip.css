@@ -1,5 +1,6 @@
-/* Material: the input row is one chip tall, and a 12 px inset keeps a single row at the 56 px field height */
+/* Material: the input row is one chip tall, and a 12 px inset keeps a single row at the 56 px field height.
+   The chip's own sheet loads with the first chip, so an empty field reads the chip's 30 px until then. */
 :where(.neo-theme-material-light, .neo-theme-material-dark) {
-    --neo-chipfield-input-height: var(--neo-chip-height);
+    --neo-chipfield-input-height: var(--neo-chip-height, 30px);
     --neo-chipfield-padding     : 12px 0 12px 12px;
 }
