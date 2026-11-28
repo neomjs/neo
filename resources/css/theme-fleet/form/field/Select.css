@@ -1,0 +1,8 @@
+:where(.neo-theme-fleet-light, .neo-theme-fleet-dark) {
+    --neo-selectfield-background-color         : var(--neo-color-background-surface-raised);
+    --neo-selectfield-border-color-focus       : var(--neo-color-focus-ring);
+    --neo-selectfield-input-font-size          : var(--neo-font-size-body);
+    --neo-selectfield-input-height             : var(--neo-control-height-small);
+    --neo-selectfield-input-line-height        : var(--neo-line-height-normal);
+    --neo-selectfield-input-padding            : 0 var(--neo-control-padding-inline-small);
+}
