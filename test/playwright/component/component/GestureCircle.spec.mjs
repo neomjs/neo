@@ -402,3 +402,151 @@ test('Circle rotation takes over its active item drag and suppresses a competing
         await cdp.detach()
     }
 });
+
+test('a second touch takes over a held Circle item drag and rotates without its proxy', async ({page}, testInfo) => {
+    await page.setViewportSize({width: 390, height: 844});
+
+    const {cdp, circle, errors, expectMotion, proxy, receipt, send} = await bootCircle(page),
+          snapshots = [];
+
+    await page.getByText('Expand', {exact: true}).click();
+
+    await page.evaluate(async () => {
+        const addon  = Neo.main.addon.DragDrop,
+              cancel = addon.cancelDrag.bind(addon);
+
+        await addon.getPointerSensor();
+        window.circleGestureReceipt.cancelledDrags = [];
+        window.circleGestureReceipt.pointerCancels = [];
+
+        window.addEventListener('pointercancel', event => {
+            if (event.isTrusted && event.pointerType === 'touch') {
+                window.circleGestureReceipt.pointerCancels.push(event.pointerId)
+            }
+        }, {capture: true, passive: true});
+
+        addon.cancelDrag = data => {
+            const result = cancel(data);
+
+            window.circleGestureReceipt.cancelledDrags.push({gestureId: data?.gestureId, result});
+            return result
+        }
+    });
+
+    const readDrag = () => page.evaluate(() => {
+        const addon  = Neo.main.addon.DragDrop,
+              sensor = addon.pointerSensor;
+
+        return {
+            cancelled  : addon.dragCancelled,
+            dragging   : sensor.dragging,
+            gestureId  : addon.gestureId,
+            held       : Boolean(sensor.pointerDownTime && Date.now() - sensor.pointerDownTime >= sensor.touchDelay),
+            item       : sensor.currentElement?.id ?? null,
+            pointerType: sensor.pointerType
+        }
+    });
+
+    let item, touchActive = false;
+
+    try {
+        await expect.poll(async () => {
+            item = await circle.locator('.neo-circle-item.neo-draggable').evaluateAll(items => {
+                for (const node of items) {
+                    const {left, top, width, height} = node.getBoundingClientRect(),
+                          x     = Math.round(left + width / 2),
+                          y     = Math.round(top + height / 2),
+                          stage = node.closest('.neo-circle-component').getBoundingClientRect(),
+                          dir   = x < (stage.left + stage.right) / 2 ? 1 : -1,
+                          src   = node.querySelector('img')?.getAttribute('src');
+
+                    if (src && y > stage.top + 30 && y < stage.bottom - 30 &&
+                        x + 66 * dir > stage.left && x + 66 * dir < stage.right &&
+                        document.elementFromPoint(x, y)?.closest('.neo-circle-item') === node) {
+                        return {dir, id: node.id, src, x, y}
+                    }
+                }
+
+                return null
+            });
+
+            return Boolean(item)
+        }).toBe(true);
+
+        const first = {id: 13, x: item.x, y: item.y};
+        await send('touchStart', first);
+        touchActive = true;
+        await expect.poll(readDrag).toMatchObject({dragging: true, held: true, item: item.id, pointerType: 'touch'});
+        await expect(proxy).toBeVisible();
+        await expect(proxy.locator('img')).toHaveAttribute('src', item.src);
+
+        const drag = await readDrag(),
+              held = {...first, x: first.x + 18 * item.dir},
+              before = await proxy.boundingBox();
+
+        expect(drag.gestureId).toEqual(expect.any(Number));
+        expect((await receipt()).native.filter(event => event.type === 'touchstart')).toMatchObject([
+            {changed: [13], touches: [13]}
+        ]);
+        expect((await receipt()).wire).toEqual([]);
+        snapshots.push({phase: 'armed', ...drag});
+
+        await send('touchMove', held);
+        await expect.poll(async () => ((await proxy.boundingBox())?.x - before.x) * item.dir).toBeGreaterThan(10);
+        snapshots.push({phase: 'moved', ...await readDrag()});
+
+        // The real proxy can cover targets near the still-held finger. Select a second
+        // coordinate that the browser actually delivers to Circle before pressing it.
+        let second;
+        await expect.poll(async () => {
+            second = await circle.evaluate((node, first) => {
+                const {left, right} = node.getBoundingClientRect();
+
+                for (const distance of [48, 64, 80, 96, 112, 128]) {
+                    for (const dir of [1, -1]) {
+                        const x = first.x + distance * dir;
+                        if (x > left && x < right && node.contains(document.elementFromPoint(x, first.y))) {
+                            return {x, dir, radius: distance / 2}
+                        }
+                    }
+                }
+
+                return null
+            }, held);
+            return second !== null
+        }, {message: 'the active drag must leave a real Circle target for the second touch'}).toBe(true);
+
+        const bearing = second.dir === 1 ? 0 : 180,
+              pair    = around((held.x + second.x) / 2, held.y, second.radius);
+
+        await send('touchStart', ...pair(bearing));
+        await expect.poll(async () => (await receipt()).native.filter(event => event.type === 'touchstart').at(-1))
+            .toMatchObject({changed: [27], touches: [13, 27]});
+        const owner = await lastPhase(receipt, 'start', 0);
+
+        await expect.poll(async () => (await receipt()).cancelledDrags).toEqual([{gestureId: drag.gestureId, result: true}]);
+        await expect.poll(readDrag).toMatchObject({cancelled: true, gestureId: drag.gestureId});
+        await expect(proxy).toHaveCount(0);
+        await expectMotion(45, 1);
+        snapshots.push({phase: 'takeover', ...await readDrag()});
+
+        await send('touchMove', ...pair(bearing + 30));
+        expect(await lastPhase(receipt, 'move', 30)).toBe(owner);
+        await expectMotion(75, 2);
+        await expect(proxy).toHaveCount(0);
+
+        await send('touchEnd');
+        touchActive = false;
+        expect(await lastPhase(receipt, 'end', 30)).toBe(owner);
+        await expect.poll(readDrag).toMatchObject({dragging: false, item: null, pointerType: null});
+        await expectMotion(75, 2);
+        await expect(proxy).toHaveCount(0);
+        expect((await receipt()).pointerCancels).toEqual([]);
+        expect((await receipt()).cancelledDrags).toEqual([{gestureId: drag.gestureId, result: true}]);
+        expect(errors).toEqual([])
+    } finally {
+        await testInfo.attach('Circle drag takeover', {body: JSON.stringify({item, snapshots, input: await receipt()}, null, 2), contentType: 'application/json'});
+        if (touchActive) await send('touchCancel');
+        await cdp.detach()
+    }
+});

@@ -158,8 +158,8 @@ class Circle extends Component {
      */
     dragStartAbortController = null;
 
-    /** @member {Number|null} #itemDragId The active ID from the legacy Main drag route. */
-    #itemDragId = null
+    /** @member {Number|null} #itemDragGestureId The active item gesture ID from DragDrop. */
+    #itemDragGestureId = null
 
     /** @member {Object|null} #rotationGesture The angle and item index before the admitted pair started. */
     #rotationGesture = null
@@ -242,10 +242,12 @@ class Circle extends Component {
      * @protected
      */
     afterSetMounted(value, oldValue) {
+        let me = this;
+
         super.afterSetMounted(value, oldValue);
 
-        if (!value && this.#rotationGesture) {
-            this.onGestureRotate({gestureId: this.#rotationGesture.gestureId, phase: 'cancel'})
+        if (!value && me.#rotationGesture) {
+            me.onGestureRotate({gestureId: me.#rotationGesture.gestureId, phase: 'cancel'})
         }
     }
 
@@ -723,10 +725,12 @@ class Circle extends Component {
      * @param {Object} data
      */
     onDragEnd(data) {
-        if (!this.dragStartAbortController || (data.gestureId != null && data.gestureId !== this.#itemDragId)) return;
+        let me = this;
 
-        this.resetDragStart();
-        this.dragZone?.dragEnd(data)
+        if (!me.dragStartAbortController || (data.gestureId != null && data.gestureId !== me.#itemDragGestureId)) return;
+
+        me.resetDragStart();
+        me.dragZone?.dragEnd(data)
     }
 
     /**
@@ -734,14 +738,15 @@ class Circle extends Component {
      * @param {Object} data
      */
     onDragStart(data) {
-        const me = this;
+        let me = this,
+            dragElement;
 
         if (me.#rotationGesture) {
             me.cancelItemDrag(data.gestureId);
             return
         }
 
-        const dragElement = me.getItemEl(data.currentTarget);
+        dragElement = me.getItemEl(data.currentTarget);
 
         if (!dragElement) return;
 
@@ -762,7 +767,7 @@ class Circle extends Component {
 
         me.dragStartAbortController?.abort();
         me.dragStartAbortController = new AbortController();
-        me.#itemDragId              = data.gestureId ?? null;
+        me.#itemDragGestureId       = data.gestureId ?? null;
         me.dragZone.dragElement     = dragElement;
         me.dragZone.dragStart(data, me.dragStartAbortController.signal)
     }
@@ -773,14 +778,19 @@ class Circle extends Component {
      * @protected
      */
     applyInputRotation(angle) {
-        if (this.maxItems <= 0) return;
+        let me         = this,
+            {maxItems} = me,
+            itemAngle,
+            maxAngle,
+            rotateZ;
 
-        const itemAngle = 360 / this.maxItems,
-              maxAngle  = Math.max(0, (this.store.getCount() - this.maxItems) * itemAngle),
-              rotateZ   = Math.max(0, Math.min(maxAngle, angle));
+        if (maxItems <= 0) return;
 
-        this.rotationIndex = Math.floor(rotateZ / itemAngle);
-        this.rotateZ       = rotateZ
+        itemAngle = 360 / maxItems;
+        maxAngle  = Math.max(0, (me.store.getCount() - maxItems) * itemAngle);
+        rotateZ   = Math.max(0, Math.min(maxAngle, angle));
+
+        me.set({rotationIndex: Math.floor(rotateZ / itemAngle), rotateZ})
     }
 
     /**
@@ -788,25 +798,25 @@ class Circle extends Component {
      * @param {Object} data Gesture data from the owning Main window.
      */
     onGestureRotate({gestureId, phase, rotation}) {
-        const gesture = this.#rotationGesture;
+        let me      = this,
+            gesture = me.#rotationGesture;
 
         if (phase === 'start') {
             if (gesture) return;
 
-            this.#rotationGesture = {gestureId, angle: this.rotateZ, index: this.rotationIndex};
-            this.cancelItemDrag(this.#itemDragId, this.dragStartAbortController);
+            me.#rotationGesture = {gestureId, angle: me.rotateZ, index: me.rotationIndex};
+            me.cancelItemDrag(me.#itemDragGestureId, me.dragStartAbortController);
             return
         }
 
         if (!gesture || gesture.gestureId !== gestureId) return;
 
-        if (phase === 'end' || phase === 'cancel') this.#rotationGesture = null;
+        if (phase === 'end' || phase === 'cancel') me.#rotationGesture = null;
 
         if (phase === 'cancel') {
-            this.rotationIndex = gesture.index;
-            this.rotateZ       = gesture.angle
+            me.set({rotationIndex: gesture.index, rotateZ: gesture.angle})
         } else if (Number.isFinite(rotation)) {
-            this.applyInputRotation(gesture.angle + rotation)
+            me.applyInputRotation(gesture.angle + rotation)
         }
     }
 
@@ -821,18 +831,19 @@ class Circle extends Component {
     }
 
     /**
-     * @summary Yields a matching legacy drag to rotation and aborts its pending proxy setup.
-     * @param {Number|null} gestureId The legacy drag ID, independent of the rotation ID.
+     * @summary Cancels the matching DragDrop gesture and aborts pending proxy setup before rotating.
+     * @param {Number|null} gestureId The DragDrop gesture ID, independent of the rotation ID.
      * @param {AbortController|null} [controller] Present when Circle already accepted the item drag.
      * @protected
      */
     cancelItemDrag(gestureId, controller) {
-        const {windowId} = this,
-              finish     = () => {
-                  if (controller && this.dragStartAbortController === controller && !this.isDestroying && !this.isDestroyed) {
-                      this.dragZone?.onDragCancel({gestureId, windowId})
-                  }
-              };
+        let me         = this,
+            {windowId} = me,
+            finish     = () => {
+                if (controller && me.dragStartAbortController === controller && !me.isDestroying && !me.isDestroyed) {
+                    me.dragZone?.onDragCancel({gestureId, windowId})
+                }
+            };
 
         controller?.abort();
 
@@ -857,24 +868,26 @@ class Circle extends Component {
      * @protected
      */
     resetDragStart() {
-        this.dragStartAbortController?.abort();
-        this.dragStartAbortController = null;
-        this.#itemDragId              = null
+        let me = this;
+
+        me.dragStartAbortController?.abort();
+        me.dragStartAbortController = null;
+        me.#itemDragGestureId       = null
     }
 
     /**
      *
      */
     rotate() {
-        const me             = this,
-              circleCenterEl = me.vdom.cn[0],
-              paint          = () => {
-                  if (me.isDestroying || me.isDestroyed) return;
+        let me             = this,
+            circleCenterEl = me.vdom.cn[0],
+            paint          = () => {
+                if (me.isDestroying || me.isDestroyed) return;
 
-                  me.updateItemAngle(true);
-                  circleCenterEl.style.transform = `rotateX(${me.rotateX}deg) rotateY(${me.rotateY}deg) rotateZ(${me.rotateZ}deg)`;
-                  me.update()
-              };
+                me.updateItemAngle(true);
+                circleCenterEl.style.transform = `rotateX(${me.rotateX}deg) rotateY(${me.rotateY}deg) rotateZ(${me.rotateZ}deg)`;
+                me.update()
+            };
 
         if (me.circleCenterHasTransitionCls) {
             NeoArray.add(circleCenterEl.cls, 'no-transition');
