@@ -22,6 +22,18 @@ Neo.mjs is not a library. It's a **comprehensive web platform**. Methodology: `s
 
 **Total: ~191,000 lines of source code (sloc) + ~74,000 lines of comments + ~341,000 lines of cognitive content (Markdown) = ~606,000 lines of curated substrate.**
 
+**Classes (State of November 28, 2026, `dev` at `ccb9b91`):** a class is a file under `src/` that calls `Neo.setupClass`; `_export.mjs` barrels and modules without a class do not count. This one command is the rule, so any reader can re-verify the number:
+
+```bash
+grep -rl Neo.setupClass src --include='*.mjs' | wc -l
+```
+
+It printed **527 classes** in **45** first-level directories of `src/`. The per-directory counts used in [Component Library](#component-library-the-batteries) come from:
+
+```bash
+grep -rl Neo.setupClass src --include='*.mjs' | awk -F/ 'NF>2{print $2}' | sort | uniq -c | sort -rn
+```
+
 The documentation and cognitive content count. Issues, discussions, PR conversations, and agent skills aren't artifacts; they're the agents' working memory and execution substrate, parsed by the Knowledge Base and Memory Core for context priming + retrieval.
 
 **Note:** These metrics exclude:
@@ -191,7 +203,7 @@ A complete form management system that goes beyond HTML forms:
 - **True Nested Forms**: Forms can contain other forms (impossible in HTML)
 - **Detached Validation**: Validate forms that aren't mounted in the DOM
 - **Integrated State Provider**: Form state lives in the App Worker
-- **20+ Field Types**: Text, Number, Date, Time, Picker, ComboBox, Chip, Currency, Phone, Email, URL, Password, Search, Range, Color, Country, FileUpload, Hidden, Switch, Radio, CheckBox
+- **26 Field Types**: CheckBox, Chip, Color, ComboBox, Country, Currency, Date, Display, Email, FileUpload, Hidden, IBAN, Number, Password, Phone, Picker, Radio, Range, Search, Select, Switch, Text, TextArea, Time, Url, ZipCode
 - **Multi-step Wizards**: Preserve state across navigation
 
 ---
@@ -254,19 +266,33 @@ Desktop-class application architecture:
 
 ### Component Library (The "Batteries")
 
+Counts are classes per directory under `src/`, by the class rule in Understanding the Scale above (November 28, 2026). A form field type is a class in `src/form/field/` outside `trigger/`, `chip/` and `fileUpload/`, with `Base` left out.
+
 **Containers**:
 - `Base`, `Panel`, `Viewport`, `Accordion`
 
-**Forms** (20+ field types):
-- `Text`, `Number`, `Date`, `Time`, `Picker`, `ComboBox`, `Chip`, `Color`, `Country`, `Currency`, `Phone`, `Email`, `URL`, `Password`, `Search`, `Range`, `FileUpload`, `Hidden`, `Switch`, `Radio`, `CheckBox`, `TextArea`
+**Forms** (26 field types):
+- `CheckBox`, `Chip`, `Color`, `ComboBox`, `Country`, `Currency`, `Date`, `Display`, `Email`, `FileUpload`, `Hidden`, `IBAN`, `Number`, `Password`, `Phone`, `Picker`, `Radio`, `Range`, `Search`, `Select`, `Switch`, `Text`, `TextArea`, `Time`, `Url`, `ZipCode`
 
 **Data Display**:
-- `Grid`: Spreadsheet-like data grid with sorting, filtering, cell editing
+- `Grid` (`src/grid`, 39 classes): data grid with sorting, filtering, cell editing, header groups (`header/GroupRow`), animated rows, and tree, sparkline, progress and currency columns
 - `Table`: Simpler table component for basic data display
-- `List`: Virtualized list with selection models
+- `List` (`src/list`, 12 classes): virtualized list with selection models (`src/selection`, 24 classes)
 - `Tree`: Hierarchical data with expand/collapse
 - `Gallery`: Image gallery with multiple layout modes
 - `Helix`: 3D carousel effect for images/cards
+
+**Planning and Scheduling**:
+- `Calendar` (`src/calendar`, 28 classes): day, week, month and year views with drag-and-drop and resizable events
+- `Timeline` (`src/timeline`, 8 classes): the shared time axis, columns, event store and event editor
+- `Scheduler` (`src/scheduler`, 2 classes): resources on a timeline, with draggable events
+- `Gantt` (`src/gantt`, 11 classes): tasks on a timeline with dependencies and cascading moves
+- `Board` (`src/board`, 10 classes): card board with lanes, columns, sortable cards and a card editor
+
+**Workspaces**:
+- `Dashboard` (`src/dashboard`, 44 classes): dock layout with tabbed panels, splitters, drop previews, window tear-out and saved perspectives
+- `Desktop` (`src/desktop`, 14 classes): app windows, taskbar, launcher and tear-out to native windows
+- Drag-and-drop (`src/draggable`, 14 classes) and 8 layouts (`src/layout`, `Base` left out)
 
 **Navigation**:
 - `Tab`: Tabbed interfaces with multiple layout modes
@@ -279,6 +305,8 @@ Desktop-class application architecture:
 - `Dialog`: Modal dialogs with custom content
 - `Progress`: Progress bars and spinners
 - `Tooltip`: Contextual help on hover
+
+**Main-Thread Addons** (`src/main/addon`, 42 classes including `Base`): main-thread helpers that the workers call, for browser APIs and the third-party wrappers below
 
 **Third-Party Wrappers**:
 - `AmCharts`: Full-featured charting library
