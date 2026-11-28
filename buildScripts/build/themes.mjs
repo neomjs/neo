@@ -115,7 +115,7 @@ if (programOpts.info) {
               startDate   = new Date(),
               fileCount   = {development: 0, esm: 0, production: 0};
 
-        let boundaries, themeMap;
+        let themeMap;
 
         /**
          * @param {Object} file
@@ -145,20 +145,43 @@ if (programOpts.info) {
             const prior             = readThemeMapFile(path.join(cwd, 'dist', mode, themeMapFile)),
                   boundariesChanged = themes !== 'all' && boundaries.join(',') !== themeBoundarySelectors(prior).join(',');
 
+            themeMap = engineSeedMap ? structuredClone(engineSeedMap) : {};
+            themeMap.themes  = themesByClass;
+            themeMap.schemes = schemes;
+
             await buildFiles(getAllCssFiles('src'), mode, 'src');
 
             for (const themeFolder of themeFolders) {
-                // A partial build still refreshes already-built themes if a new boundary would leak through them.
-                if (themes === 'all' || themes === themeFolder ||
-                    (boundariesChanged && fs.existsSync(path.join(cwd, 'dist', mode, 'css', themeFolder)))) {
+                const hasOutput = fs.existsSync(path.join(cwd, 'dist', mode, 'css', themeFolder));
+
+                // Shared bindings are required by every theme. Refresh built scopes when their boundaries change.
+                if (themes === 'all' || themes === themeFolder || themeFolder === 'theme-base' ||
+                    (boundariesChanged && hasOutput)) {
                     await buildFiles(getAllCssFiles(themeFolder), mode, themeFolder);
+                } else if (hasOutput) {
+                    // Keep compiled siblings reachable in this mode without restoring entries for deleted sources.
+                    for (const file of getAllCssFiles(themeFolder)) {
+                        if (fs.statSync(getOutputPath(file, mode, themeFolder), {throwIfNoEntry: false})?.isFile()) {
+                            addItemToThemeMap(file, themeFolder)
+                        }
+                    }
                 }
             }
 
             // Publish the new boundary set only after all its dependent stylesheets were compiled.
-            const serialized = JSON.stringify(themeMap);
+            const serialized = JSON.stringify(themeMap),
+                  rootMap    = path.join(cwd, themeMapFile);
+
             fs.outputFileSync(path.join(cwd, 'dist', mode, themeMapFile), serialized);
-            fs.outputFileSync(path.join(cwd, themeMapFile), serialized);
+
+            // Zero-build Development reads the root map. Other modes only seed a missing map.
+            if (mode === 'development') {
+                fs.outputFileSync(rootMap, serialized)
+            } else if (!fs.existsSync(rootMap)) {
+                const developmentMap = path.join(cwd, 'dist/development', themeMapFile);
+
+                fs.outputFileSync(rootMap, fs.existsSync(developmentMap) ? fs.readFileSync(developmentMap) : serialized)
+            }
         }
 
         /**
@@ -235,6 +258,17 @@ if (programOpts.info) {
         }
 
         /**
+         * @summary Returns the compiled CSS path for a sheet in one environment and target folder.
+         * @param {Object} file
+         * @param {String} mode
+         * @param {String} target
+         * @returns {String}
+         */
+        function getOutputPath(file, mode, target) {
+            return path.resolve(cwd, `dist/${mode}/css/${target}/${file.relativePath}/${file.name}.css`)
+        }
+
+        /**
          * @summary Copies each source sheet to `dist/<mode>/css/<target>`, through autoprefixer and into the
          * cascade layer its folder determines, plus cssnano for esm and production; development output carries
          * a source map back to the source.
@@ -248,8 +282,7 @@ if (programOpts.info) {
             for (const file of files) {
                 addItemToThemeMap(file, target);
 
-                let folderPath = path.resolve(cwd, `dist/${mode}/css/${target}/${file.relativePath}`),
-                    destPath   = path.resolve(folderPath, `${file.name}.css`);
+                const destPath = getOutputPath(file, mode, target);
 
                 const plugins = [autoprefixer, cascadeLayerPlugin({
                     boundaries,
@@ -266,7 +299,7 @@ if (programOpts.info) {
                     map : devMode && {inline: false}
                 });
 
-                fs.mkdirpSync(folderPath);
+                fs.mkdirpSync(path.dirname(destPath));
                 fileCount[mode]++;
 
                 let currentFileNumber = fileCount.development + fileCount.esm + fileCount.production,
@@ -291,16 +324,13 @@ if (programOpts.info) {
             ? requireJson(path.resolve(neoPath, themeMapFile))
             : null;
 
-        themeMap        = engineSeedMap ? structuredClone(engineSeedMap) : {};
-        themeMap.themes = resolveThemeClassMap({
-            cssRoots           : activeRoots,
-            includeWorkspaceMap: false,
-            seedThemes         : engineSeedMap?.themes
-        });
-        boundaries = themeBoundarySelectors(themeMap.themes);
-        // Each theme's light or dark scheme, read once from its own Global.css, for the components that
-        // hand a renderer a scheme hint (Canvas, Mermaid, MonacoEditor, AmChart).
-        themeMap.schemes = resolveThemeSchemes({cssRoots: activeRoots, themes: themeMap.themes});
+        const themesByClass = resolveThemeClassMap({
+                  cssRoots           : activeRoots,
+                  includeWorkspaceMap: false,
+                  seedThemes         : engineSeedMap?.themes
+              }),
+              boundaries    = themeBoundarySelectors(themesByClass),
+              schemes       = resolveThemeSchemes({cssRoots: activeRoots, themes: themesByClass});
 
         // dist/development
         if (env === 'all' || env === 'dev') {
