@@ -22,16 +22,16 @@ Neo.mjs is not a library. It's a **comprehensive web platform**. Methodology: `s
 
 **Total: ~191,000 lines of source code (sloc) + ~74,000 lines of comments + ~341,000 lines of cognitive content (Markdown) = ~606,000 lines of curated substrate.**
 
-**Classes (State of November 28, 2026, `dev` at `ccb9b91`):** a class is a file under `src/` that calls `Neo.setupClass`; `_export.mjs` barrels and modules without a class do not count. This one command is the rule, so any reader can re-verify the number:
+**Classes (State of November 28, 2026, `dev` at `ccb9b91`):** a class is a file under `src/` that calls `Neo.setupClass(`; `_export.mjs` barrels and modules without a class do not count. This one command is the rule, the same one `buildScripts/release/engineInventory.mjs` uses for the figures in the README, so any reader can re-verify the number:
 
 ```bash
-grep -rl Neo.setupClass src --include='*.mjs' | wc -l
+grep -rl 'Neo.setupClass(' src --include='*.mjs' | wc -l
 ```
 
-It printed **527 classes** in **45** first-level directories of `src/`. The per-directory counts used in [Component Library](#component-library-the-batteries) come from:
+It printed **526 classes** in **45** first-level directories of `src/`. The per-directory counts used in [Component Library](#component-library-the-batteries) come from:
 
 ```bash
-grep -rl Neo.setupClass src --include='*.mjs' | awk -F/ 'NF>2{print $2}' | sort | uniq -c | sort -rn
+grep -rl 'Neo.setupClass(' src --include='*.mjs' | awk -F/ 'NF>2{print $2}' | sort | uniq -c | sort -rn
 ```
 
 The documentation and cognitive content count. Issues, discussions, PR conversations, and agent skills aren't artifacts; they're the agents' working memory and execution substrate, parsed by the Knowledge Base and Memory Core for context priming + retrieval.
@@ -306,7 +306,7 @@ Counts are classes per directory under `src/`, by the class rule in Understandin
 - `Progress`: Progress bars and spinners
 - `Tooltip`: Contextual help on hover
 
-**Main-Thread Addons** (`src/main/addon`, 42 classes including `Base`): main-thread helpers that the workers call, for browser APIs and the third-party wrappers below
+**Main-Thread Addons** (`src/main/addon`, 41 classes, `Base` left out): main-thread helpers that the workers call, for browser APIs and the third-party wrappers below
 
 **Third-Party Wrappers**:
 - `AmCharts`: Full-featured charting library
