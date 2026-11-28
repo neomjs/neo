@@ -14,7 +14,8 @@
  * a `Global.css`, a palette or colour-role name sits on the theme class itself under no condition, while a narrower
  * scope or a condition may re-value a scale role (`src/Global.css` classifies every effective selector arm and
  * refuses an unconditional role when any arm reaches the document or a bare theme). Pass `--contrast <foreground>
- * <background> [--theme <class-or-stem>]` (or `npm run theme-contrast -- <fg> <bg>`) to print a pair's contrast
+ * <background> [--theme <class-or-stem>]` (or `--report [--theme <class-or-stem>|all]` for every registered pair's
+ * ratio, floor and verdict per scheme; exits 1 on any failing or unmeasurable pair) (or `npm run theme-contrast -- <fg> <bg>`) to print a pair's contrast
  * ratio in each scheme with the same compositing.
  *
  * A product palette is `theme-<name>/apps/<app>/Global.css`. It re-values palette and role names, and adds none,
@@ -1329,45 +1330,12 @@ export function collectThemePaletteFailures(options) {
  */
 export function measureThemePairContrast(foregroundInput, backgroundInput, {root = repoRoot, theme = 'neo-theme-neo'} = {}) {
     const
-        cssRoot  = path.join(root, 'resources/css'),
         failures = [],
-        pairs    = [];
+        pairs    = [],
+        palettes = collectMatchingPalettes({failures, root, theme});
 
-    if (!fs.existsSync(cssRoot)) {
-        return {failures: [`[surface] missing resources/css under ${root}`], pairs}
-    }
-
-    const
-        normalized = String(theme ?? 'neo-theme-neo').trim().replace(/^\./, ''),
-        matches    = (themeClass, relPath) =>
-            normalized === 'all' ||
-            themeClass === normalized ||
-            themeClass.startsWith(`${normalized}-`) ||
-            themeClass === `neo-theme-${normalized}` ||
-            themeClass.startsWith(`neo-theme-${normalized}-`) ||
-            relPath.includes(`/${normalized}/`),
-        palettes   = [];
-
-    for (const file of cssFiles(cssRoot)) {
-        const cssRelPath = path.relative(cssRoot, file).replaceAll('\\', '/');
-
-        if (!isThemeGlobal(cssRelPath)) {
-            continue
-        }
-
-        const
-            relPath = path.relative(root, file).replaceAll('\\', '/'),
-            sheets  = readThemeDeclarations(readSheet(file));
-
-        for (const [themeClass, declarations] of sheets) {
-            if ([...declarations.keys()].some(name => name.startsWith('--neo-palette-')) && matches(themeClass, relPath)) {
-                palettes.push({declarations, relPath, themeClass})
-            }
-        }
-    }
-
-    if (!palettes.length) {
-        return {failures: [`[theme] no palette matches '${theme}' under resources/css`], pairs}
+    if (!palettes) {
+        return {failures, pairs}
     }
 
     for (const {declarations, relPath, themeClass} of palettes) {
@@ -1410,6 +1378,121 @@ export function measureThemePairContrast(foregroundInput, backgroundInput, {root
     }
 
     return {failures, pairs}
+}
+
+/**
+ * @summary Reports every registered contrast pair (or a caller-supplied list) for each matching theme palette.
+ * Each row carries the unrounded ratio, the floor and a verdict; the CSS tree is parsed once.
+ * @param {Object} [options={}]
+ * @param {String} [options.root=repoRoot]
+ * @param {String} [options.theme='all']
+ * @param {Array<Array>} [options.pairs=CONTRAST_PAIRS] `[foreground, background, floor]` entries
+ * @returns {{failures: String[], rows: Array<{background: String, floor: Number, foreground: String, formatted: String, ratio: Number|null, relPath: String, scheme: String, themeClass: String, verdict: String}>}}
+ */
+export function reportThemeContrast({root = repoRoot, theme = 'all', pairs = CONTRAST_PAIRS} = {}) {
+    const
+        failures = [],
+        rows     = [],
+        palettes = collectMatchingPalettes({failures, root, theme});
+
+    if (!palettes) {
+        return {failures, rows}
+    }
+
+    for (const {declarations, relPath, themeClass} of palettes) {
+        const scheme = declarations.get(SCHEME);
+
+        if (scheme !== 'light' && scheme !== 'dark') {
+            failures.push(`[scheme] ${relPath} (.${themeClass}) declares no ${SCHEME} of light or dark`);
+            continue
+        }
+
+        for (const [fgInput, bgInput, floor] of pairs) {
+            const
+                foreground = resolveMeasuredName(fgInput, declarations),
+                background = resolveMeasuredName(bgInput, declarations);
+
+            if (!foreground || !background) {
+                failures.push(`[name] ${relPath} (.${themeClass}) does not declare '${foreground ? bgInput : fgInput}' as a palette or colour-role name`);
+                continue
+            }
+
+            const ratio = measurePairRatio({background, declarations, foreground, scheme});
+
+            if (ratio === null) {
+                failures.push(`[pair] ${relPath} .${themeClass} (${scheme}) ${foreground} on ${background}: cannot measure`);
+                continue
+            }
+
+            const pass = ratio >= floor;
+
+            if (!pass) {
+                failures.push(`[contrast] ${relPath} .${themeClass} (${scheme}) ${foreground} on ${background}: ${ratio.toFixed(2)}:1 is below the ${floor}:1 floor`)
+            }
+
+            rows.push({
+                background, floor, foreground, ratio, relPath, scheme, themeClass,
+                formatted: `${ratio.toFixed(2)}:1`,
+                verdict  : pass ? 'pass' : 'FAIL'
+            })
+        }
+    }
+
+    return {failures, rows}
+}
+
+/**
+ * @summary Reads the theme-global sheets once and returns the palettes matching `theme`, or `null` after pushing
+ * a diagnostic into `failures`.
+ * @param {Object} data
+ * @param {String[]} data.failures
+ * @param {String} data.root
+ * @param {String} data.theme
+ * @returns {Array|null}
+ */
+function collectMatchingPalettes({failures, root, theme}) {
+    const cssRoot = path.join(root, 'resources/css');
+
+    if (!fs.existsSync(cssRoot)) {
+        failures.push(`[surface] missing resources/css under ${root}`);
+        return null
+    }
+
+    const
+        normalized = String(theme ?? 'neo-theme-neo').trim().replace(/^\./, ''),
+        matches    = (themeClass, relPath) =>
+            normalized === 'all' ||
+            themeClass === normalized ||
+            themeClass.startsWith(`${normalized}-`) ||
+            themeClass === `neo-theme-${normalized}` ||
+            themeClass.startsWith(`neo-theme-${normalized}-`) ||
+            relPath.includes(`/${normalized}/`),
+        palettes   = [];
+
+    for (const file of cssFiles(cssRoot)) {
+        const cssRelPath = path.relative(cssRoot, file).replaceAll('\\', '/');
+
+        if (!isThemeGlobal(cssRelPath)) {
+            continue
+        }
+
+        const
+            relPath = path.relative(root, file).replaceAll('\\', '/'),
+            sheets  = readThemeDeclarations(readSheet(file));
+
+        for (const [themeClass, declarations] of sheets) {
+            if ([...declarations.keys()].some(name => name.startsWith('--neo-palette-')) && matches(themeClass, relPath)) {
+                palettes.push({declarations, relPath, themeClass})
+            }
+        }
+    }
+
+    if (!palettes.length) {
+        failures.push(`[theme] no palette matches '${theme}' under resources/css`);
+        return null
+    }
+
+    return palettes
 }
 
 /**
@@ -1469,9 +1552,25 @@ function runRoots(cwd = process.cwd()) {
 }
 
 if (isEntryModule(import.meta.url)) {
-    const contrastArgs = parseContrastCli(process.argv.slice(2));
+    const
+        cliArgs      = process.argv.slice(2),
+        contrastArgs = parseContrastCli(cliArgs);
 
-    if (contrastArgs) {
+    if (cliArgs.includes('--report') && !contrastArgs) {
+        const
+            themeIndex = cliArgs.findIndex(arg => arg === '--theme' || arg.startsWith('--theme=')),
+            theme      = themeIndex < 0 ? 'all' : cliArgs[themeIndex].startsWith('--theme=') ? cliArgs[themeIndex].slice(8) : (cliArgs[themeIndex + 1] ?? ''),
+            {failures, rows} = reportThemeContrast({theme});
+
+        console.log('theme class | scheme | foreground | background | ratio | floor | verdict');
+        rows.forEach(row => console.log(`${row.themeClass} | ${row.scheme} | ${row.foreground} | ${row.background} | ${row.ratio.toFixed(2)}:1 | ${row.floor}:1 | ${row.verdict}`));
+
+        if (failures.length) {
+            console.error('✗ theme contrast report FAILED:\n');
+            failures.forEach(failure => console.error('    ' + failure));
+            process.exit(1)
+        }
+    } else if (contrastArgs) {
         if (!contrastArgs.foreground || !contrastArgs.background) {
             console.error('Usage: check-theme-palette.mjs --contrast <foreground> <background> [--theme <theme>]');
             process.exit(1)

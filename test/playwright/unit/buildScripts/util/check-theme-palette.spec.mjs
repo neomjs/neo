@@ -505,6 +505,24 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         ])
     });
 
+    test('reportThemeContrast reports every pair per scheme and flags a weak custom pair', async () => {
+        const {reportThemeContrast} = await import(modulePath);
+        const report = reportThemeContrast({theme: 'all'});
+
+        expect(report.failures).toEqual([]);
+        expect(report.rows.length).toBeGreaterThanOrEqual(CONTRAST_PAIRS.length * 2);
+        expect(report.rows.every(row => row.verdict === 'pass')).toBe(true);
+
+        const single = measureThemePairContrast('text-default', 'background-selected');
+        const custom = reportThemeContrast({pairs: [['text-default', 'background-selected', 100]], theme: 'neo-theme-neo'});
+
+        expect(custom.rows.map(row => row.ratio)).toEqual(single.pairs.map(pair => pair.ratio));
+        expect(custom.rows.every(row => row.verdict === 'FAIL')).toBe(true);
+        expect(custom.failures).toHaveLength(2);
+        expect(reportThemeContrast({theme: 'no-such-theme'}).failures[0]).toContain('[theme]');
+        expect(reportThemeContrast({pairs: [['nope', 'background-selected', 3]], theme: 'neo-theme-neo'}).failures[0]).toContain('[name]')
+    });
+
     test('measureThemePairContrast and the --contrast CLI print both scheme ratios and match checkPalette across every checked pair', () => {
         const selected = measureThemePairContrast('text-default', 'background-selected');
 
