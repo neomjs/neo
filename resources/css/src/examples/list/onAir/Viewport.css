@@ -3,29 +3,28 @@
 .air-desk,
 .air-presenter-window,
 .air-list {
-    --air-mono : ui-monospace, "SFMono-Regular", Consolas, monospace;
-    --air-sans : "Source Sans 3", "Segoe UI", system-ui, sans-serif;
-    --air-serif: Georgia, "Times New Roman", serif;
+    --neo-air-display-font-family: Georgia, "Times New Roman", serif;
+    --neo-air-font-family        : "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+    --neo-air-label-font-family  : ui-monospace, "SFMono-Regular", Consolas, monospace;
 }
 
 .air-desk,
 .air-presenter-window {
-    background  : var(--air-night);
-    box-sizing  : border-box;
-    color       : var(--air-paper);
-    color-scheme: var(--air-scheme, dark);
-    font-family : var(--air-sans);
-    overflow-y  : auto;
+    background : var(--neo-air-background-color);
+    box-sizing : border-box;
+    color      : var(--neo-air-color);
+    font-family: var(--neo-air-font-family);
+    overflow-y : auto;
 }
 
 .air-desk {
     padding: 0 clamp(20px, 4vw, 72px) 32px;
 
     & > :is(.air-mast, .air-heading, .air-layout) {
-        box-sizing  : border-box;
+        box-sizing   : border-box;
         margin-inline: auto;
-        max-width   : 1460px;
-        width       : 100%;
+        max-width    : 1460px;
+        width        : 100%;
     }
 
     :is(.air-mast, .air-clock, .air-heading, .air-layout, .air-vision, .air-rundown, .air-transport, .air-monitor-actions) {
@@ -36,7 +35,7 @@
 
 .air-mast {
     align-items    : center;
-    border-bottom  : 1px solid var(--air-rule);
+    border-bottom  : 1px solid var(--neo-air-border-color);
     display        : flex;
     gap            : 18px;
     justify-content: space-between;
@@ -58,7 +57,7 @@
 .air-channel,
 .air-feed-label,
 .air-feed-sub {
-    font-family: var(--air-mono);
+    font-family: var(--neo-air-label-font-family);
 }
 
 .air-station {
@@ -71,9 +70,10 @@
     text-transform: uppercase;
 
     &::before {
-        background: repeating-linear-gradient(90deg, var(--air-gold) 0 4px, transparent 4px 7px);
+        background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px);
         clip-path : polygon(0 35%, 20% 35%, 20% 15%, 49% 15%, 49% 0, 71% 0, 71% 22%, 100% 22%,
                             100% 80%, 71% 80%, 71% 100%, 49% 100%, 49% 85%, 20% 85%, 20% 65%, 0 65%);
+        color     : var(--neo-air-cue-color);
         content   : "";
         flex      : 0 0 25px;
         height    : 22px;
@@ -82,14 +82,14 @@
 
 .air-clock {
     align-items         : baseline;
-    color               : var(--air-gold);
+    color               : var(--neo-air-cue-color);
     display             : flex;
     font-size           : clamp(13px, 1.25vw, 18px);
     font-variant-numeric: tabular-nums;
     gap                 : 9px;
     letter-spacing      : .06em;
     white-space         : nowrap;
-    span   {color: var(--air-muted); font-size: 10px; text-transform: uppercase;}
+    span   {color: var(--neo-air-meta-color); font-size: 10px; text-transform: uppercase;}
     strong {font-size: 1.2em; font-weight: 600;}
 }
 
@@ -97,8 +97,8 @@
     padding: clamp(20px, 3.1vh, 38px) 0 clamp(16px, 2.8vh, 32px);
 
     h1 {
-        color         : var(--air-paper);
-        font          : 500 clamp(39px, 4.4vw, 70px)/1 var(--air-serif);
+        color         : var(--neo-air-color);
+        font          : 500 clamp(39px, 4.4vw, 70px)/1 var(--neo-air-display-font-family);
         letter-spacing: -.052em;
         margin        : 4px 0 7px;
     }
@@ -115,8 +115,8 @@
     text-transform: uppercase;
 }
 
-.air-kicker              {color: var(--air-gold);}
-.air-brief, .air-helper  {color: var(--air-muted); margin: 0;}
+.air-kicker              {color: var(--neo-air-cue-color);}
+.air-brief, .air-helper  {color: var(--neo-air-meta-color); margin: 0;}
 .air-brief               {font-size: clamp(15px, 1.2vw, 19px); line-height: 1.38;}
 .air-helper              {font-size: 14px; line-height: 1.36;}
 
@@ -138,6 +138,7 @@
     border       : 1px solid #43505a;
     border-radius: 8px;
     box-shadow   : 0 10px 30px #03070b33;
+    color-scheme : var(--neo-air-monitor-color-scheme);
     overflow     : hidden;
 }
 
@@ -154,7 +155,7 @@
 .air-channel {color: #c0cbd0;}
 .air-tally {
     align-items: center;
-    color      : var(--air-red);
+    color      : var(--neo-air-tally-color);
     display    : inline-flex;
     gap        : 7px;
     &::before {background: currentColor; border-radius: 50%; content: ""; height: 7px; width: 7px;}
@@ -200,7 +201,7 @@
 }
 
 .air-feed-title {
-    font          : 550 clamp(30px, 4vw, 70px)/.99 var(--air-serif);
+    font          : 550 clamp(30px, 4vw, 70px)/.99 var(--neo-air-display-font-family);
     letter-spacing: -.045em;
     margin        : 0;
     max-width     : 90%;
@@ -222,7 +223,7 @@
                     linear-gradient(0deg, #0b111ec7, transparent 70%);
     }
     .air-feed-title {
-        border-left : 4px solid var(--air-gold);
+        border-left : 4px solid var(--neo-air-cue-border-color);
         font-size   : clamp(36px, 4.8vw, 80px);
         padding-left: 12px;
     }
@@ -266,29 +267,29 @@
     background-image: none !important;
     &::before {background: none;}
     .air-feed-title {color: #ddd6ca;}
-    .air-feed-label {color: var(--air-red);}
+    .air-feed-label {color: var(--neo-air-tally-color);}
 }
 
 .air-presenter {
-    background      : var(--air-panel);
-    border          : 1px solid var(--air-rule);
-    border-inline-start: 3px solid var(--air-gold);
-    border-radius   : 3px;
-    box-sizing      : border-box;
-    color           : var(--air-paper);
-    padding         : 12px 17px 13px;
+    background         : var(--neo-air-panel-background-color);
+    border             : 1px solid var(--neo-air-border-color);
+    border-inline-start: 3px solid var(--neo-air-cue-border-color);
+    border-radius      : 3px;
+    box-sizing         : border-box;
+    color              : var(--neo-air-color);
+    padding            : 12px 17px 13px;
 
     .air-presenter-label {
-        color         : var(--air-gold);
-        font          : 650 11px/1.4 var(--air-mono);
+        color         : var(--neo-air-cue-color);
+        font          : 650 11px/1.4 var(--neo-air-label-font-family);
         letter-spacing: .09em;
         margin        : 0;
         text-transform: uppercase;
     }
 }
 
-.air-cue    {font: 500 clamp(20px, 1.65vw, 29px)/1.2 var(--air-serif); margin: 4px 0;}
-.air-detail {color: var(--air-muted); font-size: 14px; line-height: 1.4; margin: 0;}
+.air-cue    {font: 500 clamp(20px, 1.65vw, 29px)/1.2 var(--neo-air-display-font-family); margin: 4px 0;}
+.air-detail {color: var(--neo-air-meta-color); font-size: 14px; line-height: 1.4; margin: 0;}
 
 .air-monitor-actions,
 .air-transport {align-items: center; display: flex; flex-wrap: wrap; gap: 8px;}
@@ -300,11 +301,11 @@
 }
 
 .air-section {
-    border-top: 2px solid var(--air-gold);
+    border-top: 2px solid var(--neo-air-cue-border-color);
     padding   : 13px 0 0;
 
     h2 {
-        font          : 500 clamp(26px, 2.25vw, 38px)/1.08 var(--air-serif);
+        font          : 500 clamp(26px, 2.25vw, 38px)/1.08 var(--neo-air-display-font-family);
         letter-spacing: -.035em;
         margin        : 5px 0 6px;
     }
@@ -313,9 +314,9 @@
 /* The drag proxy sits outside .air-desk. Its cloned list keeps these rules and its own palette. */
 .air-list.neo-list {
     background  : transparent;
-    border-top  : 1px solid var(--air-rule);
-    color       : var(--air-paper);
-    font-family : var(--air-sans);
+    border-top  : 1px solid var(--neo-air-border-color);
+    color       : var(--neo-air-color);
+    font-family : var(--neo-air-font-family);
     list-style  : none;
     margin      : 0;
     min-width   : 0;
@@ -323,11 +324,11 @@
 
     .neo-list-item {
         align-items          : center;
-        background-color     : var(--air-panel);
+        background-color     : var(--neo-air-panel-background-color);
         border               : 0;
-        border-bottom        : 1px solid var(--air-rule);
+        border-bottom        : 1px solid var(--neo-air-border-color);
         box-sizing           : border-box;
-        color                : var(--air-paper);
+        color                : var(--neo-air-color);
         cursor               : grab;
         display              : grid;
         gap                  : clamp(8px, 1vw, 16px);
@@ -337,54 +338,54 @@
         user-select          : none;
         white-space          : normal;
 
-        &:hover {background-color: var(--air-hover); color: var(--air-paper);}
+        &:hover {background-color: var(--neo-air-item-background-color-hover); color: var(--neo-air-color);}
         &:active {cursor: grabbing;}
         &[aria-selected="true"], &.neo-selected {
-            background-color: var(--air-selected);
-            box-shadow      : inset 3px 0 var(--air-gold);
-            color           : var(--air-paper);
+            background-color: var(--neo-air-item-background-color-selected);
+            box-shadow      : inset 3px 0 var(--neo-air-cue-border-color);
+            color           : var(--neo-air-color);
         }
         &:focus-visible, &.neo-navigator-active-item {
-            outline       : 2px solid var(--air-gold);
+            outline       : 2px solid var(--neo-air-item-outline-color-focus);
             outline-offset: -3px;
         }
     }
 
     .neo-list-item:first-child {
-        box-shadow: inset 3px 0 var(--air-gold);
-        .air-order {color: var(--air-gold);}
+        box-shadow: inset 3px 0 var(--neo-air-cue-border-color);
+        .air-order {color: var(--neo-air-cue-color);}
     }
 }
 
 .air-grip {
-    color : var(--air-grip);
+    color : var(--neo-air-grip-color);
     cursor: grab;
 }
 
 .air-order,
 .air-duration {
-    color               : var(--air-duration);
-    font                : 500 12px/1.3 var(--air-mono);
+    color               : var(--neo-air-duration-color);
+    font                : 500 12px/1.3 var(--neo-air-label-font-family);
     font-variant-numeric: tabular-nums;
 }
 
 .air-duration {justify-self: end; white-space: nowrap;}
-.air-order    {color: var(--air-order);}
+.air-order    {color: var(--neo-air-order-color);}
 .air-row-label {
     display  : grid;
     gap      : 3px;
     min-width: 0;
     strong   {font-size: 16px; font-weight: 650; line-height: 1.15;}
-    small    {color: var(--air-muted); font-size: 13px; line-height: 1.25;}
+    small    {color: var(--neo-air-meta-color); font-size: 13px; line-height: 1.25;}
 }
 
 .air-desk .neo-button:is(.air-primary, .air-secondary, .air-quiet) {
     background   : transparent;
-    border       : 1px solid var(--air-btn-border);
+    border       : 1px solid var(--neo-air-btn-border-color);
     border-radius: 4px;
     box-shadow   : none;
     box-sizing   : border-box;
-    color        : var(--air-paper);
+    color        : var(--neo-air-color);
     height       : auto;
     margin       : 0;
     min-height   : 39px;
@@ -392,18 +393,18 @@
     padding      : 7px 13px;
 
     .neo-button-glyph, .neo-button-text {color: inherit;}
-    .neo-button-text {font: 650 14px/1.2 var(--air-sans); text-transform: none;}
-    &:hover {background: var(--air-btn-hover-bg); border-color: var(--air-btn-hover-border);}
-    &:focus-visible {outline: 2px solid var(--air-btn-focus); outline-offset: 3px;}
-    &.air-primary {background: var(--air-gold); border-color: var(--air-gold); color: var(--air-primary-ink);}
-    &.air-primary:hover {background: var(--air-primary-hover); border-color: var(--air-primary-hover);}
-    &.air-quiet {border-color: transparent; color: var(--air-btn-quiet);}
+    .neo-button-text {font: 650 14px/1.2 var(--neo-air-font-family); text-transform: none;}
+    &:hover {background: var(--neo-air-btn-background-color-hover); border-color: var(--neo-air-btn-border-color-hover);}
+    &:focus-visible {outline: 2px solid var(--neo-air-btn-outline-color-focus); outline-offset: 3px;}
+    &.air-primary {background: var(--neo-air-btn-primary-background-color); border-color: transparent; color: var(--neo-air-btn-primary-color);}
+    &.air-primary:hover {background: var(--neo-air-btn-primary-background-color-hover); border-color: transparent;}
+    &.air-quiet {border-color: transparent; color: var(--neo-air-btn-quiet-color);}
     &.neo-disabled, &:disabled {cursor: default; opacity: .48;}
 }
 
 .air-result {
-    border-top : 1px solid var(--air-rule);
-    color      : var(--air-paper);
+    border-top : 1px solid var(--neo-air-border-color);
+    color      : var(--neo-air-color);
     font-size  : 15px;
     line-height: 1.4;
     margin     : 0;
@@ -412,39 +413,39 @@
 }
 
 .air-plan {
-    --air-marker : var(--air-gold);
-    --air-line-at: 38.1%;
-    background  : var(--air-panel);
-    border      : 1px solid var(--air-rule);
-    border-radius: 4px;
-    box-sizing  : border-box;
-    min-width   : 0;
-    padding     : 13px 15px;
+    --neo-air-line-at          : 38.1%;
+    --neo-air-plan-marker-color: var(--neo-air-cue-color);
+    background                 : var(--neo-air-panel-background-color);
+    border                     : 1px solid var(--neo-air-border-color);
+    border-radius              : 4px;
+    box-sizing                 : border-box;
+    min-width                  : 0;
+    padding                    : 13px 15px;
 
-    &.air-risk {--air-marker: var(--air-risk);}
-    &.air-safe {--air-marker: var(--air-safe);}
+    &.air-risk {--neo-air-plan-marker-color: var(--neo-air-risk-color);}
+    &.air-safe {--neo-air-plan-marker-color: var(--neo-air-safe-color);}
 }
 
 .air-plan-heading {
-    color         : var(--air-paper);
-    font          : 650 11px/1.3 var(--air-mono);
+    color         : var(--neo-air-color);
+    font          : 650 11px/1.3 var(--neo-air-label-font-family);
     letter-spacing: .08em;
     margin        : 0 0 10px;
     text-transform: uppercase;
 }
 
 .air-track {
-    display   : flex;
-    height    : 30px;
-    isolation : isolate;
-    position  : relative;
+    display  : flex;
+    height   : 30px;
+    isolation: isolate;
+    position : relative;
 }
 
 .air-slot {
     align-content: center;
     box-sizing   : border-box;
     flex-basis   : 0;
-    font         : 650 13px/1 var(--air-sans);
+    font         : 650 13px/1 var(--neo-air-font-family);
     min-width    : 0;
     overflow     : hidden;
     text-indent  : 9px;
@@ -454,16 +455,17 @@
 .air-slot-guest {background: #4a4462; color: #f4eafe;}
 .air-slot-film  {background: #305768; color: #e4f5f6;}
 .air-line-marker {
-    background    : var(--air-marker);
-    bottom        : -3px;
-    box-shadow    : 0 0 0 1px var(--air-marker-ring);
-    left          : var(--air-line-at);
-    position      : absolute;
-    top           : -2px;
-    width         : 2px;
-    z-index       : 1;
+    background: currentColor;
+    bottom    : -3px;
+    box-shadow: 0 0 0 1px var(--neo-air-marker-ring-background-color);
+    color     : var(--neo-air-plan-marker-color);
+    left      : var(--neo-air-line-at);
+    position  : absolute;
+    top       : -2px;
+    width     : 2px;
+    z-index   : 1;
     &::before {
-        background: var(--air-marker);
+        background: currentColor;
         clip-path : polygon(0 0, 100% 0, 50% 100%);
         content   : "";
         height    : 5px;
@@ -475,9 +477,9 @@
 }
 
 .air-axis {
-    color               : var(--air-muted);
+    color               : var(--neo-air-meta-color);
     display             : flex;
-    font                : 500 10px/1.3 var(--air-mono);
+    font                : 500 10px/1.3 var(--neo-air-label-font-family);
     font-variant-numeric: tabular-nums;
     justify-content     : space-between;
     margin-top          : 6px;
@@ -485,15 +487,15 @@
     white-space         : nowrap;
 
     span:nth-child(2) {
-        color    : var(--air-marker);
-        left     : var(--air-line-at);
+        color    : var(--neo-air-plan-marker-color);
+        left     : var(--neo-air-line-at);
         position : absolute;
         transform: translateX(-50%);
     }
 }
 
 .air-margin {
-    color      : var(--air-marker);
+    color      : var(--neo-air-plan-marker-color);
     font-size  : 14px;
     font-weight: 600;
     line-height: 1.3;
@@ -501,10 +503,10 @@
 }
 
 .neo-viewport.air-presenter-window {
-    align-content: center;
-    display      : grid;
+    align-content        : center;
+    display              : grid;
     grid-template-columns: minmax(0, 1fr);
-    padding      : clamp(20px, 6vw, 80px);
+    padding              : clamp(20px, 6vw, 80px);
 
     .air-presenter {padding: clamp(18px, 4vw, 54px);}
     .air-cue       {font-size: clamp(28px, 5.4vw, 78px);}

@@ -1,0 +1,123 @@
+{
+    "entries": {
+        "--air-btn-border": {
+            "to": "--neo-air-btn-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-btn-focus": {
+            "to": "--neo-air-btn-outline-color-focus",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-btn-hover-bg": {
+            "to": "--neo-air-btn-background-color-hover",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-btn-hover-border": {
+            "to": "--neo-air-btn-border-color-hover",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-btn-quiet": {
+            "to": "--neo-air-btn-quiet-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-duration": {
+            "to": "--neo-air-duration-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-gold": {
+            "split": [
+                "--neo-air-btn-primary-background-color",
+                "--neo-air-cue-border-color",
+                "--neo-air-cue-color",
+                "--neo-air-item-outline-color-focus"
+            ],
+            "rule": "neo-prefix+css-property-suffix+split-by-reader",
+            "reason": "One studio gold painted cue text/glyphs, cue borders/inset bars, list focus outlines, and the primary transport button fill."
+        },
+        "--air-grip": {
+            "to": "--neo-air-grip-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-hover": {
+            "to": "--neo-air-item-background-color-hover",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-line-at": {
+            "to": "--neo-air-line-at",
+            "rule": "neo-prefix"
+        },
+        "--air-marker": {
+            "to": "--neo-air-plan-marker-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-marker-ring": {
+            "to": "--neo-air-marker-ring-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-mono": {
+            "to": "--neo-air-label-font-family",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-muted": {
+            "to": "--neo-air-meta-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-night": {
+            "to": "--neo-air-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-order": {
+            "to": "--neo-air-order-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-panel": {
+            "to": "--neo-air-panel-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-paper": {
+            "to": "--neo-air-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-primary-hover": {
+            "to": "--neo-air-btn-primary-background-color-hover",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-primary-ink": {
+            "to": "--neo-air-btn-primary-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-red": {
+            "to": "--neo-air-tally-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-risk": {
+            "to": "--neo-air-risk-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-rule": {
+            "to": "--neo-air-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-safe": {
+            "to": "--neo-air-safe-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-sans": {
+            "to": "--neo-air-font-family",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-scheme": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "resources/css/src/Global.css sets color-scheme on every themed scope."
+        },
+        "--air-selected": {
+            "to": "--neo-air-item-background-color-selected",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--air-serif": {
+            "to": "--neo-air-display-font-family",
+            "rule": "neo-prefix+css-property-suffix"
+        }
+    }
+}

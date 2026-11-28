@@ -1,0 +1,28 @@
+[class*="neo-theme-"] { /* .air-desk, .air-presenter-window, .air-list */
+    --neo-air-background-color                  : var(--neo-color-background-canvas);
+    --neo-air-border-color                      : var(--neo-color-border-default);
+    --neo-air-btn-background-color-hover        : var(--neo-color-background-neutral-hover);
+    --neo-air-btn-border-color                  : var(--neo-color-border-default);
+    --neo-air-btn-border-color-hover            : var(--neo-color-border-strong);
+    --neo-air-btn-outline-color-focus           : var(--neo-color-focus-ring);
+    --neo-air-btn-primary-background-color      : var(--neo-color-background-accent);
+    --neo-air-btn-primary-background-color-hover: var(--neo-color-background-accent-hover);
+    --neo-air-btn-primary-color                 : var(--neo-color-text-on-accent);
+    --neo-air-btn-quiet-color                   : var(--neo-color-text-muted);
+    --neo-air-color                             : var(--neo-color-text-default);
+    --neo-air-cue-border-color                  : var(--neo-color-border-warning);
+    --neo-air-cue-color                         : var(--neo-color-text-warning);
+    --neo-air-duration-color                    : var(--neo-color-text-muted);
+    --neo-air-grip-color                        : var(--neo-color-text-muted);
+    --neo-air-item-background-color-hover       : var(--neo-color-background-neutral-hover);
+    --neo-air-item-background-color-selected    : var(--neo-color-background-selected);
+    --neo-air-item-outline-color-focus          : var(--neo-color-focus-ring);
+    --neo-air-marker-ring-background-color      : var(--neo-color-background-surface-raised);
+    --neo-air-meta-color                        : var(--neo-color-text-muted);
+    --neo-air-monitor-color-scheme              : dark;
+    --neo-air-order-color                       : var(--neo-color-text-muted);
+    --neo-air-panel-background-color            : var(--neo-color-background-surface-raised);
+    --neo-air-risk-color                        : var(--neo-color-text-danger);
+    --neo-air-safe-color                        : var(--neo-color-text-success);
+    --neo-air-tally-color                       : var(--neo-color-text-danger);
+}
