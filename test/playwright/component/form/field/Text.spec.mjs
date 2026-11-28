@@ -1032,12 +1032,10 @@ test.describe('Neo.form.field.Text', () => {
                 '/dist/development/css/src/form/field/Text.css',
                 '/dist/development/css/src/form/field/ComboBox.css',
                 '/dist/development/css/src/form/field/trigger/Base.css',
-                '/dist/development/css/theme-base/Global.css',
                 '/dist/development/css/theme-base/form/field/Text.css',
+                '/dist/development/css/theme-base/form/field/ComboBox.css',
                 '/dist/development/css/theme-base/form/field/trigger/Base.css',
-                '/dist/development/css/theme-neo/Global.css',
-                '/dist/development/css/theme-light/Global.css',
-                '/dist/development/css/theme-light/form/field/Text.css'
+                '/dist/development/css/theme-neo/Global.css'
             ];
 
             await Promise.all(sheets.map(href =>
