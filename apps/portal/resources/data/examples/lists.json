@@ -139,6 +139,26 @@
         "lookFor": "Watch a portrait slide in every four seconds, then change the height and width in the panel."
     },
     {
+        "id": "phone-photo-strip",
+        "environments": ["Desktop", "Mobile"],
+        "image": "devmode/photo-strip-14.jpg",
+        "hasLightCover": true,
+        "name": "Photo strip",
+        "sourceUrl": "examples/component/photoStrip",
+        "urls": {
+            "devmode": "examples/component/photoStrip/index.html",
+            "dist_dev": "dist/development/examples/component/photoStrip/index.html",
+            "dist_esm": "dist/esm/examples/component/photoStrip/index.html",
+            "dist_prod": "dist/production/examples/component/photoStrip/index.html"
+        },
+        "hiddenIn": [],
+        "family": "lists",
+        "order": 305,
+        "component": "Carousel, Progress and Toast",
+        "feature": "A photo carousel with paging buttons, swipe, and a simulated upload",
+        "lookFor": "Page through the photos, add a sample, then dismiss the completion toast."
+    },
+    {
         "id": "list-base",
         "kind": "component",
         "image": "devmode/tiles/list-base-14.jpg",
