@@ -398,6 +398,33 @@ This process allows you to continue your work without being blocked, while also 
 
 If you are creating a one-off, custom theme that will never be nested, this rule is less critical. However, for creating robust, reusable themes, sticking to the "structure vs. skin" separation is essential.
 
+### Value Typography vs. Interface Chrome
+
+Data-heavy skins often pair a proportional sans face (`--neo-font-family-sans`) on labels, column headers, buttons, and navigation menus with a fixed-advance monospace face (`--neo-font-family-mono`) on stored record values and picker options. Because `theme-base` binds each value reader to its own component variable, a theme can opt into monospace values in its value sheets without shifting surrounding chrome:
+
+| Hook | Value sheet | What it styles | What stays on its own font |
+|---|---|---|---|
+| `--neo-grid-cell-font-family` | `grid/Body.css` | `.neo-grid-cell` record text | `.neo-grid-header-button`, icon columns (`Neo.grid.column.Icon`), and component columns (`Neo.grid.column.Component`) |
+| `--neo-combobox-option-font-family` | `form/field/ComboBox.css` | `.neo-combobox-list .neo-list-item` option rows, including floating popups mounted on `document.body` | Ordinary `Neo.list.Base` navigation lists, `Neo.menu.List` command menus, and checkbox/icon glyphs |
+| `--neo-textfield-input-font-family` | `form/field/Text.css` | `<input>` / `<textarea>` text and `ComboBox` typeahead hints | `.neo-textfield-label`, `.neo-textfield-sublabel`, and `.neo-button-text` |
+| `--neo-selectfield-input-font-family` | `form/field/Select.css` | Native `<select>` and `<option>` values | `.neo-selectfield-label` |
+
+```css readonly
+/* resources/css/theme-my-ledger/grid/Body.css (layer neo.theme) */
+.neo-theme-my-ledger-light,
+.neo-theme-my-ledger-dark {
+    --neo-grid-cell-font-family: var(--neo-font-family-mono);
+}
+
+/* resources/css/theme-my-ledger/form/field/ComboBox.css (layer neo.theme) */
+.neo-theme-my-ledger-light,
+.neo-theme-my-ledger-dark {
+    --neo-combobox-option-font-family: var(--neo-font-family-mono);
+}
+```
+
+When a `ComboBox` or other `Neo.form.field.Picker` opens inside a nested themed container, `Picker` resolves the closest explicit `theme` config or `neo-theme-*` class along its component ancestry and stamps it onto the floating `.neo-picker-container` on `document.body`, so both `color-scheme` and `--neo-combobox-option-font-family` follow the inner container rather than the outer page.
+
 ## 7. Creating a New Theme
 
 Start from an existing theme with the theme generator. It gives you the base's value sheets under a new theme name, so you can change the palette without reconstructing every component's variables or editing the installed engine.

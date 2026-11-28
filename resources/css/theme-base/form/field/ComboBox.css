@@ -4,6 +4,7 @@
     --neo-combobox-list-search-background-color  : inherit;
     --neo-combobox-list-search-color             : var(--neo-color-text-warning);
     --neo-combobox-list-search-color-selected    : var(--neo-color-text-warning);
+    --neo-combobox-option-font-family            : var(--neo-font-family-sans);
     --neo-combobox-picker-container-border       : var(--neo-border-width-thin) solid var(--neo-color-border-default);
     --neo-combobox-picker-container-border-radius: var(--neo-radius-small);
 }

@@ -148,20 +148,19 @@ class Picker extends Text {
     }
 
     /**
-     * Triggered after the theme config got changed
+     * @summary Synchronizes the field's theme class and propagates ancestor or local theme changes to its floating picker.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
      */
     afterSetTheme(value, oldValue) {
         super.afterSetTheme(value, oldValue);
-
-        if (this.picker) {
-            this.picker.theme = value
-        }
+        this.syncPickerTheme()
     }
 
     /**
+     * @summary Creates the floating picker container on `document.body` carrying the field's effective component-tree theme.
+     *
      * The picker floats on the document body, and belongs to this field: `parentComponent` puts it into the field's
      * component tree, which is the tree {@link Neo.manager.Focus} reads. Focus moving between the input and the
      * picker is then a move inside the field — the field and every ancestor keep `containsFocus`, and none of them
@@ -193,7 +192,7 @@ class Picker extends Text {
             items                   : pickerComponent ? [pickerComponent] : [],
             maxHeight               : me.pickerMaxHeight,
             parentComponent         : me,
-            theme                   : me.theme,
+            theme                   : me.resolvePickerTheme(),
             width                   : pickerWidth,
             windowId                : me.windowId,
             ...me.pickerConfig
@@ -368,10 +367,40 @@ class Picker extends Text {
     }
 
     /**
-     *
+     * @summary Resolves the closest explicit `theme` config or `neo-theme-*` class along this field's component ancestry.
+     * Returns `null` when no component in the chain sets one, letting the `document.body` picker inherit from `body`.
+     * @returns {String|null}
+     * @protected
+     */
+    resolvePickerTheme() {
+        let component  = this,
+            themeMatch = 'neo-theme-';
+
+        while (component) {
+            if (component.theme) {
+                return component.theme
+            }
+
+            for (const item of component.cls || []) {
+                if (item.startsWith(themeMatch)) {
+                    return item
+                }
+            }
+
+            component = component.parent
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Synchronizes the floating picker's theme and mounts it visibly.
      */
     showPicker() {
-        this.getPicker().hidden = false
+        let picker = this.getPicker();
+
+        this.syncPickerTheme();
+        picker.hidden = false
     }
 
     /**
@@ -398,10 +427,32 @@ class Picker extends Text {
     }
 
     /**
-     *
+     * @summary Keeps an existing floating picker aligned with its field's effective component-tree theme unless `pickerConfig.theme` pins it.
+     * @protected
+     */
+    syncPickerTheme() {
+        let me       = this,
+            {picker} = me;
+
+        if (picker && !me.pickerConfig?.theme) {
+            const theme = me.resolvePickerTheme();
+
+            if (picker.theme !== theme) {
+                picker.theme = theme
+            }
+        }
+    }
+
+    /**
+     * @summary Toggles floating picker visibility, syncing its effective theme before opening.
      */
     togglePicker() {
         let picker = this.getPicker();
+
+        if (picker.hidden) {
+            this.syncPickerTheme()
+        }
+
         picker.hidden = !picker.hidden
     }
 

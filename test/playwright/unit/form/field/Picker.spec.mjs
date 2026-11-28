@@ -237,3 +237,51 @@ test.describe('Neo.form.field.Picker Enter', () => {
         })
     })
 });
+
+test.describe('Neo.form.field.Picker floating theme inheritance', () => {
+    test('propagates ancestor theme configs and neo-theme-* classes to the document.body picker unless pickerConfig.theme pins it', () => {
+        const outer  = Neo.create(Component, {appName, id: Neo.getId('picker-theme-outer'), theme: 'neo-theme-neo-light'}),
+              inner  = Neo.create(Component, {appName, cls: ['neo-theme-custom-dark'], id: Neo.getId('picker-theme-inner'), parentId: outer.id}),
+              plain  = Neo.create(TestPicker, {appName, id: Neo.getId('picker-theme-plain')}),
+              scoped = Neo.create(TestPicker, {appName, id: Neo.getId('picker-theme-scoped'), parentId: inner.id}),
+              pinned = Neo.create(TestPicker, {
+                  appName,
+                  id          : Neo.getId('picker-theme-pinned'),
+                  parentId    : inner.id,
+                  pickerConfig: {theme: 'neo-theme-pinned'}
+              });
+
+        for (const f of [plain, scoped, pinned]) {
+            const p = f.getPicker();
+            p.initVnode = async () => { p._mounted = true; return p };
+            p.unmount   = () => { p._mounted = false }
+        }
+
+        expect(plain.picker.theme, 'no component theme in chain leaves picker inheriting body').toBeNull();
+        expect(scoped.picker.theme, 'inner container neo-theme-* class stamps onto floating picker').toBe('neo-theme-custom-dark');
+        expect(scoped.picker.cls).toContain('neo-theme-custom-dark');
+        expect(pinned.picker.theme, 'explicit pickerConfig.theme wins').toBe('neo-theme-pinned');
+
+        // Mutate inner container scope to fall back to outer container's theme config before opening
+        inner.cls = [];
+        scoped.showPicker();
+        expect(scoped.picker.theme, 'showPicker syncs updated ancestor theme').toBe('neo-theme-neo-light');
+        expect(scoped.picker.cls).toContain('neo-theme-neo-light');
+        expect(scoped.picker.cls).not.toContain('neo-theme-custom-dark');
+
+        // Direct field theme override propagates via afterSetTheme and reverts to ancestor when cleared
+        scoped.theme = 'neo-theme-neo-dark';
+        expect(scoped.picker.theme).toBe('neo-theme-neo-dark');
+        scoped.theme = null;
+        expect(scoped.picker.theme).toBe('neo-theme-neo-light');
+
+        pinned.showPicker();
+        expect(pinned.picker.theme, 'pinned pickerConfig.theme stays intact across showPicker').toBe('neo-theme-pinned');
+
+        plain.destroy();
+        scoped.destroy();
+        pinned.destroy();
+        inner.destroy();
+        outer.destroy()
+    })
+});
