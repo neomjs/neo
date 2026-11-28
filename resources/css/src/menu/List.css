@@ -79,6 +79,7 @@
 .neo-menu-list {
     background-color: var(--neo-menu-list-background-color);
     border          : 1px solid var(--neo-menu-list-border-color);
+    border-radius   : var(--neo-menu-list-border-radius, 0);
     overflow-y      : auto;
     width           : fit-content;
 
@@ -115,11 +116,11 @@
         }
 
         &:focus {
-            outline: var(--neo-menu-list-item-outline-focus);
+            outline       : var(--neo-menu-list-item-outline-focus);
+            outline-offset: var(--neo-menu-list-item-outline-offset-focus, 0);
         }
 
         /* A parent whose submenu is showing stays marked while the pointer is inside that submenu */
-        &:hover,
         &[aria-expanded="true"] {
             background-color: var(--neo-menu-list-item-background-color-hover);
         }
@@ -129,6 +130,7 @@
             color           : var(--neo-menu-list-item-color-disabled);
             opacity         : var(--neo-menu-list-item-opacity-disabled);
 
+            .neo-arrow-icon,
             .neo-icon {
                 color: var(--neo-menu-list-item-icon-color-disabled);
             }
@@ -152,12 +154,24 @@
             pointer-events  : none;
         }
 
-        &.neo-selected {
+        &.neo-selected:not(.neo-disabled) {
             background-color: var(--neo-menu-list-item-background-color-selected);
 
             .neo-icon {
                 color: var(--neo-menu-list-item-icon-color-selected);
             }
+        }
+    }
+
+    &.neo-list .neo-list-item:not(.neo-list-header):hover {
+        background-color: var(--neo-menu-list-item-background-color-hover, var(--neo-list-item-background-color-hover));
+
+        &.neo-selected {
+            background-color: var(--neo-menu-list-item-background-color-selected, var(--neo-list-item-background-color-hover));
+        }
+
+        &.neo-disabled {
+            background-color: var(--neo-menu-list-item-background-color-disabled, var(--neo-list-item-background-color-hover));
         }
     }
 }

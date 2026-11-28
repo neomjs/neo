@@ -1,3 +1,4 @@
 :root .neo-theme-light { /* .neo-menu */
-    --neo-menu-border-color: #1c60a0;
+    --neo-menu-border-color : #1c60a0;
+    --neo-menu-border-radius: initial;
 }

@@ -1,11 +1,12 @@
 :root .neo-theme-dark { /* .neo-menu-list */
     --neo-menu-list-background-color              : #3c3f41;
     --neo-menu-list-border-color                  : #2b2b2b;
-    --neo-menu-list-item-background-color         : inherit;
-    --neo-menu-list-item-background-color-disabled: inherit;
-    --neo-menu-list-item-background-color-hover   : inherit;
-    --neo-menu-list-item-background-color-selected: inherit;
-    --neo-menu-list-item-color                    : inherit;
+    --neo-menu-list-border-radius                 : initial;
+    --neo-menu-list-item-background-color         : initial;
+    --neo-menu-list-item-background-color-disabled: initial;
+    --neo-menu-list-item-background-color-hover   : initial;
+    --neo-menu-list-item-background-color-selected: initial;
+    --neo-menu-list-item-color                    : initial;
     --neo-menu-list-item-color-disabled           : #777;
     --neo-menu-list-item-font-family              : inherit;
     --neo-menu-list-item-font-weight              : inherit;
@@ -17,6 +18,7 @@
     --neo-menu-list-item-line-height              : inherit;
     --neo-menu-list-item-opacity-disabled         : inherit;
     --neo-menu-list-item-outline-focus            : none;
+    --neo-menu-list-item-outline-offset-focus     : initial;
     --neo-menu-list-item-padding                  : 5px;
     --neo-menu-list-item-text-transform           : inherit;
     --neo-menu-separator-color                    : #2b2b2b;
