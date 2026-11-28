@@ -1,0 +1,9 @@
+[class*="neo-theme-"] {
+    --neo-examples-grid-pinned-columns-background-color                : var(--neo-color-background-canvas);
+    --neo-examples-grid-pinned-columns-border-color                    : var(--neo-color-border-default);
+    --neo-examples-grid-pinned-columns-color                           : var(--neo-color-text-default);
+    --neo-examples-grid-pinned-columns-grid-background-color           : var(--neo-color-background-surface);
+    --neo-examples-grid-pinned-columns-instruction-color               : var(--neo-color-text-muted);
+    --neo-examples-grid-pinned-columns-scrollbar-track-background-color: var(--neo-color-background-surface-raised);
+    --neo-examples-grid-pinned-columns-title-color                     : var(--neo-color-text-default);
+}

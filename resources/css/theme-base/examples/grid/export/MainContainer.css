@@ -1,0 +1,14 @@
+[class*="neo-theme-"] {
+    --neo-examples-grid-export-background-color       : var(--neo-color-background-canvas);
+    --neo-examples-grid-export-border-color           : var(--neo-color-border-default);
+    --neo-examples-grid-export-button-background-color: var(--neo-color-background-accent);
+    --neo-examples-grid-export-button-border-color    : var(--neo-color-border-accent);
+    --neo-examples-grid-export-button-color           : var(--neo-color-text-on-accent);
+    --neo-examples-grid-export-color                  : var(--neo-color-text-default);
+    --neo-examples-grid-export-grid-background-color  : var(--neo-color-background-surface);
+    --neo-examples-grid-export-instruction-color      : var(--neo-color-text-muted);
+    --neo-examples-grid-export-pane-background-color  : var(--neo-color-background-surface-raised);
+    --neo-examples-grid-export-pane-text-color        : var(--neo-color-text-default);
+    --neo-examples-grid-export-pane-title-color       : var(--neo-color-text-muted);
+    --neo-examples-grid-export-title-color            : var(--neo-color-text-default);
+}

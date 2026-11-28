@@ -1,0 +1,8 @@
+[class*="neo-theme-"] {
+    --neo-examples-grid-header-groups-background-color     : var(--neo-color-background-canvas);
+    --neo-examples-grid-header-groups-border-color         : var(--neo-color-border-default);
+    --neo-examples-grid-header-groups-color                : var(--neo-color-text-default);
+    --neo-examples-grid-header-groups-grid-background-color: var(--neo-color-background-surface);
+    --neo-examples-grid-header-groups-instruction-color    : var(--neo-color-text-muted);
+    --neo-examples-grid-header-groups-title-color          : var(--neo-color-text-default);
+}

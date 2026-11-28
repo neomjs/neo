@@ -1,26 +1,11 @@
-/* Keep the example's palette on each theme carrier, including drag proxies mounted outside its viewport. */
+/* Keep the example's grid type sizes on each theme carrier, including drag proxies mounted outside its viewport. */
 .neo-examples-grid-cell-types,
 .neo-examples-grid-cell-types [class*=neo-theme-],
 body:has(.neo-examples-grid-cell-types) .neo-dragproxy,
 body:has(.neo-examples-grid-cell-types) .neo-dragproxy [class*=neo-theme-] {
-    --neo-grid-container-border-color                  : var(--cell-types-border);
-    --neo-grid-container-cell-background-color         : var(--cell-types-surface);
-    --neo-grid-container-cell-background-color-even    : var(--cell-types-alternate);
-    --neo-grid-container-color                         : var(--cell-types-text);
-    --neo-grid-container-font-size                     : 13px;
-    --neo-grid-cell-background-color-hover             : var(--cell-types-hover);
-    --neo-grid-header-button-background-color          : var(--cell-types-header);
-    --neo-grid-header-button-background-color-hover    : var(--cell-types-hover);
-    --neo-grid-header-button-background-image          : none;
-    --neo-grid-header-button-border-right-color        : var(--cell-types-border);
-    --neo-grid-header-button-color                     : var(--cell-types-text);
-    --neo-grid-header-button-color-hover               : var(--cell-types-accent);
-    --neo-grid-header-button-font-size                 : 12px;
-    --neo-grid-header-button-font-weight               : 600;
-    --neo-grid-header-button-glyph-color               : var(--cell-types-muted);
-    --neo-grid-header-button-glyph-color-hover         : var(--cell-types-accent);
-    --neo-grid-rowmodel-cell-background-color-selected : var(--cell-types-hover);
-    --neo-grid-rowmodel-cell-color-selected            : var(--cell-types-title);
+    --neo-grid-container-font-size      : 13px;
+    --neo-grid-header-button-font-size  : 12px;
+    --neo-grid-header-button-font-weight: 600;
 }
 
 .neo-examples-grid-cell-types .neo-grid-row .neo-grid-cell,
@@ -41,12 +26,12 @@ body:has(.neo-examples-grid-cell-types) .neo-dragproxy [class*=neo-theme-] {
 }
 
 .neo-examples-grid-cell-types.neo-viewport {
-    background-color: var(--cell-types-background);
-    color           : var(--cell-types-text);
+    background-color: var(--neo-examples-grid-cell-types-background-color);
+    color           : var(--neo-examples-grid-cell-types-color);
     font-family     : var(--neo-global-font-family);
 
     .cell-types-toolbar {
-        background-color: var(--cell-types-background);
+        background-color: var(--neo-examples-grid-cell-types-background-color);
         flex-wrap       : wrap;
         gap             : 16px;
         padding         : 20px 24px;
@@ -56,14 +41,13 @@ body:has(.neo-examples-grid-cell-types) .neo-dragproxy [class*=neo-theme-] {
         }
 
         .neo-button {
-            border       : 1px solid var(--cell-types-border);
+            border       : 1px solid var(--neo-examples-grid-cell-types-border-color);
             border-radius: 8px;
-            color        : var(--cell-types-title);
         }
     }
 
     .cell-types-title {
-        color         : var(--cell-types-title);
+        color         : var(--neo-examples-grid-cell-types-title-color);
         font-size     : 24px;
         font-weight   : 700;
         letter-spacing: -0.025em;
@@ -71,21 +55,21 @@ body:has(.neo-examples-grid-cell-types) .neo-dragproxy [class*=neo-theme-] {
     }
 
     .cell-types-instruction {
-        color      : var(--cell-types-muted);
+        color      : var(--neo-examples-grid-cell-types-instruction-color);
         font-size  : 13px;
         line-height: 1.5;
         margin-top : 4px;
     }
 
     .neo-grid-container {
-        background-color: var(--cell-types-surface);
-        box-shadow      : 0 -1px 0 var(--cell-types-border);
+        background-color: var(--neo-examples-grid-cell-types-grid-background-color);
+        box-shadow      : 0 -1px 0 var(--neo-examples-grid-cell-types-border-color);
     }
 
     .cell-types-footer {
-        background-color: var(--cell-types-background);
-        border-top      : 1px solid var(--cell-types-border);
-        color           : var(--cell-types-muted);
+        background-color: var(--neo-examples-grid-cell-types-background-color);
+        border-top      : 1px solid var(--neo-examples-grid-cell-types-border-color);
+        color           : var(--neo-examples-grid-cell-types-instruction-color);
         font-size       : 12px;
         line-height     : 1.4;
         padding         : 8px 24px;
@@ -105,14 +89,14 @@ body:has(.neo-examples-grid-cell-types) .neo-dragproxy [class*=neo-theme-] {
         }
 
         progress.neo-progress {
-            accent-color: var(--cell-types-accent);
+            accent-color: var(--neo-examples-grid-cell-types-progress-accent-color);
             height      : 10px;
             width       : 100%;
         }
 
         .neo-icon-link {
             align-items    : center;
-            color          : var(--cell-types-accent);
+            color          : var(--neo-examples-grid-cell-types-link-color);
             display        : inline-flex;
             font-weight    : 600;
             gap            : 6px;
@@ -126,20 +110,20 @@ body:has(.neo-examples-grid-cell-types) .neo-dragproxy [class*=neo-theme-] {
         .fa-circle-check,
         .fa-award,
         .fa-bolt {
-            color    : var(--cell-types-accent);
+            color    : var(--neo-examples-grid-cell-types-icon-color);
             font-size: 15px;
         }
 
         img.neo-org-avatar {
-            background-color: var(--cell-types-surface);
-            border          : 1px solid var(--cell-types-border);
+            background-color: var(--neo-examples-grid-cell-types-avatar-background-color);
+            border          : 1px solid var(--neo-examples-grid-cell-types-border-color);
             border-radius   : 4px;
         }
 
         .cell-types-sponsor-button.neo-button {
-            border       : 1px solid var(--cell-types-border);
+            border       : 1px solid var(--neo-examples-grid-cell-types-border-color);
             border-radius: 6px;
-            color        : var(--cell-types-accent);
+            color        : var(--neo-examples-grid-cell-types-sponsor-button-color);
             font-size    : 12px;
             font-weight  : 600;
             height       : 28px;

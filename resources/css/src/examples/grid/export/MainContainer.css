@@ -1,26 +1,11 @@
-/* Keep the example's palette on each theme carrier, including proxies mounted outside its viewport. */
+/* Keep the example's grid type sizes on each theme carrier, including proxies mounted outside its viewport. */
 .neo-examples-grid-export,
 .neo-examples-grid-export [class*=neo-theme-],
 body:has(.neo-examples-grid-export) .neo-dragproxy,
 body:has(.neo-examples-grid-export) .neo-dragproxy [class*=neo-theme-] {
-    --neo-grid-container-border-color: var(--grid-export-border);
-    --neo-grid-container-cell-background-color: var(--grid-export-surface);
-    --neo-grid-container-cell-background-color-even: var(--grid-export-alternate);
-    --neo-grid-container-color: var(--grid-export-text);
     --neo-grid-container-font-size: 13px;
-    --neo-grid-cell-background-color-hover: var(--grid-export-hover);
-    --neo-grid-header-button-background-color: var(--grid-export-header);
-    --neo-grid-header-button-background-color-hover: var(--grid-export-hover);
-    --neo-grid-header-button-background-image: none;
-    --neo-grid-header-button-border-right-color: var(--grid-export-border);
-    --neo-grid-header-button-color: var(--grid-export-text);
-    --neo-grid-header-button-color-hover: var(--grid-export-accent);
     --neo-grid-header-button-font-size: 12px;
     --neo-grid-header-button-font-weight: 600;
-    --neo-grid-header-button-glyph-color: var(--grid-export-muted);
-    --neo-grid-header-button-glyph-color-hover: var(--grid-export-accent);
-    --neo-grid-rowmodel-cell-background-color-selected: var(--grid-export-hover);
-    --neo-grid-rowmodel-cell-color-selected: var(--grid-export-title);
 
     .neo-grid-row .neo-grid-cell {
         font-variant-numeric: tabular-nums;
@@ -28,12 +13,12 @@ body:has(.neo-examples-grid-export) .neo-dragproxy [class*=neo-theme-] {
 }
 
 .neo-examples-grid-export.neo-viewport {
-    background-color: var(--grid-export-background);
-    color: var(--grid-export-text);
+    background-color: var(--neo-examples-grid-export-background-color);
+    color: var(--neo-examples-grid-export-color);
     font-family: var(--neo-global-font-family);
 
     .export-toolbar {
-        background-color: var(--grid-export-background);
+        background-color: var(--neo-examples-grid-export-background-color);
         gap: 20px;
         padding: 24px 24px 12px;
     }
@@ -41,14 +26,13 @@ body:has(.neo-examples-grid-export) .neo-dragproxy [class*=neo-theme-] {
     .export-toolbar,
     .export-controls {
         .neo-button {
-            border: 1px solid var(--grid-export-border);
+            border: 1px solid var(--neo-examples-grid-export-border-color);
             border-radius: 8px;
-            color: var(--grid-export-title);
         }
     }
 
     .export-title {
-        color: var(--grid-export-title);
+        color: var(--neo-examples-grid-export-title-color);
         font-size: 24px;
         font-weight: 700;
         letter-spacing: -0.025em;
@@ -56,14 +40,14 @@ body:has(.neo-examples-grid-export) .neo-dragproxy [class*=neo-theme-] {
     }
 
     .export-instruction {
-        color: var(--grid-export-muted);
+        color: var(--neo-examples-grid-export-instruction-color);
         font-size: 13px;
         line-height: 1.5;
         margin-top: 6px;
     }
 
     .export-controls {
-        background-color: var(--grid-export-background);
+        background-color: var(--neo-examples-grid-export-background-color);
         gap: 12px 16px;
         padding: 0 24px 16px;
 
@@ -75,31 +59,31 @@ body:has(.neo-examples-grid-export) .neo-dragproxy [class*=neo-theme-] {
 
         /* The primary action: filled with the accent, so it reads as the one that leaves the page */
         .neo-button:not(.neo-button-secondary) {
-            background-color: var(--grid-export-accent);
-            border-color: var(--grid-export-accent);
-            color: var(--grid-export-surface);
+            background-color: var(--neo-examples-grid-export-button-background-color);
+            border-color: var(--neo-examples-grid-export-button-border-color);
+            color: var(--neo-examples-grid-export-button-color);
         }
     }
 
     .export-body {
-        box-shadow: 0 -1px 0 var(--grid-export-border);
+        box-shadow: 0 -1px 0 var(--neo-examples-grid-export-border-color);
         min-height: 0;
     }
 
     .neo-grid-container {
-        background-color: var(--grid-export-surface);
+        background-color: var(--neo-examples-grid-export-grid-background-color);
     }
 
     .export-pane {
-        background-color: var(--grid-export-header);
-        border-left: 1px solid var(--grid-export-border);
+        background-color: var(--neo-examples-grid-export-pane-background-color);
+        border-left: 1px solid var(--neo-examples-grid-export-border-color);
         flex: 0 0 42%;
         min-width: 0;
     }
 
     .export-pane-title {
-        border-bottom: 1px solid var(--grid-export-border);
-        color: var(--grid-export-accent);
+        border-bottom: 1px solid var(--neo-examples-grid-export-border-color);
+        color: var(--neo-examples-grid-export-pane-title-color);
         font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.04em;
@@ -107,7 +91,7 @@ body:has(.neo-examples-grid-export) .neo-dragproxy [class*=neo-theme-] {
     }
 
     .export-pane-text {
-        color: var(--grid-export-code);
+        color: var(--neo-examples-grid-export-pane-text-color);
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         font-size: 12px;
         line-height: 1.6;
@@ -138,7 +122,7 @@ body:has(.neo-examples-grid-export) .neo-dragproxy [class*=neo-theme-] {
 
         .export-pane {
             border-left: none;
-            border-top: 1px solid var(--grid-export-border);
+            border-top: 1px solid var(--neo-examples-grid-export-border-color);
             flex: 0 0 45%;
         }
     }

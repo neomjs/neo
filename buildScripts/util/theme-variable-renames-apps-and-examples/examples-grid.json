@@ -1,0 +1,418 @@
+{
+    "rules": {
+        "neo-prefix": "App and example variables gain the --neo- prefix at their package move (ADR 0044 §2.1, I4).",
+        "css-property-suffix": "The name identifies the part and the CSS property it paints (ADR 0044 §2.4).",
+        "dropped": "Unread custom property removed at its package move (#22295 rule 9, #22483).",
+        "split-by-reader": "A variable read across different CSS properties or semantic roles splits by reader (#22295 rules 1, 8)."
+    },
+    "entries": {
+        "--cell-types-accent": {
+            "split": ["--neo-examples-grid-cell-types-icon-color", "--neo-examples-grid-cell-types-link-color", "--neo-examples-grid-cell-types-progress-accent-color", "--neo-examples-grid-cell-types-sponsor-button-color"],
+            "rule": "neo-prefix+css-property-suffix+split-by-reader",
+            "reason": "One accent painted a link and a sponsor button's label (text-accent), decorative glyphs (text-brand) and a progress value through accent-color (background-accent); the header's accent hover goes (#22295 rule 17)."
+        },
+        "--cell-types-alternate": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read, the grid's even cell fill, goes: theme Neo's grid paints no zebra (#22295), so the engine's binding applies."
+        },
+        "--cell-types-background": {
+            "to": "--neo-examples-grid-cell-types-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--cell-types-border": {
+            "to": "--neo-examples-grid-cell-types-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--cell-types-header": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read re-stated the engine's header fill, which theme-base/grid binds to background-surface-raised (#22295 rule 18)."
+        },
+        "--cell-types-hover": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its reads re-stated the engine's cell hover, header hover and selected fill, which theme-base/grid binds (#22295 rules 15, 18)."
+        },
+        "--cell-types-muted": {
+            "to": "--neo-examples-grid-cell-types-instruction-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--cell-types-surface": {
+            "split": ["--neo-examples-grid-cell-types-avatar-background-color", "--neo-examples-grid-cell-types-grid-background-color"],
+            "rule": "neo-prefix+css-property-suffix",
+            "reason": "Two parts read one fill, and each name identifies its part: the grid container and the organisation avatar. The engine's cell fill re-statement goes."
+        },
+        "--cell-types-text": {
+            "to": "--neo-examples-grid-cell-types-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--cell-types-title": {
+            "to": "--neo-examples-grid-cell-types-title-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--countries-accent": {
+            "to": "--neo-examples-grid-countries-link-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--countries-alternate": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read, the grid's even cell fill, goes: theme Neo's grid paints no zebra (#22295), so the engine's binding applies."
+        },
+        "--countries-background": {
+            "to": "--neo-examples-grid-countries-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--countries-border": {
+            "to": "--neo-examples-grid-countries-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--countries-down": {
+            "to": "--neo-examples-grid-countries-down-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--countries-header": {
+            "to": "--neo-examples-grid-countries-scrollbar-track-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--countries-hover": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its reads re-stated the engine's cell hover, header hover and selected fill, which theme-base/grid binds (#22295 rules 15, 18)."
+        },
+        "--countries-muted": {
+            "to": "--neo-examples-grid-countries-instruction-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--countries-surface": {
+            "to": "--neo-examples-grid-countries-grid-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--countries-text": {
+            "to": "--neo-examples-grid-countries-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--countries-title": {
+            "to": "--neo-examples-grid-countries-title-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--countries-up": {
+            "to": "--neo-examples-grid-countries-up-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-export-accent": {
+            "split": ["--neo-examples-grid-export-button-background-color", "--neo-examples-grid-export-button-border-color", "--neo-examples-grid-export-pane-title-color"],
+            "rule": "neo-prefix+css-property-suffix+split-by-reader",
+            "reason": "One accent painted the accent buttons' fill and border and the pane title; the title is chrome and reads text-muted (#22295 rule 17)."
+        },
+        "--grid-export-alternate": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read, the grid's even cell fill, goes: theme Neo's grid paints no zebra (#22295), so the engine's binding applies."
+        },
+        "--grid-export-background": {
+            "to": "--neo-examples-grid-export-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-export-border": {
+            "to": "--neo-examples-grid-export-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-export-code": {
+            "to": "--neo-examples-grid-export-pane-text-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-export-header": {
+            "to": "--neo-examples-grid-export-pane-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-export-hover": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its reads re-stated the engine's cell hover, header hover and selected fill, which theme-base/grid binds (#22295 rules 15, 18)."
+        },
+        "--grid-export-muted": {
+            "to": "--neo-examples-grid-export-instruction-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-export-surface": {
+            "split": ["--neo-examples-grid-export-button-color", "--neo-examples-grid-export-grid-background-color"],
+            "rule": "neo-prefix+css-property-suffix+split-by-reader",
+            "reason": "The grid container's fill and the accent buttons' label read one value: a background role and a text role."
+        },
+        "--grid-export-text": {
+            "to": "--neo-examples-grid-export-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-export-title": {
+            "to": "--neo-examples-grid-export-title-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-filtering-accent": {
+            "split": ["--neo-examples-grid-filtering-count-color", "--neo-examples-grid-filtering-header-filtered-background-color"],
+            "rule": "neo-prefix+css-property-suffix+split-by-reader",
+            "reason": "The match count reads text-accent; the engine's --neo-grid-header-button-filtered-color paints a filtered header's mark as a background. The header hover, the field's borders and the operator toggles' colours go to the engine's bindings."
+        },
+        "--grid-filtering-alternate": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read, the grid's even cell fill, goes: theme Neo's grid paints no zebra (#22295), so the engine's binding applies."
+        },
+        "--grid-filtering-background": {
+            "to": "--neo-examples-grid-filtering-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-filtering-border": {
+            "to": "--neo-examples-grid-filtering-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-filtering-header": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read re-stated the engine's header fill, which theme-base/grid binds to background-surface-raised (#22295 rule 18)."
+        },
+        "--grid-filtering-hover": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its reads re-stated the engine's cell hover, header hover, selected fill and the operator toggles' hover fill, which the engine binds (#22295 rules 15, 18)."
+        },
+        "--grid-filtering-muted": {
+            "to": "--neo-examples-grid-filtering-instruction-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-filtering-surface": {
+            "to": "--neo-examples-grid-filtering-grid-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-filtering-text": {
+            "to": "--neo-examples-grid-filtering-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-filtering-title": {
+            "to": "--neo-examples-grid-filtering-title-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-streaming-accent": {
+            "split": ["--neo-examples-grid-streaming-progress-value-background-color", "--neo-examples-grid-streaming-reload-button-background-color", "--neo-examples-grid-streaming-reload-button-border-color"],
+            "rule": "neo-prefix+css-property-suffix+split-by-reader",
+            "reason": "One accent painted the progress value (accent-color and both value pseudo-elements) and the reload button's fill and border; the header's accent hover goes (#22295 rule 17)."
+        },
+        "--grid-streaming-alternate": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read, the grid's even cell fill, goes: theme Neo's grid paints no zebra (#22295), so the engine's binding applies."
+        },
+        "--grid-streaming-background": {
+            "to": "--neo-examples-grid-streaming-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-streaming-border": {
+            "to": "--neo-examples-grid-streaming-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-streaming-header": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its reads re-stated the engine's header and footer fills, which theme-base/grid binds to background-surface-raised (#22295 rule 18)."
+        },
+        "--grid-streaming-hover": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its reads re-stated the engine's cell hover, header hover and selected fill, which theme-base/grid binds (#22295 rules 15, 18)."
+        },
+        "--grid-streaming-muted": {
+            "to": "--neo-examples-grid-streaming-instruction-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-streaming-surface": {
+            "split": ["--neo-examples-grid-streaming-grid-background-color", "--neo-examples-grid-streaming-reload-button-color"],
+            "rule": "neo-prefix+css-property-suffix+split-by-reader",
+            "reason": "The grid container's fill and the reload button's label read one value: a background role and a text role."
+        },
+        "--grid-streaming-text": {
+            "to": "--neo-examples-grid-streaming-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-streaming-title": {
+            "to": "--neo-examples-grid-streaming-title-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--grid-streaming-track": {
+            "to": "--neo-examples-grid-streaming-progress-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--header-groups-accent": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its reads go: the header's accent hover and the accent header-group label; header chrome is neutral (#22295 rule 17)."
+        },
+        "--header-groups-alternate": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read, the grid's even cell fill, goes: theme Neo's grid paints no zebra (#22295), so the engine's binding applies."
+        },
+        "--header-groups-background": {
+            "to": "--neo-examples-grid-header-groups-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--header-groups-border": {
+            "to": "--neo-examples-grid-header-groups-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--header-groups-header": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read re-stated the engine's header fill, which theme-base/grid binds to background-surface-raised (#22295 rule 18)."
+        },
+        "--header-groups-hover": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its reads re-stated the engine's cell hover, header hover and selected fill, which theme-base/grid binds (#22295 rules 15, 18)."
+        },
+        "--header-groups-muted": {
+            "to": "--neo-examples-grid-header-groups-instruction-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--header-groups-surface": {
+            "to": "--neo-examples-grid-header-groups-grid-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--header-groups-text": {
+            "to": "--neo-examples-grid-header-groups-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--header-groups-title": {
+            "to": "--neo-examples-grid-header-groups-title-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--pinned-columns-accent": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its reads go: the header's accent hover and the accent header-group label; header chrome is neutral (#22295 rule 17)."
+        },
+        "--pinned-columns-alternate": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read, the grid's even cell fill, goes: theme Neo's grid paints no zebra (#22295), so the engine's binding applies."
+        },
+        "--pinned-columns-background": {
+            "to": "--neo-examples-grid-pinned-columns-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--pinned-columns-border": {
+            "to": "--neo-examples-grid-pinned-columns-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--pinned-columns-header": {
+            "to": "--neo-examples-grid-pinned-columns-scrollbar-track-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--pinned-columns-hover": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its reads re-stated the engine's cell hover, header hover and selected fill, which theme-base/grid binds (#22295 rules 15, 18)."
+        },
+        "--pinned-columns-muted": {
+            "to": "--neo-examples-grid-pinned-columns-instruction-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--pinned-columns-surface": {
+            "to": "--neo-examples-grid-pinned-columns-grid-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--pinned-columns-text": {
+            "to": "--neo-examples-grid-pinned-columns-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--pinned-columns-title": {
+            "to": "--neo-examples-grid-pinned-columns-title-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--server-side-background": {
+            "to": "--neo-examples-grid-server-side-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--server-side-muted": {
+            "to": "--neo-examples-grid-server-side-scope-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--server-side-receipt": {
+            "to": "--neo-examples-grid-server-side-request-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--server-side-text": {
+            "to": "--neo-examples-grid-server-side-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--tree-grid-accent": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its reads re-stated the engine header's hover colours; header chrome is neutral (#22295 rule 17)."
+        },
+        "--tree-grid-alternate": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read, the grid's even cell fill, goes: theme Neo's grid paints no zebra (#22295), so the engine's binding applies."
+        },
+        "--tree-grid-background": {
+            "to": "--neo-examples-grid-tree-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--tree-grid-border": {
+            "to": "--neo-examples-grid-tree-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--tree-grid-committed-bg": {
+            "to": "--neo-examples-grid-tree-budget-status-committed-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--tree-grid-committed-text": {
+            "to": "--neo-examples-grid-tree-budget-status-committed-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--tree-grid-header": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read re-stated the engine's header fill, which theme-base/grid binds to background-surface-raised (#22295 rule 18)."
+        },
+        "--tree-grid-hover": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its reads re-stated the engine's cell hover, header hover and selected fill, which theme-base/grid binds (#22295 rules 15, 18)."
+        },
+        "--tree-grid-muted": {
+            "to": "--neo-examples-grid-tree-instruction-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--tree-grid-ontrack-bg": {
+            "to": "--neo-examples-grid-tree-budget-status-on-track-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--tree-grid-ontrack-text": {
+            "to": "--neo-examples-grid-tree-budget-status-on-track-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--tree-grid-surface": {
+            "split": ["--neo-examples-grid-tree-button-background-color", "--neo-examples-grid-tree-grid-background-color"],
+            "rule": "neo-prefix+css-property-suffix",
+            "reason": "Two parts read one fill, and each name identifies its part: the toolbar buttons and the grid container. The engine's cell fill re-statement goes."
+        },
+        "--tree-grid-text": {
+            "to": "--neo-examples-grid-tree-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--tree-grid-title": {
+            "to": "--neo-examples-grid-tree-title-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--tree-grid-watch-bg": {
+            "to": "--neo-examples-grid-tree-budget-status-watch-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--tree-grid-watch-text": {
+            "to": "--neo-examples-grid-tree-budget-status-watch-color",
+            "rule": "neo-prefix+css-property-suffix"
+        }
+    }
+}

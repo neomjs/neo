@@ -1,0 +1,13 @@
+[class*="neo-theme-"] {
+    --neo-examples-grid-cell-types-avatar-background-color: var(--neo-color-background-surface);
+    --neo-examples-grid-cell-types-background-color       : var(--neo-color-background-canvas);
+    --neo-examples-grid-cell-types-border-color           : var(--neo-color-border-default);
+    --neo-examples-grid-cell-types-color                  : var(--neo-color-text-default);
+    --neo-examples-grid-cell-types-grid-background-color  : var(--neo-color-background-surface);
+    --neo-examples-grid-cell-types-icon-color             : var(--neo-color-text-brand);
+    --neo-examples-grid-cell-types-instruction-color      : var(--neo-color-text-muted);
+    --neo-examples-grid-cell-types-link-color             : var(--neo-color-text-accent);
+    --neo-examples-grid-cell-types-progress-accent-color  : var(--neo-color-background-accent);
+    --neo-examples-grid-cell-types-sponsor-button-color   : var(--neo-color-text-accent);
+    --neo-examples-grid-cell-types-title-color            : var(--neo-color-text-default);
+}

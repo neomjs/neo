@@ -1,32 +1,17 @@
 .neo-examples-grid-tree,
 .neo-examples-grid-tree [class*=neo-theme-] {
-    --neo-grid-container-border-color                  : var(--tree-grid-border);
-    --neo-grid-container-cell-background-color         : var(--tree-grid-surface);
-    --neo-grid-container-cell-background-color-even    : var(--tree-grid-alternate);
-    --neo-grid-container-color                         : var(--tree-grid-text);
-    --neo-grid-container-font-size                     : 13px;
-    --neo-grid-cell-background-color-hover             : var(--tree-grid-hover);
-    --neo-grid-header-button-background-color          : var(--tree-grid-header);
-    --neo-grid-header-button-background-color-hover    : var(--tree-grid-hover);
-    --neo-grid-header-button-background-image          : none;
-    --neo-grid-header-button-border-right-color        : var(--tree-grid-border);
-    --neo-grid-header-button-color                     : var(--tree-grid-title);
-    --neo-grid-header-button-color-hover               : var(--tree-grid-accent);
-    --neo-grid-header-button-font-size                 : 12px;
-    --neo-grid-header-button-font-weight               : 600;
-    --neo-grid-header-button-glyph-color               : var(--tree-grid-muted);
-    --neo-grid-header-button-glyph-color-hover         : var(--tree-grid-accent);
-    --neo-grid-rowmodel-cell-background-color-selected : var(--tree-grid-hover);
-    --neo-grid-rowmodel-cell-color-selected            : var(--tree-grid-title);
+    --neo-grid-container-font-size      : 13px;
+    --neo-grid-header-button-font-size  : 12px;
+    --neo-grid-header-button-font-weight: 600;
 }
 
 .neo-examples-grid-tree.neo-viewport {
-    background-color: var(--tree-grid-background);
-    color           : var(--tree-grid-text);
+    background-color: var(--neo-examples-grid-tree-background-color);
+    color           : var(--neo-examples-grid-tree-color);
     font-family     : var(--neo-global-font-family);
 
     .tree-grid-toolbar {
-        background-color: var(--tree-grid-background);
+        background-color: var(--neo-examples-grid-tree-background-color);
         flex-wrap       : wrap;
         gap             : 16px;
         padding         : 18px 24px;
@@ -37,7 +22,7 @@
     }
 
     .tree-grid-title {
-        color         : var(--tree-grid-title);
+        color         : var(--neo-examples-grid-tree-title-color);
         font-size     : 22px;
         font-weight   : 700;
         letter-spacing: -0.02em;
@@ -45,7 +30,7 @@
     }
 
     .tree-grid-instruction {
-        color      : var(--tree-grid-muted);
+        color      : var(--neo-examples-grid-tree-instruction-color);
         font-size  : 13px;
         line-height: 1.45;
         margin-top : 4px;
@@ -57,16 +42,15 @@
         gap             : 8px;
 
         .neo-button {
-            background-color: var(--tree-grid-surface);
-            border          : 1px solid var(--tree-grid-border);
+            background-color: var(--neo-examples-grid-tree-button-background-color);
+            border          : 1px solid var(--neo-examples-grid-tree-border-color);
             border-radius   : 8px;
-            color           : var(--tree-grid-title);
         }
     }
 
     .neo-grid-container {
-        background-color: var(--tree-grid-surface);
-        box-shadow      : 0 -1px 0 var(--tree-grid-border);
+        background-color: var(--neo-examples-grid-tree-grid-background-color);
+        box-shadow      : 0 -1px 0 var(--neo-examples-grid-tree-border-color);
         min-height      : 0;
         min-width       : 0;
     }
@@ -94,18 +78,18 @@
         white-space  : nowrap;
 
         &.is-on-track {
-            background-color: var(--tree-grid-ontrack-bg);
-            color           : var(--tree-grid-ontrack-text);
+            background-color: var(--neo-examples-grid-tree-budget-status-on-track-background-color);
+            color           : var(--neo-examples-grid-tree-budget-status-on-track-color);
         }
 
         &.is-committed {
-            background-color: var(--tree-grid-committed-bg);
-            color           : var(--tree-grid-committed-text);
+            background-color: var(--neo-examples-grid-tree-budget-status-committed-background-color);
+            color           : var(--neo-examples-grid-tree-budget-status-committed-color);
         }
 
         &.is-watch {
-            background-color: var(--tree-grid-watch-bg);
-            color           : var(--tree-grid-watch-text);
+            background-color: var(--neo-examples-grid-tree-budget-status-watch-background-color);
+            color           : var(--neo-examples-grid-tree-budget-status-watch-color);
         }
     }
 

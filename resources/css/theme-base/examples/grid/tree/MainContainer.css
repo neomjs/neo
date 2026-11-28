@@ -1,0 +1,15 @@
+[class*="neo-theme-"] {
+    --neo-examples-grid-tree-background-color                        : var(--neo-color-background-canvas);
+    --neo-examples-grid-tree-border-color                            : var(--neo-color-border-default);
+    --neo-examples-grid-tree-budget-status-committed-background-color: var(--neo-color-background-info-subtle);
+    --neo-examples-grid-tree-budget-status-committed-color           : var(--neo-color-text-info);
+    --neo-examples-grid-tree-budget-status-on-track-background-color : var(--neo-color-background-success-subtle);
+    --neo-examples-grid-tree-budget-status-on-track-color            : var(--neo-color-text-success);
+    --neo-examples-grid-tree-budget-status-watch-background-color    : var(--neo-color-background-warning-subtle);
+    --neo-examples-grid-tree-budget-status-watch-color               : var(--neo-color-text-warning);
+    --neo-examples-grid-tree-button-background-color                 : var(--neo-color-background-surface);
+    --neo-examples-grid-tree-color                                   : var(--neo-color-text-default);
+    --neo-examples-grid-tree-grid-background-color                   : var(--neo-color-background-surface);
+    --neo-examples-grid-tree-instruction-color                       : var(--neo-color-text-muted);
+    --neo-examples-grid-tree-title-color                             : var(--neo-color-text-default);
+}

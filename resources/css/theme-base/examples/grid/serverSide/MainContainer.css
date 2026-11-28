@@ -1,0 +1,6 @@
+[class*="neo-theme-"] {
+    --neo-examples-grid-server-side-background-color        : var(--neo-color-background-canvas);
+    --neo-examples-grid-server-side-color                   : var(--neo-color-text-default);
+    --neo-examples-grid-server-side-request-background-color: var(--neo-color-background-surface-raised);
+    --neo-examples-grid-server-side-scope-color             : var(--neo-color-text-muted);
+}

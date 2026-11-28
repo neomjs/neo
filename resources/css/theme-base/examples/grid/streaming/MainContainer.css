@@ -1,0 +1,13 @@
+[class*="neo-theme-"] {
+    --neo-examples-grid-streaming-background-color               : var(--neo-color-background-canvas);
+    --neo-examples-grid-streaming-border-color                   : var(--neo-color-border-default);
+    --neo-examples-grid-streaming-color                          : var(--neo-color-text-default);
+    --neo-examples-grid-streaming-grid-background-color          : var(--neo-color-background-surface);
+    --neo-examples-grid-streaming-instruction-color              : var(--neo-color-text-muted);
+    --neo-examples-grid-streaming-progress-background-color      : var(--neo-color-background-track);
+    --neo-examples-grid-streaming-progress-value-background-color: var(--neo-color-background-accent);
+    --neo-examples-grid-streaming-reload-button-background-color : var(--neo-color-background-accent);
+    --neo-examples-grid-streaming-reload-button-border-color     : var(--neo-color-border-accent);
+    --neo-examples-grid-streaming-reload-button-color            : var(--neo-color-text-on-accent);
+    --neo-examples-grid-streaming-title-color                    : var(--neo-color-text-default);
+}

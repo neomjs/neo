@@ -1,0 +1,10 @@
+[class*="neo-theme-"] {
+    --neo-examples-grid-filtering-background-color                : var(--neo-color-background-canvas);
+    --neo-examples-grid-filtering-border-color                    : var(--neo-color-border-default);
+    --neo-examples-grid-filtering-color                           : var(--neo-color-text-default);
+    --neo-examples-grid-filtering-count-color                     : var(--neo-color-text-accent);
+    --neo-examples-grid-filtering-grid-background-color           : var(--neo-color-background-surface);
+    --neo-examples-grid-filtering-header-filtered-background-color: var(--neo-color-background-accent);
+    --neo-examples-grid-filtering-instruction-color               : var(--neo-color-text-muted);
+    --neo-examples-grid-filtering-title-color                     : var(--neo-color-text-default);
+}

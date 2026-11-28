@@ -1,0 +1,12 @@
+[class*="neo-theme-"] {
+    --neo-examples-grid-countries-background-color                : var(--neo-color-background-canvas);
+    --neo-examples-grid-countries-border-color                    : var(--neo-color-border-default);
+    --neo-examples-grid-countries-color                           : var(--neo-color-text-default);
+    --neo-examples-grid-countries-down-color                      : var(--neo-color-text-danger);
+    --neo-examples-grid-countries-grid-background-color           : var(--neo-color-background-surface);
+    --neo-examples-grid-countries-instruction-color               : var(--neo-color-text-muted);
+    --neo-examples-grid-countries-link-color                      : var(--neo-color-text-accent);
+    --neo-examples-grid-countries-scrollbar-track-background-color: var(--neo-color-background-surface-raised);
+    --neo-examples-grid-countries-title-color                     : var(--neo-color-text-default);
+    --neo-examples-grid-countries-up-color                        : var(--neo-color-text-success);
+}
