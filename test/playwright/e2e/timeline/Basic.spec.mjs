@@ -6,7 +6,7 @@ import {contrastRatio, parseColor} from '../../../../buildScripts/util/check-the
  * The scheduler and the Gantt chart wrap the column in containers of their own; this example has none, so it is the
  * case that shows whether the column sizes its cells itself.
  */
-for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-light', 'neo-theme-dark', 'neo-theme-cyberpunk']) {
+for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-light', 'neo-theme-dark', 'neo-theme-cyberpunk', 'neo-theme-material-light', 'neo-theme-material-dark']) {
     test(`every interval bar takes its row's height in a plain grid (${theme})`, async ({page}) => {
         await page.goto(`/examples/timeline/basic/index.html?theme=${theme}`);
 
@@ -35,12 +35,13 @@ for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-lig
 }
 
 /**
- * @summary Theme Neo binds an ordinary bar's two pointer states to different paint: the hovered border steps off the
- * resting one, and keyboard focus draws its own outline. A binding that resolves both borders to one grade passes
- * every contrast check against the fill and still loses the cue.
+ * @summary Theme Neo and Material bind an ordinary bar's paint and its two pointer states through the timeline's
+ * theme-base roles: the bar paints a fill and a border, the hovered border steps off the resting one, and keyboard
+ * focus draws its own outline. A binding that resolves both borders to one grade passes every contrast check against
+ * the fill and still loses the cue; a theme the binding misses (Material, while it lived in theme-neo) paints none.
  */
-for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
-    test(`an ordinary bar's border answers the pointer, and keyboard focus draws its outline (${theme})`, async ({page}) => {
+for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-material-light', 'neo-theme-material-dark']) {
+    test(`an ordinary bar paints, its border answers the pointer, and keyboard focus draws its outline (${theme})`, async ({page}) => {
         await page.goto(`/examples/timeline/basic/index.html?theme=${theme}`);
 
         const
@@ -51,6 +52,14 @@ for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
 
         await expect.poll(() => bar.evaluate((node, cls) => !!node.closest(`.${cls}`), theme)).toBe(true);
         await page.mouse.move(1, 1);
+
+        const paint = await bar.evaluate(node => {
+            const style = getComputedStyle(node);
+            return {border: `${style.borderTopStyle} ${style.borderTopWidth}`, fill: style.backgroundColor}
+        });
+
+        expect(parseColor(paint.fill).rgba[3], `the bar paints a fill (${paint.fill})`).toBeGreaterThan(0);
+        expect(paint.border, 'the bar draws its border').toBe('solid 1px');
 
         const rest = await border();
 
