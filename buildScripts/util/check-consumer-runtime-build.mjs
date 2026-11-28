@@ -771,7 +771,32 @@ async function buildMain(workspace, mode, arm) {
     }
 }
 
-/** @summary Packs source, generates browser dependencies in an installed consumer, then verifies its runtime builds. */
+/**
+ * @summary Exercises the packaged theme migration CLI before the workspace installs development tools.
+ * @param {String} workspace
+ * @param {String} installedRoot
+ * @returns {void}
+ */
+function verifyInstalledThemeMigration(workspace, installedRoot) {
+    const cli       = path.join(installedRoot, 'buildScripts/util/rename-theme-variables.mjs'),
+          fixture   = path.join(workspace, 'theme-migration-probe.css'),
+          canonical = '--neo-button-background-color',
+          legacy    = canonical.replace('--neo-', '--'),
+          args      = [cli, '--root', workspace],
+          options   = {cwd: workspace, stdio: 'inherit'};
+
+    fs.writeFileSync(fixture, `:root { background-color: var(${legacy}); }\n`);
+    execFileSync(process.execPath, args, options);
+
+    if (fs.readFileSync(fixture, 'utf8') !== `:root { background-color: var(${canonical}); }\n`) {
+        throw new Error('the installed theme migration CLI did not rewrite the fixture')
+    }
+
+    execFileSync(process.execPath, [...args, '--check'], options);
+    fs.unlinkSync(fixture)
+}
+
+/** @summary Packs source, checks the installed migration CLI, then verifies consumer runtime builds. */
 async function main() {
     const workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-consumer-')),
           // Nested under `apps` on purpose: the ancestor-name match is half of what this guard covers.
@@ -800,6 +825,9 @@ async function main() {
               installed     = JSON.parse(fs.readFileSync(path.join(installedRoot, 'package.json'), 'utf8')),
               manifestPath  = path.join(workspace, 'package.json'),
               manifest      = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+
+        console.log('check-consumer-runtime-build: checking theme migration before installing build tools…');
+        verifyInstalledThemeMigration(workspace, installedRoot);
 
         // Keep locked direct build tools hoisted: a nested install could hide resolution defects.
         manifest.devDependencies = resolveFixtureDevDependencies(installed.devDependencies,

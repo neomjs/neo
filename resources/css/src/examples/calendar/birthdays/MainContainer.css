@@ -1,31 +1,7 @@
 .birthday-book {
-    --birthday-bg: #17121c;
-    --birthday-surface: #241b29;
-    --birthday-surface-soft: #302334;
-    --birthday-text: #f8eee8;
-    --birthday-muted: #d1bec6;
-    --birthday-line: #665263;
-    --birthday-accent: #ffc88a;
-    --birthday-peer: #e8b2d1;
-    --birthday-person: #ffc88a;
-    --birthday-anniversary: #a9cbbf;
-    background: var(--birthday-bg);
-    color: var(--birthday-text);
-    overflow: auto;
-}
-
-body.neo-theme-neo-light .birthday-book,
-.birthday-book.neo-theme-neo-light {
-    --birthday-bg: #f7f1eb;
-    --birthday-surface: #fffaf6;
-    --birthday-surface-soft: #f1e5e8;
-    --birthday-text: #302136;
-    --birthday-muted: #6e5969;
-    --birthday-line: #d9c9ce;
-    --birthday-accent: #80445d;
-    --birthday-peer: #854c70;
-    --birthday-person: #905027;
-    --birthday-anniversary: #3f7164;
+    background: var(--neo-birthday-background-color);
+    color     : var(--neo-birthday-color);
+    overflow  : auto;
 }
 
 .birthday-page {
@@ -69,7 +45,7 @@ body.neo-theme-neo-light .birthday-book,
 
 .birthday-masthead-copy { max-width: 560px; }
 .birthday-byline, .birthday-note-kind {
-    color: var(--birthday-accent);
+    color: var(--neo-birthday-link-color);
     font-size: 11px;
     font-weight: 700;
     letter-spacing: .1em;
@@ -101,30 +77,30 @@ body.neo-theme-neo-light .birthday-book,
 }
 
 .birthday-picker, .birthday-detail, .birthday-directory {
-    background: var(--birthday-surface);
-    border: 1px solid var(--birthday-line);
+    background: var(--neo-birthday-surface-background-color);
+    border: 1px solid var(--neo-birthday-border-color);
     border-radius: 12px;
     box-sizing: border-box;
     min-width: 0;
 }
 .birthday-picker { overflow: hidden; }
 .birthday-book .birthday-picker.neo-dateselector {
-    --neo-dateselector-background-color: var(--birthday-surface);
-    --neo-dateselector-border-color: var(--birthday-line);
-    --neo-dateselector-cell-background-color: var(--birthday-surface);
-    --neo-dateselector-cell-background-color-disabled: var(--birthday-surface);
-    --neo-dateselector-cell-color: var(--birthday-text);
-    --neo-dateselector-cell-color-disabled: var(--birthday-muted);
-    --neo-dateselector-header-background-color: var(--birthday-surface-soft);
-    --neo-dateselector-header-cell-background-color: var(--birthday-surface-soft);
-    --neo-dateselector-header-cell-color: var(--birthday-muted);
-    --neo-dateselector-header-month-color: var(--birthday-text);
-    --neo-dateselector-header-year-color: var(--birthday-text);
-    --neo-dateselector-nav-button-background-color: var(--birthday-surface-soft);
-    --neo-dateselector-nav-button-color: var(--birthday-text);
-    --neo-dateselector-nav-button-color-hover: var(--birthday-accent);
-    --neo-dateselector-cell-today-border-color: var(--birthday-accent);
-    --neo-dateselector-cell-color-selected: var(--birthday-bg);
+    --neo-dateselector-background-color            : var(--neo-birthday-surface-background-color);
+    --neo-dateselector-border-color                : var(--neo-birthday-border-color);
+    --neo-dateselector-cell-background-color       : var(--neo-birthday-surface-background-color);
+    --neo-dateselector-cell-background-color-disabled: var(--neo-birthday-surface-background-color);
+    --neo-dateselector-cell-color                  : var(--neo-birthday-color);
+    --neo-dateselector-cell-color-disabled         : var(--neo-birthday-meta-color);
+    --neo-dateselector-cell-color-selected         : var(--neo-birthday-cell-color-selected);
+    --neo-dateselector-cell-today-border-color     : var(--neo-birthday-border-color-hover);
+    --neo-dateselector-header-background-color     : var(--neo-birthday-card-background-color);
+    --neo-dateselector-header-cell-background-color: var(--neo-birthday-card-background-color);
+    --neo-dateselector-header-cell-color           : var(--neo-birthday-meta-color);
+    --neo-dateselector-header-month-color          : var(--neo-birthday-color);
+    --neo-dateselector-header-year-color           : var(--neo-birthday-color);
+    --neo-dateselector-nav-button-background-color : var(--neo-birthday-card-background-color);
+    --neo-dateselector-nav-button-color            : var(--neo-birthday-color);
+    --neo-dateselector-nav-button-color-hover      : var(--neo-birthday-link-color);
 }
 .birthday-detail { padding: 18px 22px; }
 .birthday-date {
@@ -134,12 +110,12 @@ body.neo-theme-neo-light .birthday-book,
     line-height: 1.1;
     margin: 0;
 }
-.birthday-weekday { color: var(--birthday-muted); font-size: 13px; margin: 4px 0 14px; }
+.birthday-weekday { color: var(--neo-birthday-meta-color); font-size: 13px; margin: 4px 0 14px; }
 .birthday-notes { display: grid; gap: 10px; }
 .birthday-note {
     align-items: start;
-    background: var(--birthday-surface-soft);
-    border: 1px solid var(--birthday-line);
+    background: var(--neo-birthday-card-background-color);
+    border: 1px solid var(--neo-birthday-border-color);
     border-radius: 9px;
     display: flex;
     gap: 12px;
@@ -147,11 +123,11 @@ body.neo-theme-neo-light .birthday-book,
 }
 .birthday-initial {
     align-items: center;
-    background: var(--birthday-surface-soft);
+    background: var(--neo-birthday-card-background-color);
     border: 1px solid currentColor;
     border-radius: 50%;
     box-sizing: border-box;
-    color: var(--birthday-peer);
+    color: var(--neo-birthday-peer-color);
     display: inline-flex;
     flex: 0 0 34px;
     font-family: Georgia, 'Times New Roman', serif;
@@ -160,12 +136,12 @@ body.neo-theme-neo-light .birthday-book,
     justify-content: center;
     width: 34px;
 }
-[data-kind='person'] > .birthday-initial { color: var(--birthday-person); }
-[data-kind='anniversary'] > .birthday-initial { color: var(--birthday-anniversary); }
+[data-kind='person'] > .birthday-initial { color: var(--neo-birthday-person-color); }
+[data-kind='anniversary'] > .birthday-initial { color: var(--neo-birthday-anniversary-color); }
 .birthday-note-copy { min-width: 0; }
 .birthday-note h3 { font-size: 15px; line-height: 1.2; margin: 3px 0; }
-.birthday-note p { color: var(--birthday-muted); font-size: 13px; line-height: 1.4; margin: 3px 0; }
-.birthday-note a { color: var(--birthday-accent); font-size: 13px; text-underline-offset: 3px; }
+.birthday-note p { color: var(--neo-birthday-meta-color); font-size: 13px; line-height: 1.4; margin: 3px 0; }
+.birthday-note a { color: var(--neo-birthday-link-color); font-size: 13px; text-underline-offset: 3px; }
 
 .birthday-directory { margin-top: 20px; padding: 20px; }
 .birthday-directory-head h2 {
@@ -174,7 +150,7 @@ body.neo-theme-neo-light .birthday-book,
     font-weight: 400;
     margin: 0 0 4px;
 }
-.birthday-directory-head p { color: var(--birthday-muted); font-size: 13px; margin: 0 0 16px; }
+.birthday-directory-head p { color: var(--neo-birthday-meta-color); font-size: 13px; margin: 0 0 16px; }
 .birthday-roster.neo-list, .birthday-roster .neo-list {
     background: transparent;
     display: grid;
@@ -187,10 +163,10 @@ body.neo-theme-neo-light .birthday-book,
 .birthday-book .birthday-roster .neo-list-item:hover { background: transparent; padding: 0; white-space: normal; }
 .birthday-person {
     align-items: center;
-    background: var(--birthday-surface-soft);
-    border: 1px solid var(--birthday-line);
+    background: var(--neo-birthday-card-background-color);
+    border: 1px solid var(--neo-birthday-border-color);
     border-radius: 9px;
-    color: var(--birthday-text);
+    color: var(--neo-birthday-color);
     cursor: pointer;
     display: grid;
     gap: 2px 10px;
@@ -202,17 +178,17 @@ body.neo-theme-neo-light .birthday-book,
 }
 .birthday-person .birthday-initial { grid-row: span 2; }
 .birthday-person-name { font-size: 14px; font-weight: 700; }
-.birthday-person-date { color: var(--birthday-muted); font-size: 12px; }
-.birthday-person:hover { border-color: var(--birthday-accent); }
-.birthday-book :focus-visible { outline: 3px solid var(--birthday-accent); outline-offset: 2px; }
+.birthday-person-date { color: var(--neo-birthday-meta-color); font-size: 12px; }
+.birthday-person:hover { border-color: var(--neo-birthday-border-color-hover); }
+.birthday-book :focus-visible { outline: 3px solid var(--neo-birthday-outline-color-focus); outline-offset: 2px; }
 
 .birthday-book .birthday-picker .neo-cell.birthday-marked { flex-direction: column; position: relative; }
 .birthday-cell-occasions { align-items: center; display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; max-width: 100%; }
 .birthday-cell-name { align-items: center; display: flex; font-size: 10px; gap: 3px; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.birthday-cell-dot { background: var(--birthday-peer); border-radius: 50%; flex: 0 0 6px; height: 6px; width: 6px; }
-.birthday-cell-dot[data-kind='person'] { background: var(--birthday-person); }
-.birthday-cell-dot[data-kind='anniversary'] { background: var(--birthday-anniversary); }
-.birthday-cell-more { color: var(--birthday-muted); font-size: 10px; }
+.birthday-cell-dot { background-color: currentColor; border-radius: 50%; color: var(--neo-birthday-peer-color); flex: 0 0 6px; height: 6px; width: 6px; }
+.birthday-cell-dot[data-kind='person'] { color: var(--neo-birthday-person-color); }
+.birthday-cell-dot[data-kind='anniversary'] { color: var(--neo-birthday-anniversary-color); }
+.birthday-cell-more { color: var(--neo-birthday-meta-color); font-size: 10px; }
 
 @media (max-width: 700px) {
     .birthday-page { padding: 12px 12px 32px; }
