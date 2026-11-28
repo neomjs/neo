@@ -160,4 +160,88 @@ test.describe('Neo.form.field.Text#reset & #updateError (#3335)', () => {
 
         field.destroy();
     });
+
+    test('omitted initial value mounts clean, marks dirty on edit, and clears dirty on revert or reset(currentValue) in one VDOM update', async () => {
+        const emptyField = Neo.create(TextField, {appName});
+
+        await emptyField.initVnode();
+        emptyField.mounted = true;
+
+        expect(emptyField.isDirty).toBe(false);
+        expect(emptyField.cls).not.toContain('neo-is-dirty');
+
+        emptyField.value = 'Draft';
+        expect(emptyField.isDirty).toBe(true);
+        expect(emptyField.cls).toContain('neo-is-dirty');
+
+        // Reverting back to empty clears both isDirty and neo-is-dirty
+        emptyField.value = '';
+        expect(emptyField.isDirty).toBe(false);
+        expect(emptyField.cls).not.toContain('neo-is-dirty');
+
+        emptyField.destroy();
+
+        // Editing A -> B and calling reset('B') accepts 'B' as the new baseline and clears neo-is-dirty in 1 VDOM update
+        const seeded = Neo.create(TextField, {
+            appName,
+            emptyValue: '',
+            value     : 'Alpha'
+        });
+
+        await seeded.initVnode();
+        seeded.mounted = true;
+
+        expect(seeded.isDirty).toBe(false);
+        expect(seeded.cls).not.toContain('neo-is-dirty');
+
+        seeded.value = 'Beta';
+        expect(seeded.isDirty).toBe(true);
+        expect(seeded.cls).toContain('neo-is-dirty');
+
+        let   activeUpdates  = 0;
+        const originalUpdate = seeded.update.bind(seeded);
+
+        seeded.update = function(...args) {
+            if (!this.silentVdomUpdate) {
+                activeUpdates++;
+            }
+            return originalUpdate(...args);
+        };
+
+        seeded.reset('Beta');
+
+        expect(activeUpdates).toBe(1);
+        expect(seeded.value).toBe('Beta');
+        expect(seeded.isDirty).toBe(false);
+        expect(seeded.cls).not.toContain('neo-is-dirty');
+
+        // Editing again -> reverting to 'Beta' clears neo-is-dirty; editing -> reset('Gamma') and reset() with emptyValue: '' also stay clean
+        seeded.value = 'Delta';
+        expect(seeded.isDirty).toBe(true);
+        expect(seeded.cls).toContain('neo-is-dirty');
+
+        seeded.value = 'Beta';
+        expect(seeded.isDirty).toBe(false);
+        expect(seeded.cls).not.toContain('neo-is-dirty');
+
+        seeded.value = 'Epsilon';
+        expect(seeded.cls).toContain('neo-is-dirty');
+
+        activeUpdates = 0;
+        seeded.reset('Gamma');
+        expect(activeUpdates).toBe(1);
+        expect(seeded.value).toBe('Gamma');
+        expect(seeded.isDirty).toBe(false);
+        expect(seeded.cls).not.toContain('neo-is-dirty');
+
+        seeded.value = 'Zeta';
+        activeUpdates = 0;
+        seeded.reset();
+        expect(activeUpdates).toBe(1);
+        expect(seeded.value).toBe('');
+        expect(seeded.isDirty).toBe(false);
+        expect(seeded.cls).not.toContain('neo-is-dirty');
+
+        seeded.destroy();
+    });
 });

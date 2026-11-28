@@ -16,10 +16,10 @@ const
  * change each, so every arm measures a real palette and a planted fault is the only difference.
  */
 test.describe('check-theme-palette.mjs — grade lightness and contrast floors of a theme palette', () => {
-    let CONTRAST_PAIRS, GRADES, SCAN_SURFACE, inspectThemePalettes, measureThemePairContrast, parseColor, resolveValue, source, tmpRoot;
+    let CONTRAST_PAIRS, GRADES, SCAN_SURFACE, formatThemeContrastReport, inspectThemePalettes, measureThemePairContrast, parseColor, reportThemeContrast, resolveValue, source, tmpRoot;
 
     test.beforeAll(async () => {
-        ({CONTRAST_PAIRS, GRADES, SCAN_SURFACE, inspectThemePalettes, measureThemePairContrast, parseColor, resolveValue} = await import(modulePath));
+        ({CONTRAST_PAIRS, GRADES, SCAN_SURFACE, formatThemeContrastReport, inspectThemePalettes, measureThemePairContrast, parseColor, reportThemeContrast, resolveValue} = await import(modulePath));
         source = fs.readFileSync(liveGlobal, 'utf8')
     });
 
@@ -35,7 +35,8 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         // A name no palette declares is built from parts: a spelled `--neo-` name has to be a real one.
         neoName = suffix => '--' + 'neo-' + suffix,
         setRole = (css, name, value) => css.replace(new RegExp(`(${name}\\s*:\\s*)[^;]+;`), `$1${value};`),
-        inspect = files => {
+        // A fixture tree holds none of the live `theme-base` sheets, so it starts from an empty allow-list.
+        inspect = (files, options = {}) => {
             const cssDir = path.join(tmpRoot, 'resources/css');
 
             fs.rmSync(cssDir, {force: true, recursive: true});
@@ -47,7 +48,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
                 fs.writeFileSync(target, body, 'utf8')
             }
 
-            return inspectThemePalettes({root: tmpRoot})
+            return inspectThemePalettes({baseColoursAllowed: {}, root: tmpRoot, ...options})
         },
         plant   = (change, extraFiles = {}) => {
             const planted = change(source);
@@ -276,7 +277,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             '\n.neo-theme-neo-light { @media print { --button-color: red; } }');
 
         expect(failures).toEqual([]);
-        expect(names).toBe(200)
+        expect(names).toBe(201)
     });
 
     test('a measured name with a second value fails across companion Global.css sheets, and any role or palette name outside Global.css fails as [scope]', () => {
@@ -295,6 +296,75 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
                 `[scope] resources/css/${rel} declares or registers --neo-color-text-default outside Global.css; palette and role names are declared in Global.css only`
             ])
         }
+    });
+
+    test('a theme-base variable that mixes two colours fails as [mix], and one with a raw colour as [raw], naming the sheet, the name and the value', () => {
+        const
+            rel    = 'resources/css/theme-base/board/Container.css',
+            column = 'color-mix(in oklab, var(--neo-color-background-surface), var(--neo-color-background-inverse) 5%)',
+            proxy  = 'color-mix(in srgb, var(--neo-color-border-accent) 38%, var(--neo-color-border-default))',
+            upper  = 'COLOR-MIX(in srgb, var(--neo-color-border-accent) 38%, var(--neo-color-border-default))',
+            mix    = 'a colour no role names; a component variable reads roles, or one role mixed with transparent (ADR 0044 decision 4)',
+            raw    = 'theme-base reads roles, and a listed value goes into BASE_COLOURS_ALLOWED with its reason';
+
+        expect(inspect({
+            'theme-neo/Global.css'          : source,
+            'theme-base/board/Container.css': [
+                '[class*="neo-theme-"] {',
+                `    --neo-board-column-background     : ${column};`,
+                `    --neo-dock-proxy-border-color     : ${proxy};`,
+                `    --neo-board-card-drag-border-color: ${upper};`,
+                '    --neo-board-accent-color          : #0a7a6e;',
+                '    --neo-board-avatar-color          : var(--neo-color-text-accent, #0b5f56);',
+                '    --neo-board-badge-color           : red;',
+                '    --neo-board-lane-border-color     : var(--neo-color-border-default, rebeccapurple);',
+                '}'
+            ].join('\n')
+        }).failures).toEqual([
+            `[mix] ${rel} binds --neo-board-column-background to ${column}, ${mix}`,
+            `[mix] ${rel} binds --neo-dock-proxy-border-color to ${proxy}, ${mix}`,
+            `[mix] ${rel} binds --neo-board-card-drag-border-color to ${upper}, ${mix}`,
+            `[raw] ${rel} gives --neo-board-accent-color a raw colour (#0a7a6e); ${raw}`,
+            `[raw] ${rel} gives --neo-board-avatar-color a raw colour (var(--neo-color-text-accent, #0b5f56)); ${raw}`,
+            `[raw] ${rel} gives --neo-board-badge-color a raw colour (red); ${raw}`,
+            `[raw] ${rel} gives --neo-board-lane-border-color a raw colour (var(--neo-color-border-default, rebeccapurple)); ${raw}`
+        ])
+    });
+
+    test('CONTROL: in theme-base a role, a role in a shorthand, one role mixed with transparent in any case, a choice of two roles, a length, a keyword, url() data and a quoted name pass', () => {
+        expect(inspect({
+            'theme-neo/Global.css'          : source,
+            'theme-base/board/Container.css': [
+                '[class*="neo-theme-"] {',
+                '    --neo-board-color                       : var(--neo-color-text-default);',
+                '    --neo-board-card-box-shadow             : 0 2px 8px var(--neo-color-shadow);',
+                '    --neo-board-slot-background             : color-mix(in srgb, var(--neo-color-background-accent) 10%, transparent);',
+                '    --neo-board-track-background            : COLOR-MIX(in srgb, var(--neo-color-background-accent) 10%, TRANSPARENT);',
+                '    --neo-rangefield-thumb-box-shadow-active: 0 0 0 var(--neo-space-1) color-mix(in srgb, transparent, var(--neo-color-focus-ring) 45%);',
+                '    --neo-board-column-border-color         : light-dark(var(--neo-color-border-default), var(--neo-color-border-strong));',
+                '    --neo-board-column-width                : 280px;',
+                '    --neo-board-card-progress-border-radius : none;',
+                '    --neo-board-lane-color                  : currentColor;',
+                '    --neo-board-lane-background             : url("icons.svg#abcdef");',
+                '    --neo-board-font-family                 : "Red Hat Display", sans-serif;',
+                '}'
+            ].join('\n')
+        }).failures).toEqual([])
+    });
+
+    test('an allowed mixed or raw colour passes, and an allowed entry that matches nothing fails as [allowed]', () => {
+        const
+            files = {
+                'theme-neo/Global.css'          : source,
+                'theme-base/board/Container.css': '[class*="neo-theme-"] {\n    --neo-board-accent-color: #0a7a6e;\n}'
+            },
+            kept  = {'theme-base/board/Container.css|--neo-board-accent-color': 'a vendor value the fixture keeps'};
+
+        expect(inspect(files, {baseColoursAllowed: kept}).failures).toEqual([]);
+
+        expect(inspect(files, {baseColoursAllowed: {...kept, 'theme-base/board/Card.css|--neo-board-badge-border-radius': 'nothing holds it'}}).failures).toEqual([
+            '[allowed] BASE_COLOURS_ALLOWED entry theme-base/board/Card.css|--neo-board-badge-border-radius matches no mixed or raw colour any more; delete it'
+        ])
     });
 
     test('a measured name declared in a rule that is no theme class itself fails as [scope]', () => {
@@ -375,7 +445,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
 
         // The block holds 86 palette entries and 48 colour roles. The scheme has a rule of its own.
         expect(palettes).toEqual([]);
-        expect(failures).toHaveLength(134);
+        expect(failures).toHaveLength(135);
         expect(failures.every(failure => failure.startsWith('[scope] resources/css/theme-neo/Global.css declares or registers --neo-'))).toBe(true)
     });
 
@@ -432,7 +502,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             });
 
         expect(failures).toEqual([]);
-        expect(names).toBe(200)
+        expect(names).toBe(201)
     });
 
     test('the four planted role/condition escapes fail with sheet and name, and src/Global.css refuses every selector arm that reaches a bare theme', () => {
@@ -603,11 +673,11 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
     test('a palette entry that no measured pair reads is still read as a colour, and so is each role that reads it', () => {
         const {failures} = plant(css => setRole(css, '--neo-palette-shade-5', 'rgb(0 0 0 / )'));
 
-        expect(failures).toHaveLength(3);
+        expect(failures).toHaveLength(4);
         expect(failures).toContain(`[palette] resources/css/theme-neo/Global.css --neo-palette-shade-5: cannot read 'rgb(0 0 0 / )' as a colour`);
 
-        // Dark reads the entry in both roles. Light uses shades 3 and 4.
-        for (const role of ['--neo-color-background-scrim', '--neo-color-shadow']) {
+        // Dark reads the entry in all three roles. Light uses shades 3 and 4.
+        for (const role of ['--neo-color-background-scrim', '--neo-color-shadow', '--neo-color-shadow-strong']) {
             expect(failures).toContainEqual(expect.stringMatching(new RegExp(
                 `^\\[role\\] resources/css/theme-neo/Global\\.css \\.neo-theme-neo-dark \\(dark\\) ${role}: cannot read `
             )))
@@ -624,13 +694,13 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         )))
     });
 
-    test('CONTROL: a second theme with the same names passes, and the live file declares 200', () => {
+    test('CONTROL: a second theme with the same names passes, and the live file declares 201', () => {
         const {failures, names, palettes} = plantSecond();
 
         expect(failures).toEqual([]);
         expect(palettes).toHaveLength(4);
-        expect(names).toBe(200);
-        expect(inspectThemePalettes().names).toBe(200)
+        expect(names).toBe(201);
+        expect(inspectThemePalettes().names).toBe(201)
     });
 
     test('a name a second theme lacks fails once, with both sides named', () => {
@@ -671,7 +741,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         const {failures, names} = added('font-Demo', '1px');
 
         expect(failures).toEqual([]);
-        expect(names).toBe(200)
+        expect(names).toBe(201)
     });
 
     // A product palette: an app's Global.css that re-values theme Neo's names on its classes.
@@ -832,9 +902,10 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
 
         const passing = run();
 
+        // The Engine's own product palettes are measured too, so the count and the list depend on the Engine
         expect(passing.status).toBe(0);
-        expect(passing.stdout).toContain(
-            '2 product palette(s), measured on their theme\'s: neo-theme-neo-light + probe (light), neo-theme-neo-dark + probe (dark).'
+        expect(passing.stdout).toMatch(
+            /\d+ product palette\(s\), measured on their theme's: .*neo-theme-neo-light \+ probe \(light\), neo-theme-neo-dark \+ probe \(dark\)/
         );
 
         fs.writeFileSync(file, `${BOTH} {\n    --neo-color-text-default: var(--neo-color-background-canvas);\n}\n`);
@@ -872,5 +943,282 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         expect(parseColor('rgb(0 0 0 / .16)').rgba).toEqual([0, 0, 0, 0.16]);
         expect(parseColor('#3e63dd').lightness).toBeCloseTo(0.544, 2);
         expect(parseColor('color-mix(in oklch, red, blue)')).toBeNull()
+    });
+
+    test('reportThemeContrast and --contrast-report emit every checked pair per scheme in one CSS parse pass and match measureThemePairContrast for opaque and translucent pairs', () => {
+        const readPaths            = [];
+        const originalReadFileSync = fs.readFileSync;
+
+        fs.readFileSync = function(targetPath, ...rest) {
+            readPaths.push(String(targetPath).replaceAll('\\', '/'));
+            return originalReadFileSync.call(this, targetPath, ...rest)
+        };
+
+        let report;
+        try {
+            report = reportThemeContrast()
+        } finally {
+            fs.readFileSync = originalReadFileSync
+        }
+
+        expect(report.failures).toEqual([]);
+        expect(report.palettes).toEqual(['neo-theme-neo-light (light)', 'neo-theme-neo-dark (dark)']);
+        expect(report.rows).toHaveLength(CONTRAST_PAIRS.length * 2);
+
+        // Single-pass CSS parse: theme-neo/Global.css is read once for all 90 output rows, never once per row.
+        expect(readPaths.filter(file => file.endsWith('resources/css/theme-neo/Global.css'))).toHaveLength(1);
+
+        // Exact numerical and formatted parity with measureThemePairContrast across all opaque and translucent pairs.
+        for (const [foreground, background, floor] of CONTRAST_PAIRS) {
+            const single = measureThemePairContrast(foreground, background);
+
+            expect(single.failures).toEqual([]);
+
+            for (const pair of single.pairs) {
+                const row = report.rows.find(entry =>
+                    entry.themeClass === pair.themeClass &&
+                    entry.scheme === pair.scheme &&
+                    entry.foreground === pair.foreground &&
+                    entry.background === pair.background
+                );
+
+                expect(row).toBeDefined();
+                expect(row.ratio).toBe(pair.ratio);
+                expect(row.formatted).toBe(pair.formatted);
+                expect(row.floor).toBe(floor);
+                expect(row.floorFormatted).toBe(`${floor}:1`);
+                expect(row.passed).toBe(true);
+                expect(row.verdict).toBe('PASS')
+            }
+        }
+
+        // Dynamic list growth: extending the pair list adds matching scheme rows without hardcoded counts.
+        const grown = reportThemeContrast({
+            pairs: [...CONTRAST_PAIRS, ['--neo-color-text-default', '--neo-color-background-surface', 4.5]]
+        });
+        expect(grown.failures).toEqual([]);
+        expect(grown.rows).toHaveLength((CONTRAST_PAIRS.length + 1) * 2);
+
+        // CLI --contrast-report prints header + every row with 7 whitespace-delimited columns.
+        const cliStdout = execFileSync(process.execPath, [modulePath, '--contrast-report'], {
+            cwd     : repoRoot,
+            encoding: 'utf8'
+        });
+        const lines = cliStdout.trim().split('\n');
+
+        expect(lines).toHaveLength(1 + CONTRAST_PAIRS.length * 2);
+        expect(lines[0].trim().split(/\s+/)).toEqual([
+            'THEME_CLASS', 'SCHEME', 'FOREGROUND', 'BACKGROUND', 'RATIO', 'FLOOR', 'VERDICT'
+        ]);
+        expect(lines[1].trim().split(/\s+/)).toEqual([
+            report.rows[0].themeClass,
+            report.rows[0].scheme,
+            report.rows[0].foreground,
+            report.rows[0].background,
+            report.rows[0].formatted,
+            report.rows[0].floorFormatted,
+            'PASS'
+        ]);
+
+        const equalsThemeStdout = execFileSync(process.execPath, [modulePath, '--contrast-report', '--theme=neo'], {
+            cwd     : repoRoot,
+            encoding: 'utf8'
+        });
+        expect(equalsThemeStdout).toBe(cliStdout)
+    });
+
+    test('theme: "neo" and --theme neo yield only neo-theme-neo-* rows when neo-theme-second-* palettes are present', () => {
+        const
+            copy       = source.replaceAll('neo-theme-neo-', 'neo-theme-second-'),
+            weakSecond = setRole(copy, '--neo-color-text-muted', 'light-dark(var(--neo-palette-neutral-300), var(--neo-palette-neutral-400))');
+
+        inspect({'theme-neo/Global.css': source, 'theme-second/Global.css': weakSecond});
+
+        const single = measureThemePairContrast('text-default', 'background-canvas', {root: tmpRoot, theme: 'neo'});
+        expect(single.failures).toEqual([]);
+        expect(single.pairs.map(pair => pair.themeClass)).toEqual(['neo-theme-neo-light', 'neo-theme-neo-dark']);
+
+        const report = reportThemeContrast({root: tmpRoot, theme: 'neo'});
+        expect(report.failures).toEqual([]);
+        expect(report.palettes).toEqual(['neo-theme-neo-light (light)', 'neo-theme-neo-dark (dark)']);
+        expect(report.rows).toHaveLength(CONTRAST_PAIRS.length * 2);
+        expect([...new Set(report.rows.map(row => row.themeClass))]).toEqual(['neo-theme-neo-light', 'neo-theme-neo-dark']);
+
+        const pairCli = spawnSync(process.execPath, [
+            modulePath, '--contrast', 'text-default', 'background-canvas', '--theme', 'neo'
+        ], {
+            cwd     : tmpRoot,
+            encoding: 'utf8'
+        });
+        expect(pairCli.status).toBe(0);
+        expect(pairCli.stdout.trim().split('\n')).toEqual([
+            '--neo-color-text-default on --neo-color-background-canvas',
+            `  neo-theme-neo-light (light): ${single.pairs[0].formatted}`,
+            `  neo-theme-neo-dark (dark): ${single.pairs[1].formatted}`
+        ]);
+        expect(pairCli.stdout).not.toContain('neo-theme-second');
+
+        const reportCli = spawnSync(process.execPath, [modulePath, '--contrast-report', '--theme', 'neo'], {
+            cwd     : tmpRoot,
+            encoding: 'utf8'
+        });
+        expect(reportCli.status).toBe(0);
+        expect(reportCli.stdout.trim().split('\n')).toHaveLength(1 + CONTRAST_PAIRS.length * 2);
+        expect(reportCli.stdout).toContain('neo-theme-neo-light');
+        expect(reportCli.stdout).toContain('neo-theme-neo-dark');
+        expect(reportCli.stdout).not.toContain('neo-theme-second')
+    });
+
+    test('reportThemeContrast reports all rows on failing palettes, uses unrounded threshold decisions, and covers custom pairs, multiple themes, and explicit diagnostics', () => {
+        // Derive an achromatic OKLCH colour whose unrounded WCAG contrast over Neo Light canvas sits in [4.496, 4.499),
+        // so 2-decimal display rounds to 4.50:1 while the unrounded threshold (< 4.5) must still fail.
+        let low  = 0.5,
+            high = 0.65;
+
+        for (let step = 0; step < 30; step++) {
+            const mid = (low + high) / 2;
+            plant(css => setRole(css, '--neo-color-text-subtle', `light-dark(oklch(${mid.toFixed(6)} 0 0), var(--neo-palette-neutral-500))`));
+            const probe      = measureThemePairContrast('--neo-color-text-subtle', '--neo-color-background-canvas', {root: tmpRoot});
+            const lightRatio = probe.pairs.find(entry => entry.scheme === 'light').ratio;
+
+            if (lightRatio > 4.4975) {
+                low = mid
+            } else {
+                high = mid
+            }
+        }
+
+        const borderlineLightness = ((low + high) / 2).toFixed(6);
+        plant(css => setRole(css, '--neo-color-text-subtle', `light-dark(oklch(${borderlineLightness} 0 0), var(--neo-palette-neutral-500))`));
+
+        const borderline        = reportThemeContrast({root: tmpRoot});
+        const subtleCanvasLight = borderline.rows.find(row =>
+            row.scheme === 'light' &&
+            row.foreground === '--neo-color-text-subtle' &&
+            row.background === '--neo-color-background-canvas'
+        );
+
+        expect(subtleCanvasLight.ratio).toBeGreaterThanOrEqual(4.495);
+        expect(subtleCanvasLight.ratio).toBeLessThan(4.5);
+        expect(subtleCanvasLight.formatted).toBe('4.50:1');
+        expect(subtleCanvasLight.passed).toBe(false);
+        expect(subtleCanvasLight.verdict).toBe('FAIL');
+        // Every other row on the failing palette is still reported alongside the failing row.
+        expect(borderline.rows).toHaveLength(CONTRAST_PAIRS.length * 2);
+        expect(borderline.rows.some(row => row.verdict === 'PASS')).toBe(true);
+        expect(borderline.failures).toContain(
+            '[pair] resources/css/theme-neo/Global.css .neo-theme-neo-light (light) --neo-color-text-subtle on --neo-color-background-canvas is 4.50:1; the floor is 4.5:1'
+        );
+
+        // CLI on a failing palette still prints all rows to stdout while reporting diagnostics on stderr and exiting 1.
+        const copy       = source.replaceAll('neo-theme-neo-', 'neo-theme-second-');
+        const weakSecond = setRole(copy, '--neo-color-text-muted', 'light-dark(var(--neo-palette-neutral-300), var(--neo-palette-neutral-400))');
+        inspect({'theme-neo/Global.css': source, 'theme-second/Global.css': weakSecond});
+
+        const multiCli = spawnSync(process.execPath, [modulePath, '--contrast-report', '--theme', 'all'], {
+            cwd     : tmpRoot,
+            encoding: 'utf8'
+        });
+        expect(multiCli.status).toBe(1);
+        expect(multiCli.stdout.trim().split('\n')).toHaveLength(1 + CONTRAST_PAIRS.length * 4);
+        expect(multiCli.stdout).toContain('neo-theme-second-light');
+        expect(multiCli.stdout).toContain('FAIL');
+        expect(multiCli.stderr).toContain('.neo-theme-second-light (light) --neo-color-text-muted on --neo-color-background-canvas');
+
+        // Custom pair report (translucent background-neutral-active over canvas, custom AAA floor 7) across a named second theme.
+        const customCli = spawnSync(process.execPath, [
+            modulePath, '--contrast-report', 'text-default', 'background-neutral-active', '--floor', '7', '--theme', 'theme-second'
+        ], {
+            cwd     : tmpRoot,
+            encoding: 'utf8'
+        });
+        expect(customCli.status).toBe(0);
+        expect(customCli.stdout.trim().split('\n')).toHaveLength(3);
+        expect(customCli.stdout).toContain('--neo-color-background-neutral-active');
+        expect(customCli.stdout).toContain('7:1');
+
+        // Explicit diagnostics: unresolvable undeclared name, unmeasurable var(--missing) colour, malformed CSS, and unknown theme.
+        const undeclared = reportThemeContrast({
+            pairs: [['text-default', 'background-missing', 4.5]],
+            root : tmpRoot,
+            theme: 'neo'
+        });
+        expect(undeclared.rows).toHaveLength(2);
+        expect(undeclared.rows.every(row => row.verdict === 'FAIL' && row.formatted === 'unmeasurable')).toBe(true);
+        expect(undeclared.failures).toEqual([
+            "[name] resources/css/theme-neo/Global.css (.neo-theme-neo-light) does not declare 'background-missing' as a palette or colour-role name",
+            "[name] resources/css/theme-neo/Global.css (.neo-theme-neo-dark) does not declare 'background-missing' as a palette or colour-role name"
+        ]);
+
+        plant(css => setRole(css, '--neo-color-text-muted', `var(${neoName('palette-neutral-850')})`));
+        const unmeasurable = reportThemeContrast({root: tmpRoot});
+        expect(unmeasurable.rows.filter(row => row.formatted === 'unmeasurable' && row.verdict === 'FAIL')).toHaveLength(4);
+        expect(unmeasurable.failures).toHaveLength(4);
+        expect(unmeasurable.failures.every(failure => failure.includes('cannot measure'))).toBe(true);
+
+        plant(css => `.neo-theme-neo-dark { --probe: (} .neo-theme-neo-light {); }\n${css}`);
+        const malformed = reportThemeContrast({root: tmpRoot});
+        expect(malformed.rows).toEqual([]);
+        expect(malformed.failures).toEqual([
+            expect.stringMatching(/^\[syntax\] resources\/css\/theme-neo\/Global\.css has a bracket that does not close the one opened last/)
+        ]);
+
+        const unknownTheme = spawnSync(process.execPath, [modulePath, '--contrast-report', '--theme', 'nonexistent'], {
+            cwd     : repoRoot,
+            encoding: 'utf8'
+        });
+        expect(unknownTheme.status).toBe(1);
+        expect(unknownTheme.stdout).toBe('');
+        expect(unknownTheme.stderr).toContain("[theme] no palette matches 'nonexistent' under resources/css");
+
+        expect(formatThemeContrastReport([])).toBe('')
+    });
+
+    test('theme-base/Global.css passes with component variables and fails as [scope] on palette, colour-role, or scale-role names', () => {
+        for (const selector of [':where([class*="neo-theme-"])', '[class*="neo-theme-"]']) {
+            const {failures, palettes} = inspect({
+                'theme-neo/Global.css' : source,
+                'theme-base/Global.css': `${selector} { --neo-global-background-color: var(--neo-color-background-canvas); --neo-global-font-family: var(--neo-font-family-sans); }`
+            });
+
+            expect(failures).toEqual([]);
+            expect(palettes).toHaveLength(2)
+        }
+
+        // 1. Palette name in theme-base/Global.css.
+        expect(inspect({
+            'theme-neo/Global.css' : source,
+            'theme-base/Global.css': ':where([class*="neo-theme-"]) { --neo-palette-accent-600: var(--neo-palette-accent-500); }'
+        }).failures).toEqual([
+            '[scope] resources/css/theme-base/Global.css declares or registers --neo-palette-accent-600 outside a theme Global.css; theme-base/Global.css declares component variables only'
+        ]);
+
+        // 2. Colour-role name in theme-base/Global.css (under base selector and under a theme class).
+        for (const selector of ['[class*="neo-theme-"]', '.neo-theme-neo-light']) {
+            expect(inspect({
+                'theme-neo/Global.css' : source,
+                'theme-base/Global.css': `${selector} { --neo-color-background-accent: var(--neo-palette-accent-600); }`
+            }).failures).toEqual([
+                '[scope] resources/css/theme-base/Global.css declares or registers --neo-color-background-accent outside a theme Global.css; theme-base/Global.css declares component variables only'
+            ])
+        }
+
+        // 3. Scale-role names in theme-base/Global.css (under base selector, under a theme class, and via @property).
+        expect(inspect({
+            'theme-neo/Global.css' : source,
+            'theme-base/Global.css': '[class*="neo-theme-"] { --neo-space-1: 4px; --neo-font-family-sans: sans-serif; }'
+        }).failures).toEqual([
+            '[scope] resources/css/theme-base/Global.css declares or registers --neo-space-1 outside a theme Global.css; theme-base/Global.css declares component variables only',
+            '[scope] resources/css/theme-base/Global.css declares or registers --neo-font-family-sans outside a theme Global.css; theme-base/Global.css declares component variables only'
+        ]);
+
+        for (const rule of ['.neo-theme-neo-light { --neo-space-1: 4px; }', '@property --neo-space-1 { syntax: "<length>"; inherits: true; initial-value: 4px; }']) {
+            expect(inspect({
+                'theme-neo/Global.css' : source,
+                'theme-base/Global.css': rule
+            }).failures).toEqual([
+                '[scope] resources/css/theme-base/Global.css declares or registers --neo-space-1 outside a theme Global.css; theme-base/Global.css declares component variables only'
+            ])
+        }
     })
 });

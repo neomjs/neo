@@ -28,7 +28,10 @@
     z-index          : 1000;
 }
 
+/* A dialog floats on its own surface: its containers paint the dialog's background, not the page's */
 .neo-dialog {
+    --neo-container-background-color: var(--neo-dialog-background-color);
+
     border        : 1px solid var(--neo-dialog-border-color);
     box-shadow    : var(--neo-dialog-box-shadow);
     display       : flex;

@@ -47,6 +47,18 @@ class DateUtil extends Base {
     }
 
     /**
+     * Returns the local midnight of a yyyy-mm-dd value, the inverse of {@link #convertToyyyymmdd}.
+     * `new Date('yyyy-mm-dd')` would read the value as UTC, which is the previous day west of UTC, while a date-time
+     * without an offset is local. Parsing the ISO string keeps years 0-99 and signed years, which `new Date(y, m, d)`
+     * would not. In a zone that skips midnight, the result is the first valid time of that day.
+     * @param {String} value the yyyy-mm-dd formatted date
+     * @returns {Date}
+     */
+    static convertFromyyyymmdd(value) {
+        return new Date(`${value}T00:00:00`)
+    }
+
+    /**
      * Returns the yyyy-mm-dd formatted value of a given Date instance
      * @param {Date} date
      * @returns {String} the yyyy-mm-dd formatted date
@@ -106,25 +118,28 @@ class DateUtil extends Base {
     }
 
     /**
-     * Returns the week number of the passed date
+     * Returns the ISO 8601 week number of the passed date.
      * https://en.wikipedia.org/wiki/ISO_8601
+     * The week is the one of the local calendar day of the date (year, month and day in the local time zone),
+     * so neither the time zone nor the time of day changes the result.
      * @param {Date} targetDate
      * @returns {Number}
      */
     static getWeekOfYear(targetDate) {
-        let date      = new Date(targetDate.valueOf()),
-            dayNumber = (targetDate.getUTCDay() + 6) % 7,
-            firstThursday;
+        // Date.UTC(year, ...) reads the years 0-99 as 1900-1999, setUTCFullYear() keeps the full year
+        let date = new Date(0),
+            dayNumber, firstDay;
 
+        date.setUTCFullYear(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+        dayNumber = (date.getUTCDay() + 6) % 7;
+
+        // The Thursday of the ISO week decides which ISO year the week belongs to
         date.setUTCDate(date.getUTCDate() - dayNumber + 3);
-        firstThursday = date.valueOf();
-        date.setUTCMonth(0, 1);
 
-        if (date.getUTCDay() !== 4) {
-            date.setUTCMonth(0, 1 + ((4 - date.getUTCDay()) + 7) % 7)
-        }
+        firstDay = new Date(date.valueOf());
+        firstDay.setUTCMonth(0, 1);
 
-        return Math.ceil((firstThursday - date) /  (7 * 24 * 3600 * 1000)) + 1
+        return Math.floor((date.valueOf() - firstDay.valueOf()) / (7 * 24 * 3600 * 1000)) + 1
     }
 
     /**
