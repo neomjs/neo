@@ -284,8 +284,9 @@ test.describe('Neo.form.field.Chip', () => {
                     valueList  = element.querySelector('.neo-chip-field-values'),
                     wrapper    = element.querySelector('.neo-input-wrapper');
 
+                // The painted colour, not the token: a role reads light-dark(), which only the scheme resolves
                 return {
-                    chipTextColor: fieldStyle.getPropertyValue('--neo-chip-color').trim(),
+                    chipTextColor: getComputedStyle(valueList.querySelector('.neo-chip-text')).color,
                     flowWrap     : getComputedStyle(flow).flexWrap,
                     listDisplay  : getComputedStyle(valueList).display,
                     textHeight   : fieldStyle.getPropertyValue('--neo-textfield-input-height').trim(),
