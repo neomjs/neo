@@ -24,6 +24,11 @@
     --neo-selectfield-label-color                    : var(--neo-color-text-muted);
     --neo-selectfield-label-color-disabled           : var(--neo-color-text-disabled);
     --neo-selectfield-label-top-margin               : 0 0 3px;
+    --neo-selectfield-native-appearance              : initial;
+    --neo-selectfield-native-background              : initial;
+    --neo-selectfield-native-input-line-height       : initial;
+    --neo-selectfield-native-rtl-background          : initial;
+    --neo-selectfield-native-rtl-input-padding       : initial;
     --neo-selectfield-opacity-disabled               : 1;
     --neo-selectfield-option-background-color-hover  : var(--neo-color-background-neutral-hover);
     --neo-selectfield-option-background-color-selected: var(--neo-color-background-selected);

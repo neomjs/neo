@@ -4,5 +4,11 @@
     --neo-selectfield-input-font-size          : var(--neo-font-size-body);
     --neo-selectfield-input-height             : var(--neo-control-height-small);
     --neo-selectfield-input-line-height        : var(--neo-line-height-normal);
-    --neo-selectfield-input-padding            : 0 var(--neo-control-padding-inline-small);
+    --neo-selectfield-input-padding            : 0 var(--neo-space-5) 0 var(--neo-control-padding-inline-small);
+    --neo-selectfield-native-appearance        : none;
+    --neo-selectfield-native-background        : var(--neo-selectfield-native-trigger-image) right var(--neo-control-padding-inline-small) center / 6px 3px no-repeat;
+    --neo-selectfield-native-input-line-height : var(--neo-control-height-small);
+    --neo-selectfield-native-rtl-background    : var(--neo-selectfield-native-trigger-image) left var(--neo-control-padding-inline-small) center / 6px 3px no-repeat;
+    --neo-selectfield-native-rtl-input-padding : 0 var(--neo-control-padding-inline-small) 0 var(--neo-space-5);
+    --neo-selectfield-native-trigger-image     : conic-gradient(from 315deg at 50% 100%, var(--neo-color-text-muted) 90deg, transparent 0deg);
 }
