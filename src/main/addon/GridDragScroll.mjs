@@ -18,6 +18,11 @@ import DomEvents from '../DomEvents.mjs';
  * replaces active drag state, and a `touchcancel`, touch `pointercancel`, uncancelable `touchmove` (compositor
  * scroll takeover), or lift while another contact remains pressed ends tracking immediately without momentum.
  *
+ * A contact's end can miss `document`: an event on a target that left the DOM never propagates. The owning
+ * contact's target therefore listens for `touchend` and `touchcancel` too. A `touchstart` that is the only contact
+ * down cancels a drag still tracking an earlier one, even when it reuses that contact's identifier, and a hidden
+ * document ends any open drag.
+ *
  * **Kinetic Scrolling:**
  * The addon implements physics-based inertial scrolling. When a user releases a drag with sufficient velocity,
  * the grid continues to scroll with a decay animation, simulating momentum and friction.
@@ -87,13 +92,14 @@ class GridDragScroll extends Base {
 
         let me = this;
 
-        Neo.bindMethods(me, ['onDragStart', 'onMonitorEnd', 'onMonitorMove', 'onNativeDragStart']);
+        Neo.bindMethods(me, ['onDragStart', 'onMonitorEnd', 'onMonitorMove', 'onNativeDragStart', 'onVisibilityChange']);
 
         // A native HTML5 drag ends the mouse-event stream of the gesture it grew out of: from
         // `dragstart` on, the browser delivers only `drag*` events, so the `mouseup` a monitor or an
         // active drag waits for never arrives. Document level, capture, once for the page — the drag
         // may start on a registered row or on any foreign draggable node.
-        document.addEventListener('dragstart', me.onNativeDragStart, {capture: true})
+        document.addEventListener('dragstart', me.onNativeDragStart, {capture: true});
+        document.addEventListener('visibilitychange', me.onVisibilityChange)
     }
 
     /**
@@ -202,7 +208,8 @@ class GridDragScroll extends Base {
                 });
                 document.removeEventListener('touchend',      me.activeDrag.listeners.end,    {capture: true});
                 document.removeEventListener('touchcancel',   me.activeDrag.listeners.cancel, {capture: true});
-                document.removeEventListener('pointercancel', me.activeDrag.listeners.cancel, {capture: true})
+                document.removeEventListener('pointercancel', me.activeDrag.listeners.cancel, {capture: true});
+                me.removeTargetListeners(me.activeDrag)
             }
 
             const {history, id, registration} = me.activeDrag,
@@ -299,7 +306,13 @@ class GridDragScroll extends Base {
             }
 
             if (me.activeDrag?.listeners) {
-                return
+                if (me.activeDrag.touchId === null) {
+                    return
+                }
+
+                // This is the only contact down, so the owning one has lifted and its end never reached `document`.
+                // The new contact may reuse its identifier: identifiers are unique among active contacts only
+                me.cancelActiveDrag()
             }
         }
 
@@ -386,6 +399,7 @@ class GridDragScroll extends Base {
             registration,
             startX   : x,
             startY   : y,
+            target   : touch ? event.target ?? null : null,
             touchId
         };
 
@@ -493,6 +507,19 @@ class GridDragScroll extends Base {
     }
 
     /**
+     * @summary Ends an open monitor or drag once the document is hidden: no terminal event follows for its contact.
+     * The drag ends without a kinetic tail, since nothing was released.
+     */
+    onVisibilityChange() {
+        let me = this;
+
+        if (document.hidden) {
+            me.monitorDrag && me.onMonitorEnd();
+            me.activeDrag  && me.cancelActiveDrag()
+        }
+    }
+
+    /**
      * Drops an active drag on the floor: no fling, cursor restored, listeners and a running kinetic
      * frame removed. Tolerates both shapes `activeDrag` takes — the tracked gesture from
      * {@link #startDrag} and the `{id, animation}` handle {@link #autoScroll} leaves behind.
@@ -513,6 +540,8 @@ class GridDragScroll extends Base {
                 document.removeEventListener('touchcancel',   listeners.cancel, {capture: true});
                 document.removeEventListener('pointercancel', listeners.cancel, {capture: true})
             }
+
+            me.removeTargetListeners(me.activeDrag)
         }
 
         document.body.style.removeProperty('cursor');
@@ -529,6 +558,7 @@ class GridDragScroll extends Base {
         me.monitorDrag && me.onMonitorEnd();
         me.activeDrag  && me.cancelActiveDrag();
         document.removeEventListener('dragstart', me.onNativeDragStart, {capture: true});
+        document.removeEventListener('visibilitychange', me.onVisibilityChange);
 
         super.destroy(...args)
     }
@@ -571,6 +601,16 @@ class GridDragScroll extends Base {
     }
 
     /**
+     * @summary Removes the `touchend` and `touchcancel` listeners {@link #startDrag} put on the owning contact's target.
+     * @param {Object} drag the tracked `activeDrag`
+     * @protected
+     */
+    removeTargetListeners({listeners, target}) {
+        target?.removeEventListener('touchend',    listeners.end);
+        target?.removeEventListener('touchcancel', listeners.cancel)
+    }
+
+    /**
      * @summary Promotes a qualified monitor into an active mouse or touch drag and attaches document-level move, end, and cancel listeners.
      * @param {Object} monitor
      * @param {Number} x
@@ -589,6 +629,7 @@ class GridDragScroll extends Base {
             history     : [{time: Date.now(), x, y}],
             lastX       : x,
             lastY       : y,
+            target      : inputType === 'touch' ? (monitor.target ?? null) : null,
             touchId     : inputType === 'touch' ? (monitor.touchId ?? null) : null,
             listeners   : {
                 cancel: me.onDragCancel.bind(me),
@@ -605,7 +646,11 @@ class GridDragScroll extends Base {
             document.addEventListener('touchmove',     me.activeDrag.listeners.move,   {capture: true, passive: false});
             document.addEventListener('touchend',      me.activeDrag.listeners.end,    {capture: true});
             document.addEventListener('touchcancel',   me.activeDrag.listeners.cancel, {capture: true});
-            document.addEventListener('pointercancel', me.activeDrag.listeners.cancel, {capture: true})
+            document.addEventListener('pointercancel', me.activeDrag.listeners.cancel, {capture: true});
+
+            // A touch's events keep their target after it leaves the DOM, and then they never reach `document`
+            me.activeDrag.target?.addEventListener('touchend',    me.activeDrag.listeners.end);
+            me.activeDrag.target?.addEventListener('touchcancel', me.activeDrag.listeners.cancel)
         }
     }
 

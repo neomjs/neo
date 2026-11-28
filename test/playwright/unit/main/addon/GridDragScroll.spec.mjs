@@ -375,13 +375,17 @@ test.describe('Neo.main.addon.GridDragScroll — touch cancellation and multi-co
         return event
     };
 
-    const startTouchOnGrid = (touches, changedTouches = touches) => {
-        const path  = [fakeElement('neo-grid-cell'), fakeElement('neo-grid-row'), grid.bodyElement],
+    // A touch's target is a node that takes listeners, as in the browser
+    const fakeCell = () => Object.assign(new EventTarget(), fakeElement('neo-grid-cell'));
+
+    const startTouchOnGrid = (touches, changedTouches = touches, target = fakeCell()) => {
+        const path  = [target, fakeElement('neo-grid-row'), grid.bodyElement],
               event = {
                   type         : 'touchstart',
                   touches,
                   changedTouches,
                   currentTarget: grid.bodyElement,
+                  target,
                   composedPath : () => path
               };
 
@@ -542,6 +546,104 @@ test.describe('Neo.main.addon.GridDragScroll — touch cancellation and multi-co
         expect(addon.activeDrag?.animation, 'ordinary single-finger release still starts momentum').toBeTruthy();
         pumpFrames();
         expect(addon.activeDrag).toBeNull()
+    });
+
+    /**
+     * Holds contact 13 past the arming delay and promotes it into a tracked drag.
+     * @param {Object} [target] the node the touch starts on
+     */
+    const holdDrag = async target => {
+        startTouchOnGrid([touch(13, 120, 260)], undefined, target);
+        await new Promise(resolve => setTimeout(resolve, 65));
+
+        dispatchDoc('touchmove', {
+            touches       : [touch(13, 120, 220)],
+            changedTouches: [touch(13, 120, 220)]
+        });
+        expect(addon.activeDrag?.touchId).toBe(13)
+    };
+
+    test('a touch whose end never reached document hands the grid to the next touch', async () => {
+        await holdDrag();
+
+        // 13's touchend was lost: the next touch lists only itself
+        startTouchOnGrid([touch(41, 120, 260)]);
+        expect(addon.activeDrag, 'the stale drag is cancelled').toBeNull();
+        expect(addon.monitorDrag?.touchId, 'the new touch arms its own monitor').toBe(41);
+
+        await new Promise(resolve => setTimeout(resolve, 65));
+
+        dispatchDoc('touchmove', {
+            touches       : [touch(41, 120, 230)],
+            changedTouches: [touch(41, 120, 230)]
+        });
+        dispatchDoc('touchmove', {
+            touches       : [touch(41, 120, 200)],
+            changedTouches: [touch(41, 120, 200)]
+        });
+
+        expect(addon.activeDrag?.touchId).toBe(41);
+        expect(grid.bodyElement.scrollTop).toBe(130)
+    });
+
+    test('a new touch that reuses the lost contact\'s identifier starts fresh too', async () => {
+        await holdDrag();
+
+        // Identifiers are unique among active contacts only: the next touch may be 13 again
+        startTouchOnGrid([touch(13, 120, 260)]);
+        expect(addon.activeDrag, 'the stale drag is cancelled').toBeNull();
+        expect(addon.monitorDrag?.touchId).toBe(13);
+
+        await new Promise(resolve => setTimeout(resolve, 65));
+
+        dispatchDoc('touchmove', {
+            touches       : [touch(13, 120, 230)],
+            changedTouches: [touch(13, 120, 230)]
+        });
+        dispatchDoc('touchmove', {
+            touches       : [touch(13, 120, 200)],
+            changedTouches: [touch(13, 120, 200)]
+        });
+
+        expect(grid.bodyElement.scrollTop, 'the new drag scrolls from its own start, with no jump').toBe(130)
+    });
+
+    test('a touchend on the owning contact\'s target after it left the DOM ends the drag', async () => {
+        const cell = fakeCell();
+
+        await holdDrag(cell);
+
+        // The row re-rendered without its cell: the touchend reaches that cell, never the document
+        cell.dispatchEvent(Object.assign(new Event('touchend'), {
+            touches       : [],
+            changedTouches: [touch(13, 120, 220)]
+        }));
+
+        expect(addon.activeDrag).toBeNull();
+
+        const outsideMove = dispatchDoc('touchmove', {
+            touches       : [touch(31, 120, 120)],
+            changedTouches: [touch(31, 120, 120)]
+        });
+
+        expect(outsideMove.defaultPrevented, 'no listener of the ended drag is left').toBe(false)
+    });
+
+    test('a hidden document ends an open drag without momentum', async () => {
+        await holdDrag();
+
+        // The handler runs directly: a dispatched visibilitychange also reaches the DomEvents singleton, which
+        // posts to a worker manager this harness does not have
+        documentRef.hidden = true;
+
+        try {
+            addon.onVisibilityChange()
+        } finally {
+            delete documentRef.hidden
+        }
+
+        expect(addon.activeDrag).toBeNull();
+        expect(frames.queue.size, 'nothing was released, so nothing flings').toBe(0)
     });
 
     test('pointercancel and uncancelable compositor touchmove release monitoring and active drag without double-scrolling', async () => {
