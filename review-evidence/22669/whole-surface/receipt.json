@@ -1,0 +1,148 @@
+{
+  "viewport": [
+    1440,
+    900
+  ],
+  "base": "e5c647cfe48534d9d142cf62beae3fe77362d0ee",
+  "code": "c314b0474ca82e6d676b7c7f0350552cddc34369",
+  "tests": {
+    "gantt": 20,
+    "grid": 7
+  },
+  "evidence": [
+    {
+      "scheme": "light",
+      "variant": "base",
+      "errors": [],
+      "measure": {
+        "columnWidth": 176,
+        "rowHeight": 40,
+        "top": 724,
+        "left": 51,
+        "room": 115,
+        "textPx": 122.234375,
+        "display": "flex",
+        "whiteSpace": "nowrap",
+        "ellipsis": "ellipsis",
+        "paddingEnd": "10px",
+        "align": "auto",
+        "font": "\"Source Sans 3\", sans-serif",
+        "size": "14px"
+      },
+      "frame": {
+        "name": "gantt-light-base",
+        "sha256": "182f7ae2a088ae3798dba49b1ea487b01f633bcd8633ad5cad693163cd135d6c"
+      }
+    },
+    {
+      "scheme": "dark",
+      "variant": "base",
+      "errors": [],
+      "measure": {
+        "columnWidth": 176,
+        "rowHeight": 40,
+        "top": 724,
+        "left": 51,
+        "room": 115,
+        "textPx": 122.234375,
+        "display": "flex",
+        "whiteSpace": "nowrap",
+        "ellipsis": "ellipsis",
+        "paddingEnd": "10px",
+        "align": "auto",
+        "font": "\"Source Sans 3\", sans-serif",
+        "size": "14px"
+      },
+      "frame": {
+        "name": "gantt-dark-base",
+        "sha256": "ba8a0508cdb8b2e7e2621fc54c060ccf6e2c5ab2c0c35ab27de3dd05b064625a"
+      }
+    },
+    {
+      "scheme": "light",
+      "variant": "head",
+      "errors": [],
+      "measure": {
+        "columnWidth": 188,
+        "rowHeight": 40,
+        "top": 724,
+        "left": 51,
+        "room": 127,
+        "textPx": 122.234375,
+        "display": "block",
+        "whiteSpace": "nowrap",
+        "ellipsis": "ellipsis",
+        "paddingEnd": "10px",
+        "align": "center",
+        "font": "\"Source Sans 3\", sans-serif",
+        "size": "14px"
+      },
+      "frame": {
+        "name": "gantt-light-head",
+        "sha256": "d5cdf2b5fb174213d30f9294a29a048649ea0c48e993fdae9b2612d5287796d1"
+      },
+      "narrow": {
+        "columnWidth": 146,
+        "rowHeight": 40,
+        "top": 724,
+        "left": 51,
+        "room": 85,
+        "textPx": 122.234375,
+        "display": "block",
+        "whiteSpace": "nowrap",
+        "ellipsis": "ellipsis",
+        "paddingEnd": "10px",
+        "align": "center",
+        "font": "\"Source Sans 3\", sans-serif",
+        "size": "14px"
+      },
+      "narrowFrame": {
+        "name": "gantt-light-head-narrow",
+        "sha256": "6a6502eb5fe08a76fef25164121baa178a75d18209e2b21d1c5bc4b76dd92c7a"
+      }
+    },
+    {
+      "scheme": "dark",
+      "variant": "head",
+      "errors": [],
+      "measure": {
+        "columnWidth": 188,
+        "rowHeight": 40,
+        "top": 724,
+        "left": 51,
+        "room": 127,
+        "textPx": 122.234375,
+        "display": "block",
+        "whiteSpace": "nowrap",
+        "ellipsis": "ellipsis",
+        "paddingEnd": "10px",
+        "align": "center",
+        "font": "\"Source Sans 3\", sans-serif",
+        "size": "14px"
+      },
+      "frame": {
+        "name": "gantt-dark-head",
+        "sha256": "b52f2aa957844e2eaf768ed3ad6b5ae2f9219c3aca0be10ed30fb50825710e70"
+      },
+      "narrow": {
+        "columnWidth": 146,
+        "rowHeight": 40,
+        "top": 724,
+        "left": 51,
+        "room": 85,
+        "textPx": 122.234375,
+        "display": "block",
+        "whiteSpace": "nowrap",
+        "ellipsis": "ellipsis",
+        "paddingEnd": "10px",
+        "align": "center",
+        "font": "\"Source Sans 3\", sans-serif",
+        "size": "14px"
+      },
+      "narrowFrame": {
+        "name": "gantt-dark-head-narrow",
+        "sha256": "b49bbbf2f15413752a084606f86a3415dc5d1bfaddd7d28e6835b7e23e37cf40"
+      }
+    }
+  ]
+}
