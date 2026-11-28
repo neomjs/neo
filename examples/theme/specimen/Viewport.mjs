@@ -132,6 +132,7 @@ class SpecimenViewport extends Viewport {
                     value        : 'Reference value'
                 }, {
                     module : Button,
+                    flex   : 'none',
                     handler: 'showToast',
                     text   : 'Show toast',
                     ui     : 'primary'
