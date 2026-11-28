@@ -338,10 +338,12 @@ test.describe('Neo.form.field.Chip', () => {
         await page.evaluate(({id, width}) => Neo.worker.App.setConfigs({id, width}), {id: componentId, width: Math.ceil(420 - wrapper.width + fullRow + 8 + 2)});
         await expect.poll(async () => (await layout()).wrapper.width).toBeLessThan(wrapper.width);
 
-        const narrow = await layout();
+        const narrow = await layout(),
+              inset  = await field.evaluate(element => parseFloat(getComputedStyle(element).getPropertyValue('--neo-trigger-inset-end')));
 
+        // The last trigger keeps the field's end inset, the column every field's triggers share
         expect(narrow.trigger.left).toBeGreaterThanOrEqual(narrow.flowEnd);
-        expect(narrow.wrapperEnd - narrow.trigger.right).toBeLessThan(1)
+        expect(Math.abs(narrow.wrapperEnd - narrow.trigger.right - inset)).toBeLessThan(1)
     });
 
     test('narrower than the input\'s 80 px, the input shrinks and stays clear of the triggers', async ({page}) => {

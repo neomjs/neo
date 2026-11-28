@@ -84,6 +84,31 @@ async function readFieldGeometry(page, id) {
     }, id);
 }
 
+/**
+ * @summary Reads a theme token, in px, from the custom property a mounted field inherits.
+ * @param {import('@playwright/test').Page} page
+ * @param {String} id
+ * @param {String} name The custom property, e.g. `--neo-trigger-size`
+ * @returns {Promise<Number>}
+ */
+async function readToken(page, id, name) {
+    return page.evaluate(([fieldId, prop]) => parseFloat(getComputedStyle(document.getElementById(fieldId)).getPropertyValue(prop)), [id, name])
+}
+
+/**
+ * @summary Asserts an icon-button trigger: the token size, centred on its wrapper's inner box.
+ * @param {Object} trigger A trigger from readFieldGeometry()
+ * @param {Object} wrapper The wrapper from readFieldGeometry()
+ * @param {Number} size    The `--neo-trigger-size` token
+ */
+function expectCentredIconButton(trigger, wrapper, size) {
+    const innerMid = wrapper.y + wrapper.borderTop + (wrapper.height - wrapper.borderTop - wrapper.borderBottom) / 2;
+
+    expect(trigger.height).toBeCloseTo(size, 0);
+    expect(trigger.width).toBeCloseTo(size, 0);
+    expect(Math.abs(trigger.y + trigger.height / 2 - innerMid)).toBeLessThan(1)
+}
+
 test.describe('Neo.form.field trigger and input-box height stretching (#22505)', () => {
     test.beforeEach(async ({page}) => {
         rootIds = [];
@@ -101,7 +126,7 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
     });
 
     for (const labelPosition of ['left', 'right', 'top', 'bottom', 'inline']) {
-        test(`stretches start/end triggers and input box to explicit taller height (${labelPosition})`, async ({page}) => {
+        test(`stretches the input box to explicit taller height; its start/end triggers stay centred icon buttons (${labelPosition}) (#22688)`, async ({page}) => {
             const targetHeight = (labelPosition === 'top' || labelPosition === 'bottom') ? 76 : 52,
                   id           = await mountField(page, {
                       clearable: true,
@@ -109,9 +134,12 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
                       labelPosition,
                       triggers : [{ntype: 'trigger', align: 'start', iconCls: 'fa fa-magnifying-glass', type: 'lead'}],
                       value    : 'Taller value'
-                  });
+                  }),
+                  size         = await readToken(page, id, '--neo-trigger-size');
 
+            // The clear shows on hover or focus only
             const field = page.locator(`#${id}`);
+            await field.hover();
             await expect(field.locator('.neo-trigger-clear')).toBeVisible();
 
             const g = await readFieldGeometry(page, id);
@@ -139,20 +167,17 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
             expect(g.input.height).toBeCloseTo(g.wrapper.clientHeight, 0);
             expect(g.triggers).toHaveLength(2);
 
+            // A taller field keeps its triggers at their size, centred, never stretched
             for (const trigger of g.triggers) {
-                expect(trigger.height).toBeCloseTo(g.wrapper.clientHeight, 0);
-                const wrapperInnerTop    = g.wrapper.y + g.wrapper.borderTop,
-                      wrapperInnerBottom = g.wrapper.y + g.wrapper.height - g.wrapper.borderBottom;
-                expect(Math.abs(trigger.y - wrapperInnerTop)).toBeLessThan(1);
-                expect(Math.abs((trigger.y + trigger.height) - wrapperInnerBottom)).toBeLessThan(1);
+                expectCentredIconButton(trigger, g.wrapper, size)
             }
 
-            // Hover fill covers the full stretched trigger box
+            // The hover fill paints the round button
             const clearTrigger = field.locator('.neo-trigger-clear');
             await clearTrigger.hover();
             const hovered = await readFieldGeometry(page, id),
                   clearG  = hovered.triggers.find(t => t.cls.includes('neo-trigger-clear'));
-            expect(clearG.height).toBeCloseTo(hovered.wrapper.clientHeight, 0);
+            expect(clearG.height).toBeCloseTo(size, 0);
             expect(clearG.bg).not.toBe('rgba(0, 0, 0, 0)');
         });
 
@@ -179,7 +204,7 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
         });
     }
 
-    test('stretches NumberField 50%/50% spin buttons, ComboBox, PickerField, flex-stretched TextField, and TextArea triggers', async ({page}) => {
+    test('spans the NumberField spinner across its row, keeps ComboBox, PickerField and flex-stretched TextField triggers centred, and a TextArea\'s on its first row (#22688)', async ({page}) => {
         const numId = await mountField(page, {
             importPath   : '../form/field/Number.mjs',
             ntype        : 'numberfield',
@@ -244,10 +269,17 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
         rootIds.push(hostRes.id);
         const flexFieldId = await page.locator(`#${hostRes.id} .neo-textfield`).getAttribute('id');
 
-        const numG = await readFieldGeometry(page, numId);
+        const numG = await readFieldGeometry(page, numId),
+              size = await readToken(page, numId, '--neo-trigger-size');
         expect(numG.wrapper.height).toBeCloseTo(58, 0);
+
+        // The spinner is the one trigger that spans its row; the clear beside it is an icon button
         for (const trigger of numG.triggers) {
-            expect(trigger.height).toBeCloseTo(numG.wrapper.clientHeight, 0);
+            if (trigger.cls.includes('neo-spin-buttons')) {
+                expect(trigger.height).toBeCloseTo(numG.wrapper.clientHeight, 0)
+            } else {
+                expectCentredIconButton(trigger, numG.wrapper, size)
+            }
         }
         expect(numG.spins).toHaveLength(2);
         const [upSpin, downSpin] = numG.spins;
@@ -264,12 +296,21 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
         expect(numTopDefaultG.spins[0].height).toBeGreaterThanOrEqual(11);
         expect(numTopDefaultG.spins[1].height).toBeGreaterThanOrEqual(11);
 
-        for (const targetId of [comboId, pickerId, areaId, flexFieldId]) {
+        for (const targetId of [comboId, pickerId, flexFieldId]) {
             const g = await readFieldGeometry(page, targetId);
             expect(g.triggers.length).toBeGreaterThan(0);
             for (const trigger of g.triggers) {
-                expect(trigger.height).toBeCloseTo(g.wrapper.clientHeight, 0);
+                expectCentredIconButton(trigger, g.wrapper, size)
             }
+        }
+
+        // A textarea is taller than one row: its triggers keep the first row, centred on that row's midline
+        const areaG     = await readFieldGeometry(page, areaId),
+              rowHeight = await readToken(page, areaId, '--neo-textfield-input-height');
+        expect(areaG.triggers.length).toBeGreaterThan(0);
+        for (const trigger of areaG.triggers) {
+            expect(trigger.height).toBeCloseTo(size, 0);
+            expect(Math.abs(trigger.y + trigger.height / 2 - (areaG.wrapper.y + rowHeight / 2))).toBeLessThan(1)
         }
     });
 
@@ -306,18 +347,20 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
 
         const defLeft   = await readFieldGeometry(page, defaultLeftId),
               defBottom = await readFieldGeometry(page, defaultBottomId),
-              chipG     = await readFieldGeometry(page, chipId);
+              chipG     = await readFieldGeometry(page, chipId),
+              size      = await readToken(page, defaultLeftId, '--neo-trigger-size');
 
+        // A trigger keeps its icon-button size without growing the default field
         expect(defLeft.field.height).toBeCloseTo(27, 0);
         expect(defLeft.wrapper.clientHeight).toBeCloseTo(25, 0);
-        expect(defLeft.triggers[0].height).toBeCloseTo(25, 0);
+        expect(defLeft.triggers[0].height).toBeCloseTo(size, 0);
 
         // ChipField preserves its 31px padded wrapper height rather than clamping to 27px
         expect(chipG.wrapper.height).toBeCloseTo(31, 0);
 
         // Bottom-labelled default field contains both its 25px outer input wrapper and its bottom label without clipping
         expect(defBottom.wrapper.height).toBeCloseTo(25, 0);
-        expect(defBottom.triggers[0].height).toBeCloseTo(defBottom.wrapper.clientHeight, 0);
+        expect(defBottom.triggers[0].height).toBeCloseTo(size, 0);
         expect(defBottom.field.height).toBeGreaterThanOrEqual(defBottom.wrapper.height + defBottom.label.height);
 
         // Grid inline field with counter + error keeps labelWrapper and trigger confined to the 1fr input row
@@ -327,47 +370,70 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
         const gridG      = await readFieldGeometry(page, gridInlineId),
               counterBox = await counter.boundingBox();
         expect(gridG.labelWrapper.height).toBeCloseTo(gridG.wrapper.height, 0);
-        expect(gridG.triggers[0].height).toBeCloseTo(gridG.wrapper.clientHeight, 0);
+        expectCentredIconButton(gridG.triggers[0], gridG.wrapper, size);
         expect(counterBox.y).toBeGreaterThanOrEqual(gridG.wrapper.y + gridG.wrapper.height - 1);
 
         // Material-style 56px outer box: 55px inner unfocused -> 54px inner focused (2px bottom border)
         const matUnfocused = await readFieldGeometry(page, materialSimId);
         expect(matUnfocused.wrapper.height).toBeCloseTo(56, 0);
         expect(matUnfocused.wrapper.clientHeight).toBeCloseTo(55, 0);
-        expect(matUnfocused.triggers[0].height).toBeCloseTo(55, 0);
+        expect(matUnfocused.triggers[0].height).toBeCloseTo(size, 0);
 
         await page.locator(`#${materialSimId} input`).focus();
         await expect(page.locator(`#${materialSimId}`)).toHaveClass(/neo-focus/);
         const matFocused = await readFieldGeometry(page, materialSimId);
         expect(matFocused.wrapper.height).toBeCloseTo(56, 0);
         expect(matFocused.wrapper.clientHeight).toBeCloseTo(54, 0);
-        expect(matFocused.triggers[0].height).toBeCloseTo(54, 0);
+        expect(matFocused.triggers[0].height).toBeCloseTo(size, 0);
     });
 
-    test('keeps the ChipField picker trigger at its token height, centred, with no chips and with chips that wrap', async ({page}) => {
+    test('keeps the ChipField picker trigger on its first line, with no chips, one chip and chips that wrap (#22688)', async ({page}) => {
         const
-            store   = {data: Array.from({length: 8}, (_, i) => ({id: String(i + 1), name: `Tag ${i + 1}`}))},
-            emptyId = await mountField(page, {importPath: '../form/field/Chip.mjs', ntype: 'chipfield', labelText: 'Tags', store}),
-            wrapId  = await mountField(page, {
-                importPath: '../form/field/Chip.mjs',
-                ntype     : 'chipfield',
-                labelText : 'Tags',
-                store,
-                value     : ['1', '2', '3', '4', '5', '6', '7', '8']
-            }),
-            token   = await page.evaluate(id => parseFloat(getComputedStyle(document.getElementById(id)).getPropertyValue('--neo-textfield-input-height')), emptyId);
+            store = {data: Array.from({length: 8}, (_, i) => ({id: String(i + 1), name: `Tag ${i + 1}`}))},
+            chip  = value => mountField(page, {importPath: '../form/field/Chip.mjs', ntype: 'chipfield', labelText: 'Tags', store, value}),
+            ids   = [await chip([]), await chip(['1']), await chip(['1', '2', '3', '4', '5', '6', '7', '8'])],
+            size  = await readToken(page, ids[0], '--neo-trigger-size'),
+            row   = await readToken(page, ids[0], '--neo-textfield-input-height'),
+            read  = id => page.evaluate(fieldId => {
+                const field = document.getElementById(fieldId),
+                      mid   = el => {const r = el.getBoundingClientRect(); return r.y + r.height / 2},
+                      first = field.querySelector('.neo-chip-field-values > *') || field.querySelector('.neo-chipfield-flow .neo-textfield-input'),
+                      tr    = field.querySelector('.neo-input-wrapper > .neo-field-trigger:not(.neo-trigger-clear)');
 
-        for (const id of [emptyId, wrapId]) {
-            const g       = await readFieldGeometry(page, id),
-                  trigger = g.triggers.at(-1);
+                return {firstLine: mid(first), height: tr.offsetHeight, mid: mid(tr), wrapper: field.querySelector('.neo-input-wrapper').offsetHeight}
+            }, id);
 
-            // The hit area keeps the token height, centred on the wrapper, whatever the chips do to the wrapper
-            expect(trigger.height).toBeCloseTo(token, 0);
-            expect(Math.abs((trigger.y + trigger.height / 2) - (g.wrapper.y + g.wrapper.height / 2))).toBeLessThanOrEqual(1)
+        for (const id of ids) {
+            const g = await read(id);
+
+            // The picker trigger keeps its size, centred on the first line, wherever the chips put the rest
+            expect(g.height).toBeCloseTo(size, 0);
+            expect(Math.abs(g.mid - g.firstLine)).toBeLessThanOrEqual(0.5)
         }
 
-        // The control arm: the chips did wrap, so the wrapper is taller than one row
-        expect((await readFieldGeometry(page, wrapId)).wrapper.height).toBeGreaterThan(token * 1.5)
+        // The control arm: the eight chips did wrap, so the wrapper is taller than one row
+        expect((await read(ids[2])).wrapper).toBeGreaterThan(row * 1.5)
+    });
+
+    test('shows the clear only while its field is hovered or holds focus, and collapses it on an empty field (#22688)', async ({page}) => {
+        const id      = await mountField(page, {clearable: true, value: 'Clearable'}),
+              emptyId = await mountField(page, {clearable: true}),
+              field   = page.locator(`#${id}`),
+              clear   = field.locator('.neo-trigger-clear');
+
+        await page.mouse.move(0, 0);
+        await expect(clear).toBeHidden();
+
+        await field.hover();
+        await expect(clear).toBeVisible();
+
+        await page.mouse.move(0, 0);
+        await field.locator('input').focus();
+        await expect(clear).toBeVisible();
+
+        // Nothing to clear: an empty field's clear takes no width even while the field holds focus
+        await page.locator(`#${emptyId} input`).focus();
+        await expect.poll(() => page.locator(`#${emptyId} .neo-trigger-clear`).evaluate(el => el.getBoundingClientRect().width)).toBeLessThan(1)
     });
 
     for (const labelPosition of ['top', 'bottom']) {
