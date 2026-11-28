@@ -118,7 +118,7 @@ class Compare {
         }
 
         for (const key of keys) {
-            if (!Object.hasOwn(item2, key) || !Compare.isEqual(item1[key], item2[key], seen)) {
+            if (!Object.prototype.propertyIsEnumerable.call(item2, key) || !Compare.isEqual(item1[key], item2[key], seen)) {
                 return false
             }
         }

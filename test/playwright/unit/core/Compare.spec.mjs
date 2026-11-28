@@ -6,17 +6,25 @@ import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import Base           from '../../../../src/core/Base.mjs';
 import Compare        from '../../../../src/core/Compare.mjs';
+import {isDescriptor} from '../../../../src/core/ConfigSymbols.mjs';
 
 class CompareProbe extends Base {
     static config = {
         className: 'Neo.test.CompareProbe',
-        foo_     : null
+        foo_     : null,
+        bar_     : {[isDescriptor]: true, clone: 'none', value: null}
     }
 
     afterSetFooCount = 0
 
+    afterSetBarCount = 0
+
     afterSetFoo(value, oldValue) {
         this.afterSetFooCount++
+    }
+
+    afterSetBar(value, oldValue) {
+        this.afterSetBarCount++
     }
 }
 
@@ -122,5 +130,28 @@ test.describe('Neo.core.Compare', () => {
 
         expect(probe.afterSetFooCount).toBe(count + 1);
         expect(Object.hasOwn(probe.foo, 'b')).toBe(true);
+    });
+
+    test('A non-enumerable property does not count as a key', () => {
+        const visible = {a: undefined},
+              hidden  = Object.defineProperty({b: undefined}, 'a', {value: undefined, enumerable: false});
+
+        expect(Compare.isEqual(visible, hidden)).toBe(false);
+        expect(Compare.isEqual(hidden, visible)).toBe(false);
+    });
+
+    test('A config without cloning notices a change in its enumerable keys', () => {
+        const probe   = Neo.create(CompareProbe),
+              visible = {a: undefined},
+              hidden  = Object.defineProperty({b: undefined}, 'a', {value: undefined, enumerable: false});
+
+        probe.bar = hidden;
+
+        const count = probe.afterSetBarCount;
+
+        probe.bar = visible;
+
+        expect(probe.afterSetBarCount).toBe(count + 1);
+        expect(probe.bar).toBe(visible);
     });
 });
