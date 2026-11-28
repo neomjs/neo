@@ -25,8 +25,12 @@ const
                 return obj.slice()
             }
 
-            if (seen.has(obj)) {
-                return seen.get(obj)
+            if (seen instanceof WeakMap) {
+                if (seen.has(obj)) {
+                    return seen.get(obj)
+                }
+            } else {
+                seen = new WeakMap()
             }
 
             const
@@ -35,10 +39,14 @@ const
 
             seen.set(obj, out);
 
-            for (let i = 0; i < len; i++) {
-                if (i in obj) {
-                    out[i] = Neo.clone(obj[i], true, ignoreNeoInstances, seen)
+            try {
+                for (let i = 0; i < len; i++) {
+                    if (i in obj) {
+                        out[i] = Neo.clone(obj[i], true, ignoreNeoInstances, seen)
+                    }
                 }
+            } finally {
+                seen.delete(obj)
             }
 
             return out
@@ -67,17 +75,25 @@ const
                 return out
             }
 
-            if (seen.has(obj)) {
-                return seen.get(obj)
+            if (seen instanceof WeakMap) {
+                if (seen.has(obj)) {
+                    return seen.get(obj)
+                }
+            } else {
+                seen = new WeakMap()
             }
 
             const out = {};
 
             seen.set(obj, out);
 
-            // Use Reflect.ownKeys() to include symbol properties (e.g., for config descriptors)
-            for (const key of Reflect.ownKeys(obj)) {
-                out[key] = Neo.clone(obj[key], true, ignoreNeoInstances, seen)
+            try {
+                // Use Reflect.ownKeys() to include symbol properties (e.g., for config descriptors)
+                for (const key of Reflect.ownKeys(obj)) {
+                    out[key] = Neo.clone(obj[key], true, ignoreNeoInstances, seen)
+                }
+            } finally {
+                seen.delete(obj)
             }
 
             return out
@@ -284,13 +300,14 @@ Neo = globalThis.Neo = Object.assign({
      * @summary Clones arrays, plain objects, `Date`, `Map`, `Set`, and (on shallow calls only) `Neo.core.Base` instances.
      *
      * A `Neo.core.Base` instance is cloned via {@link module:Neo.cloneNeoInstance} only when `deep` is `false` and
-     * `ignoreNeoInstances` is `false`; a deep clone never clones the Neo instances it meets. Deep walks track visited
-     * `Array` and `Object` references in a `WeakMap` so cyclic inputs produce a copy with the same cycles.
+     * `ignoreNeoInstances` is `false`; a deep clone never clones the Neo instances it meets. Deep walks track only
+     * active ancestor `Array` and `Object` references in a `WeakMap`: cyclic back-references resolve to their
+     * in-progress ancestor copy, while non-cyclic shared references still produce independent copies.
      * @memberOf module:Neo
      * @param {Object|Array|*} obj
      * @param {Boolean}        [deep=false]               True deep-clones nested arrays/objects while keeping Neo instances
      * @param {Boolean}        [ignoreNeoInstances=false] True returns a top-level Neo instance as-is on a shallow clone
-     * @param {WeakMap}        [seen]                     Internal source-to-copy map for recursive deep walks
+     * @param {WeakMap}        [seen]                     Used internally for ancestor references already being copied
      * @returns {Object|Array|*} the cloned input
      */
     clone(obj, deep=false, ignoreNeoInstances=false, seen) {
@@ -298,10 +315,6 @@ Neo = globalThis.Neo = Object.assign({
 
         if (!fn) {
             return obj
-        }
-
-        if (deep && !(seen instanceof WeakMap)) {
-            seen = new WeakMap()
         }
 
         return fn(obj, deep, ignoreNeoInstances, seen)

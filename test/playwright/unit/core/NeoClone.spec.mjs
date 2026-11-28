@@ -121,6 +121,52 @@ test.describe('Neo.clone — NeoInstance combinations, cycle preservation, and b
         expect(clonedMutual.inst).toBe(inst)
     });
 
+    test('deep clone keeps non-cyclic shared references as independent copies', () => {
+        const
+            sharedArr = ['neo-item'],
+            clonedDag = Neo.clone({a: sharedArr, b: sharedArr}, true);
+
+        expect(clonedDag.a).not.toBe(sharedArr);
+        expect(clonedDag.b).not.toBe(sharedArr);
+        expect(clonedDag.a, 'shared array reached via two keys yields two independent copies').not.toBe(clonedDag.b);
+        expect(clonedDag.a).toEqual(['neo-item']);
+        expect(clonedDag.b).toEqual(['neo-item']);
+
+        const
+            sharedCls    = ['neo-item'],
+            vdomTemplate = {
+                tag: 'div',
+                cn : [
+                    {tag: 'span', cls: sharedCls},
+                    {tag: 'span', cls: sharedCls}
+                ]
+            },
+            clonedVdom = Neo.clone(vdomTemplate, true);
+
+        clonedVdom.cn[0].cls.push('neo-selected');
+        expect(clonedVdom.cn[0].cls).toEqual(['neo-item', 'neo-selected']);
+        expect(clonedVdom.cn[1].cls, 'mutating one cloned VDOM node cls leaves the sibling untouched').toEqual(['neo-item']);
+        expect(sharedCls).toEqual(['neo-item']);
+
+        const
+            sharedObj  = {role: 'cell'},
+            clonedList = Neo.clone([sharedObj, {meta: sharedObj}], true);
+
+        expect(clonedList[0]).not.toBe(sharedObj);
+        expect(clonedList[1].meta).not.toBe(sharedObj);
+        expect(clonedList[0]).not.toBe(clonedList[1].meta);
+
+        const cyclicLeaf = {label: 'loop'};
+        cyclicLeaf.self = cyclicLeaf;
+
+        const twoCycles = Neo.clone({first: cyclicLeaf, second: cyclicLeaf}, true);
+        expect(twoCycles.first).not.toBe(cyclicLeaf);
+        expect(twoCycles.second).not.toBe(cyclicLeaf);
+        expect(twoCycles.first, 'sibling references to a cyclic subgraph yield independent cyclic copies').not.toBe(twoCycles.second);
+        expect(twoCycles.first.self).toBe(twoCycles.first);
+        expect(twoCycles.second.self).toBe(twoCycles.second)
+    });
+
     test('copies Date, shallow-copies Map and Set, preserves Symbol keys, and returns primitives unchanged', () => {
         const
             sym    = Symbol('probe'),
