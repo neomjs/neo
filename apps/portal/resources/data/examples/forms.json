@@ -625,5 +625,25 @@
         "component": "Form Container",
         "feature": "Country, ZipCode, Phone, Currency and IBAN in one checkout form, where the postal code follows the country",
         "lookFor": "Enter 1010 as the postal code, then pick Austria. Check an IBAN with one wrong check digit."
+    },
+    {
+        "id": "form-booking",
+        "environments": ["Desktop", "Mobile"],
+        "image": "devmode/form-booking-14.jpg",
+        "hasLightCover": true,
+        "name": "Book a bike service",
+        "sourceUrl": "examples/form/booking",
+        "urls": {
+            "devmode": "examples/form/booking/index.html",
+            "dist_dev": "dist/development/examples/form/booking/index.html",
+            "dist_esm": "dist/esm/examples/form/booking/index.html",
+            "dist_prod": "dist/production/examples/form/booking/index.html"
+        },
+        "hiddenIn": [],
+        "family": "forms",
+        "order": 1030,
+        "component": "Form Container",
+        "feature": "Date, Time and Chip fields bound two-way to a state provider, whose formula writes the booking as you pick",
+        "lookFor": "Tap Book first to see what is still needed. Then pick a day, a time and two services, and book."
     }
 ]
