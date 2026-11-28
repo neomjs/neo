@@ -47,6 +47,18 @@ class DateUtil extends Base {
     }
 
     /**
+     * Returns the local midnight of a yyyy-mm-dd value, the inverse of {@link #convertToyyyymmdd}.
+     * `new Date('yyyy-mm-dd')` would read the value as UTC, which is the previous day west of UTC, while a date-time
+     * without an offset is local. Parsing the ISO string keeps years 0-99 and signed years, which `new Date(y, m, d)`
+     * would not. In a zone that skips midnight, the result is the first valid time of that day.
+     * @param {String} value the yyyy-mm-dd formatted date
+     * @returns {Date}
+     */
+    static convertFromyyyymmdd(value) {
+        return new Date(`${value}T00:00:00`)
+    }
+
+    /**
      * Returns the yyyy-mm-dd formatted value of a given Date instance
      * @param {Date} date
      * @returns {String} the yyyy-mm-dd formatted date
