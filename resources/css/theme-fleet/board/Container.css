@@ -1,0 +1,5 @@
+:where(.neo-theme-fleet-light, .neo-theme-fleet-dark) {
+    --neo-board-card-background  : var(--neo-color-background-surface);
+    --neo-board-card-border-color: var(--neo-color-border-subtle);
+    --neo-board-card-box-shadow  : none;
+}
