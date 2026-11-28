@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * @module buildScripts/util/rename-theme-variables
- * @summary Applies the canonical custom-property rename map (`theme-variable-renames.json`)
- * across stylesheets, `.html` fixtures, `.mjs` modules/specs, `.github/CODING_GUIDELINES.md`,
- * and `learn`/`apps`/`docs`/`examples` Markdown docs, reports dynamic `--...${...}` templates and
- * dynamic/indirect or dashless `setCssVariable` calls, and verifies zero old names remain.
+ * @summary Applies custom-property rename maps (`theme-variable-renames.json`, per-group fragment
+ * directories, or repeatable `--map` inputs) across stylesheets, `.html` fixtures, `.mjs` modules/specs,
+ * `.github/CODING_GUIDELINES.md`, and `learn`/`apps`/`docs`/`examples` Markdown docs, reports dynamic
+ * `--...${...}` templates and dynamic/indirect or dashless `setCssVariable` calls, and verifies zero old names remain.
  * Indirect keys held in outer JS variables (`const key = '...'; Neo.setCssVariable({key, ...})`)
  * are surfaced in `dynamicTemplates` for manual inspection rather than rewritten via JS data-flow analysis.
  *
@@ -12,6 +12,7 @@
  *
  *     node ./buildScripts/util/rename-theme-variables.mjs
  *     node ./buildScripts/util/rename-theme-variables.mjs --verify-targets-free
+ *     node ./buildScripts/util/rename-theme-variables.mjs --map ./buildScripts/util/theme-variable-renames-apps-and-examples.json --map ./buildScripts/util/theme-variable-renames-apps-and-examples --check
  *     node ./buildScripts/util/rename-theme-variables.mjs --root ../neo-agent-institution
  *     node ./node_modules/neo.mjs/buildScripts/util/rename-theme-variables.mjs --root .
  *     node ./buildScripts/util/rename-theme-variables.mjs --check --root .
@@ -23,12 +24,14 @@ import isEntryModule     from './isEntryModule.mjs';
 import {stripJsComments} from './check-theme-class-prefix.mjs';
 
 const
-    dirname        = path.dirname(fileURLToPath(import.meta.url)),
-    defaultRoot    = path.resolve(dirname, '../..'),
-    defaultMapPath = path.join(dirname, 'theme-variable-renames.json'),
-    DOC_FILES      = new Set(['.github/CODING_GUIDELINES.md']),
-    DOC_ROOT_DIRS  = new Set(['apps', 'docs', 'examples', 'learn']),
-    IGNORED_DIRS   = new Set([
+    dirname         = path.dirname(fileURLToPath(import.meta.url)),
+    defaultRoot     = path.resolve(dirname, '../..'),
+    defaultMapPath  = path.join(dirname, 'theme-variable-renames.json'),
+    appsMapFileName = 'theme-variable-renames-apps-and-examples.json',
+    appsMapDirName  = 'theme-variable-renames-apps-and-examples',
+    DOC_FILES       = new Set(['.github/CODING_GUIDELINES.md']),
+    DOC_ROOT_DIRS   = new Set(['apps', 'docs', 'examples', 'learn']),
+    IGNORED_DIRS    = new Set([
         '.git',
         '.neo-ai-data',
         '.stage',
@@ -66,22 +69,105 @@ function assertExistingDirectory(dirPath) {
 }
 
 /**
- * @summary Validates that `filePath` exists and is a regular file; throws fail-closed otherwise.
- * @param {String} filePath
- * @returns {String} Resolved absolute file path.
+ * @summary Expands a single `.json` file path, a directory of `*.json` fragment maps, or an array of
+ * file/directory paths into an ordered, deduplicated list of regular `.json` map files; fails closed on
+ * missing paths, empty arrays, empty fragment directories, or duplicate resolved file inputs.
+ * @param {String|String[]} mapInput
+ * @returns {String[]}
  */
-function assertExistingFile(filePath) {
-    if (typeof filePath !== 'string' || !filePath.trim()) {
-        throw new Error('A non-empty --map file path is required.')
+function resolveMapFiles(mapInput) {
+    const rawItems = Array.isArray(mapInput) ? mapInput : [mapInput];
+
+    if (rawItems.length === 0) {
+        throw new Error('A non-empty --map file or directory path is required.')
     }
 
-    const resolved = path.resolve(filePath);
+    const
+        files = [],
+        seen  = new Set();
 
-    if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
-        throw new Error(`Rename --map file does not exist or is not a file: "${resolved}"`)
+    for (const item of rawItems) {
+        if (typeof item !== 'string' || !item.trim()) {
+            throw new Error('A non-empty --map file or directory path is required.')
+        }
+
+        const resolved = path.resolve(item);
+
+        if (!fs.existsSync(resolved)) {
+            throw new Error(`Rename --map path does not exist: "${resolved}"`)
+        }
+
+        const stat = fs.statSync(resolved);
+
+        if (stat.isFile()) {
+            if (seen.has(resolved)) {
+                throw new Error(`Duplicate --map file input: "${resolved}"`)
+            }
+
+            seen.add(resolved);
+            files.push(resolved);
+            continue
+        }
+
+        if (stat.isDirectory()) {
+            const jsonFiles = fs.readdirSync(resolved, {withFileTypes: true})
+                .filter(entry => entry.isFile() && !entry.isSymbolicLink() && entry.name.endsWith('.json'))
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .map(entry => path.join(resolved, entry.name));
+
+            if (jsonFiles.length === 0) {
+                throw new Error(`Rename --map directory "${resolved}" contains no .json fragment files.`)
+            }
+
+            for (const jsonFile of jsonFiles) {
+                if (seen.has(jsonFile)) {
+                    throw new Error(`Duplicate --map file input: "${jsonFile}"`)
+                }
+
+                seen.add(jsonFile);
+                files.push(jsonFile)
+            }
+
+            continue
+        }
+
+        throw new Error(`Rename --map path is neither a file nor a directory: "${resolved}"`)
     }
 
-    return resolved
+    return files
+}
+
+/**
+ * @summary Returns the canonical app/example rename-map inputs (`theme-variable-renames-apps-and-examples.json`
+ * plus the sibling `theme-variable-renames-apps-and-examples/` fragment directory when it contains `.json` files).
+ * @param {String} [baseDir=dirname]
+ * @returns {String[]}
+ */
+export function getAppsAndExamplesMapPaths(baseDir = dirname) {
+    const
+        resolvedBase = assertExistingDirectory(baseDir),
+        filePath     = path.join(resolvedBase, appsMapFileName),
+        dirPath      = path.join(resolvedBase, appsMapDirName),
+        paths        = [];
+
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+        paths.push(filePath)
+    }
+
+    if (fs.existsSync(dirPath) && fs.statSync(dirPath).isDirectory()) {
+        const hasFragments = fs.readdirSync(dirPath, {withFileTypes: true})
+            .some(entry => entry.isFile() && !entry.isSymbolicLink() && entry.name.endsWith('.json'));
+
+        if (hasFragments) {
+            paths.push(dirPath)
+        }
+    }
+
+    if (paths.length === 0) {
+        throw new Error(`No app/example rename map file or fragment directory found under "${resolvedBase}"`)
+    }
+
+    return paths
 }
 
 /**
@@ -113,18 +199,20 @@ function resolveTargetRoot(explicitRoot, defaultRootDir = defaultRoot) {
 
 /**
  * @summary Parses CLI arguments and fails closed on missing operands, flag-shaped operands (`--root --check`),
- * unknown flags, or implicit `node_modules` package roots without `--root`.
+ * unknown flags, or implicit `node_modules` package roots without `--root`. `--map` may be repeated and accepts
+ * either `.json` files or directories of `.json` fragments.
  * @param {String[]} args `process.argv.slice(2)`
  * @param {Object} [options={}]
  * @param {String} [options.defaultRootDir=defaultRoot]
- * @returns {{check: Boolean, dryRun: Boolean, jsonMode: Boolean, mapPath: String, root: String, verifyTargetsFree: Boolean}}
+ * @returns {{check: Boolean, dryRun: Boolean, jsonMode: Boolean, mapPath: String|String[], root: String, verifyTargetsFree: Boolean}}
  */
 export function parseCliArgs(args, {defaultRootDir = defaultRoot} = {}) {
+    const mapInputs = [];
+
     let check             = false,
         dryRun            = false,
         jsonMode          = false,
         verifyTargetsFree = false,
-        mapPath           = defaultMapPath,
         explicitRoot;
 
     for (let i = 0; i < args.length; i++) {
@@ -146,16 +234,23 @@ export function parseCliArgs(args, {defaultRootDir = defaultRoot} = {}) {
             }
 
             if (arg === '--root') explicitRoot = value;
-            if (arg === '--map')  mapPath      = path.resolve(value);
+            if (arg === '--map')  mapInputs.push(path.resolve(value));
             i++;
             continue
         }
 
-        throw new Error(`Unknown CLI argument "${arg}". Usage: rename-theme-variables.mjs [--root <dir>] [--map <file>] [--dry-run] [--check] [--verify-targets-free] [--json]`)
+        throw new Error(`Unknown CLI argument "${arg}". Usage: rename-theme-variables.mjs [--root <dir>] [--map <file-or-dir> ...] [--dry-run] [--check] [--verify-targets-free] [--json]`)
     }
 
-    const root = resolveTargetRoot(explicitRoot, defaultRootDir);
-    assertExistingFile(mapPath);
+    const
+        root    = resolveTargetRoot(explicitRoot, defaultRootDir),
+        mapPath = mapInputs.length === 0
+            ? defaultMapPath
+            : mapInputs.length === 1
+                ? mapInputs[0]
+                : mapInputs;
+
+    resolveMapFiles(mapPath);
 
     return {check, dryRun, jsonMode, mapPath, root, verifyTargetsFree}
 }
@@ -600,16 +695,30 @@ export function scanSetCssVariableCalls(source) {
 /**
  * @summary Collects target files under `root`: all `.css`, `.html`, `.mjs`, and `.scss` files plus
  * `.github/CODING_GUIDELINES.md` and `.md` files under `learn/`, `apps/`, `docs/` (excluding `docs/output`),
- * and `examples/`, skipping generated/ignored directories and the map itself.
+ * and `examples/`, skipping generated/ignored directories and any map file or map directory.
  * Fails closed when `root` does not exist or is not a directory.
  * @param {String} root
- * @param {String} resolvedMapPath
+ * @param {String|String[]} [resolvedMapPath]
  * @returns {String[]}
  */
 export function collectTargetFiles(root, resolvedMapPath) {
     const
         resolvedRoot = assertExistingDirectory(root),
+        rawMaps      = Array.isArray(resolvedMapPath) ? resolvedMapPath : (resolvedMapPath ? [resolvedMapPath] : []),
+        mapFiles     = new Set(),
+        mapDirs      = new Set(),
         results      = [];
+
+    for (const item of rawMaps) {
+        if (!item) continue;
+        const abs = path.resolve(item);
+
+        if (fs.existsSync(abs) && fs.statSync(abs).isDirectory()) {
+            mapDirs.add(abs)
+        } else {
+            mapFiles.add(abs)
+        }
+    }
 
     function walk(currentDir, inDocTree) {
         const dirEntries = fs.readdirSync(currentDir, {withFileTypes: true})
@@ -620,17 +729,18 @@ export function collectTargetFiles(root, resolvedMapPath) {
 
             const
                 full = path.join(currentDir, entry.name),
+                abs  = path.resolve(full),
                 rel  = path.relative(resolvedRoot, full).replaceAll('\\', '/');
 
             if (entry.isDirectory()) {
-                if (IGNORED_DIRS.has(entry.name)) continue;
+                if (IGNORED_DIRS.has(entry.name) || mapDirs.has(abs)) continue;
                 if (rel === 'docs/output') continue;
 
                 walk(full, inDocTree || DOC_ROOT_DIRS.has(rel));
                 continue
             }
 
-            if (resolvedMapPath && path.resolve(full) === resolvedMapPath) continue;
+            if (mapFiles.has(abs)) continue;
 
             const ext = path.extname(entry.name);
 
@@ -646,102 +756,142 @@ export function collectTargetFiles(root, resolvedMapPath) {
 }
 
 /**
- * @summary Loads and validates a rename-map JSON file (`{rules, entries}`). When `options.root` is supplied,
- * also verifies that every target custom property in the map is free across target files under `options.root`
- * (including dashless `setCssVariable({..., key: '<target-without-dashes>'})` calls in `.mjs` files).
- * @param {String} [mapPath=defaultMapPath]
+ * @summary Loads and validates one or more rename-map JSON files or directories of `*.json` fragments (`{rules, entries}`).
+ * Merges all inputs' `rules` fail-closed before validating `entries`, so rule references resolve identically regardless of
+ * input order while rejecting duplicate `oldName` keys, duplicate `to`/`split` targets, conflicting rule descriptions, or
+ * cross-fragment chained renames. An entry renames (`to`), splits into several names (`split`, at least two distinct
+ * `--neo-` names) or is dropped (`dropped: true` with a one-line `reason`); a split or dropped name is never rewritten.
+ * When `options.root` is supplied, also verifies that every target custom property in the merged map is free across target
+ * files under `options.root` (including dashless `setCssVariable({..., key: '<target-without-dashes>'})` calls in `.mjs` files).
+ * @param {String|String[]} [mapPath=defaultMapPath]
  * @param {Object} [options={}]
  * @param {String} [options.root] Optional repository root to check for pre-existing target collisions.
- * An entry renames (`to`), splits into several names (`split`, at least two `--neo-` names) or is dropped
- * (`dropped: true` with a `reason`); a split or dropped name is never rewritten.
  * @returns {{entries: Map<String, {to?: String, split?: String[], dropped?: Boolean, rule: String, reason?: String}>, rules: Object<String, String>}}
  */
 export function loadRenameMap(mapPath = defaultMapPath, {root} = {}) {
     const
-        resolvedMapPath = assertExistingFile(mapPath),
-        parsed          = JSON.parse(fs.readFileSync(resolvedMapPath, 'utf8'));
+        mapFiles             = resolveMapFiles(mapPath),
+        parsedMaps           = [],
+        rules                = {},
+        ruleSourceByKey      = new Map(),
+        entries              = new Map(),
+        entrySourceByOldName = new Map(),
+        targets              = new Map();
 
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error(`Invalid rename map JSON in "${resolvedMapPath}": expected a top-level object with non-empty "entries".`)
-    }
+    for (const resolvedMapPath of mapFiles) {
+        const parsed = JSON.parse(fs.readFileSync(resolvedMapPath, 'utf8'));
 
-    if (parsed.rules !== undefined && (!parsed.rules || typeof parsed.rules !== 'object' || Array.isArray(parsed.rules))) {
-        throw new Error(`Invalid rename map in "${resolvedMapPath}": "rules" must be a plain object when provided.`)
-    }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new Error(`Invalid rename map JSON in "${resolvedMapPath}": expected a top-level object with non-empty "entries".`)
+        }
 
-    if (!parsed.entries || typeof parsed.entries !== 'object' || Array.isArray(parsed.entries)) {
-        throw new Error(`Invalid rename map in "${resolvedMapPath}": "entries" must be a non-empty plain object.`)
-    }
+        if (parsed.rules !== undefined && (!parsed.rules || typeof parsed.rules !== 'object' || Array.isArray(parsed.rules))) {
+            throw new Error(`Invalid rename map in "${resolvedMapPath}": "rules" must be a plain object when provided.`)
+        }
 
-    const
-        rules   = parsed.rules || {},
-        raw     = parsed.entries,
-        entries = new Map(),
-        targets = new Map();
-
-    for (const [oldName, spec] of Object.entries(raw)) {
-        if (!spec || (typeof spec !== 'string' && (typeof spec !== 'object' || Array.isArray(spec)))) {
-            throw new Error(`Invalid rename entry "${oldName}" in ${resolvedMapPath}: expected an entry object or target string.`)
+        if (!parsed.entries || typeof parsed.entries !== 'object' || Array.isArray(parsed.entries)) {
+            throw new Error(`Invalid rename map in "${resolvedMapPath}": "entries" must be a non-empty plain object.`)
         }
 
         const
-            to      = typeof spec === 'string' ? spec : spec?.to,
-            rule    = typeof spec === 'object' ? spec?.rule : undefined,
-            reason  = typeof spec === 'object' ? spec?.reason : undefined,
-            split   = typeof spec === 'object' ? spec?.split : undefined,
-            dropped = typeof spec === 'object' ? spec?.dropped : undefined;
+            fileRules  = parsed.rules || {},
+            rawEntries = Object.entries(parsed.entries);
 
-        // A later move can split a name into several or drop it: the map records what it became, never a dead target.
-        if (split !== undefined || dropped !== undefined) {
-            if (!oldName.startsWith('--') || to !== undefined || (split !== undefined && dropped !== undefined)) {
-                throw new Error(`Entry "${oldName}" in ${resolvedMapPath} takes exactly one of "to", "split" or "dropped"`)
-            }
-
-            if (dropped !== undefined && (dropped !== true || typeof reason !== 'string' || !reason.trim())) {
-                throw new Error(`Dropped entry "${oldName}" in ${resolvedMapPath} needs "dropped": true and a one-line reason`)
-            }
-
-            if (split !== undefined && (!Array.isArray(split) || new Set(split).size < 2 ||
-                split.some(name => typeof name !== 'string' || !name.startsWith('--neo-')))) {
-                throw new Error(`Split entry "${oldName}" in ${resolvedMapPath} needs at least two distinct --neo- names`)
-            }
-        } else if (!oldName.startsWith('--') || typeof to !== 'string' || !to.startsWith('--')) {
-            throw new Error(`Invalid rename entry "${oldName}" -> "${to}" in ${resolvedMapPath}`)
+        if (rawEntries.length === 0) {
+            throw new Error(`Invalid rename map in "${resolvedMapPath}": "entries" must contain at least one rename mapping.`)
         }
 
-        if (oldName === to || split?.includes(oldName)) {
-            throw new Error(`Identity rename entry "${oldName}" in ${resolvedMapPath}`)
-        }
-
-        if (!rule && !reason) {
-            throw new Error(`Entry "${oldName}" in ${resolvedMapPath} must state a rule or a one-line reason`)
-        }
-
-        if (rule) {
-            for (const part of rule.split('+')) {
-                if (!Object.hasOwn(rules, part.trim())) {
-                    throw new Error(`Entry "${oldName}" references unknown rule "${part.trim()}" in ${resolvedMapPath}`)
-                }
-            }
-        }
-
-        for (const target of split ?? (dropped ? [] : [to])) {
-            if (targets.has(target)) {
-                throw new Error(`Duplicate rename target "${target}" from "${targets.get(target)}" and "${oldName}"`)
+        for (const [ruleKey, desc] of Object.entries(fileRules)) {
+            if (typeof desc !== 'string' || !desc.trim()) {
+                throw new Error(`Invalid rule "${ruleKey}" in "${resolvedMapPath}": rule description must be a non-empty string.`)
             }
 
-            targets.set(target, oldName)
+            if (Object.hasOwn(rules, ruleKey) && rules[ruleKey] !== desc) {
+                throw new Error(
+                    `Conflicting rule definition for "${ruleKey}" between "${ruleSourceByKey.get(ruleKey)}" and "${resolvedMapPath}"`
+                )
+            }
+
+            rules[ruleKey] = desc;
+            if (!ruleSourceByKey.has(ruleKey)) ruleSourceByKey.set(ruleKey, resolvedMapPath)
         }
 
-        entries.set(oldName, {
-            ...(split ? {split} : dropped ? {dropped: true} : {to}),
-            rule,
-            ...(reason ? {reason} : {})
-        })
+        parsedMaps.push({rawEntries, resolvedMapPath})
     }
 
-    if (entries.size === 0) {
-        throw new Error(`Invalid rename map in "${resolvedMapPath}": "entries" must contain at least one rename mapping.`)
+    for (const {rawEntries, resolvedMapPath} of parsedMaps) {
+        for (const [oldName, spec] of rawEntries) {
+            if (entries.has(oldName)) {
+                throw new Error(
+                    `Duplicate rename source "${oldName}" in "${entrySourceByOldName.get(oldName)}" and "${resolvedMapPath}"`
+                )
+            }
+
+            if (!spec || (typeof spec !== 'string' && (typeof spec !== 'object' || Array.isArray(spec)))) {
+                throw new Error(`Invalid rename entry "${oldName}" in ${resolvedMapPath}: expected an entry object or target string.`)
+            }
+
+            const
+                to      = typeof spec === 'string' ? spec : spec?.to,
+                rule    = typeof spec === 'object' ? spec?.rule : undefined,
+                reason  = typeof spec === 'object' ? spec?.reason : undefined,
+                split   = typeof spec === 'object' ? spec?.split : undefined,
+                dropped = typeof spec === 'object' ? spec?.dropped : undefined;
+
+            // A later move can split a name into several or drop it: the map records what it became, never a dead target.
+            if (split !== undefined || dropped !== undefined) {
+                if (!oldName.startsWith('--') || to !== undefined || (split !== undefined && dropped !== undefined)) {
+                    throw new Error(`Entry "${oldName}" in ${resolvedMapPath} takes exactly one of "to", "split" or "dropped"`)
+                }
+
+                if (dropped !== undefined && (dropped !== true || typeof reason !== 'string' || !reason.trim())) {
+                    throw new Error(`Dropped entry "${oldName}" in ${resolvedMapPath} needs "dropped": true and a one-line reason`)
+                }
+
+                if (split !== undefined && (!Array.isArray(split) || new Set(split).size < 2 ||
+                    split.some(name => typeof name !== 'string' || !name.startsWith('--neo-')))) {
+                    throw new Error(`Split entry "${oldName}" in ${resolvedMapPath} needs at least two distinct --neo- names`)
+                }
+            } else if (!oldName.startsWith('--') || typeof to !== 'string' || !to.startsWith('--')) {
+                throw new Error(`Invalid rename entry "${oldName}" -> "${to}" in ${resolvedMapPath}`)
+            }
+
+            if (oldName === to || split?.includes(oldName)) {
+                throw new Error(`Identity rename entry "${oldName}" in ${resolvedMapPath}`)
+            }
+
+            if (!rule && !reason) {
+                throw new Error(`Entry "${oldName}" in ${resolvedMapPath} must state a rule or a one-line reason`)
+            }
+
+            if (rule) {
+                for (const part of rule.split('+')) {
+                    const trimmed = part.trim();
+
+                    if (!Object.hasOwn(rules, trimmed)) {
+                        throw new Error(`Entry "${oldName}" references unknown rule "${trimmed}" in ${resolvedMapPath}`)
+                    }
+                }
+            }
+
+            for (const target of split ?? (dropped ? [] : [to])) {
+                if (targets.has(target)) {
+                    const prev = targets.get(target);
+                    throw new Error(
+                        `Duplicate rename target "${target}" from "${prev.oldName}" (${prev.source}) and "${oldName}" (${resolvedMapPath})`
+                    )
+                }
+
+                targets.set(target, {oldName, source: resolvedMapPath})
+            }
+
+            entries.set(oldName, {
+                ...(split ? {split} : dropped ? {dropped: true} : {to}),
+                rule,
+                ...(reason ? {reason} : {})
+            });
+            entrySourceByOldName.set(oldName, resolvedMapPath)
+        }
     }
 
     for (const [oldName, {split, to}] of entries) {
@@ -755,7 +905,7 @@ export function loadRenameMap(mapPath = defaultMapPath, {root} = {}) {
     if (root !== undefined && root !== null) {
         const
             resolvedRoot = assertExistingDirectory(root),
-            files        = collectTargetFiles(resolvedRoot, resolvedMapPath);
+            files        = collectTargetFiles(resolvedRoot, mapPath);
 
         for (const file of files) {
             const
@@ -769,7 +919,7 @@ export function loadRenameMap(mapPath = defaultMapPath, {root} = {}) {
 
                     if (targets.has(token)) {
                         throw new Error(
-                            `Rename target "${token}" (from "${targets.get(token)}") already exists in ${rel}:${i + 1}`
+                            `Rename target "${token}" (from "${targets.get(token).oldName}") already exists in ${rel}:${i + 1}`
                         )
                     }
                 }
@@ -783,7 +933,7 @@ export function loadRenameMap(mapPath = defaultMapPath, {root} = {}) {
 
                     if (targets.has(dashed)) {
                         throw new Error(
-                            `Rename target "${dashed}" (from "${targets.get(dashed)}") already exists as setCssVariable key "${call.key}" in ${rel}:${call.line}`
+                            `Rename target "${dashed}" (from "${targets.get(dashed).oldName}") already exists as setCssVariable key "${call.key}" in ${rel}:${call.line}`
                         )
                     }
                 }
@@ -844,7 +994,7 @@ export function rewriteContent(content, entries, isMjs = false) {
  * @param {Boolean} [options.check=false] Verify zero old names remain without modifying files.
  * @param {String} [options.defaultRootDir=defaultRoot]
  * @param {Boolean} [options.dryRun=false] Report what would change without writing files.
- * @param {String} [options.mapPath=defaultMapPath]
+ * @param {String|String[]} [options.mapPath=defaultMapPath]
  * @param {String} [options.root]
  * @param {Boolean} [options.verifyTargetsFree=false] Refuse to run if any target already exists in `root`.
  * @returns {{dashlessCalls: String[], dynamicTemplates: String[], modifiedFiles: String[], remainingMatches: Array<{file: String, line: Number, token: String, split?: String[], dropped?: String}>, remainingOldCount: Number, replacements: Number, unmigrated: Number}}
@@ -860,9 +1010,8 @@ export function runThemeVariableRename({
 } = {}) {
     const
         resolvedRoot     = resolveTargetRoot(root, defaultRootDir),
-        resolvedMapPath  = assertExistingFile(mapPath),
-        {entries}        = loadRenameMap(resolvedMapPath, verifyTargetsFree ? {root: resolvedRoot} : {}),
-        files            = collectTargetFiles(resolvedRoot, resolvedMapPath),
+        {entries}        = loadRenameMap(mapPath, verifyTargetsFree ? {root: resolvedRoot} : {}),
+        files            = collectTargetFiles(resolvedRoot, mapPath),
         modifiedFiles    = [],
         dashlessCalls    = [],
         dynamicTemplates = [],
