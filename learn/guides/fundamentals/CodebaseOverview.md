@@ -254,11 +254,28 @@ Desktop-class application architecture:
 
 ### Component Library (The "Batteries")
 
+**Counting rule (State of May 1, 2026 snapshot, refreshed):** a *class* is a file under `src/` that calls `Neo.setupClass`. Reproduce with `grep -rl Neo.setupClass src --include='*.mjs' | wc -l`. Result: **459 classes in 39 namespaces**. `_export.mjs` barrels, mixin-only files, and non-class modules are not counted. Counting raw `.mjs` files overstates the inventory (520 files, including 24 barrels and 11 `form/field/trigger/*` classes).
+
+**Namespace census (class counts):**
+- Grid (`src/grid/`): **38** (locked columns, `header/GroupRow` header groups, cell editing, animated rows, tree/sparkline/progress/currency columns, buffered rows up to 100,000)
+- Dashboard docking (`src/dashboard/`): **44**
+- Calendar: **28**
+- Selection models: **24**
+- Draggable: **14**
+- Data: **17**
+- List: **9**
+- Tab: **7**
+- Table: **6**
+- Layouts: **8** (`Card`, `Cube`, `Fit`, `Flexbox`, `Form`, `Grid`, `HBox`, `VBox`)
+- Main-thread addons (`src/main/addon/`): **38**
+
+Treat this list as a snapshot. Re-run the grep to verify current counts; do not maintain a separate census in other guides. Link here instead.
+
 **Containers**:
 - `Base`, `Panel`, `Viewport`, `Accordion`
 
-**Forms** (20+ field types):
-- `Text`, `Number`, `Date`, `Time`, `Picker`, `ComboBox`, `Chip`, `Color`, `Country`, `Currency`, `Phone`, `Email`, `URL`, `Password`, `Search`, `Range`, `FileUpload`, `Hidden`, `Switch`, `Radio`, `CheckBox`, `TextArea`
+**Forms** (**26** field types; `Base` excluded, `trigger/` and internals `chip/`, `fileUpload/` not counted as field types):
+- `CheckBox`, `Chip`, `Color`, `ComboBox`, `Country`, `Currency`, `Date`, `Display`, `Email`, `FileUpload`, `Hidden`, `IBAN`, `Number`, `Password`, `Phone`, `Picker`, `Radio`, `Range`, `Search`, `Select`, `Switch`, `Text`, `TextArea`, `Time`, `Url`, `ZipCode`
 
 **Data Display**:
 - `Grid`: Spreadsheet-like data grid with sorting, filtering, cell editing
