@@ -1,55 +1,68 @@
 import {test, expect} from '@playwright/test';
+import {toRgb}        from '../../util/srgb.mjs';
 
 /**
  * @summary Computes WCAG 2.1 relative luminance and contrast ratio in the browser page context.
  * @param {import('@playwright/test').Page} page
- * @returns {Promise<{labelRatio: Number, mutedRatio: Number}>}
+ * @returns {Promise<{boxShadow: String, labelRatio: Number, mutedRatio: Number}>}
  */
-function measurePaletteContrast(page) {
-    return page.evaluate(() => {
-        const parseRgba = value => {
-            const match = value.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?\s*\)/);
-            return match
-                ? [Number(match[1]), Number(match[2]), Number(match[3]), match[4] === undefined ? 1 : Number(match[4])]
-                : [0, 0, 0, 1]
-        };
-
-        const blend = (fg, bg) => {
-            const alpha = fg[3];
-            return [
-                fg[0] * alpha + bg[0] * (1 - alpha),
-                fg[1] * alpha + bg[1] * (1 - alpha),
-                fg[2] * alpha + bg[2] * (1 - alpha),
-                1
-            ]
-        };
-
-        const luminance = ([r, g, b]) => {
-            const channel = v => {
-                const s = v / 255;
-                return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-            };
-            return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
-        };
-
-        const ratio = (a, b) => {
-            const l1 = luminance(a),
-                  l2 = luminance(b);
-            return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
-        };
-
+async function measurePaletteContrast(page) {
+    const raw = await page.evaluate(() => {
         const surface = document.querySelector('.neo-command-palette-surface'),
               label   = document.querySelector('.neo-command-palette-option:not(.neo-is-unavailable) .neo-command-palette-option-label'),
               muted   = document.querySelector('.neo-command-palette-status'),
-              bg      = parseRgba(getComputedStyle(surface).backgroundColor),
-              fgLabel = blend(parseRgba(getComputedStyle(label).color), bg),
-              fgMuted = blend(parseRgba(getComputedStyle(muted).color), bg);
+              csSurf  = getComputedStyle(surface);
 
         return {
-            labelRatio: ratio(fgLabel, bg),
-            mutedRatio: ratio(fgMuted, bg)
+            bg       : csSurf.backgroundColor,
+            boxShadow: csSurf.boxShadow,
+            fgLabel  : getComputedStyle(label).color,
+            fgMuted  : getComputedStyle(muted).color
         }
-    })
+    });
+
+    const parseRgba = value => {
+        const normalized = toRgb(value),
+              match      = normalized.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?\s*\)/);
+        if (!match) {
+            throw new Error(`Unrecognized computed color: ${value} -> ${normalized}`)
+        }
+        return [Number(match[1]), Number(match[2]), Number(match[3]), match[4] === undefined ? 1 : Number(match[4])]
+    };
+
+    const blend = (fg, bg) => {
+        const alpha = fg[3];
+        return [
+            fg[0] * alpha + bg[0] * (1 - alpha),
+            fg[1] * alpha + bg[1] * (1 - alpha),
+            fg[2] * alpha + bg[2] * (1 - alpha),
+            1
+        ]
+    };
+
+    const luminance = ([r, g, b]) => {
+        const channel = v => {
+            const s = v / 255;
+            return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+        };
+        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    };
+
+    const ratio = (a, b) => {
+        const l1 = luminance(a),
+              l2 = luminance(b);
+        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+    };
+
+    const bg      = parseRgba(raw.bg),
+          fgLabel = blend(parseRgba(raw.fgLabel), bg),
+          fgMuted = blend(parseRgba(raw.fgMuted), bg);
+
+    return {
+        boxShadow : raw.boxShadow,
+        labelRatio: ratio(fgLabel, bg),
+        mutedRatio: ratio(fgMuted, bg)
+    }
 }
 
 test.describe('Neo.dialog.CommandPalette (component)', () => {
@@ -252,10 +265,11 @@ test.describe('Neo.dialog.CommandPalette (component)', () => {
         await expect(dialog).toBeVisible();
         await expect(input, 'completed Slow save must keep focus inside reopened dialog').toBeFocused();
 
-        // Verify dark-theme & light-theme WCAG AA contrast (>= 4.5:1)
+        // Verify dark-theme & light-theme WCAG AA contrast (>= 4.5:1) and floating elevation shadow
         const darkContrast = await measurePaletteContrast(page);
         expect(darkContrast.labelRatio).toBeGreaterThanOrEqual(4.5);
         expect(darkContrast.mutedRatio).toBeGreaterThanOrEqual(4.5);
+        expect(darkContrast.boxShadow).not.toBe('none');
 
         await appWorker.evaluate(({paletteId}) => {
             Neo.getComponent(paletteId).theme = 'neo-theme-neo-light'
@@ -264,6 +278,7 @@ test.describe('Neo.dialog.CommandPalette (component)', () => {
         const lightContrast = await measurePaletteContrast(page);
         expect(lightContrast.labelRatio).toBeGreaterThanOrEqual(4.5);
         expect(lightContrast.mutedRatio).toBeGreaterThanOrEqual(4.5);
+        expect(lightContrast.boxShadow).not.toBe('none');
 
         // Tab traps focus inside the modal between combobox input and Esc button
         await page.keyboard.press('Tab');

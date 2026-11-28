@@ -34,7 +34,8 @@ class WorkspaceController extends Controller {
     }
 
     /**
-     * @param {...*} args
+     * @summary Tears down the owned command palette and detaches worker connect listeners.
+     * @param {...*} args Destroy arguments forwarded to `super.destroy()`
      */
     destroy(...args) {
         this.commandPalette?.destroy?.();
@@ -75,7 +76,7 @@ class WorkspaceController extends Controller {
 
     /**
      * @summary Opens or toggles the command palette from the TourToolbar `Commands` button.
-     * @param {Object} [data]
+     * @param {Object} [data] Button click event payload
      * @returns {Promise<Neo.dialog.CommandPalette|void>}
      */
     onOpenCommandPalette(data) {
@@ -181,7 +182,8 @@ class WorkspaceController extends Controller {
      * @returns {Promise<Boolean>} Whether this call adopted the window.
      */
     async onWindowConnect({windowId}) {
-        const me = this, root = me.component;
+        const me   = this,
+              root = me.component;
 
         if (!root || root.isDestroyed || windowId === root.windowId) return false;
 
@@ -231,7 +233,8 @@ class WorkspaceController extends Controller {
      * @returns {Promise<Workstation.view.TourController>}
      */
     async getTourController() {
-        const me = this, bar = me.getReference('tour-bar');
+        const me  = this,
+              bar = me.getReference('tour-bar');
         if (me.isDestroyed || !bar || bar.isDestroyed) throw Neo.isDestroyed;
         if (bar.controller && !bar.controller.isDestroyed) return bar.controller;
         return me.tourControllerPromise ??= (async () => {

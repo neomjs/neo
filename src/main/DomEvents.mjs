@@ -63,8 +63,11 @@ const lastWheelEvent = {
     target: null
 };
 
-const disabledInputKeys    = {}, preventClickTargets = [], preventContextmenuTargets = [],
-      preventDefaultChords = new Map(), preventDefaultKeys = {};
+const disabledInputKeys         = {},
+      preventClickTargets       = [],
+      preventContextmenuTargets = [],
+      preventDefaultChords      = new Map(),
+      preventDefaultKeys        = {};
 
 /**
  * @class Neo.main.DomEvents
@@ -378,7 +381,12 @@ class DomEvents extends Base {
 
         return {
             ...this.getEventData(event),
-            altKey, code, ctrlKey, key, keyCode, metaKey,
+            altKey,
+            code,
+            ctrlKey,
+            key,
+            keyCode,
+            metaKey,
             repeat: Boolean(repeat),
             shiftKey
         }
@@ -1325,7 +1333,7 @@ class DomEvents extends Base {
     /**
      * @summary Checks whether `event` matches any active document-wide keychord registered via
      * {@link #registerPreventDefaultChords}.
-     * @param {KeyboardEvent} event
+     * @param {KeyboardEvent} event The native browser keyboard event
      * @returns {Boolean}
      */
     static hasMatchingPreventDefaultChord(event) {
@@ -1347,9 +1355,9 @@ class DomEvents extends Base {
     /**
      * @summary Cancels the browser default for matching document-wide keychords under `scopeId` while still
      * forwarding the `keydown` event to the App Worker, without overwriting other scopes or {@link #registerPreventDefaultKeys}.
-     * @param {Object} data
-     * @param {Object[]} data.chords `{key, ctrlOrMeta?, ctrlKey?, metaKey?, altKey?, shiftKey?}` descriptors
-     * @param {String} data.scopeId
+     * @param {Object}   data         Registration payload
+     * @param {Object[]} data.chords  `{key, ctrlOrMeta?, ctrlKey?, metaKey?, altKey?, shiftKey?}` descriptors
+     * @param {String}   data.scopeId Unique registration scope identifier
      */
     registerPreventDefaultChords(data) {
         data?.scopeId && Array.isArray(data.chords) && preventDefaultChords.set(data.scopeId, data.chords)
@@ -1601,8 +1609,8 @@ class DomEvents extends Base {
 
     /**
      * @summary Releases a scoped keychord registration added via {@link #registerPreventDefaultChords}.
-     * @param {Object} data
-     * @param {String} data.scopeId
+     * @param {Object} data         Unregistration payload
+     * @param {String} data.scopeId Unique registration scope identifier
      */
     unregisterPreventDefaultChords(data) {
         data?.scopeId && preventDefaultChords.delete(data.scopeId)

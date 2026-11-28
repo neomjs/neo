@@ -83,7 +83,7 @@ class CommandPaletteList extends List {
     /**
      * @summary Populates `vdom.cn` silently while unmounted so pre-open `store` refreshes mount atomically
      * inside `Neo.dialog.Base#show` instead of dispatching an unmounted child update.
-     * @param {Boolean} [silent=false]
+     * @param {Boolean} [silent=false] True to suppress immediate VDOM update dispatch
      */
     createItems(silent = false) {
         super.createItems(silent || !this.mounted)
@@ -92,8 +92,8 @@ class CommandPaletteList extends List {
     /**
      * @summary Synchronizes `aria-selected` across rendered `<li role="option">` items and aligns
      * {@link #focusIndex} without overwriting Main's `.neo-navigator-active-item` class.
-     * @param {Number} activeIndex
-     * @param {Boolean} [silent=false]
+     * @param {Number}  activeIndex    Zero-based active option index, or `-1` when none
+     * @param {Boolean} [silent=false] True to suppress immediate VDOM update dispatch
      */
     syncActiveSelection(activeIndex, silent = false) {
         const me    = this,
@@ -125,8 +125,8 @@ class CommandPaletteList extends List {
 
     /**
      * @summary Builds the structured VDOM payload merged into each `<li role="option">` item by `Neo.list.Base#createItem`.
-     * @param {Neo.dialog.model.CommandAction} record
-     * @param {Number} index
+     * @param {Neo.dialog.model.CommandAction} record Command action record to render
+     * @param {Number}                         index  Zero-based index in the list store
      * @returns {Object}
      */
     createItemContent(record, index) {

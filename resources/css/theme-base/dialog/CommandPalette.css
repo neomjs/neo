@@ -1,0 +1,26 @@
+/* CommandPalette, every theme: component tokens bound to ADR 0044 roles.
+   A theme re-values one in its own dialog/CommandPalette.css only where its design language deviates.
+   The rules in resources/css/src/dialog/CommandPalette.css read these. */
+[class*="neo-theme-"] {
+    --neo-command-palette-active-background-color  : var(--neo-color-background-selected);
+    --neo-command-palette-active-border-color      : var(--neo-color-border-accent);
+    --neo-command-palette-alert-border-radius      : var(--neo-radius-medium);
+    --neo-command-palette-backdrop-background-color: var(--neo-color-background-scrim);
+    --neo-command-palette-background-color         : var(--neo-color-background-surface-raised);
+    --neo-command-palette-badge-background-color   : var(--neo-color-background-surface);
+    --neo-command-palette-badge-border-radius      : var(--neo-radius-small);
+    --neo-command-palette-border-color             : var(--neo-color-border-default);
+    --neo-command-palette-border-radius            : var(--neo-radius-large);
+    --neo-command-palette-box-shadow               : var(--neo-elevation-4);
+    --neo-command-palette-close-border-radius      : var(--neo-control-radius);
+    --neo-command-palette-color                    : var(--neo-color-text-default);
+    --neo-command-palette-error-border-color       : var(--neo-color-border-danger);
+    --neo-command-palette-error-color              : var(--neo-color-text-danger);
+    --neo-command-palette-focus-ring-color         : var(--neo-color-focus-ring);
+    --neo-command-palette-font-family              : var(--neo-font-family-sans);
+    --neo-command-palette-footer-background-color  : var(--neo-color-background-surface);
+    --neo-command-palette-hover-background-color   : var(--neo-color-background-neutral-hover);
+    --neo-command-palette-muted-color              : var(--neo-color-text-muted);
+    --neo-command-palette-option-border-radius     : var(--neo-radius-medium);
+    --neo-command-palette-scrollbar-border-radius  : var(--neo-radius-full);
+}

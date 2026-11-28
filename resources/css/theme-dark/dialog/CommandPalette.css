@@ -1,15 +1,23 @@
 :root .neo-theme-dark {
-    --command-palette-active-bg    : rgba(94, 234, 212, 0.14);
-    --command-palette-active-border: rgba(94, 234, 212, 0.48);
-    --command-palette-backdrop-bg  : rgba(7, 10, 16, 0.68);
-    --command-palette-badge-bg     : #252932;
-    --command-palette-border-color : #383e4a;
-    --command-palette-error-accent : #f87171;
-    --command-palette-focus-ring   : #64b5f6;
-    --command-palette-footer-bg    : #181b20;
-    --command-palette-hover-bg     : rgba(255, 255, 255, 0.06);
-    --command-palette-muted-color  : #a3adbd;
-    --command-palette-shadow       : 0 22px 48px rgba(0, 0, 0, 0.55);
-    --command-palette-surface-bg   : #1e2229;
-    --command-palette-text-color   : #f1f5f9;
+    --neo-command-palette-active-background-color  : rgba(94, 234, 212, 0.14);
+    --neo-command-palette-active-border-color      : rgba(94, 234, 212, 0.48);
+    --neo-command-palette-alert-border-radius      : 8px;
+    --neo-command-palette-backdrop-background-color: rgba(7, 10, 16, 0.68);
+    --neo-command-palette-background-color         : #1e2430;
+    --neo-command-palette-badge-background-color   : #262e3d;
+    --neo-command-palette-badge-border-radius      : 5px;
+    --neo-command-palette-border-color             : #353f52;
+    --neo-command-palette-border-radius            : 12px;
+    --neo-command-palette-box-shadow               : 0 22px 48px rgba(0, 0, 0, 0.55);
+    --neo-command-palette-close-border-radius      : 6px;
+    --neo-command-palette-color                    : #f1f5f9;
+    --neo-command-palette-error-border-color       : #f87171;
+    --neo-command-palette-error-color              : #f87171;
+    --neo-command-palette-focus-ring-color         : #5eead4;
+    --neo-command-palette-font-family              : inherit;
+    --neo-command-palette-footer-background-color  : #161b24;
+    --neo-command-palette-hover-background-color   : rgba(255, 255, 255, 0.06);
+    --neo-command-palette-muted-color              : #9aa6b8;
+    --neo-command-palette-option-border-radius     : 8px;
+    --neo-command-palette-scrollbar-border-radius  : 999px;
 }

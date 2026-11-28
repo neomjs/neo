@@ -738,5 +738,67 @@ test.describe('Neo.dialog.CommandPalette (unit)', () => {
         // Second separate F1 press (repeat: false) closes the palette
         await palette.onDialogKeyDown({key: 'F1', repeat: false, target: {id: palette.inputId}});
         await expect.poll(() => palette.isOpen).toBe(false)
+    });
+
+    test('supports keyed items / queryFieldConfig specialization, reactive query config, stable active-record identity across Store changes, and external Store ownership', async () => {
+        const calls         = [],
+              externalStore = Neo.create({
+                  module: (await import('../../../../src/data/Store.mjs')).default,
+                  model : CommandActionModel,
+                  data  : [
+                      {id: 'open',  label: 'Open workspace', handler: () => calls.push('open')},
+                      {id: 'save',  label: 'Save document',  handler: () => calls.push('save')},
+                      {id: 'close', label: 'Close panel',    handler: () => calls.push('close')}
+                  ]
+              }),
+              palette       = Neo.create(CommandPalette, {
+                  appName,
+                  queryFieldConfig: {clearable: true},
+                  items           : {
+                      searchBar: {
+                          items: {
+                              queryField: {
+                                  emptyValue: ''
+                              }
+                          }
+                      }
+                  },
+                  store   : externalStore,
+                  windowId: 1
+              });
+
+        instances.push(palette);
+
+        expect(palette.queryField.clearable, 'queryFieldConfig specializes search field without copying createItems()').toBe(true);
+        expect(palette.autoDestroyStore, 'external Store keeps caller ownership').toBe(false);
+        expect(palette.store).toBe(externalStore);
+        expect(palette.getSearchFilter()?.ntype).toBe('search-filter');
+
+        palette.show(false);
+        await expect.poll(() => palette.mounted).toBe(true);
+
+        // Highlight 'save' at index 1, then prepend a new command in the Store -> activeIndex follows 'save' by stable id
+        palette.actionList.fire('itemNavigate', {activeIndex: 1, record: externalStore.get('save')});
+        expect(palette.activeIndex).toBe(1);
+        expect(palette.store.getAt(palette.activeIndex).id).toBe('save');
+
+        externalStore.insert(0, {id: 'alpha', label: 'Alpha command', handler: () => calls.push('alpha')});
+        expect(palette.store.getAt(palette.activeIndex)?.id, 'active command stays on save by stable record id').toBe('save');
+        expect(palette.activeIndex).toBe(2);
+
+        // Update query through the reactive query config directly
+        palette.query = 'save';
+        expect(palette.queryField.value).toBe('save');
+        expect(palette.store.getCount()).toBe(1);
+        expect(palette.store.getAt(0).id).toBe('save');
+        expect(palette.activeIndex).toBe(0);
+
+        palette.query = '';
+        expect(palette.store.getCount()).toBe(4);
+
+        // Destroying palette leaves externally owned Store intact
+        palette.destroy();
+        expect(externalStore.isDestroyed).toBeFalsy();
+        externalStore.destroy()
     })
 });

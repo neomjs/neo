@@ -28,7 +28,8 @@ class ViewportController extends Controller {
     commandPalette = null
 
     /**
-     * @param {...*} args
+     * @summary Tears down the owned command palette before delegating to `super.destroy()`.
+     * @param {...*} args Destroy arguments forwarded to `super.destroy()`
      */
     destroy(...args) {
         this.commandPalette?.destroy?.();
@@ -104,8 +105,7 @@ class ViewportController extends Controller {
     }
 
     /**
-     * Records the viewport's starting theme as state, which the taskbar's theme button and the Settings app read,
-     * and initializes the shared command palette with opt-in desktop shortcuts.
+     * @summary Records the viewport's starting theme as state and initializes the shared command palette with opt-in desktop shortcuts.
      */
     onComponentConstructed() {
         super.onComponentConstructed();
@@ -138,7 +138,7 @@ class ViewportController extends Controller {
 
     /**
      * @summary Opens or toggles the command palette from the Taskbar `Commands` button.
-     * @param {Object} [data]
+     * @param {Object} [data] Button click event payload
      * @returns {Promise<Neo.dialog.CommandPalette|void>}
      */
     onOpenCommandPalette(data) {

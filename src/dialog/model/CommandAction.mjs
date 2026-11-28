@@ -19,11 +19,6 @@ class CommandAction extends Model {
          */
         className: 'Neo.dialog.model.CommandAction',
         /**
-         * @member {String} keyProperty='id'
-         * @reactive
-         */
-        keyProperty: 'id',
-        /**
          * @member {Object[]} fields
          */
         fields: [{
@@ -69,7 +64,12 @@ class CommandAction extends Model {
             defaultValue: '',
             name        : 'unavailableReason',
             type        : 'String'
-        }]
+        }],
+        /**
+         * @member {String} keyProperty='id'
+         * @reactive
+         */
+        keyProperty: 'id'
     }
 }
 

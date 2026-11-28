@@ -1,40 +1,42 @@
 .neo-dialog-modal-mask:has(+ .neo-command-palette) {
     backdrop-filter : blur(2px);
-    background-color: var(--command-palette-backdrop-bg, rgba(7, 10, 16, 0.68));
+    background-color: var(--neo-command-palette-backdrop-background-color);
     z-index         : 10000;
 }
 
 .neo-command-palette.neo-dialog.neo-floating {
-    --dialog-border-color: var(--command-palette-border-color, #2c3748);
-    --dialog-header-color: var(--command-palette-muted-color, #9aa6b8);
-    --dialog-icon-color  : var(--command-palette-text-color, #edf2f7);
-    background-color     : var(--command-palette-surface-bg, #141a24);
-    border               : 1px solid var(--command-palette-border-color, #2c3748);
-    border-radius        : 12px;
-    box-shadow           : var(--command-palette-shadow, 0 22px 48px rgba(0, 0, 0, 0.55));
-    box-sizing           : border-box;
-    color                : var(--command-palette-text-color, #edf2f7);
-    display              : flex;
-    flex-direction       : column;
-    font-family          : var(--neo-font-family, system-ui, -apple-system, sans-serif);
-    max-height           : min(32rem, calc(100vh - 2rem));
-    max-width            : calc(100vw - 1.25rem);
-    overflow             : hidden;
-    width                : min(40rem, calc(100vw - 1.25rem));
-    z-index              : 10001;
+    --neo-dialog-background-color: var(--neo-command-palette-background-color);
+    --neo-dialog-border-color    : var(--neo-command-palette-border-color);
+    --neo-dialog-box-shadow      : var(--neo-command-palette-box-shadow);
+    --neo-dialog-header-color    : var(--neo-command-palette-muted-color);
+    --neo-dialog-icon-color      : var(--neo-command-palette-color);
+    background-color             : var(--neo-command-palette-background-color);
+    border                       : 1px solid var(--neo-command-palette-border-color);
+    border-radius                : var(--neo-command-palette-border-radius);
+    box-shadow                   : var(--neo-command-palette-box-shadow);
+    box-sizing                   : border-box;
+    color                        : var(--neo-command-palette-color);
+    display                      : flex;
+    flex-direction               : column;
+    font-family                  : var(--neo-command-palette-font-family);
+    max-height                   : min(32rem, calc(100vh - 2rem));
+    max-width                    : calc(100vw - 1.25rem);
+    overflow                     : hidden;
+    width                        : min(40rem, calc(100vw - 1.25rem));
+    z-index                      : 10001;
 }
 
 .neo-command-palette.neo-dialog.neo-panel .neo-header-toolbar.neo-command-palette-titlebar {
     align-items     : center;
-    background-color: var(--command-palette-footer-bg, #0f141d);
-    border-bottom   : 1px solid var(--command-palette-border-color, #2c3748);
+    background-color: var(--neo-command-palette-footer-background-color);
+    border-bottom   : 1px solid var(--neo-command-palette-border-color);
     flex            : none;
     min-height      : 2.25rem;
     padding         : 0.375rem 0.875rem;
 }
 
 .neo-command-palette.neo-dialog.neo-panel .neo-header-toolbar.neo-command-palette-titlebar .neo-panel-header-text {
-    color         : var(--command-palette-muted-color, #9aa6b8);
+    color         : var(--neo-command-palette-muted-color);
     font-size     : 0.75rem;
     font-weight   : 600;
     letter-spacing: 0.02em;
@@ -44,11 +46,11 @@
 .neo-command-palette.neo-dialog.neo-panel .neo-header-toolbar .neo-button.neo-command-palette-close {
     align-items     : center;
     appearance      : none;
-    background-color: var(--command-palette-badge-bg, #1b2330);
+    background-color: var(--neo-command-palette-badge-background-color);
     background-image: none;
-    border          : 1px solid var(--command-palette-border-color, #2c3748);
-    border-radius   : 6px;
-    color           : var(--command-palette-text-color, #edf2f7);
+    border          : 1px solid var(--neo-command-palette-border-color);
+    border-radius   : var(--neo-command-palette-close-border-radius);
+    color           : var(--neo-command-palette-color);
     cursor          : pointer;
     display         : inline-flex;
     flex            : none;
@@ -69,12 +71,12 @@
 }
 
 .neo-command-palette.neo-dialog.neo-panel .neo-header-toolbar .neo-button.neo-command-palette-close:hover:not(.neo-disabled) {
-    background-color: var(--command-palette-active-bg, rgba(94, 234, 212, 0.14));
-    border-color    : var(--command-palette-active-border, rgba(94, 234, 212, 0.48));
+    background-color: var(--neo-command-palette-active-background-color);
+    border-color    : var(--neo-command-palette-active-border-color);
 }
 
 .neo-command-palette.neo-dialog.neo-panel .neo-header-toolbar .neo-button.neo-command-palette-close:focus-visible {
-    outline       : 2px solid var(--command-palette-focus-ring, #5eead4);
+    outline       : 2px solid var(--neo-command-palette-focus-ring-color);
     outline-offset: 2px;
 }
 
@@ -90,7 +92,7 @@
 .neo-command-palette .neo-command-palette-header {
     align-items     : center;
     background-color: transparent;
-    border-bottom   : 1px solid var(--command-palette-border-color, #2c3748);
+    border-bottom   : 1px solid var(--neo-command-palette-border-color);
     display         : flex;
     flex            : none;
     gap             : 0.625rem;
@@ -98,12 +100,12 @@
 }
 
 .neo-command-palette .neo-command-palette-header:focus-within {
-    border-bottom-color: var(--command-palette-active-border, rgba(94, 234, 212, 0.48));
-    box-shadow         : inset 0 -1px 0 0 var(--command-palette-active-border, rgba(94, 234, 212, 0.48));
+    border-bottom-color: var(--neo-command-palette-active-border-color);
+    box-shadow         : inset 0 -1px 0 0 var(--neo-command-palette-active-border-color);
 }
 
 .neo-command-palette-search-icon {
-    color      : var(--command-palette-muted-color, #9aa6b8);
+    color      : var(--neo-command-palette-muted-color);
     flex       : none;
     font-size  : 0.875rem;
     line-height: 1;
@@ -124,7 +126,7 @@
     border-color : transparent;
     border-radius: 0;
     box-shadow   : none;
-    color        : var(--command-palette-text-color, #edf2f7);
+    color        : var(--neo-command-palette-color);
     flex         : 1 1 auto;
     font-family  : inherit;
     font-size    : 0.9375rem;
@@ -138,13 +140,13 @@
 
 .neo-command-palette .neo-command-palette-query-field.neo-textfield .neo-textfield-input::placeholder,
 .neo-command-palette .neo-command-palette-query-field.neo-textfield .neo-textfield-input::-webkit-input-placeholder {
-    color  : var(--command-palette-muted-color, #9aa6b8) !important;
+    color  : var(--neo-command-palette-muted-color) !important;
     opacity: 1 !important;
 }
 
 .neo-command-palette .neo-list.neo-command-palette-list {
     background-color: transparent;
-    color           : var(--command-palette-text-color, #edf2f7);
+    color           : var(--neo-command-palette-color);
     display         : flex;
     flex            : 1 1 auto;
     flex-direction  : column;
@@ -154,7 +156,7 @@
     min-height      : 0;
     overflow-y      : auto;
     padding         : 0.5rem;
-    scrollbar-color : var(--command-palette-border-color, #2c3748) transparent;
+    scrollbar-color : var(--neo-command-palette-border-color) transparent;
     scrollbar-width : thin;
 }
 
@@ -168,18 +170,18 @@
 
 .neo-command-palette .neo-list.neo-command-palette-list::-webkit-scrollbar-thumb {
     background-clip : content-box;
-    background-color: var(--command-palette-border-color, #2c3748);
+    background-color: var(--neo-command-palette-border-color);
     border          : 2px solid transparent;
-    border-radius   : 999px;
+    border-radius   : var(--neo-command-palette-scrollbar-border-radius);
 }
 
 .neo-command-palette .neo-command-palette-list .neo-list-item.neo-command-palette-option {
     align-items     : center;
     background-color: transparent;
     border          : 1px solid transparent;
-    border-radius   : 8px;
+    border-radius   : var(--neo-command-palette-option-border-radius);
     box-sizing      : border-box;
-    color           : var(--command-palette-text-color, #edf2f7);
+    color           : var(--neo-command-palette-color);
     cursor          : pointer;
     display         : flex;
     gap             : 0.75rem;
@@ -190,14 +192,21 @@
 }
 
 .neo-command-palette .neo-command-palette-list .neo-list-item.neo-command-palette-option:hover {
-    background-color: var(--command-palette-hover-bg, rgba(255, 255, 255, 0.05));
-    color           : var(--command-palette-text-color, #edf2f7);
+    background-color: var(--neo-command-palette-hover-background-color);
+    color           : var(--neo-command-palette-color);
 }
 
 .neo-command-palette .neo-command-palette-list .neo-list-item.neo-command-palette-option.neo-navigator-active-item {
-    background-color: var(--command-palette-active-bg, rgba(94, 234, 212, 0.14));
-    border-color    : var(--command-palette-active-border, rgba(94, 234, 212, 0.48));
+    background-color: var(--neo-command-palette-active-background-color);
+    border-color    : var(--neo-command-palette-active-border-color);
+    color           : var(--neo-command-palette-color);
     outline         : none;
+}
+
+.neo-command-palette .neo-command-palette-list .neo-list-item.neo-command-palette-option.neo-navigator-active-item .neo-command-palette-option-icon,
+.neo-command-palette .neo-command-palette-list .neo-list-item.neo-command-palette-option.neo-navigator-active-item .neo-command-palette-option-group,
+.neo-command-palette .neo-command-palette-list .neo-list-item.neo-command-palette-option.neo-navigator-active-item .neo-command-palette-option-detail {
+    color: var(--neo-command-palette-color);
 }
 
 .neo-command-palette .neo-command-palette-list .neo-list-item.neo-command-palette-option.neo-is-unavailable {
@@ -213,7 +222,7 @@
 }
 
 .neo-command-palette-option-icon {
-    color      : var(--command-palette-muted-color, #9aa6b8);
+    color      : var(--neo-command-palette-muted-color);
     flex       : none;
     font-size  : 0.875rem;
     line-height: 1.35;
@@ -238,7 +247,7 @@
 }
 
 .neo-command-palette-option-label {
-    color        : var(--command-palette-text-color, #edf2f7);
+    color        : var(--neo-command-palette-color);
     font-size    : 0.875rem;
     font-weight  : 500;
     line-height  : 1.35;
@@ -246,11 +255,11 @@
 }
 
 .neo-command-palette-option.neo-is-unavailable .neo-command-palette-option-label {
-    color: var(--command-palette-muted-color, #9aa6b8);
+    color: var(--neo-command-palette-muted-color);
 }
 
 .neo-command-palette-option-group {
-    color      : var(--command-palette-muted-color, #9aa6b8);
+    color      : var(--neo-command-palette-muted-color);
     font-size  : 0.75rem;
     font-weight: 500;
     line-height: 1.3;
@@ -258,7 +267,7 @@
 }
 
 .neo-command-palette-option-detail {
-    color        : var(--command-palette-muted-color, #9aa6b8);
+    color        : var(--neo-command-palette-muted-color);
     font-size    : 0.75rem;
     line-height  : 1.35;
     margin       : 0;
@@ -274,10 +283,10 @@
 
 .neo-command-palette-shortcut,
 .neo-command-palette-unavailable-pill {
-    background-color: var(--command-palette-badge-bg, #1b2330);
-    border          : 1px solid var(--command-palette-border-color, #2c3748);
-    border-radius   : 5px;
-    color           : var(--command-palette-muted-color, #9aa6b8);
+    background-color: var(--neo-command-palette-badge-background-color);
+    border          : 1px solid var(--neo-command-palette-border-color);
+    border-radius   : var(--neo-command-palette-badge-border-radius);
+    color           : var(--neo-command-palette-muted-color);
     font-family     : inherit;
     font-size       : 0.6875rem;
     font-weight     : 600;
@@ -295,7 +304,7 @@
 }
 
 .neo-command-palette-empty-title {
-    color        : var(--command-palette-text-color, #edf2f7);
+    color        : var(--neo-command-palette-color);
     font-size    : 0.875rem;
     font-weight  : 600;
     line-height  : 1.4;
@@ -304,7 +313,7 @@
 }
 
 .neo-command-palette-empty-description {
-    color        : var(--command-palette-muted-color, #9aa6b8);
+    color        : var(--neo-command-palette-muted-color);
     font-size    : 0.8125rem;
     line-height  : 1.45;
     margin       : 0;
@@ -313,8 +322,8 @@
 
 .neo-command-palette .neo-command-palette-footer {
     align-items     : center;
-    background-color: var(--command-palette-footer-bg, #0f141d);
-    border-top      : 1px solid var(--command-palette-border-color, #2c3748);
+    background-color: var(--neo-command-palette-footer-background-color);
+    border-top      : 1px solid var(--neo-command-palette-border-color);
     display         : flex;
     flex            : none;
     flex-wrap       : wrap;
@@ -324,29 +333,29 @@
 }
 
 .neo-command-palette-status {
-    color      : var(--command-palette-muted-color, #9aa6b8);
+    color      : var(--neo-command-palette-muted-color);
     font-size  : 0.75rem;
     line-height: 1.35;
     margin     : 0;
 }
 
 .neo-command-palette-status.neo-is-error {
-    color      : var(--command-palette-error-accent, #f87171);
+    color      : var(--neo-command-palette-error-color);
     font-weight: 600;
 }
 
 .neo-command-palette-alert {
     align-items     : center;
-    background-color: var(--command-palette-surface-bg, #141a24);
-    border          : 1px solid var(--command-palette-error-accent, #f87171);
-    border-left     : 4px solid var(--command-palette-error-accent, #f87171);
-    border-radius   : 8px;
-    box-shadow      : var(--command-palette-shadow, 0 22px 48px rgba(0, 0, 0, 0.55));
+    background-color: var(--neo-command-palette-background-color);
+    border          : 1px solid var(--neo-command-palette-error-border-color);
+    border-left     : 4px solid var(--neo-command-palette-error-border-color);
+    border-radius   : var(--neo-command-palette-alert-border-radius);
+    box-shadow      : var(--neo-command-palette-box-shadow);
     box-sizing      : border-box;
-    color           : var(--command-palette-text-color, #edf2f7);
+    color           : var(--neo-command-palette-color);
     cursor          : pointer;
     display         : flex;
-    font-family     : var(--neo-font-family, system-ui, -apple-system, sans-serif);
+    font-family     : var(--neo-command-palette-font-family);
     font-size       : 0.8125rem;
     font-weight     : 500;
     gap             : 0.625rem;
@@ -360,7 +369,7 @@
 }
 
 .neo-command-palette-legend {
-    color      : var(--command-palette-muted-color, #9aa6b8);
+    color      : var(--neo-command-palette-muted-color);
     font-size  : 0.75rem;
     line-height: 1.35;
 }

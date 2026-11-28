@@ -1,15 +1,23 @@
 :root .neo-theme-cyberpunk {
-    --command-palette-active-bg    : rgba(0, 210, 255, 0.14);
-    --command-palette-active-border: var(--cyber-cyan);
-    --command-palette-backdrop-bg  : rgba(7, 10, 16, 0.72);
-    --command-palette-badge-bg     : var(--cyber-bg-alt);
-    --command-palette-border-color : var(--cyber-border);
-    --command-palette-error-accent : #f87171;
-    --command-palette-focus-ring   : var(--cyber-cyan);
-    --command-palette-footer-bg    : var(--cyber-bg);
-    --command-palette-hover-bg     : rgba(0, 210, 255, 0.07);
-    --command-palette-muted-color  : #9aa6b8;
-    --command-palette-shadow       : var(--cyber-glow), 0 22px 48px rgba(0, 0, 0, 0.75);
-    --command-palette-surface-bg   : var(--cyber-bg-alt);
-    --command-palette-text-color   : var(--cyber-text);
+    --neo-command-palette-active-background-color  : rgba(0, 210, 255, 0.16);
+    --neo-command-palette-active-border-color      : var(--neo-cyber-cyan);
+    --neo-command-palette-alert-border-radius      : 2px;
+    --neo-command-palette-backdrop-background-color: rgba(8, 12, 20, 0.78);
+    --neo-command-palette-background-color         : var(--neo-cyber-alt-background-color);
+    --neo-command-palette-badge-background-color   : var(--neo-cyber-alt-background-color);
+    --neo-command-palette-badge-border-radius      : 2px;
+    --neo-command-palette-border-color             : var(--neo-cyber-border);
+    --neo-command-palette-border-radius            : 4px;
+    --neo-command-palette-box-shadow               : var(--neo-cyber-glow), 0 22px 48px rgba(0, 0, 0, 0.65);
+    --neo-command-palette-close-border-radius      : 2px;
+    --neo-command-palette-color                    : var(--neo-cyber-color);
+    --neo-command-palette-error-border-color       : var(--neo-cyber-red);
+    --neo-command-palette-error-color              : var(--neo-cyber-red);
+    --neo-command-palette-focus-ring-color         : var(--neo-cyber-cyan);
+    --neo-command-palette-font-family              : var(--neo-global-font-family);
+    --neo-command-palette-footer-background-color  : var(--neo-cyber-background-color);
+    --neo-command-palette-hover-background-color   : rgba(0, 210, 255, 0.08);
+    --neo-command-palette-muted-color              : #9bb8c9;
+    --neo-command-palette-option-border-radius     : 2px;
+    --neo-command-palette-scrollbar-border-radius  : 999px;
 }
