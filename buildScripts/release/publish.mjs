@@ -35,12 +35,12 @@
  * @keywords Release Automation, Release PR, Git Plumbing, Resumable, Engine-Brain Boundary
  */
 
-import {execSync, spawnSync} from 'child_process';
-import {program}             from 'commander';
-import fs                    from 'fs-extra';
-import os                    from 'os';
-import path                  from 'path';
-import semver                from 'semver';
+import {execFileSync, execSync, spawnSync} from 'child_process';
+import {program}                           from 'commander';
+import fs                                  from 'fs-extra';
+import os                                  from 'os';
+import path                                from 'path';
+import semver                              from 'semver';
 import {
     getReleaseNoteParts,
     stampReleaseNote
@@ -126,6 +126,25 @@ function runCommand(command, errorMessage) {
 function fail(message) {
     console.error(`\n❌ Error: ${message}`);
     process.exit(1)
+}
+
+/**
+ * @summary Checks the tracked theme sources of a saved release candidate when resuming or finishing a cut.
+ * @param {String} revision The prepared commit or the release PR's merge commit.
+ */
+function checkCommittedThemes(revision) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-release-themes-')),
+          tar = path.join(dir, 'css.tar');
+
+    try {
+        execFileSync('git', ['archive', '--format=tar', '--output', tar, revision, 'resources/css'], {cwd: root});
+        execFileSync('tar', ['-xf', tar, '-C', dir]);
+        execFileSync(process.execPath, [
+            path.join(root, 'buildScripts/util/theme-census.mjs'), '--root', path.join(dir, 'resources/css'), '--require-complete'
+        ], {stdio: 'inherit'})
+    } finally {
+        fs.removeSync(dir)
+    }
 }
 
 /**
@@ -276,6 +295,8 @@ function prepare(ticket, bodyFile) {
         runCommand(`git commit --no-verify -m "chore(release): v${newVersion} (#${ticket})"`, 'Failed to commit the release (nothing staged?)')
     }
 
+    if (step === 'push' || step === 'open-pr') checkCommittedThemes(state.localBranchSha);
+
     if (step === 'build' || step === 'push') {
         // The branch push keeps the pre-push guards: the branch carries one ordinary commit for them to judge
         runCommand(`git push -u origin ${releaseBranch}`, 'Failed to push the release branch');
@@ -305,7 +326,8 @@ function finish() {
     if (step === 'not-merged') fail(`No merged release PR from ${releaseBranch}${state.pr ? ` (${state.pr.url} is ${state.pr.state})` : ''}. Run prepare, and merge its PR first.`);
 
     const mergeCommit = state.pr.mergeCommit;
-    let   mainCommit  = read(['git', 'rev-parse', 'origin/main']);
+    checkCommittedThemes(mergeCommit);
+    let mainCommit = read(['git', 'rev-parse', 'origin/main']);
 
     if (step === 'squash') {
         console.log(`🔀 Squashing ${mergeCommit.slice(0, 10)} (tree ${state.mergeTree.slice(0, 10)}) onto origin/main...`);
@@ -392,6 +414,18 @@ function rehearse(phase, ticket, bodyFile) {
         const binding = getBindingProblems(phase, state);
         report(!binding.length, 'release refs', binding.join('; ') || `prepare: ${getPrepareStep(state)}, finish: ${getFinishStep(state)}`)
     });
+
+    if (state) {
+        const revision = phase === 'finish' ? state.pr?.mergeCommit : state.localBranchSha || 'HEAD';
+        if (revision) {
+            try {
+                checkCommittedThemes(revision);
+                report(true, 'theme completeness', `all paired themes resolve Engine reads at ${revision}`)
+            } catch (error) {
+                report(false, 'theme completeness', error.message)
+            }
+        }
+    }
 
     if (phase === 'prepare') {
         gate('pre-push hook', () => {

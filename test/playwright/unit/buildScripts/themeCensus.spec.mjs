@@ -278,6 +278,12 @@ test.describe('theme-census — the shape of the theme tree, as counts anyone ca
         expect(incomplete.stderr).toContain('unresolved Engine reads for theme-x-dark (1): --widget-color');
         fs.writeFileSync(darkFile, '.neo-theme-x-dark {--widget-color: white}');
         expect(check().status).toBe(0);
+        // A healthy pair must not hide the loss of one scheme of another pair.
+        fs.mkdirSync(path.join(css, 'theme-other-dark'));
+        fs.writeFileSync(path.join(css, 'theme-other-dark/Global.css'), '.neo-theme-other-dark {}');
+        const orphan = check();
+        expect(orphan.status).toBe(1);
+        expect(orphan.stderr).toContain('neo-theme-other-dark is missing its companion scheme');
         fs.rmSync(path.dirname(darkFile), {recursive: true});
         const unpaired = check();
         expect(unpaired.status).toBe(1);

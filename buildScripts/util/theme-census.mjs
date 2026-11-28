@@ -481,11 +481,19 @@ if (isEntryModule(import.meta.url)) {
         census = collectThemeCensus({root});
 
     if (args.includes('--require-complete')) {
-        const schemes = census.pairs.flatMap(({dark, light}) => [dark, light]);
+        const classes = Object.keys(resolveThemeClassMap({root})),
+              schemes = census.pairs.flatMap(({dark, light}) => [dark, light]);
 
         if (!schemes.length) {
             console.error('theme-census: no light/dark pair found for release');
             process.exitCode = 1
+        }
+        for (const cls of classes) {
+            const match = /^(.*)-(dark|light)$/.exec(cls);
+            if (match && !classes.includes(`${match[1]}-${match[2] === 'light' ? 'dark' : 'light'}`)) {
+                console.error(`theme-census: ${cls} is missing its companion scheme`);
+                process.exitCode = 1
+            }
         }
         for (const name of schemes) {
             const missing = census.themes[name].unresolved.engine;
