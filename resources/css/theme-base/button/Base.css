@@ -4,7 +4,7 @@
     /* .neo-button – Styles that will be inherited by ALL button styles */
     --neo-button-margin                             : var(--neo-space-1);
     --neo-button-text-font-family                   : var(--neo-font-family-sans);
-    --neo-button-text-font-weight                   : var(--neo-font-weight-semibold);
+    --neo-button-text-font-weight                   : var(--neo-font-weight-medium);
     --neo-button-text-line-height                   : inherit;
     --neo-button-text-transform                     : none;
     --neo-button-border-radius                      : var(--neo-control-radius);

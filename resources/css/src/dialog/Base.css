@@ -116,11 +116,17 @@
         .neo-footer-toolbar {
             border    : none;
             border-top: 1px solid var(--neo-dialog-border-color);
+            padding   : var(--neo-dialog-footer-padding);
 
             .neo-button {
                 border-radius: var(--neo-dialog-footer-button-border-radius);
                 height       : var(--neo-dialog-footer-button-height);
                 margin-left  : var(--neo-dialog-footer-button-margin-left);
+
+                /* The first action starts at the footer's padding, in line with the body's fields */
+                &:first-child {
+                    margin-left: 0;
+                }
             }
         }
 
