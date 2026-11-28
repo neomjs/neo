@@ -34,8 +34,7 @@
         }
 
         .neo-tree-content {
-            align-items: center;
-            display    : flex;
+            align-self: center;
         }
 
         .neo-tree-indent {

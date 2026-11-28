@@ -151,24 +151,26 @@ test('locked Task labels fit at their default width and ellipsize when resized',
         await page.evaluate(() => document.fonts.ready);
 
         const measure = () => label.evaluate(node => {
-            const {height, width} = node.closest('.neo-grid-cell').getBoundingClientRect();
+            const cell            = node.closest('.neo-grid-cell'),
+                  {height, width} = cell.getBoundingClientRect();
 
             return {
                 height,
                 width,
-                left     : node.getBoundingClientRect().left,
-                overflows: node.scrollWidth > node.clientWidth
+                left            : node.getBoundingClientRect().left,
+                overflows       : node.scrollWidth > node.clientWidth,
+                paddingInlineEnd: getComputedStyle(cell).paddingInlineEnd
             }
         });
 
-        await expect.poll(measure).toMatchObject({width: 176, overflows: false});
+        await expect.poll(measure).toMatchObject({width: 188, overflows: false, paddingInlineEnd: '10px'});
         const {height, left} = await measure();
 
-        await dragTaskColumnEdge(page, -27);
+        await dragTaskColumnEdge(page, -39);
 
         try {
-            await expect.poll(async () => (await measure()).width).toBeLessThan(176);
-            await expect.poll(measure).toMatchObject({height, left, overflows: true});
+            await expect.poll(async () => (await measure()).width).toBeLessThan(188);
+            await expect.poll(measure).toMatchObject({height, left, overflows: true, paddingInlineEnd: '10px'});
             await expect(label).toHaveCSS('display', 'block');
             await expect(label).toHaveCSS('text-overflow', 'ellipsis')
         } finally {
