@@ -1,0 +1,38 @@
+.neo-examples-component-circle {
+    .neo-circle-stage-actions {
+        flex      : none;
+        gap       : 8px;
+        margin-top: 8px;
+
+        .neo-button {
+            min-height: 44px;
+        }
+    }
+
+    @media (max-width: 600px) {
+        .neo-workbench-stage {
+            height    : clamp(355px, 62svh, 440px) !important;
+            max-height: none !important;
+        }
+
+        .neo-example-container {
+            overflow-x: hidden !important;
+            padding   : 10px !important;
+        }
+
+        .neo-circle-component {
+            max-width: 100%;
+        }
+
+        .neo-circle-center {
+            scale: .70;
+            top  : 50%;
+        }
+    }
+
+    @media (max-width: 600px) and (max-height: 660px) {
+        .neo-circle-center {
+            scale: .54;
+        }
+    }
+}
