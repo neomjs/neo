@@ -18,9 +18,31 @@ setup({
     neoConfig: {unitTestMode: true, allowVdomUpdatesInTests: true, useDomApiRenderer: true, useVdomWorker: false}
 });
 
+const stubbedDomAccessMethods = ['syncModalMask', 'trapFocus', 'selectNode'];
+let savedDomAccessMethods;
+
 test.beforeEach(() => {
-    for (const name of ['syncModalMask', 'trapFocus', 'selectNode']) {
-        Neo.main.DomAccess[name] ||= () => {}
+    savedDomAccessMethods = new Map(
+        stubbedDomAccessMethods.map(name => [
+            name,
+            Object.hasOwn(Neo.main.DomAccess, name)
+                ? {hasOwn: true, value: Neo.main.DomAccess[name]}
+                : {hasOwn: false}
+        ])
+    );
+
+    for (const name of stubbedDomAccessMethods) {
+        Neo.main.DomAccess[name] = () => {}
+    }
+});
+
+test.afterEach(() => {
+    for (const [name, entry] of savedDomAccessMethods) {
+        if (entry.hasOwn) {
+            Neo.main.DomAccess[name] = entry.value
+        } else {
+            delete Neo.main.DomAccess[name]
+        }
     }
 });
 
