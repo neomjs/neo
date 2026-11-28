@@ -278,7 +278,7 @@ test.describe('Neo.form.field.Picker floating theme inheritance', () => {
             p.unmount   = () => { p._mounted = false }
         }
 
-        expect(plain.picker.theme, 'no component theme in chain leaves picker inheriting body').toBeNull();
+        expect(plain.picker.theme, 'no component theme in chain resolves to the window/app default theme').toBe(Neo.config.themes?.[0] ?? null);
         expect(scoped.picker.theme, 'inner container neo-theme-* class stamps onto floating picker').toBe('neo-theme-custom-dark');
         expect(scoped.picker.cls).toContain('neo-theme-custom-dark');
         expect(declField.ownsTheme, 'declarative module child inherits outer theme with ownsTheme: false').toBe(false);

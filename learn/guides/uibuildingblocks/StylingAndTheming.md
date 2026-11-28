@@ -400,7 +400,7 @@ If you are creating a one-off, custom theme that will never be nested, this rule
 
 ### Value Typography vs. Interface Chrome
 
-Data-heavy skins often pair a proportional sans face (`--neo-font-family-sans`) on labels, column headers, buttons, and navigation menus with a fixed-advance monospace face (`--neo-font-family-mono`) on stored record values and picker options. Because `theme-base` binds each value reader to its own component variable, a theme can opt into monospace values in its value sheets without shifting surrounding chrome:
+Data-heavy skins often pair a proportional sans face (`--neo-font-family-sans`) on labels, column headers, buttons, and navigation menus with a fixed-advance monospace face (`--neo-font-family-mono`) on stored record values and picker options. Because `theme-base` binds `--neo-grid-cell-font-family` and `--neo-combobox-option-font-family` to `inherit` (preserving surrounding app/container font inheritance by default) while exposing each value reader through its own component variable, a theme or scoped `cellCls` can opt into monospace values (such as `var(--neo-font-family-mono)`) without shifting surrounding chrome:
 
 | Hook | Value sheet | What it styles | What stays on its own font |
 |---|---|---|---|

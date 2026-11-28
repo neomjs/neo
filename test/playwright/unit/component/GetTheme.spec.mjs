@@ -111,5 +111,27 @@ test.describe('Neo.component.Base#getTheme — the closest theme through the com
         });
 
         expect(root.items[0].getTheme()).toBe(Neo.config.themes?.[0])
+    });
+
+    test('a nested neo-theme-* class container beats an outer inherited theme config (ownsTheme: false)', () => {
+        root = Neo.create(Container, {
+            appName,
+            theme: 'neo-theme-neo-light',
+            items: [{
+                module: Container,
+                cls   : ['neo-theme-custom-dark'],
+                items : [{module: Component}]
+            }]
+        });
+
+        const inner = root.items[0],
+              leaf  = inner.items[0];
+
+        expect(inner.ownsTheme).toBe(false);
+        expect(leaf.ownsTheme).toBe(false);
+        expect(leaf.getTheme()).toBe('neo-theme-custom-dark');
+
+        inner.cls = [];
+        expect(leaf.getTheme()).toBe('neo-theme-neo-light')
     })
 });

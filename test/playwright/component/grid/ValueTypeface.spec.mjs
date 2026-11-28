@@ -56,7 +56,9 @@ async function installMonoValueThemes(page) {
             }`
         ].join('\n');
 
-        document.head.appendChild(style)
+        document.head.appendChild(style);
+        document.body.classList.remove('neo-theme-light');
+        document.body.classList.add('neo-theme-neo-light')
     })
 }
 
@@ -669,5 +671,49 @@ test.describe('Grid value and picker option typeface hooks', () => {
         expect(comparison.scopedNarrowClips).toBe(true);
         expect(comparison.scopedNarrowPx).toBeGreaterThan(comparison.stockNarrowPx);
         expect(comparison.scopedCapsPx).not.toBe(comparison.stockCapsPx)
-    })
+    });
+
+    for (const themeCls of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
+        test(`${themeCls}: grid cells preserve ancestor font-family inheritance by default`, async ({page}) => {
+            const customStack = `system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+
+            const ids = await page.evaluate(async ({themeCls, customStack}) => {
+                const host = await Neo.worker.App.createNeoInstance({
+                    ntype   : 'container',
+                    parentId: 'component-test-viewport',
+                    style   : {fontFamily: customStack, padding: '16px'},
+                    theme   : themeCls,
+                    width   : 480
+                });
+
+                const grid = await Neo.worker.App.createNeoInstance({
+                    importPath: '../grid/Container.mjs',
+                    ntype     : 'grid-container',
+                    height    : 120,
+                    parentId  : host.id,
+                    width     : 420,
+                    store     : {
+                        keyProperty: 'id',
+                        model      : {fields: [{name: 'id', type: 'String'}, {name: 'name', type: 'String'}]},
+                        data       : [{id: '1', name: 'Maryam'}]
+                    },
+                    columns: [{dataField: 'name', text: 'Agent', width: 200}]
+                });
+
+                return {gridId: grid.id, hostId: host.id}
+            }, {themeCls, customStack});
+
+            rootIds.push(ids.hostId);
+
+            await expect(page.locator(`#${ids.gridId} .neo-grid-cell[data-field="name"]`).first()).toBeVisible();
+
+            const fonts = await page.evaluate(({gridId, hostId}) => ({
+                cellFont: getComputedStyle(document.querySelector(`#${gridId} .neo-grid-cell[data-field="name"]`)).fontFamily,
+                hostFont: getComputedStyle(document.getElementById(hostId)).fontFamily
+            }), ids);
+
+            expect(fonts.hostFont).toContain('system-ui');
+            expect(fonts.cellFont).toBe(fonts.hostFont)
+        })
+    }
 });

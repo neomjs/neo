@@ -376,31 +376,12 @@ class Picker extends Text {
     }
 
     /**
-     * @summary Resolves the closest owned `theme` config or `neo-theme-*` class along this field's component ancestry.
-     * Skips `ownsTheme: false` copies propagated by parent containers before checking `cls` so a nested `neo-theme-*`
-     * container class beats an outer container's inherited `theme`, and returns `null` when none exists.
+     * @summary Resolves this field's effective component-tree theme for its floating picker via {@link #getTheme}.
      * @returns {String|null}
      * @protected
      */
     resolvePickerTheme() {
-        let component  = this,
-            themeMatch = 'neo-theme-';
-
-        while (component) {
-            if (component.theme && component.ownsTheme !== false) {
-                return component.theme
-            }
-
-            for (const item of component.cls || []) {
-                if (item.startsWith(themeMatch)) {
-                    return item
-                }
-            }
-
-            component = component.parent
-        }
-
-        return this.theme || null
+        return this.getTheme() ?? null
     }
 
     /**
