@@ -1,0 +1,12 @@
+{
+    "appPath"    : "examples/list/mobileSearch/app.mjs",
+    "basePath"   : "../../../",
+    "environment": "development",
+    "mainPath"   : "./Main.mjs",
+    "themes"     : [
+        "neo-theme-neo-light",
+        "neo-theme-neo-dark",
+        "neo-theme-material-light",
+        "neo-theme-material-dark"
+    ]
+}
