@@ -223,6 +223,16 @@
         }
     }
 
+    &.neo-is-dirty:not(.neo-disabled, .neo-readonly) {
+        .neo-textfield-input {
+            font-style: var(--neo-textfield-input-font-style-dirty);
+
+            &:not(.neo-typeahead-input) {
+                color: var(--neo-textfield-input-color-dirty);
+            }
+        }
+    }
+
     &.neo-disabled {
         opacity: var(--neo-textfield-opacity-disabled);
 
@@ -504,6 +514,7 @@
         color           : var(--neo-textfield-input-color);
         font-family     : var(--neo-textfield-input-font-family);
         font-size       : var(--neo-textfield-input-font-size);
+        font-style      : var(--neo-textfield-input-font-style);
         font-weight     : var(--neo-textfield-input-font-weight);
         line-height     : var(--neo-textfield-input-line-height);
         min-height      : var(--neo-textfield-input-height);
@@ -516,9 +527,10 @@
             outline: none;
         }
 
-        &::-webkit-input-placeholder {
-            color  : var(--neo-textfield-input-placeholder-color) !important;
-            opacity: var(--neo-textfield-input-placeholder-opacity) !important;
+        &::placeholder {
+            color     : var(--neo-textfield-input-placeholder-color) !important;
+            font-style: var(--neo-textfield-input-font-style);
+            opacity   : var(--neo-textfield-input-placeholder-opacity) !important;
         }
 
         &.neo-invalid {

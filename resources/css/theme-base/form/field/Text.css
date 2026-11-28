@@ -21,10 +21,13 @@
     --neo-textfield-input-background-color-disabled  : var(--neo-color-background-disabled);
     --neo-textfield-input-background-color-readonly  : var(--neo-color-background-canvas);
     --neo-textfield-input-color                      : var(--neo-color-text-default);
+    --neo-textfield-input-color-dirty                : var(--neo-textfield-input-color);
     --neo-textfield-input-color-disabled             : var(--neo-color-text-disabled);
     --neo-textfield-input-color-readonly             : var(--neo-color-text-default);
     --neo-textfield-input-font-family                : var(--neo-font-family-sans);
     --neo-textfield-input-font-size                  : var(--neo-control-font-size-medium);
+    --neo-textfield-input-font-style                 : normal;
+    --neo-textfield-input-font-style-dirty           : var(--neo-textfield-input-font-style);
     --neo-textfield-input-font-weight                : var(--neo-font-weight-regular);
     --neo-textfield-input-height                     : 25px;
     --neo-textfield-input-line-height                : var(--neo-line-height-tight);

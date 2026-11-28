@@ -6,44 +6,44 @@
    until the example palette gains that explicit need, panes alternate its existing tiers. */
 
 .neo-viewport.agentos-dockdemo-viewport {
-    background: var(--dashboard-example-ground);
-    color     : var(--dashboard-example-ink);
-    font-family: var(--dashboard-example-font-sans);
+    background : var(--neo-dashboard-example-background-color);
+    color      : var(--neo-dashboard-example-color);
+    font-family: var(--neo-dashboard-example-font-family);
 }
 
 :is(.neo-container, .neo-dock-workspace).agentos-dockdemo-workspace {
-    background: var(--dashboard-example-ground);
+    background: var(--neo-dashboard-example-background-color);
 }
 
 .agentos-dockdemo-tourbar {
-    background   : var(--dashboard-example-panel);
-    border-bottom: 1px solid var(--dashboard-example-line);
-    flex   : 0 0 auto;
-    height : 52px;
-    padding: 8px; /* the docks' gutter, so bar and docks share one edge */
+    background   : var(--neo-dashboard-example-pane-background-color);
+    border-bottom: 1px solid var(--neo-dashboard-example-border-color);
+    flex         : 0 0 auto;
+    height       : 52px;
+    padding      : 8px; /* the docks' gutter, so bar and docks share one edge */
 
     .agentos-dockdemo-tour-play {
-        background   : var(--dashboard-example-signal);
+        background   : var(--neo-dashboard-example-tour-play-background-color);
         border-radius: 7px;
-        color        : var(--dashboard-example-ground);
-        font-family  : var(--dashboard-example-font-mono);
+        color        : var(--neo-dashboard-example-tour-play-color);
+        font-family  : var(--neo-dashboard-example-terminal-font-family);
         font-weight  : 600;
 
         /* the button's glyph/text descendants own their colors in the theme layer —
            the token must be bridged onto them explicitly or it never lands */
         .neo-button-glyph,
         .neo-button-text {
-            color: var(--dashboard-example-ground);
+            color: var(--neo-dashboard-example-tour-play-color);
         }
 
         .neo-button-text {
-            font-family: var(--dashboard-example-font-mono);
+            font-family: var(--neo-dashboard-example-terminal-font-family);
         }
     }
 
     .agentos-dockdemo-tour-caption {
-        color      : var(--dashboard-example-ink-dim);
-        font-family: var(--dashboard-example-font-mono);
+        color      : var(--neo-dashboard-example-caption-color);
+        font-family: var(--neo-dashboard-example-terminal-font-family);
         font-size  : 13px;
         min-width  : 0;
     }
@@ -65,20 +65,20 @@
     padding: 0 4px;
 
     .agentos-dockdemo-pip {
-        background   : var(--dashboard-example-line);
+        background   : var(--neo-dashboard-example-pip-background-color);
         border-radius: 3px;
-        height    : 5px;
-        transition: background var(--neo-duration-base) var(--neo-ease-out);
-        width     : 14px;
+        height       : 5px;
+        transition   : background var(--neo-duration-base) var(--neo-ease-out);
+        width        : 14px;
     }
 
     .agentos-dockdemo-pip-done {
-        background: var(--dashboard-example-signal);
+        background: var(--neo-dashboard-example-tour-play-background-color);
     }
 }
 
 .agentos-dockdemo-dock-host {
-    background: var(--dashboard-example-ground);
+    background: var(--neo-dashboard-example-background-color);
     padding   : 8px;
     /* the positioning context for the two persistent drag-affordance overlays below */
     position  : relative;
@@ -92,43 +92,43 @@
 }
 
 .agentos-dockdemo-pane {
-    background: var(--dashboard-example-panel);
-    border    : 1px solid var(--dashboard-example-line-soft);
-    border-radius: 8px;
-    color        : var(--dashboard-example-ink-dim);
-    font-family  : var(--dashboard-example-font-mono);
+    background    : var(--neo-dashboard-example-pane-background-color);
+    border        : 1px solid var(--neo-dashboard-example-pane-border-color);
+    border-radius : 8px;
+    color         : var(--neo-dashboard-example-caption-color);
+    font-family   : var(--neo-dashboard-example-terminal-font-family);
     letter-spacing: .08em;
     text-transform: uppercase;
 }
 
 .agentos-dockdemo-clock-pane {
     align-items    : center;
-    background: var(--dashboard-example-panel-2);
-    display   : flex;
+    background     : var(--neo-dashboard-example-metric-background-color);
+    display        : flex;
     flex-direction : column;
     gap            : 6px;
     justify-content: center;
 
     .agentos-dockdemo-clock-label {
-        color         : var(--dashboard-example-ink-dim);
-        font-family   : var(--dashboard-example-font-mono);
+        color         : var(--neo-dashboard-example-caption-color);
+        font-family   : var(--neo-dashboard-example-terminal-font-family);
         font-size     : 12px;
         letter-spacing: .14em;
         text-transform: uppercase;
     }
 
     .agentos-dockdemo-clock-time {
-        color      : var(--dashboard-example-signal);
-        font-family: var(--dashboard-example-font-mono);
-        font-size  : 34px;
-        font-weight: 600;
+        color               : var(--neo-dashboard-example-clock-color);
+        font-family         : var(--neo-dashboard-example-terminal-font-family);
+        font-size           : 34px;
+        font-weight         : 600;
         /* the witness must stay readable while panes glide — tabular digits prevent jitter */
         font-variant-numeric: tabular-nums;
     }
 
     .agentos-dockdemo-clock-note {
-        color      : var(--dashboard-example-ink-dim);
-        font-family: var(--dashboard-example-font-mono);
+        color      : var(--neo-dashboard-example-caption-color);
+        font-family: var(--neo-dashboard-example-terminal-font-family);
         font-size  : 11px;
     }
 }

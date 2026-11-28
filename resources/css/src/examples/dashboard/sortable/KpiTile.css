@@ -58,13 +58,13 @@
         font-weight         : 600;
         min-width           : 8ch;
 
-        /* Mixed toward the text colour: darker on a light theme, lighter on a dark one, legible on both */
+        /* Bound to theme-base status text roles so both schemes clear 4.5:1 without hue-ramp literals */
         &.sortable-good {
-            color: color-mix(in srgb, var(--neo-green-500, #22c55e) 65%, var(--neo-global-color));
+            color: var(--neo-sortable-kpi-good-color);
         }
 
         &.sortable-bad {
-            color: color-mix(in srgb, var(--neo-red-500, #ef4444) 70%, var(--neo-global-color));
+            color: var(--neo-sortable-kpi-bad-color);
         }
     }
 

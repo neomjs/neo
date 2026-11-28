@@ -1,0 +1,4 @@
+[class*="neo-theme-"] {
+    --neo-menu-border-color : var(--neo-color-border-default);
+    --neo-menu-border-radius: var(--neo-radius-small);
+}

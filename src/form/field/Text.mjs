@@ -973,7 +973,7 @@ class Text extends Field {
         me.validate(); // silent
 
         cls = me.cls;
-        NeoArray.toggle(cls, 'neo-is-dirty', me.isDirty);
+        NeoArray.toggle(cls, 'neo-is-dirty', oldValue === undefined ? false : me.isDirty);
         me.useAlertState && NeoArray.toggle(cls, 'neo-empty-required', me.isEmpty() && me.required);
         me.cls = cls;
 
@@ -1609,25 +1609,31 @@ class Text extends Field {
     }
 
     /**
-     * @summary Resets the field to its original value or null in a single VDOM update and fires `change` last.
+     * @summary Resets the field and its dirty baseline to `value` (or `emptyValue`) in a single VDOM update and fires `change` last.
      *
      * Restores `clean` to its initial configuration, clears any active or external error silently before
-     * delegating to `super.reset(value)`, and flushes a single `update()` when the value itself did not change.
-     * @param {String|null} [value=null]
+     * delegating to `super.reset(value)`, and syncs validation plus `neo-is-dirty` in one `update()` even when
+     * the current value already matches the accepted baseline.
+     * @param {*} [value=null]
      */
     reset(value = null) {
         let me       = this,
             isClean  = me.originalConfig.clean ?? true,
-            oldValue = me.value;
+            oldValue = me.value,
+            cls;
 
         me.externalError = null;
 
         if (me.clearToOriginalValue) {
-            if (value) {
+            if (value !== null) {
                 me.originalConfig.value = value
             } else {
                 value = me.originalConfig.value
             }
+        }
+
+        if (value === null || value === '') {
+            value = me.emptyValue
         }
 
         if (isClean) {
@@ -1640,7 +1646,14 @@ class Text extends Field {
         super.reset(value);
 
         if (me.value === oldValue) {
+            me.silentVdomUpdate = true;
             me.validate();
+
+            cls = me.cls;
+            NeoArray.toggle(cls, 'neo-is-dirty', me.isDirty);
+            me.cls = cls;
+
+            me.silentVdomUpdate = false;
             me.update()
         }
     }

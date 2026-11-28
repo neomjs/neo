@@ -259,21 +259,17 @@ test.describe('Relocated dock examples — example-owned palette (Neural Link)',
           }],
           EXPECTATIONS = {
               'neo-theme-neo-dark': {
-                  background: 'rgb(11, 14, 19)',
-                  ground    : '#0b0e13',
-                  panel     : '#141a23',
-                  panelPaint: 'rgb(20, 26, 35)',
-                  signal    : '#5eead4'
+                  background : 'oklch(0.168 0.008 270)',
+                  panelPaint : 'oklch(0.28 0.022 270)',
+                  signalPaint: 'oklch(0.875 0.17 161)'
               },
               'neo-theme-neo-light': {
-                  background: 'rgb(242, 245, 249)',
-                  ground    : '#f2f5f9',
-                  panel     : '#ffffff',
-                  panelPaint: 'rgb(255, 255, 255)',
-                  signal    : '#0f766e'
+                  background : 'oklch(0.985 0.002 270)',
+                  panelPaint : 'rgb(255, 255, 255)',
+                  signalPaint: 'oklch(0.47 0.105 161)'
               }
           },
-          PALETTE_REQUEST = '**/css/theme-neo-*/examples/dashboard/Palette.css*';
+          PALETTE_REQUEST = '**/css/theme-base/examples/dashboard/Palette.css*';
 
     /**
      * Boots one relocated example under one pinned theme and binds NL to its exact worker.
@@ -321,26 +317,39 @@ test.describe('Relocated dock examples — example-owned palette (Neural Link)',
                     'the example-owned palette stylesheet is present'
                 ).toBe(true);
 
+                const roleTokens = await page.evaluate(() => {
+                    const style = getComputedStyle(document.body);
+                    return {
+                        canvas       : style.getPropertyValue('--neo-color-background-canvas').trim(),
+                        surfaceRaised: style.getPropertyValue('--neo-color-background-surface-raised').trim(),
+                        textBrand    : style.getPropertyValue('--neo-color-text-brand').trim()
+                    }
+                });
+                expect(roleTokens.canvas).not.toBe('');
+
                 const workerStyles = await app.getComputedStyles(workspaceId, [
-                    '--dashboard-example-ground',
-                    '--dashboard-example-panel',
-                    '--dashboard-example-signal',
+                    '--neo-dashboard-example-background-color',
+                    '--neo-dashboard-example-pane-background-color',
+                    '--neo-dashboard-example-clock-color',
                     'background-color'
                 ]);
-                expect(workerStyles['--dashboard-example-ground']).toBe(expected.ground);
-                expect(workerStyles['--dashboard-example-panel']).toBe(expected.panel);
-                expect(workerStyles['--dashboard-example-signal']).toBe(expected.signal);
+                expect(workerStyles['--neo-dashboard-example-background-color']).toBe(roleTokens.canvas);
+                expect(workerStyles['--neo-dashboard-example-pane-background-color']).toBe(roleTokens.surfaceRaised);
+                expect(workerStyles['--neo-dashboard-example-clock-color']).toBe(roleTokens.textBrand);
                 expect(workerStyles['background-color']).toBe(expected.background);
 
                 const browserPaint = await page.locator(example.paintSelector).first().evaluate(node => {
-                    const style = getComputedStyle(node);
+                    const style   = getComputedStyle(node),
+                          readout = document.querySelector('.agentos-dockdemo-clock-time, .agentos-dockdemo-counter-value');
                     return {
-                        background: style.backgroundColor,
-                        panel     : style.getPropertyValue('--dashboard-example-panel').trim()
+                        background : style.backgroundColor,
+                        panel      : style.getPropertyValue('--neo-dashboard-example-pane-background-color').trim(),
+                        signalPaint: readout ? getComputedStyle(readout).color : ''
                     }
                 });
-                expect(browserPaint.panel).toBe(expected.panel);
-                expect(browserPaint.background).toBe(expected.panelPaint)
+                expect(browserPaint.panel).toBe(roleTokens.surfaceRaised);
+                expect(browserPaint.background).toBe(expected.panelPaint);
+                expect(browserPaint.signalPaint).toBe(expected.signalPaint)
             })
         }
     }
@@ -355,11 +364,11 @@ test.describe('Relocated dock examples — example-owned palette (Neural Link)',
                   {blockPalette: true}
               ),
               workerStyles      = await app.getComputedStyles(workspaceId, [
-                  '--dashboard-example-ground',
+                  '--neo-dashboard-example-background-color',
                   'background-color'
               ]);
 
-        expect(workerStyles['--dashboard-example-ground'] || '', 'the blocked palette token is absent').toBe('');
+        expect(workerStyles['--neo-dashboard-example-background-color'] || '', 'the blocked palette token is absent').toBe('');
         expect(
             workerStyles['background-color'],
             'the workspace cannot keep the positive dark ground when the palette is empty'

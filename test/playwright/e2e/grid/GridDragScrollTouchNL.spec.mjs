@@ -201,14 +201,14 @@ test.describe('GridDragScroll touch cancellation and multi-contact interruption 
             const scrollBeforePartialLift = (await readTouchProbeState(page)).scrollTop;
             expect(scrollBeforePartialLift).toBeGreaterThan(scrollAtSecondContact);
 
-            // Lift only contact 13 while 27 stays pressed
+            // Lift only contact 13 while 27 stays pressed. `activeDrag` is also true during a kinetic
+            // tail, so wait for it to clear: an unmoved scrollTop is what proves no fling ran.
             await send('touchEnd', [pt(13, gx, gy - 160, 0)]);
-            await page.waitForTimeout(60);
+            await expect.poll(async () => (await readTouchProbeState(page)).activeDrag, 'the partial lift leaves no gesture running').toBe(false);
 
             const afterPartialLift = await readTouchProbeState(page);
-            expect(afterPartialLift.activeDrag, 'no inertia runs while contact 27 remains down').toBe(false);
             expect(afterPartialLift.monitorDrag).toBe(false);
-            expect(afterPartialLift.scrollTop).toBe(scrollBeforePartialLift);
+            expect(afterPartialLift.scrollTop, 'no inertia runs while contact 27 remains down').toBe(scrollBeforePartialLift);
 
             // Continue moving and releasing contact 27 — GridDragScroll has released its listeners, so no error or addon fling occurs
             await send('touchMove', [pt(27, gx + 90, gy - 130)]);
@@ -251,10 +251,9 @@ test.describe('GridDragScroll touch cancellation and multi-contact interruption 
             const scrollBeforeReverseLift = (await readTouchProbeState(page)).scrollTop;
 
             await send('touchEnd',   [pt(28, gx + 80, gy - 40, 0)]);
-            await page.waitForTimeout(60);
+            await expect.poll(async () => (await readTouchProbeState(page)).activeDrag, 'the reverse lift leaves no gesture running').toBe(false);
             const after28PartialLift = await readTouchProbeState(page);
-            expect(after28PartialLift.activeDrag).toBe(false);
-            expect(after28PartialLift.scrollTop).toBe(scrollBeforeReverseLift);
+            expect(after28PartialLift.scrollTop, 'no inertia runs while contact 21 remains down').toBe(scrollBeforeReverseLift);
 
             await send('touchMove',  [pt(21, gx, gy - 150)]);
             await send('touchEnd',   [pt(21, gx, gy - 150, 0)]);
