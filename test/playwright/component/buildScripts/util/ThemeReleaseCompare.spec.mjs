@@ -3,6 +3,7 @@ import {test, expect} from '@playwright/test';
 import {
     ELEMENT_SET,
     PROPERTIES,
+    enforceScheme,
     readElements,
     resolveOwners
 } from '../../../../../buildScripts/util/theme-release-compare.mjs';
@@ -12,6 +13,63 @@ import {
  * paints, what it paints on, and which custom property a differing value is measured to flow through.
  */
 test.describe('theme-release-compare — the in-page reads', () => {
+    test('requires the Portal body and viewport to agree at launch and after a toggle', async ({page}) => {
+        const dark  = 'neo-theme-neo-dark',
+              light = 'neo-theme-neo-light';
+
+        await page.setContent(`
+            <body class="${dark}">
+                <main class="neo-viewport ${dark}">
+                    <button data-ref="theme-switch-button">Switch Theme</button>
+                </main>
+            </body>`);
+
+        expect(await enforceScheme(page, dark, 1000)).toEqual({observed: dark, via: 'load'});
+
+        const toggle = page.getByRole('button', {name: 'Switch Theme'});
+
+        await toggle.evaluate((button, theme) => {
+            button.addEventListener('click', () => {document.body.className = theme}, {once: true})
+        }, light);
+
+        expect(await enforceScheme(page, light, 750)).toEqual({observed: null, via: null});
+        expect(await enforceScheme(page, light, 750), 'a body-only match is also invalid at launch')
+            .toEqual({observed: null, via: null});
+
+        await toggle.evaluate((button, theme) => {
+            button.addEventListener('click', () => {
+                document.body.className = theme;
+                button.closest('.neo-viewport').className = `neo-viewport ${theme}`
+            }, {once: true})
+        }, light);
+
+        expect(await enforceScheme(page, light, 1000)).toEqual({observed: light, via: 'switcher'});
+        expect(await enforceScheme(page, light, 1000)).toEqual({observed: light, via: 'load'})
+    });
+
+    test('cycles the workbench through supported themes and leaves an unavailable scheme unverified', async ({page}) => {
+        const themes = ['neo-theme-dark', 'neo-theme-light', 'neo-theme-neo-light'];
+
+        await page.setContent(`
+            <body class="${themes[0]}">
+                <main class="neo-viewport">
+                    <button class="neo-button-theme-switch">Next theme</button>
+                </main>
+            </body>`);
+
+        await page.getByRole('button', {name: 'Next theme'}).evaluate((button, choices) => {
+            let index = 0;
+
+            button.addEventListener('click', () => {
+                index = (index + 1) % choices.length;
+                document.body.className = choices[index]
+            })
+        }, themes);
+
+        expect(await enforceScheme(page, themes[2], 1000)).toEqual({observed: themes[2], via: 'switcher'});
+        expect(await enforceScheme(page, 'neo-theme-neo-dark', 1000)).toEqual({observed: themes[2], via: null})
+    });
+
     test('measures the variable a label paints through, not an equal-valued role, and the one a font size reads', async ({page}) => {
         await page.setContent(`
             <style>

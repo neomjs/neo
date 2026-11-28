@@ -664,17 +664,35 @@ function observeTheme(page) {
 }
 
 /**
- * @summary Brings a page to the requested theme. The page loads with `?theme=`; one that ignores it is
- * switched through its own theme switcher, picking the menu item labelled with the scheme.
+ * @summary Verifies the requested launch theme or reaches it through the page's own switcher.
+ * The Portal must agree on the theme at the body and viewport.
  * @param {import('@playwright/test').Page} page
  * @param {String} scheme
+ * @param {Number} timeoutMs Bounds the Portal toggle and confirmation.
  * @returns {Promise<Object>} `{observed, via}`; `via` is `null` when neither entry point set the theme.
  */
-async function enforceScheme(page, scheme) {
+export async function enforceScheme(page, scheme, timeoutMs) {
+    const portalToggle = page.locator('[data-ref="theme-switch-button"]').filter({visible: true});
+
+    if (await portalToggle.count() === 1) {
+        const themedViewport = page.locator(`body.${scheme} .neo-viewport.${scheme}`).first();
+
+        if (await themedViewport.count()) return {observed: scheme, via: 'load'};
+
+        try {
+            await portalToggle.click({timeout: timeoutMs});
+            await themedViewport.waitFor({state: 'attached', timeout: timeoutMs});
+            await page.mouse.move(1, 1);
+            return {observed: scheme, via: 'switcher'}
+        } catch {
+            return {observed: null, via: null}
+        }
+    }
+
     let observed = await observeTheme(page);
     if (observed === scheme) return {observed, via: 'load'};
 
-    const switcher = page.locator('.neo-themeswitcher, .neo-theme-switcher').first(),
+    const switcher = page.locator('.neo-themeswitcher, .neo-theme-switcher, .neo-button-theme-switch').first(),
           label    = scheme.endsWith('dark') ? 'Neo Dark' : 'Neo Light';
 
     try {
@@ -719,7 +737,7 @@ async function captureSide(browser, url, scheme, framePath, {perGroup, settleMs,
         await page.waitForFunction(() => window.Neo && document.querySelector('.neo-viewport, .neo-container'), null, {timeout: timeoutMs});
         await page.waitForTimeout(settleMs);
 
-        const {observed, via} = await enforceScheme(page, scheme);
+        const {observed, via} = await enforceScheme(page, scheme, timeoutMs);
 
         via === 'switcher' && await page.waitForTimeout(settleMs);
         await page.screenshot({path: framePath});

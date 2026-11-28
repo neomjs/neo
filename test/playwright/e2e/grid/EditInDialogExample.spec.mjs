@@ -357,12 +357,11 @@ test.describe('Grid edit-in-a-dialog example', () => {
 
             await view.getByRole('button', {name: 'Edit', exact: true}).click();
             await expect(initial.locator('input.neo-textfield-input').first()).toBeFocused();
-            await expect(initial).not.toHaveClass(/neo-animating/);
 
             const app    = await adapter.connectToApp('Neo.examples.grid.nestedRecordFields'),
                   id     = await initial.getAttribute('id'),
                   dialog = page.locator(`[id="${id}"]`),
-                  bounds = await dialog.boundingBox();
+                  bounds = await getSettledDesktopBounds(dialog);
 
             const beginResize = async () => {
                 const box    = await dialog.boundingBox(),
