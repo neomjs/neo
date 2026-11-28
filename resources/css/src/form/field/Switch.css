@@ -2,6 +2,7 @@
     .neo-switchfield-input {
         background-color: var(--neo-switchfield-off-background-color);
         border-radius   : var(--neo-switchfield-track-border-radius);
+        flex-shrink     : 0;
         height          : var(--neo-switchfield-height);
         margin          : 0;
         position        : relative;
@@ -12,24 +13,25 @@
 
         &:after,
         &:before {
-            content : "";
-            position: absolute;
+            content     : "";
+            inset-block : 0;
+            margin-block: auto;
+            position    : absolute;
         }
 
         &:before {
+            aspect-ratio    : 1;
             background-color: var(--neo-switchfield-knob-background-color);
             border-radius   : 50%;
-            height          : var(--neo-switchfield-knobsize);
+            height          : min(var(--neo-switchfield-knobsize), calc(100% - 4px));
             left            : 2px;
-            top             : 2px;
-            transition      : transform 150ms ease-out;
-            width           : var(--neo-switchfield-knobsize);
+            max-width       : calc(100% - 4px);
+            transition      : left 150ms ease-out, transform 150ms ease-out;
         }
 
         &:after {
             border       : 1px solid var(--neo-switchfield-icon-off-border-color);
             border-radius: 50%;
-            bottom       : 8px;
             height       : 6px;
             right        : 5px;
             width        : 6px;
@@ -39,7 +41,8 @@
             background-color: var(--neo-switchfield-on-background-color);
 
             &:before {
-                transform: translateX(80%);
+                left     : calc(100% - 2px);
+                transform: translateX(-100%);
             }
 
             &:after {
