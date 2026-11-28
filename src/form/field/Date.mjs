@@ -50,19 +50,14 @@ class DateField extends Picker {
          */
         errorTextMinValue: data => `Min value violation: ${data.value} / ${data.minValue}`,
         /**
-         * @member {Boolean} isoDate=false
-         */
-        isoDate: false,
-        /**
-         * True to hide the DatePicker when selecting a day
-         * @member {Boolean} hidePickerOnSelect=false
-         */
-        hidePickerOnSelect: false,
-        /**
          * @member {String} inputType='date'
          * @reactive
          */
         inputType: 'date',
+        /**
+         * @member {Boolean} isoDate=false
+         */
+        isoDate: false,
         /**
          * @member {String|null} maxValue_=null
          * @reactive
@@ -364,7 +359,6 @@ class DateField extends Picker {
             ...super.toJSON(),
             dateSelector      : me.dateSelector?.toJSON(),
             dateSelectorConfig: me.serializeConfig(me.dateSelectorConfig),
-            hidePickerOnSelect: me.hidePickerOnSelect,
             isoDate           : me.isoDate,
             maxValue          : me.maxValue,
             minValue          : me.minValue,

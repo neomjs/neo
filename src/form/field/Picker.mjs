@@ -36,6 +36,11 @@ class Picker extends Text {
          */
         clientRects: null,
         /**
+         * True hides the floating picker when a value is selected.
+         * @member {Boolean} hidePickerOnSelect=false
+         */
+        hidePickerOnSelect: false,
+        /**
          * Additional used keys for the selection model
          * @member {Object} keys
          */
@@ -408,15 +413,16 @@ class Picker extends Text {
 
         return {
             ...super.toJSON(),
-            clientRects      : me.clientRects,
-            picker           : me.picker?.toJSON(),
-            pickerConfig     : me.serializeConfig(me.pickerConfig),
-            pickerHeight     : me.pickerHeight,
-            pickerIsMounted  : me.pickerIsMounted,
-            pickerMaxHeight  : me.pickerMaxHeight,
-            pickerWidth      : me.pickerWidth,
-            showPickerOnEnter: me.showPickerOnEnter,
-            showPickerOnFocus: me.showPickerOnFocus
+            clientRects       : me.clientRects,
+            hidePickerOnSelect: me.hidePickerOnSelect,
+            picker            : me.picker?.toJSON(),
+            pickerConfig      : me.serializeConfig(me.pickerConfig),
+            pickerHeight      : me.pickerHeight,
+            pickerIsMounted   : me.pickerIsMounted,
+            pickerMaxHeight   : me.pickerMaxHeight,
+            pickerWidth       : me.pickerWidth,
+            showPickerOnEnter : me.showPickerOnEnter,
+            showPickerOnFocus : me.showPickerOnFocus
         }
     }
 }

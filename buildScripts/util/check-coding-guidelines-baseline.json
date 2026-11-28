@@ -1894,8 +1894,7 @@
     "no-private-methods": ["ComboBox.#destroyOwnedStore"]
   },
   "src/form/field/Date.mjs": {
-    "compact-jsdoc-loss": ["DateField.errorTextInvalidDate","DateField.triggers"],
-    "static-config-order": ["DateField.hidePickerOnSelect"]
+    "compact-jsdoc-loss": ["DateField.errorTextInvalidDate","DateField.triggers"]
   },
   "src/form/field/Email.mjs": {
     "compact-jsdoc-loss": ["Email.errorTextValidEmail"]
