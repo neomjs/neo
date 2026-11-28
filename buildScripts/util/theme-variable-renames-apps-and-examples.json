@@ -165,6 +165,34 @@
         "--docs-param-table-tr-text-shadow": {
             "to": "--neo-docs-param-table-tr-text-shadow",
             "rule": "neo-prefix"
+        },
+        "--examples-layouts-border": {
+            "to": "--neo-examples-layouts-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-layouts-ground": {
+            "to": "--neo-examples-layouts-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-layouts-ink": {
+            "to": "--neo-examples-layouts-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-layouts-ink-dim": {
+            "to": "--neo-examples-layouts-detail-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-layouts-item-color": {
+            "to": "--neo-examples-layouts-item-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-layouts-panel": {
+            "to": "--neo-examples-layouts-panel-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-layouts-stage": {
+            "to": "--neo-examples-layouts-stage-background-color",
+            "rule": "neo-prefix+css-property-suffix"
         }
     }
 }
