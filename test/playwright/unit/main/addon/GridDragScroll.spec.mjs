@@ -586,6 +586,28 @@ test.describe('Neo.main.addon.GridDragScroll — touch cancellation and multi-co
         expect(grid.bodyElement.scrollTop).toBe(130)
     });
 
+    test('a new touch that reuses the lost contact\'s identifier starts fresh too', async () => {
+        await holdDrag();
+
+        // Identifiers are unique among active contacts only: the next touch may be 13 again
+        startTouchOnGrid([touch(13, 120, 260)]);
+        expect(addon.activeDrag, 'the stale drag is cancelled').toBeNull();
+        expect(addon.monitorDrag?.touchId).toBe(13);
+
+        await new Promise(resolve => setTimeout(resolve, 65));
+
+        dispatchDoc('touchmove', {
+            touches       : [touch(13, 120, 230)],
+            changedTouches: [touch(13, 120, 230)]
+        });
+        dispatchDoc('touchmove', {
+            touches       : [touch(13, 120, 200)],
+            changedTouches: [touch(13, 120, 200)]
+        });
+
+        expect(grid.bodyElement.scrollTop, 'the new drag scrolls from its own start, with no jump').toBe(130)
+    });
+
     test('a touchend on the owning contact\'s target after it left the DOM ends the drag', async () => {
         const cell = fakeCell();
 

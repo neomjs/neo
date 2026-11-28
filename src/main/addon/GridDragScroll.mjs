@@ -19,8 +19,9 @@ import DomEvents from '../DomEvents.mjs';
  * scroll takeover), or lift while another contact remains pressed ends tracking immediately without momentum.
  *
  * A contact's end can miss `document`: an event on a target that left the DOM never propagates. The owning
- * contact's target therefore listens for `touchend` and `touchcancel` too. A `touchstart` whose `touches` no longer
- * hold the owning contact cancels the drag it left, and a hidden document ends any open drag.
+ * contact's target therefore listens for `touchend` and `touchcancel` too. A `touchstart` that is the only contact
+ * down cancels a drag still tracking an earlier one, even when it reuses that contact's identifier, and a hidden
+ * document ends any open drag.
  *
  * **Kinetic Scrolling:**
  * The addon implements physics-based inertial scrolling. When a user releases a drag with sufficient velocity,
@@ -305,11 +306,12 @@ class GridDragScroll extends Base {
             }
 
             if (me.activeDrag?.listeners) {
-                if (me.activeDrag.touchId === null || me.findTouch(event.touches, me.activeDrag.touchId)) {
+                if (me.activeDrag.touchId === null) {
                     return
                 }
 
-                // The owning contact is no longer down, yet its drag is open: its end never reached `document`
+                // This is the only contact down, so the owning one has lifted and its end never reached `document`.
+                // The new contact may reuse its identifier: identifiers are unique among active contacts only
                 me.cancelActiveDrag()
             }
         }
