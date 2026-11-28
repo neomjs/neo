@@ -920,15 +920,29 @@ class Dialog extends Panel {
     /**
      * A dialog hands focus back to the component focus came from, else to its opener, the {@link #animateTarget} it
      * grows out of: focus enters from the body when the opener disables itself, or when a browser does not focus a
-     * clicked button.
+     * clicked button. Resolves sub-node ids (`<componentId>__<subNode>`) and falls back to `oldComponentPath`
+     * when the DOM origin has no focusable registered component id.
      * @returns {Neo.component.Base|null}
      */
     getFocusReturnTarget() {
         let me     = this,
-            target = super.getFocusReturnTarget();
+            data   = me.focusEnterData,
+            id     = data?.relatedTarget?.id,
+            target = super.getFocusReturnTarget() || (id?.includes('__') ? Neo.getComponent(id.split('__')[0]) : null),
+            cid;
 
         if (me.isFocusTargetLive(target)) {
             return target
+        }
+
+        if (!Neo.isFunction(target?.focus) && Array.isArray(data?.oldComponentPath)) {
+            for (cid of data.oldComponentPath) {
+                target = Neo.getComponent(cid);
+
+                if (me.isFocusTargetLive(target)) {
+                    return target
+                }
+            }
         }
 
         target = me.animateTarget;
@@ -1010,7 +1024,7 @@ class Dialog extends Panel {
     }
 
     /**
-     * @summary Checks whether a focus-return candidate component is alive, visible, and mounted.
+     * @summary Checks whether a focus-return candidate component is alive, focusable, visible, and mounted.
      * @param {Neo.component.Base|null} target Candidate focus return target
      * @returns {Boolean}
      * @protected
@@ -1018,6 +1032,7 @@ class Dialog extends Panel {
     isFocusTargetLive(target) {
         return Boolean(
             target &&
+            Neo.isFunction(target.focus) &&
             !target.isDestroyed &&
             !target.hidden &&
             (target.mounted !== false || (Neo.config.unitTestMode && !target.hasBeenMounted))

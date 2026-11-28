@@ -1640,24 +1640,9 @@ class Component extends Abstract {
      * @returns {Neo.component.Base|null}
      */
     getFocusReturnTarget() {
-        let data   = this.focusEnterData,
-            id     = data?.relatedTarget?.id,
-            target = id
-                ? Neo.getComponent(id) || (id.includes('__') ? Neo.getComponent(id.split('__')[0]) : null)
-                : null,
-            cid;
+        let id = this.focusEnterData?.relatedTarget?.id;
 
-        if (!target && Array.isArray(data?.oldComponentPath)) {
-            for (cid of data.oldComponentPath) {
-                target = Neo.getComponent(cid);
-
-                if (target) {
-                    break
-                }
-            }
-        }
-
-        return target || null
+        return id ? Neo.getComponent(id) : null
     }
 
     /**
@@ -2076,10 +2061,12 @@ class Component extends Abstract {
      * only a lost focus, in the same step, so a focus that arrives meanwhile is never taken back.
      */
     revertFocusOnDeparture() {
-        let me = this;
+        let me = this,
+            target;
 
         if (me.containsFocus && (me.parentId === 'document.body' || (me.parent && me.parent.mounted !== false && !me.parent.isDestroying))) {
-            me.getFocusReturnTarget()?.focus(undefined, false, undefined, undefined, me.id)
+            target = me.getFocusReturnTarget();
+            Neo.isFunction(target?.focus) && target.focus(undefined, false, undefined, undefined, me.id)
         }
     }
 

@@ -27,6 +27,7 @@ setup({
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
+import Abstract       from '../../../../src/component/Abstract.mjs';
 import Component      from '../../../../src/component/Base.mjs';
 import Dialog         from '../../../../src/dialog/Base.mjs';
 import VdomHelper     from '../../../../src/vdom/Helper.mjs';
@@ -195,17 +196,34 @@ test.describe('dialog.Base: a dialog takes its mask along and hands focus back',
     });
 
     test('resolves inner __input sub-node focus origins, falls back to oldComponentPath, and ignores hidden/destroyed targets', () => {
-        const opener   = createOpener('dialog-subnode-opener'),
-              previous = createOpener('dialog-subnode-previous'),
-              dialog   = create({animateTargetId: opener.id, autoShow: false});
+        const opener       = createOpener('dialog-subnode-opener'),
+              previous     = createOpener('dialog-subnode-previous'),
+              nonFocusable = Neo.create(Abstract, {appName, id: 'dialog-non-focusable-origin', windowId: 1}),
+              dialog       = create({animateTargetId: opener.id, autoShow: false});
 
-        // Inner sub-node id (`<componentId>__input`) resolves to the owning component
+        instances.push(nonFocusable);
+
+        // Component#getFocusReturnTarget leaves sub-node __ ids and oldComponentPath to owning widgets/dialogs
+        previous.focusEnterData = {
+            oldComponentPath: ['unregistered-inner-id', opener.id],
+            relatedTarget   : {id: `${opener.id}__input`}
+        };
+        expect(previous.getFocusReturnTarget()).toBeNull();
+        expect(() => {
+            previous.focusEnterData = {relatedTarget: {id: nonFocusable.id}};
+            previous.containsFocus  = true;
+            previous.revertFocusOnDeparture()
+        }).not.toThrow();
+        previous.containsFocus  = false;
+        previous.focusEnterData = null;
+
+        // Inner sub-node id (`<componentId>__input`) resolves to the owning component on dialogs
         dialog.focusEnterData = {relatedTarget: {id: `${previous.id}__input`}};
         expect(dialog.getFocusReturnTarget()).toBe(previous);
 
-        // When relatedTarget lacks a registered component id, oldComponentPath supplies the origin component
+        // When relatedTarget lacks a focusable registered component id, oldComponentPath skips non-focusable origins
         dialog.focusEnterData = {
-            oldComponentPath: ['unregistered-inner-id', previous.id],
+            oldComponentPath: ['unregistered-inner-id', nonFocusable.id, previous.id],
             relatedTarget   : {id: 'unregistered-inner-id'}
         };
         expect(dialog.getFocusReturnTarget()).toBe(previous);
