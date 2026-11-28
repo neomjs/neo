@@ -651,29 +651,29 @@ export function formatThemeContrastReport(rows) {
 }
 
 /**
- * @summary Parses CLI arguments for `--contrast` (single-pair) and `--contrast-report` / `--report` (complete or
- * custom-pair table report), returning `null` when invoked in default guard mode.
+ * @summary Parses CLI arguments for `--contrast` (single-pair) and `--contrast-report` (complete or custom-pair
+ * table report), returning `null` when invoked in default guard mode.
  * @param {String[]} argv
  * @returns {{background?: String, error?: String, floor?: String, foreground?: String, mode: 'pair'|'report', theme: String}|null}
  */
 export function parseContrastCli(argv) {
     const
         hasContrast = argv.includes('--contrast'),
-        hasReport   = argv.includes('--contrast-report') || argv.includes('--report');
+        hasReport   = argv.includes('--contrast-report');
 
     if (!hasContrast && !hasReport) {
         return null
     }
 
     const positional = [];
-    let   error,
+    let   error      = hasContrast && hasReport ? 'Specify either --contrast or --contrast-report, not both' : undefined,
           floor,
           theme      = 'neo-theme-neo';
 
     for (let index = 0; index < argv.length; index++) {
         const arg = argv[index];
 
-        if (arg === '--contrast' || arg === '--contrast-report' || arg === '--report') {
+        if (arg === '--contrast' || arg === '--contrast-report') {
             continue
         }
 

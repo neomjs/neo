@@ -999,7 +999,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         expect(grown.failures).toEqual([]);
         expect(grown.rows).toHaveLength((CONTRAST_PAIRS.length + 1) * 2);
 
-        // CLI --contrast-report (and --contrast --report alias) prints header + every row with 7 whitespace-delimited columns.
+        // CLI --contrast-report prints header + every row with 7 whitespace-delimited columns.
         const cliStdout = execFileSync(process.execPath, [modulePath, '--contrast-report'], {
             cwd     : repoRoot,
             encoding: 'utf8'
@@ -1020,11 +1020,53 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             'PASS'
         ]);
 
-        const aliasStdout = execFileSync(process.execPath, [modulePath, '--contrast', '--report', '--theme', 'neo'], {
+        const equalsThemeStdout = execFileSync(process.execPath, [modulePath, '--contrast-report', '--theme=neo'], {
             cwd     : repoRoot,
             encoding: 'utf8'
         });
-        expect(aliasStdout).toBe(cliStdout)
+        expect(equalsThemeStdout).toBe(cliStdout)
+    });
+
+    test('theme: "neo" and --theme neo yield only neo-theme-neo-* rows when neo-theme-second-* palettes are present', () => {
+        const
+            copy       = source.replaceAll('neo-theme-neo-', 'neo-theme-second-'),
+            weakSecond = setRole(copy, '--neo-color-text-muted', 'light-dark(var(--neo-palette-neutral-300), var(--neo-palette-neutral-400))');
+
+        inspect({'theme-neo/Global.css': source, 'theme-second/Global.css': weakSecond});
+
+        const single = measureThemePairContrast('text-default', 'background-canvas', {root: tmpRoot, theme: 'neo'});
+        expect(single.failures).toEqual([]);
+        expect(single.pairs.map(pair => pair.themeClass)).toEqual(['neo-theme-neo-light', 'neo-theme-neo-dark']);
+
+        const report = reportThemeContrast({root: tmpRoot, theme: 'neo'});
+        expect(report.failures).toEqual([]);
+        expect(report.palettes).toEqual(['neo-theme-neo-light (light)', 'neo-theme-neo-dark (dark)']);
+        expect(report.rows).toHaveLength(CONTRAST_PAIRS.length * 2);
+        expect([...new Set(report.rows.map(row => row.themeClass))]).toEqual(['neo-theme-neo-light', 'neo-theme-neo-dark']);
+
+        const pairCli = spawnSync(process.execPath, [
+            modulePath, '--contrast', 'text-default', 'background-canvas', '--theme', 'neo'
+        ], {
+            cwd     : tmpRoot,
+            encoding: 'utf8'
+        });
+        expect(pairCli.status).toBe(0);
+        expect(pairCli.stdout.trim().split('\n')).toEqual([
+            '--neo-color-text-default on --neo-color-background-canvas',
+            `  neo-theme-neo-light (light): ${single.pairs[0].formatted}`,
+            `  neo-theme-neo-dark (dark): ${single.pairs[1].formatted}`
+        ]);
+        expect(pairCli.stdout).not.toContain('neo-theme-second');
+
+        const reportCli = spawnSync(process.execPath, [modulePath, '--contrast-report', '--theme', 'neo'], {
+            cwd     : tmpRoot,
+            encoding: 'utf8'
+        });
+        expect(reportCli.status).toBe(0);
+        expect(reportCli.stdout.trim().split('\n')).toHaveLength(1 + CONTRAST_PAIRS.length * 2);
+        expect(reportCli.stdout).toContain('neo-theme-neo-light');
+        expect(reportCli.stdout).toContain('neo-theme-neo-dark');
+        expect(reportCli.stdout).not.toContain('neo-theme-second')
     });
 
     test('reportThemeContrast reports all rows on failing palettes, uses unrounded threshold decisions, and covers custom pairs, multiple themes, and explicit diagnostics', () => {
