@@ -1,0 +1,846 @@
+{
+  "head": "fb50e9b44669716a2084367e84c1cdaed19de0f1",
+  "viewport": {
+    "phone": [
+      390,
+      844
+    ],
+    "wide": [
+      1440,
+      920
+    ]
+  },
+  "browser": "158.0.8127.38",
+  "draft": {
+    "asset": "/learn/tutorials/EnterpriseGrid.md",
+    "sha256": "117d21c774d655b800b29044117a79d620f4b0519830a56ec85ce36ffd2bf2f5",
+    "bytes": 9357
+  },
+  "results": [
+    {
+      "mode": "esm",
+      "route": "/learn/tutorials/EnterpriseGrid",
+      "errors": [],
+      "responseIssues": [],
+      "servedAssets": [
+        {
+          "method": "GET",
+          "path": "/learn/tutorials/EnterpriseGrid.md",
+          "query": "",
+          "sha256": "117d21c774d655b800b29044117a79d620f4b0519830a56ec85ce36ffd2bf2f5",
+          "status": 200
+        }
+      ],
+      "build": {
+        "id": "mx0vnx2e",
+        "env": "dist/esm",
+        "inner": [
+          390,
+          844
+        ],
+        "visual": [
+          390,
+          844
+        ]
+      },
+      "phone": {
+        "lab": {
+          "left": 16,
+          "right": 374,
+          "top": 369.44,
+          "width": 358,
+          "height": 400
+        },
+        "grid": {
+          "left": 17,
+          "right": 373,
+          "top": 424.44,
+          "width": 356,
+          "height": 320
+        },
+        "scrollbar": {
+          "left": 132,
+          "right": 372,
+          "top": 726.44,
+          "width": 240,
+          "height": 17
+        },
+        "scrollLeft": 0,
+        "scrollRange": 762,
+        "order": {
+          "box": {
+            "left": 18,
+            "right": 132,
+            "top": 583.44,
+            "width": 114,
+            "height": 32
+          },
+          "start": true,
+          "end": false
+        },
+        "total": null,
+        "status": null,
+        "quantity": null,
+        "hit": null
+      },
+      "initialSettlement": {
+        "lab": {
+          "left": 16,
+          "right": 374,
+          "top": 369.44,
+          "width": 358,
+          "height": 400
+        },
+        "grid": {
+          "left": 17,
+          "right": 373,
+          "top": 424.44,
+          "width": 356,
+          "height": 320
+        },
+        "scrollbar": {
+          "left": 132,
+          "right": 372,
+          "top": 726.44,
+          "width": 240,
+          "height": 17
+        },
+        "scrollLeft": 762,
+        "scrollRange": 762,
+        "order": {
+          "box": {
+            "left": 18,
+            "right": 132,
+            "top": 583.44,
+            "width": 114,
+            "height": 32
+          },
+          "start": true,
+          "end": false
+        },
+        "total": {
+          "box": {
+            "left": 140,
+            "right": 222,
+            "top": 583.44,
+            "width": 82,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "status": {
+          "box": {
+            "left": 222,
+            "right": 372,
+            "top": 583.44,
+            "width": 150,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "quantity": null,
+        "hit": {
+          "x": 181,
+          "y": 599,
+          "visiblePixels": 82
+        }
+      },
+      "quantityBefore": {
+        "lab": {
+          "left": 16,
+          "right": 374,
+          "top": 369.44,
+          "width": 358,
+          "height": 400
+        },
+        "grid": {
+          "left": 17,
+          "right": 373,
+          "top": 424.44,
+          "width": 356,
+          "height": 320
+        },
+        "scrollbar": {
+          "left": 132,
+          "right": 372,
+          "top": 726.44,
+          "width": 240,
+          "height": 17
+        },
+        "scrollLeft": 440,
+        "scrollRange": 762,
+        "order": {
+          "box": {
+            "left": 18,
+            "right": 132,
+            "top": 583.44,
+            "width": 114,
+            "height": 32
+          },
+          "start": true,
+          "end": false
+        },
+        "total": {
+          "box": {
+            "left": 462,
+            "right": 544,
+            "top": 583.44,
+            "width": 82,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "status": null,
+        "quantity": {
+          "box": {
+            "left": 192,
+            "right": 292,
+            "top": 583.44,
+            "width": 100,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "hit": {
+          "x": 242,
+          "y": 599,
+          "visiblePixels": 100
+        }
+      },
+      "editorBox": {
+        "x": 197,
+        "y": 585.9375,
+        "width": 67,
+        "height": 25
+      },
+      "blankRejected": true,
+      "escapePreserved": true,
+      "changedTotal": {
+        "from": "$7,030.00",
+        "to": "$95.00",
+        "status": "OK"
+      },
+      "finalSettlement": {
+        "lab": {
+          "left": 16,
+          "right": 374,
+          "top": 369.44,
+          "width": 358,
+          "height": 400
+        },
+        "grid": {
+          "left": 17,
+          "right": 373,
+          "top": 424.44,
+          "width": 356,
+          "height": 320
+        },
+        "scrollbar": {
+          "left": 132,
+          "right": 372,
+          "top": 726.44,
+          "width": 240,
+          "height": 17
+        },
+        "scrollLeft": 762,
+        "scrollRange": 762,
+        "order": {
+          "box": {
+            "left": 18,
+            "right": 132,
+            "top": 583.44,
+            "width": 114,
+            "height": 32
+          },
+          "start": true,
+          "end": false
+        },
+        "total": {
+          "box": {
+            "left": 140,
+            "right": 222,
+            "top": 583.44,
+            "width": 82,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "status": {
+          "box": {
+            "left": 222,
+            "right": 372,
+            "top": 583.44,
+            "width": 150,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "quantity": null,
+        "hit": {
+          "x": 181,
+          "y": 599,
+          "visiblePixels": 82
+        }
+      },
+      "wide": {
+        "lab": {
+          "left": 405,
+          "right": 1142,
+          "top": 258.84,
+          "width": 737,
+          "height": 400
+        },
+        "grid": {
+          "left": 406,
+          "right": 1141,
+          "top": 313.84,
+          "width": 735,
+          "height": 320
+        },
+        "scrollbar": {
+          "left": 521,
+          "right": 908,
+          "top": 615.84,
+          "width": 387,
+          "height": 17
+        },
+        "scrollLeft": 376,
+        "scrollRange": 383,
+        "order": {
+          "box": {
+            "left": 407,
+            "right": 521,
+            "top": 472.84,
+            "width": 114,
+            "height": 32
+          },
+          "start": true,
+          "end": false
+        },
+        "total": {
+          "box": {
+            "left": 908,
+            "right": 990,
+            "top": 472.84,
+            "width": 82,
+            "height": 32
+          },
+          "start": false,
+          "end": true
+        },
+        "status": {
+          "box": {
+            "left": 990,
+            "right": 1140,
+            "top": 472.84,
+            "width": 150,
+            "height": 32
+          },
+          "start": false,
+          "end": true
+        },
+        "quantity": {
+          "box": {
+            "left": 645,
+            "right": 745,
+            "top": 472.84,
+            "width": 100,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "hit": null
+      },
+      "wideScrolled": {
+        "lab": {
+          "left": 405,
+          "right": 1142,
+          "top": 258.84,
+          "width": 737,
+          "height": 400
+        },
+        "grid": {
+          "left": 406,
+          "right": 1141,
+          "top": 313.84,
+          "width": 735,
+          "height": 320
+        },
+        "scrollbar": {
+          "left": 521,
+          "right": 908,
+          "top": 615.84,
+          "width": 387,
+          "height": 17
+        },
+        "scrollLeft": 200,
+        "scrollRange": 383,
+        "order": {
+          "box": {
+            "left": 407,
+            "right": 521,
+            "top": 472.84,
+            "width": 114,
+            "height": 32
+          },
+          "start": true,
+          "end": false
+        },
+        "total": {
+          "box": {
+            "left": 908,
+            "right": 990,
+            "top": 472.84,
+            "width": 82,
+            "height": 32
+          },
+          "start": false,
+          "end": true
+        },
+        "status": {
+          "box": {
+            "left": 990,
+            "right": 1140,
+            "top": 472.84,
+            "width": 150,
+            "height": 32
+          },
+          "start": false,
+          "end": true
+        },
+        "quantity": {
+          "box": {
+            "left": 821,
+            "right": 921,
+            "top": 472.84,
+            "width": 100,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "hit": null
+      }
+    },
+    {
+      "mode": "production",
+      "route": "/learn/tutorials/EnterpriseGrid",
+      "errors": [],
+      "responseIssues": [],
+      "servedAssets": [
+        {
+          "method": "GET",
+          "path": "/learn/tutorials/EnterpriseGrid.md",
+          "query": "",
+          "sha256": "117d21c774d655b800b29044117a79d620f4b0519830a56ec85ce36ffd2bf2f5",
+          "status": 200
+        }
+      ],
+      "build": {
+        "id": "mx0vnx2e",
+        "env": "dist/production",
+        "inner": [
+          390,
+          844
+        ],
+        "visual": [
+          390,
+          844
+        ]
+      },
+      "phone": {
+        "lab": {
+          "left": 16,
+          "right": 374,
+          "top": 347.44,
+          "width": 358,
+          "height": 400
+        },
+        "grid": {
+          "left": 17,
+          "right": 373,
+          "top": 402.44,
+          "width": 356,
+          "height": 320
+        },
+        "scrollbar": {
+          "left": 132,
+          "right": 372,
+          "top": 704.44,
+          "width": 240,
+          "height": 17
+        },
+        "scrollLeft": 0,
+        "scrollRange": 762,
+        "order": {
+          "box": {
+            "left": 18,
+            "right": 132,
+            "top": 561.44,
+            "width": 114,
+            "height": 32
+          },
+          "start": true,
+          "end": false
+        },
+        "total": null,
+        "status": null,
+        "quantity": null,
+        "hit": null
+      },
+      "initialSettlement": {
+        "lab": {
+          "left": 16,
+          "right": 374,
+          "top": 347.44,
+          "width": 358,
+          "height": 400
+        },
+        "grid": {
+          "left": 17,
+          "right": 373,
+          "top": 402.44,
+          "width": 356,
+          "height": 320
+        },
+        "scrollbar": {
+          "left": 132,
+          "right": 372,
+          "top": 704.44,
+          "width": 240,
+          "height": 17
+        },
+        "scrollLeft": 762,
+        "scrollRange": 762,
+        "order": {
+          "box": {
+            "left": 18,
+            "right": 132,
+            "top": 561.44,
+            "width": 114,
+            "height": 32
+          },
+          "start": true,
+          "end": false
+        },
+        "total": {
+          "box": {
+            "left": 140,
+            "right": 222,
+            "top": 561.44,
+            "width": 82,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "status": {
+          "box": {
+            "left": 222,
+            "right": 372,
+            "top": 561.44,
+            "width": 150,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "quantity": null,
+        "hit": {
+          "x": 181,
+          "y": 577,
+          "visiblePixels": 82
+        }
+      },
+      "quantityBefore": {
+        "lab": {
+          "left": 16,
+          "right": 374,
+          "top": 347.44,
+          "width": 358,
+          "height": 400
+        },
+        "grid": {
+          "left": 17,
+          "right": 373,
+          "top": 402.44,
+          "width": 356,
+          "height": 320
+        },
+        "scrollbar": {
+          "left": 132,
+          "right": 372,
+          "top": 704.44,
+          "width": 240,
+          "height": 17
+        },
+        "scrollLeft": 440,
+        "scrollRange": 762,
+        "order": {
+          "box": {
+            "left": 18,
+            "right": 132,
+            "top": 561.44,
+            "width": 114,
+            "height": 32
+          },
+          "start": true,
+          "end": false
+        },
+        "total": {
+          "box": {
+            "left": 462,
+            "right": 544,
+            "top": 561.44,
+            "width": 82,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "status": null,
+        "quantity": {
+          "box": {
+            "left": 192,
+            "right": 292,
+            "top": 561.44,
+            "width": 100,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "hit": {
+          "x": 242,
+          "y": 577,
+          "visiblePixels": 100
+        }
+      },
+      "editorBox": {
+        "x": 197,
+        "y": 563.9375,
+        "width": 67,
+        "height": 25
+      },
+      "blankRejected": true,
+      "escapePreserved": true,
+      "changedTotal": {
+        "from": "$7,030.00",
+        "to": "$95.00",
+        "status": "OK"
+      },
+      "finalSettlement": {
+        "lab": {
+          "left": 16,
+          "right": 374,
+          "top": 347.44,
+          "width": 358,
+          "height": 400
+        },
+        "grid": {
+          "left": 17,
+          "right": 373,
+          "top": 402.44,
+          "width": 356,
+          "height": 320
+        },
+        "scrollbar": {
+          "left": 132,
+          "right": 372,
+          "top": 704.44,
+          "width": 240,
+          "height": 17
+        },
+        "scrollLeft": 762,
+        "scrollRange": 762,
+        "order": {
+          "box": {
+            "left": 18,
+            "right": 132,
+            "top": 561.44,
+            "width": 114,
+            "height": 32
+          },
+          "start": true,
+          "end": false
+        },
+        "total": {
+          "box": {
+            "left": 140,
+            "right": 222,
+            "top": 561.44,
+            "width": 82,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "status": {
+          "box": {
+            "left": 222,
+            "right": 372,
+            "top": 561.44,
+            "width": 150,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "quantity": null,
+        "hit": {
+          "x": 181,
+          "y": 577,
+          "visiblePixels": 82
+        }
+      },
+      "wide": {
+        "lab": {
+          "left": 405,
+          "right": 1142,
+          "top": 258.84,
+          "width": 737,
+          "height": 400
+        },
+        "grid": {
+          "left": 406,
+          "right": 1141,
+          "top": 313.84,
+          "width": 735,
+          "height": 320
+        },
+        "scrollbar": {
+          "left": 521,
+          "right": 908,
+          "top": 615.84,
+          "width": 387,
+          "height": 17
+        },
+        "scrollLeft": 376,
+        "scrollRange": 383,
+        "order": {
+          "box": {
+            "left": 407,
+            "right": 521,
+            "top": 472.84,
+            "width": 114,
+            "height": 32
+          },
+          "start": true,
+          "end": false
+        },
+        "total": {
+          "box": {
+            "left": 908,
+            "right": 990,
+            "top": 472.84,
+            "width": 82,
+            "height": 32
+          },
+          "start": false,
+          "end": true
+        },
+        "status": {
+          "box": {
+            "left": 990,
+            "right": 1140,
+            "top": 472.84,
+            "width": 150,
+            "height": 32
+          },
+          "start": false,
+          "end": true
+        },
+        "quantity": {
+          "box": {
+            "left": 645,
+            "right": 745,
+            "top": 472.84,
+            "width": 100,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "hit": null
+      },
+      "wideScrolled": {
+        "lab": {
+          "left": 405,
+          "right": 1142,
+          "top": 258.84,
+          "width": 737,
+          "height": 400
+        },
+        "grid": {
+          "left": 406,
+          "right": 1141,
+          "top": 313.84,
+          "width": 735,
+          "height": 320
+        },
+        "scrollbar": {
+          "left": 521,
+          "right": 908,
+          "top": 615.84,
+          "width": 387,
+          "height": 17
+        },
+        "scrollLeft": 200,
+        "scrollRange": 383,
+        "order": {
+          "box": {
+            "left": 407,
+            "right": 521,
+            "top": 472.84,
+            "width": 114,
+            "height": 32
+          },
+          "start": true,
+          "end": false
+        },
+        "total": {
+          "box": {
+            "left": 908,
+            "right": 990,
+            "top": 472.84,
+            "width": 82,
+            "height": 32
+          },
+          "start": false,
+          "end": true
+        },
+        "status": {
+          "box": {
+            "left": 990,
+            "right": 1140,
+            "top": 472.84,
+            "width": 150,
+            "height": 32
+          },
+          "start": false,
+          "end": true
+        },
+        "quantity": {
+          "box": {
+            "left": 821,
+            "right": 921,
+            "top": 472.84,
+            "width": 100,
+            "height": 32
+          },
+          "start": false,
+          "end": false
+        },
+        "hit": null
+      }
+    }
+  ],
+  "candidate": "89055a642335b4a90d2e30d02409e0865abe3a7e"
+}
