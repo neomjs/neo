@@ -99,18 +99,24 @@ async function readTouchProbeState(page) {
 }
 
 /**
- * @summary Waits until a lift leaves no gesture running. A timeout fails with the drag state that stayed
- * and the terminal touch events the page received, which tells lost delivery from a kinetic tail.
+ * @summary Waits until a lift leaves no gesture running. A timeout fails with the poll's own last sample:
+ * the drag state that stayed and the terminal touch events, which tells lost delivery from a kinetic tail.
  * @param {import('@playwright/test').Page} page
  * @param {String} message
  */
 async function expectGestureEnded(page, message) {
-    try {
-        await expect.poll(async () => (await readTouchProbeState(page)).dragState, message).toBe('none')
-    } catch (error) {
-        const {dragState, terminalTouches, trackedTouch} = await readTouchProbeState(page);
+    let last = null;
 
-        throw new Error(`${message}: the drag is still ${dragState} (tracked contact ${trackedTouch}); terminal events ${JSON.stringify(terminalTouches)}`)
+    try {
+        await expect.poll(async () => (last = await readTouchProbeState(page)).dragState, message).toBe('none')
+    } catch (error) {
+        if (!last) {
+            throw error
+        }
+
+        const {dragState, terminalTouches, trackedTouch} = last;
+
+        throw new Error(`${message}: the drag is still ${dragState} (tracked contact ${trackedTouch}); terminal events ${JSON.stringify(terminalTouches)}`, {cause: error})
     }
 }
 
