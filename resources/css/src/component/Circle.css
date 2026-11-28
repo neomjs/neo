@@ -123,6 +123,17 @@
             transform          : rotateX(0deg) rotateY(0deg) rotateZ(0deg);
             transition         : transform .4s ease-in-out;
             will-change        : transform;
+
+            &.neo-circle-collapsed {
+                .neo-circle-item {
+                    display: none;
+                }
+
+                .neo-outer-circle {
+                    transition : none;
+                    will-change: auto;
+                }
+            }
         }
     }
 

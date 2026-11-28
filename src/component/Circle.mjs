@@ -469,7 +469,7 @@ class Circle extends Component {
     }
 
     /**
-     *
+     * @summary Collapses the ring and removes the portraits from rendering and hit testing.
      */
     collapse() {
         let me = this;
@@ -1006,6 +1006,7 @@ class Circle extends Component {
     }
 
     /**
+     * @summary Updates the visible ring and portrait presentation together.
      * @param {Boolean} silent=false
      */
     updateOuterCircle(silent=false) {
@@ -1032,6 +1033,7 @@ class Circle extends Component {
             }
         }
 
+        NeoArray[me.collapsed ? 'add' : 'remove'](me.getFrontEl().cls, 'neo-circle-collapsed');
         Object.assign(outerCircle.style, opts);
 
         !silent && me.update()

@@ -170,6 +170,8 @@ test('touch keeps the chosen presentation and mouse hover still expands Circle',
                   fits: x - radius >= box.left && x + radius <= box.right &&
                       y - radius >= box.top && y + radius <= box.bottom,
                   opacity: Array.from(node.querySelectorAll('.neo-circle-item'), item => Number(getComputedStyle(item).opacity)),
+                  renderedPortraits: Array.from(node.querySelectorAll('.neo-circle-item'))
+                      .filter(item => item.getClientRects().length > 0).length,
                   width
               }
           });
@@ -181,6 +183,7 @@ test('touch keeps the chosen presentation and mouse hover still expands Circle',
         await collapsed().toBe(true);
         await expect.poll(async () => (await paint()).opacity).toEqual(Array(12).fill(0));
         const baseline = await paint();
+        expect(baseline.renderedPortraits).toBe(0);
 
         const box = await disc.boundingBox();
         await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
@@ -192,9 +195,13 @@ test('touch keeps the chosen presentation and mouse hover still expands Circle',
         await expect.poll(async () => (await paint()).opacity).toEqual(Array(12).fill(1));
         const expanded = await paint();
         expect(expanded.fits).toBe(true);
+        expect(expanded.renderedPortraits).toBe(12);
         expect(expanded.width).toBeGreaterThan(baseline.width);
 
         await collapse.tap();
+        await collapsed().toBe(true);
+        await expect.poll(paint).toEqual(baseline);
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
         await collapsed().toBe(true);
         await expect.poll(paint).toEqual(baseline);
 
