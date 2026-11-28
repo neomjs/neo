@@ -169,9 +169,19 @@ if (programOpts.info) {
             }
 
             // Publish the new boundary set only after all its dependent stylesheets were compiled.
-            const serialized = JSON.stringify(themeMap);
+            const serialized = JSON.stringify(themeMap),
+                  rootMap    = path.join(cwd, themeMapFile);
+
             fs.outputFileSync(path.join(cwd, 'dist', mode, themeMapFile), serialized);
-            fs.outputFileSync(path.join(cwd, themeMapFile), serialized);
+
+            // Zero-build Development reads the root map. Other modes only seed a missing map.
+            if (mode === 'development') {
+                fs.outputFileSync(rootMap, serialized)
+            } else if (!fs.existsSync(rootMap)) {
+                const developmentMap = path.join(cwd, 'dist/development', themeMapFile);
+
+                fs.outputFileSync(rootMap, fs.existsSync(developmentMap) ? fs.readFileSync(developmentMap) : serialized)
+            }
         }
 
         /**

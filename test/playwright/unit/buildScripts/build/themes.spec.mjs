@@ -343,5 +343,28 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         expect(esm.Neo.desktop.AppWindow).toEqual(['src', 'theme-base', 'theme-studio']);
         expect(production.Neo.desktop.AppWindow).toEqual(esm.Neo.desktop.AppWindow);
         expect(fs.existsSync(path.join(root, 'dist/esm/css/theme-neo'))).toBe(false);
+        expect(readMap(root)).toEqual(development);
+
+        for (const mode of ['esm', 'prod']) {
+            runBuild(root, mode, 'theme-studio');
+            expect(readMap(root)).toEqual(development);
+        }
+
+        fs.unlinkSync(path.join(root, 'resources/theme-map.json'));
+        runBuild(root, 'prod', 'theme-studio');
+        expect(readMap(root)).toEqual(development);
     });
+
+    for (const [option, environment] of [['esm', 'esm'], ['prod', 'production']]) {
+        test(`a clean ${option}-only build can seed the missing root theme map`, () => {
+            seedTargetWorkspace();
+            runBuild(root, option, 'theme-studio');
+
+            const builtMap = JSON.parse(fs.readFileSync(path.join(root, 'dist', environment, 'resources/theme-map.json'), 'utf8'));
+
+            expect(readMap(root)).toEqual(builtMap);
+            expect(builtMap.Neo.desktop.AppWindow).toEqual(['src', 'theme-base', 'theme-studio']);
+            expect(fs.existsSync(path.join(root, 'dist/development'))).toBe(false);
+        });
+    }
 });
