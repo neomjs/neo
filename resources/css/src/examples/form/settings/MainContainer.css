@@ -1,0 +1,54 @@
+.neo-phone-settings {
+    background: var(--neo-color-background-canvas);
+    color     : var(--neo-color-text-default);
+    overflow-y: auto;
+    padding   : max(16px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+
+    .neo-phone-settings-panel {
+        gap       : 16px;
+        max-width : 580px;
+        min-width : 0;
+        width     : 100%;
+    }
+
+    .neo-phone-settings-toolbar {
+        flex-wrap: wrap;
+        gap      : 8px;
+    }
+
+    h1, h2, p {
+        margin: 0;
+    }
+
+    h1 {
+        font-size  : 1.35rem;
+        line-height: 1.2;
+    }
+
+    h2 {
+        font-size: 1.05rem;
+    }
+
+    .neo-phone-settings-section {
+        background   : var(--neo-color-background-surface-raised);
+        border       : 1px solid var(--neo-color-border-default);
+        border-radius: var(--neo-radius-large);
+        gap          : 10px;
+        padding      : 14px;
+    }
+
+    .neo-button,
+    .neo-checkbox-label,
+    .neo-rangefield-input {
+        min-height: 44px;
+    }
+
+    .neo-rangefield-input {
+        margin-inline: 0;
+        max-width    : 100%;
+    }
+}
+
+.neo-phone-settings-menu .neo-list-item {
+    min-height: 44px;
+}
