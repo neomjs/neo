@@ -5,9 +5,10 @@ test.use({hasTouch: true, isMobile: true, viewport: {width: 720, height: 780}});
 /**
  * @summary Boots the stock Circle and observes Chromium input and the production gesture wire.
  * @param {import('@playwright/test').Page} page
+ * @param {Boolean} [observeOutside=false] Include trusted input that starts beside Circle.
  * @returns {Promise<Object>}
  */
-async function bootCircle(page) {
+async function bootCircle(page, observeOutside=false) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
 
@@ -24,7 +25,7 @@ async function bootCircle(page) {
           worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs')),
           cdp    = await page.context().newCDPSession(page);
 
-    await page.evaluate(id => {
+    await page.evaluate(({id, observeOutside}) => {
         const root    = document.getElementById(id),
               manager = Neo.worker.Manager,
               send    = manager.sendMessage.bind(manager),
@@ -43,7 +44,7 @@ async function bootCircle(page) {
 
         for (const type of ['wheel', 'pointerdown', 'pointercancel', 'touchstart', 'touchmove', 'touchend', 'touchcancel']) {
             window.addEventListener(type, event => {
-                if (!event.isTrusted || !root.contains(event.target)) return;
+                if (!event.isTrusted || (!observeOutside && !root.contains(event.target))) return;
 
                 receipt.native.push({
                     type,
@@ -53,7 +54,7 @@ async function bootCircle(page) {
                 })
             }, {capture: true, passive: true})
         }
-    }, id);
+    }, {id, observeOutside});
 
     const receipt = () => page.evaluate(() => window.circleGestureReceipt),
           readApp = () => worker.evaluate(id => {
@@ -150,9 +151,10 @@ test('real Circle applies signed two-contact turns from its wheel angle and clam
     await page.setViewportSize({width: 390, height: 844});
 
     const fixture                                                   = await bootCircle(page),
-          {cdp, circle, errors, expectMotion, proxy, receipt, send} = fixture;
+          {cdp, circle, errors, expectMotion, proxy, readApp, receipt, send} = fixture;
 
     try {
+        expect((await readApp()).collapsed).toBe(true);
         await expect.poll(() => circle.evaluate(node => {
             const stage = node.closest('.neo-example-container').getBoundingClientRect(),
                   disc  = node.querySelector('.neo-circle').getBoundingClientRect();
@@ -174,8 +176,21 @@ test('real Circle applies signed two-contact turns from its wheel angle and clam
         await send('touchEnd');
         expect(await lastPhase(receipt, 'end', -60)).toBe(owner);
 
+        await page.getByText('Expand', {exact: true}).click();
+        await expect.poll(async () => (await readApp()).collapsed).toBe(false);
+
+        const expandedPair = await circlePair(circle),
+              expandedTurn = await startPair(fixture, expandedPair(0));
+
+        await send('touchMove', ...expandedPair(30));
+        expect(await lastPhase(receipt, 'move', 30)).toBe(expandedTurn);
+        await expectMotion(30, 1);
+        await send('touchEnd');
+        expect(await lastPhase(receipt, 'end', 30)).toBe(expandedTurn);
+        await expectMotion(30, 1);
+
         const input = await receipt();
-        expect(input.native.filter(event => event.type === 'pointerdown')).toHaveLength(2);
+        expect(input.native.filter(event => event.type === 'pointerdown')).toHaveLength(4);
         expect(input.native.filter(event => event.type === 'pointercancel')).toHaveLength(0);
         expect(errors).toEqual([])
     } finally {
@@ -256,9 +271,9 @@ test('each partial lift preserves Circle motion, and a replacement pair can turn
     }
 });
 
-test('Circle leaves a native scroll and late second contact alone, then turns on a fresh sequence', async ({page}) => {
-    const fixture                                                   = await bootCircle(page),
-          {cdp, circle, errors, expectMotion, proxy, receipt, send} = fixture;
+test('scrolling beside Circle stays native when a second touch joins, and fresh pairs rotate either presentation', async ({page}) => {
+    const fixture                                                   = await bootCircle(page, true),
+          {cdp, circle, errors, expectMotion, proxy, readApp, receipt, send} = fixture;
 
     try {
         const host = circle.locator('..');
@@ -266,21 +281,29 @@ test('Circle leaves a native scroll and late second contact alone, then turns on
         // Give the stock example's surrounding surface real overflow without overriding Circle's
         // own touch-action policy or adding a JS scroll handler.
         await host.evaluate(node => {
-            Object.assign(node.style, {display: 'block', height: '460px', flex: 'none', overflowY: 'auto'});
+            Object.assign(node.style, {display: 'block', height: '460px', flex: 'none', overflowY: 'auto', paddingInlineStart: '32px'});
             const spacer = document.createElement('div');
             Object.assign(spacer.style, {height: '900px', pointerEvents: 'none'});
             node.append(spacer)
         });
         await expect.poll(() => host.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(200);
-        await expect.poll(() => circle.evaluate(node => getComputedStyle(node).touchAction)).toBe('pan-x pan-y');
+        await expect.poll(() => circle.evaluate(node => getComputedStyle(node).touchAction)).toBe('none');
 
         const box    = await circle.boundingBox(),
-              x      = Math.round(box.x + box.width * .30),
+              frame  = await host.boundingBox(),
+              x      = Math.round((frame.x + box.x) / 2),
               y      = Math.round(box.y + 285),
               point  = (id, dx, dy) => ({id, x: x + dx, y: y + dy}),
               native = async type => (await receipt()).native.filter(event => event.type === type);
 
-        await send('touchStart', point(13, 0, 0));
+        const first = point(13, 0, 0);
+        expect(first.x).toBeLessThan(box.x);
+        expect(await host.evaluate((node, {x, y}) => {
+            const hit = document.elementFromPoint(x, y);
+            return node.contains(hit) && !hit.closest('.neo-circle-component')
+        }, first)).toBe(true);
+
+        await send('touchStart', first);
         for (let step = 1; step <= 5; step++) {
             await send('touchMove', point(13, 0, -23 * step))
         }
@@ -288,11 +311,12 @@ test('Circle leaves a native scroll and late second contact alone, then turns on
         await expect.poll(() => host.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
         await expect.poll(async () => (await native('pointercancel')).length).toBeGreaterThan(0);
 
-        const late = point(27, 85, -87);
+        const movedCircle = await circle.boundingBox(),
+              late        = {...point(27, 85, -87), x: Math.round(movedCircle.x + movedCircle.width * .30)};
         expect(await circle.evaluate((node, {x, y}) => node.contains(document.elementFromPoint(x, y)), late)).toBe(true);
         await send('touchStart', point(13, 0, -115), late);
         await expect.poll(async () => (await native('touchstart')).at(-1)).toMatchObject({touches: [13, 27], changed: [27]});
-        await send('touchMove', point(13, 0, -145), point(27, 85, -108));
+        await send('touchMove', point(13, 0, -145), {...late, y: late.y - 21});
         await expect.poll(async () => (await native('touchmove')).some(event => event.touches.length === 2)).toBe(true);
         await send('touchEnd');
         await expect.poll(async () => (await native('touchend')).at(-1)?.touches).toEqual([]);
@@ -304,15 +328,24 @@ test('Circle leaves a native scroll and late second contact alone, then turns on
         await host.evaluate(node => {node.scrollTop = 0});
         await expect.poll(() => host.evaluate(node => node.scrollTop)).toBe(0);
 
-        const pair  = await circlePair(circle),
-              owner = await startPair(fixture, pair(0));
+        for (const [label, collapsed, turn, angle, index] of [
+            ['Collapse', true, 30, 75, 2], ['Expand', false, -30, 45, 1]
+        ]) {
+            await page.getByText(label, {exact: true}).click();
+            await expect.poll(async () => (await readApp()).collapsed).toBe(collapsed);
 
-        await send('touchMove', ...pair(30));
-        expect(await lastPhase(receipt, 'move', 30)).toBe(owner);
-        await expectMotion(75, 2);
-        await send('touchEnd');
-        expect(await lastPhase(receipt, 'end', 30)).toBe(owner);
-        expect((await receipt()).wire.filter(event => event.phase === 'start')).toHaveLength(1);
+            const pair  = await circlePair(circle),
+                  owner = await startPair(fixture, pair(0));
+
+            await send('touchMove', ...pair(turn));
+            expect(await lastPhase(receipt, 'move', turn)).toBe(owner);
+            await expectMotion(angle, index);
+            await send('touchEnd');
+            expect(await lastPhase(receipt, 'end', turn)).toBe(owner);
+            await expectMotion(angle, index)
+        }
+
+        expect((await receipt()).wire.filter(event => event.phase === 'start')).toHaveLength(2);
         await expect(proxy).toHaveCount(0);
         expect(errors).toEqual([])
     } finally {
