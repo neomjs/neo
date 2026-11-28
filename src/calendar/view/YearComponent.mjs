@@ -982,8 +982,9 @@ class YearComponent extends Component {
 
     /**
      * @summary Moves the focus and the tab stop `step` days from the focused day: ±1 is the next day, ±7 the same
-     * weekday a row away, across the month boundaries. Hidden weekends are skipped. A move out of the displayed year
-     * stays put: the calendar's header turns the year.
+     * weekday a row away, across the month boundaries. Hidden weekends are skipped inside the displayed year only: a
+     * week step from a hidden weekend whose cell still has the focus finds no day and stays put. A move out of the
+     * displayed year stays put too: the calendar's header turns the year.
      * @param {Object} data
      * @param {Number} step
      * @protected
@@ -998,7 +999,7 @@ class YearComponent extends Component {
 
             do {
                 date.setDate(date.getDate() + step)
-            } while (me.isHiddenDay(date));
+            } while (date.getFullYear() === year && me.isHiddenDay(date));
 
             date.getFullYear() === year && me.focus(me.setTabStop(date))
         }

@@ -134,6 +134,26 @@ test.describe('Neo.calendar.view.YearComponent keyboard', () => {
         expect(focused).toEqual(['2026-02-02', '2026-01-30'])
     });
 
+    test('a week step from a hidden weekend that still has the focus stays put within the year', () => {
+        let isHiddenDay = component.isHiddenDay.bind(component),
+            checks      = 0;
+
+        component.showWeekends = false;
+        component.isHiddenDay  = date => ++checks && isHiddenDay(date);
+
+        // Saturday, January 3, 2026: its cell keeps the focus until the hidden weekends leave the DOM.
+        // Every week step from it is a Saturday again, so the search must end at the year's edge
+        component.onKeyDownDown(keyOn(1, 3));
+        component.onKeyDownUp  (keyOn(1, 3));
+
+        expect(focused).toEqual([]);
+        expect(checks).toBeLessThan(60);
+
+        // A weekday still steps a week
+        component.onKeyDownDown(keyOn(1, 5));
+        expect(focused).toEqual(['2026-01-12'])
+    });
+
     test('a hidden weekend hands the tab stop to the next weekday, or to the one before it at the end of the year', () => {
         component.showWeekends = false;
 
