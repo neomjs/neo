@@ -46,9 +46,9 @@
         --neo-button-background-color-hover : var(--neo-board-outline-color-focus);
         --neo-button-background-image       : none;
         --neo-button-border                 : 0;
-        --neo-button-glyph-color            : var(--neo-button-primary-glyph-color);
-        --neo-button-color                  : var(--neo-button-primary-color);
-        --neo-button-color-hover            : var(--neo-board-background);
+        --neo-button-glyph-color            : var(--neo-board-background);
+        --neo-button-color             : var(--neo-board-background);
+        --neo-button-color-hover       : var(--neo-board-background);
         --neo-button-text-font-weight       : 650;
     }
 
