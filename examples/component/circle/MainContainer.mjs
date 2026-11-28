@@ -1,6 +1,7 @@
 import Button                from '../../../src/button/Base.mjs';
 import Circle                from '../../../src/component/Circle.mjs';
 import ConfigurationViewport from '../../ConfigurationViewport.mjs';
+import Container             from '../../../src/container/Base.mjs';
 import RangeField            from '../../../src/form/field/Range.mjs';
 
 /**
@@ -16,9 +17,9 @@ class MainContainer extends ConfigurationViewport {
         cls        : ['neo-examples-component-circle'],
         /**
          * @member {String} description
-         * @default 'Rotate the ring with two fingers or the mouse wheel.'
+         * @default 'Expand to show portraits. Turn Circle with two fingers or the mouse wheel.'
          */
-        description: 'Rotate the ring with two fingers or the mouse wheel.',
+        description: 'Expand to show portraits. Turn Circle with two fingers or the mouse wheel.',
         layout     : {ntype: 'hbox', align: 'stretch'}
     }
 
@@ -94,17 +95,6 @@ class MainContainer extends ConfigurationViewport {
             value     : me.exampleComponent.width
         }, {
             module : Button,
-            handler: (() => {me.exampleComponent.expand()}),
-            style  : {marginTop: '10px'},
-            text   : 'Expand',
-            width  : 110
-        }, {
-            module : Button,
-            handler: (() => {me.exampleComponent.collapse()}),
-            text   : 'Collapse',
-            width  : 110
-        }, {
-            module : Button,
             text   : 'Reset Rotation',
             width  : 110,
             handler: me.onResetRotation.bind(me)
@@ -123,6 +113,29 @@ class MainContainer extends ConfigurationViewport {
             height: 500,
             width : 500
         }
+    }
+
+    /**
+     * @summary Keeps the two presentation controls beside Circle while the Inspector scrolls independently.
+     * @returns {Object[]}
+     */
+    createStageItems() {
+        return [{
+            module: Container,
+            cls   : ['neo-circle-stage-actions'],
+            layout: {ntype: 'hbox', align: 'center', justifyContent: 'center'},
+            items : [{
+                module : Button,
+                handler: () => this.exampleComponent.expand(),
+                text   : 'Expand',
+                width  : 110
+            }, {
+                module : Button,
+                handler: () => this.exampleComponent.collapse(),
+                text   : 'Collapse',
+                width  : 110
+            }]
+        }]
     }
 
     /** @summary Resets the rendered ring, rotation index and sliders together. */

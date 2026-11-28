@@ -152,21 +152,51 @@ test('touch keeps the chosen presentation and mouse hover still expands Circle',
 
     const {cdp, circle, errors, readApp} = await bootCircle(page),
           collapsed = () => expect.poll(async () => (await readApp()).collapsed),
-          disc      = circle.locator('.neo-circle-front .neo-circle');
+          disc      = circle.locator('.neo-circle-front .neo-circle'),
+          actions   = page.locator('.neo-circle-stage-actions'),
+          expand    = actions.getByRole('button', {name: 'Expand', exact: true}),
+          collapse  = actions.getByRole('button', {name: 'Collapse', exact: true}),
+          paint     = () => circle.evaluate(node => {
+              const outer  = node.querySelector('.neo-outer-circle'),
+                    ring   = outer.getBoundingClientRect(),
+                    box    = node.getBoundingClientRect(),
+                    scale  = parseFloat(getComputedStyle(node.querySelector('.neo-circle-center')).scale) || 1,
+                    width  = parseFloat(getComputedStyle(outer).width) * scale,
+                    x      = ring.left + ring.width / 2,
+                    y      = ring.top + ring.height / 2,
+                    radius = width / 2;
+
+              return {
+                  fits: x - radius >= box.left && x + radius <= box.right &&
+                      y - radius >= box.top && y + radius <= box.bottom,
+                  opacity: Array.from(node.querySelectorAll('.neo-circle-item'), item => Number(getComputedStyle(item).opacity)),
+                  width
+              }
+          });
 
     try {
-        await page.getByRole('button', {name: 'Collapse', exact: true}).tap();
+        await expect(expand).toBeInViewport({ratio: 1});
+        await expect(collapse).toBeInViewport({ratio: 1});
+        await collapse.tap();
         await collapsed().toBe(true);
+        await expect.poll(async () => (await paint()).opacity).toEqual(Array(12).fill(0));
+        const baseline = await paint();
 
         const box = await disc.boundingBox();
         await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         await collapsed().toBe(true);
 
-        await page.getByRole('button', {name: 'Expand', exact: true}).tap();
+        await expand.tap();
         await collapsed().toBe(false);
-        await page.getByRole('button', {name: 'Collapse', exact: true}).tap();
+        await expect.poll(async () => (await paint()).opacity).toEqual(Array(12).fill(1));
+        const expanded = await paint();
+        expect(expanded.fits).toBe(true);
+        expect(expanded.width).toBeGreaterThan(baseline.width);
+
+        await collapse.tap();
         await collapsed().toBe(true);
+        await expect.poll(paint).toEqual(baseline);
 
         await page.mouse.move(0, 0);
         const next = await disc.boundingBox();
@@ -365,8 +395,10 @@ test('scrolling beside Circle stays native when a second touch joins, and fresh 
         for (const [label, collapsed, turn, angle, index] of [
             ['Collapse', true, 30, 75, 2], ['Expand', false, -30, 45, 1]
         ]) {
-            await page.getByText(label, {exact: true}).click();
+            await page.getByRole('button', {name: label, exact: true}).tap();
             await expect.poll(async () => (await readApp()).collapsed).toBe(collapsed);
+            await host.evaluate(node => {node.scrollTop = 0});
+            await expect.poll(() => host.evaluate(node => node.scrollTop)).toBe(0);
 
             const pair  = await circlePair(circle),
                   owner = await startPair(fixture, pair(0));
