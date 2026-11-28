@@ -25,6 +25,11 @@
         height: 100%;
     }
 
+    /* The first line sits in the row its docked triggers keep; with or without triggers, the text starts there */
+    &.neo-textfield .neo-textfield-input {
+        padding: var(--neo-textarea-input-padding);
+    }
+
     .neo-textfield-error {
         height: 1.2em; /* 1.5em - 0.3em => margin-top */
     }
