@@ -2,6 +2,7 @@ import {buffer}         from '../../util/Function.mjs';
 import ClassSystemUtil  from '../../util/ClassSystem.mjs';
 import ComponentManager from '../../manager/Component.mjs';
 import List             from '../../list/Base.mjs';
+import NeoArray         from '../../util/Array.mjs';
 import Picker           from './Picker.mjs';
 import Store            from '../../data/Store.mjs';
 import VDomUtil         from '../../util/VDom.mjs';
@@ -242,14 +243,26 @@ class ComboBox extends Picker {
     }
 
     /**
-     * Triggered after the inputValue config got changed
+     * @summary Synchronizes the input spelling, dirty class, and typeahead hint when `inputValue` changes.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
      */
     afterSetInputValue(value, oldValue) {
+        let me = this,
+            cls;
+
         super.afterSetInputValue(value, oldValue);
-        this.updateTypeAheadValue(value)
+
+        if (oldValue !== undefined && !me.hasNtype('chipfield')) {
+            cls = me.cls;
+            NeoArray.toggle(cls, 'neo-is-dirty', me.isDirty || (!me.programmaticValueChange && Boolean(value)));
+            me.typeAhead && (me.silentVdomUpdate = true);
+            me.cls = cls;
+            me.typeAhead && (me.silentVdomUpdate = false)
+        }
+
+        me.updateTypeAheadValue(value)
     }
 
     /**

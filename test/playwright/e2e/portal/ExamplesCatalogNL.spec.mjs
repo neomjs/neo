@@ -379,24 +379,27 @@ test.describe('Portal examples section', () => {
         expect(more.bandBottom, '.portal-example-more stays inside .preview-image-wrap').toBeLessThanOrEqual(more.wrapBottom + 1);
         expect(more.bandBottom, '.portal-example-more never overlaps .portal-example-footer').toBeLessThanOrEqual(more.footerTop + 1);
 
-        // Return to resting state before checking all 3n + 4 groups at 1440×900 and 1366×768 (1054 px list width -> 2 columns)
+        // Return to resting state before checking trailing cards with each three-column remainder.
         await page.keyboard.press('Escape');
         await expect(list.locator('.neo-list-item.neo-selected')).toHaveCount(0);
 
-        for (const [group, count] of [
-            ['Forms & Fields', 4],
-            ['Dialogs & Overlays', 4],
-            ['Buttons, Menus & Toolbars', 4],
-            ['Lists & Galleries', 7],
-            ['Scheduler', 13],
-            ['Apps', 10]
+        for (const [group, count, column] of [
+            ['Forms & Fields', 4, 1],
+            ['Dialogs & Overlays', 5, 2],
+            ['Buttons, Menus & Toolbars', 6, 3],
+            ['Lists & Galleries', 9, 3],
+            ['Scheduler', 13, 1],
+            ['Apps', 10, 1]
         ]) {
             await openGroup(page, group);
-            const threeCol = await expectCardLayout(list, 1440),
-                  tail     = threeCol.at(-1);
+            const threeCol   = await expectCardLayout(list, 1440),
+                  tail       = threeCol.at(-1),
+                  leadLeft   = threeCol[0].left,
+                  columnStep = (threeCol[1].left - leadLeft) / 2;
 
-            expect(threeCol.length, `${group} 3n + 4 count`).toBe(count);
-            expect(Math.abs(tail.left - threeCol[0].left), `${group} trailing card aligns to column 1`).toBeLessThan(1.5);
+            expect(threeCol.length, `${group} card count`).toBe(count);
+            expect(threeCol[0].isLead, `${group} retains its 2×2 lead`).toBe(true);
+            expect(Math.abs(tail.left - (leadLeft + (column - 1) * columnStep)), `${group} trailing card aligns to column ${column}`).toBeLessThan(1.5);
             expect(Math.abs(tail.width - threeCol[1].width), `${group} trailing card keeps 1×1 width`).toBeLessThan(1.5)
         }
 

@@ -1,0 +1,4 @@
+[class*="neo-theme-"] { /* .neo-examples-calendar-maincontainer */
+    --neo-examples-calendar-basic-header-background-color: var(--neo-color-background-surface-raised);
+    --neo-examples-calendar-basic-header-color           : var(--neo-color-text-default);
+}

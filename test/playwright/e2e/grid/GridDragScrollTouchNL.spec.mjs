@@ -49,6 +49,18 @@ async function bootOrderReviewDeskTouch(page, neuralLink) {
                 })
             })
         }
+
+        window.__terminalTouches = [];
+
+        for (const type of ['touchend', 'touchcancel']) {
+            document.addEventListener(type, event => {
+                window.__terminalTouches.push({
+                    changed: [...event.changedTouches].map(touch => touch.identifier),
+                    touches: [...event.touches].map(touch => touch.identifier),
+                    type
+                })
+            }, {capture: true, passive: true})
+        }
     }, OUTSIDE_HDR);
 
     const gridBox   = await page.locator('.neo-grid-view').boundingBox(),
@@ -63,22 +75,49 @@ async function bootOrderReviewDeskTouch(page, neuralLink) {
 
 /**
  * @summary Reads the live DOM `.neo-grid-view` `scrollTop`, `GridDragScroll` tracking state, and
- * captured outside-header touch records.
+ * captured outside-header and terminal touch records.
+ * `dragState` names which kind of `activeDrag` is live: `tracking` holds listeners, `tail` an animation frame.
  * @param {import('@playwright/test').Page} page
- * @returns {Promise<{activeDrag: Boolean, monitorDrag: Boolean, outsideLog: Object[], scrollTop: Number}>}
+ * @returns {Promise<{activeDrag: Boolean, dragState: String, monitorDrag: Boolean, outsideLog: Object[], scrollTop: Number, terminalTouches: Object[], trackedTouch: Number|null}>}
  */
 async function readTouchProbeState(page) {
     return page.evaluate(() => {
         const view  = document.querySelector('.neo-grid-view'),
-              addon = Neo.main?.addon?.GridDragScroll;
+              addon = Neo.main?.addon?.GridDragScroll,
+              drag  = addon?.activeDrag;
 
         return {
-            activeDrag : Boolean(addon?.activeDrag),
-            monitorDrag: Boolean(addon?.monitorDrag),
-            outsideLog : [...(window.__outsideTouchLog || [])],
-            scrollTop  : view ? view.scrollTop : 0
+            activeDrag     : Boolean(drag),
+            dragState      : !drag ? 'none' : drag.listeners ? 'tracking' : 'tail',
+            monitorDrag    : Boolean(addon?.monitorDrag),
+            outsideLog     : [...(window.__outsideTouchLog || [])],
+            scrollTop      : view ? view.scrollTop : 0,
+            terminalTouches: [...(window.__terminalTouches || [])],
+            trackedTouch   : drag?.touchId ?? null
         }
     })
+}
+
+/**
+ * @summary Waits until a lift leaves no gesture running. A timeout fails with the poll's own last sample:
+ * the drag state that stayed and the terminal touch events, which tells lost delivery from a kinetic tail.
+ * @param {import('@playwright/test').Page} page
+ * @param {String} message
+ */
+async function expectGestureEnded(page, message) {
+    let last = null;
+
+    try {
+        await expect.poll(async () => (last = await readTouchProbeState(page)).dragState, message).toBe('none')
+    } catch (error) {
+        if (!last) {
+            throw error
+        }
+
+        const {dragState, terminalTouches, trackedTouch} = last;
+
+        throw new Error(`${message}: the drag is still ${dragState} (tracked contact ${trackedTouch}); terminal events ${JSON.stringify(terminalTouches)}`, {cause: error})
+    }
 }
 
 /**
@@ -201,14 +240,14 @@ test.describe('GridDragScroll touch cancellation and multi-contact interruption 
             const scrollBeforePartialLift = (await readTouchProbeState(page)).scrollTop;
             expect(scrollBeforePartialLift).toBeGreaterThan(scrollAtSecondContact);
 
-            // Lift only contact 13 while 27 stays pressed
+            // Lift only contact 13 while 27 stays pressed. `activeDrag` is also true during a kinetic
+            // tail, so wait for it to clear: an unmoved scrollTop is what proves no fling ran.
             await send('touchEnd', [pt(13, gx, gy - 160, 0)]);
-            await page.waitForTimeout(60);
+            await expectGestureEnded(page, 'the partial lift leaves no gesture running');
 
             const afterPartialLift = await readTouchProbeState(page);
-            expect(afterPartialLift.activeDrag, 'no inertia runs while contact 27 remains down').toBe(false);
             expect(afterPartialLift.monitorDrag).toBe(false);
-            expect(afterPartialLift.scrollTop).toBe(scrollBeforePartialLift);
+            expect(afterPartialLift.scrollTop, 'no inertia runs while contact 27 remains down').toBe(scrollBeforePartialLift);
 
             // Continue moving and releasing contact 27 — GridDragScroll has released its listeners, so no error or addon fling occurs
             await send('touchMove', [pt(27, gx + 90, gy - 130)]);
@@ -251,10 +290,9 @@ test.describe('GridDragScroll touch cancellation and multi-contact interruption 
             const scrollBeforeReverseLift = (await readTouchProbeState(page)).scrollTop;
 
             await send('touchEnd',   [pt(28, gx + 80, gy - 40, 0)]);
-            await page.waitForTimeout(60);
+            await expectGestureEnded(page, 'the reverse lift leaves no gesture running');
             const after28PartialLift = await readTouchProbeState(page);
-            expect(after28PartialLift.activeDrag).toBe(false);
-            expect(after28PartialLift.scrollTop).toBe(scrollBeforeReverseLift);
+            expect(after28PartialLift.scrollTop, 'no inertia runs while contact 21 remains down').toBe(scrollBeforeReverseLift);
 
             await send('touchMove',  [pt(21, gx, gy - 150)]);
             await send('touchEnd',   [pt(21, gx, gy - 150, 0)]);

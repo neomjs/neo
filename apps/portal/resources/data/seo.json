@@ -1120,7 +1120,7 @@
     },
     "/examples/lists": {
         "title": "JavaScript Lists & Galleries — 3D Helix & Gallery Views | Neo.mjs",
-        "description": "Explore 13 live JavaScript list and gallery examples: Image items on a 3D helix that you reshape live.",
+        "description": "Explore 15 live JavaScript list and gallery examples: Image items on a 3D helix that you reshape live.",
         "schemaType": "CollectionPage",
         "lastmod": "2026-11-23"
     },
@@ -1174,7 +1174,7 @@
     },
     "/examples/dialogs": {
         "title": "JavaScript Dialogs & Overlays — Live Examples | Neo.mjs",
-        "description": "Explore 4 live JavaScript dialog examples: Edit contacts in dialogs you can move, resize, or open together.",
+        "description": "Explore 5 live JavaScript dialog examples: Edit contacts in dialogs you can move, resize, or open together.",
         "schemaType": "CollectionPage",
         "lastmod": "2026-11-23"
     },
@@ -1186,7 +1186,7 @@
     },
     "/examples/buttons": {
         "title": "JavaScript Buttons, Menus & Toolbars — Live Examples | Neo.mjs",
-        "description": "Explore 8 live JavaScript button and menu examples: A right-click on a project file opens its actions at the pointer, and every action changes the list.",
+        "description": "Explore 10 live JavaScript button and menu examples: A right-click on a project file opens its actions at the pointer, and every action changes the list.",
         "schemaType": "CollectionPage",
         "lastmod": "2026-11-23"
     },
@@ -2461,5 +2461,30 @@
         "description": "The same prime count in two workers shows when the interface can keep responding. Type while the Task Worker runs, then run the App Worker and compare the...",
         "schemaType": "WebPage",
         "lastmod": "2026-11-22"
+    },
+    "/examples/button/floatingAction/index.html": {
+        "title": "FloatingActionButton — Web Worker JavaScript UI Demo | Neo.mjs",
+        "description": "Two floating actions respond differently as a task list scrolls. Scroll down until New task collapses and the filter hides. Scroll back up, then add a task...",
+        "schemaType": "WebPage"
+    },
+    "/examples/list/pullToRefresh/index.html": {
+        "title": "Field notes — Web Worker JavaScript UI Demo | Neo.mjs",
+        "description": "A notes feed refreshes from the top while keeping native scrolling. On a supported touch browser, pull down at the top. You can also reach Refresh with Tab.",
+        "schemaType": "WebPage"
+    },
+    "/examples/list/swipeActions/index.html": {
+        "title": "Reading queue — Web Worker JavaScript UI Demo | Neo.mjs",
+        "description": "Archive and undo in a buffered reading queue of 500 items. Swipe a row to reveal Archive, or open its actions menu. Undo restores the item.",
+        "schemaType": "WebPage"
+    },
+    "/examples/sheet/base/index.html": {
+        "title": "Sheet — Web Worker JavaScript UI Demo | Neo.mjs",
+        "description": "A three-position sheet with an independently scrolling list of 30 places. Drag the handle between heights, or focus it and use the arrow keys.",
+        "schemaType": "WebPage"
+    },
+    "/examples/toolbar/navigation/index.html": {
+        "title": "Adaptive Navigation — Web Worker JavaScript UI Demo | Neo.mjs",
+        "description": "A phone navigation bar becomes a desktop rail without losing your draft. Open Schedule, type a draft, then narrow the window. The draft stays while...",
+        "schemaType": "WebPage"
     }
 }
