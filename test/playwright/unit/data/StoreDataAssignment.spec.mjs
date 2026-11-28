@@ -185,6 +185,38 @@ test.describe('Neo.data.Store source readiness', () => {
         expect(view.get('a')).toBe(source.get('a'));
     });
 
+    test('a payloadless load reports readiness only for the Store that emitted it', async () => {
+        const source      = createStore(),
+              replacement = createStore(),
+              ready       = [];
+        let view;
+
+        // Observable snapshots the listeners before dispatch. This one replaces the source
+        // before the old source's readiness callback sees the same event.
+        source.on('load', () => {view.sourceId = replacement.id});
+        view = createStore({sourceId: source.id});
+        await view.ready();
+
+        view.on('load', ({items}) => {
+            if (view.isLoaded) {
+                ready.push(items.length)
+            }
+        });
+
+        source.isLoaded = true;
+        source.fire('load');
+        replacement.isLoaded = true;
+        await Promise.resolve();
+
+        expect(view.isLoaded).toBe(false);
+        expect(ready).toEqual([]);
+
+        replacement.fire('load');
+
+        await expect.poll(() => ready).toEqual([0]);
+        expect(view.isLoaded).toBe(true);
+    });
+
     test('a replacement source owns readiness, including an empty load without a mutation', async () => {
         const source      = createStore(),
               replacement = createStore(),

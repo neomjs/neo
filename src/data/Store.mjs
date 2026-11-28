@@ -514,7 +514,7 @@ class Store extends Collection {
 
         if (source instanceof Store) {
             me.isLoaded = source.isLoaded;
-            source.on('load', me.onSourceLoad, me);
+            source.on('load', me.onSourceLoad, me, undefined, source);
 
             if (me.isConstructed && me.isLoaded) {
                 me.fire('load', {items: me.items})
@@ -1514,15 +1514,14 @@ class Store extends Collection {
 
     /**
      * @summary Publishes the first ready snapshot after its source's rows and load state settle.
-     * @param {Object} data
-     * @param {String} data.source Source Store ID supplied by Observable.
+     * @param {...*} args The load event arguments, followed by the Store supplied at registration.
      * @protected
      */
-    onSourceLoad({source: sourceId}) {
+    onSourceLoad(...args) {
         const me     = this,
-              source = me.getSource();
+              source = args.at(-1);
 
-        if (me.isLoaded || source?.id !== sourceId) return;
+        if (me.isLoaded || source !== me.getSource()) return;
 
         // A source add can emit load before setting isLoaded and before its view mirrors the rows.
         queueMicrotask(() => {
