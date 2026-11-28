@@ -5,6 +5,22 @@
         "dropped": "Unread custom property removed at its package move (#22295 rule 9, #22483)."
     },
     "entries": {
+        "--breadcrumb-folders-background": {
+            "to": "--neo-breadcrumb-folders-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--breadcrumb-folders-muted": {
+            "to": "--neo-breadcrumb-folders-detail-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--breadcrumb-folders-rule": {
+            "to": "--neo-breadcrumb-folders-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--breadcrumb-folders-text": {
+            "to": "--neo-breadcrumb-folders-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
         "--context-files-accent": {
             "to": "--neo-context-files-icon-color",
             "rule": "neo-prefix+css-property-suffix"
