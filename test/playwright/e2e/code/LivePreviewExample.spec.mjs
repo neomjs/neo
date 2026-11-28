@@ -38,5 +38,22 @@ test.describe('Live preview example (Neural Link)', () => {
         await page.locator('.neo-examples-livepreview-header .neo-button').click();
         await expect(page.locator('.neo-examples-livepreview')).toHaveClass(/\bneo-theme-neo-dark\b/);
         await expect(page.locator('.neo-code-live-preview .monaco-editor').first()).toHaveClass(/\bvs-dark\b/)
-    })
+    });
+
+    for (const scheme of ['light', 'dark']) {
+        test(`Material ${scheme} can use the editor tabs with a pill-shaped Button theme`, async ({page}) => {
+            const theme = `neo-theme-material-${scheme}`;
+            await page.goto(`${EXAMPLE_URL}?theme=${theme}`);
+            await expect(page.locator(`.${theme}`).first()).toBeAttached();
+
+            const preview = page.locator('.neo-code-live-preview');
+            await expect(preview.locator('.live-preview-container')).toHaveCSS('border-top-left-radius', '11px');
+            await expect(preview.locator('.view-lines')).toContainText('defineComponent');
+
+            await preview.getByRole('tab', {name: 'Preview', exact: true}).click();
+            await expect(preview.getByRole('button', {name: 'Count: 0', exact: true})).toBeVisible();
+            await preview.getByRole('tab', {name: 'Source', exact: true}).click();
+            await expect(preview.locator('.view-lines')).toBeVisible()
+        })
+    }
 });

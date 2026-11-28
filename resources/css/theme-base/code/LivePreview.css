@@ -1,5 +1,6 @@
 [class*="neo-theme-"] {
     --neo-live-preview-border-color           : var(--neo-color-border-default);
+    --neo-live-preview-container-border-radius: var(--neo-radius-medium, var(--neo-button-border-radius));
     --neo-live-preview-container-box-shadow   : var(--neo-elevation-1);
     --neo-live-preview-header-background-color: var(--neo-color-background-surface-raised);
 }
