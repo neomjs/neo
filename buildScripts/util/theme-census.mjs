@@ -11,8 +11,8 @@
  * in structural rules (`radiusLiterals` in `themeCss.mjs`, the reading `check-theme-radius-literals`
  * enforces), and the words that name a background, a text colour, an icon colour and a state.
  *
- * A report, not a guard: a finding never fails the run, and there is no baseline and no workflow. A rule
- * worth enforcing becomes its own guard once the design system names it.
+ * The default report prints findings without failing. Versioning and publishing use `--require-complete`
+ * to refuse an Engine release while either scheme of any paired theme has unresolved Engine reads.
  *
  * Reading rules: comments are stripped (`themeCss.mjs`, shared with the theme guards); a declaration is
  * `--name: value` ended by `;` or by the block's `}`; a read is `var(--name` followed by `,` (a fallback)
@@ -29,6 +29,7 @@
  *     npm run theme-census                   Markdown tables for resources/css
  *     npm run theme-census -- --json         the census object
  *     npm run theme-census -- --root <dir>   another tree holding src/ and theme-* directories
+ *     npm run theme-census -- --require-complete   require all paired themes to resolve every Engine read
  */
 import fs                                                                                                          from 'node:fs';
 import path                                                                                                        from 'node:path';
@@ -479,5 +480,30 @@ if (isEntryModule(import.meta.url)) {
         root   = index === -1 ? cssRoot : path.resolve(args[index + 1]),
         census = collectThemeCensus({root});
 
-    process.stdout.write(args.includes('--json') ? JSON.stringify(census, null, 4) + '\n' : renderCensus(census, path.relative(process.cwd(), root) || '.'))
+    if (args.includes('--require-complete')) {
+        const classes = Object.keys(resolveThemeClassMap({root})),
+              schemes = census.pairs.flatMap(({dark, light}) => [dark, light]);
+
+        if (!schemes.length) {
+            console.error('theme-census: no light/dark pair found for release');
+            process.exitCode = 1
+        }
+        for (const cls of classes) {
+            const match = /^(.*)-(dark|light)$/.exec(cls);
+            if (match && !classes.includes(`${match[1]}-${match[2] === 'light' ? 'dark' : 'light'}`)) {
+                console.error(`theme-census: ${cls} is missing its companion scheme`);
+                process.exitCode = 1
+            }
+        }
+        for (const name of schemes) {
+            const missing = census.themes[name].unresolved.engine;
+
+            if (missing.length) {
+                console.error(`theme-census: unresolved Engine reads for ${name} (${missing.length}): ${missing.join(', ')}`);
+                process.exitCode = 1
+            }
+        }
+    } else {
+        process.stdout.write(args.includes('--json') ? JSON.stringify(census, null, 4) + '\n' : renderCensus(census, path.relative(process.cwd(), root) || '.'))
+    }
 }
