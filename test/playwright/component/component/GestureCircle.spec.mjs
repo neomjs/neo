@@ -347,15 +347,21 @@ test('scrolling beside Circle stays native when a second touch joins, and fresh 
           {cdp, circle, errors, expectMotion, proxy, readApp, receipt, send} = fixture;
 
     try {
-        const host = circle.locator('..');
+        const front = circle.locator('.neo-circle-front'),
+              host  = circle.locator('..');
 
         // Give the stock example's surrounding surface real overflow without overriding Circle's
         // own touch-action policy or adding a JS scroll handler.
-        await host.evaluate(node => {
+        const originalStyle = await host.evaluate(node => {
+            const style  = node.style.cssText,
+                  spacer = document.createElement('div');
+
             Object.assign(node.style, {display: 'block', height: '460px', flex: 'none', overflowY: 'auto', paddingInlineStart: '32px'});
-            const spacer = document.createElement('div');
+            spacer.dataset.testid = 'native-scroll-spacer';
             Object.assign(spacer.style, {height: '900px', pointerEvents: 'none'});
-            node.append(spacer)
+            node.append(spacer);
+
+            return style
         });
         await expect.poll(() => host.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(200);
         await expect.poll(() => circle.evaluate(node => getComputedStyle(node).touchAction)).toBe('none');
@@ -396,16 +402,18 @@ test('scrolling beside Circle stays native when a second touch joins, and fresh 
         await expectMotion(45, 1);
         await expect(proxy).toHaveCount(0);
 
-        await host.evaluate(node => {node.scrollTop = 0});
-        await expect.poll(() => host.evaluate(node => node.scrollTop)).toBe(0);
+        // Restore the stock layout before the independent rotation gestures.
+        await host.getByTestId('native-scroll-spacer').evaluate((spacer, style) => {
+            spacer.parentElement.style.cssText = style;
+            spacer.remove()
+        }, originalStyle);
 
         for (const [label, collapsed, turn, angle, index] of [
             ['Collapse', true, 30, 75, 2], ['Expand', false, -30, 45, 1]
         ]) {
             await page.getByRole('button', {name: label, exact: true}).tap();
             await expect.poll(async () => (await readApp()).collapsed).toBe(collapsed);
-            await host.evaluate(node => {node.scrollTop = 0});
-            await expect.poll(() => host.evaluate(node => node.scrollTop)).toBe(0);
+            await expect.poll(() => front.evaluate(node => node.classList.contains('neo-circle-collapsed'))).toBe(collapsed);
 
             const pair  = await circlePair(circle),
                   owner = await startPair(fixture, pair(0));
@@ -426,9 +434,34 @@ test('scrolling beside Circle stays native when a second touch joins, and fresh 
     }
 });
 
+/**
+ * @summary Completes the preceding wheel hover and waits for a fresh expansion before choosing an item.
+ * @param {import('@playwright/test').Page} page
+ * @param {import('@playwright/test').Locator} circle
+ * @param {Function} readApp
+ * @param {Boolean} [touch=false]
+ */
+async function expandForDrag(page, circle, readApp, touch=false) {
+    const front  = circle.locator('.neo-circle-front'),
+          expand = page.getByRole('button', {name: 'Expand', exact: true});
+
+    await page.mouse.move(0, 0);
+    await expect.poll(async () => (await readApp()).collapsed).toBe(true);
+    await expect(front).toHaveClass(/neo-circle-collapsed/);
+
+    if (touch) {
+        await expand.tap()
+    } else {
+        await expand.click()
+    }
+
+    await expect.poll(async () => (await readApp()).collapsed).toBe(false);
+    await expect(front).not.toHaveClass(/neo-circle-collapsed/);
+}
+
 test('Circle rotation takes over its active item drag and suppresses a competing drag', async ({page}) => {
     const fixture                                                   = await bootCircle(page),
-          {cdp, circle, errors, expectMotion, proxy, receipt, send} = fixture;
+          {cdp, circle, errors, expectMotion, proxy, readApp, receipt, send} = fixture;
 
     const startItemDrag = async () => {
         let item;
@@ -456,7 +489,7 @@ test('Circle rotation takes over its active item drag and suppresses a competing
         await page.mouse.move(item.x + 48, item.y + 5, {steps: 6})
     };
 
-    await page.getByText('Expand', {exact: true}).click();
+    await expandForDrag(page, circle, readApp);
 
     await page.evaluate(() => {
         const addon  = Neo.main.addon.DragDrop,
@@ -512,10 +545,10 @@ test('Circle rotation takes over its active item drag and suppresses a competing
 test('a second touch takes over a held Circle item drag and rotates without its proxy', async ({page}, testInfo) => {
     await page.setViewportSize({width: 390, height: 844});
 
-    const {cdp, circle, errors, expectMotion, proxy, receipt, send} = await bootCircle(page),
+    const {cdp, circle, errors, expectMotion, proxy, readApp, receipt, send} = await bootCircle(page),
           snapshots = [];
 
-    await page.getByText('Expand', {exact: true}).click();
+    await expandForDrag(page, circle, readApp, true);
 
     await page.evaluate(async () => {
         const addon  = Neo.main.addon.DragDrop,
