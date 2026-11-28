@@ -20,8 +20,28 @@ const
      */
     lateSetReports = new Set(),
     cloneMap       = {
-        Array(obj, deep, ignoreNeoInstances) {
-            return !deep ? obj.slice() : obj.map(val => Neo.clone(val, deep, ignoreNeoInstances))
+        Array(obj, deep, ignoreNeoInstances, seen) {
+            if (!deep) {
+                return obj.slice()
+            }
+
+            if (seen.has(obj)) {
+                return seen.get(obj)
+            }
+
+            const
+                len = obj.length,
+                out = new Array(len);
+
+            seen.set(obj, out);
+
+            for (let i = 0; i < len; i++) {
+                if (i in obj) {
+                    out[i] = Neo.clone(obj[i], true, ignoreNeoInstances, seen)
+                }
+            }
+
+            return out
         },
         Date(obj) {
             return new Date(obj.valueOf())
@@ -29,19 +49,35 @@ const
         Map(obj) {
             return new Map(obj) // shallow copy
         },
-        NeoInstance(obj, ignoreNeoInstances) {
-            return ignoreNeoInstances ? obj : Neo.cloneNeoInstance(obj)
+        NeoInstance(obj, deep, ignoreNeoInstances) {
+            return deep || ignoreNeoInstances ? obj : Neo.cloneNeoInstance(obj)
         },
         Set(obj) {
             return new Set(obj)
         },
-        Object(obj, deep, ignoreNeoInstances) {
+        Object(obj, deep, ignoreNeoInstances, seen) {
+            if (!deep) {
+                const out = {};
+
+                // Use Reflect.ownKeys() to include symbol properties (e.g., for config descriptors)
+                for (const key of Reflect.ownKeys(obj)) {
+                    out[key] = obj[key]
+                }
+
+                return out
+            }
+
+            if (seen.has(obj)) {
+                return seen.get(obj)
+            }
+
             const out = {};
+
+            seen.set(obj, out);
 
             // Use Reflect.ownKeys() to include symbol properties (e.g., for config descriptors)
             for (const key of Reflect.ownKeys(obj)) {
-                const value = obj[key];
-                out[key] = !deep ? value : Neo.clone(value, deep, ignoreNeoInstances)
+                out[key] = Neo.clone(obj[key], true, ignoreNeoInstances, seen)
             }
 
             return out
@@ -245,14 +281,30 @@ Neo = globalThis.Neo = Object.assign({
     },
 
     /**
+     * @summary Clones arrays, plain objects, `Date`, `Map`, `Set`, and (on shallow calls only) `Neo.core.Base` instances.
+     *
+     * A `Neo.core.Base` instance is cloned via {@link module:Neo.cloneNeoInstance} only when `deep` is `false` and
+     * `ignoreNeoInstances` is `false`; a deep clone never clones the Neo instances it meets. Deep walks track visited
+     * `Array` and `Object` references in a `WeakMap` so cyclic inputs produce a copy with the same cycles.
      * @memberOf module:Neo
      * @param {Object|Array|*} obj
-     * @param {Boolean} deep=false               Set this to true in case you want to clone nested objects as well
-     * @param {Boolean} ignoreNeoInstances=false returns existing instances if set to true
+     * @param {Boolean}        [deep=false]               True deep-clones nested arrays/objects while keeping Neo instances
+     * @param {Boolean}        [ignoreNeoInstances=false] True returns a top-level Neo instance as-is on a shallow clone
+     * @param {WeakMap}        [seen]                     Internal source-to-copy map for recursive deep walks
      * @returns {Object|Array|*} the cloned input
      */
-    clone(obj, deep=false, ignoreNeoInstances=false) {
-        return cloneMap[Neo.typeOf(obj)]?.(obj, deep, ignoreNeoInstances) || obj
+    clone(obj, deep=false, ignoreNeoInstances=false, seen) {
+        const fn = cloneMap[Neo.typeOf(obj)];
+
+        if (!fn) {
+            return obj
+        }
+
+        if (deep && !(seen instanceof WeakMap)) {
+            seen = new WeakMap()
+        }
+
+        return fn(obj, deep, ignoreNeoInstances, seen)
     },
 
     /**
