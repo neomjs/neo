@@ -1,19 +1,16 @@
 .neo-trigger-clear {
-    border-left-color: var(--neo-textfield-border-color);
-    overflow         : hidden;
-    transition       : 250ms width cubic-bezier(0.4, 0, 0.2, 1);
-
-    &.neo-align-start {
-        border-left : 0;
-        border-right: 1px solid var(--neo-textfield-border-color);
-
-        &.neo-is-hidden {
-            border-right-color: transparent;
-        }
-    }
+    /* The × glyph reads heavier than the others at one font size */
+    font-size : calc(var(--neo-trigger-icon-size) * .92);
+    overflow  : hidden;
+    transition: 250ms flex-basis cubic-bezier(0.4, 0, 0.2, 1), 250ms width cubic-bezier(0.4, 0, 0.2, 1);
 
     &.neo-is-hidden {
-        border-left-color: transparent;
-        width            : 0;
+        flex-basis: 0;
+        width     : 0;
     }
+}
+
+/* At rest the clear stays out of sight, keeping its place; hovering or focusing the field shows it */
+.neo-textfield:not(:hover, .neo-hovered, .neo-focus) .neo-trigger-clear {
+    visibility: hidden;
 }

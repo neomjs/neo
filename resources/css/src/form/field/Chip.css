@@ -22,11 +22,16 @@
         flex-basis: auto;
     }
 
+    /* With chips, the first line is a row of chips, or of the input where that is taller */
+    &:has(.neo-chip-field-values > *) > .neo-input-wrapper > .neo-field-trigger {
+        margin-top: calc((max(var(--neo-chip-height), var(--neo-chipfield-input-height)) - var(--neo-trigger-size)) / 2);
+    }
+
     .neo-input-wrapper {
-        align-items: center;
+        align-items: flex-start;
         gap        : 4px;
         overflow   : visible;
-        padding    : 2px 4px;
+        padding    : var(--neo-chipfield-padding);
 
         /* The chips and the input wrap here; the triggers stay at the wrapper's start and end */
         .neo-chipfield-flow {
@@ -58,16 +63,16 @@
         /* The 80 px basis wraps the input under the chips; a flow narrower than that shrinks it */
         .neo-textfield-input {
             flex      : 1 1 80px;
-            min-height: var(--neo-textfield-input-height);
+            min-height: var(--neo-chipfield-input-height);
             min-width : 0;
             padding   : var(--neo-textfield-input-padding);
             width     : auto;
         }
 
-        /* The wrapper centres its triggers instead of stretching them, so each keeps one row's height as its hit
-           area while the chips grow the wrapper */
-        .neo-field-trigger {
-            height: var(--neo-textfield-input-height);
+        /* The triggers keep the first line, centred on its midline, so they stay where they are as chips add lines */
+        > .neo-field-trigger {
+            align-self: flex-start;
+            margin-top: calc((var(--neo-chipfield-input-height) - var(--neo-trigger-size)) / 2);
         }
     }
 }

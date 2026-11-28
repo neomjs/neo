@@ -1,0 +1,6 @@
+[class*="neo-theme-"] {
+    /* The input row of a chip field, and the wrapper's inset; the end stays 0 so its triggers share the
+       column of every other field's triggers */
+    --neo-chipfield-input-height: var(--neo-textfield-input-height);
+    --neo-chipfield-padding     : 2px 0 2px 4px;
+}

@@ -1,19 +1,31 @@
+/* A trigger is a round icon button: centred in its row, it keeps its size in a taller field, and no divider
+   marks it off from the input. The last one keeps an inset from the field's end, so the trailing triggers of
+   stacked fields share one column. */
 .neo-field-trigger {
     align-items    : center;
-    border-left    : var(--neo-trigger-border-width) solid var(--neo-textfield-border-color);
+    align-self     : center;
+    border-radius  : 50%;
     color          : var(--neo-trigger-color);
     cursor         : pointer;
     display        : flex;
-    flex-shrink    : 0;
-    font-size      : 14px;
+    flex           : 0 0 var(--neo-trigger-size);
+    font-size      : var(--neo-trigger-icon-size);
+    height         : var(--neo-trigger-size);
     justify-content: center;
-    line-height    : 26px;
     text-align     : center;
-    width          : 22px;
+    width          : var(--neo-trigger-size);
 
-    &.neo-align-start {
-        border-left : 0;
-        border-right: var(--neo-trigger-border-width) solid var(--neo-textfield-border-color);
+    &:last-child:not(.neo-align-start) {
+        margin-inline-end: var(--neo-trigger-inset-end);
+    }
+
+    &.neo-align-start:first-child {
+        margin-inline-start: var(--neo-trigger-inset-end);
+    }
+
+    /* At one font size the solid chevron reads larger than the other glyphs */
+    &.fa-chevron-down {
+        font-size: calc(var(--neo-trigger-icon-size) * .78);
     }
 
     &::before {

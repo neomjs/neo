@@ -1,0 +1,6 @@
+/* Material 3: a trailing icon button, its glyph within a 40 px state layer, 4 px from the field's end */
+:where(.neo-theme-material-light, .neo-theme-material-dark) {
+    --neo-trigger-icon-size: 18px;
+    --neo-trigger-inset-end: 4px;
+    --neo-trigger-size     : 40px;
+}

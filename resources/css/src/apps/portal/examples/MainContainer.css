@@ -34,7 +34,6 @@
         --neo-textfield-input-placeholder-color  : var(--portal-examples-text-muted);
         --neo-textfield-input-placeholder-opacity: 0.9;
         --neo-trigger-background-color-hover     : transparent;
-        --neo-trigger-border-width               : 0px;
         --neo-trigger-color                      : var(--portal-examples-text-muted);
         --neo-trigger-color-hover                : var(--portal-examples-text);
 

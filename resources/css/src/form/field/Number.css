@@ -14,9 +14,12 @@
 
     .neo-input-wrapper {
         .neo-field-trigger {
+            /* Two stacked halves, like a native spinner: the one trigger that spans its row */
             &.neo-spin-buttons {
-                border-left   : 0;
+                align-self    : stretch;
+                border-radius : 0;
                 flex-direction: column;
+                height        : auto;
 
                 &:hover {
                     background-color: inherit;
@@ -28,7 +31,6 @@
 
     .neo-spin-button {
         align-items    : center;
-        border-left    : 1px solid var(--neo-textfield-border-color);
         color          : var(--neo-trigger-color);
         cursor         : pointer;
         display        : flex;

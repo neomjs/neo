@@ -1,6 +1,5 @@
 :root .neo-theme-dark {
     --neo-trigger-background-color-hover: #33343d;
-    --neo-trigger-border-width          : 1px;
     --neo-trigger-color                 : #bbb;
     --neo-trigger-color-hover           : #ddd;
 }

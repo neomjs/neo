@@ -18,10 +18,10 @@ class Picker extends Base {
          */
         ntype: 'trigger-picker',
         /**
-         * @member {String|null} iconCls='fa fa-caret-down'
+         * @member {String|null} iconCls='fa fa-chevron-down'
          * @reactive
          */
-        iconCls: 'fa fa-caret-down',
+        iconCls: 'fa fa-chevron-down',
         /**
          * Internal flag used by field.getTrigger()
          * @member {String} type='picker'
