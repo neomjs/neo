@@ -2,53 +2,53 @@
    Same discipline: dashboard-example tokens only; theme variance rides the example-owned layer. */
 
 .agentos-dockdemo-switcher {
-    background   : var(--dashboard-example-panel);
-    border-bottom: 1px solid var(--dashboard-example-line);
-    flex   : 0 0 auto;
-    height : 44px;
-    padding: 6px 8px; /* the docks' gutter, so bar and docks share one edge */
+    background   : var(--neo-dashboard-example-pane-background-color);
+    border-bottom: 1px solid var(--neo-dashboard-example-border-color);
+    flex         : 0 0 auto;
+    height       : 44px;
+    padding      : 6px 8px; /* the docks' gutter, so bar and docks share one edge */
 
     .agentos-dockdemo-switcher-label {
-        color         : var(--dashboard-example-ink-dim);
-        font-family   : var(--dashboard-example-font-mono);
+        color         : var(--neo-dashboard-example-caption-color);
+        font-family   : var(--neo-dashboard-example-terminal-font-family);
         font-size     : 11px;
         letter-spacing: .08em;
         text-transform: uppercase;
     }
 
     .agentos-dockdemo-switcher-btn {
-        background   : var(--dashboard-example-panel-2);
-        border       : 1px solid var(--dashboard-example-line);
+        background   : var(--neo-dashboard-example-metric-background-color);
+        border       : 1px solid var(--neo-dashboard-example-border-color);
         border-radius: 6px;
-        color        : var(--dashboard-example-ink);
-        font-family  : var(--dashboard-example-font-mono);
+        color        : var(--neo-dashboard-example-color);
+        font-family  : var(--neo-dashboard-example-terminal-font-family);
         margin-left  : 6px;
 
         .neo-button-text {
-            color: var(--dashboard-example-ink);
+            color: var(--neo-dashboard-example-color);
         }
     }
 }
 
 .agentos-dockdemo-restore-report {
-    background : color-mix(in srgb, var(--dashboard-example-signal) 10%, var(--dashboard-example-panel));
-    border-bottom: 1px solid var(--dashboard-example-line);
-    color      : var(--dashboard-example-ink);
-    flex       : 0 0 auto;
-    font-family: var(--dashboard-example-font-mono);
-    font-size  : 11px;
-    line-height: 1.45;
-    padding    : 7px 12px;
+    background   : var(--neo-dashboard-example-restore-report-background-color);
+    border-bottom: 1px solid var(--neo-dashboard-example-border-color);
+    color        : var(--neo-dashboard-example-color);
+    flex         : 0 0 auto;
+    font-family  : var(--neo-dashboard-example-terminal-font-family);
+    font-size    : 11px;
+    line-height  : 1.45;
+    padding      : 7px 12px;
 
     strong {
-        color: var(--dashboard-example-signal);
+        color: var(--neo-dashboard-example-clock-color);
     }
 }
 
 .agentos-dockdemo-counter-pane {
     align-items    : center;
-    background     : var(--dashboard-example-panel);
-    border         : 1px solid var(--dashboard-example-line-soft);
+    background     : var(--neo-dashboard-example-pane-background-color);
+    border         : 1px solid var(--neo-dashboard-example-pane-border-color);
     border-radius  : 8px;
     display        : flex;
     flex-direction : column;
@@ -56,29 +56,29 @@
     justify-content: center;
 
     .agentos-dockdemo-counter-label {
-        color         : var(--dashboard-example-ink-dim);
-        font-family   : var(--dashboard-example-font-mono);
+        color         : var(--neo-dashboard-example-caption-color);
+        font-family   : var(--neo-dashboard-example-terminal-font-family);
         font-size     : 12px;
         letter-spacing: .12em;
     }
 
     .agentos-dockdemo-counter-value {
-        color      : var(--dashboard-example-signal);
-        font-family: var(--dashboard-example-font-mono);
+        color      : var(--neo-dashboard-example-clock-color);
+        font-family: var(--neo-dashboard-example-terminal-font-family);
         font-size  : 34px;
         font-weight: 700;
     }
 
     .agentos-dockdemo-counter-note {
-        color      : var(--dashboard-example-ink-dim);
-        font-size  : 11px;
-        font-style : italic;
+        color     : var(--neo-dashboard-example-caption-color);
+        font-size : 11px;
+        font-style: italic;
     }
 }
 
 /* the pop-out window: a bare stage for the reparented pane — full-bleed, token ground */
 .agentos-dockdemo-popout-host {
-    background: var(--dashboard-example-ground);
+    background: var(--neo-dashboard-example-background-color);
     padding   : 10px;
 
     > * {
@@ -92,7 +92,7 @@
    (display:none / visibility:hidden would silence the live region — this deliberately is
    a one-line, low-emphasis strip instead of a visually-hidden clip) */
 .agentos-dockdemo-kbd-live {
-    color     : var(--dashboard-example-ink-dim);
+    color     : var(--neo-dashboard-example-caption-color);
     font-size : 11px;
     min-height: 14px;
     padding   : 0 12px;
