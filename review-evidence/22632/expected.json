@@ -1,0 +1,6 @@
+[
+    {"component": "dialog", "theme": "neo-theme-neo-light", "part": ".neo-dialog", "property": "background-color", "reason": "A dialog floats on surface-raised, no longer on the page surface."},
+    {"component": "dialog", "theme": "neo-theme-neo-light", "part": ".neo-dialog", "property": "box-shadow", "reason": "Dialogs bind elevation-4, whose contact and ambient layers read shadow-strong."},
+    {"component": "dialog", "theme": "neo-theme-neo-dark", "part": ".neo-dialog", "property": "background-color", "reason": "A dialog floats on surface-raised, no longer on the page surface."},
+    {"component": "dialog", "theme": "neo-theme-neo-dark", "part": ".neo-dialog", "property": "box-shadow", "reason": "Dialogs bind elevation-4, whose contact and ambient layers read shadow-strong."}
+]
