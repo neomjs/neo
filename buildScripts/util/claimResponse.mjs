@@ -1,12 +1,17 @@
 /**
  * @module buildScripts/util/claimResponse
- * @summary Decides the automatic reply and assignment for a claim on a curated issue, which
- * `.github/workflows/claim-responder.yml` runs within a minute of the comment.
+ * @summary Decides the automatic reply and assignment for claims on curated issues and for outside authors claiming
+ * their own uncurated, unassigned issues, which `.github/workflows/claim-responder.yml` runs on issue, comment, and
+ * pull-request events.
  *
  * @description Maintainers are not online around the clock, so a claim used to wait until a seat ran, and that
  * could be many hours. The responder closes that gap while bounding claim spraying:
  *
- * - **first in line:** nothing live holds the issue and the claimant has an available curated claim in the
+ * - **own uncurated issue:** when an outside contributor claims their own newly opened or still-unassigned uncurated
+ *   issue — in the issue body (`decideIssueClaim`), in a follow-up comment (`decideClaim`), or by opening a pull
+ *   request naming it (`decidePullRequestTarget`) — the workflow assigns them without counting against curated claim
+ *   slots. Non-authors on uncurated issues and already-assigned uncurated issues get nothing.
+ * - **first in line:** nothing live holds the curated issue and the claimant has an available curated claim in the
  *   repository, so the workflow assigns them (clearing any lapsed >3-day silent outside assignee) and they can start
  *   now (`decideClaim` → `assign: true`).
  * - **at capacity:** a claimant who has filled their slots can ask again after one opens.
@@ -15,11 +20,11 @@
  *
  * Pull-request lifecycle events (`decidePullRequestTarget`, `decideTargetRemoval`, `decidePullRequestRelease`) request
  * assignment under standing and three-day ownership rules (attaching authors GitHub permits — issue commenters or
- * the issue author) for outside pull requests targeting curated issues, emitting neutral
- * overlap or residual-scope notices on held or completed targets and deduplicated release notices on unmerged closes.
- * `decideReply` preserves the `String|null` return contract for cross-repository workflows that sparse-checkout this
- * module before adopting `decideClaim`. Everything here is a pure function of data the workflow fetched, so the rules
- * are unit-tested without GitHub.
+ * the issue author) for outside pull requests targeting curated issues or the author's own unassigned uncurated issue,
+ * emitting neutral overlap or residual-scope notices on held or completed curated targets and deduplicated release
+ * notices on unmerged closes. `decideReply` preserves the `String|null` return contract for cross-repository workflows
+ * that sparse-checkout this module before adopting `decideClaim`. Everything here is a pure function of data the
+ * workflow fetched, so the rules are unit-tested without GitHub.
  */
 
 /**
@@ -237,6 +242,29 @@ export function curatedLabel(issue) {
     const names = (issue?.labels || []).map(label => typeof label === 'string' ? label : label.name);
 
     return CURATED_LABELS.find(label => names.includes(label)) || null
+}
+
+/**
+ * @summary Whether `issue` is an uncurated issue filed by the outside human `user`.
+ * @param {Object} issue A REST issue (`labels`, `pull_request`, `author_association`, `user`)
+ * @param {Object} user A REST user (`id`, `login`, `type`)
+ * @returns {Boolean}
+ */
+export function isOwnUncuratedIssue(issue, user) {
+    if (!issue || issue.pull_request || curatedLabel(issue) || !isOutsideHuman(issue)) {
+        return false
+    }
+
+    if (!user || user.type === 'Bot' || typeof user.login !== 'string' || !user.login ||
+        typeof issue.user?.login !== 'string' || !issue.user.login) {
+        return false
+    }
+
+    if (isPositiveInt(user.id) && isPositiveInt(issue.user.id)) {
+        return user.id === issue.user.id
+    }
+
+    return user.login.toLowerCase() === issue.user.login.toLowerCase()
 }
 
 /**
@@ -570,7 +598,7 @@ export function holders({claimant, comment, comments = [], events = [], issue, o
         lapsed       = new Set(staleAssignees({comment, comments, events, issue, openPullRequests, repository}).map(login => login.toLowerCase())),
         named        = new Set(),
         result       = [],
-        earlier      = earlierClaim({claimant, comment, comments, events});
+        earlier      = (!issue || curatedLabel(issue)) ? earlierClaim({claimant, comment, comments, events}) : null;
 
     for (const assignee of issue?.assignees || []) {
         const login = assignee.login.toLowerCase();
@@ -669,10 +697,90 @@ export function renderReply({assigned = false, claimant, claimLimit, commentId, 
 }
 
 /**
+ * @summary Renders the one-time automatic reply for a newly opened uncurated issue whose outside author claimed it in
+ * the issue body.
+ * @param {Object} options
+ * @param {Boolean} [options.assigned=false] True when the workflow verified `addAssignees` succeeded
+ * @param {String} options.claimant Issue author login
+ * @param {String} options.repoUrl e.g. `https://github.com/neomjs/neo`
+ * @param {Boolean} [options.welcomeBack=false] True when the author has a merged pull request across the organisation
+ * @returns {String}
+ * @private
+ */
+function renderIssueClaimReply({assigned = false, claimant, repoUrl, welcomeBack = false}) {
+    const
+        contributing = `${repoUrl}/blob/dev/CONTRIBUTING.md`,
+        footer       = `<sub>An automatic reply. [How claims work](${contributing})</sub>\n${replyMarker(claimant)}`;
+
+    if (assigned) {
+        return [
+            `Thanks for reporting and claiming this, @${claimant}, and ${welcomeBack === true ? 'welcome back' : 'welcome'}! Assigned to you — you can start now, and a maintainer will triage the labels.`,
+            '',
+            `Your claim reserves this issue for ${CLAIM_WINDOW_DAYS} days (any comment here resets the clock; we still merge the first approve-worthy PR if another lands first or a claim goes quiet).`,
+            '',
+            footer
+        ].join('\n')
+    }
+
+    return [
+        `Thanks for reporting and claiming this, @${claimant}, and ${welcomeBack === true ? 'welcome back' : 'welcome'}! You're first in line, so you can start now.`,
+        '',
+        'A maintainer confirms the assignment and triages the labels when one is online, and that can take a while. You don\'t need to wait for it.',
+        '',
+        `<sub>An automatic reply. A maintainer follows up. [How claims work](${contributing})</sub>\n${replyMarker(claimant)}`
+    ].join('\n')
+}
+
+/**
+ * @summary Decides whether a newly opened uncurated issue whose body states a claim should assign its outside author
+ * and post a single confirmation reply noting label triage, or `null` when ineligible.
+ * @param {Object} options
+ * @param {Object} options.issue The newly opened issue (REST shape)
+ * @param {Object[]} [options.comments=[]] Issue comments, checked to prevent duplicate replies
+ * @param {Object[]} [options.events=[]] Issue events
+ * @param {Object[]} [options.openPullRequests=[]] Open pull requests that resolve `issue`
+ * @param {String} options.repoUrl Repository URL (`https://github.com/owner/repo`)
+ * @param {Boolean} [options.welcomeBack=false] True when the author has a merged pull request across the organisation
+ * @returns {{assign: Boolean, assignedBody: String, body: String}|null}
+ */
+export function decideIssueClaim({issue, comments = [], events = [], openPullRequests = [], repoUrl, welcomeBack = false}) {
+    const claimant = issue?.user?.login;
+
+    if (!claimant || !issue || issue.pull_request || issue.state !== 'open' ||
+        !isOwnUncuratedIssue(issue, issue.user) || (issue.assignees || []).length > 0 || !isClaim(issue.body)) {
+        return null
+    }
+
+    const self = claimant.toLowerCase();
+
+    if (comments.some(other => isClaimReply(other, self))) {
+        return null
+    }
+
+    const
+        repository = new URL(repoUrl).pathname.slice(1),
+        boundary   = {id: 0, created_at: issue.created_at || new Date(0).toISOString()},
+        held       = holders({claimant, comment: boundary, comments, events, issue, openPullRequests, repository});
+
+    if (held.length > 0) {
+        return null
+    }
+
+    return {
+        assign      : true,
+        assignedBody: renderIssueClaimReply({assigned: true, claimant, repoUrl, welcomeBack}),
+        body        : renderIssueClaimReply({assigned: false, claimant, repoUrl, welcomeBack})
+    }
+}
+
+/**
  * Decides both assignment eligibility and reply text for `comment`, or null when it gets no reply.
  *
- * No reply for: an issue without a curated label, a pull request, a team or bot author, the issue's assignee, a
- * comment that is not a claim, or a replay. Only a fresh claim after a refusal can reopen the decision.
+ * Assigns on curated issues under standing and three-day holder rules, and on an uncurated, unassigned issue when the
+ * commenter is the issue's own outside author (without counting against curated standing slots). Everyone else on an
+ * uncurated issue, already-assigned uncurated issues, pull requests, team or bot authors, the issue's assignee,
+ * comments that are not claims, and replays get no reply. Only a fresh claim after a curated refusal can reopen the
+ * decision.
  * @param {Object} options
  * @param {Object} options.comment The new comment (REST shape)
  * @param {Object} options.issue The issue (REST shape)
@@ -686,15 +794,20 @@ export function renderReply({assigned = false, claimant, claimLimit, commentId, 
  * @param {String} options.repoUrl
  * @param {Boolean} [options.welcomeBack=false] True when the workflow verified a merged pull request across the
  * organisation (`standing(count).rung` is not null). The greetings then say "welcome back".
- * @returns {{assign: Boolean, assignedBody?: String, body: String, unassign?: String[], updateCommentId?: Number}|null}
+ * @returns {{assign: Boolean, assignedBody: (String|undefined), body: String, unassign: (String[]|undefined), updateCommentId: (Number|undefined)}|null}
  * A still-blocked retry updates the workflow's existing refusal and the comment ID it covers.
  */
 export function decideClaim({comment, issue, comments = [], events = [], openPullRequests = [], candidates = [], heldByClaimant = [], claimLimit, repoUrl, welcomeBack = false}) {
     const
-        claimant = comment?.user?.login,
-        label    = curatedLabel(issue);
+        claimant     = comment?.user?.login,
+        label        = curatedLabel(issue),
+        ownUncurated = !label && isOwnUncuratedIssue(issue, comment?.user);
 
-    if (!claimant || !label || issue?.pull_request || !isOutsideHuman(comment)) {
+    if (!claimant || (!label && !ownUncurated) || issue?.pull_request || !isOutsideHuman(comment)) {
+        return null
+    }
+
+    if (ownUncurated && (issue.state === 'closed' || (issue.assignees || []).length > 0)) {
         return null
     }
 
@@ -734,8 +847,22 @@ export function decideClaim({comment, issue, comments = [], events = [], openPul
 
     const
         repository = new URL(repoUrl).pathname.slice(1),
-        held       = holders({claimant, comment, comments, events, issue, openPullRequests, repository}),
-        otherHeld  = [...new Set(heldByClaimant)].filter(number => number !== issue.number).sort((a, b) => a - b);
+        held       = holders({claimant, comment, comments, events, issue, openPullRequests, repository});
+
+    if (ownUncurated) {
+        if (held.length > 0) {
+            return null
+        }
+
+        return {
+            assign      : true,
+            assignedBody: renderReply({assigned: true, claimant, label, repoUrl, welcomeBack}),
+            body        : renderReply({assigned: false, claimant, label, repoUrl, welcomeBack}),
+            unassign    : []
+        }
+    }
+
+    const otherHeld = [...new Set(heldByClaimant)].filter(number => number !== issue.number).sort((a, b) => a - b);
 
     if (held.length || otherHeld.length >= (claimLimit === 2 ? 2 : 1)) {
         const body = renderReply({
@@ -1190,9 +1317,10 @@ export function renderOverlapNotice({author, issueNumber, prNumber, holders: hel
 }
 
 /**
- * @summary Evaluates one newly targeted curated issue for a pull request: requests assignment under standing and
- * expiry rules (which GitHub attaches only when the author has commented on or authored the issue), or emits a
- * neutral overlap or residual-scope notice on the pull request, with zero fabricated issue comments.
+ * @summary Evaluates one newly targeted issue for a pull request: curated issues (requesting assignment under standing
+ * and expiry rules, or emitting a neutral overlap or residual-scope notice) and the pull-request author's own open,
+ * unassigned, uncurated issue (requesting assignment without consuming curated standing capacity; everyone else or
+ * already-assigned uncurated issues get `null`), with zero fabricated issue comments.
  * @param {Object} options
  * @param {Object} options.pullRequest REST pull request payload (`number`, `user`, `created_at`)
  * @param {Object} options.issue Target REST issue payload
@@ -1213,8 +1341,11 @@ export function decidePullRequestTarget({
 }) {
     assertPullRequestIdentity(pullRequest);
 
-    const label = curatedLabel(issue);
-    if (!issue || issue.pull_request || !label) {
+    const
+        label        = curatedLabel(issue),
+        ownUncurated = !label && isOwnUncuratedIssue(issue, pullRequest.user);
+
+    if (!issue || issue.pull_request || (!label && !ownUncurated)) {
         return null
     }
 
@@ -1241,7 +1372,7 @@ export function decidePullRequestTarget({
         );
 
     if (issue.state !== 'open') {
-        if (mergedOthers.length < 1 || hasCompletedNotice(mergedOthers[0].number)) {
+        if (!label || mergedOthers.length < 1 || hasCompletedNotice(mergedOthers[0].number)) {
             return null
         }
 
@@ -1259,6 +1390,10 @@ export function decidePullRequestTarget({
         }
     }
 
+    if (ownUncurated && (issue.assignees || []).length > 0) {
+        return null
+    }
+
     // Redelivery, reopen or an author who already holds the issue makes no second assignment or notice.
     if ((issue.assignees || []).some(assignee => String(assignee.login).toLowerCase() === authorLower)) {
         return null
@@ -1269,7 +1404,7 @@ export function decidePullRequestTarget({
         held     = holders({claimant: author, comment: boundary, comments, events, issue, openPullRequests, repository});
 
     if (held.length > 0) {
-        if (hasOverlap()) {
+        if (!label || hasOverlap()) {
             return null
         }
 
@@ -1287,10 +1422,12 @@ export function decidePullRequestTarget({
         }
     }
 
-    const otherHeld = [...new Set(heldByAuthor)].filter(number => number !== issue.number);
+    if (!ownUncurated) {
+        const otherHeld = [...new Set(heldByAuthor)].filter(number => number !== issue.number);
 
-    if (otherHeld.length >= (claimLimit === 2 ? 2 : 1)) {
-        return {assign: false}
+        if (otherHeld.length >= (claimLimit === 2 ? 2 : 1)) {
+            return {assign: false}
+        }
     }
 
     return {

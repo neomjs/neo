@@ -87,6 +87,16 @@ test.describe('claim-responder rule modules reach the job without a checkout (#2
         folders.forEach(folder => fs.rmSync(folder, {force: true, recursive: true}));
     });
 
+    test('the workflow triggers include issues opened alongside comment, pull request, and reusable call paths', () => {
+        const workflow = yaml.load(raw);
+
+        expect(workflow.on.issues).toEqual({types: ['opened']});
+        expect(workflow.on.issue_comment).toEqual({types: ['created']});
+        expect(workflow.on.pull_request_target).toEqual({types: ['opened', 'reopened', 'edited', 'closed']});
+        expect(workflow.on.workflow_call).toBeNull();
+        expect(raw).toContain('# - `issues` (`opened`):');
+    });
+
     test('the fetch names every module the script imports, and every module those import', () => {
         const fetched = fetchRun.match(/for module in ([^;]+); do/)[1].trim().split(/\s+/);
 

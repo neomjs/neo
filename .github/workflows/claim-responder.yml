@@ -1,16 +1,19 @@
-# Answers claim comments on curated issues (`good first issue`, `help wanted`) because no maintainer is online around
-# the clock, and counts outside pull requests targeting curated issues as claims:
+# Answers claims on curated issues (`good first issue`, `help wanted`) and self-filed claims by outside authors on
+# their own uncurated, unassigned issues because no maintainer is online around the clock:
 #
+# - `issues` (`opened`): assigns an outside author whose new uncurated, unassigned issue body states a claim, and posts
+#   one confirmation reply noting that a maintainer triages the labels. Non-claim issue bodies get nothing.
 # - `issue_comment` (`created`): assigns first-in-line outside claimants under their standing cap (clearing any lapsed
-#   >3-day silent outside assignee), names holders on held issues, and offers rotated alternatives. An unrecognized
-#   outside comment gets one claiming hint per account on an unclaimed issue; a hint never reserves it.
+#   >3-day silent outside assignee) or an outside author claiming their own unassigned uncurated issue, names holders
+#   on held curated issues, and offers rotated alternatives. An unrecognized outside comment gets one claiming hint per
+#   account on an unclaimed curated issue; a hint never reserves it.
 # - `pull_request_target` (`opened`, `reopened`, `edited`, `closed`): requests assignment for outside authors targeting
-#   unclaimed curated issues (attaching authors GitHub permits — issue commenters or the issue author — without
-#   fabricating issue comments), posts neutral overlap or residual-scope notices on held or already-completed issues,
-#   reconciles bot-created PR assignments safely when targets are removed, posts one deduplicated release notice on
-#   open curated issues when an unmerged PR closes at or after the active release boundary (`vars.NEO_CLAIM_RELEASE_SINCE`
-#   or `CLAIM_RELEASE_SINCE`; disabled while `null`), and catches errors on `closed` events with a warning so closed
-#   heads never carry stuck failed checks.
+#   unclaimed curated issues or their own unassigned uncurated issue (attaching authors GitHub permits — issue
+#   commenters or the issue author — without fabricating issue comments), posts neutral overlap or residual-scope
+#   notices on held or already-completed curated issues, reconciles bot-created PR assignments safely when curated
+#   targets are removed, posts one deduplicated release notice on open curated issues when an unmerged PR closes at or
+#   after the active release boundary (`vars.NEO_CLAIM_RELEASE_SINCE` or `CLAIM_RELEASE_SINCE`; disabled while `null`),
+#   and catches errors on `closed` events with a warning so closed heads never carry stuck failed checks.
 #
 # Security boundary: `pull_request_target` runs with repository write permissions against fork PRs, so this workflow
 # accepts direct Engine events and `workflow_call` with zero inputs, verifies `job.workflow_sha` is a full 40-character
@@ -24,6 +27,8 @@
 name: Claim responder
 
 on:
+  issues:
+    types: [opened]
   issue_comment:
     types: [created]
   pull_request_target:
@@ -39,12 +44,23 @@ jobs:
   respond:
     if: >-
       (
+        github.event_name == 'issues' &&
+        github.event.action == 'opened' &&
+        github.event.issue.state == 'open' &&
+        github.event.issue.user.type != 'Bot' &&
+        !contains(fromJSON('["COLLABORATOR","MEMBER","OWNER"]'), github.event.issue.author_association)
+      ) || (
         github.event_name == 'issue_comment' &&
         !github.event.issue.pull_request &&
         github.event.issue.state == 'open' &&
         github.event.comment.user.type != 'Bot' &&
         !contains(fromJSON('["COLLABORATOR","MEMBER","OWNER"]'), github.event.comment.author_association) &&
-        (contains(github.event.issue.labels.*.name, 'good first issue') || contains(github.event.issue.labels.*.name, 'help wanted'))
+        (
+          contains(github.event.issue.labels.*.name, 'good first issue') ||
+          contains(github.event.issue.labels.*.name, 'help wanted') ||
+          github.event.comment.user.id == github.event.issue.user.id ||
+          github.event.comment.user.login == github.event.issue.user.login
+        )
       ) || (
         github.event_name == 'pull_request_target' &&
         github.event.pull_request.user.type != 'Bot' &&
@@ -89,8 +105,8 @@ jobs:
           script: |
             const {
               CLAIM_RELEASE_SINCE, TEAM_ASSOCIATIONS, changedCloseTargets, closeTargets, curatedLabel, decideClaim,
-              decidePullRequestRelease, decidePullRequestTarget, decideTargetRemoval, decideWithdrawal, isClaim,
-              isOutsideHuman, isTeamPermission, isWithdrawal
+              decideIssueClaim, decidePullRequestRelease, decidePullRequestTarget, decideTargetRemoval,
+              decideWithdrawal, isClaim, isOutsideHuman, isOwnUncuratedIssue, isTeamPermission, isWithdrawal
             } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimResponse.mjs`);
             const {decideClaimHint} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimGuidance.mjs`);
             const {owner, repo} = context.repo;
@@ -445,11 +461,12 @@ jobs:
               const {claimLimit, heldByAuthor, prComments} = additions;
 
               for (const issueNumber of added) {
-                const state = stateByIssue.get(issueNumber);
-                const label = curatedLabel(state.issue);
-                if (!label) continue;
+                const state        = stateByIssue.get(issueNumber);
+                const label        = curatedLabel(state.issue);
+                const ownUncurated = !label && isOwnUncuratedIssue(state.issue, pullRequest.user);
+                if (!label && !ownUncurated) continue;
 
-                const candidates = await findCandidates(label);
+                const candidates = label ? await findCandidates(label) : [];
                 const decision   = decidePullRequestTarget({
                   candidates,
                   claimLimit,
@@ -481,7 +498,7 @@ jobs:
                     );
 
                     if (assigned) {
-                      if (!heldByAuthor.includes(state.issue.number)) {
+                      if (label && !heldByAuthor.includes(state.issue.number)) {
                         heldByAuthor.push(state.issue.number)
                       }
                       if (decision.unassign?.length > 0) {
@@ -515,6 +532,84 @@ jobs:
               return
             }
 
+            if (context.eventName === 'issues') {
+              const {action, issue: eventIssue} = context.payload;
+              if (action !== 'opened' || !eventIssue || eventIssue.pull_request || !isOutsideHuman(eventIssue) || !isClaim(eventIssue.body)) {
+                core.info('No action: opened issue has no outside claim in its body.');
+                return
+              }
+
+              if (typeof github.rest.repos?.getCollaboratorPermissionLevel === 'function') {
+                const {data: permissionData} = await github.rest.repos.getCollaboratorPermissionLevel({
+                  owner,
+                  repo,
+                  username: eventIssue.user.login
+                });
+                if (isTeamPermission(permissionData?.permission)) {
+                  core.info('No reply: issue author holds team permission.');
+                  return
+                }
+              }
+
+              let welcomeBack = false;
+              try {
+                const {standing} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
+                if (typeof standing !== 'function') throw new Error('standing export unavailable');
+                const {data} = await github.rest.search.issuesAndPullRequests({
+                  q       : `org:neomjs is:public is:pr is:merged author:${eventIssue.user.login}`,
+                  per_page: 1
+                });
+                if (!data || data.incomplete_results !== false || !Number.isSafeInteger(data.total_count) || data.total_count < 0) {
+                  throw new Error('merged pull request count is incomplete or invalid')
+                }
+                welcomeBack = standing(data.total_count).rung !== null
+              } catch (error) {
+                core.warning(`Could not resolve contributor standing; using first-time greeting: ${error.message}`)
+              }
+
+              const state    = await loadTargetState(eventIssue.number, {includeClosedPrs: false});
+              const decision = decideIssueClaim({
+                comments        : state.comments,
+                events          : state.events,
+                issue           : state.issue,
+                openPullRequests: state.openPullRequests,
+                repoUrl         : `https://github.com/${owner}/${repo}`,
+                welcomeBack
+              });
+
+              if (!decision) {
+                core.info('No reply: opened issue is ineligible or already answered.');
+                return
+              }
+
+              let body = decision.body;
+
+              if (decision.assign) {
+                try {
+                  const {data: updated} = await github.rest.issues.addAssignees({
+                    assignees   : [state.issue.user.login],
+                    issue_number: state.issue.number,
+                    owner,
+                    repo
+                  });
+                  const assigned = (updated?.assignees || []).some(
+                    assignee => String(assignee.login).toLowerCase() === String(state.issue.user.login).toLowerCase()
+                  );
+                  if (assigned && decision.assignedBody) {
+                    body = decision.assignedBody
+                  } else {
+                    core.warning(`GitHub did not attach ${state.issue.user.login} as assignee; posting fallback reply.`)
+                  }
+                } catch (error) {
+                  core.warning(`Could not auto-assign ${state.issue.user.login}: ${error.message}`)
+                }
+              }
+
+              await github.rest.issues.createComment({owner, repo, issue_number: state.issue.number, body});
+              core.info(`Replied to ${state.issue.user.login} on opened issue #${state.issue.number}.`);
+              return
+            }
+
             const {comment, issue: eventIssue} = context.payload;
             const claimComment                 = isClaim(comment?.body);
             const withdrawalComment            = !claimComment && isWithdrawal(comment?.body);
@@ -526,13 +621,18 @@ jobs:
 
             const {data: issue} = await github.rest.issues.get({owner, repo, issue_number: eventIssue.number});
             const label         = curatedLabel(issue);
+            const ownUncurated  = !label && isOwnUncuratedIssue(issue, comment?.user);
 
-            if (issue.state !== 'open' || !label) {
-              core.info('No reply: issue is closed or no longer curated.');
+            if (issue.state !== 'open' || (!label && !ownUncurated)) {
+              core.info('No reply: issue is closed or not claimable by commenter.');
               return
             }
 
             if (!claimComment && !withdrawalComment) {
+              if (!label) {
+                core.info('No hint: issue is not curated.');
+                return
+              }
               const repoUrl = `https://github.com/${owner}/${repo}`;
               const hint = state => decideClaimHint({...state, comment, repoUrl, now: new Date().toISOString()});
               if (!hint(await loadTargetState(issue.number, {includeClosedPrs: false}))) return;
@@ -547,6 +647,10 @@ jobs:
             }
 
             if (withdrawalComment) {
+              if (!label) {
+                core.info('No unassign: issue is not curated.');
+                return
+              }
               const
                 author          = String(comment.user?.login || '').toLowerCase(),
                 matchedAssignee = (issue.assignees || []).find(assignee => String(assignee?.login || '').toLowerCase() === author);
@@ -617,6 +721,18 @@ jobs:
               return
             }
 
+            if (ownUncurated && typeof github.rest.repos?.getCollaboratorPermissionLevel === 'function') {
+              const {data: permissionData} = await github.rest.repos.getCollaboratorPermissionLevel({
+                owner,
+                repo,
+                username: comment.user.login
+              });
+              if (isTeamPermission(permissionData?.permission)) {
+                core.info('No reply: commenter holds team permission.');
+                return
+              }
+            }
+
             // Count the contributor's public merged PRs once. Failure leaves the existing one-claim rule and the
             // first-time greeting in force.
             let claimLimit = 1, welcomeBack = false;
@@ -649,22 +765,24 @@ jobs:
               .filter(pullRequest => pullRequest.state === 'OPEN')
               .map(pullRequest => ({number: pullRequest.number, author: pullRequest.author?.login, repository: pullRequest.repository?.nameWithOwner}));
 
-            const [candidates, assignedIssues] = await Promise.all([
-              github.rest.search.issuesAndPullRequests({
-                q       : `repo:${owner}/${repo} is:issue is:open label:"${label}" no:assignee -linked:pr`,
-                per_page: 50
-              }).then(({data}) => data.items.map(item => item.number)).catch(error => {
-                core.warning(`Could not list alternative issues: ${error.message}`);
-                return []
-              }),
-              github.paginate(github.rest.issues.listForRepo, {
-                assignee: comment.user.login,
-                owner,
-                per_page: 100,
-                repo,
-                state   : 'open'
-              })
-            ]);
+            const [candidates, assignedIssues] = label
+              ? await Promise.all([
+                  github.rest.search.issuesAndPullRequests({
+                    q       : `repo:${owner}/${repo} is:issue is:open label:"${label}" no:assignee -linked:pr`,
+                    per_page: 50
+                  }).then(({data}) => data.items.map(item => item.number)).catch(error => {
+                    core.warning(`Could not list alternative issues: ${error.message}`);
+                    return []
+                  }),
+                  github.paginate(github.rest.issues.listForRepo, {
+                    assignee: comment.user.login,
+                    owner,
+                    per_page: 100,
+                    repo,
+                    state   : 'open'
+                  })
+                ])
+              : [[], []];
 
             const heldByClaimant = assignedIssues
               .filter(item => !item.pull_request && curatedLabel(item) && item.number !== issue.number)
