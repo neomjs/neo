@@ -253,6 +253,8 @@ function prepare(ticket, bodyFile) {
 
         blockers.length && fail(`Preflight failed:\n  - ${blockers.join('\n  - ')}`);
 
+        // Refuse incomplete themes on dev before opening a release branch or changing the version.
+        runCommand('npm run check-theme-completeness', 'Theme completeness preflight failed');
         console.log(`📦 Preparing v${newVersion} on ${releaseBranch}...`);
         runCommand(`git switch -c ${releaseBranch}`, 'Failed to create the release branch');
 

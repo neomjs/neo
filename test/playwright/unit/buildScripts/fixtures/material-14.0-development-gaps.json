@@ -1,0 +1,134 @@
+{
+    "aligned": ["bottom-box-shadow", "left-box-shadow", "right-box-shadow", "top-box-shadow"],
+    "boxlabel": ["background-color", "border", "color"],
+    "calendar": [
+        "border-color", "edit-calendar-background-color", "edit-calendar-border-color",
+        "edit-calendar-box-shadow", "edit-event-background-color", "edit-event-border-color",
+        "edit-event-box-shadow", "month-background-color", "month-border-color", "month-day-name-color",
+        "month-day-number-color", "month-event-color-focus", "month-month-name-color",
+        "month-scroll-box-shadow", "month-weekend-background-color", "month-year-color",
+        "settings-header-background-color", "settings-header-color", "week-allday-event-color-focus",
+        "week-background-color", "week-border-color", "week-event-color-focus", "week-header-background-color",
+        "week-header-date-background-color-hover", "week-header-date-color", "week-header-date-color-hover",
+        "week-header-day-color", "week-header-today-background-color", "week-header-today-color",
+        "week-timeaxis-item-color", "week-weekend-background-color", "year-cell-border-color",
+        "year-cell-color", "year-cell-content-background-color-focus", "year-cell-content-color-focus",
+        "year-events-high-background-color", "year-events-low-background-color",
+        "year-events-medium-background-color", "year-month-color", "year-today-background-color",
+        "year-today-color", "year-week-background-color", "year-week-color", "year-year-color"
+    ],
+    "calendars": ["list-edit-icon-color"],
+    "carousel": [
+        "background-color", "duration", "inner-background-color", "inner-border-radius", "inner-color",
+        "transition-timing", "translate-y"
+    ],
+    "chip": [
+        "align-items", "background-color", "border", "border-color-focus", "border-radius",
+        "close-button-color", "close-button-color-hover", "color", "glyph-color", "height", "justify-content",
+        "text-align", "text-font-size"
+    ],
+    "circle": [
+        "back-background-color", "back-color", "background-color", "border-color", "inner-background-color",
+        "inner-background-image", "inner-color", "item-box-shadow-selected", "list-back-background-color",
+        "outer-background-color", "outer-color"
+    ],
+    "clock": ["background-color", "background-image", "disc-background-color", "hand-background-color"],
+    "dateselector": [
+        "cell-border-radius", "cell-opacity-disabled", "color", "content-border-top", "header-border-bottom",
+        "header-cell-border-bottom", "nav-border-radius", "nav-button-inner-border"
+    ],
+    "desktop": [
+        "app-window-background-color", "app-window-border-color", "app-window-border-radius",
+        "app-window-box-shadow", "app-window-color", "app-window-glyph-color", "app-window-icon-border-radius",
+        "app-window-icon-color", "color", "launcher-color", "launcher-color-focus",
+        "launcher-compact-icon-border-radius", "launcher-header-color", "launcher-icon-border-radius",
+        "launcher-icon-color", "launcher-icon-highlight-color", "launcher-item-background-color-active",
+        "launcher-item-background-color-hover", "launcher-item-border-radius", "launcher-label-text-shadow",
+        "launcher-proxy-item-box-shadow", "start-button-color", "start-menu-background-color",
+        "start-menu-border-color", "start-menu-border-radius", "start-menu-box-shadow", "start-menu-color",
+        "start-menu-icon-color", "start-menu-item-background-color-hover", "start-menu-item-border-radius",
+        "task-border-radius", "task-icon-border-radius", "task-indicator-border-radius",
+        "task-list-accent-color", "task-list-color", "task-list-icon-color",
+        "task-list-item-background-color-active", "task-list-item-background-color-hover",
+        "taskbar-accent-color", "taskbar-background-color", "taskbar-border-color",
+        "taskbar-button-border-radius", "taskbar-color", "taskbar-item-background-color-active",
+        "taskbar-item-background-color-hover", "wallpaper", "window-dwelling-border-radius",
+        "window-dwelling-marker-border-radius"
+    ],
+    "empty": [
+        "state-action-background-color", "state-action-background-color-active",
+        "state-action-background-color-hover", "state-action-border", "state-action-color",
+        "state-action-color-hover", "state-action-outline-focus", "state-background-color", "state-border",
+        "state-border-radius", "state-description-color", "state-glyph-color", "state-padding",
+        "state-title-color"
+    ],
+    "event": [
+        "blue-background-color", "blue-background-color-focus", "blue-color", "border-radius",
+        "green-background-color", "green-background-color-focus", "green-color", "orange-background-color",
+        "orange-background-color-focus", "orange-color", "pink-background-color", "pink-background-color-focus",
+        "pink-color", "red-background-color", "red-background-color-focus", "red-color",
+        "yellow-background-color", "yellow-background-color-focus", "yellow-border-color", "yellow-color",
+        "yellow-color-focus"
+    ],
+    "gallery": ["background-color", "border-color"],
+    "gantt": [
+        "highlight-color", "milestone-label-border-radius", "task-proxy-box-shadow",
+        "task-proxy-milestone-filter"
+    ],
+    "global": ["background-color", "color", "font-family", "opacity-disabled"],
+    "helix": [
+        "background-color", "border-color", "contact-border-radius", "contact-item-box-shadow",
+        "contact-name-text-shadow", "item-background-color", "item-border-radius-selected",
+        "item-box-shadow-selected"
+    ],
+    "highlight": [
+        "addition-background", "background-color", "builtin-color", "code-color", "color", "comment-color",
+        "deletion-background", "doctag-color", "keyword-color", "meta-color", "number-color", "params-color",
+        "regexp-color", "string-color", "subst-color", "symbol-color", "tag-color", "title-color", "type-color"
+    ],
+    "hljs": [
+        "line-numbers-background-color", "line-numbers-border-right", "line-numbers-color",
+        "line-numbers-highlighted-line"
+    ],
+    "icon": ["color", "font-size"],
+    "live": ["preview-border-color", "preview-container-box-shadow", "preview-header-background-color"],
+    "magic": ["move-text-background-color", "move-text-color"],
+    "markdown": [
+        "background-color", "blockquote-background-color", "blockquote-border", "border-radius",
+        "code-background-color", "code-block-border-radius", "code-border", "color", "details-icon-color",
+        "details-summary-color", "h1-color", "hr-border", "lab-box-shadow", "lab-box-shadow-hover",
+        "link-color", "list-marker-color", "pre-border", "table-border", "table-border-radius",
+        "table-header-background-color"
+    ],
+    "monaco": ["editor-background-color"],
+    "process": [
+        "arrow-color", "background-color", "color", "icon-color", "icon-size", "shadow-color", "title-color"
+    ],
+    "progress": ["label-color"],
+    "scheduler": [
+        "bar-amber-background", "bar-amber-border-color", "bar-emerald-background", "bar-emerald-border-color",
+        "bar-handle-border-radius", "bar-violet-background", "bar-violet-border-color",
+        "drag-preview-border-radius", "drag-preview-box-shadow"
+    ],
+    "splitter": [
+        "background-color", "background-color-hover", "border", "border-radius", "margin-horizontal",
+        "margin-vertical"
+    ],
+    "status": [
+        "badge-align-items", "badge-font-family", "badge-font-size", "badge-font-weight", "badge-line-height",
+        "badge-padding", "badge-state-alert-background-color", "badge-state-alert-color",
+        "badge-state-error-background-color", "badge-state-error-color", "badge-state-info-background-color",
+        "badge-state-info-color", "badge-state-neutral-background-color", "badge-state-neutral-color",
+        "badge-state-success-background-color", "badge-state-success-color", "badge-transform"
+    ],
+    "timeline": [
+        "bar-box-shadow", "editor-button-border-radius", "non-working-background", "non-working-border-color",
+        "now-color"
+    ],
+    "timer": ["button-background-color", "color-end", "color-start", "dimension"],
+    "toast": [
+        "background-color", "border-radius", "color", "danger-background-color", "danger-color", "shadow-color",
+        "success-background-color", "success-color"
+    ],
+    "video": ["ghost-color", "ghost-size"]
+}

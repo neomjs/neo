@@ -1,9 +1,9 @@
-import {test, expect}  from '@playwright/test';
-import {execFileSync}  from 'child_process';
-import fs              from 'fs';
-import os              from 'os';
-import path            from 'path';
-import {fileURLToPath} from 'url';
+import {test, expect}            from '@playwright/test';
+import {execFileSync, spawnSync} from 'child_process';
+import fs                        from 'fs';
+import os                        from 'os';
+import path                      from 'path';
+import {fileURLToPath}           from 'url';
 
 /**
  * The theme census. One fixture tree is planted in a tmp dir and the collector is pure over an
@@ -81,6 +81,18 @@ const
         ].join('\n')
     };
 
+/**
+ * @summary The shared-package reads allowed during Material's development on 14.0.0.
+ * A repaired shared binding, an unknown name or a Material-only failure cannot use the recorded debt.
+ * @param {String} version Engine package version.
+ * @param {Set<String>} known Names outstanding when the implementation was separated from the release.
+ * @param {String[]} reference Unresolved reads of the corresponding newly generated scheme.
+ * @returns {Set<String>}
+ */
+function materialPreviewAllowance(version, known, reference) {
+    return new Set(version === '14.0.0' ? reference.filter(name => known.has(name)) : [])
+}
+
 test.describe('theme-census — the shape of the theme tree, as counts anyone can re-run', () => {
     let collect, render, root, tmpRoot;
 
@@ -99,10 +111,16 @@ test.describe('theme-census — the shape of the theme tree, as counts anyone ca
         fs.rmSync(tmpRoot, {recursive: true, force: true});
     });
 
-    test('CONTROL: the shipped theme pairs resolve all engine reads, the component-alias layer is empty, and no runtime-set property is reported', async () => {
+    test('shipped pairs are complete; development Material can inherit only outstanding, recorded shared-package reads', async () => {
         const
             {RUNTIME_PROPERTIES} = await import('../../../../buildScripts/util/themeCss.mjs'),
-            census               = collect();
+            {generateTheme}      = await import('../../../../buildScripts/create/theme.mjs'),
+            census               = collect(),
+            project              = path.join(tmpRoot, 'reference-project'),
+            cssRoot              = path.join(project, 'resources/css'),
+            {version}            = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')),
+            inventory            = JSON.parse(fs.readFileSync(new URL('./fixtures/material-14.0-development-gaps.json', import.meta.url), 'utf8')),
+            known                = new Set(Object.entries(inventory).flatMap(([prefix, endings]) => endings.map(end => `--neo-${prefix}-${end}`)));
 
         expect(census.pairs.map(({dark, light}) => [dark, light])).toEqual([
             ['neo-theme-material-dark', 'neo-theme-material-light'],
@@ -111,8 +129,24 @@ test.describe('theme-census — the shape of the theme tree, as counts anyone ca
         ]);
         expect(Object.values(census.themes).flatMap(theme => Object.values(theme.unresolved).flat()).filter(name => name in RUNTIME_PROPERTIES)).toEqual([]);
 
-        for (const name of census.pairs.flatMap(pair => [pair.dark, pair.light])) {
-            expect(census.themes[name].unresolved.engine, name).toEqual([]);
+        // Use the real generator to measure what a role-only theme receives at this revision.
+        fs.cpSync(path.join(repoRoot, 'resources/css'), cssRoot, {recursive: true});
+        fs.writeFileSync(path.join(project, 'package.json'), JSON.stringify({name: 'neo.mjs'}));
+        generateTheme({cwd: project, baseTheme: 'theme-neo', themeName: 'theme-reference'});
+        const reference = collect({root: cssRoot}).themes;
+
+        for (const pair of census.pairs) {
+            for (const scheme of ['dark', 'light']) {
+                const name = pair[scheme],
+                      gaps = census.themes[name].unresolved.engine;
+
+                if (name === `neo-theme-material-${scheme}`) {
+                    const allowed = materialPreviewAllowance(version, known, reference[`neo-theme-reference-${scheme}`].unresolved.engine);
+                    expect(gaps.filter(property => !allowed.has(property)), name).toEqual([])
+                } else {
+                    expect(gaps, name).toEqual([])
+                }
+            }
         }
 
         for (const [themeName, theme] of Object.entries(census.themes)) {
@@ -219,6 +253,35 @@ test.describe('theme-census — the shape of the theme tree, as counts anyone ca
         expect(markdown).toContain('Set at runtime, so not counted: `--neo-tree-list-level`.');
         expect(markdown).toContain('3 in 1 files: 2 bare, 1 inside a `var()` fallback');
         expect(markdown).toContain('| `button/Base.css` | 2 | 1 |');
+    });
+
+    test('development refuses new gaps and gaps already fixed in the shared base; the next version admits none', () => {
+        const known     = new Set(['--old-gap', '--fixed-in-base']),
+              reference = ['--old-gap', '--new-gap'];
+
+        expect([...materialPreviewAllowance('14.0.0', known, reference)]).toEqual(['--old-gap']);
+        expect([...materialPreviewAllowance('14.1.0', known, reference)]).toEqual([])
+    });
+
+    test('the release check refuses unresolved reads and empty pairs and admits a complete pair', () => {
+        const css   = path.join(tmpRoot, 'release-css'),
+              check = () => spawnSync(process.execPath, [cli, '--require-complete', '--root', css], {encoding: 'utf8'});
+
+        for (const folder of ['src', 'theme-x-light', 'theme-x-dark']) fs.mkdirSync(path.join(css, folder), {recursive: true});
+        fs.writeFileSync(path.join(css, 'src/Global.css'), '.widget {color: var(--widget-color)}');
+        fs.writeFileSync(path.join(css, 'theme-x-light/Global.css'), '.neo-theme-x-light {--widget-color: black}');
+        const darkFile = path.join(css, 'theme-x-dark/Global.css');
+        fs.writeFileSync(darkFile, '.neo-theme-x-dark {}');
+
+        const incomplete = check();
+        expect(incomplete.status).toBe(1);
+        expect(incomplete.stderr).toContain('unresolved Engine reads for theme-x-dark (1): --widget-color');
+        fs.writeFileSync(darkFile, '.neo-theme-x-dark {--widget-color: white}');
+        expect(check().status).toBe(0);
+        fs.rmSync(path.dirname(darkFile), {recursive: true});
+        const unpaired = check();
+        expect(unpaired.status).toBe(1);
+        expect(unpaired.stderr).toContain('no light/dark pair')
     });
 
     test('CLI: --json prints the object for the tree --root names', () => {

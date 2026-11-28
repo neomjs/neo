@@ -216,6 +216,11 @@ Copies the plain-CSS theme sources (`resources/css`, plus the root a dependency 
 The `theme-material` folder builds both Material schemes. To offer them in an app's theme switcher, add
 `neo-theme-material-light` and `neo-theme-material-dark` to the `themes` array in its `neo-config.json`.
 
+On the 14.0 development line Material is opt-in while shared widget bindings move to `theme-base`.
+To check a release candidate, run `npm run theme-census -- --require-complete`. It lists unresolved
+Engine variables by scheme and exits nonzero if a pair is incomplete. Both version preparation
+and npm publication run this strict check.
+
 ```bash
 Usage: neo.mjs buildThemes [options]
 
