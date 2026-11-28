@@ -26,6 +26,7 @@ import MonthComponent     from '../../../../src/calendar/view/month/Component.mj
 import MonthDragDrop      from '../../../../src/calendar/view/month/plugin/DragDrop.mjs';
 import MonthEventDragZone from '../../../../src/calendar/view/month/EventDragZone.mjs';
 import MainContainer      from '../../../../src/calendar/view/MainContainer.mjs';
+import DateUtil           from '../../../../src/util/Date.mjs';
 import VDomUtil           from '../../../../src/util/VDom.mjs';
 
 /**
@@ -248,6 +249,55 @@ test.describe('Neo.calendar.view.month.Component headerHeight lifecycle', () => 
 
         clearTimeout(component.scrollTaskId);
         component.destroy();
+    });
+
+    test('onWheel pages contiguous weeks for every week start day, in both directions', async () => {
+        Neo.main.DomAccess.getBoundingClientRect = async ({id}) => Array.isArray(id)
+            ? id.map((nodeId, index) => ({width: 800, height: 100, top: 100 + index * 624, x: 0, y: 0}))
+            : {width: 800, height: 645, x: 0, y: 0};
+        Neo.main.DomAccess.scrollTo = async () => {};
+
+        for (let weekStartDay = 0; weekStartDay < 7; weekStartDay++) {
+            const component = Neo.create(MonthComponent, {
+                appName,
+                calendarStore: Neo.create(CalendarsStore),
+                currentDate  : new Date(2025, 1, 1),
+                eventStore   : Neo.create(EventsStore),
+                weekStartDay
+            });
+
+            component.timeout = () => Promise.resolve();
+
+            await component.initVnode();
+            component.mounted = true;
+
+            // the first day cell holds the week start: a row's own flag is the first of a month when the week has one
+            const expectContiguous = label => {
+                const starts = component.vdom.cn[1].cn
+                    .filter(node => node.cls.includes('neo-week'))
+                    .map(node => node.cn[0].flag);
+
+                starts.slice(1).forEach((start, index) => {
+                    const [year, month, day] = starts[index].split('-').map(Number);
+
+                    expect(start, `weekStartDay ${weekStartDay}, ${label}, row ${index + 1}`)
+                        .toBe(DateUtil.convertToyyyymmdd(new Date(year, month - 1, day + 7)))
+                })
+            };
+
+            for (const [label, deltaY, scrollTop] of [['down 1', 40, 2000], ['down 2', 40, 2000], ['up 1', -40, 0], ['up 2', -40, 0]]) {
+                const firstRow = component.vdom.cn[1].cn.find(node => node.cls.includes('neo-week')).id;
+
+                component.onWheel({clientHeight: 645, deltaX: 0, deltaY, scrollTop});
+                await component.promiseUpdate();
+
+                expect(component.vdom.cn[1].cn.find(node => node.cls.includes('neo-week')).id, `${label} pages`).not.toBe(firstRow);
+                expectContiguous(label)
+            }
+
+            clearTimeout(component.scrollTaskId);
+            component.destroy()
+        }
     });
 
     test('onWheelEnd updates header date from closest visible week row and smoothly snaps scroll position', async () => {
