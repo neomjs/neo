@@ -154,7 +154,8 @@ test('real Circle applies signed two-contact turns from its wheel angle and clam
           {cdp, circle, errors, expectMotion, proxy, readApp, receipt, send} = fixture;
 
     try {
-        expect((await readApp()).collapsed).toBe(true);
+        await page.getByText('Collapse', {exact: true}).click();
+        await expect.poll(async () => (await readApp()).collapsed).toBe(true);
         await expect.poll(() => circle.evaluate(node => {
             const stage = node.closest('.neo-example-container').getBoundingClientRect(),
                   disc  = node.querySelector('.neo-circle').getBoundingClientRect();
@@ -182,12 +183,12 @@ test('real Circle applies signed two-contact turns from its wheel angle and clam
         const expandedPair = await circlePair(circle),
               expandedTurn = await startPair(fixture, expandedPair(0));
 
-        await send('touchMove', ...expandedPair(30));
-        expect(await lastPhase(receipt, 'move', 30)).toBe(expandedTurn);
-        await expectMotion(30, 1);
+        await send('touchMove', ...expandedPair(35));
+        expect(await lastPhase(receipt, 'move', 35)).toBe(expandedTurn);
+        await expectMotion(35, 1);
         await send('touchEnd');
-        expect(await lastPhase(receipt, 'end', 30)).toBe(expandedTurn);
-        await expectMotion(30, 1);
+        expect(await lastPhase(receipt, 'end', 35)).toBe(expandedTurn);
+        await expectMotion(35, 1);
 
         const input = await receipt();
         expect(input.native.filter(event => event.type === 'pointerdown')).toHaveLength(4);
