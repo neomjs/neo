@@ -5,13 +5,13 @@
     --neo-dashboard-example-caption-color               : var(--neo-color-text-muted);
     --neo-dashboard-example-clock-color                 : var(--neo-color-text-brand);
     --neo-dashboard-example-color                       : var(--neo-color-text-default);
-    --neo-dashboard-example-font-family                 : var(--neo-font-family-sans);
+    --neo-dashboard-example-font-family                 : system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --neo-dashboard-example-metric-background-color     : var(--neo-color-background-neutral-hover);
     --neo-dashboard-example-pane-background-color       : var(--neo-color-background-surface-raised);
     --neo-dashboard-example-pane-border-color           : var(--neo-color-border-default);
     --neo-dashboard-example-pip-background-color        : var(--neo-color-background-track);
     --neo-dashboard-example-restore-report-background-color: var(--neo-color-background-brand-subtle);
-    --neo-dashboard-example-terminal-font-family        : var(--neo-font-family-mono);
+    --neo-dashboard-example-terminal-font-family        : ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --neo-dashboard-example-tour-play-background-color  : var(--neo-color-background-accent);
     --neo-dashboard-example-tour-play-color             : var(--neo-color-text-on-accent);
 }
