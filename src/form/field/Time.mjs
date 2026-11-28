@@ -171,7 +171,7 @@ class Time extends Picker {
     }
 
     /**
-     * @summary Syncs the active list item on open and clears transient focus index on close.
+     * @summary Syncs the active list item on open and resets `list.focusIndex` on close so a cancelled arrow preview is not committed on the next Enter.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -180,7 +180,7 @@ class Time extends Picker {
         if (value) {
             this.selectCurrentListItem()
         } else if (this.list) {
-            this.list._focusIndex = null
+            this.list.focusIndex = null
         }
     }
 
@@ -360,17 +360,23 @@ class Time extends Picker {
     }
 
     /**
+     * @summary Hides the floating time list and restores DOM focus to the input element.
+     * @protected
+     */
+    hidePickerAndFocusInput() {
+        let me = this;
+
+        me.hidePicker();
+        Neo.main.DomAccess && me.focus(me.getInputElId())
+    }
+
+    /**
      * @summary Closes the open time list and restores focus to the input when Enter lands inside the list container.
      * @param {Object} data
      * @protected
      */
     onContainerKeyDownEnter(data) {
-        let me = this;
-
-        if (me.hidePickerOnSelect) {
-            me.hidePicker();
-            Neo.main.DomAccess && me.focus(me.getInputElId())
-        }
+        this.hidePickerOnSelect && this.hidePickerAndFocusInput()
     }
 
     /**
@@ -398,8 +404,7 @@ class Time extends Picker {
             if (record) {
                 me.onListItemClick({record})
             } else if (me.hidePickerOnSelect) {
-                me.hidePicker();
-                Neo.main.DomAccess && me.focus(me.getInputElId())
+                me.hidePickerAndFocusInput()
             }
         } else {
             super.onKeyDownEnter(data, me.selectCurrentListItem)
@@ -424,8 +429,7 @@ class Time extends Picker {
         }
 
         if (wasOpen && me.hidePickerOnSelect) {
-            me.hidePicker();
-            Neo.main.DomAccess && me.focus(me.getInputElId())
+            me.hidePickerAndFocusInput()
         }
     }
 
