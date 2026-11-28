@@ -66,7 +66,10 @@ export const GRADES = PALETTE_GRADES;
  * run, so the list can only shrink.
  * @type {Object<String,String>}
  */
-export const BASE_COLOURS_ALLOWED = Object.freeze({});
+export const BASE_COLOURS_ALLOWED = Object.freeze({
+    'theme-base/component/wrapper/MonacoEditor.css|--neo-monaco-editor-background-color':
+        "Monaco's own vs and vs-dark canvas: a role would draw a seam at the editor's edge (#22295 rule 26)"
+});
 
 const
     BACKGROUND = '--neo-color-background-',
