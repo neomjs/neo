@@ -16,6 +16,12 @@
         > .neo-textfield-error-wrapper {grid-area: error;}
     }
 
+    /* A top or bottom label stacks the field in a column, where the input wrapper's 1px flex basis would hold it to
+       one row under the wrapped chips */
+    &:is(.label-top, .label-bottom) > .neo-input-wrapper {
+        flex-basis: auto;
+    }
+
     .neo-input-wrapper {
         align-items: center;
         gap        : 4px;

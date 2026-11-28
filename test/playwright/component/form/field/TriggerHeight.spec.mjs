@@ -370,6 +370,44 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
         expect((await readFieldGeometry(page, wrapId)).wrapper.height).toBeGreaterThan(token * 1.5)
     });
 
+    for (const labelPosition of ['top', 'bottom']) {
+        test(`grows a ${labelPosition}-labelled ChipField's wrapper around chips that wrap, clear of its label (#22685)`, async ({page}) => {
+            const
+                store = {data: Array.from({length: 8}, (_, i) => ({id: String(i + 1), name: `Tag ${i + 1}`}))},
+                id    = await mountField(page, {
+                    importPath: '../form/field/Chip.mjs',
+                    ntype     : 'chipfield',
+                    labelPosition,
+                    labelText : 'Tags',
+                    store,
+                    value     : ['1', '2', '3', '4', '5', '6', '7', '8']
+                }),
+                g     = await readFieldGeometry(page, id),
+                flow  = await page.evaluate(fieldId => {
+                    const r = document.querySelector(`#${fieldId} .neo-chipfield-flow`).getBoundingClientRect();
+                    return {bottom: r.bottom, top: r.top}
+                }, id);
+
+            // The wrapper holds the wrapped chips and the input
+            expect(flow.top).toBeGreaterThanOrEqual(g.wrapper.y - 0.5);
+            expect(flow.bottom).toBeLessThanOrEqual(g.wrapper.y + g.wrapper.height + 0.5);
+
+            // The label keeps its own row instead of lying under the chips
+            if (labelPosition === 'top') {
+                expect(g.label.y + g.label.height).toBeLessThanOrEqual(g.wrapper.y + 0.5)
+            } else {
+                expect(g.label.y).toBeGreaterThanOrEqual(g.wrapper.y + g.wrapper.height - 0.5)
+            }
+
+            // One row: the wrapper takes the padded height a left-labelled chip field already has
+            const
+                rowId  = await mountField(page, {importPath: '../form/field/Chip.mjs', ntype: 'chipfield', labelPosition, labelText: 'Tags', store}),
+                leftId = await mountField(page, {importPath: '../form/field/Chip.mjs', ntype: 'chipfield', labelText: 'Tags', store});
+
+            expect((await readFieldGeometry(page, rowId)).wrapper.height).toBeCloseTo((await readFieldGeometry(page, leftId)).wrapper.height, 0)
+        });
+    }
+
     test('theme-equality stage cells disable vbox flex-1 vertical stretching', async ({page}) => {
         await page.goto('/test/playwright/component/apps/theme-equality/index.html');
         await page.waitForSelector('#theme-equality-viewport[data-ready="true"]', {timeout: 30000});
