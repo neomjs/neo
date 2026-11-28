@@ -96,6 +96,16 @@
             border-right: 1px solid var(--neo-gantt-divider-border-color);
             display     : flex;
             font-weight : 500;
+
+            &.neo-grid-tree-column-cell:not(.neo-wrap-text) {
+                padding-inline-end: var(--neo-space-0-5, 2px);
+
+                /* A flex label clips anonymous text instead of drawing its native ellipsis. */
+                &.show-helper-lines .neo-tree-content {
+                    align-self: center;
+                    display   : block;
+                }
+            }
         }
     }
 
