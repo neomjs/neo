@@ -1,0 +1,13 @@
+:where(.neo-theme-fleet-light, .neo-theme-fleet-dark) {
+    --neo-button-ghost-border             : 1px solid transparent;
+    --neo-button-ghost-border-active      : var(--neo-button-ghost-border);
+    --neo-button-ghost-border-hover       : var(--neo-button-ghost-border);
+    --neo-button-ghost-border-pressed     : 1px solid var(--neo-color-border-subtle);
+    --neo-button-ghost-border-radius      : 999px;
+    --neo-button-ghost-height             : auto;
+    --neo-button-ghost-min-width          : 0;
+    --neo-button-ghost-padding            : 2px 8px;
+    --neo-button-ghost-text-font-family   : var(--neo-font-family-mono);
+    --neo-button-ghost-text-font-weight   : var(--neo-font-weight-regular);
+    --neo-button-ghost-text-line-height   : 1;
+}
