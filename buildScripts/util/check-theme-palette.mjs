@@ -30,7 +30,9 @@
  * Three things are outside this check: a value set from JavaScript, a sheet reached through `@import`, and a
  * `color-scheme` that a rule sets against the one `src` wires from `--neo-color-scheme`. The lightness numbers
  * are each theme's own, so a palette is compared with itself and never with a table. Contrast is measured on
- * the resolved colours and never read off the grade distance: OKLCH lightness is not luminance.
+ * the resolved colours and never read off the grade distance: OKLCH lightness is not luminance. Pass
+ * `--contrast-report [--theme <class-or-stem|all>] [<fg> <bg> [--floor <n>]]` (or `npm run theme-contrast-report --
+ * --theme <theme>`) to print a complete per-scheme contrast table with measured ratios, required floors and verdicts.
  */
 import fs                                                        from 'node:fs';
 import path                                                      from 'node:path';
@@ -84,271 +86,23 @@ const TOLERANCE = Object.freeze({
     literal  : 0.0005
 });
 
-/**
- * The pairs a palette keeps readable, as `[foreground, background, floor]`: text needs 4.5:1 on its
- * region, a border and the focus ring 3:1, `background-selected` keeps at least a 1.1:1 step on
- * `background-accent-subtle`, and `background-selected-strong` keeps at least a 1.1:1 step on
- * `background-selected`. A translucent background is measured over the canvas.
- * @type {Array[]}
- */
-export const CONTRAST_PAIRS = Object.freeze([
-    [TEXT + 'default',                CANVAS,                         4.5],
-    [TEXT + 'default',                BACKGROUND + 'surface-raised',  4.5],
-    [TEXT + 'default',                BACKGROUND + 'field',           4.5],
-    [TEXT + 'default',                BACKGROUND + 'neutral-hover',   4.5],
-    [TEXT + 'default',                BACKGROUND + 'neutral-active',  4.5],
-    [TEXT + 'default',                BACKGROUND + 'accent-subtle',   4.5],
-    [TEXT + 'default',                BACKGROUND + 'selected',        4.5],
-    [TEXT + 'default',                BACKGROUND + 'selected-strong', 4.5],
-    [BACKGROUND + 'selected',         BACKGROUND + 'accent-subtle',   1.1],
-    [BACKGROUND + 'selected-strong',  BACKGROUND + 'selected',        1.1],
-    [TEXT + 'strong',          CANVAS,                         4.5],
-    [TEXT + 'muted',           CANVAS,                         4.5],
-    [TEXT + 'muted',           BACKGROUND + 'surface-raised',  4.5],
-    [TEXT + 'subtle',          CANVAS,                         4.5],
-    [TEXT + 'subtle',          BACKGROUND + 'field',           4.5],
-    [TEXT + 'inverse',         BACKGROUND + 'inverse',         4.5],
-    [TEXT + 'accent',          CANVAS,                         4.5],
-    [TEXT + 'accent',          BACKGROUND + 'surface-raised',  4.5],
-    [TEXT + 'accent',          BACKGROUND + 'accent-subtle',   4.5],
-    [TEXT + 'on-accent',       BACKGROUND + 'accent',          4.5],
-    [TEXT + 'on-accent',       BACKGROUND + 'accent-hover',    4.5],
-    [TEXT + 'on-accent',       BACKGROUND + 'accent-active',   4.5],
-    [TEXT + 'brand',           CANVAS,                         4.5],
-    [TEXT + 'brand',           BACKGROUND + 'brand-subtle',    4.5],
-    ...STATUSES.flatMap(status => [
-        [TEXT + status,        CANVAS,                         4.5],
-        [TEXT + status,        BACKGROUND + status + '-subtle', 4.5],
-        [BORDER + status,      CANVAS,                         3]
-    ]),
-    [BORDER + 'accent',        CANVAS,                         3],
-    [BORDER + 'strong',        CANVAS,                         3],
-    [BORDER + 'strong',        BACKGROUND + 'field',           3],
-    [BORDER + 'strong-hover',  CANVAS,                         3],
-    [BORDER + 'strong-hover',  BACKGROUND + 'field',           3],
-    [BACKGROUND + 'track',     CANVAS,                         3],
-    [BACKGROUND + 'handle',    BACKGROUND + 'track',           3],
-    [BACKGROUND + 'handle',    BACKGROUND + 'accent',          3],
-    ['--neo-color-focus-ring', CANVAS,                         3]
-]);
+import {
+    CONTRAST_PAIRS,
+    contrastRatio,
+    createSchemeColorReader,
+    evaluateThemeContrastReport,
+    evaluateThemePairContrast,
+    formatThemeContrastReport,
+    isMeasured,
+    matchesThemeFolder,
+    matchesThemeSelector,
+    measurePairWithReader,
+    parseColor,
+    parseContrastCli,
+    resolveValue
+} from './themePaletteContrast.mjs';
 
-/**
- * @summary Turns one gamma-encoded sRGB channel into linear light.
- * @param {Number} value 0 to 1
- * @returns {Number}
- */
-function toLinear(value) {
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
-}
-
-/**
- * @summary Converts an OKLCH colour into gamma-encoded sRGB, clamped to the gamut.
- * @param {Number[]} lch Lightness 0 to 1, chroma, hue in degrees
- * @returns {Number[]} `[r, g, b]`, each 0 to 1
- */
-function oklchToRgb([lightness, chroma, hue]) {
-    const
-        a = chroma * Math.cos(hue * Math.PI / 180),
-        b = chroma * Math.sin(hue * Math.PI / 180),
-        l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3,
-        m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3,
-        s = (lightness - 0.0894841775 * a - 1.2914855480 * b) ** 3;
-
-    return [
-         4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-        -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
-    ].map(value => {
-        const clamped = Math.min(1, Math.max(0, value));
-
-        return clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * (clamped ** (1 / 2.4)) - 0.055
-    })
-}
-
-/**
- * @summary The OKLCH lightness of a gamma-encoded sRGB colour.
- * @param {Number[]} rgb `[r, g, b]`, each 0 to 1
- * @returns {Number}
- */
-function oklchLightness(rgb) {
-    const
-        [r, g, b] = rgb.map(toLinear),
-        l         = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b),
-        m         = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b),
-        s         = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-
-    return 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s
-}
-
-/**
- * @summary The WCAG contrast ratio of two opaque sRGB colours.
- * @param {Number[]} rgbA
- * @param {Number[]} rgbB
- * @returns {Number}
- */
-export function contrastRatio(rgbA, rgbB) {
-    const [a, b] = [rgbA, rgbB].map(rgb => {
-        const [red, green, blue] = rgb.map(toLinear);
-
-        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-    });
-
-    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
-}
-
-/**
- * @summary Composites a colour with alpha over an opaque one.
- * @param {Number[]} top `[r, g, b, alpha]`
- * @param {Number[]} bottom `[r, g, b]`
- * @returns {Number[]} `[r, g, b]`
- */
-function composite([red, green, blue, alpha], bottom) {
-    return [red, green, blue].map((value, index) => value * alpha + bottom[index] * (1 - alpha))
-}
-
-/**
- * @summary Reads a number that CSS may write as a percentage.
- * @param {String} text
- * @returns {Number}
- */
-function fraction(text) {
-    return text.endsWith('%') ? parseFloat(text) / 100 : parseFloat(text)
-}
-
-/**
- * @summary Holds a channel to the range a browser clamps it to.
- * @param {Number} value
- * @param {Number} [max=1]
- * @returns {Number}
- */
-function clamp(value, max=1) {
-    return Math.min(max, Math.max(0, value))
-}
-
-const
-    NUMBER = '[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)',
-    OKLCH  = new RegExp(`^oklch\\(\\s*(${NUMBER}%?)\\s+(${NUMBER})\\s+(${NUMBER})(?:deg)?\\s*(?:\\/\\s*(${NUMBER}%?))?\\s*\\)$`),
-    // A browser reads two forms: commas throughout, or spaces with `/ alpha`. A mixture is no colour.
-    RGB_COMMAS = new RegExp(`^rgba?\\(\\s*(${NUMBER})\\s*,\\s*(${NUMBER})\\s*,\\s*(${NUMBER})\\s*(?:,\\s*(${NUMBER}%?))?\\s*\\)$`),
-    RGB_SPACES = new RegExp(`^rgba?\\(\\s*(${NUMBER})\\s+(${NUMBER})\\s+(${NUMBER})\\s*(?:\\/\\s*(${NUMBER}%?))?\\s*\\)$`);
-
-/**
- * @summary Parses a resolved CSS colour as a browser paints it: a channel out of range is clamped. Returns
- * null for a syntax this check cannot measure or a number it cannot read, so a caller fails closed instead
- * of passing a pair it did not read.
- * @param {String} text
- * @returns {{rgba: Number[], lightness: Number, literal: Boolean}|null} `literal` marks a stated OKLCH lightness
- */
-export function parseColor(text) {
-    const
-        value   = text.trim().toLowerCase(),
-        alphaOf = part => part === undefined ? 1 : clamp(fraction(part)),
-        finite  = color => [...color.rgba, color.lightness].every(Number.isFinite) ? color : null;
-
-    let match, rgb;
-
-    if (value === 'transparent') {
-        return {rgba: [0, 0, 0, 0], lightness: 0, literal: false}
-    }
-
-    if ((match = value.match(OKLCH))) {
-        const lightness = clamp(fraction(match[1]));
-
-        rgb = oklchToRgb([lightness, Math.max(0, parseFloat(match[2])), parseFloat(match[3])]);
-
-        return finite({rgba: [...rgb, alphaOf(match[4])], lightness, literal: true})
-    }
-
-    if ((match = value.match(/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/))) {
-        const
-            hex   = match[1].length < 6 ? [...match[1]].map(char => char + char).join('') : match[1],
-            bytes = hex.match(/../g).map(pair => parseInt(pair, 16) / 255);
-
-        rgb = bytes.slice(0, 3);
-
-        return {rgba: [...rgb, bytes[3] ?? 1], lightness: oklchLightness(rgb), literal: false}
-    }
-
-    if ((match = value.match(RGB_SPACES) || value.match(RGB_COMMAS))) {
-        rgb = [match[1], match[2], match[3]].map(channel => clamp(parseFloat(channel), 255) / 255);
-
-        return finite({rgba: [...rgb, alphaOf(match[4])], lightness: oklchLightness(rgb), literal: false})
-    }
-
-    return null
-}
-
-/**
- * @summary Resolves a declaration's value for one scheme: each `var()` read is replaced from
- * `declarations`, and each `light-dark(a, b)` gives `a` for light and `b` for dark.
- * @param {String} value
- * @param {Map<String,String>} declarations
- * @param {String} scheme `light` or `dark`
- * @returns {String|null} null when a read has no declaration, carries a fallback, or the nesting does not end
- */
-export function resolveValue(value, declarations, scheme) {
-    let text = value.trim();
-
-    for (let round = 0; round < 32 && /var\(|light-dark\(/.test(text); round++) {
-        let missing = false;
-
-        text = text.replace(/var\(\s*(--[a-zA-Z0-9_-]+)\s*\)/g, (read, name) => {
-            if (!declarations.has(name)) {
-                missing = true;
-                return read
-            }
-
-            return declarations.get(name)
-        });
-
-        if (missing) {
-            return null
-        }
-
-        const start = text.indexOf('light-dark(');
-
-        if (start !== -1 && !text.includes('var(')) {
-            const args = [''];
-
-            let depth = 1,
-                end   = start + 11;
-
-            for (; end < text.length; end++) {
-                const char = text[end];
-
-                if (char === '(') {
-                    depth++
-                } else if (char === ')' && --depth === 0) {
-                    break
-                }
-
-                if (char === ',' && depth === 1) {
-                    args.push('')
-                } else {
-                    args[args.length - 1] += char
-                }
-            }
-
-            if (depth !== 0 || args.length !== 2) {
-                return null
-            }
-
-            text = text.slice(0, start) + args[scheme === 'light' ? 0 : 1].trim() + text.slice(end + 1)
-        }
-    }
-
-    return /var\(|light-dark\(/.test(text) ? null : text.trim()
-}
-
-/**
- * @summary Whether this check measures a name: a palette entry or a colour role, the scheme included. Only
- * such a name can change a verdict given here, so only it is held to one reading.
- * @param {String} name
- * @returns {Boolean}
- */
-function isMeasured(name) {
-    return name.startsWith('--neo-palette-') || name.startsWith('--neo-color-')
-}
+export {CONTRAST_PAIRS, contrastRatio, formatThemeContrastReport, parseColor, resolveValue};
 
 /**
  * @summary Whether a custom property has a palette or role shape under the shared classifier.
@@ -787,66 +541,6 @@ function commonReading(entries) {
 }
 
 /**
- * @summary Measures the contrast ratio of `foreground` over `background` for one scheme of a palette's
- * declarations, compositing a translucent background over `--neo-color-background-canvas` and a translucent
- * foreground over the resulting region. Returns `null` when any required entry is missing or unreadable.
- * @param {Object} data
- * @param {String} data.background
- * @param {Map<String,String>} data.declarations
- * @param {String} data.foreground
- * @param {String} data.scheme
- * @returns {Number|null}
- */
-function measurePairRatio({background, declarations, foreground, scheme}) {
-    const
-        known = new Map([...declarations].filter(([name]) => isMeasured(name))),
-        color = name => {
-            const resolved = known.has(name) ? resolveValue(known.get(name), known, scheme) : null;
-
-            return resolved === null ? null : parseColor(resolved)
-        },
-        canvas = color(CANVAS),
-        front  = color(foreground),
-        back   = color(background);
-
-    if (!front || !back || !canvas || canvas.rgba[3] < 1) {
-        return null
-    }
-
-    const region = back.rgba[3] < 1 ? composite(back.rgba, canvas.rgba) : back.rgba.slice(0, 3);
-
-    return contrastRatio(composite(front.rgba, region), region)
-}
-
-/**
- * @summary Resolves a CLI or caller colour-role/palette token (`text-default`, `color-text-default`,
- * `neutral-500`, `--neo-color-text-default`, `--neo-palette-neutral-500`) against a palette's declarations.
- * @param {String} input
- * @param {Map<String,String>} declarations
- * @returns {String|null}
- */
-function resolveMeasuredName(input, declarations) {
-    if (typeof input !== 'string' || !input.trim()) {
-        return null
-    }
-
-    const raw = input.trim();
-
-    for (const candidate of [
-        raw,
-        `--neo-${raw}`,
-        `--neo-color-${raw}`,
-        `--neo-palette-${raw}`
-    ]) {
-        if (isMeasured(candidate) && declarations.has(candidate)) {
-            return candidate
-        }
-    }
-
-    return null
-}
-
-/**
  * @summary Checks one theme class's palette: every entry and every colour role a colour this check reads, one
  * lightness per grade across its slots, each slot's descent, and the pairs against their floors in the scheme
  * the class declares.
@@ -859,15 +553,9 @@ function resolveMeasuredName(input, declarations) {
 function checkPalette({declarations, failures, relPath, themeClass}) {
     const
         grades = new Map(),
-        // A measured name reads measured names only: nothing outside the one reading decides a verdict.
-        known  = new Map([...declarations].filter(([name]) => isMeasured(name))),
         scheme = declarations.get(SCHEME),
         slots  = new Map(),
-        color  = name => {
-            const resolved = known.has(name) ? resolveValue(known.get(name), known, scheme) : null;
-
-            return resolved === null ? null : parseColor(resolved)
-        };
+        color  = createSchemeColorReader(declarations, scheme);
 
     for (const [name] of declarations) {
         if (!name.startsWith('--neo-palette-')) {
@@ -937,7 +625,7 @@ function checkPalette({declarations, failures, relPath, themeClass}) {
 
     for (const [foreground, background, floor] of CONTRAST_PAIRS) {
         const
-            ratio = measurePairRatio({background, declarations, foreground, scheme}),
+            ratio = measurePairWithReader(color, foreground, background),
             label = `[pair] ${relPath} .${themeClass} (${scheme}) ${foreground} on ${background}`;
 
         if (ratio === null) {
@@ -1360,136 +1048,107 @@ export function collectThemePaletteFailures(options) {
 }
 
 /**
+ * @summary Loads and parses matching theme `Global.css` sheets once across `cssRoots` in override order, returning
+ * each matching palette class's declarations alongside any surface, syntax or missing-theme diagnostics.
+ * @param {Object} [options={}]
+ * @param {String[]} [options.cssRoots] Theme source roots in override order; defaults to `root`'s `resources/css`
+ * @param {String} [options.root=repoRoot]
+ * @param {String} [options.theme='neo-theme-neo'] Theme class, stem (`neo`, `theme-neo`), or `'all'`
+ * @returns {{failures: String[], palettes: Array<{declarations: Map<String,String>, relPath: String, themeClass: String}>}}
+ */
+function loadMatchingPalettes({root = repoRoot, cssRoots = [path.join(root, 'resources/css')], theme = 'neo-theme-neo'} = {}) {
+    const
+        failures = [],
+        files    = new Map(),
+        palettes = [];
+
+    if (!cssRoots.some(cssRoot => fs.existsSync(cssRoot))) {
+        return {failures: [`[surface] missing resources/css under ${root}`], palettes}
+    }
+
+    for (const cssRoot of cssRoots.filter(dir => fs.existsSync(dir))) {
+        for (const file of cssFiles(cssRoot)) {
+            const cssRelPath = path.relative(cssRoot, file).replaceAll('\\', '/');
+
+            if (isThemeGlobal(cssRelPath)) {
+                files.set(cssRelPath, file)
+            }
+        }
+    }
+
+    for (const [cssRelPath, file] of files) {
+        const
+            css       = readSheet(file),
+            relPath   = path.relative(root, file).replaceAll('\\', '/'),
+            addSyntax = () => failures.push(
+                `[syntax] ${relPath} has a bracket that does not close the one opened last; a browser reads the rest ` +
+                `of such a sheet in another way, and this check cannot follow it`
+            );
+
+        if (!isBalanced(css)) {
+            matchesThemeFolder(cssRelPath, theme) && addSyntax();
+            continue
+        }
+
+        const {syntaxError, themes: sheets} = walkSheetCustomProperties(css);
+
+        if (syntaxError) {
+            matchesThemeFolder(cssRelPath, theme) && addSyntax();
+            continue
+        }
+
+        for (const [themeClass, declarations] of sheets) {
+            if ([...declarations.keys()].some(name => name.startsWith('--neo-palette-')) && matchesThemeSelector(themeClass, cssRelPath, theme)) {
+                palettes.push({declarations, relPath, themeClass})
+            }
+        }
+    }
+
+    if (!palettes.length && !failures.length) {
+        failures.push(`[theme] no palette matches '${theme}' under resources/css`)
+    }
+
+    return {failures, palettes}
+}
+
+/**
  * @summary Measures the contrast ratio of a named foreground/background pair across each scheme of the matching
  * theme palette(s), using the exact `resolveValue`, `parseColor`, alpha-compositing, and `contrastRatio` path of
  * `checkPalette`.
  * @param {String} foregroundInput Role or palette name (`text-default`, `color-text-default`, `--neo-color-text-default`)
  * @param {String} backgroundInput Role or palette name (`background-selected`, `--neo-color-background-selected`)
  * @param {Object} [options={}]
+ * @param {String[]} [options.cssRoots]
  * @param {String} [options.root=repoRoot]
  * @param {String} [options.theme='neo-theme-neo'] Theme class, stem (`neo`, `theme-neo`), or `'all'`
  * @returns {{failures: String[], pairs: Array<{background: String, foreground: String, formatted: String, ratio: Number, relPath: String, scheme: String, themeClass: String}>}}
  */
-export function measureThemePairContrast(foregroundInput, backgroundInput, {root = repoRoot, theme = 'neo-theme-neo'} = {}) {
-    const
-        cssRoot  = path.join(root, 'resources/css'),
-        failures = [],
-        pairs    = [];
-
-    if (!fs.existsSync(cssRoot)) {
-        return {failures: [`[surface] missing resources/css under ${root}`], pairs}
-    }
-
-    const
-        normalized = String(theme ?? 'neo-theme-neo').trim().replace(/^\./, ''),
-        matches    = (themeClass, relPath) =>
-            normalized === 'all' ||
-            themeClass === normalized ||
-            themeClass.startsWith(`${normalized}-`) ||
-            themeClass === `neo-theme-${normalized}` ||
-            themeClass.startsWith(`neo-theme-${normalized}-`) ||
-            relPath.includes(`/${normalized}/`),
-        palettes   = [];
-
-    for (const file of cssFiles(cssRoot)) {
-        const cssRelPath = path.relative(cssRoot, file).replaceAll('\\', '/');
-
-        if (!isThemeGlobal(cssRelPath)) {
-            continue
-        }
-
-        const
-            relPath = path.relative(root, file).replaceAll('\\', '/'),
-            sheets  = readThemeDeclarations(readSheet(file));
-
-        for (const [themeClass, declarations] of sheets) {
-            if ([...declarations.keys()].some(name => name.startsWith('--neo-palette-')) && matches(themeClass, relPath)) {
-                palettes.push({declarations, relPath, themeClass})
-            }
-        }
-    }
-
-    if (!palettes.length) {
-        return {failures: [`[theme] no palette matches '${theme}' under resources/css`], pairs}
-    }
-
-    for (const {declarations, relPath, themeClass} of palettes) {
-        const
-            scheme     = declarations.get(SCHEME),
-            foreground = resolveMeasuredName(foregroundInput, declarations),
-            background = resolveMeasuredName(backgroundInput, declarations);
-
-        if (!foreground) {
-            failures.push(`[name] ${relPath} (.${themeClass}) does not declare '${foregroundInput}' as a palette or colour-role name`);
-            continue
-        }
-
-        if (!background) {
-            failures.push(`[name] ${relPath} (.${themeClass}) does not declare '${backgroundInput}' as a palette or colour-role name`);
-            continue
-        }
-
-        if (scheme !== 'light' && scheme !== 'dark') {
-            failures.push(`[scheme] ${relPath} (.${themeClass}) declares no ${SCHEME} of light or dark`);
-            continue
-        }
-
-        const ratio = measurePairRatio({background, declarations, foreground, scheme});
-
-        if (ratio === null) {
-            failures.push(`[pair] ${relPath} .${themeClass} (${scheme}) ${foreground} on ${background}: cannot measure`);
-            continue
-        }
-
-        pairs.push({
-            background,
-            foreground,
-            formatted: `${ratio.toFixed(2)}:1`,
-            ratio,
-            relPath,
-            scheme,
-            themeClass
-        })
-    }
-
-    return {failures, pairs}
+export function measureThemePairContrast(foregroundInput, backgroundInput, {cssRoots, root = repoRoot, theme = 'neo-theme-neo'} = {}) {
+    return evaluateThemePairContrast({
+        backgroundInput,
+        foregroundInput,
+        loaded: loadMatchingPalettes({cssRoots, root, theme})
+    })
 }
 
 /**
- * @summary Parses CLI arguments when `--contrast` is passed and returns `{foreground, background, theme}`, or `null`
- * when invoked in default guard mode.
- * @param {String[]} argv
- * @returns {{background: String|undefined, foreground: String|undefined, theme: String}|null}
+ * @summary Evaluates every pair in `pairs` (defaulting dynamically to {@link CONTRAST_PAIRS}) across each scheme of
+ * the matching theme palette(s) in a single CSS parse pass. Emits all rows on both passing and failing palettes,
+ * decides `passed` / `verdict` from the unrounded WCAG contrast ratio (`ratio >= floor`), and records explicit
+ * diagnostics in `failures` for weak pairs, unresolvable roles/colours, missing schemes and unknown themes.
+ * @param {Object} [options={}]
+ * @param {String[]} [options.cssRoots] Theme source roots in override order; defaults to `root`'s `resources/css`
+ * @param {Array[]} [options.pairs=CONTRAST_PAIRS] Tuples `[foreground, background, floor?]`; omitted `floor` uses
+ * the registered {@link CONTRAST_PAIRS} floor when present, else `4.5`
+ * @param {String} [options.root=repoRoot]
+ * @param {String} [options.theme='neo-theme-neo'] Theme class, stem (`neo`, `theme-neo`), or `'all'`
+ * @returns {{failures: String[], palettes: String[], rows: Object[]}}
  */
-function parseContrastCli(argv) {
-    if (!argv.includes('--contrast')) {
-        return null
-    }
-
-    const positional = [];
-    let   theme      = 'neo-theme-neo';
-
-    for (let index = 0; index < argv.length; index++) {
-        const arg = argv[index];
-
-        if (arg === '--contrast') {
-            continue
-        }
-
-        if (arg === '--theme') {
-            theme = argv[++index] ?? '';
-            continue
-        }
-
-        if (arg.startsWith('--theme=')) {
-            theme = arg.slice(8);
-            continue
-        }
-
-        positional.push(arg)
-    }
-
-    return {background: positional[1], foreground: positional[0], theme}
+export function reportThemeContrast({cssRoots, pairs = CONTRAST_PAIRS, root = repoRoot, theme = 'neo-theme-neo'} = {}) {
+    return evaluateThemeContrastReport({
+        loaded: loadMatchingPalettes({cssRoots, root, theme}),
+        pairs
+    })
 }
 
 /**
@@ -1505,7 +1164,7 @@ function runRoots(cwd = process.cwd()) {
     try {
         ({name} = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8')))
     } catch {
-        return {}
+        return fs.existsSync(path.join(cwd, 'resources/css')) ? {root: cwd} : {}
     }
 
     return typeof name === 'string' && !name.includes('neo.mjs') ? {cssRoots: themeCssRoots(cwd, {insideNeo: false}), root: cwd} : {}
@@ -1514,13 +1173,42 @@ function runRoots(cwd = process.cwd()) {
 if (isEntryModule(import.meta.url)) {
     const contrastArgs = parseContrastCli(process.argv.slice(2));
 
-    if (contrastArgs) {
-        if (!contrastArgs.foreground || !contrastArgs.background) {
+    if (contrastArgs?.mode === 'report') {
+        if (contrastArgs.error) {
+            console.error(
+                `✗ theme contrast report FAILED: ${contrastArgs.error}\n` +
+                'Usage: check-theme-palette.mjs --contrast-report [--theme <theme|all>] [<foreground> <background> [--floor <number>]]'
+            );
+            process.exit(1)
+        }
+
+        const
+            customPairs = contrastArgs.foreground !== undefined
+                ? [[contrastArgs.foreground, contrastArgs.background, contrastArgs.floor]]
+                : undefined,
+            {failures, rows} = reportThemeContrast({
+                ...runRoots(),
+                ...(customPairs ? {pairs: customPairs} : {}),
+                theme: contrastArgs.theme
+            });
+
+        if (rows.length) {
+            console.log(formatThemeContrastReport(rows))
+        }
+
+        if (failures.length) {
+            console.error('✗ theme contrast report FAILED:\n');
+            failures.forEach(failure => console.error('    ' + failure));
+            process.exit(1)
+        }
+    } else if (contrastArgs) {
+        if (contrastArgs.error || !contrastArgs.foreground || !contrastArgs.background) {
             console.error('Usage: check-theme-palette.mjs --contrast <foreground> <background> [--theme <theme>]');
             process.exit(1)
         }
 
         const {failures, pairs} = measureThemePairContrast(contrastArgs.foreground, contrastArgs.background, {
+            ...runRoots(),
             theme: contrastArgs.theme
         });
 
