@@ -11,10 +11,25 @@ const today = {
 };
 
 /**
+ * @summary Shows a whole year as twelve month grids, with today marked and the days that have events shaded.
+ *
+ * A click on a day, or Enter or Space on the focused one, opens it: the calendar's date moves to it, and a calendar
+ * with a day view shows that day. The grid holds one tab stop, on the calendar's date until the arrow keys move it.
+ *
  * @class Neo.calendar.view.YearComponent
  * @extends Neo.component.Base
  */
 class YearComponent extends Component {
+    /**
+     * The `KeyboardEvent.key` values whose browser default the day holding the tab stop cancels: an arrow key would
+     * scroll the months while it moves the focus, and Space would scroll them a page while it opens a day.
+     * The values are the four arrow keys and a space.
+     * @member {String[]} preventDefaultKeys
+     * @protected
+     * @static
+     */
+    static preventDefaultKeys = ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp', ' ']
+
     static config = {
         /**
          * @member {String} className='Neo.calendar.view.YearComponent'
@@ -101,6 +116,19 @@ class YearComponent extends Component {
          * @reactive
          */
         isUpdating_: false,
+        /**
+         * The arrow keys move the focus between the days, and Enter or Space opens the focused one
+         * @member {Object} keys
+         * @reactive
+         */
+        keys: {
+            Down : 'onKeyDownDown',
+            Enter: 'onDayKeyDown',
+            Left : 'onKeyDownLeft',
+            Right: 'onKeyDownRight',
+            Space: 'onDayKeyDown',
+            Up   : 'onKeyDownUp'
+        },
         /**
          * Bound to the state provider.
          * @member {String} locale_=Neo.config.locale
@@ -194,6 +222,12 @@ class YearComponent extends Component {
      * @member {Boolean} #monthsRendered=false
      */
     #monthsRendered = false
+    /**
+     * The id of the day cell holding the grid's only tab stop, see {@link #setTabStop}
+     * @member {String|null} tabStopId=null
+     * @protected
+     */
+    tabStopId = null
 
     /**
      * @param config
@@ -250,12 +284,17 @@ class YearComponent extends Component {
      * @protected
      */
     afterSetCurrentDate(value, oldValue) {
-        if (this.isConstructed) {
+        let me = this;
+
+        if (me.isConstructed) {
             let oldYear = oldValue.getFullYear(),
                 year    = value   .getFullYear();
 
             if (year !== oldYear) {
-                this.changeYear(year - oldYear)
+                me.changeYear(year - oldYear)
+            } else if (me.#monthsRendered) {
+                // A click, Enter or another view moved the date: the tab stop follows it
+                me.setTabStop(value)
             }
         }
     }
@@ -407,6 +446,9 @@ class YearComponent extends Component {
                 }
             }
 
+            // A weekend holding the tab stop leaves the grid
+            me.setTabStop(me.getTabStopDate(), true);
+
             // triggers the vdom update
             me.updateDayNamesRows(me.dayNameFormat, '')
         }
@@ -469,6 +511,26 @@ class YearComponent extends Component {
      */
     afterSetWeekStartDay(value, oldValue) {
         oldValue !== undefined && this.createMonths()
+    }
+
+    /**
+     * Triggered after the windowId config got changed
+     * @summary Moves the tab stop's key registration (see {@link #registerTabStopKeys}) into the window the
+     * component moved to.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        let me          = this,
+            {tabStopId} = me;
+
+        if (tabStopId) {
+            oldValue && me.registerTabStopKeys(tabStopId, oldValue, false);
+            value    && me.registerTabStopKeys(tabStopId, value,    true)
+        }
     }
 
     /**
@@ -728,8 +790,34 @@ class YearComponent extends Component {
                 me.#monthsRendered = true
             }
 
+            me.setTabStop(me.getTabStopDate(), true);
+
             !silent && me.update()
         }
+    }
+
+    /**
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me                    = this,
+            {tabStopId, windowId} = me;
+
+        tabStopId && windowId && me.registerTabStopKeys(tabStopId, windowId, false);
+
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Returns the date a day cell's id ends in, the inverse of {@link #getCellId}.
+     * @param {String} id
+     * @returns {Date}
+     * @protected
+     */
+    getCellDate(id) {
+        let [year, month, day] = id.substring(this.id.length + 2).split('-').map(Number);
+
+        return new Date(year, month - 1, day)
     }
 
     /**
@@ -755,6 +843,46 @@ class YearComponent extends Component {
     }
 
     /**
+     * @summary Returns the day of a month an event path hits, or null. A week-number cell and the neighbouring
+     * months' days a grid shows (`neo-disabled`) are no day.
+     * @param {Object[]} path
+     * @returns {Date|null}
+     * @protected
+     */
+    getDayFromPath(path) {
+        let me   = this,
+            cell = path.find(node => node.cls?.includes('neo-cell'));
+
+        return cell?.id?.startsWith(me.id + '__') && !cell.cls.includes('neo-disabled') ? me.getCellDate(cell.id) : null
+    }
+
+    /**
+     * @summary Returns the day the tab stop rests on: the day the arrow keys last moved it to, or the calendar's date
+     * once the displayed year no longer holds that day.
+     * @returns {Date}
+     * @protected
+     */
+    getTabStopDate() {
+        let me          = this,
+            currentDate = me.currentDate, // cloned
+            date        = me.tabStopId && me.getCellDate(me.tabStopId);
+
+        return date?.getFullYear() === currentDate.getFullYear() ? date : currentDate
+    }
+
+    /**
+     * @summary Returns true for a day the grid does not render: a weekend while {@link #showWeekends} is false.
+     * @param {Date} date
+     * @returns {Boolean}
+     * @protected
+     */
+    isHiddenDay(date) {
+        let day = date.getDay();
+
+        return !this.showWeekends && (day === 0 || day === 6)
+    }
+
+    /**
      * @param {Object[]} data
      */
     onCalendarStoreLoad(data) {
@@ -770,24 +898,31 @@ class YearComponent extends Component {
 
     /**
      * @summary Opens a clicked day: the calendar's date moves to it, and a calendar that offers a day view shows it.
-     * Only a day of a month opens: its cell id ends in the date (see {@link #getCellId}). A week-number cell and the
-     * neighbouring months' days a grid shows (`neo-disabled`) stay inert.
+     * Only a day of a month opens (see {@link #getDayFromPath}); the other cells stay inert.
      * @param {Object} data
      */
     onDayClick(data) {
         let me      = this,
             {owner} = me,
-            prefix  = me.id + '__',
-            cell    = data.path.find(node => node.cls?.includes('neo-cell'));
+            date    = me.getDayFromPath(data.path);
 
-        if (cell?.id?.startsWith(prefix) && !cell.cls.includes('neo-disabled')) {
-            let [year, month, day] = cell.id.substring(prefix.length).split('-').map(Number);
-
-            me.getStateProvider().setData({currentDate: new Date(year, month - 1, day)});
+        if (date) {
+            me.getStateProvider().setData({currentDate: date});
 
             if (owner?.views.includes('day')) {
                 owner.activeView = 'day'
             }
+        }
+    }
+
+    /**
+     * @summary Opens the focused day on Enter or Space, the way a click on it does.
+     * @param {Object} data
+     */
+    onDayKeyDown(data) {
+        if (this.getDayFromPath(data.path)) {
+            data.cancelBubble = true;
+            this.onDayClick(data)
         }
     }
 
@@ -808,6 +943,34 @@ class YearComponent extends Component {
     /**
      * @param {Object} data
      */
+    onKeyDownDown(data) {
+        this.onNavKey(data, 7)
+    }
+
+    /**
+     * @param {Object} data
+     */
+    onKeyDownLeft(data) {
+        this.onNavKey(data, -1)
+    }
+
+    /**
+     * @param {Object} data
+     */
+    onKeyDownRight(data) {
+        this.onNavKey(data, 1)
+    }
+
+    /**
+     * @param {Object} data
+     */
+    onKeyDownUp(data) {
+        this.onNavKey(data, -7)
+    }
+
+    /**
+     * @param {Object} data
+     */
     onNavButtonClick(data) {
         let me            = this,
             {currentDate} = me; // cloned
@@ -815,6 +978,30 @@ class YearComponent extends Component {
         currentDate.setFullYear(currentDate.getFullYear() + (data.path[0].cls.includes('neo-next-button') ? 1 : -1));
 
         me.getStateProvider().setData({currentDate})
+    }
+
+    /**
+     * @summary Moves the focus and the tab stop `step` days from the focused day: ±1 is the next day, ±7 the same
+     * weekday a row away, across the month boundaries. Hidden weekends are skipped. A move out of the displayed year
+     * stays put: the calendar's header turns the year.
+     * @param {Object} data
+     * @param {Number} step
+     * @protected
+     */
+    onNavKey(data, step) {
+        let me   = this,
+            date = me.getDayFromPath(data.path),
+            year = me.currentDate.getFullYear();
+
+        if (date?.getFullYear() === year) {
+            data.cancelBubble = true;
+
+            do {
+                date.setDate(date.getDate() + step)
+            } while (me.isHiddenDay(date));
+
+            date.getFullYear() === year && me.focus(me.setTabStop(date))
+        }
     }
 
     /**
@@ -829,6 +1016,77 @@ class YearComponent extends Component {
 
             me.getStateProvider().setData({currentDate})
         }
+    }
+
+    /**
+     * @summary Cancels the browser's default for {@link #preventDefaultKeys} on the cell `id` in the window `windowId`,
+     * or restores it when `register` is false.
+     * @param {String}  id
+     * @param {Number}  windowId
+     * @param {Boolean} register
+     * @protected
+     */
+    registerTabStopKeys(id, windowId, register) {
+        Neo.main.DomEvents[register ? 'registerPreventDefaultKeys' : 'unregisterPreventDefaultKeys']({
+            id,
+            keys: this.constructor.preventDefaultKeys,
+            windowId
+        })
+    }
+
+    /**
+     * @summary Makes `date`'s cell the grid's only tab stop. With the weekends hidden, a weekend hands it to the
+     * following weekday, or to the weekday before it at the end of the year. The cell holding the stop also cancels
+     * the browser's default for {@link #preventDefaultKeys} (see {@link #registerTabStopKeys}).
+     * @param {Date}    date
+     * @param {Boolean} [silent=false] true to skip the vdom update
+     * @returns {String} the id of the cell holding the tab stop
+     * @protected
+     */
+    setTabStop(date, silent=false) {
+        let me                    = this,
+            {tabStopId, windowId} = me,
+            year                  = date.getFullYear(),
+            id, node;
+
+        date = DateUtil.clone(date);
+
+        if (me.isHiddenDay(date)) {
+            date.setDate(date.getDate() + (date.getDay() === 6 ? 2 : 1)); // the next Monday
+
+            if (date.getFullYear() !== year) {
+                date.setDate(date.getDate() - 3) // the Friday before
+            }
+        }
+
+        id = me.getCellId(date.getFullYear(), date.getMonth() + 1, date.getDate());
+
+        if (tabStopId && tabStopId !== id) {
+            node = me.getVdomChild(tabStopId);
+
+            if (node) {
+                node.tabIndex = -1
+            }
+        }
+
+        node = me.getVdomChild(id);
+
+        if (node) {
+            node.tabIndex = 0
+        }
+
+        if (tabStopId !== id) {
+            me.tabStopId = id;
+
+            if (windowId) {
+                tabStopId && me.registerTabStopKeys(tabStopId, windowId, false);
+                me.registerTabStopKeys(id, windowId, true)
+            }
+        }
+
+        !silent && me.update();
+
+        return id
     }
 
     /**
