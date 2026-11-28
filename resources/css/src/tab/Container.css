@@ -88,6 +88,14 @@
     --neo-tab-button-text-font-weight: var(--neo-tab-inline-button-text-font-weight);
 }
 
+:root .neo-tab-container-inline > .neo-tab-header-toolbar.neo-dock-top,
+:root .neo-tab-header-toolbar.neo-tab-container-inline.neo-dock-top {
+    --neo-tab-button-gap            : var(--neo-tab-inline-top-button-gap, var(--neo-tab-inline-button-gap));
+    --neo-tab-button-height         : var(--neo-tab-inline-top-button-height, var(--neo-tab-inline-button-height));
+    --neo-tab-button-height-pressed : var(--neo-tab-inline-top-button-height-pressed, var(--neo-tab-inline-button-height-pressed));
+    --neo-tab-button-padding        : var(--neo-tab-inline-top-button-padding, var(--neo-tab-inline-button-padding));
+}
+
 /* Standalone names five tokens, not seven: type size and weight are inherited from the theme's
    ui:null contract in every theme today, and adding hooks nothing values would invite exactly the
    partial declaration #18141 punishes. */

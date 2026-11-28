@@ -25,6 +25,10 @@
     --neo-tab-inline-button-padding                 : 4px var(--neo-control-padding-inline-small) 3px;
     --neo-tab-inline-button-text-font-size          : var(--neo-control-font-size-small);
     --neo-tab-inline-button-text-font-weight        : var(--neo-font-weight-regular);
+    --neo-tab-inline-top-button-gap                 : initial;
+    --neo-tab-inline-top-button-height              : initial;
+    --neo-tab-inline-top-button-height-pressed      : initial;
+    --neo-tab-inline-top-button-padding             : initial;
 
     /* Standalone explicitly names the theme's existing free-standing treatment. */
     --neo-tab-standalone-button-border-radius       : var(--neo-control-radius);
