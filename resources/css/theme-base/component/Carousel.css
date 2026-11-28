@@ -1,6 +1,7 @@
-/* Carousel, every theme: each slide is a card on the surface (ADR 0044 decision 4, rules 3, 5 and 11 of #22295). */
+/* Carousel, every theme: one raised card, its frame and slides on the same fill, so it keeps an edge on the page
+   (ADR 0044 decision 4, rules 3, 5 and 11 of #22295). */
 [class*="neo-theme-"] { /* .neo-carousel */
-    --neo-carousel-background-color      : var(--neo-color-background-surface);
+    --neo-carousel-background-color      : var(--neo-color-background-surface-raised);
     --neo-carousel-inner-background-color: var(--neo-color-background-surface-raised);
     --neo-carousel-inner-border-radius   : var(--neo-radius-large);
     --neo-carousel-inner-color           : var(--neo-color-text-default);
