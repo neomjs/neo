@@ -61,8 +61,8 @@ export function themeBoundarySelectors(themes) {
 
 /**
  * @summary Re-evaluates a widget's theme bindings against local roles until the next real theme boundary.
- * Qualified selectors, nested rules and Globals retain their original cascade. One scope per scheme keeps
- * a CSSOM variable edit local even when the source shares the declarations between light and dark.
+ * Browsers without native @scope read the original theme rule. In supporting browsers the equal-weight
+ * scoped rule wins by proximity. Emitting it first also directs CSSOM edits to that scheme's role scopes.
  * @param {Object} root PostCSS root.
  * @param {String[]} boundaries Real class selectors.
  * @param {Function} AtRule PostCSS at-rule constructor.
@@ -89,7 +89,6 @@ function scopeWidgetBindings(root, boundaries, AtRule) {
             else if (owner !== name) selector = `:scope${name}, :scope .neo-theme-scope`;
             rule.before(scope.append(rule.clone({selector})))
         }
-        rule.remove()
     }
 }
 

@@ -65,7 +65,7 @@ test.describe('buildScripts/util/themeCssLayers (#22297)', () => {
         expect(JSON.parse(result.map.toString()).sources).toEqual(['../../../../resources/css/src/Sheet.css'])
     });
 
-    test('flat theme bindings keep their selector weight and split by owner; qualified, nested and mixed rules stay intact', async () => {
+    test('browsers dropping @scope retain the authored sheet, while native scopes split flat bindings by owner', async () => {
         const boundaries = ['.neo-theme-acme-dark', '.neo-theme-acme-light', '.neo-theme-custom'],
               source     = [
                   ':where(.neo-theme-acme-dark, .neo-theme-acme-light) { --widget: var(--role); }',
@@ -79,8 +79,12 @@ test.describe('buildScripts/util/themeCssLayers (#22297)', () => {
               ].join('\n'),
               result = await postcss([cascadeLayerPlugin({layer: 'neo.theme', boundaries})])
                   .process(source, {from: 'Widget.css', map: {inline: false}}),
-              [dark, light, custom, qualified, nested, mixed, legacy, legacyWhere, descendant] = result.root.nodes[1].nodes;
+              layer = result.root.nodes[1],
+              [dark, light, custom, legacy, legacyWhere] = layer.nodes.filter(node => node.name === 'scope');
 
+        // Drop unknown at-rules as an older CSS parser would. Every original selector, declaration and position survives.
+        const fallback = postcss.parse(result.css).nodes[1].nodes.filter(node => node.type === 'rule');
+        expect(fallback.map(node => node.toString())).toEqual(postcss.parse(source).nodes.map(node => node.toString()));
         for (const [i, scope] of [dark, light, custom].entries()) {
             expect(scope.params).toBe(`(${boundaries[i]}) to (:is(${boundaries.join(', ')}))`);
             expect(scope.first.source.start.line).toBe(i === 2 ? 2 : 1)
@@ -88,14 +92,14 @@ test.describe('buildScripts/util/themeCssLayers (#22297)', () => {
         expect(dark.first.selector).toBe(':where(:scope.neo-theme-acme-dark, .neo-theme-scope)');
         expect(light.first.selector).toBe(':where(:scope.neo-theme-acme-light, .neo-theme-scope)');
         expect(custom.first.selector).toBe(':where(:scope).neo-theme-custom, .neo-theme-scope');
-        expect(qualified.selector).toBe('.neo-theme-custom .local');
-        expect(nested.first.selector).toBe('&.state');
-        expect(mixed.last.prop).toBe('color');
         expect(legacy.params).toBe(`(:root .neo-theme-custom) to (:is(${boundaries.join(', ')}))`);
         expect(legacy.first.selector).toBe(':scope.neo-theme-custom, :scope .neo-theme-scope');
         expect(legacyWhere.params).toBe(legacy.params);
         expect(legacyWhere.first.selector).toBe(':where(:scope.neo-theme-custom, .neo-theme-scope)');
-        expect(descendant.selector).toBe(':root .outer .neo-theme-custom');
+        // The CSSOM writer finds the scheme-specific binding before its ordinary fallback.
+        expect(dark.next()).toBe(light);
+        expect(light.next().selector).toBe(':where(.neo-theme-acme-dark, .neo-theme-acme-light)');
+        expect(custom.next().selector).toBe('.neo-theme-custom');
         expect(result.map.toJSON().sources).toEqual(['Widget.css'])
     });
 
