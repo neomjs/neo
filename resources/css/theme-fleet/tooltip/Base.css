@@ -1,0 +1,4 @@
+:where(.neo-theme-fleet-light, .neo-theme-fleet-dark) {
+    --neo-tooltip-font-family: 'Source Sans 3', sans-serif;
+    --neo-tooltip-font-size  : 14px;
+}

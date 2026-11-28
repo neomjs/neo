@@ -4,6 +4,7 @@
     border-radius   : var(--neo-tooltip-border-radius);
     box-shadow      : var(--neo-tooltip-box-shadow);
     color           : var(--neo-tooltip-color);
+    font-family     : var(--neo-tooltip-font-family, inherit);
     font-size       : var(--neo-tooltip-font-size);
     height          : var(--neo-tooltip-height);
     padding         : var(--neo-tooltip-padding);
