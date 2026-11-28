@@ -277,7 +277,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             '\n.neo-theme-neo-light { @media print { --button-color: red; } }');
 
         expect(failures).toEqual([]);
-        expect(names).toBe(200)
+        expect(names).toBe(201)
     });
 
     test('a measured name with a second value fails across companion Global.css sheets, and any role or palette name outside Global.css fails as [scope]', () => {
@@ -445,7 +445,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
 
         // The block holds 86 palette entries and 48 colour roles. The scheme has a rule of its own.
         expect(palettes).toEqual([]);
-        expect(failures).toHaveLength(134);
+        expect(failures).toHaveLength(135);
         expect(failures.every(failure => failure.startsWith('[scope] resources/css/theme-neo/Global.css declares or registers --neo-'))).toBe(true)
     });
 
@@ -502,7 +502,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             });
 
         expect(failures).toEqual([]);
-        expect(names).toBe(200)
+        expect(names).toBe(201)
     });
 
     test('the four planted role/condition escapes fail with sheet and name, and src/Global.css refuses every selector arm that reaches a bare theme', () => {
@@ -673,11 +673,11 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
     test('a palette entry that no measured pair reads is still read as a colour, and so is each role that reads it', () => {
         const {failures} = plant(css => setRole(css, '--neo-palette-shade-5', 'rgb(0 0 0 / )'));
 
-        expect(failures).toHaveLength(3);
+        expect(failures).toHaveLength(4);
         expect(failures).toContain(`[palette] resources/css/theme-neo/Global.css --neo-palette-shade-5: cannot read 'rgb(0 0 0 / )' as a colour`);
 
-        // Dark reads the entry in both roles. Light uses shades 3 and 4.
-        for (const role of ['--neo-color-background-scrim', '--neo-color-shadow']) {
+        // Dark reads the entry in all three roles. Light uses shades 3 and 4.
+        for (const role of ['--neo-color-background-scrim', '--neo-color-shadow', '--neo-color-shadow-strong']) {
             expect(failures).toContainEqual(expect.stringMatching(new RegExp(
                 `^\\[role\\] resources/css/theme-neo/Global\\.css \\.neo-theme-neo-dark \\(dark\\) ${role}: cannot read `
             )))
@@ -694,13 +694,13 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         )))
     });
 
-    test('CONTROL: a second theme with the same names passes, and the live file declares 200', () => {
+    test('CONTROL: a second theme with the same names passes, and the live file declares 201', () => {
         const {failures, names, palettes} = plantSecond();
 
         expect(failures).toEqual([]);
         expect(palettes).toHaveLength(4);
-        expect(names).toBe(200);
-        expect(inspectThemePalettes().names).toBe(200)
+        expect(names).toBe(201);
+        expect(inspectThemePalettes().names).toBe(201)
     });
 
     test('a name a second theme lacks fails once, with both sides named', () => {
@@ -741,7 +741,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         const {failures, names} = added('font-Demo', '1px');
 
         expect(failures).toEqual([]);
-        expect(names).toBe(200)
+        expect(names).toBe(201)
     });
 
     // A product palette: an app's Global.css that re-values theme Neo's names on its classes.
