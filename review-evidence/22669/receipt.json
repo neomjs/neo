@@ -1,0 +1,1083 @@
+{
+  "base": "fb50e9b44669716a2084367e84c1cdaed19de0f1",
+  "candidate": "aa1923e4953a4b8ef3297cc935f0f7d1f157cf6c",
+  "viewport": [
+    1440,
+    900
+  ],
+  "browser": "158.0.8127.38",
+  "inputs": {
+    "resources/css/src/gantt/Container.css": "59a281379bcccd83c9a42176fb51abf090fed5e49e70f241719fc72576deb6ff",
+    "dist/development/css/src/gantt/Container.css": "6071ae8e3a74d2ede055b154abe6bcb50fa09af165b5381c0b5757422a35b543",
+    "test/playwright/e2e/gantt/LeadingColumnsNL.spec.mjs": "e05dadcc8d33d2615f608e5bcb505cf1155cee08ee3c1339bf98c561eb44e990",
+    "examples/gantt/dependencies/Viewport.mjs": "2a8f9f0cffce3a41ffdaa0200f6f0905cb5f690fbf881f55eca55ecee52432a5"
+  },
+  "results": [
+    {
+      "scheme": "light",
+      "errors": [],
+      "url": "/examples/gantt/dependencies/index.html?theme=neo-theme-neo-light",
+      "theme": "neo-theme-neo-light",
+      "servedSource": {
+        "url": "/dist/development/css/src/gantt/Container.css",
+        "status": 200,
+        "sha256": "6071ae8e3a74d2ede055b154abe6bcb50fa09af165b5381c0b5757422a35b543"
+      },
+      "default": {
+        "text": "Keep the beta open",
+        "chain": [
+          {
+            "tag": "DIV",
+            "cls": "neo-tree-content",
+            "inline": null,
+            "rect": [
+              51,
+              734,
+              123,
+              19
+            ],
+            "client": [
+              123,
+              19
+            ],
+            "scroll": [
+              123,
+              19
+            ],
+            "display": "block",
+            "flex": "1 1 0%",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "123px",
+            "justify": "normal",
+            "align": "center",
+            "alignSelf": "center",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-grid-tree-cell neo-theme-neo-light show-helper-lines",
+            "inline": "--neo-tree-depth: 1;",
+            "rect": [
+              11,
+              724,
+              163,
+              39
+            ],
+            "client": [
+              163,
+              39
+            ],
+            "scroll": [
+              163,
+              39
+            ],
+            "display": "flex",
+            "flex": "1 1 0%",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "163px",
+            "justify": "normal",
+            "align": "stretch",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-grid-cell neo-grid-tree-column-cell show-helper-lines neo-locked-start-last-column neo-locked-start",
+            "inline": "width: 176px; left: 0px;",
+            "rect": [
+              1,
+              724,
+              176,
+              40
+            ],
+            "client": [
+              175,
+              39
+            ],
+            "scroll": [
+              175,
+              39
+            ],
+            "display": "flex",
+            "flex": "0 1 auto",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "176px",
+            "justify": "normal",
+            "align": "center",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px 2px 0px 10px",
+            "margin": "0px",
+            "border": "0px 1px 1px 0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-grid-row",
+            "inline": "height: 40px; transform: translate3d(0px, calc(560px + var(--neo-grid-row-pin-offset, 0px)), 0px);",
+            "rect": [
+              1,
+              724,
+              176,
+              40
+            ],
+            "client": [
+              176,
+              40
+            ],
+            "scroll": [
+              176,
+              40
+            ],
+            "display": "block",
+            "flex": "0 1 auto",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "176px",
+            "justify": "normal",
+            "align": "normal",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "400",
+            "lineHeight": "19px"
+          }
+        ],
+        "siblings": [
+          {
+            "tag": "DIV",
+            "cls": "neo-tree-indent",
+            "inline": null,
+            "rect": [
+              11,
+              724,
+              16,
+              39
+            ],
+            "client": [
+              16,
+              39
+            ],
+            "scroll": [
+              16,
+              39
+            ],
+            "display": "block",
+            "flex": "0 0 auto",
+            "flexDirection": "row",
+            "minWidth": "auto",
+            "maxWidth": "none",
+            "width": "16px",
+            "justify": "normal",
+            "align": "normal",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-tree-toggle is-leaf",
+            "inline": null,
+            "rect": [
+              27,
+              724,
+              24,
+              39
+            ],
+            "client": [
+              24,
+              39
+            ],
+            "scroll": [
+              24,
+              39
+            ],
+            "display": "flex",
+            "flex": "0 0 auto",
+            "flexDirection": "row",
+            "minWidth": "auto",
+            "maxWidth": "none",
+            "width": "24px",
+            "justify": "center",
+            "align": "center",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          }
+        ],
+        "textBox": [
+          51,
+          735,
+          122.234,
+          16,
+          173.234
+        ],
+        "canvasTextWidth": 122.22,
+        "fontReady": true
+      },
+      "frames": {
+        "default": {
+          "file": "light-default.png",
+          "sha256": "b3ed7a518caf11612daf1a26032d599199699bfacabd1a369decd41df84569eb"
+        },
+        "narrow": {
+          "file": "light-narrow.png",
+          "sha256": "0c456813cff1180c896abdd14a6dc936f2daafaf926d62ace345d79d3be634a9"
+        }
+      },
+      "narrow": {
+        "text": "Keep the beta open",
+        "chain": [
+          {
+            "tag": "DIV",
+            "cls": "neo-tree-content",
+            "inline": null,
+            "rect": [
+              51,
+              734,
+              97,
+              19
+            ],
+            "client": [
+              97,
+              19
+            ],
+            "scroll": [
+              122,
+              19
+            ],
+            "display": "block",
+            "flex": "1 1 0%",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "97px",
+            "justify": "normal",
+            "align": "center",
+            "alignSelf": "center",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-grid-tree-cell neo-theme-neo-light show-helper-lines",
+            "inline": "--neo-tree-depth: 1;",
+            "rect": [
+              11,
+              724,
+              137,
+              39
+            ],
+            "client": [
+              137,
+              39
+            ],
+            "scroll": [
+              137,
+              39
+            ],
+            "display": "flex",
+            "flex": "1 1 0%",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "137px",
+            "justify": "normal",
+            "align": "stretch",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-grid-cell neo-grid-tree-column-cell show-helper-lines neo-locked-start-last-column neo-locked-start",
+            "inline": "width: 150px; left: 0px;",
+            "rect": [
+              1,
+              724,
+              150,
+              40
+            ],
+            "client": [
+              149,
+              39
+            ],
+            "scroll": [
+              149,
+              39
+            ],
+            "display": "flex",
+            "flex": "0 1 auto",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "150px",
+            "justify": "normal",
+            "align": "center",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px 2px 0px 10px",
+            "margin": "0px",
+            "border": "0px 1px 1px 0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-grid-row",
+            "inline": "height: 40px; transform: translate3d(0px, calc(560px + var(--neo-grid-row-pin-offset, 0px)), 0px);",
+            "rect": [
+              1,
+              724,
+              150,
+              40
+            ],
+            "client": [
+              150,
+              40
+            ],
+            "scroll": [
+              150,
+              40
+            ],
+            "display": "block",
+            "flex": "0 1 auto",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "150px",
+            "justify": "normal",
+            "align": "normal",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "400",
+            "lineHeight": "19px"
+          }
+        ],
+        "siblings": [
+          {
+            "tag": "DIV",
+            "cls": "neo-tree-indent",
+            "inline": null,
+            "rect": [
+              11,
+              724,
+              16,
+              39
+            ],
+            "client": [
+              16,
+              39
+            ],
+            "scroll": [
+              16,
+              39
+            ],
+            "display": "block",
+            "flex": "0 0 auto",
+            "flexDirection": "row",
+            "minWidth": "auto",
+            "maxWidth": "none",
+            "width": "16px",
+            "justify": "normal",
+            "align": "normal",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-tree-toggle is-leaf",
+            "inline": null,
+            "rect": [
+              27,
+              724,
+              24,
+              39
+            ],
+            "client": [
+              24,
+              39
+            ],
+            "scroll": [
+              24,
+              39
+            ],
+            "display": "flex",
+            "flex": "0 0 auto",
+            "flexDirection": "row",
+            "minWidth": "auto",
+            "maxWidth": "none",
+            "width": "24px",
+            "justify": "center",
+            "align": "center",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          }
+        ],
+        "textBox": [
+          51,
+          735,
+          122.234,
+          16,
+          173.234
+        ],
+        "canvasTextWidth": 122.22,
+        "fontReady": true
+      }
+    },
+    {
+      "scheme": "dark",
+      "errors": [],
+      "url": "/examples/gantt/dependencies/index.html?theme=neo-theme-neo-dark",
+      "theme": "neo-theme-neo-dark",
+      "servedSource": {
+        "url": "/dist/development/css/src/gantt/Container.css",
+        "status": 200,
+        "sha256": "6071ae8e3a74d2ede055b154abe6bcb50fa09af165b5381c0b5757422a35b543"
+      },
+      "default": {
+        "text": "Keep the beta open",
+        "chain": [
+          {
+            "tag": "DIV",
+            "cls": "neo-tree-content",
+            "inline": null,
+            "rect": [
+              51,
+              734,
+              123,
+              19
+            ],
+            "client": [
+              123,
+              19
+            ],
+            "scroll": [
+              123,
+              19
+            ],
+            "display": "block",
+            "flex": "1 1 0%",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "123px",
+            "justify": "normal",
+            "align": "center",
+            "alignSelf": "center",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-grid-tree-cell neo-theme-neo-dark show-helper-lines",
+            "inline": "--neo-tree-depth: 1;",
+            "rect": [
+              11,
+              724,
+              163,
+              39
+            ],
+            "client": [
+              163,
+              39
+            ],
+            "scroll": [
+              163,
+              39
+            ],
+            "display": "flex",
+            "flex": "1 1 0%",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "163px",
+            "justify": "normal",
+            "align": "stretch",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-grid-cell neo-grid-tree-column-cell show-helper-lines neo-locked-start-last-column neo-locked-start",
+            "inline": "width: 176px; left: 0px;",
+            "rect": [
+              1,
+              724,
+              176,
+              40
+            ],
+            "client": [
+              175,
+              39
+            ],
+            "scroll": [
+              175,
+              39
+            ],
+            "display": "flex",
+            "flex": "0 1 auto",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "176px",
+            "justify": "normal",
+            "align": "center",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px 2px 0px 10px",
+            "margin": "0px",
+            "border": "0px 1px 1px 0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-grid-row",
+            "inline": "height: 40px; transform: translate3d(0px, calc(560px + var(--neo-grid-row-pin-offset, 0px)), 0px);",
+            "rect": [
+              1,
+              724,
+              176,
+              40
+            ],
+            "client": [
+              176,
+              40
+            ],
+            "scroll": [
+              176,
+              40
+            ],
+            "display": "block",
+            "flex": "0 1 auto",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "176px",
+            "justify": "normal",
+            "align": "normal",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "400",
+            "lineHeight": "19px"
+          }
+        ],
+        "siblings": [
+          {
+            "tag": "DIV",
+            "cls": "neo-tree-indent",
+            "inline": null,
+            "rect": [
+              11,
+              724,
+              16,
+              39
+            ],
+            "client": [
+              16,
+              39
+            ],
+            "scroll": [
+              16,
+              39
+            ],
+            "display": "block",
+            "flex": "0 0 auto",
+            "flexDirection": "row",
+            "minWidth": "auto",
+            "maxWidth": "none",
+            "width": "16px",
+            "justify": "normal",
+            "align": "normal",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-tree-toggle is-leaf",
+            "inline": null,
+            "rect": [
+              27,
+              724,
+              24,
+              39
+            ],
+            "client": [
+              24,
+              39
+            ],
+            "scroll": [
+              24,
+              39
+            ],
+            "display": "flex",
+            "flex": "0 0 auto",
+            "flexDirection": "row",
+            "minWidth": "auto",
+            "maxWidth": "none",
+            "width": "24px",
+            "justify": "center",
+            "align": "center",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          }
+        ],
+        "textBox": [
+          51,
+          735,
+          122.234,
+          16,
+          173.234
+        ],
+        "canvasTextWidth": 122.22,
+        "fontReady": true
+      },
+      "frames": {
+        "default": {
+          "file": "dark-default.png",
+          "sha256": "69cc5eb18611392c1307a7f546deb59c14c924a1ef77c2cb0ca34cb94da43d7a"
+        },
+        "narrow": {
+          "file": "dark-narrow.png",
+          "sha256": "d9ccc25c538dc4ffcaf6ac4d619d1abb276f22036e70e306db920cffedcf17ab"
+        }
+      },
+      "narrow": {
+        "text": "Keep the beta open",
+        "chain": [
+          {
+            "tag": "DIV",
+            "cls": "neo-tree-content",
+            "inline": null,
+            "rect": [
+              51,
+              734,
+              97,
+              19
+            ],
+            "client": [
+              97,
+              19
+            ],
+            "scroll": [
+              122,
+              19
+            ],
+            "display": "block",
+            "flex": "1 1 0%",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "97px",
+            "justify": "normal",
+            "align": "center",
+            "alignSelf": "center",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-grid-tree-cell neo-theme-neo-dark show-helper-lines",
+            "inline": "--neo-tree-depth: 1;",
+            "rect": [
+              11,
+              724,
+              137,
+              39
+            ],
+            "client": [
+              137,
+              39
+            ],
+            "scroll": [
+              137,
+              39
+            ],
+            "display": "flex",
+            "flex": "1 1 0%",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "137px",
+            "justify": "normal",
+            "align": "stretch",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-grid-cell neo-grid-tree-column-cell show-helper-lines neo-locked-start-last-column neo-locked-start",
+            "inline": "width: 150px; left: 0px;",
+            "rect": [
+              1,
+              724,
+              150,
+              40
+            ],
+            "client": [
+              149,
+              39
+            ],
+            "scroll": [
+              149,
+              39
+            ],
+            "display": "flex",
+            "flex": "0 1 auto",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "150px",
+            "justify": "normal",
+            "align": "center",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px 2px 0px 10px",
+            "margin": "0px",
+            "border": "0px 1px 1px 0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-grid-row",
+            "inline": "height: 40px; transform: translate3d(0px, calc(560px + var(--neo-grid-row-pin-offset, 0px)), 0px);",
+            "rect": [
+              1,
+              724,
+              150,
+              40
+            ],
+            "client": [
+              150,
+              40
+            ],
+            "scroll": [
+              150,
+              40
+            ],
+            "display": "block",
+            "flex": "0 1 auto",
+            "flexDirection": "row",
+            "minWidth": "0px",
+            "maxWidth": "none",
+            "width": "150px",
+            "justify": "normal",
+            "align": "normal",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "400",
+            "lineHeight": "19px"
+          }
+        ],
+        "siblings": [
+          {
+            "tag": "DIV",
+            "cls": "neo-tree-indent",
+            "inline": null,
+            "rect": [
+              11,
+              724,
+              16,
+              39
+            ],
+            "client": [
+              16,
+              39
+            ],
+            "scroll": [
+              16,
+              39
+            ],
+            "display": "block",
+            "flex": "0 0 auto",
+            "flexDirection": "row",
+            "minWidth": "auto",
+            "maxWidth": "none",
+            "width": "16px",
+            "justify": "normal",
+            "align": "normal",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          },
+          {
+            "tag": "DIV",
+            "cls": "neo-tree-toggle is-leaf",
+            "inline": null,
+            "rect": [
+              27,
+              724,
+              24,
+              39
+            ],
+            "client": [
+              24,
+              39
+            ],
+            "scroll": [
+              24,
+              39
+            ],
+            "display": "flex",
+            "flex": "0 0 auto",
+            "flexDirection": "row",
+            "minWidth": "auto",
+            "maxWidth": "none",
+            "width": "24px",
+            "justify": "center",
+            "align": "center",
+            "alignSelf": "auto",
+            "gap": "normal",
+            "padding": "0px",
+            "margin": "0px",
+            "border": "0px",
+            "overflow": "visible",
+            "textOverflow": "clip",
+            "whiteSpace": "normal",
+            "font": "500 14px / 19px \"Source Sans 3\", sans-serif",
+            "fontFamily": "\"Source Sans 3\", sans-serif",
+            "fontSize": "14px",
+            "weight": "500",
+            "lineHeight": "19px"
+          }
+        ],
+        "textBox": [
+          51,
+          735,
+          122.234,
+          16,
+          173.234
+        ],
+        "canvasTextWidth": 122.22,
+        "fontReady": true
+      }
+    }
+  ]
+}
