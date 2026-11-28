@@ -43,6 +43,15 @@ test.describe('Live preview example (Neural Link)', () => {
     for (const scheme of ['light', 'dark']) {
         test(`Material ${scheme} can use the editor tabs with a pill-shaped Button theme`, async ({page}) => {
             const theme = `neo-theme-material-${scheme}`;
+
+            await page.route('**/examples/code/livePreview/neo-config.json', async route => {
+                const response = await route.fetch(),
+                      config   = await response.json();
+
+                config.themes.push(theme);
+                await route.fulfill({response, json: config})
+            });
+
             await page.goto(`${EXAMPLE_URL}?theme=${theme}`);
             await expect(page.locator(`.${theme}`).first()).toBeAttached();
 
