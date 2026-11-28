@@ -215,6 +215,9 @@ test.describe('Neo.calendar.view.month.Component headerHeight lifecycle', () => 
         const afterDownWeeks = getWeekFlags();
         expect(afterDownWeeks.length).toBe(18);
         expect(afterDownWeeks.slice(0, 12)).toEqual(initialWeeks.slice(6, 18));
+
+        // the six weeks after the last row, whatever the timezone (a month's first day flags its week)
+        expect(afterDownWeeks.slice(12)).toEqual(['2027-05-01', '2027-05-02', '2027-05-09', '2027-05-16', '2027-05-23', '2027-06-01']);
         expect(scrollCalls.length).toBe(2);
         expect(scrollCalls[1]).toEqual({
             direction: 'top',

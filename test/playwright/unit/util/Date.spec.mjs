@@ -21,6 +21,13 @@ test.describe('Neo.util.Date', () => {
         expect(DateUtil.clone(null)).toBeNull()
     });
 
+    test('convertFromyyyymmdd returns the local midnight of the day and round-trips convertToyyyymmdd', () => {
+        const date = DateUtil.convertFromyyyymmdd('2026-05-03');
+
+        expect([date.getFullYear(), date.getMonth(), date.getDate(), date.getHours()]).toEqual([2026, 4, 3, 0]);
+        expect(DateUtil.convertToyyyymmdd(DateUtil.convertFromyyyymmdd('2024-02-29'))).toBe('2024-02-29')
+    });
+
     test('convertToyyyymmdd returns the local calendar day as yyyy-mm-dd', () => {
         expect(DateUtil.convertToyyyymmdd(new Date(2024, 4, 17, 13, 45))).toBe('2024-05-17');
         expect(DateUtil.convertToyyyymmdd(new Date(2024, 0, 9))).toBe('2024-01-09')

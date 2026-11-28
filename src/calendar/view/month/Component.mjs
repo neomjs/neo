@@ -703,7 +703,7 @@ class Component extends BaseComponent {
                         windowId: me.windowId
                     });
 
-                date = new Date(container.cn[container.cn.length - 1].flag);
+                date = DateUtil.convertFromyyyymmdd(container.cn[container.cn.length - 1].flag);
 
                 date.setDate(date.getDate() - (date.getDay() - me.weekStartDay));
 
@@ -741,9 +741,9 @@ class Component extends BaseComponent {
 
             else if (data.deltaY < 0 && Math.round(data.scrollTop / (data.clientHeight - me.headerHeight) * 6) < 1) {
                 if (container.cn[0].flag) {
-                    date = new Date(container.cn[0].flag)
+                    date = DateUtil.convertFromyyyymmdd(container.cn[0].flag)
                 } else {
-                    date = new Date(container.cn[1].flag)
+                    date = DateUtil.convertFromyyyymmdd(container.cn[1].flag)
                 }
 
                 date.setDate(date.getDate() - (date.getDay() - me.weekStartDay));
