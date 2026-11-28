@@ -6,8 +6,23 @@ import os                          from 'node:os';
 import path                        from 'node:path';
 import {fileURLToPath}             from 'node:url';
 import postcss                     from 'postcss';
-import {generateTheme, listThemes} from '../../../../buildScripts/create/theme.mjs';
+import {
+    LINEAR_SRGB_GAMUT_TOLERANCE,
+    fitOklchChromaToSrgb,
+    generateTheme,
+    listThemes,
+    oklchToUnclampedLinearSrgb,
+    verifySerializedPaletteGamut
+}                                  from '../../../../buildScripts/create/theme.mjs';
+import {
+    inspectThemePalettes,
+    parseColor
+}                                  from '../../../../buildScripts/util/check-theme-palette.mjs';
 import {extractThemeClasses}       from '../../../../buildScripts/util/themeCss.mjs';
+import {
+    PALETTE_GRADES,
+    PALETTE_SLOTS
+}                                  from '../../../../buildScripts/util/themeNameShapes.mjs';
 
 const repoRoot      = fileURLToPath(new URL('../../../../', import.meta.url)),
       createPath    = path.join(repoRoot, 'buildScripts/create/theme.mjs'),
@@ -102,7 +117,7 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
         fs.copyFileSync(path.join(repoRoot, 'package.json'), path.join(engineRoot, 'package.json'));
 
         // Physical npm layout: the build must resolve from the consumer's actual package, not a symlink.
-        for (const theme of ['theme-neo-dark', 'theme-light']) {
+        for (const theme of ['theme-neo', 'theme-neo-dark', 'theme-light']) {
             fs.cpSync(path.join(repoRoot, 'resources/css', theme), path.join(engineRoot, 'resources/css', theme), {recursive: true});
         }
 
@@ -177,14 +192,33 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
         expect(manifest.dependencies).toBeUndefined();
         for (const name of parsers) expect(manifest.devDependencies[name]).toBeTruthy();
 
-        // The generator and the modules it imports, as the installed Engine ships them
-        for (const relative of [
-            'buildScripts/create/theme.mjs',
-            'buildScripts/util/themeCss.mjs',
-            'buildScripts/util/themeCssRoots.mjs',
-            'buildScripts/util/themeNameShapes.mjs',
-            'buildScripts/util/declaredPackageRoots.mjs'
-        ]) {
+        // The generator and the relative modules it imports, as the installed Engine ships them
+        const collectRelativeImports = entryRelative => {
+            const visited = new Set(),
+                  queue   = [entryRelative];
+
+            while (queue.length) {
+                const current = queue.shift();
+
+                if (visited.has(current)) continue;
+                visited.add(current);
+
+                const source = read(path.join(repoRoot, current));
+
+                for (const match of source.matchAll(/\bfrom\s+['"](\.[^'"]+)['"]/g)) {
+                    const resolved = path.relative(
+                        repoRoot,
+                        path.resolve(path.dirname(path.join(repoRoot, current)), match[1])
+                    ).replaceAll('\\', '/');
+
+                    visited.has(resolved) || queue.push(resolved);
+                }
+            }
+
+            return [...visited];
+        };
+
+        for (const relative of collectRelativeImports('buildScripts/create/theme.mjs')) {
             fs.mkdirSync(path.dirname(path.join(engineRoot, relative)), {recursive: true});
             fs.copyFileSync(path.join(repoRoot, relative), path.join(engineRoot, relative));
         }
@@ -490,5 +524,245 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
 
         expect(read(path.join(target, 'button/Base.css'))).toContain(':root .neo-theme-acme');
         expect(read(path.join(target, 'Global.css'))).toContain(':root .neo-theme-acme');
+    });
+
+    test('scaffolds 7x11 OKLCH palette ramps with shared grade lightness and explicit zero, in-gamut and high-chroma controls', () => {
+        const customLadder = [0.982, 0.955, 0.872, 0.786, 0.696, 0.608, 0.540, 0.466, 0.386, 0.276, 0.164],
+              palette      = {
+                  neutral: {hue: 270, chroma: 0},     // explicit neutral/zero-chroma control
+                  info   : {hue: 240, chroma: 0.008}, // explicit already in-gamut control across all 11 grades
+                  brand  : {hue: 161, chroma: 0.35},  // explicit high-chroma out-of-gamut control
+                  accent : {hue: 267, chroma: 0.19},
+                  danger : {hue: 26,  chroma: 0.20},
+                  warning: {hue: 70,  chroma: 0.15},
+                  success: {hue: 150, chroma: 0.17}
+              };
+
+        // Direct unit controls on fitOklchChromaToSrgb before full Global.css emission
+        const zeroControl    = fitOklchChromaToSrgb(0.608, 0, 270),
+              inGamutControl = fitOklchChromaToSrgb(0.608, 0.042, 240),
+              clippedControl = fitOklchChromaToSrgb(0.955, 0.35, 161);
+
+        expect(zeroControl.clamped).toBe(false);
+        expect(zeroControl.chroma).toBe(0);
+        expect(zeroControl.linearRgb[0]).toBeCloseTo(zeroControl.linearRgb[1], 12);
+        expect(zeroControl.linearRgb[1]).toBeCloseTo(zeroControl.linearRgb[2], 12);
+
+        expect(inGamutControl.clamped).toBe(false);
+        expect(inGamutControl.chroma).toBe(0.042);
+
+        expect(oklchToUnclampedLinearSrgb(0.955, 0.35, 161).some(ch => ch < 0 || ch > 1)).toBe(true);
+        expect(clippedControl.clamped).toBe(true);
+        expect(clippedControl.lightness).toBe(0.955);
+        expect(clippedControl.hue).toBe(161);
+        expect(clippedControl.chroma).toBeGreaterThan(0);
+        expect(clippedControl.chroma).toBeLessThan(0.35);
+
+        let diagnostics = null;
+
+        generate({
+            baseTheme    : 'theme-neo',
+            themeName    : 'theme-studio',
+            palette,
+            lightness    : customLadder,
+            onDiagnostics: report => { diagnostics = report; }
+        });
+
+        const globalCss   = read(path.join(cssRoot, 'theme-studio/Global.css')),
+              gamutReport = verifySerializedPaletteGamut(globalCss, LINEAR_SRGB_GAMUT_TOLERANCE);
+
+        expect(gamutReport.checked).toBe(77);
+        expect(diagnostics).not.toBeNull();
+        expect(diagnostics.failures).toEqual([]);
+        expect(diagnostics.palettes).toEqual([
+            'neo-theme-studio-light (light)',
+            'neo-theme-studio-dark (dark)'
+        ]);
+
+        const paletteProp = (slot, grade) => '--' + ['neo', 'palette', slot, grade].join('-');
+
+        for (let index = 0; index < PALETTE_GRADES.length; index++) {
+            const grade    = PALETTE_GRADES[index],
+                  expected = customLadder[index];
+
+            for (const slot of PALETTE_SLOTS) {
+                const entry = gamutReport.entries.get(paletteProp(slot, grade));
+
+                expect(entry, `missing ${slot}-${grade}`).toBeDefined();
+                expect(entry.lightness).toBe(expected);
+
+                for (const channel of entry.linearRgb) {
+                    expect(channel).toBeGreaterThanOrEqual(-LINEAR_SRGB_GAMUT_TOLERANCE);
+                    expect(channel).toBeLessThanOrEqual(1 + LINEAR_SRGB_GAMUT_TOLERANCE);
+                }
+            }
+
+            expect(gamutReport.entries.get(paletteProp('neutral', grade)).chroma).toBe(0);
+            expect(gamutReport.entries.get(paletteProp('info', grade)).chroma).toBe(0.008);
+        }
+
+        expect(gamutReport.entries.get('--neo-palette-brand-50').chroma).toBeLessThan(0.35);
+        expect(gamutReport.entries.get('--neo-palette-brand-100').chroma).toBeLessThan(0.35);
+        expect(globalCss).toContain('.neo-theme-studio-light {--neo-color-scheme: light}');
+        expect(globalCss).toContain('.neo-theme-studio-dark  {--neo-color-scheme: dark}');
+        expect(globalCss).toMatch(/--neo-palette-white\s*:\s*#fff/);
+        expect(globalCss).toMatch(/--neo-palette-shade-3\s*:/);
+        expect(globalCss).toMatch(/--neo-color-background-canvas\s*:/);
+        expect(globalCss).toMatch(/--neo-duration-fast\s*:\s*120ms/);
+    });
+
+    test('distinguishes unclamped linear-sRGB gamut checks from display-clipped RGB and surfaces remaining role-contrast failures on CLI', () => {
+        test.setTimeout(60_000);
+
+        // Display-clipped parseColor clamps RGB to [0, 1] and cannot detect an out-of-gamut oklch() value;
+        // oklchToUnclampedLinearSrgb and verifySerializedPaletteGamut reject it directly.
+        const outOfGamutCss = 'oklch(0.960 0.310 161.0)',
+              clippedParsed = parseColor(outOfGamutCss),
+              unclamped     = oklchToUnclampedLinearSrgb(0.96, 0.31, 161);
+
+        expect(clippedParsed).not.toBeNull();
+        expect(clippedParsed.rgba.slice(0, 3).every(ch => ch >= 0 && ch <= 1)).toBe(true);
+        expect(unclamped.some(ch => ch < -LINEAR_SRGB_GAMUT_TOLERANCE || ch > 1 + LINEAR_SRGB_GAMUT_TOLERANCE)).toBe(true);
+
+        const tamperedGlobal = read(path.join(repoRoot, 'resources/css/theme-neo/Global.css'))
+            .replace(/--neo-palette-brand-100\s*:\s*oklch\([^)]+\)/, `--neo-palette-brand-100          : ${outOfGamutCss}`);
+
+        expect(() => verifySerializedPaletteGamut(tamperedGlobal, LINEAR_SRGB_GAMUT_TOLERANCE)).toThrow(/exceeds sRGB in unclamped linear-sRGB/);
+
+        // Real OKLCH lightness != luminance case on the stock theme-neo ladder: green-hue accent (142 deg)
+        // fits sRGB at every grade yet lands at 4.40:1 (< 4.5:1) for text-accent on background-accent-subtle —
+        // scaffold writes editable Global.css AND surfaces the exact [pair] contrast failure for the author.
+        const cliOut = execFileSync(process.execPath, [
+            createPath,
+            '--name', 'theme-lowcontrast',
+            '--base', 'theme-neo',
+            '--noquestions',
+            '--slot', 'neutral=95,0.012',
+            '--slot', 'accent=142,0.058',
+            '--slot', 'brand=78,0.140',
+            '--slot', 'danger=26,0.200',
+            '--slot', 'warning=52,0.150',
+            '--slot', 'success=150,0.160',
+            '--slot', 'info=235,0.130'
+        ], {cwd: root, encoding: 'utf8', stdio: 'pipe'});
+
+        const emittedPath = path.join(cssRoot, 'theme-lowcontrast/Global.css'),
+              emittedCss  = read(emittedPath);
+
+        expect(fs.existsSync(emittedPath)).toBe(true);
+        expect(verifySerializedPaletteGamut(emittedCss, LINEAR_SRGB_GAMUT_TOLERANCE).checked).toBe(77);
+        expect(cliOut).toContain('Palette contrast warnings');
+        expect(cliOut).toContain('[pair] resources/css/theme-lowcontrast/Global.css .neo-theme-lowcontrast-light (light) --neo-color-text-accent on --neo-color-background-accent-subtle');
+
+        const guardCheck = inspectThemePalettes({
+            baseColoursAllowed: {},
+            cssRoots          : [path.join(engineRoot, 'resources/css'), cssRoot],
+            root
+        });
+
+        expect(guardCheck.failures.some(line => line.includes('theme-lowcontrast/Global.css') && line.includes('[pair]'))).toBe(true);
+    });
+
+    test('scaffolds via CLI --slot with base lightness ladder, stays editable without a manifest, and builds cleanly', () => {
+        test.setTimeout(60_000);
+
+        const cliOut = execFileSync(process.execPath, [
+            createPath,
+            '--name', 'theme-studio',
+            '--base', 'theme-neo',
+            '--noquestions',
+            '--slot', 'neutral=250,0.014',
+            '--slot', 'accent=258,0.165',
+            '--slot', 'brand=165,0.135',
+            '--slot', 'danger=26,0.200',
+            '--slot', 'warning=68,0.145',
+            '--slot', 'success=150,0.160',
+            '--slot', 'info=235,0.130'
+        ], {cwd: root, encoding: 'utf8', stdio: 'pipe'});
+
+        expect(cliOut).toContain('Palette check: PASS (neo-theme-studio-light (light), neo-theme-studio-dark (dark))');
+
+        const targetDir  = path.join(cssRoot, 'theme-studio'),
+              globalPath = path.join(targetDir, 'Global.css');
+
+        expect(fs.readdirSync(targetDir)).toEqual(['Global.css']);
+        expect(verifySerializedPaletteGamut(read(globalPath), LINEAR_SRGB_GAMUT_TOLERANCE).checked).toBe(77);
+
+        // Hand-edit one role in Global.css and build themes: the edited CSS compiles directly with no manifest or regeneration
+        const edited = read(globalPath).replace('--neo-radius-medium               : 8px;', '--neo-radius-medium               : 2px;');
+        fs.writeFileSync(globalPath, edited);
+
+        execFileSync(process.execPath, [buildPath, '-n', '-e', 'dev', '-t', 'theme-studio'], {
+            cwd: root, encoding: 'utf8', stdio: 'pipe'
+        });
+
+        const builtGlobal = read(path.join(root, 'dist/development/css/theme-studio/Global.css'));
+
+        expect(builtGlobal).toMatch(/--neo-radius-medium\s*:\s*2px/);
+        expect(builtGlobal).toContain('.neo-theme-studio-light');
+        expect(builtGlobal).toContain('.neo-theme-studio-dark');
+    });
+
+    test('refuses malformed OKLCH ramp inputs before writing any partial theme', () => {
+        const validPalette = {
+            neutral: {hue: 270, chroma: 0.02},
+            accent : {hue: 267, chroma: 0.18},
+            brand  : {hue: 161, chroma: 0.16},
+            danger : {hue: 26,  chroma: 0.19},
+            warning: {hue: 70,  chroma: 0.14},
+            success: {hue: 150, chroma: 0.16},
+            info   : {hue: 240, chroma: 0.13}
+        };
+
+        // Missing slot
+        const missingBrand = {...validPalette};
+        delete missingBrand.brand;
+        refuseWithoutWrites({baseTheme: 'theme-neo', themeName: 'theme-bad', palette: missingBrand});
+
+        // Unknown slot
+        refuseWithoutWrites({baseTheme: 'theme-neo', themeName: 'theme-bad', palette: {...validPalette, primary: {hue: 200, chroma: 0.1}}});
+
+        // Negative chroma and out-of-range hue
+        refuseWithoutWrites({baseTheme: 'theme-neo', themeName: 'theme-bad', palette: {...validPalette, accent: {hue: 267, chroma: -0.01}}});
+        refuseWithoutWrites({baseTheme: 'theme-neo', themeName: 'theme-bad', palette: {...validPalette, accent: {hue: 400, chroma: 0.1}}});
+        refuseWithoutWrites({baseTheme: 'theme-neo', themeName: 'theme-bad', palette: {...validPalette, accent: {hue: Number.NaN, chroma: 0.1}}});
+
+        // Malformed lightness ladders (wrong length, non-descending, out of (0, 1), or without palette)
+        refuseWithoutWrites({baseTheme: 'theme-neo', themeName: 'theme-bad', palette: validPalette, lightness: [0.9, 0.8, 0.7]});
+        refuseWithoutWrites({
+            baseTheme: 'theme-neo',
+            themeName: 'theme-bad',
+            palette  : validPalette,
+            lightness: [0.985, 0.960, 0.875, 0.875, 0.700, 0.610, 0.544, 0.470, 0.390, 0.280, 0.168]
+        });
+        refuseWithoutWrites({
+            baseTheme: 'theme-neo',
+            themeName: 'theme-bad',
+            palette  : validPalette,
+            lightness: [1.0, 0.960, 0.875, 0.790, 0.700, 0.610, 0.544, 0.470, 0.390, 0.280, 0.168]
+        });
+        refuseWithoutWrites({
+            baseTheme: 'theme-neo',
+            themeName: 'theme-bad',
+            lightness: [0.985, 0.960, 0.875, 0.790, 0.700, 0.610, 0.544, 0.470, 0.390, 0.280, 0.168]
+        });
+
+        // Base theme without 7x11 --neo-palette-* ramp
+        refuseWithoutWrites({baseTheme: 'theme-light', themeName: 'theme-bad', palette: validPalette});
+
+        // Malformed CLI --slot and --palette inputs leave workspace untouched
+        const before = snapshot(root);
+
+        for (const badArgs of [
+            ['--name', 'theme-bad', '--base', 'theme-neo', '--noquestions', '--slot', 'accent=267'],
+            ['--name', 'theme-bad', '--base', 'theme-neo', '--noquestions', '--palette', '{not-json']
+        ]) {
+            const res = spawnSync(process.execPath, [createPath, ...badArgs], {
+                cwd: root, encoding: 'utf8', timeout: 5000
+            });
+
+            expect(res.status).toBeGreaterThan(0);
+            expect(snapshot(root)).toEqual(before);
+        }
     });
 });
