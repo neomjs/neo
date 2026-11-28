@@ -42,6 +42,50 @@ const fieldError = (page, text) => page.locator('.checkout-form .neo-textfield-e
 test.describe('Checkout form example', () => {
     test.setTimeout(90000);
 
+    test('the theme switcher repaints Checkout and preserves an explicitly themed fieldset', async ({page}) => {
+        const errors = [];
+        page.on('console', message => {
+            if (message.type() === 'error') errors.push([message.location().url, message.text()]);
+        });
+        await page.emulateMedia({colorScheme: 'light', reducedMotion: 'reduce'});
+        await ready(page);
+
+        const {name, iban} = fields(page),
+              shipping     = page.locator('.checkout-form .neo-fieldset').filter({has: name}),
+              choose       = async label => {
+                  await page.getByRole('button', {name: /^Theme:/}).click();
+                  await page.locator('.neo-themeswitcher-menu:visible').getByText(label, {exact: true}).click();
+              },
+              surface      = field => field.evaluate(input => {
+                  const paint = getComputedStyle(input.closest('.neo-input-wrapper') || input);
+                  return {fill: paint.backgroundColor, scheme: paint.colorScheme, top: paint.borderTopWidth}
+              });
+
+        const neoPaint = await surface(name);
+        await name.fill('Jane Doe');
+        await choose('Material Light');
+        await expect.poll(() => surface(name)).toMatchObject({scheme: 'light', top: '0px'});
+        const lightPaint = await surface(name);
+        expect(lightPaint.fill).not.toBe(neoPaint.fill);
+
+        await choose('Material Dark');
+        await expect.poll(() => surface(name)).toMatchObject({scheme: 'dark', top: '0px'});
+        const darkPaint = await surface(name);
+        expect(darkPaint.fill).not.toBe(lightPaint.fill);
+
+        await choose('Neo Light');
+        await expect.poll(() => surface(name)).toEqual(neoPaint);
+        await expect(name).toHaveValue('Jane Doe');
+        const paymentPaint = await surface(iban);
+        expect(paymentPaint.scheme).toBe('light');
+
+        // The shipping fieldset is now a Material island inside the Neo Light checkout.
+        await shipping.evaluate(el => Neo.worker.App.setConfigs({id: el.id, theme: 'neo-theme-material-dark'}));
+        await expect.poll(() => surface(name)).toEqual(darkPaint);
+        await expect.poll(() => surface(iban)).toEqual(paymentPaint);
+        expect(errors).toEqual([]);
+    });
+
     test('the postal code follows the country, the IBAN checks its digits, and Check order reports', async ({page}) => {
         await page.setViewportSize({width: 1440, height: 900});
         await ready(page);

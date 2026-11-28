@@ -140,6 +140,8 @@ test.describe('examples/desktop/basic', () => {
         expect(await settled(page, notes), 'the notes size').toMatchObject({height: 400, width: 460});
 
         await note.focus();
+        await expect(notes.locator('.neo-textarea')).toHaveClass(/\bneo-focus\b/);
+        await expect(note, 'focusing the note keeps the writing surface frameless').toHaveCSS('border-width', '0px');
         await page.keyboard.press('ControlOrMeta+End');
         await page.keyboard.type('\n- buy stamps');
         await notes.getByRole('button', {name: 'close'}).click();
@@ -263,6 +265,7 @@ test.describe('examples/desktop/basic in every shipped theme', () => {
                 await expect(windowOf(page, 'Notes')).toBeVisible();
                 await page.getByRole('button', {name: 'Apps'}).click();
                 await expect(page.locator(MENU_ITEM).filter({hasText: 'Tools'})).toBeVisible();
+                await expect(windowOf(page, 'Notes').locator('textarea'), 'the note has no inner frame').toHaveCSS('border-width', '0px');
 
                 expect(await unresolvedVariables(page), 'every desktop variable resolves').toEqual([]);
 
