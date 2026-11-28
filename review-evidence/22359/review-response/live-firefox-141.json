@@ -1,0 +1,53 @@
+[
+  {
+    "url": "/examples/button/floatingAction/?theme=neo-theme-light",
+    "scheme": "light",
+    "version": "141.0",
+    "title": "Theme: Light",
+    "paint": {
+      "classes": "neo-viewport neo-theme-light neo-flex-container neo-flex-align-stretch neo-flex-direction-column neo-flex-wrap-nowrap",
+      "fill": "rgb(28, 96, 160)",
+      "color": "rgb(0, 0, 0)",
+      "scheme": "light",
+      "radius": "16px",
+      "baseBorder": "1px solid #ddd",
+      "scope": "undefined"
+    },
+    "errors": [],
+    "addedTask": 61
+  },
+  {
+    "url": "/examples/button/floatingAction/?theme=neo-theme-dark",
+    "scheme": "dark",
+    "version": "141.0",
+    "title": "Theme: Dark",
+    "paint": {
+      "classes": "neo-viewport neo-theme-dark neo-flex-container neo-flex-align-stretch neo-flex-direction-column neo-flex-wrap-nowrap",
+      "fill": "rgb(100, 181, 246)",
+      "color": "rgb(251, 251, 254)",
+      "scheme": "dark",
+      "radius": "16px",
+      "baseBorder": "1px solid #2b2b2b",
+      "scope": "undefined"
+    },
+    "errors": [],
+    "addedTask": 61
+  },
+  {
+    "url": "/examples/button/floatingAction/?theme=neo-theme-cyberpunk",
+    "scheme": "cyberpunk",
+    "version": "141.0",
+    "title": "Theme: Cyberpunk",
+    "paint": {
+      "classes": "neo-viewport neo-theme-cyberpunk neo-flex-container neo-flex-align-stretch neo-flex-direction-column neo-flex-wrap-nowrap",
+      "fill": "rgb(0, 210, 255)",
+      "color": "rgb(251, 251, 254)",
+      "scheme": "dark",
+      "radius": "0px",
+      "baseBorder": "1px solid #30363d",
+      "scope": "undefined"
+    },
+    "errors": [],
+    "addedTask": 61
+  }
+]

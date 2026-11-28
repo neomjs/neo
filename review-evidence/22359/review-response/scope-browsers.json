@@ -1,0 +1,1734 @@
+[
+  {
+    "engine": "Firefox historical",
+    "version": "141.0",
+    "feature": {
+      "cssom": "undefined",
+      "parsed": 0,
+      "color": "rgb(0, 0, 0)",
+      "selector": true,
+      "atRule": false
+    },
+    "stocks": [
+      "light",
+      "dark",
+      "neo-light",
+      "neo-dark",
+      "cyberpunk"
+    ],
+    "paints": {
+      "base": [
+        {
+          "bg": "rgb(255, 255, 255)",
+          "border": "rgb(221, 221, 221)",
+          "width": "1px",
+          "radius": "3px",
+          "color": "rgb(28, 96, 160)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px \"Helvetica Neue\", \"Helvetica\", \"Arial\", \"Lucida Grande\", sans-serif",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 50,
+            "width": 72.93331909179688,
+            "height": 24,
+            "top": 50,
+            "right": 286.46665954589844,
+            "bottom": 74,
+            "left": 213.53334045410156
+          }
+        },
+        {
+          "bg": "rgb(60, 63, 65)",
+          "border": "rgb(43, 43, 43)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(187, 187, 187)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px \"Helvetica Neue\", \"Helvetica\", \"Arial\", \"Lucida Grande\", sans-serif",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 76,
+            "width": 61.399993896484375,
+            "height": 24,
+            "top": 76,
+            "right": 274.93333435058594,
+            "bottom": 100,
+            "left": 213.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.875 0.012 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.168 0.008 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.53334045410156,
+            "y": 104,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 104,
+            "right": 276.9499969482422,
+            "bottom": 136,
+            "left": 215.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.39 0.034 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.96 0.004 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.53334045410156,
+            "y": 140,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 140,
+            "right": 276.9499969482422,
+            "bottom": 172,
+            "left": 215.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(48, 54, 61)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(201, 209, 217)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px \"Courier New\", monospace",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 176,
+            "width": 65,
+            "height": 24,
+            "top": 176,
+            "right": 278.53334045410156,
+            "bottom": 200,
+            "left": 213.53334045410156
+          }
+        }
+      ],
+      "reviewed": [
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(0, 0, 0)",
+          "width": "0px",
+          "radius": "0px",
+          "color": "rgb(0, 0, 0)",
+          "padding": "0px",
+          "margin": "0px",
+          "font": "13px -apple-system",
+          "box": {
+            "x": 215.28334045410156,
+            "y": 63,
+            "width": 34.75,
+            "height": 16,
+            "top": 63,
+            "right": 250.03334045410156,
+            "bottom": 79,
+            "left": 215.28334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(251, 251, 254)",
+          "width": "0px",
+          "radius": "0px",
+          "color": "rgb(251, 251, 254)",
+          "padding": "0px",
+          "margin": "0px",
+          "font": "13px -apple-system",
+          "box": {
+            "x": 215.28334045410156,
+            "y": 79,
+            "width": 34.75,
+            "height": 16,
+            "top": 79,
+            "right": 250.03334045410156,
+            "bottom": 95,
+            "left": 215.28334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.875 0.012 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.168 0.008 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 219.28334045410156,
+            "y": 99,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 99,
+            "right": 280.6999969482422,
+            "bottom": 131,
+            "left": 219.28334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.39 0.034 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.96 0.004 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 219.28334045410156,
+            "y": 135,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 135,
+            "right": 280.6999969482422,
+            "bottom": 167,
+            "left": 219.28334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(251, 251, 254)",
+          "width": "0px",
+          "radius": "0px",
+          "color": "rgb(251, 251, 254)",
+          "padding": "0px",
+          "margin": "0px",
+          "font": "13px -apple-system",
+          "box": {
+            "x": 215.28334045410156,
+            "y": 171,
+            "width": 34.75,
+            "height": 16,
+            "top": 171,
+            "right": 250.03334045410156,
+            "bottom": 187,
+            "left": 215.28334045410156
+          }
+        }
+      ],
+      "repaired": [
+        {
+          "bg": "rgb(255, 255, 255)",
+          "border": "rgb(221, 221, 221)",
+          "width": "1px",
+          "radius": "3px",
+          "color": "rgb(28, 96, 160)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px \"Helvetica Neue\", \"Helvetica\", \"Arial\", \"Lucida Grande\", sans-serif",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 50,
+            "width": 72.93331909179688,
+            "height": 24,
+            "top": 50,
+            "right": 286.46665954589844,
+            "bottom": 74,
+            "left": 213.53334045410156
+          }
+        },
+        {
+          "bg": "rgb(60, 63, 65)",
+          "border": "rgb(43, 43, 43)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(187, 187, 187)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px \"Helvetica Neue\", \"Helvetica\", \"Arial\", \"Lucida Grande\", sans-serif",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 76,
+            "width": 61.399993896484375,
+            "height": 24,
+            "top": 76,
+            "right": 274.93333435058594,
+            "bottom": 100,
+            "left": 213.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.875 0.012 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.168 0.008 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.53334045410156,
+            "y": 104,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 104,
+            "right": 276.9499969482422,
+            "bottom": 136,
+            "left": 215.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.39 0.034 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.96 0.004 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.53334045410156,
+            "y": 140,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 140,
+            "right": 276.9499969482422,
+            "bottom": 172,
+            "left": 215.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(48, 54, 61)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(201, 209, 217)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px \"Courier New\", monospace",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 176,
+            "width": 65,
+            "height": 24,
+            "top": 176,
+            "right": 278.53334045410156,
+            "bottom": 200,
+            "left": 213.53334045410156
+          }
+        }
+      ]
+    },
+    "screens": {
+      "base": "69f25f7d7bd7c54e40e8fea0b02dee1a67052666a88c20de7c2e147fd78f7d5f",
+      "reviewed": "b8669b1c9aa269839a6fc3339c37e559781e6c90bfba6dd5562743fab3d3c925",
+      "repaired": "69f25f7d7bd7c54e40e8fea0b02dee1a67052666a88c20de7c2e147fd78f7d5f"
+    },
+    "changedByRepair": [
+      "light",
+      "dark",
+      "neo-light",
+      "neo-dark",
+      "cyberpunk"
+    ],
+    "roleRadii": {
+      "before": [
+        "3px",
+        "3px",
+        "7px",
+        "7px"
+      ],
+      "after": null
+    }
+  },
+  {
+    "engine": "Firefox pref disabled",
+    "version": "159.0",
+    "feature": {
+      "cssom": "undefined",
+      "parsed": 0,
+      "color": "rgb(0, 0, 0)",
+      "selector": true,
+      "atRule": false
+    },
+    "stocks": [
+      "light",
+      "dark",
+      "neo-light",
+      "neo-dark",
+      "cyberpunk"
+    ],
+    "paints": {
+      "base": [
+        {
+          "bg": "rgb(255, 255, 255)",
+          "border": "rgb(221, 221, 221)",
+          "width": "1px",
+          "radius": "3px",
+          "color": "rgb(28, 96, 160)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 50,
+            "width": 72.93331909179688,
+            "height": 24,
+            "top": 50,
+            "right": 286.46665954589844,
+            "bottom": 74,
+            "left": 213.53334045410156
+          }
+        },
+        {
+          "bg": "rgb(60, 63, 65)",
+          "border": "rgb(43, 43, 43)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(187, 187, 187)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 76,
+            "width": 61.399993896484375,
+            "height": 24,
+            "top": 76,
+            "right": 274.93333435058594,
+            "bottom": 100,
+            "left": 213.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.875 0.012 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.168 0.008 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.53334045410156,
+            "y": 104,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 104,
+            "right": 276.9499969482422,
+            "bottom": 136,
+            "left": 215.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.39 0.034 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.96 0.004 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.53334045410156,
+            "y": 140,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 140,
+            "right": 276.9499969482422,
+            "bottom": 172,
+            "left": 215.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(48, 54, 61)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(201, 209, 217)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Courier New, monospace",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 176,
+            "width": 65,
+            "height": 24,
+            "top": 176,
+            "right": 278.53334045410156,
+            "bottom": 200,
+            "left": 213.53334045410156
+          }
+        }
+      ],
+      "reviewed": [
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(0, 0, 0)",
+          "width": "0px",
+          "radius": "0px",
+          "color": "rgb(0, 0, 0)",
+          "padding": "0px",
+          "margin": "0px",
+          "font": "13px -apple-system",
+          "box": {
+            "x": 215.28334045410156,
+            "y": 63,
+            "width": 34.75,
+            "height": 16,
+            "top": 63,
+            "right": 250.03334045410156,
+            "bottom": 79,
+            "left": 215.28334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(251, 251, 254)",
+          "width": "0px",
+          "radius": "0px",
+          "color": "rgb(251, 251, 254)",
+          "padding": "0px",
+          "margin": "0px",
+          "font": "13px -apple-system",
+          "box": {
+            "x": 215.28334045410156,
+            "y": 79,
+            "width": 34.75,
+            "height": 16,
+            "top": 79,
+            "right": 250.03334045410156,
+            "bottom": 95,
+            "left": 215.28334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.875 0.012 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.168 0.008 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 219.28334045410156,
+            "y": 99,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 99,
+            "right": 280.6999969482422,
+            "bottom": 131,
+            "left": 219.28334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.39 0.034 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.96 0.004 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 219.28334045410156,
+            "y": 135,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 135,
+            "right": 280.6999969482422,
+            "bottom": 167,
+            "left": 219.28334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(251, 251, 254)",
+          "width": "0px",
+          "radius": "0px",
+          "color": "rgb(251, 251, 254)",
+          "padding": "0px",
+          "margin": "0px",
+          "font": "13px -apple-system",
+          "box": {
+            "x": 215.28334045410156,
+            "y": 171,
+            "width": 34.75,
+            "height": 16,
+            "top": 171,
+            "right": 250.03334045410156,
+            "bottom": 187,
+            "left": 215.28334045410156
+          }
+        }
+      ],
+      "repaired": [
+        {
+          "bg": "rgb(255, 255, 255)",
+          "border": "rgb(221, 221, 221)",
+          "width": "1px",
+          "radius": "3px",
+          "color": "rgb(28, 96, 160)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 50,
+            "width": 72.93331909179688,
+            "height": 24,
+            "top": 50,
+            "right": 286.46665954589844,
+            "bottom": 74,
+            "left": 213.53334045410156
+          }
+        },
+        {
+          "bg": "rgb(60, 63, 65)",
+          "border": "rgb(43, 43, 43)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(187, 187, 187)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 76,
+            "width": 61.399993896484375,
+            "height": 24,
+            "top": 76,
+            "right": 274.93333435058594,
+            "bottom": 100,
+            "left": 213.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.875 0.012 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.168 0.008 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.53334045410156,
+            "y": 104,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 104,
+            "right": 276.9499969482422,
+            "bottom": 136,
+            "left": 215.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.39 0.034 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.96 0.004 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.53334045410156,
+            "y": 140,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 140,
+            "right": 276.9499969482422,
+            "bottom": 172,
+            "left": 215.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(48, 54, 61)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(201, 209, 217)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Courier New, monospace",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 176,
+            "width": 65,
+            "height": 24,
+            "top": 176,
+            "right": 278.53334045410156,
+            "bottom": 200,
+            "left": 213.53334045410156
+          }
+        }
+      ]
+    },
+    "screens": {
+      "base": "69f25f7d7bd7c54e40e8fea0b02dee1a67052666a88c20de7c2e147fd78f7d5f",
+      "reviewed": "b8669b1c9aa269839a6fc3339c37e559781e6c90bfba6dd5562743fab3d3c925",
+      "repaired": "69f25f7d7bd7c54e40e8fea0b02dee1a67052666a88c20de7c2e147fd78f7d5f"
+    },
+    "changedByRepair": [
+      "light",
+      "dark",
+      "neo-light",
+      "neo-dark",
+      "cyberpunk"
+    ],
+    "roleRadii": {
+      "before": [
+        "3px",
+        "3px",
+        "7px",
+        "7px"
+      ],
+      "after": null
+    }
+  },
+  {
+    "engine": "Firefox",
+    "version": "159.0",
+    "feature": {
+      "cssom": "function",
+      "parsed": 1,
+      "color": "rgb(1, 2, 3)",
+      "selector": true,
+      "atRule": true
+    },
+    "stocks": [
+      "light",
+      "dark",
+      "neo-light",
+      "neo-dark",
+      "cyberpunk"
+    ],
+    "paints": {
+      "base": [
+        {
+          "bg": "rgb(255, 255, 255)",
+          "border": "rgb(221, 221, 221)",
+          "width": "1px",
+          "radius": "3px",
+          "color": "rgb(28, 96, 160)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 50,
+            "width": 72.93331909179688,
+            "height": 24,
+            "top": 50,
+            "right": 286.46665954589844,
+            "bottom": 74,
+            "left": 213.53334045410156
+          }
+        },
+        {
+          "bg": "rgb(60, 63, 65)",
+          "border": "rgb(43, 43, 43)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(187, 187, 187)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 76,
+            "width": 61.399993896484375,
+            "height": 24,
+            "top": 76,
+            "right": 274.93333435058594,
+            "bottom": 100,
+            "left": 213.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.875 0.012 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.168 0.008 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.53334045410156,
+            "y": 104,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 104,
+            "right": 276.9499969482422,
+            "bottom": 136,
+            "left": 215.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.39 0.034 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.96 0.004 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.53334045410156,
+            "y": 140,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 140,
+            "right": 276.9499969482422,
+            "bottom": 172,
+            "left": 215.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(48, 54, 61)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(201, 209, 217)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Courier New, monospace",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 176,
+            "width": 65,
+            "height": 24,
+            "top": 176,
+            "right": 278.53334045410156,
+            "bottom": 200,
+            "left": 213.53334045410156
+          }
+        }
+      ],
+      "reviewed": [
+        {
+          "bg": "rgb(255, 255, 255)",
+          "border": "rgb(221, 221, 221)",
+          "width": "1px",
+          "radius": "3px",
+          "color": "rgb(28, 96, 160)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 50,
+            "width": 72.93331909179688,
+            "height": 24,
+            "top": 50,
+            "right": 286.46665954589844,
+            "bottom": 74,
+            "left": 213.53334045410156
+          }
+        },
+        {
+          "bg": "rgb(60, 63, 65)",
+          "border": "rgb(43, 43, 43)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(187, 187, 187)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 76,
+            "width": 61.399993896484375,
+            "height": 24,
+            "top": 76,
+            "right": 274.93333435058594,
+            "bottom": 100,
+            "left": 213.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.875 0.012 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.168 0.008 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.53334045410156,
+            "y": 104,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 104,
+            "right": 276.9499969482422,
+            "bottom": 136,
+            "left": 215.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.39 0.034 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.96 0.004 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.53334045410156,
+            "y": 140,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 140,
+            "right": 276.9499969482422,
+            "bottom": 172,
+            "left": 215.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(48, 54, 61)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(201, 209, 217)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Courier New, monospace",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 176,
+            "width": 65,
+            "height": 24,
+            "top": 176,
+            "right": 278.53334045410156,
+            "bottom": 200,
+            "left": 213.53334045410156
+          }
+        }
+      ],
+      "repaired": [
+        {
+          "bg": "rgb(255, 255, 255)",
+          "border": "rgb(221, 221, 221)",
+          "width": "1px",
+          "radius": "3px",
+          "color": "rgb(28, 96, 160)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 50,
+            "width": 72.93331909179688,
+            "height": 24,
+            "top": 50,
+            "right": 286.46665954589844,
+            "bottom": 74,
+            "left": 213.53334045410156
+          }
+        },
+        {
+          "bg": "rgb(60, 63, 65)",
+          "border": "rgb(43, 43, 43)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(187, 187, 187)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 76,
+            "width": 61.399993896484375,
+            "height": 24,
+            "top": 76,
+            "right": 274.93333435058594,
+            "bottom": 100,
+            "left": 213.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.875 0.012 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.168 0.008 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.53334045410156,
+            "y": 104,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 104,
+            "right": 276.9499969482422,
+            "bottom": 136,
+            "left": 215.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.39 0.034 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.96 0.004 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.53334045410156,
+            "y": 140,
+            "width": 61.416656494140625,
+            "height": 32,
+            "top": 140,
+            "right": 276.9499969482422,
+            "bottom": 172,
+            "left": 215.53334045410156
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(48, 54, 61)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(201, 209, 217)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Courier New, monospace",
+          "box": {
+            "x": 213.53334045410156,
+            "y": 176,
+            "width": 65,
+            "height": 24,
+            "top": 176,
+            "right": 278.53334045410156,
+            "bottom": 200,
+            "left": 213.53334045410156
+          }
+        }
+      ]
+    },
+    "screens": {
+      "base": "69f25f7d7bd7c54e40e8fea0b02dee1a67052666a88c20de7c2e147fd78f7d5f",
+      "reviewed": "69f25f7d7bd7c54e40e8fea0b02dee1a67052666a88c20de7c2e147fd78f7d5f",
+      "repaired": "69f25f7d7bd7c54e40e8fea0b02dee1a67052666a88c20de7c2e147fd78f7d5f"
+    },
+    "changedByRepair": [],
+    "roleRadii": {
+      "before": [
+        "3px",
+        "11px",
+        "7px",
+        "11px"
+      ],
+      "after": [
+        "3px",
+        "11px",
+        "23px",
+        "23px"
+      ]
+    }
+  },
+  {
+    "engine": "WebKit",
+    "version": "27.2",
+    "feature": {
+      "cssom": "function",
+      "parsed": 1,
+      "color": "rgb(1, 2, 3)",
+      "selector": true,
+      "atRule": true
+    },
+    "stocks": [
+      "light",
+      "dark",
+      "neo-light",
+      "neo-dark",
+      "cyberpunk"
+    ],
+    "paints": {
+      "base": [
+        {
+          "bg": "rgb(255, 255, 255)",
+          "border": "rgb(221, 221, 221)",
+          "width": "1px",
+          "radius": "3px",
+          "color": "rgb(28, 96, 160)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.515625,
+            "y": 50,
+            "width": 72.953125,
+            "height": 24,
+            "top": 50,
+            "right": 286.46875,
+            "bottom": 74,
+            "left": 213.515625
+          }
+        },
+        {
+          "bg": "rgb(60, 63, 65)",
+          "border": "rgb(43, 43, 43)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(187, 187, 187)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.515625,
+            "y": 76,
+            "width": 61.40625,
+            "height": 24,
+            "top": 76,
+            "right": 274.921875,
+            "bottom": 100,
+            "left": 213.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.875 0.012 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.168 0.008 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.515625,
+            "y": 104,
+            "width": 61.40625,
+            "height": 32,
+            "top": 104,
+            "right": 276.921875,
+            "bottom": 136,
+            "left": 215.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.39 0.034 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.96 0.004 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.515625,
+            "y": 140,
+            "width": 61.40625,
+            "height": 32,
+            "top": 140,
+            "right": 276.921875,
+            "bottom": 172,
+            "left": 215.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(48, 54, 61)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(201, 209, 217)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Courier New, monospace",
+          "box": {
+            "x": 213.515625,
+            "y": 176,
+            "width": 65.015625,
+            "height": 24,
+            "top": 176,
+            "right": 278.53125,
+            "bottom": 200,
+            "left": 213.515625
+          }
+        }
+      ],
+      "reviewed": [
+        {
+          "bg": "rgb(255, 255, 255)",
+          "border": "rgb(221, 221, 221)",
+          "width": "1px",
+          "radius": "3px",
+          "color": "rgb(28, 96, 160)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.515625,
+            "y": 50,
+            "width": 72.953125,
+            "height": 24,
+            "top": 50,
+            "right": 286.46875,
+            "bottom": 74,
+            "left": 213.515625
+          }
+        },
+        {
+          "bg": "rgb(60, 63, 65)",
+          "border": "rgb(43, 43, 43)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(187, 187, 187)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.515625,
+            "y": 76,
+            "width": 61.40625,
+            "height": 24,
+            "top": 76,
+            "right": 274.921875,
+            "bottom": 100,
+            "left": 213.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.875 0.012 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.168 0.008 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.515625,
+            "y": 104,
+            "width": 61.40625,
+            "height": 32,
+            "top": 104,
+            "right": 276.921875,
+            "bottom": 136,
+            "left": 215.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.39 0.034 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.96 0.004 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.515625,
+            "y": 140,
+            "width": 61.40625,
+            "height": 32,
+            "top": 140,
+            "right": 276.921875,
+            "bottom": 172,
+            "left": 215.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(48, 54, 61)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(201, 209, 217)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Courier New, monospace",
+          "box": {
+            "x": 213.515625,
+            "y": 176,
+            "width": 65.015625,
+            "height": 24,
+            "top": 176,
+            "right": 278.53125,
+            "bottom": 200,
+            "left": 213.515625
+          }
+        }
+      ],
+      "repaired": [
+        {
+          "bg": "rgb(255, 255, 255)",
+          "border": "rgb(221, 221, 221)",
+          "width": "1px",
+          "radius": "3px",
+          "color": "rgb(28, 96, 160)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.515625,
+            "y": 50,
+            "width": 72.953125,
+            "height": 24,
+            "top": 50,
+            "right": 286.46875,
+            "bottom": 74,
+            "left": 213.515625
+          }
+        },
+        {
+          "bg": "rgb(60, 63, 65)",
+          "border": "rgb(43, 43, 43)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(187, 187, 187)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif",
+          "box": {
+            "x": 213.515625,
+            "y": 76,
+            "width": 61.40625,
+            "height": 24,
+            "top": 76,
+            "right": 274.921875,
+            "bottom": 100,
+            "left": 213.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.875 0.012 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.168 0.008 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.515625,
+            "y": 104,
+            "width": 61.40625,
+            "height": 32,
+            "top": 104,
+            "right": 276.921875,
+            "bottom": 136,
+            "left": 215.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.39 0.034 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.96 0.004 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.515625,
+            "y": 140,
+            "width": 61.40625,
+            "height": 32,
+            "top": 140,
+            "right": 276.921875,
+            "bottom": 172,
+            "left": 215.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(48, 54, 61)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(201, 209, 217)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px Courier New, monospace",
+          "box": {
+            "x": 213.515625,
+            "y": 176,
+            "width": 65.015625,
+            "height": 24,
+            "top": 176,
+            "right": 278.53125,
+            "bottom": 200,
+            "left": 213.515625
+          }
+        }
+      ]
+    },
+    "screens": {
+      "base": "ec38eb67b755448e71901fa2bda1b6642d8ade4deb6e585706a1fc6901451176",
+      "reviewed": "ec38eb67b755448e71901fa2bda1b6642d8ade4deb6e585706a1fc6901451176",
+      "repaired": "ec38eb67b755448e71901fa2bda1b6642d8ade4deb6e585706a1fc6901451176"
+    },
+    "changedByRepair": [],
+    "roleRadii": {
+      "before": [
+        "3px",
+        "11px",
+        "7px",
+        "11px"
+      ],
+      "after": [
+        "3px",
+        "11px",
+        "23px",
+        "23px"
+      ]
+    }
+  },
+  {
+    "engine": "Chromium",
+    "version": "159.0.8154.6",
+    "feature": {
+      "cssom": "function",
+      "parsed": 1,
+      "color": "rgb(1, 2, 3)",
+      "selector": true,
+      "atRule": true
+    },
+    "stocks": [
+      "light",
+      "dark",
+      "neo-light",
+      "neo-dark",
+      "cyberpunk"
+    ],
+    "paints": {
+      "base": [
+        {
+          "bg": "rgb(255, 255, 255)",
+          "border": "rgb(221, 221, 221)",
+          "width": "1px",
+          "radius": "3px",
+          "color": "rgb(28, 96, 160)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px \"Helvetica Neue\", Helvetica, Arial, \"Lucida Grande\", sans-serif",
+          "box": {
+            "x": 213.515625,
+            "y": 50,
+            "width": 72.953125,
+            "height": 24,
+            "top": 50,
+            "right": 286.46875,
+            "bottom": 74,
+            "left": 213.515625
+          }
+        },
+        {
+          "bg": "rgb(60, 63, 65)",
+          "border": "rgb(43, 43, 43)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(187, 187, 187)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px \"Helvetica Neue\", Helvetica, Arial, \"Lucida Grande\", sans-serif",
+          "box": {
+            "x": 213.515625,
+            "y": 76,
+            "width": 61.40625,
+            "height": 24,
+            "top": 76,
+            "right": 274.921875,
+            "bottom": 100,
+            "left": 213.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.875 0.012 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.168 0.008 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.515625,
+            "y": 104,
+            "width": 61.40625,
+            "height": 32,
+            "top": 104,
+            "right": 276.921875,
+            "bottom": 136,
+            "left": 215.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.39 0.034 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.96 0.004 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.515625,
+            "y": 140,
+            "width": 61.40625,
+            "height": 32,
+            "top": 140,
+            "right": 276.921875,
+            "bottom": 172,
+            "left": 215.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(48, 54, 61)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(201, 209, 217)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px \"Courier New\", monospace",
+          "box": {
+            "x": 213.515625,
+            "y": 176,
+            "width": 65.015625,
+            "height": 24,
+            "top": 176,
+            "right": 278.53125,
+            "bottom": 200,
+            "left": 213.515625
+          }
+        }
+      ],
+      "reviewed": [
+        {
+          "bg": "rgb(255, 255, 255)",
+          "border": "rgb(221, 221, 221)",
+          "width": "1px",
+          "radius": "3px",
+          "color": "rgb(28, 96, 160)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px \"Helvetica Neue\", Helvetica, Arial, \"Lucida Grande\", sans-serif",
+          "box": {
+            "x": 213.515625,
+            "y": 50,
+            "width": 72.953125,
+            "height": 24,
+            "top": 50,
+            "right": 286.46875,
+            "bottom": 74,
+            "left": 213.515625
+          }
+        },
+        {
+          "bg": "rgb(60, 63, 65)",
+          "border": "rgb(43, 43, 43)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(187, 187, 187)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px \"Helvetica Neue\", Helvetica, Arial, \"Lucida Grande\", sans-serif",
+          "box": {
+            "x": 213.515625,
+            "y": 76,
+            "width": 61.40625,
+            "height": 24,
+            "top": 76,
+            "right": 274.921875,
+            "bottom": 100,
+            "left": 213.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.875 0.012 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.168 0.008 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.515625,
+            "y": 104,
+            "width": 61.40625,
+            "height": 32,
+            "top": 104,
+            "right": 276.921875,
+            "bottom": 136,
+            "left": 215.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.39 0.034 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.96 0.004 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.515625,
+            "y": 140,
+            "width": 61.40625,
+            "height": 32,
+            "top": 140,
+            "right": 276.921875,
+            "bottom": 172,
+            "left": 215.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(48, 54, 61)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(201, 209, 217)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px \"Courier New\", monospace",
+          "box": {
+            "x": 213.515625,
+            "y": 176,
+            "width": 65.015625,
+            "height": 24,
+            "top": 176,
+            "right": 278.53125,
+            "bottom": 200,
+            "left": 213.515625
+          }
+        }
+      ],
+      "repaired": [
+        {
+          "bg": "rgb(255, 255, 255)",
+          "border": "rgb(221, 221, 221)",
+          "width": "1px",
+          "radius": "3px",
+          "color": "rgb(28, 96, 160)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px \"Helvetica Neue\", Helvetica, Arial, \"Lucida Grande\", sans-serif",
+          "box": {
+            "x": 213.515625,
+            "y": 50,
+            "width": 72.953125,
+            "height": 24,
+            "top": 50,
+            "right": 286.46875,
+            "bottom": 74,
+            "left": 213.515625
+          }
+        },
+        {
+          "bg": "rgb(60, 63, 65)",
+          "border": "rgb(43, 43, 43)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(187, 187, 187)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px \"Helvetica Neue\", Helvetica, Arial, \"Lucida Grande\", sans-serif",
+          "box": {
+            "x": 213.515625,
+            "y": 76,
+            "width": 61.40625,
+            "height": 24,
+            "top": 76,
+            "right": 274.921875,
+            "bottom": 100,
+            "left": 213.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.875 0.012 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.168 0.008 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.515625,
+            "y": 104,
+            "width": 61.40625,
+            "height": 32,
+            "top": 104,
+            "right": 276.921875,
+            "bottom": 136,
+            "left": 215.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "oklch(0.39 0.034 270)",
+          "width": "1px",
+          "radius": "8px",
+          "color": "oklch(0.96 0.004 270)",
+          "padding": "0px 12px",
+          "margin": "4px",
+          "font": "600 13px \"Source Sans 3\", sans-serif",
+          "box": {
+            "x": 215.515625,
+            "y": 140,
+            "width": 61.40625,
+            "height": 32,
+            "top": 140,
+            "right": 276.921875,
+            "bottom": 172,
+            "left": 215.515625
+          }
+        },
+        {
+          "bg": "rgba(0, 0, 0, 0)",
+          "border": "rgb(48, 54, 61)",
+          "width": "1px",
+          "radius": "0px",
+          "color": "rgb(201, 209, 217)",
+          "padding": "5px 12px",
+          "margin": "2px",
+          "font": "600 13px / 12px \"Courier New\", monospace",
+          "box": {
+            "x": 213.515625,
+            "y": 176,
+            "width": 65.015625,
+            "height": 24,
+            "top": 176,
+            "right": 278.53125,
+            "bottom": 200,
+            "left": 213.515625
+          }
+        }
+      ]
+    },
+    "screens": {
+      "base": "920c8306e928bfd46703783c2fd49832991f348903088ee8337b6f1eda5d9e73",
+      "reviewed": "920c8306e928bfd46703783c2fd49832991f348903088ee8337b6f1eda5d9e73",
+      "repaired": "920c8306e928bfd46703783c2fd49832991f348903088ee8337b6f1eda5d9e73"
+    },
+    "changedByRepair": [],
+    "roleRadii": {
+      "before": [
+        "3px",
+        "11px",
+        "7px",
+        "11px"
+      ],
+      "after": [
+        "3px",
+        "11px",
+        "23px",
+        "23px"
+      ]
+    }
+  }
+]

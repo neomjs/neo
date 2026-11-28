@@ -1,0 +1,495 @@
+{
+  "commit": "351e9f15ac27c66d006dcb2ddfdf351bd6391fb2",
+  "chromium": "159.0.8154.6",
+  "build": "Development assets from the integrated PR checkout. Fresh browser context per Checkout URL. Gallery uses the registered theme-equality matrix and its stylesheet order.",
+  "fonts": "Remote requests were blocked. The gallery and Checkout reference the local licensed Roboto webfont. Glyph faces were measured with Chrome DevTools CSS.getPlatformFontsForNode.",
+  "checkout": [
+    {
+      "image": "checkout-material-light.png",
+      "theme": "material-light",
+      "entry": "/examples/form/checkout/index.html?theme=neo-theme-material-light",
+      "paint": {
+        "heading": {
+          "family": "Roboto, sans-serif",
+          "size": "22px",
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Medium",
+              "isCustomFont": true,
+              "glyphCount": 19
+            }
+          ]
+        },
+        "paragraph": {
+          "family": "Roboto, sans-serif",
+          "size": "16px",
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Regular",
+              "isCustomFont": true,
+              "glyphCount": 180
+            }
+          ]
+        },
+        "button": {
+          "family": "Roboto, sans-serif",
+          "size": "14px",
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Medium",
+              "isCustomFont": true,
+              "glyphCount": 11
+            }
+          ]
+        }
+      },
+      "surfaces": {
+        "canvas": "oklch(0.984 0.013 322)",
+        "card": "oklch(0.954 0.015 312.6)",
+        "fieldset": "oklch(0.954 0.015 312.6)",
+        "input": "oklch(0.916 0.014 314.5)"
+      },
+      "strongShadow": "light-dark(rgb(0 0 0 / .32), rgb(0 0 0 / .5))",
+      "fontRequests": [
+        {
+          "path": "/examples/form/checkout/resources/fonts/roboto/roboto-latin.woff2",
+          "status": 200
+        },
+        {
+          "path": "/node_modules/@fortawesome/fontawesome-free/webfonts/fa-solid-900.woff2",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "failed": []
+    },
+    {
+      "image": "checkout-material-dark.png",
+      "theme": "material-dark",
+      "entry": "/examples/form/checkout/index.html?theme=neo-theme-material-dark",
+      "paint": {
+        "heading": {
+          "family": "Roboto, sans-serif",
+          "size": "22px",
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Medium",
+              "isCustomFont": true,
+              "glyphCount": 19
+            }
+          ]
+        },
+        "paragraph": {
+          "family": "Roboto, sans-serif",
+          "size": "16px",
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Regular",
+              "isCustomFont": true,
+              "glyphCount": 180
+            }
+          ]
+        },
+        "button": {
+          "family": "Roboto, sans-serif",
+          "size": "14px",
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Medium",
+              "isCustomFont": true,
+              "glyphCount": 11
+            }
+          ]
+        }
+      },
+      "surfaces": {
+        "canvas": "oklch(0.187 0.012 300.4)",
+        "card": "oklch(0.245 0.013 298.5)",
+        "fieldset": "oklch(0.286 0.013 298.7)",
+        "input": "oklch(0.33 0.012 298.9)"
+      },
+      "strongShadow": "light-dark(rgb(0 0 0 / .32), rgb(0 0 0 / .5))",
+      "fontRequests": [
+        {
+          "path": "/examples/form/checkout/resources/fonts/roboto/roboto-latin.woff2",
+          "status": 200
+        },
+        {
+          "path": "/node_modules/@fortawesome/fontawesome-free/webfonts/fa-solid-900.woff2",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "failed": []
+    },
+    {
+      "image": "checkout-neo-light.png",
+      "theme": "neo-light",
+      "entry": "/examples/form/checkout/index.html?theme=neo-theme-neo-light",
+      "paint": {
+        "heading": {
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "22px",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 19
+            }
+          ]
+        },
+        "paragraph": {
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "16px",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica",
+              "isCustomFont": false,
+              "glyphCount": 180
+            }
+          ]
+        },
+        "button": {
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "14px",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 11
+            }
+          ]
+        }
+      },
+      "surfaces": {
+        "canvas": "oklch(0.985 0.002 270)",
+        "card": "oklch(0.985 0.002 270)",
+        "fieldset": "rgb(255, 255, 255)",
+        "input": "rgb(255, 255, 255)"
+      },
+      "strongShadow": "light-dark(rgb(0 0 0 / .32),     rgb(0 0 0 / .5))",
+      "fontRequests": [
+        {
+          "path": "/node_modules/@fortawesome/fontawesome-free/webfonts/fa-solid-900.woff2",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "failed": []
+    },
+    {
+      "image": "checkout-neo-dark.png",
+      "theme": "neo-dark",
+      "entry": "/examples/form/checkout/index.html?theme=neo-theme-neo-dark",
+      "paint": {
+        "heading": {
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "22px",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 19
+            }
+          ]
+        },
+        "paragraph": {
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "16px",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica",
+              "isCustomFont": false,
+              "glyphCount": 180
+            }
+          ]
+        },
+        "button": {
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "14px",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 11
+            }
+          ]
+        }
+      },
+      "surfaces": {
+        "canvas": "oklch(0.168 0.008 270)",
+        "card": "oklch(0.168 0.008 270)",
+        "fieldset": "oklch(0.28 0.022 270)",
+        "input": "oklch(0.168 0.008 270)"
+      },
+      "strongShadow": "light-dark(rgb(0 0 0 / .32),     rgb(0 0 0 / .5))",
+      "fontRequests": [
+        {
+          "path": "/node_modules/@fortawesome/fontawesome-free/webfonts/fa-solid-900.woff2",
+          "status": 200
+        }
+      ],
+      "errors": [],
+      "failed": []
+    }
+  ],
+  "gallery": {
+    "entry": "/test/playwright/component/apps/theme-equality/index.html",
+    "viewport": {
+      "width": 1400,
+      "height": 4000
+    },
+    "pageErrors": [],
+    "failedAssetResponsesIgnoringFavicon": [],
+    "fontRequests": [
+      {
+        "path": "/node_modules/@fortawesome/fontawesome-free/webfonts/fa-regular-400.woff2",
+        "status": 200
+      },
+      {
+        "path": "/node_modules/@fortawesome/fontawesome-free/webfonts/fa-solid-900.woff2",
+        "status": 200
+      },
+      {
+        "path": "/examples/form/checkout/resources/fonts/roboto/roboto-latin.woff2",
+        "status": 200
+      }
+    ],
+    "rows": [
+      {
+        "image": "gallery-material-light.png",
+        "theme": "neo-theme-material-light",
+        "loadedSheets": 256,
+        "primaryTargets": 81,
+        "missingTargets": [],
+        "paint": {
+          "button": {
+            "text": "Action",
+            "family": "Roboto, sans-serif",
+            "fonts": [
+              {
+                "familyName": "Roboto",
+                "postScriptName": "Roboto-Medium",
+                "isCustomFont": true,
+                "glyphCount": 6
+              }
+            ]
+          },
+          "label": {
+            "text": "Label",
+            "family": "Roboto, sans-serif",
+            "fonts": [
+              {
+                "familyName": "Roboto",
+                "postScriptName": "Roboto-Regular",
+                "isCustomFont": true,
+                "glyphCount": 5
+              }
+            ]
+          },
+          "markdown": {
+            "text": "Quote",
+            "family": "Roboto, sans-serif",
+            "fonts": [
+              {
+                "familyName": "Roboto",
+                "postScriptName": "Roboto-Regular",
+                "isCustomFont": true,
+                "glyphCount": 5
+              }
+            ]
+          }
+        }
+      },
+      {
+        "image": "gallery-material-dark.png",
+        "theme": "neo-theme-material-dark",
+        "loadedSheets": 256,
+        "primaryTargets": 81,
+        "missingTargets": [],
+        "paint": {
+          "button": {
+            "text": "Action",
+            "family": "Roboto, sans-serif",
+            "fonts": [
+              {
+                "familyName": "Roboto",
+                "postScriptName": "Roboto-Medium",
+                "isCustomFont": true,
+                "glyphCount": 6
+              }
+            ]
+          },
+          "label": {
+            "text": "Label",
+            "family": "Roboto, sans-serif",
+            "fonts": [
+              {
+                "familyName": "Roboto",
+                "postScriptName": "Roboto-Regular",
+                "isCustomFont": true,
+                "glyphCount": 5
+              }
+            ]
+          },
+          "markdown": {
+            "text": "Quote",
+            "family": "Roboto, sans-serif",
+            "fonts": [
+              {
+                "familyName": "Roboto",
+                "postScriptName": "Roboto-Regular",
+                "isCustomFont": true,
+                "glyphCount": 5
+              }
+            ]
+          }
+        }
+      },
+      {
+        "image": "gallery-neo-light.png",
+        "theme": "neo-theme-neo-light",
+        "loadedSheets": 299,
+        "primaryTargets": 81,
+        "missingTargets": [],
+        "paint": {
+          "button": {
+            "text": "Action",
+            "family": "\"Source Sans 3\", sans-serif",
+            "fonts": [
+              {
+                "familyName": "Helvetica",
+                "postScriptName": "Helvetica-Bold",
+                "isCustomFont": false,
+                "glyphCount": 6
+              }
+            ]
+          },
+          "label": {
+            "text": "Label",
+            "family": "\"Source Sans 3\", sans-serif",
+            "fonts": [
+              {
+                "familyName": "Helvetica",
+                "postScriptName": "Helvetica",
+                "isCustomFont": false,
+                "glyphCount": 5
+              }
+            ]
+          },
+          "markdown": {
+            "text": "Quote",
+            "family": "\"Source Sans 3\", sans-serif",
+            "fonts": [
+              {
+                "familyName": "Helvetica",
+                "postScriptName": "Helvetica-Oblique",
+                "isCustomFont": false,
+                "glyphCount": 5
+              }
+            ]
+          }
+        }
+      },
+      {
+        "image": "gallery-neo-dark.png",
+        "theme": "neo-theme-neo-dark",
+        "loadedSheets": 299,
+        "primaryTargets": 81,
+        "missingTargets": [],
+        "paint": {
+          "button": {
+            "text": "Action",
+            "family": "\"Source Sans 3\", sans-serif",
+            "fonts": [
+              {
+                "familyName": "Helvetica",
+                "postScriptName": "Helvetica-Bold",
+                "isCustomFont": false,
+                "glyphCount": 6
+              }
+            ]
+          },
+          "label": {
+            "text": "Label",
+            "family": "\"Source Sans 3\", sans-serif",
+            "fonts": [
+              {
+                "familyName": "Helvetica",
+                "postScriptName": "Helvetica",
+                "isCustomFont": false,
+                "glyphCount": 5
+              }
+            ]
+          },
+          "markdown": {
+            "text": "Quote",
+            "family": "\"Source Sans 3\", sans-serif",
+            "fonts": [
+              {
+                "familyName": "Helvetica",
+                "postScriptName": "Helvetica-Oblique",
+                "isCustomFont": false,
+                "glyphCount": 5
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "images": {
+    "checkout-material-light.png": {
+      "width": 1280,
+      "height": 800,
+      "sha256": "3aaeb58873153d8b52f40abed6948bf6358803e385596cc81e71d0137485e156"
+    },
+    "checkout-material-dark.png": {
+      "width": 1280,
+      "height": 800,
+      "sha256": "545a294651b3f55989645af43144942b9f0b1d6d660322a809c5a408de855178"
+    },
+    "checkout-neo-light.png": {
+      "width": 1280,
+      "height": 800,
+      "sha256": "21939e2fa000c38bab8ec7c345f8931da7990faa751658586437beb257983b9e"
+    },
+    "checkout-neo-dark.png": {
+      "width": 1280,
+      "height": 800,
+      "sha256": "f194e76e381685d1d43aa49b8cd1ac76e6f58160f48b55cd61a69932c9a79c56"
+    },
+    "gallery-material-light.png": {
+      "width": 1400,
+      "height": 4000,
+      "sha256": "d0c2aa1c115a3205fde2c652b2a25ff82891bf482a063c61928942545c686697"
+    },
+    "gallery-material-dark.png": {
+      "width": 1400,
+      "height": 4000,
+      "sha256": "e992bd0845d463cb98ec10477044cfadb321fe9e84c81fa100bf524e963416ed"
+    },
+    "gallery-neo-light.png": {
+      "width": 1400,
+      "height": 4000,
+      "sha256": "a68ddc164ff0586c9e65aaf206fff7aa68657c5ec5db266838aeaf4eae0e8fff"
+    },
+    "gallery-neo-dark.png": {
+      "width": 1400,
+      "height": 4000,
+      "sha256": "6b434daec34f03f9c3bf1e262cfcbc047ebaca0ee716f91dcce8e96b7021aad0"
+    }
+  }
+}
