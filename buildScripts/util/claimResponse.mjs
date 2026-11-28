@@ -1051,12 +1051,22 @@ export function claimRecords(comments = []) {
  * @returns {String}
  */
 function stripIgnoredMarkdown(body = '') {
-    const source = String(body), len = source.length, chunks = [];
-    let   i      = 0, atLineStart = true, fenceChar = '', fenceLen = 0;
+    const
+        source = String(body),
+        len    = source.length,
+        chunks = [];
+
+    let
+        i           = 0,
+        atLineStart = true,
+        fenceChar   = '',
+        fenceLen    = 0;
 
     while (i < len) {
         if (fenceChar) {
-            const nl = source.indexOf('\n', i), line = source.slice(i, nl === -1 ? len : nl).trim();
+            const
+                nl   = source.indexOf('\n', i),
+                line = source.slice(i, nl === -1 ? len : nl).trim();
             if (line.length >= fenceLen && [...line].every(ch => ch === fenceChar)) {
                 fenceChar = '';
                 fenceLen  = 0
@@ -1081,7 +1091,9 @@ function stripIgnoredMarkdown(body = '') {
             if ((ws - i) <= 3 && (marker === '`' || marker === '~')) {
                 let run = ws;
                 while (run < len && source[run] === marker) run++;
-                const runLen = run - ws, nl = source.indexOf('\n', run);
+                const
+                    runLen = run - ws,
+                    nl     = source.indexOf('\n', run);
                 if (runLen >= 3 && (marker === '~' || !source.slice(run, nl === -1 ? len : nl).includes('`'))) {
                     fenceChar = marker;
                     fenceLen  = runLen;
@@ -1105,17 +1117,31 @@ function stripIgnoredMarkdown(body = '') {
         if (source[i] === '`') {
             let run = i;
             while (run < len && source[run] === '`') run++;
-            const tickLen = run - i, nl = source.indexOf('\n', run), lineEnd = nl === -1 ? len : nl;
-            let   search  = run, closed = -1;
+            const
+                tickLen = run - i,
+                nl      = source.indexOf('\n', run),
+                lineEnd = nl === -1 ? len : nl;
+
+            let
+                search = run,
+                closed = -1;
             while (search < lineEnd) {
                 const hit = source.indexOf('`', search);
                 if (hit === -1 || hit >= lineEnd) break;
                 let hitEnd = hit;
                 while (hitEnd < lineEnd && source[hitEnd] === '`') hitEnd++;
-                if (hitEnd - hit === tickLen) { closed = hitEnd; break }
+                if (hitEnd - hit === tickLen) {
+                    closed = hitEnd;
+                    break
+                }
                 search = hitEnd
             }
-            if (closed !== -1) { chunks.push(' '); i = closed; atLineStart = false; continue }
+            if (closed !== -1) {
+                chunks.push(' ');
+                i           = closed;
+                atLineStart = false;
+                continue
+            }
             chunks.push(source.slice(i, run));
             i = run;
             atLineStart = false;
@@ -1353,7 +1379,10 @@ export function decideTargetRemoval({pullRequest, issue, comments = [], events =
     assertPullRequestIdentity(pullRequest);
     if (!issue || issue.pull_request || !curatedLabel(issue)) return {unassign: false};
 
-    const author = pullRequest.user.login, authorLower = lower(author), repoLower = lower(repository);
+    const
+        author      = pullRequest.user.login,
+        authorLower = lower(author),
+        repoLower   = lower(repository);
     if (!(issue.assignees || []).some(assignee => lower(assignee.login) === authorLower)) return {unassign: false};
 
     const
@@ -1362,7 +1391,10 @@ export function decideTargetRemoval({pullRequest, issue, comments = [], events =
 
     if (assignedEvents.length < 1) throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: no assigned event found`);
 
-    const latestAssigned = assignedEvents.at(-1), actorType = latestAssigned.actor?.type, actorLogin = latestAssigned.actor?.login;
+    const
+        latestAssigned = assignedEvents.at(-1),
+        actorType      = latestAssigned.actor?.type,
+        actorLogin     = latestAssigned.actor?.login;
     if (!actorType || !actorLogin) throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: assigned actor missing`);
     if (actorType === 'User') return {unassign: false};
     if (actorType !== 'Bot' || actorLogin !== 'github-actions[bot]') throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: unexpected actor ${actorLogin}`);
@@ -1381,7 +1413,9 @@ export function decideTargetRemoval({pullRequest, issue, comments = [], events =
 
     if (hasLiveCommentClaim || hasAcceptedClaimReply) return {unassign: false};
 
-    const assignedAt = Date.parse(latestAssigned.created_at), prCreatedAt = Date.parse(pullRequest.created_at);
+    const
+        assignedAt  = Date.parse(latestAssigned.created_at),
+        prCreatedAt = Date.parse(pullRequest.created_at);
     if (!Number.isFinite(assignedAt) || assignedAt < prCreatedAt) {
         throw new Error(`Uncertain assignment provenance for @${author} on #${issue.number}: bot assignment predates PR #${pullRequest.number}`)
     }

@@ -6,7 +6,9 @@
 # - `issue_comment` (`created`): assigns first-in-line outside claimants under their standing cap (clearing any lapsed
 #   >3-day silent outside assignee) or an outside author claiming their own unassigned uncurated issue, names holders
 #   on held curated issues, and offers rotated alternatives. An unrecognized outside comment gets one claiming hint per
-#   account on an unclaimed curated issue; a hint never reserves it.
+#   account on an unclaimed curated issue; a hint never reserves it. Because `isClaim` cannot run inside `if:`, the
+#   `issue_comment` `if:` gate starts a job on any comment an outside author posts on an issue they filed (claim or not),
+#   and the script exits early with no API writes when the comment is not a claim.
 # - `pull_request_target` (`opened`, `reopened`, `edited`, `closed`): requests assignment for outside authors targeting
 #   unclaimed curated issues or their own unassigned uncurated issue (attaching authors GitHub permits — issue
 #   commenters or the issue author — without fabricating issue comments), posts neutral overlap or residual-scope
