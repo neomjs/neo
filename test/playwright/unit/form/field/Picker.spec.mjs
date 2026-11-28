@@ -42,6 +42,7 @@ import Neo              from '../../../../../src/Neo.mjs';
 import * as core        from '../../../../../src/core/_export.mjs';
 import Component        from '../../../../../src/component/Base.mjs';
 import ComponentManager from '../../../../../src/manager/Component.mjs';
+import Container        from '../../../../../src/container/Base.mjs';
 import DateField        from '../../../../../src/form/field/Date.mjs';
 import FocusManager     from '../../../../../src/manager/Focus.mjs';
 import Picker           from '../../../../../src/form/field/Picker.mjs';
@@ -239,19 +240,39 @@ test.describe('Neo.form.field.Picker Enter', () => {
 });
 
 test.describe('Neo.form.field.Picker floating theme inheritance', () => {
-    test('propagates ancestor theme configs and neo-theme-* classes to the document.body picker unless pickerConfig.theme pins it', () => {
-        const outer  = Neo.create(Component, {appName, id: Neo.getId('picker-theme-outer'), theme: 'neo-theme-neo-light'}),
-              inner  = Neo.create(Component, {appName, cls: ['neo-theme-custom-dark'], id: Neo.getId('picker-theme-inner'), parentId: outer.id}),
-              plain  = Neo.create(TestPicker, {appName, id: Neo.getId('picker-theme-plain')}),
-              scoped = Neo.create(TestPicker, {appName, id: Neo.getId('picker-theme-scoped'), parentId: inner.id}),
-              pinned = Neo.create(TestPicker, {
+    test('propagates ancestor themes, declarative nested cls scopes, and runtime field theme changes to the document.body picker', () => {
+        const sharedPickerCfg = {theme: 'neo-theme-pinned'},
+              outer           = Neo.create(Component, {appName, id: Neo.getId('picker-theme-outer'), theme: 'neo-theme-neo-light'}),
+              inner           = Neo.create(Component, {appName, cls: ['neo-theme-custom-dark'], id: Neo.getId('picker-theme-inner'), parentId: outer.id}),
+              plain           = Neo.create(TestPicker, {appName, id: Neo.getId('picker-theme-plain')}),
+              scoped          = Neo.create(TestPicker, {appName, id: Neo.getId('picker-theme-scoped'), parentId: inner.id}),
+              pinned          = Neo.create(TestPicker, {
                   appName,
                   id          : Neo.getId('picker-theme-pinned'),
                   parentId    : inner.id,
-                  pickerConfig: {theme: 'neo-theme-pinned'}
-              });
+                  pickerConfig: sharedPickerCfg
+              }),
+              lazyPinned      = Neo.create(TestPicker, {
+                  appName,
+                  id          : Neo.getId('picker-theme-lazy-pinned'),
+                  pickerConfig: sharedPickerCfg,
+                  theme       : 'neo-theme-neo-light'
+              }),
+              declarativeTree = Neo.create(Container, {
+                  appName,
+                  id   : Neo.getId('picker-theme-decl-outer'),
+                  theme: 'neo-theme-neo-light',
+                  items: [{
+                      module: Container,
+                      cls   : ['neo-theme-custom-dark'],
+                      items : [{
+                          module: TestPicker
+                      }]
+                  }]
+              }),
+              declField = declarativeTree.items[0].items[0];
 
-        for (const f of [plain, scoped, pinned]) {
+        for (const f of [plain, scoped, pinned, declField]) {
             const p = f.getPicker();
             p.initVnode = async () => { p._mounted = true; return p };
             p.unmount   = () => { p._mounted = false }
@@ -260,7 +281,27 @@ test.describe('Neo.form.field.Picker floating theme inheritance', () => {
         expect(plain.picker.theme, 'no component theme in chain leaves picker inheriting body').toBeNull();
         expect(scoped.picker.theme, 'inner container neo-theme-* class stamps onto floating picker').toBe('neo-theme-custom-dark');
         expect(scoped.picker.cls).toContain('neo-theme-custom-dark');
-        expect(pinned.picker.theme, 'explicit pickerConfig.theme wins').toBe('neo-theme-pinned');
+        expect(declField.ownsTheme, 'declarative module child inherits outer theme with ownsTheme: false').toBe(false);
+        expect(declField.picker.theme, 'declarative nested cls scope beats inherited outer container theme').toBe('neo-theme-custom-dark');
+        expect(pinned.picker.theme, 'initial pickerConfig.theme applies on creation').toBe('neo-theme-pinned');
+
+        // Initial pickerConfig.theme stays intact on showPicker until the field's theme changes at runtime
+        pinned.showPicker();
+        expect(pinned.picker.theme).toBe('neo-theme-pinned');
+
+        // Changing a PickerField's theme at runtime updates its picker even when pickerConfig.theme was supplied initially
+        pinned.theme = 'neo-theme-cyberpunk';
+        expect(pinned.picker.theme, 'runtime field.theme updates an already-created picker despite initial pickerConfig.theme').toBe('neo-theme-cyberpunk');
+        expect(pinned.picker.cls).toContain('neo-theme-cyberpunk');
+        expect(pinned.picker.cls).not.toContain('neo-theme-pinned');
+        expect(sharedPickerCfg.theme, 'caller pickerConfig object is not mutated in place').toBe('neo-theme-pinned');
+
+        // Runtime field.theme change BEFORE lazy picker creation also wins over initial pickerConfig.theme
+        lazyPinned.theme = 'neo-theme-neo-dark';
+        const lazyPicker = lazyPinned.getPicker();
+        lazyPicker.initVnode = async () => { lazyPicker._mounted = true; return lazyPicker };
+        lazyPicker.unmount   = () => { lazyPicker._mounted = false };
+        expect(lazyPicker.theme, 'runtime field.theme before first getPicker supersedes initial pickerConfig.theme').toBe('neo-theme-neo-dark');
 
         // Mutate inner container scope to fall back to outer container's theme config before opening
         inner.cls = [];
@@ -275,12 +316,16 @@ test.describe('Neo.form.field.Picker floating theme inheritance', () => {
         scoped.theme = null;
         expect(scoped.picker.theme).toBe('neo-theme-neo-light');
 
-        pinned.showPicker();
-        expect(pinned.picker.theme, 'pinned pickerConfig.theme stays intact across showPicker').toBe('neo-theme-pinned');
+        // Outer container runtime theme propagation updates declarative descendant pickers when inner cls is cleared
+        declarativeTree.items[0].cls = [];
+        declarativeTree.theme = 'neo-theme-neo-dark';
+        expect(declField.picker.theme).toBe('neo-theme-neo-dark');
 
         plain.destroy();
         scoped.destroy();
         pinned.destroy();
+        lazyPinned.destroy();
+        declarativeTree.destroy();
         inner.destroy();
         outer.destroy()
     })

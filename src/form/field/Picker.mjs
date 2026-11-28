@@ -148,14 +148,22 @@ class Picker extends Text {
     }
 
     /**
-     * @summary Synchronizes the field's theme class and propagates ancestor or local theme changes to its floating picker.
+     * @summary Synchronizes the field's theme class and propagates runtime theme changes to its floating picker.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
      */
     afterSetTheme(value, oldValue) {
         super.afterSetTheme(value, oldValue);
-        this.syncPickerTheme()
+
+        if (oldValue !== undefined && this.pickerConfig?.theme) {
+            const {theme, ...rest} = this.pickerConfig;
+            this.pickerConfig = rest
+        }
+
+        if (this.picker) {
+            this.picker.applyParentTheme(this.resolvePickerTheme())
+        }
     }
 
     /**
@@ -191,6 +199,7 @@ class Picker extends Text {
             id                      : me.getPickerId(),
             items                   : pickerComponent ? [pickerComponent] : [],
             maxHeight               : me.pickerMaxHeight,
+            ownsTheme               : Boolean(me.pickerConfig?.theme),
             parentComponent         : me,
             theme                   : me.resolvePickerTheme(),
             width                   : pickerWidth,
@@ -367,8 +376,9 @@ class Picker extends Text {
     }
 
     /**
-     * @summary Resolves the closest explicit `theme` config or `neo-theme-*` class along this field's component ancestry.
-     * Returns `null` when no component in the chain sets one, letting the `document.body` picker inherit from `body`.
+     * @summary Resolves the closest owned `theme` config or `neo-theme-*` class along this field's component ancestry.
+     * Skips `ownsTheme: false` copies propagated by parent containers before checking `cls` so a nested `neo-theme-*`
+     * container class beats an outer container's inherited `theme`, and returns `null` when none exists.
      * @returns {String|null}
      * @protected
      */
@@ -377,7 +387,7 @@ class Picker extends Text {
             themeMatch = 'neo-theme-';
 
         while (component) {
-            if (component.theme) {
+            if (component.theme && component.ownsTheme !== false) {
                 return component.theme
             }
 
@@ -390,7 +400,7 @@ class Picker extends Text {
             component = component.parent
         }
 
-        return null
+        return this.theme || null
     }
 
     /**
@@ -427,18 +437,17 @@ class Picker extends Text {
     }
 
     /**
-     * @summary Keeps an existing floating picker aligned with its field's effective component-tree theme unless `pickerConfig.theme` pins it.
+     * @summary Keeps an un-owned floating picker aligned with its field's effective component-tree theme on open.
      * @protected
      */
     syncPickerTheme() {
-        let me       = this,
-            {picker} = me;
+        let {picker} = this;
 
-        if (picker && !me.pickerConfig?.theme) {
-            const theme = me.resolvePickerTheme();
+        if (picker && !picker.ownsTheme) {
+            const theme = this.resolvePickerTheme();
 
             if (picker.theme !== theme) {
-                picker.theme = theme
+                picker.applyParentTheme(theme)
             }
         }
     }
