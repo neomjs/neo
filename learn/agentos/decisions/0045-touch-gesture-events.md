@@ -35,7 +35,7 @@ Measured on `dev` at `5ff17dedc8`:
    |---|---|---|---|
    | Gallery | horizontal surface; the page keeps vertical scroll and pinch | `swipe` at release | App selects exactly one neighbour per accepted swipe |
    | Helix | `pan-y`, compared on device | horizontal `pan`; `pinch` | App: rotation from `pan`, depth from `pinch`; a partial lift rebases |
-   | Circle | `pan-x pan-y`, compared on device | `rotate` on two contacts | App: bounded rotation and item index |
+   | Circle | `none` on the entire Circle in both presentations; surrounding content keeps native scrolling | `rotate` on two contacts | App: bounded rotation and item index |
    | Grid | unchanged | the browser owns a quick stroke; GridDragScroll owns a held drag | App owns rows and record actions |
 
 2. **Six families, two event shapes.** The families are `tap`, `press`, `pan`, `swipe`, `pinch` and `rotate`.
@@ -90,7 +90,7 @@ Measured on `dev` at `5ff17dedc8`:
 
 7. **The browser keeps what it takes.** A contact sequence becomes browser-owned when the browser sends `pointercancel` for any of its pointers. An uncancelable `touchmove` is not that signal. With passive observers on a `pan-y` surface, a horizontal stroke the browser leaves alone arrives uncancelable too ([Emmy's control](https://github.com/neomjs/neo/discussions/22259#discussioncomment-19962224)). That stroke sent 5 uncancelable moves, no `pointercancel` and a `pointerup`, and scrolled 0 px. The vertical stroke sent one `pointercancel` and scrolled 134 px.
 
-   A browser-owned sequence starts no gesture, and a gesture already open in it ends in `cancel`. Ownership holds until the last contact of the sequence physically lifts; only a fresh sequence starts a gesture again. Two contacts alone never imply recognition: a second finger joining a page scroll on Circle starts no `rotate` ([Euclid's late-join run](https://github.com/neomjs/neo/discussions/22259#discussioncomment-19962152)).
+   A browser-owned sequence starts no gesture, and a gesture already open in it ends in `cancel`. Ownership holds until the last contact of the sequence physically lifts; only a fresh sequence starts a gesture again. Two contacts alone never imply recognition: a second finger joining Circle during a browser-owned page scroll starts no `rotate` ([Euclid's late-join run](https://github.com/neomjs/neo/discussions/22259#discussioncomment-19962152)).
 
 8. **One recognized stream, measured beside the raw one.** `move` phases are coalesced to at most one per animation frame per gesture. Each carries the latest contacts and totals, plus the steps summed since the previous event. `start`, `end`, `cancel`, `tap` and `swipe` are never coalesced or dropped. Raw touch forwarding is unchanged by this record: a raw listener still receives its stream. The DevIndex run reports Main → App messages per contact move in four cases: raw-only, semantic-only, both and neither. Demand-gating the raw forwards would change default traffic for every app, so it is a separate decision after the physical comparison.
 
@@ -169,7 +169,7 @@ Adaptive components such as the sheet and the floating action button start on to
 - **Acceptance cases, one per implementing leaf.**
   1. No gesture name is in `globalDomEvents`, and an app without a gesture listener never loads the addon.
   2. Unmounting Helix mid-pinch emits `pinch:cancel` once and then nothing; depth keeps its last committed value.
-  3. A second finger joining a browser-owned scroll on Circle starts no `rotate`. This holds in both lift orders, and a fresh sequence afterwards rotates. A horizontal stroke on a `pan-y` Helix, with uncancelable moves and no `pointercancel`, still recognizes `pan`.
+  3. A second finger joining Circle during a browser-owned scroll begun beside it starts no `rotate`. This holds in both lift orders, and a fresh sequence afterwards rotates. A horizontal stroke on a `pan-y` Helix, with uncancelable moves and no `pointercancel`, still recognizes `pan`.
   4. Messages per contact move on DevIndex, reported for the four subscriber cases.
   5. A staggered lift and a cancel replay through `engine` (MCP and fixture) and `browser` with the same observed transitions. Without a browser driver, the `browser` provider reports `unavailable`.
   6. A tap on a button inside a `tap`-registered node produces exactly one `click`.

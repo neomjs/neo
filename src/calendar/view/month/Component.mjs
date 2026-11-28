@@ -703,9 +703,10 @@ class Component extends BaseComponent {
                         windowId: me.windowId
                     });
 
-                date = new Date(container.cn[container.cn.length - 1].flag);
+                date = DateUtil.convertFromyyyymmdd(container.cn[container.cn.length - 1].flag);
 
-                date.setDate(date.getDate() - (date.getDay() - me.weekStartDay));
+                // back to the start of the flag's week: a row flag can be the first of a month on any weekday
+                date.setDate(date.getDate() - (date.getDay() - me.weekStartDay + 7) % 7);
 
                 for (; i < 6; i++) {
                     if (container.cn[1].cls.includes('neo-month-header')) {
@@ -741,12 +742,12 @@ class Component extends BaseComponent {
 
             else if (data.deltaY < 0 && Math.round(data.scrollTop / (data.clientHeight - me.headerHeight) * 6) < 1) {
                 if (container.cn[0].flag) {
-                    date = new Date(container.cn[0].flag)
+                    date = DateUtil.convertFromyyyymmdd(container.cn[0].flag)
                 } else {
-                    date = new Date(container.cn[1].flag)
+                    date = DateUtil.convertFromyyyymmdd(container.cn[1].flag)
                 }
 
-                date.setDate(date.getDate() - (date.getDay() - me.weekStartDay));
+                date.setDate(date.getDate() - (date.getDay() - me.weekStartDay + 7) % 7);
 
                 for (; i < 6; i++) {
                     len = container.cn.length;

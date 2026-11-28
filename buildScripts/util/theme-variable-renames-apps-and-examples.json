@@ -1,0 +1,390 @@
+{
+    "rules": {
+        "neo-prefix": "App and example variables gain the --neo- prefix at their package move (ADR 0044 §2.1, I4).",
+        "css-property-suffix": "The name identifies the part and the CSS property it paints (ADR 0044 §2.4).",
+        "dropped": "Unread custom property removed at its package move (#22295 rule 9, #22483).",
+        "split-by-reader": "A variable read across different CSS properties or semantic roles splits by reader (#22295 rules 1, 8)."
+    },
+    "entries": {
+        "--breadcrumb-folders-background": {
+            "to": "--neo-breadcrumb-folders-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--breadcrumb-folders-muted": {
+            "to": "--neo-breadcrumb-folders-detail-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--breadcrumb-folders-rule": {
+            "to": "--neo-breadcrumb-folders-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--breadcrumb-folders-text": {
+            "to": "--neo-breadcrumb-folders-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--context-files-accent": {
+            "to": "--neo-context-files-icon-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--context-files-background": {
+            "to": "--neo-context-files-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--context-files-chip": {
+            "to": "--neo-context-files-folder-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--context-files-muted": {
+            "to": "--neo-context-files-detail-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--context-files-rule": {
+            "to": "--neo-context-files-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--context-files-text": {
+            "to": "--neo-context-files-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-font-mono": {
+            "to": "--neo-dashboard-example-terminal-font-family",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-font-sans": {
+            "to": "--neo-dashboard-example-font-family",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-ground": {
+            "split": [
+                "--neo-dashboard-example-background-color",
+                "--neo-dashboard-example-tour-play-color"
+            ],
+            "rule": "neo-prefix+css-property-suffix+split-by-reader",
+            "reason": "Splits between workspace/host background-color and .agentos-dockdemo-tour-play foreground color."
+        },
+        "--dashboard-example-ink": {
+            "to": "--neo-dashboard-example-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-ink-dim": {
+            "to": "--neo-dashboard-example-caption-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-line": {
+            "split": [
+                "--neo-dashboard-example-border-color",
+                "--neo-dashboard-example-pip-background-color"
+            ],
+            "rule": "neo-prefix+css-property-suffix+split-by-reader",
+            "reason": "Splits between toolbar/button border-color and .agentos-dockdemo-pip track background-color."
+        },
+        "--dashboard-example-line-soft": {
+            "to": "--neo-dashboard-example-pane-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-panel": {
+            "to": "--neo-dashboard-example-pane-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-panel-2": {
+            "to": "--neo-dashboard-example-metric-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--dashboard-example-signal": {
+            "split": [
+                "--neo-dashboard-example-clock-color",
+                "--neo-dashboard-example-restore-report-background-color",
+                "--neo-dashboard-example-tour-play-background-color"
+            ],
+            "rule": "neo-prefix+css-property-suffix+split-by-reader",
+            "reason": "Splits between clock/counter/prompt brand ink, .agentos-dockdemo-restore-report brand-subtle banner fill, and .agentos-dockdemo-tour-play / .agentos-dockdemo-pip-done solid accent fill."
+        },
+        "--desk-blocked": {
+            "to": "--neo-example-desk-blocked-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--desk-idle": {
+            "to": "--neo-example-desk-idle-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--desk-reviewing": {
+            "to": "--neo-example-desk-reviewing-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--desk-warning": {
+            "to": "--neo-example-desk-warning-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--desk-working": {
+            "to": "--neo-example-desk-working-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--docs-classdetails-headercomponent-background-color": {
+            "to": "--neo-docs-classdetails-headercomponent-background-color",
+            "rule": "neo-prefix"
+        },
+        "--docs-classdetails-headerpanel-border-right": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Unread across the repository; resources/css/src/apps/docs/classdetails/MainContainer.css sets .neo-docs-classdetails-headerpanel { border: 0 }."
+        },
+        "--docs-classdetails-tutorialcomponent-background-color": {
+            "to": "--neo-docs-classdetails-tutorialcomponent-background-color",
+            "rule": "neo-prefix"
+        },
+        "--docs-classdetails-tutorialcomponent-color": {
+            "to": "--neo-docs-classdetails-tutorialcomponent-color",
+            "rule": "neo-prefix"
+        },
+        "--docs-classhierarchy-memberslist-background-color": {
+            "to": "--neo-docs-classhierarchy-memberslist-background-color",
+            "rule": "neo-prefix"
+        },
+        "--docs-content-tabcontainer-tab-header-toolbar-background-color": {
+            "to": "--neo-docs-content-tabcontainer-tab-header-toolbar-background-color",
+            "rule": "neo-prefix"
+        },
+        "--docs-content-tabcontainer-tab-header-toolbar-glyph-color-hover": {
+            "to": "--neo-docs-content-tabcontainer-tab-header-toolbar-glyph-color-hover",
+            "rule": "neo-prefix"
+        },
+        "--docs-header-container-background-color": {
+            "to": "--neo-docs-header-container-background-color",
+            "rule": "neo-prefix"
+        },
+        "--docs-header-container-background-image": {
+            "to": "--neo-docs-header-container-background-image",
+            "rule": "neo-prefix"
+        },
+        "--docs-header-container-logo-padding": {
+            "to": "--neo-docs-header-container-logo-padding",
+            "rule": "neo-prefix"
+        },
+        "--docs-header-container-logo-text-background-clip": {
+            "to": "--neo-docs-header-container-logo-text-background-clip",
+            "rule": "neo-prefix"
+        },
+        "--docs-header-container-logo-text-color": {
+            "to": "--neo-docs-header-container-logo-text-color",
+            "rule": "neo-prefix"
+        },
+        "--docs-header-container-logo-text-font-size": {
+            "to": "--neo-docs-header-container-logo-text-font-size",
+            "rule": "neo-prefix"
+        },
+        "--docs-header-container-logo-text-font-weight": {
+            "to": "--neo-docs-header-container-logo-text-font-weight",
+            "rule": "neo-prefix"
+        },
+        "--docs-header-container-logo-text-shadow": {
+            "to": "--neo-docs-header-container-logo-text-shadow",
+            "rule": "neo-prefix"
+        },
+        "--docs-memberlist-group-header-background-color": {
+            "to": "--neo-docs-memberlist-group-header-background-color",
+            "rule": "neo-prefix"
+        },
+        "--docs-memberlist-group-header-color": {
+            "to": "--neo-docs-memberlist-group-header-color",
+            "rule": "neo-prefix"
+        },
+        "--docs-navigation-tab-container-background-color": {
+            "to": "--neo-docs-navigation-tab-container-background-color",
+            "rule": "neo-prefix"
+        },
+        "--docs-param-table-list-item-background-color": {
+            "to": "--neo-docs-param-table-list-item-background-color",
+            "rule": "neo-prefix"
+        },
+        "--docs-param-table-list-item-background-image": {
+            "to": "--neo-docs-param-table-list-item-background-image",
+            "rule": "neo-prefix"
+        },
+        "--docs-param-table-list-item-header-background-clip": {
+            "to": "--neo-docs-param-table-list-item-header-background-clip",
+            "rule": "neo-prefix"
+        },
+        "--docs-param-table-list-item-header-text-shadow": {
+            "to": "--neo-docs-param-table-list-item-header-text-shadow",
+            "rule": "neo-prefix"
+        },
+        "--docs-param-table-list-item-highlight-search-color": {
+            "to": "--neo-docs-param-table-list-item-highlight-search-color",
+            "rule": "neo-prefix"
+        },
+        "--docs-param-table-source-link-color": {
+            "to": "--neo-docs-param-table-source-link-color",
+            "rule": "neo-prefix"
+        },
+        "--docs-param-table-source-link-color-hover": {
+            "to": "--neo-docs-param-table-source-link-color-hover",
+            "rule": "neo-prefix"
+        },
+        "--docs-param-table-thead-background-color": {
+            "to": "--neo-docs-param-table-thead-background-color",
+            "rule": "neo-prefix"
+        },
+        "--docs-param-table-thead-background-image": {
+            "to": "--neo-docs-param-table-thead-background-image",
+            "rule": "neo-prefix"
+        },
+        "--docs-param-table-tr-background-clip": {
+            "to": "--neo-docs-param-table-tr-background-clip",
+            "rule": "neo-prefix"
+        },
+        "--docs-param-table-tr-color": {
+            "to": "--neo-docs-param-table-tr-color",
+            "rule": "neo-prefix"
+        },
+        "--docs-param-table-tr-text-shadow": {
+            "to": "--neo-docs-param-table-tr-text-shadow",
+            "rule": "neo-prefix"
+        },
+        "--examples-layouts-border": {
+            "to": "--neo-examples-layouts-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-layouts-ground": {
+            "to": "--neo-examples-layouts-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-layouts-ink": {
+            "to": "--neo-examples-layouts-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-layouts-ink-dim": {
+            "to": "--neo-examples-layouts-detail-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-layouts-item-color": {
+            "to": "--neo-examples-layouts-item-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-layouts-panel": {
+            "to": "--neo-examples-layouts-panel-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-layouts-stage": {
+            "to": "--neo-examples-layouts-stage-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-tab-component-background-color": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Retired in #22585: unread across the repository; ConfigurationPanel was replaced by ConfigurationViewport."
+        },
+        "--planning-active": {
+            "to": "--neo-planning-active-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--planning-done": {
+            "to": "--neo-planning-done-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--planning-ready": {
+            "to": "--neo-planning-ready-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-accent": {
+            "split": ["--neo-sp-eyebrow-color", "--neo-sp-item-border-color-selected", "--neo-sp-pill-accent-border-color"],
+            "rule": "neo-prefix+css-property-suffix",
+            "reason": "One value painted text and borders: eyebrow and status text read the text role, the accent pill and the selected item the border role."
+        },
+        "--sp-accent-ink": {
+            "to": "--neo-sp-pill-accent-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-accent-soft": {
+            "to": "--neo-sp-pill-accent-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-avatar-bg": {
+            "to": "--neo-sp-avatar-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-avatar-ink": {
+            "to": "--neo-sp-avatar-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-bg": {
+            "to": "--neo-sp-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-border": {
+            "to": "--neo-sp-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-border-strong": {
+            "to": "--neo-sp-frame-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-btn-primary-bg": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "The hero's primary button takes the engine button's primary variant (ui: 'primary'), which binds its fill and border (#22634)."
+        },
+        "--sp-btn-primary-ink": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "The hero's primary button takes the engine button's primary variant (ui: 'primary'), whose label reads text-on-accent (#22634)."
+        },
+        "--sp-hover-bg": {
+            "to": "--neo-sp-item-background-color-hover",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-ink": {
+            "to": "--neo-sp-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-mono": {
+            "to": "--neo-sp-label-font-family",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-muted": {
+            "to": "--neo-sp-meta-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-override": {
+            "split": ["--neo-sp-override-color", "--neo-sp-scope-row-override-border-color"],
+            "rule": "neo-prefix+css-property-suffix",
+            "reason": "One value painted text and a border: the override text reads the text role, the override scope row's border the border role."
+        },
+        "--sp-override-soft": {
+            "to": "--neo-sp-scope-row-override-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-sans": {
+            "to": "--neo-sp-font-family",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-scheme": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read, the companion viewport's color-scheme, goes: resources/css/src/Global.css sets color-scheme on every themed scope."
+        },
+        "--sp-selected-bg": {
+            "to": "--neo-sp-item-background-color-selected",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-shadow": {
+            "to": "--neo-sp-card-box-shadow",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-surface": {
+            "to": "--neo-sp-card-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-surface-override": {
+            "to": "--neo-sp-nested-card-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-surface-raised": {
+            "to": "--neo-sp-item-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--tearout-priority": {
+            "to": "--neo-example-tearout-priority-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        }
+    }
+}

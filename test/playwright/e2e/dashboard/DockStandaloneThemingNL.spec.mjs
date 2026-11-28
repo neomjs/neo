@@ -14,9 +14,10 @@ import { test, expect } from '../../fixtures.mjs';
  *   1. TOKEN level — the theme host resolves the values-layer tokens (`--neo-dock-preview-accept-color`,
  *      `--neo-dock-preview-background`) to the layer's values, per theme.
  *   2. PAINT level — a specimen carrying the REAL indicator classes (the same elements a live
- *      drag renders, without a drag's nondeterminism) resolves the accept accent through the
- *      `::before` chevron's `border-color`, which reads `var(--neo-dock-preview-accept-color, …)` with
- *      no transition — transition-free by construction, so the assertion is timing-safe.
+ *      drag renders, without a drag's nondeterminism) resolves the chevron through the `::before`
+ *      `border-color`, which reads `var(--neo-dock-drop-indicator-glyph-color, var(--neo-dock-preview-accept-color, …))`
+ *      with no transition — transition-free by construction, so the assertion is timing-safe. Theme Neo
+ *      binds the glyph to `text-accent`; the legacy themes decline it and paint their accept colour.
  *   3. MUTATION control — with the values layer's stylesheet requests aborted, the same specimen
  *      falls back to the structure layer's literal (#4493f8). A proof that stays green with the
  *      layer deleted would be observing nothing.
@@ -48,15 +49,17 @@ test.describe('Dock standalone theming — the values layer (Neural Link)', () =
                   groundToken: 'rgba(250, 250, 250, 0.94)',
                   acceptPaint: 'rgb(28, 96, 160)'
               },
+              // theme Neo declares the dock once in theme-base, bound to roles: each token reads its role,
+              // and the chevron, a glyph on its chip, reads the text role
               'neo-theme-neo-dark': {
-                  acceptToken: '#5eead4',
-                  groundToken: 'rgba(26, 33, 44, 0.92)',
-                  acceptPaint: 'rgb(94, 234, 212)'
+                  acceptRole: '--neo-color-border-accent',
+                  glyphRole : '--neo-color-text-accent',
+                  groundRole: '--neo-color-background-surface-raised'
               },
               'neo-theme-neo-light': {
-                  acceptToken: '#0d9488',
-                  groundToken: 'rgba(247, 249, 252, 0.94)',
-                  acceptPaint: 'rgb(13, 148, 136)'
+                  acceptRole: '--neo-color-border-accent',
+                  glyphRole : '--neo-color-text-accent',
+                  groundRole: '--neo-color-background-surface-raised'
               }
           },
 
@@ -168,16 +171,26 @@ test.describe('Dock standalone theming — the values layer (Neural Link)', () =
             expect(await page.evaluate(t => document.body.classList.contains(t), theme)).toBe(true);
 
             // TOKEN level: the values layer drives the theme host.
-            const tokens = await page.evaluate(() => {
+            const tokens = await page.evaluate(({acceptRole, groundRole}) => {
                 const style = getComputedStyle(document.body);
 
                 return {
-                    accept: style.getPropertyValue('--neo-dock-preview-accept-color').trim(),
-                    ground: style.getPropertyValue('--neo-dock-preview-background').trim()
+                    accept    : style.getPropertyValue('--neo-dock-preview-accept-color').trim(),
+                    ground    : style.getPropertyValue('--neo-dock-preview-background').trim(),
+                    acceptRole: acceptRole && style.getPropertyValue(acceptRole).trim(),
+                    groundRole: groundRole && style.getPropertyValue(groundRole).trim()
                 };
-            });
-            expect(tokens.accept, `--neo-dock-preview-accept-color under ${theme}`).toBe(expected.acceptToken);
-            expect(tokens.ground, `--neo-dock-preview-background under ${theme}`).toBe(expected.groundToken);
+            }, expected);
+            const acceptToken = expected.acceptToken ?? tokens.acceptRole;
+            expect(acceptToken, `an accept value under ${theme}`).toBeTruthy();
+            expect(tokens.accept, `--neo-dock-preview-accept-color under ${theme}`).toBe(acceptToken);
+
+            if (expected.groundRole) {
+                expect(tokens.groundRole, `${expected.groundRole} under ${theme}`).toBeTruthy();
+                expect(tokens.ground, `--neo-dock-preview-background under ${theme} mixes its role`).toContain(tokens.groundRole)
+            } else {
+                expect(tokens.ground, `--neo-dock-preview-background under ${theme}`).toBe(expected.groundToken)
+            }
 
             // PAINT level: the structure layer's var() chain resolves the token into real paint.
             await mountSpecimen(page);
@@ -185,7 +198,14 @@ test.describe('Dock standalone theming — the values layer (Neural Link)', () =
                 const el = document.getElementById('standalone-specimen');
                 return getComputedStyle(el, '::before').borderColor;
             });
-            expect(chevronColor, `indicator chevron resolves the themed accept accent under ${theme}`).toBe(expected.acceptPaint);
+            const glyphPaint = expected.acceptPaint ?? await page.evaluate(role => {
+                const probe = document.body.appendChild(Object.assign(document.createElement('div'), {style: `border:2px solid var(${role})`})),
+                      color = getComputedStyle(probe).borderTopColor;
+
+                probe.remove();
+                return color
+            }, expected.glyphRole);
+            expect(chevronColor, `indicator chevron resolves the themed glyph colour under ${theme}`).toBe(glyphPaint);
         });
     }
 
@@ -239,21 +259,17 @@ test.describe('Relocated dock examples — example-owned palette (Neural Link)',
           }],
           EXPECTATIONS = {
               'neo-theme-neo-dark': {
-                  background: 'rgb(11, 14, 19)',
-                  ground    : '#0b0e13',
-                  panel     : '#141a23',
-                  panelPaint: 'rgb(20, 26, 35)',
-                  signal    : '#5eead4'
+                  background : 'oklch(0.168 0.008 270)',
+                  panelPaint : 'oklch(0.28 0.022 270)',
+                  signalPaint: 'oklch(0.875 0.17 161)'
               },
               'neo-theme-neo-light': {
-                  background: 'rgb(242, 245, 249)',
-                  ground    : '#f2f5f9',
-                  panel     : '#ffffff',
-                  panelPaint: 'rgb(255, 255, 255)',
-                  signal    : '#0f766e'
+                  background : 'oklch(0.985 0.002 270)',
+                  panelPaint : 'rgb(255, 255, 255)',
+                  signalPaint: 'oklch(0.47 0.105 161)'
               }
           },
-          PALETTE_REQUEST = '**/css/theme-neo-*/examples/dashboard/Palette.css*';
+          PALETTE_REQUEST = '**/css/theme-base/examples/dashboard/Palette.css*';
 
     /**
      * Boots one relocated example under one pinned theme and binds NL to its exact worker.
@@ -301,26 +317,39 @@ test.describe('Relocated dock examples — example-owned palette (Neural Link)',
                     'the example-owned palette stylesheet is present'
                 ).toBe(true);
 
+                const roleTokens = await page.evaluate(() => {
+                    const style = getComputedStyle(document.body);
+                    return {
+                        canvas       : style.getPropertyValue('--neo-color-background-canvas').trim(),
+                        surfaceRaised: style.getPropertyValue('--neo-color-background-surface-raised').trim(),
+                        textBrand    : style.getPropertyValue('--neo-color-text-brand').trim()
+                    }
+                });
+                expect(roleTokens.canvas).not.toBe('');
+
                 const workerStyles = await app.getComputedStyles(workspaceId, [
-                    '--dashboard-example-ground',
-                    '--dashboard-example-panel',
-                    '--dashboard-example-signal',
+                    '--neo-dashboard-example-background-color',
+                    '--neo-dashboard-example-pane-background-color',
+                    '--neo-dashboard-example-clock-color',
                     'background-color'
                 ]);
-                expect(workerStyles['--dashboard-example-ground']).toBe(expected.ground);
-                expect(workerStyles['--dashboard-example-panel']).toBe(expected.panel);
-                expect(workerStyles['--dashboard-example-signal']).toBe(expected.signal);
+                expect(workerStyles['--neo-dashboard-example-background-color']).toBe(roleTokens.canvas);
+                expect(workerStyles['--neo-dashboard-example-pane-background-color']).toBe(roleTokens.surfaceRaised);
+                expect(workerStyles['--neo-dashboard-example-clock-color']).toBe(roleTokens.textBrand);
                 expect(workerStyles['background-color']).toBe(expected.background);
 
                 const browserPaint = await page.locator(example.paintSelector).first().evaluate(node => {
-                    const style = getComputedStyle(node);
+                    const style   = getComputedStyle(node),
+                          readout = document.querySelector('.agentos-dockdemo-clock-time, .agentos-dockdemo-counter-value');
                     return {
-                        background: style.backgroundColor,
-                        panel     : style.getPropertyValue('--dashboard-example-panel').trim()
+                        background : style.backgroundColor,
+                        panel      : style.getPropertyValue('--neo-dashboard-example-pane-background-color').trim(),
+                        signalPaint: readout ? getComputedStyle(readout).color : ''
                     }
                 });
-                expect(browserPaint.panel).toBe(expected.panel);
-                expect(browserPaint.background).toBe(expected.panelPaint)
+                expect(browserPaint.panel).toBe(roleTokens.surfaceRaised);
+                expect(browserPaint.background).toBe(expected.panelPaint);
+                expect(browserPaint.signalPaint).toBe(expected.signalPaint)
             })
         }
     }
@@ -335,11 +364,11 @@ test.describe('Relocated dock examples — example-owned palette (Neural Link)',
                   {blockPalette: true}
               ),
               workerStyles      = await app.getComputedStyles(workspaceId, [
-                  '--dashboard-example-ground',
+                  '--neo-dashboard-example-background-color',
                   'background-color'
               ]);
 
-        expect(workerStyles['--dashboard-example-ground'] || '', 'the blocked palette token is absent').toBe('');
+        expect(workerStyles['--neo-dashboard-example-background-color'] || '', 'the blocked palette token is absent').toBe('');
         expect(
             workerStyles['background-color'],
             'the workspace cannot keep the positive dark ground when the palette is empty'

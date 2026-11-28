@@ -1,9 +1,9 @@
-import {test, expect}  from '@playwright/test';
-import {execFileSync}  from 'child_process';
-import fs              from 'fs';
-import os              from 'os';
-import path            from 'path';
-import {fileURLToPath} from 'url';
+import {test, expect}            from '@playwright/test';
+import {execFileSync, spawnSync} from 'child_process';
+import fs                        from 'fs';
+import os                        from 'os';
+import path                      from 'path';
+import {fileURLToPath}           from 'url';
 
 /**
  * The theme census. One fixture tree is planted in a tmp dir and the collector is pure over an
@@ -36,8 +36,8 @@ const
             '}'
         ].join('\n'),
         // a block's last declaration without its `;`
-        'src/component/Timer.css'        : '@keyframes t {\n    to {\n        --neo-timer-current: 0\n    }\n}\n.neo-timer {width: var(--neo-timer-current);}',
-        'src/apps/demo/Main.css'         : '.demo-main {color: var(--app-ghost); border-radius: 8px}',
+        'src/component/Timer.css': '@keyframes t {\n    to {\n        --neo-timer-current: 0\n    }\n}\n.neo-timer {width: var(--neo-timer-current);}',
+        'src/apps/demo/Main.css' : '.demo-main {color: var(--app-ghost); border-radius: 8px}',
         // one palette name and three roles: a role a component value reads, one a role reads, one nothing reads
         'theme-x-dark/Global.css'        : ':where(.neo-theme-x-dark) {--neo-gray-100: #111111; --sem-surface: #222222; --sem-unused: #333333; --cmp-radius: 4px; --neo-palette-white: #fff; --neo-color-text-default: #dddddd; --neo-space-2: 8px; --neo-control-gap: var(--neo-space-2);}',
         'theme-x-dark/apps/demo/Main.css': ':where(.neo-theme-x-dark) {--demo-panel-bg: #101010;}',
@@ -67,8 +67,31 @@ const
             '}'
         ].join('\n'),
         'theme-solo/Global.css'     : ':where(.neo-theme-solo) {}',
-        'theme-solo/button/Base.css': ':where(.neo-theme-solo) {--neo-button-background-color: #123456}'
+        'theme-solo/button/Base.css': ':where(.neo-theme-solo) {--neo-button-background-color: #123456}',
+        // the shared layer: names nothing reads, reading only names something else reads too
+        'theme-base/button/Base.css': [
+            '[class*="neo-theme-"] {',
+            '    --neo-button-hairline-color         : var(--neo-color-text-default);',
+            '    --neo-button-ripple-background-color: color-mix(in srgb, var(--neo-color-text-default) 30%, transparent);',
+            '    --neo-button-mixed-border-color     : color-mix(in srgb, var(--neo-color-text-default) 38%, var(--sem-surface));',
+            '    --neo-button-raw-glyph-color        : #123456;',
+            '    --neo-button-fallback-color         : var(--neo-color-text-default, #123456);',
+            '    --neo-button-badge-width            : 4px;',
+            '}'
+        ].join('\n')
     };
+
+/**
+ * @summary The shared-package reads allowed during Material's development on 14.0.0.
+ * A repaired shared binding, an unknown name or a Material-only failure cannot use the recorded debt.
+ * @param {String} version Engine package version.
+ * @param {Set<String>} known Names outstanding when the implementation was separated from the release.
+ * @param {String[]} reference Unresolved reads of the corresponding newly generated scheme.
+ * @returns {Set<String>}
+ */
+function materialPreviewAllowance(version, known, reference) {
+    return new Set(version === '14.0.0' ? reference.filter(name => known.has(name)) : [])
+}
 
 test.describe('theme-census — the shape of the theme tree, as counts anyone can re-run', () => {
     let collect, render, root, tmpRoot;
@@ -88,20 +111,42 @@ test.describe('theme-census — the shape of the theme tree, as counts anyone ca
         fs.rmSync(tmpRoot, {recursive: true, force: true});
     });
 
-    test('CONTROL: the live tree is read, the Neo pair is found, the component-alias layer is empty, and no runtime-set property is reported', async () => {
+    test('shipped pairs are complete; development Material can inherit only outstanding, recorded shared-package reads', async () => {
         const
             {RUNTIME_PROPERTIES} = await import('../../../../buildScripts/util/themeCss.mjs'),
-            census               = collect();
+            {generateTheme}      = await import('../../../../buildScripts/create/theme.mjs'),
+            census               = collect(),
+            project              = path.join(tmpRoot, 'reference-project'),
+            cssRoot              = path.join(project, 'resources/css'),
+            {version}            = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')),
+            inventory            = JSON.parse(fs.readFileSync(new URL('./fixtures/material-14.0-development-gaps.json', import.meta.url), 'utf8')),
+            known                = new Set(Object.entries(inventory).flatMap(([prefix, endings]) => endings.map(end => `--neo-${prefix}-${end}`)));
 
-        // Two folders serve each Neo class while its packages move, so that pair is keyed by class
-        expect(census.pairs).toEqual([
-            expect.objectContaining({dark: 'neo-theme-neo-dark', light: 'neo-theme-neo-light'}),
-            expect.objectContaining({dark: 'theme-dark',         light: 'theme-light'})
+        expect(census.pairs.map(({dark, light}) => [dark, light])).toEqual([
+            ['neo-theme-material-dark', 'neo-theme-material-light'],
+            ['neo-theme-neo-dark',      'neo-theme-neo-light'],
+            ['theme-dark',              'theme-light']
         ]);
         expect(Object.values(census.themes).flatMap(theme => Object.values(theme.unresolved).flat()).filter(name => name in RUNTIME_PROPERTIES)).toEqual([]);
 
-        for (const name of census.pairs.flatMap(pair => [pair.dark, pair.light])) {
-            expect(census.themes[name].unresolved.engine, name).toEqual([]);
+        // Use the real generator to measure what a role-only theme receives at this revision.
+        fs.cpSync(path.join(repoRoot, 'resources/css'), cssRoot, {recursive: true});
+        fs.writeFileSync(path.join(project, 'package.json'), JSON.stringify({name: 'neo.mjs'}));
+        generateTheme({cwd: project, baseTheme: 'theme-neo', themeName: 'theme-reference'});
+        const reference = collect({root: cssRoot}).themes;
+
+        for (const pair of census.pairs) {
+            for (const scheme of ['dark', 'light']) {
+                const name = pair[scheme],
+                      gaps = census.themes[name].unresolved.engine;
+
+                if (name === `neo-theme-material-${scheme}`) {
+                    const allowed = materialPreviewAllowance(version, known, reference[`neo-theme-reference-${scheme}`].unresolved.engine);
+                    expect(gaps.filter(property => !allowed.has(property)), name).toEqual([])
+                } else {
+                    expect(gaps, name).toEqual([])
+                }
+            }
         }
 
         for (const [themeName, theme] of Object.entries(census.themes)) {
@@ -123,8 +168,17 @@ test.describe('theme-census — the shape of the theme tree, as counts anyone ca
 
     test('2: an engine component value is made of a role, a component token, the palette, another variable or a literal; the first declaration in file order counts', () => {
         expect(collect({root, runtimeProperties: runtime}).themes['theme-x-dark'].composition).toEqual({
-            role: 1, sem: 1, cmp: 1, palette: 1, variable: 1, colourLiteral: 1, literal: 1, total: 7
+            role: 1, sem: 1, cmp: 1, palette: 1, variable: 1, mix: 0, colourLiteral: 1, literal: 1, total: 7
         });
+    });
+
+    test('2: theme-base\'s values are counted as the palette check reads them: one role mixed with transparent is a role, a mix of two colours a mix, a raw fallback raw', () => {
+        const census = collect({root, runtimeProperties: runtime});
+
+        expect(census.base.composition).toEqual({
+            role: 2, sem: 0, cmp: 0, palette: 0, variable: 0, mix: 1, colourLiteral: 2, literal: 1, total: 6
+        });
+        expect(render(census, 'fixture')).toContain('| `theme-base` | 6 | 2 | 0 | 0 | 0 | 0 | 1 | 2 | 1 |');
     });
 
     test('3: a light and dark pair, per layer: shared names, identical and differing values, names on one side only', () => {
@@ -199,6 +253,41 @@ test.describe('theme-census — the shape of the theme tree, as counts anyone ca
         expect(markdown).toContain('Set at runtime, so not counted: `--neo-tree-list-level`.');
         expect(markdown).toContain('3 in 1 files: 2 bare, 1 inside a `var()` fallback');
         expect(markdown).toContain('| `button/Base.css` | 2 | 1 |');
+    });
+
+    test('development refuses new gaps and gaps already fixed in the shared base; the next version admits none', () => {
+        const known     = new Set(['--old-gap', '--fixed-in-base']),
+              reference = ['--old-gap', '--new-gap'];
+
+        expect([...materialPreviewAllowance('14.0.0', known, reference)]).toEqual(['--old-gap']);
+        expect([...materialPreviewAllowance('14.1.0', known, reference)]).toEqual([])
+    });
+
+    test('the release check refuses unresolved reads and empty pairs and admits a complete pair', () => {
+        const css   = path.join(tmpRoot, 'release-css'),
+              check = () => spawnSync(process.execPath, [cli, '--require-complete', '--root', css], {encoding: 'utf8'});
+
+        for (const folder of ['src', 'theme-x-light', 'theme-x-dark']) fs.mkdirSync(path.join(css, folder), {recursive: true});
+        fs.writeFileSync(path.join(css, 'src/Global.css'), '.widget {color: var(--widget-color)}');
+        fs.writeFileSync(path.join(css, 'theme-x-light/Global.css'), '.neo-theme-x-light {--widget-color: black}');
+        const darkFile = path.join(css, 'theme-x-dark/Global.css');
+        fs.writeFileSync(darkFile, '.neo-theme-x-dark {}');
+
+        const incomplete = check();
+        expect(incomplete.status).toBe(1);
+        expect(incomplete.stderr).toContain('unresolved Engine reads for theme-x-dark (1): --widget-color');
+        fs.writeFileSync(darkFile, '.neo-theme-x-dark {--widget-color: white}');
+        expect(check().status).toBe(0);
+        // A healthy pair must not hide the loss of one scheme of another pair.
+        fs.mkdirSync(path.join(css, 'theme-other-dark'));
+        fs.writeFileSync(path.join(css, 'theme-other-dark/Global.css'), '.neo-theme-other-dark {}');
+        const orphan = check();
+        expect(orphan.status).toBe(1);
+        expect(orphan.stderr).toContain('neo-theme-other-dark is missing its companion scheme');
+        fs.rmSync(path.dirname(darkFile), {recursive: true});
+        const unpaired = check();
+        expect(unpaired.status).toBe(1);
+        expect(unpaired.stderr).toContain('no light/dark pair')
     });
 
     test('CLI: --json prints the object for the tree --root names', () => {

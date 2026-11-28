@@ -72,10 +72,11 @@ import Viewport              from '../../../../../src/container/Viewport.mjs';
  * @returns {Object} Container blueprint.
  */
 const cell = (cellId, item) => ({
-    module: Container,
-    id    : `eq-cell-${cellId}`,
-    cls   : ['neo-eq-cell'],
-    items : [item]
+    module      : Container,
+    id          : `eq-cell-${cellId}`,
+    cls         : ['neo-eq-cell'],
+    itemDefaults: {flex: 'none'},
+    items       : [item]
 });
 
 const listData = [
@@ -488,7 +489,7 @@ export const onStart = () => {
                     vdom  : {
                         cn: [
                             {cls: ['neo-resizable', 'neo-resizable-bottom'], style: {width: '120px', height: '32px'}},
-                            {cls: ['neo-popover'], style: {width: '120px', height: '32px'}, text: 'Popover'}
+                            {cls: ['neo-popover'], popover: 'manual', style: {display: 'block', width: '120px', height: '32px'}, text: 'Popover'}
                         ]
                     }
                 }),

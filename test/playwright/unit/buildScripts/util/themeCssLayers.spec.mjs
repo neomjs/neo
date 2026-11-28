@@ -26,6 +26,8 @@ test.describe('buildScripts/util/themeCssLayers (#22297)', () => {
 
     test('a sheet\'s folder decides its layer', () => {
         expect(cascadeLayer('theme-neo-dark', 'Global.css')).toBe('neo.roles');
+        expect(cascadeLayer('theme-base', 'Global.css')).toBe('neo.roles');
+        expect(cascadeLayer('theme-base', '/Global.css')).toBe('neo.roles');
         expect(cascadeLayer('theme-base', '/button/Base.css')).toBe('neo.base');
         expect(cascadeLayer('theme-neo-dark', '/button/Base.css')).toBe('neo.theme');
         expect(cascadeLayer('theme-neo-dark', '/apps/portal/Viewport.css')).toBe('neo.apps');
@@ -63,6 +65,44 @@ test.describe('buildScripts/util/themeCssLayers (#22297)', () => {
 
         expect(block.nodes.filter(node => node.type === 'rule').map(node => node.source.start.line)).toEqual([3, 7]);
         expect(JSON.parse(result.map.toString()).sources).toEqual(['../../../../resources/css/src/Sheet.css'])
+    });
+
+    test('browsers dropping @scope retain the authored sheet, while native scopes split flat bindings by owner', async () => {
+        const boundaries = ['.neo-theme-acme-dark', '.neo-theme-acme-light', '.neo-theme-custom'],
+              source     = [
+                  ':where(.neo-theme-acme-dark, .neo-theme-acme-light) { --widget: var(--role); }',
+                  '.neo-theme-custom { --widget: 3px; }',
+                  '.neo-theme-custom .local { --widget: 4px; }',
+                  '.neo-theme-custom { &.state { --widget: 5px; } }',
+                  '.neo-theme-custom { --widget: 6px; color: red; }',
+                  ':root .neo-theme-custom { --widget: 7px; }',
+                  ':where(:root .neo-theme-custom) { --widget: 8px; }',
+                  ':root .outer .neo-theme-custom { --widget: 9px; }'
+              ].join('\n'),
+              result = await postcss([cascadeLayerPlugin({layer: 'neo.theme', boundaries})])
+                  .process(source, {from: 'Widget.css', map: {inline: false}}),
+              layer = result.root.nodes[1],
+              [dark, light, custom, legacy, legacyWhere] = layer.nodes.filter(node => node.name === 'scope');
+
+        // Drop unknown at-rules as an older CSS parser would. Every original selector, declaration and position survives.
+        const fallback = postcss.parse(result.css).nodes[1].nodes.filter(node => node.type === 'rule');
+        expect(fallback.map(node => node.toString())).toEqual(postcss.parse(source).nodes.map(node => node.toString()));
+        for (const [i, scope] of [dark, light, custom].entries()) {
+            expect(scope.params).toBe(`(${boundaries[i]}) to (:is(${boundaries.join(', ')}))`);
+            expect(scope.first.source.start.line).toBe(i === 2 ? 2 : 1)
+        }
+        expect(dark.first.selector).toBe(':where(:scope.neo-theme-acme-dark, .neo-theme-scope)');
+        expect(light.first.selector).toBe(':where(:scope.neo-theme-acme-light, .neo-theme-scope)');
+        expect(custom.first.selector).toBe(':where(:scope).neo-theme-custom, .neo-theme-scope');
+        expect(legacy.params).toBe(`(:root .neo-theme-custom) to (:is(${boundaries.join(', ')}))`);
+        expect(legacy.first.selector).toBe(':scope.neo-theme-custom, :scope .neo-theme-scope');
+        expect(legacyWhere.params).toBe(legacy.params);
+        expect(legacyWhere.first.selector).toBe(':where(:scope.neo-theme-custom, .neo-theme-scope)');
+        // The CSSOM writer finds the scheme-specific binding before its ordinary fallback.
+        expect(dark.next()).toBe(light);
+        expect(light.next().selector).toBe(':where(.neo-theme-acme-dark, .neo-theme-acme-light)');
+        expect(custom.next().selector).toBe('.neo-theme-custom');
+        expect(result.map.toJSON().sources).toEqual(['Widget.css'])
     });
 
     test('a sheet that writes @layer itself fails the build', async () => {

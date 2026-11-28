@@ -87,6 +87,34 @@ async function settled(page, locator) {
     return current
 }
 
+/**
+ * @summary Verifies the released Neo Apps button paint at rest, on hover and while held.
+ * @param {import('@playwright/test').Page} page
+ * @param {import('@playwright/test').Locator} button
+ * @param {String} theme
+ */
+async function openAppsWithReleasedPaint(page, button, theme) {
+    const [rest, hover] = theme === 'neo-theme-neo-light'
+        ? ['rgb(37, 99, 235)', 'color(srgb 0.273333 0.48 0.933333)']
+        : ['rgb(96, 165, 250)', 'color(srgb 0.47 0.7 0.983333)'];
+
+    const check = async fill => {
+        await expect(button).toHaveCSS('background-color', fill);
+        await expect(button.locator('.neo-button-text')).toHaveCSS('color', 'rgb(255, 255, 255)')
+    };
+
+    await check(rest);
+    await button.hover();
+    await check(hover);
+    await page.mouse.down();
+
+    try {
+        await check(hover)
+    } finally {
+        await page.mouse.up()
+    }
+}
+
 test.describe('examples/desktop/basic', () => {
     test.use({viewport: {width: 1280, height: 800}});
 
@@ -140,6 +168,8 @@ test.describe('examples/desktop/basic', () => {
         expect(await settled(page, notes), 'the notes size').toMatchObject({height: 400, width: 460});
 
         await note.focus();
+        await expect(notes.locator('.neo-textarea')).toHaveClass(/\bneo-focus\b/);
+        await expect(note, 'focusing the note keeps the writing surface frameless').toHaveCSS('border-width', '0px');
         await page.keyboard.press('ControlOrMeta+End');
         await page.keyboard.type('\n- buy stamps');
         await notes.getByRole('button', {name: 'close'}).click();
@@ -261,8 +291,22 @@ test.describe('examples/desktop/basic in every shipped theme', () => {
 
                 await page.locator(ICON).filter({hasText: 'Notes'}).dblclick();
                 await expect(windowOf(page, 'Notes')).toBeVisible();
-                await page.getByRole('button', {name: 'Apps'}).click();
+                const apps = page.getByRole('button', {name: 'Apps'}),
+                      neo  = theme.startsWith('neo-theme-neo-');
+
+                if (width === 1440 && neo) {
+                    await openAppsWithReleasedPaint(page, apps, theme)
+                } else {
+                    await apps.click()
+                }
+
                 await expect(page.locator(MENU_ITEM).filter({hasText: 'Tools'})).toBeVisible();
+                await expect(windowOf(page, 'Notes').locator('textarea'), 'the note has no inner frame').toHaveCSS('border-width', '0px');
+
+                if (neo) {
+                    await expect(windowOf(page, 'Notes')).toHaveCSS('border-radius', width === 1440 ? '16px' : '0px');
+                    await expect(page.locator('.neo-desktop-start-menu')).toHaveCSS('border-radius', '14px')
+                }
 
                 expect(await unresolvedVariables(page), 'every desktop variable resolves').toEqual([]);
 

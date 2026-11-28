@@ -187,6 +187,7 @@
     --neo-color-focus-ring                  : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-400));
     --neo-color-shadow                      : light-dark(var(--neo-palette-shade-3),     var(--neo-palette-shade-5));
     --neo-color-shadow-ring                 : light-dark(transparent,                    var(--neo-palette-tint-2));
+    --neo-color-shadow-strong               : light-dark(var(--neo-palette-shade-4),     var(--neo-palette-shade-5)); /* a floating layer's contact edge */
 
     /* ── Space: step × 4px. An index survives a density change, a pixel name does not ─────────────────── */
     --neo-space-0-5                   : 2px;
@@ -255,7 +256,7 @@
     --neo-elevation-1                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 1px 2px var(--neo-color-shadow);
     --neo-elevation-2                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 4px 16px var(--neo-color-shadow);
     --neo-elevation-3                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 12px 32px var(--neo-color-shadow);
-    --neo-elevation-4                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 12px 32px var(--neo-color-shadow), 0 30px 80px -24px var(--neo-color-shadow);
+    --neo-elevation-4                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 2px 8px var(--neo-color-shadow-strong), 0 16px 48px var(--neo-color-shadow-strong), 0 32px 80px -16px var(--neo-color-shadow);
 
     /* ── Motion: today's vocabulary under its new names. Reduced motion is collapsed once, in src ──────── */
     --neo-duration-fast               : 120ms; /* hover and press feedback */
