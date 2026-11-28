@@ -75,7 +75,6 @@
         "highlight-color", "milestone-label-border-radius", "task-proxy-box-shadow",
         "task-proxy-milestone-filter"
     ],
-    "global": ["background-color", "color", "font-family", "opacity-disabled"],
     "helix": [
         "background-color", "border-color", "contact-border-radius", "contact-item-box-shadow",
         "contact-name-text-shadow", "item-background-color", "item-border-radius-selected",
