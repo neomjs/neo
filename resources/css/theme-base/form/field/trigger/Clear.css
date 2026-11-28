@@ -1,0 +1,5 @@
+[class*="neo-theme-"] {
+    --neo-trigger-clear-border-width: initial;
+    --neo-trigger-clear-font-size   : initial;
+    --neo-trigger-clear-width       : initial;
+}

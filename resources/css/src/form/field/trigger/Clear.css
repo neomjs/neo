@@ -1,11 +1,14 @@
-.neo-trigger-clear {
+.neo-field-trigger.neo-trigger-clear {
     border-left-color: var(--neo-textfield-border-color);
+    border-left-width: var(--neo-trigger-clear-border-width, var(--neo-trigger-border-width));
+    font-size        : var(--neo-trigger-clear-font-size, 14px);
     overflow         : hidden;
     transition       : 250ms width cubic-bezier(0.4, 0, 0.2, 1);
+    width            : var(--neo-trigger-clear-width, 22px);
 
     &.neo-align-start {
         border-left : 0;
-        border-right: 1px solid var(--neo-textfield-border-color);
+        border-right: var(--neo-trigger-clear-border-width, 1px) solid var(--neo-textfield-border-color);
 
         &.neo-is-hidden {
             border-right-color: transparent;
