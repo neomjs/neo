@@ -277,7 +277,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             '\n.neo-theme-neo-light { @media print { --button-color: red; } }');
 
         expect(failures).toEqual([]);
-        expect(names).toBe(200)
+        expect(names).toBe(201)
     });
 
     test('a measured name with a second value fails across companion Global.css sheets, and any role or palette name outside Global.css fails as [scope]', () => {
@@ -445,7 +445,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
 
         // The block holds 86 palette entries and 48 colour roles. The scheme has a rule of its own.
         expect(palettes).toEqual([]);
-        expect(failures).toHaveLength(134);
+        expect(failures).toHaveLength(135);
         expect(failures.every(failure => failure.startsWith('[scope] resources/css/theme-neo/Global.css declares or registers --neo-'))).toBe(true)
     });
 
@@ -502,7 +502,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             });
 
         expect(failures).toEqual([]);
-        expect(names).toBe(200)
+        expect(names).toBe(201)
     });
 
     test('the four planted role/condition escapes fail with sheet and name, and src/Global.css refuses every selector arm that reaches a bare theme', () => {
@@ -673,11 +673,11 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
     test('a palette entry that no measured pair reads is still read as a colour, and so is each role that reads it', () => {
         const {failures} = plant(css => setRole(css, '--neo-palette-shade-5', 'rgb(0 0 0 / )'));
 
-        expect(failures).toHaveLength(3);
+        expect(failures).toHaveLength(4);
         expect(failures).toContain(`[palette] resources/css/theme-neo/Global.css --neo-palette-shade-5: cannot read 'rgb(0 0 0 / )' as a colour`);
 
-        // Dark reads the entry in both roles. Light uses shades 3 and 4.
-        for (const role of ['--neo-color-background-scrim', '--neo-color-shadow']) {
+        // Dark reads the entry in all three roles. Light uses shades 3 and 4.
+        for (const role of ['--neo-color-background-scrim', '--neo-color-shadow', '--neo-color-shadow-strong']) {
             expect(failures).toContainEqual(expect.stringMatching(new RegExp(
                 `^\\[role\\] resources/css/theme-neo/Global\\.css \\.neo-theme-neo-dark \\(dark\\) ${role}: cannot read `
             )))
@@ -694,13 +694,13 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         )))
     });
 
-    test('CONTROL: a second theme with the same names passes, and the live file declares 200', () => {
+    test('CONTROL: a second theme with the same names passes, and the live file declares 201', () => {
         const {failures, names, palettes} = plantSecond();
 
         expect(failures).toEqual([]);
         expect(palettes).toHaveLength(4);
-        expect(names).toBe(200);
-        expect(inspectThemePalettes().names).toBe(200)
+        expect(names).toBe(201);
+        expect(inspectThemePalettes().names).toBe(201)
     });
 
     test('a name a second theme lacks fails once, with both sides named', () => {
@@ -741,7 +741,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         const {failures, names} = added('font-Demo', '1px');
 
         expect(failures).toEqual([]);
-        expect(names).toBe(200)
+        expect(names).toBe(201)
     });
 
     // A product palette: an app's Global.css that re-values theme Neo's names on its classes.
@@ -1172,5 +1172,53 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         expect(unknownTheme.stderr).toContain("[theme] no palette matches 'nonexistent' under resources/css");
 
         expect(formatThemeContrastReport([])).toBe('')
+    });
+
+    test('theme-base/Global.css passes with component variables and fails as [scope] on palette, colour-role, or scale-role names', () => {
+        for (const selector of [':where([class*="neo-theme-"])', '[class*="neo-theme-"]']) {
+            const {failures, palettes} = inspect({
+                'theme-neo/Global.css' : source,
+                'theme-base/Global.css': `${selector} { --neo-global-background-color: var(--neo-color-background-canvas); --neo-global-font-family: var(--neo-font-family-sans); }`
+            });
+
+            expect(failures).toEqual([]);
+            expect(palettes).toHaveLength(2)
+        }
+
+        // 1. Palette name in theme-base/Global.css.
+        expect(inspect({
+            'theme-neo/Global.css' : source,
+            'theme-base/Global.css': ':where([class*="neo-theme-"]) { --neo-palette-accent-600: var(--neo-palette-accent-500); }'
+        }).failures).toEqual([
+            '[scope] resources/css/theme-base/Global.css declares or registers --neo-palette-accent-600 outside a theme Global.css; theme-base/Global.css declares component variables only'
+        ]);
+
+        // 2. Colour-role name in theme-base/Global.css (under base selector and under a theme class).
+        for (const selector of ['[class*="neo-theme-"]', '.neo-theme-neo-light']) {
+            expect(inspect({
+                'theme-neo/Global.css' : source,
+                'theme-base/Global.css': `${selector} { --neo-color-background-accent: var(--neo-palette-accent-600); }`
+            }).failures).toEqual([
+                '[scope] resources/css/theme-base/Global.css declares or registers --neo-color-background-accent outside a theme Global.css; theme-base/Global.css declares component variables only'
+            ])
+        }
+
+        // 3. Scale-role names in theme-base/Global.css (under base selector, under a theme class, and via @property).
+        expect(inspect({
+            'theme-neo/Global.css' : source,
+            'theme-base/Global.css': '[class*="neo-theme-"] { --neo-space-1: 4px; --neo-font-family-sans: sans-serif; }'
+        }).failures).toEqual([
+            '[scope] resources/css/theme-base/Global.css declares or registers --neo-space-1 outside a theme Global.css; theme-base/Global.css declares component variables only',
+            '[scope] resources/css/theme-base/Global.css declares or registers --neo-font-family-sans outside a theme Global.css; theme-base/Global.css declares component variables only'
+        ]);
+
+        for (const rule of ['.neo-theme-neo-light { --neo-space-1: 4px; }', '@property --neo-space-1 { syntax: "<length>"; inherits: true; initial-value: 4px; }']) {
+            expect(inspect({
+                'theme-neo/Global.css' : source,
+                'theme-base/Global.css': rule
+            }).failures).toEqual([
+                '[scope] resources/css/theme-base/Global.css declares or registers --neo-space-1 outside a theme Global.css; theme-base/Global.css declares component variables only'
+            ])
+        }
     })
 });

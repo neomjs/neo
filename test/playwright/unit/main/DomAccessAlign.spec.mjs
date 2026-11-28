@@ -2,6 +2,16 @@ import {setup} from '../../setup.mjs';
 
 const appName = 'DomAccessAlignTest';
 
+setup({
+    appConfig: {
+        name: appName
+    },
+    neoConfig: {
+        unitTestMode: true,
+        useDomIds   : true
+    }
+});
+
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
@@ -73,7 +83,7 @@ const
     subject = createElement('subject', {height: 80,  width: 100, x: 0,   y: 0}),
     target  = createElement('target',  {height: 50,  width: 50,  x: 200, y: 100});
 
-globalThis.document = {
+const documentStub = {
     body,
     documentElement: {id: 'document-element'},
     addEventListener() {},
@@ -90,14 +100,14 @@ globalThis.document = {
 
 body.ownerDocument = subject.ownerDocument = target.ownerDocument = {
     defaultView,
-    documentElement: globalThis.document.documentElement
+    documentElement: documentStub.documentElement
 };
 
 elements.set('body', body);
 elements.set('subject', subject);
 elements.set('target', target);
 
-globalThis.ResizeObserver = class ResizeObserver {
+class ResizeObserverStub {
     constructor(callback) {
         this.callback = callback
     }
@@ -117,37 +127,32 @@ globalThis.ResizeObserver = class ResizeObserver {
 
         unobserved.push(node.id)
     }
-};
+}
 
-globalThis.MutationObserver = class MutationObserver {
+class MutationObserverStub {
     constructor(callback) {
         this.callback = callback
     }
 
     observe() {}
-};
+}
 
-// A previously-run spec may leave setup()'s plain DomAccess mock in this reused worker. Remove only
-// that mock before loading the production singleton; an already-registered real singleton is retained.
-if (Neo.main?.DomAccess && Neo.main.DomAccess.className !== 'Neo.main.DomAccess') {
+// Clear setup()'s plain DomAccess stub only while importing the singleton, then restore both the
+// harness slot and globalThis.document so later specs in the reused worker stay hermetic.
+const
+    importDocument  = globalThis.document,
+    importDomAccess = Neo.main?.DomAccess;
+
+globalThis.document = documentStub;
+
+if (importDomAccess && importDomAccess.className !== 'Neo.main.DomAccess') {
     delete Neo.main.DomAccess
 }
 
 const {default: DomAccess} = await import('../../../../src/main/DomAccess.mjs');
 
-setup({
-    appConfig: {
-        name: appName
-    },
-    neoConfig: {
-        unitTestMode: true,
-        useDomIds   : true
-    }
-});
-
-Neo.worker.App.setConfigs = data => {
-    hiddenCalls.push(data)
-};
+importDomAccess === undefined ? delete Neo.main.DomAccess  : Neo.main.DomAccess  = importDomAccess;
+importDocument  === undefined ? delete globalThis.document : globalThis.document = importDocument;
 
 /**
  * @summary Aligns the shared subject with the complete component-originated dimension envelope.
@@ -169,13 +174,45 @@ function alignSubject(config={}) {
     })
 }
 
+let savedGlobals;
+
+function restoreGlobal(name, snapshot) {
+    if (snapshot.present) {
+        globalThis[name] = snapshot.value
+    } else {
+        delete globalThis[name]
+    }
+}
+
 test.beforeEach(() => {
+    savedGlobals = {
+        document        : {present: 'document'         in globalThis, value: globalThis.document},
+        MutationObserver: {present: 'MutationObserver' in globalThis, value: globalThis.MutationObserver},
+        ResizeObserver  : {present: 'ResizeObserver'   in globalThis, value: globalThis.ResizeObserver},
+        setConfigs      : Neo.worker.App.setConfigs
+    };
+
+    globalThis.document         = documentStub;
+    globalThis.ResizeObserver   = ResizeObserverStub;
+    globalThis.MutationObserver = MutationObserverStub;
+    Neo.worker.App.setConfigs   = data => {
+        hiddenCalls.push(data)
+    };
+
     classSet.clear();
     observed.length = 0;
     unobserved.length = 0;
     hiddenCalls.length = 0;
     body.connected = subject.connected = target.connected = true;
     DomAccess._aligns?.clear()
+});
+
+test.afterEach(() => {
+    DomAccess._aligns?.clear();
+    Neo.worker.App.setConfigs = savedGlobals.setConfigs;
+    restoreGlobal('MutationObserver', savedGlobals.MutationObserver);
+    restoreGlobal('ResizeObserver',   savedGlobals.ResizeObserver);
+    restoreGlobal('document',         savedGlobals.document)
 });
 
 test.describe('Neo.main.DomAccess alignment targets', () => {

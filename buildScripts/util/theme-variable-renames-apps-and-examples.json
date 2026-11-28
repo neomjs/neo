@@ -319,13 +319,14 @@
             "rule": "neo-prefix+css-property-suffix"
         },
         "--sp-btn-primary-bg": {
-            "split": ["--neo-sp-btn-primary-background-color", "--neo-sp-btn-primary-border-color"],
-            "rule": "neo-prefix+css-property-suffix",
-            "reason": "The primary button painted its border with its fill value: the fill reads the background role, the border the border role."
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "The hero's primary button takes the engine button's primary variant (ui: 'primary'), which binds its fill and border (#22634)."
         },
         "--sp-btn-primary-ink": {
-            "to": "--neo-sp-btn-primary-color",
-            "rule": "neo-prefix+css-property-suffix"
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "The hero's primary button takes the engine button's primary variant (ui: 'primary'), whose label reads text-on-accent (#22634)."
         },
         "--sp-hover-bg": {
             "to": "--neo-sp-item-background-color-hover",
