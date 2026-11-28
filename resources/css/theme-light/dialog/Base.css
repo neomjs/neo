@@ -1,4 +1,5 @@
 :root .neo-theme-light { /* .neo-dialog */
+    --neo-dialog-background-color            : #fff;
     --neo-dialog-border-color                : #ddd;
     --neo-dialog-box-shadow                  : 0 5px 10px rgba(0,0,0,.4);
     --neo-dialog-footer-button-border-radius: var(--neo-button-border-radius);

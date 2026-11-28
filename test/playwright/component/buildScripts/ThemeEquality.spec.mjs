@@ -17,7 +17,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url)),
 
 /**
  * @summary End-to-end headless Chromium and CLI verification of `runThemeEquality`:
- * 1. Compares two independently produced theme builds across all 5 themes and both scopes (`0` differences).
+ * 1. Compares two independently produced theme builds across all registered matrix themes and both scopes (`0` differences).
  * 2. Exercises both checkout-root (with JavaScript `src/`) and direct CSS-root inputs, plus multi-part text+glyph isolation.
  * 3. Exercises SwitchField knob (`::before`) + hovered track, Dialog header button hover, Chip close-button hover, Table row-ancestor hover, and classic `theme-dark` `scoped`-only flips.
  * 4. Verifies server cleanup and non-zero CLI exit without hanging when Chromium startup fails.
@@ -88,6 +88,10 @@ test.describe('theme-equality headless Chromium integration', () => {
         expect(mutated).not.toBe(original);
         fs.writeFileSync(targetFile, mutated);
 
+        // The secondary button must be measured with the primary button at rest, even when both support disabled.
+        fs.appendFileSync(path.join(head.cssDir, 'src/button/Base.css'),
+            '\nbody:has(#eq-cell-button-primary .neo-disabled) #eq-cell-button-secondary .neo-disabled { outline-offset: 73px !important; }\n');
+
         const viaCheckoutRoots = await runThemeEquality({
             base      : base.root,
             baseSource: 'workspace',
@@ -109,6 +113,7 @@ test.describe('theme-equality headless Chromium integration', () => {
         expect(viaCheckoutRoots.ok).toBe(false);
         expect(viaCssRoots.ok).toBe(false);
         expect(viaCheckoutRoots.diffs).toEqual(viaCssRoots.diffs);
+        expect(viaCheckoutRoots.diffs.filter(diff => diff.component === 'button[secondary]')).toEqual([]);
 
         const textDiffs  = viaCheckoutRoots.diffs.filter(d => d.part === '.neo-button-text'),
               glyphDiffs = viaCheckoutRoots.diffs.filter(d => d.part === '.neo-button-glyph');
@@ -156,7 +161,7 @@ test.describe('theme-equality headless Chromium integration', () => {
         fs.writeFileSync(dialogFile, dialogNext);
 
         // 3. Chip close-button hover (`--neo-chip-close-button-color-hover` on `.neo-chip-close-button:hover`)
-        const chipFile = path.join(head.cssDir, 'theme-neo-light/component/Chip.css'),
+        const chipFile = path.join(head.cssDir, 'theme-base/component/Chip.css'),
               chipOrig = fs.readFileSync(chipFile, 'utf8'),
               chipNext = chipOrig.replace(
                   /--neo-chip-close-button-color-hover\s*:\s*[^;]+;/,
@@ -273,7 +278,7 @@ test.describe('theme-equality headless Chromium integration', () => {
         const base = makeTempCheckout(),
               head = makeTempCheckout();
 
-        const chipFile = path.join(head.cssDir, 'theme-neo-light/component/Chip.css'),
+        const chipFile = path.join(head.cssDir, 'theme-base/component/Chip.css'),
               chipOrig = fs.readFileSync(chipFile, 'utf8'),
               chipNext = chipOrig.replace(
                   /--neo-chip-close-button-color-hover\s*:\s*[^;]+;/,

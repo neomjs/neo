@@ -24,6 +24,38 @@ function captureErrors(page, bucket) {
     page.on('console',   msg   => msg.type() === 'error' && bucket.push(msg.text()))
 }
 
+/**
+ * @summary Returns the date (`yyyy-mm-dd`) of the year view's day that has the focus, or null.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<String|null>}
+ */
+function focusedDay(page) {
+    return page.evaluate(selector => document.activeElement?.closest(`${selector} .neo-cell`)?.id.split('__')[1] ?? null, YEAR_VIEW)
+}
+
+/**
+ * @summary Presses Tab until a day of the year view has the focus, at most `limit` times.
+ * @param {import('@playwright/test').Page} page
+ * @param {Number} [limit=40]
+ * @returns {Promise<String|null>} the focused day
+ */
+async function tabToDay(page, limit=40) {
+    for (let i = 0; i < limit && !await focusedDay(page); i++) {
+        await page.keyboard.press('Tab')
+    }
+
+    return focusedDay(page)
+}
+
+/**
+ * @summary Returns the dates (`yyyy-mm-dd`) of the year view's days that are tab stops.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<String[]>}
+ */
+function tabStopDays(page) {
+    return page.evaluate(selector => [...document.querySelectorAll(`${selector} .neo-cell[tabindex="0"]`)].map(node => node.id.split('__')[1]), YEAR_VIEW)
+}
+
 test.describe('Calendar year example', () => {
     test('opens on the year of today with today marked, and shades every day of a vacation', async ({page}) => {
         await page.setViewportSize({width: 1440, height: 900});
@@ -69,6 +101,96 @@ test.describe('Calendar year example', () => {
 
         await page.getByRole('button', {name: 'Year', exact: true}).click();
         await expect(period).toHaveCount(0)
+    });
+
+    test('the keyboard reaches one day, moves it across months, and opens it the way a click does (#22642)', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(URL);
+
+        const errors  = [],
+              period  = page.locator('.neo-calendar-header-period'),
+              yearBtn = page.getByRole('button', {name: 'Year', exact: true}),
+              fullFmt = new Intl.DateTimeFormat('en-US', {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC'}),
+              ymd     = (month, day) => `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+              opened  = (month, day) => fullFmt.format(new Date(Date.UTC(year, month - 1, day))),
+              reached = [];
+
+        // Every error counts, except the 404 of the browser's own favicon request, which lands in some runs only
+        page.on('pageerror', error => errors.push(error.message));
+        page.on('console',   msg   => {
+            let url = msg.location()?.url || '';
+
+            msg.type() === 'error' && !url.endsWith('/favicon.ico') && errors.push(`${msg.text()} @ ${url}`)
+        });
+
+        // A click moves the calendar's date to January 29: back in the year view, the tab stop rests on it
+        await page.locator(cellOf('01', '29')).click();
+        await expect.poll(() => period.innerText()).toBe(opened(1, 29));
+        await yearBtn.click();
+        await expect(page.locator(YEAR_VIEW)).toBeVisible();
+        await expect.poll(() => tabStopDays(page), {message: 'the year grid holds one tab stop, on the calendar\'s date'}).toEqual([ymd(1, 29)]);
+
+        // AC-1: a whole Tab cycle reaches exactly one day, and Shift+Tab leaves it
+        for (let i = 0; i < 40; i++) {
+            await page.keyboard.press('Tab');
+            reached.push(await focusedDay(page))
+        }
+
+        expect([...new Set(reached.filter(Boolean))], 'the days 40 presses of Tab reach').toEqual([ymd(1, 29)]);
+        expect(await tabToDay(page)).toBe(ymd(1, 29));
+        await page.keyboard.press('Shift+Tab');
+        expect(await focusedDay(page), 'Shift+Tab leaves the year grid').toBeNull();
+        await page.keyboard.press('Tab');
+        expect(await focusedDay(page), 'Tab returns to the tab stop').toBe(ymd(1, 29));
+
+        // The browser's own default for these keys, scrolling the months, must not run as well. The main thread
+        // cancels it on body, below this window listener's bubble phase
+        await page.evaluate(() => {
+            window.__yearKeys = [];
+            window.addEventListener('keydown', event => {
+                event.key !== 'Tab' && window.__yearKeys.push({key: event.key, prevented: event.defaultPrevented})
+            })
+        });
+
+        // AC-2: the arrows move the focus a week or a day, across the month boundaries, and the tab stop with it
+        for (const [key, month, day] of [
+            ['ArrowDown',  2,  5],
+            ['ArrowUp',    1, 29],
+            ['ArrowRight', 1, 30],
+            ['ArrowRight', 1, 31],
+            ['ArrowRight', 2,  1],
+            ['ArrowLeft',  1, 31]
+        ]) {
+            await page.keyboard.press(key);
+            await expect.poll(() => focusedDay(page), {message: `${key} moves the focus to ${ymd(month, day)}`}).toBe(ymd(month, day))
+        }
+
+        await expect.poll(() => tabStopDays(page), {message: 'the tab stop follows the focus'}).toEqual([ymd(1, 31)]);
+        await expect(page.locator(cellOf('01', '31'))).toBeInViewport();
+
+        // AC-3: Enter opens the focused day the way a click does
+        await page.keyboard.press('Enter');
+        await expect(page.locator(YEAR_VIEW)).toBeHidden();
+        await expect.poll(() => period.innerText()).toBe(opened(1, 31));
+        await expect(page.getByRole('button', {name: 'Day', exact: true})).toHaveClass(/\bpressed\b/);
+
+        // So does Space, from the day the calendar's date now rests on
+        await yearBtn.click();
+        await expect.poll(() => tabStopDays(page), {message: 'the tab stop follows the opened day'}).toEqual([ymd(1, 31)]);
+        expect(await tabToDay(page)).toBe(ymd(1, 31));
+        await page.keyboard.press('ArrowRight');
+        await expect.poll(() => focusedDay(page)).toBe(ymd(2, 1));
+        await page.keyboard.press('Space');
+        await expect(page.locator(YEAR_VIEW)).toBeHidden();
+        await expect.poll(() => period.innerText()).toBe(opened(2, 1));
+
+        expect(await page.evaluate(() => window.__yearKeys)).toEqual(
+            ['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'Enter', 'ArrowRight', ' '].map(key => ({
+                key,
+                prevented: key !== 'Enter'
+            }))
+        );
+        expect(errors).toEqual([])
     });
 
     test('at 390 × 844 the short period label fits across Day, Week and Month without wrapping the view buttons', async ({page}) => {

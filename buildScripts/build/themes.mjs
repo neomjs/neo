@@ -11,12 +11,14 @@ import {assertInteractivePrompt} from '../util/assertInteractivePrompt.mjs';
 import {sanitizeInput}           from '../util/sanitizer.mjs';
 import {
     isCssTargetFolder,
+    readThemeMapFile,
     resolveThemeClassMap,
     resolveThemeSchemes
 }                                from '../util/themeCss.mjs';
 import {
     cascadeLayer,
-    cascadeLayerPlugin
+    cascadeLayerPlugin,
+    themeBoundarySelectors
 }                                from '../util/themeCssLayers.mjs';
 import {themeCssRoots}           from '../util/themeCssRoots.mjs';
 
@@ -111,8 +113,7 @@ if (programOpts.info) {
               themes      = answers.themes   || programOpts.themes || 'all',
               activeRoots = programOpts.framework ? [frameworkCssPath] : cssRoots,
               startDate   = new Date(),
-              fileCount   = {development: 0, esm: 0, production: 0},
-              totalFiles  = {development: 0, esm: 0, production: 0};
+              fileCount   = {development: 0, esm: 0, production: 0};
 
         let themeMap;
 
@@ -141,12 +142,45 @@ if (programOpts.info) {
          * @param {String} mode development or production
          */
         async function buildEnv(mode) {
+            const prior             = readThemeMapFile(path.join(cwd, 'dist', mode, themeMapFile)),
+                  boundariesChanged = themes !== 'all' && boundaries.join(',') !== themeBoundarySelectors(prior).join(',');
+
+            themeMap = engineSeedMap ? structuredClone(engineSeedMap) : {};
+            themeMap.themes  = themesByClass;
+            themeMap.schemes = schemes;
+
             await buildFiles(getAllCssFiles('src'), mode, 'src');
 
             for (const themeFolder of themeFolders) {
-                if (themes === 'all' || themes === themeFolder) {
+                const hasOutput = fs.existsSync(path.join(cwd, 'dist', mode, 'css', themeFolder));
+
+                // Shared bindings are required by every theme. Refresh built scopes when their boundaries change.
+                if (themes === 'all' || themes === themeFolder || themeFolder === 'theme-base' ||
+                    (boundariesChanged && hasOutput)) {
                     await buildFiles(getAllCssFiles(themeFolder), mode, themeFolder);
+                } else if (hasOutput) {
+                    // Keep compiled siblings reachable in this mode without restoring entries for deleted sources.
+                    for (const file of getAllCssFiles(themeFolder)) {
+                        if (fs.statSync(getOutputPath(file, mode, themeFolder), {throwIfNoEntry: false})?.isFile()) {
+                            addItemToThemeMap(file, themeFolder)
+                        }
+                    }
                 }
+            }
+
+            // Publish the new boundary set only after all its dependent stylesheets were compiled.
+            const serialized = JSON.stringify(themeMap),
+                  rootMap    = path.join(cwd, themeMapFile);
+
+            fs.outputFileSync(path.join(cwd, 'dist', mode, themeMapFile), serialized);
+
+            // Zero-build Development reads the root map. Other modes only seed a missing map.
+            if (mode === 'development') {
+                fs.outputFileSync(rootMap, serialized)
+            } else if (!fs.existsSync(rootMap)) {
+                const developmentMap = path.join(cwd, 'dist/development', themeMapFile);
+
+                fs.outputFileSync(rootMap, fs.existsSync(developmentMap) ? fs.readFileSync(developmentMap) : serialized)
             }
         }
 
@@ -224,6 +258,17 @@ if (programOpts.info) {
         }
 
         /**
+         * @summary Returns the compiled CSS path for a sheet in one environment and target folder.
+         * @param {Object} file
+         * @param {String} mode
+         * @param {String} target
+         * @returns {String}
+         */
+        function getOutputPath(file, mode, target) {
+            return path.resolve(cwd, `dist/${mode}/css/${target}/${file.relativePath}/${file.name}.css`)
+        }
+
+        /**
          * @summary Copies each source sheet to `dist/<mode>/css/<target>`, through autoprefixer and into the
          * cascade layer its folder determines, plus cssnano for esm and production; development output carries
          * a source map back to the source.
@@ -234,15 +279,13 @@ if (programOpts.info) {
         async function buildFiles(files, mode, target) {
             let devMode = mode === 'development';
 
-            totalFiles[mode] += files.length;
-
             for (const file of files) {
                 addItemToThemeMap(file, target);
 
-                let folderPath = path.resolve(cwd, `dist/${mode}/css/${target}/${file.relativePath}`),
-                    destPath   = path.resolve(folderPath, `${file.name}.css`);
+                const destPath = getOutputPath(file, mode, target);
 
                 const plugins = [autoprefixer, cascadeLayerPlugin({
+                    boundaries,
                     layer: cascadeLayer(target, `${file.relativePath}/${file.name}.css`)
                 })];
 
@@ -256,7 +299,7 @@ if (programOpts.info) {
                     map : devMode && {inline: false}
                 });
 
-                fs.mkdirpSync(folderPath);
+                fs.mkdirpSync(path.dirname(destPath));
                 fileCount[mode]++;
 
                 let currentFileNumber = fileCount.development + fileCount.esm + fileCount.production,
@@ -268,20 +311,6 @@ if (programOpts.info) {
 
                 if (postcssResult.map) {
                     fs.writeFileSync(`${destPath}.map`, postcssResult.map.toString())
-                }
-
-                if (fileCount[mode] === totalFiles[mode]) {
-                    fs.writeFileSync(
-                        path.resolve(cwd, themeMapFile),
-                        JSON.stringify(themeMap, null, 0)
-                    );
-
-                    fs.mkdirpSync(path.join(cwd, '/dist/', mode, '/resources'), {recursive: true});
-
-                    fs.writeFileSync(
-                        path.join(cwd, '/dist/', mode, themeMapFile),
-                        JSON.stringify(themeMap, null, 0)
-                    );
                 }
             }
         }
@@ -295,15 +324,13 @@ if (programOpts.info) {
             ? requireJson(path.resolve(neoPath, themeMapFile))
             : null;
 
-        themeMap        = engineSeedMap ? structuredClone(engineSeedMap) : {};
-        themeMap.themes = resolveThemeClassMap({
-            cssRoots           : activeRoots,
-            includeWorkspaceMap: false,
-            seedThemes         : engineSeedMap?.themes
-        });
-        // Each theme's light or dark scheme, read once from its own Global.css, for the components that
-        // hand a renderer a scheme hint (Canvas, Mermaid, MonacoEditor, AmChart).
-        themeMap.schemes = resolveThemeSchemes({cssRoots: activeRoots, themes: themeMap.themes});
+        const themesByClass = resolveThemeClassMap({
+                  cssRoots           : activeRoots,
+                  includeWorkspaceMap: false,
+                  seedThemes         : engineSeedMap?.themes
+              }),
+              boundaries    = themeBoundarySelectors(themesByClass),
+              schemes       = resolveThemeSchemes({cssRoots: activeRoots, themes: themesByClass});
 
         // dist/development
         if (env === 'all' || env === 'dev') {

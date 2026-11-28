@@ -172,6 +172,64 @@ test.afterEach(async ({page}) => {
     }
 });
 
+test('Menu ink and fill overrides own hovered and active rows', async ({page}) => {
+    menuId = await createMenu(page, {
+        hideOnLeafItemClick: false,
+        items              : [{text: 'Open'}, {text: 'Locked', disabled: true}]
+    });
+
+    const menu = page.locator('.neo-menu-list');
+
+    await expect(menu).toHaveCount(1);
+    await menu.evaluate(node => {
+        const overrides = {
+            '--neo-list-container-list-color'               : 'rgb(1, 2, 3)',
+            '--neo-list-item-background-color-active'       : 'rgb(4, 5, 6)',
+            '--neo-menu-list-item-color'                    : 'rgb(17, 34, 51)',
+            '--neo-menu-list-item-color-disabled'           : 'rgb(68, 85, 102)',
+            '--neo-menu-list-item-background-color-hover'   : 'rgb(201, 211, 221)',
+            '--neo-menu-list-item-background-color-disabled': 'rgb(229, 232, 235)'
+        };
+
+        Object.entries(overrides).forEach(([key, value]) => node.style.setProperty(key, value))
+    });
+
+    const open = menu.locator('.neo-list-item', {hasText: 'Open'});
+
+    await open.hover();
+    await expect(open).toHaveCSS('color', 'rgb(17, 34, 51)');
+    await expect(open).toHaveCSS('background-color', 'rgb(201, 211, 221)');
+
+    await page.mouse.down();
+    try {
+        expect(await open.evaluate(node => node.matches(':active'))).toBe(true);
+        await expect(open).toHaveCSS('color', 'rgb(17, 34, 51)');
+        await expect(open).toHaveCSS('background-color', 'rgb(201, 211, 221)')
+    } finally {
+        await page.mouse.up()
+    }
+
+    // Disabled rows do not receive pointer events. Force the pseudo-states to check their cascade.
+    const cdp = await page.context().newCDPSession(page);
+    try {
+        await cdp.send('DOM.enable');
+        await cdp.send('CSS.enable');
+
+        const selector = '.neo-menu-list .neo-list-item.neo-disabled',
+              locked   = page.locator(selector),
+              {root}   = await cdp.send('DOM.getDocument'),
+              {nodeId} = await cdp.send('DOM.querySelector', {nodeId: root.nodeId, selector});
+
+        for (const state of ['hover', 'active']) {
+            await cdp.send('CSS.forcePseudoState', {nodeId, forcedPseudoClasses: [state]});
+            await expect(locked).toHaveCSS('color', 'rgb(68, 85, 102)');
+            await expect(locked).toHaveCSS('background-color', 'rgb(229, 232, 235)')
+        }
+    } finally {
+        await cdp.detach()
+    }
+});
+
 test.describe('Neo.menu.List leaf-click cascade', () => {
     test('a leaf click takes every level down together, with no ancestor left standing', async ({page}) => {
         menuId = await createMenu(page);

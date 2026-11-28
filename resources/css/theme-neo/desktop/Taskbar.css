@@ -1,0 +1,27 @@
+/* Theme Neo's taskbar and start-menu glass, and the released start-button states. */
+:where(.neo-theme-neo-light, .neo-theme-neo-dark) {
+    --neo-desktop-start-button-background-color        : var(--neo-desktop-taskbar-accent-color);
+    --neo-desktop-start-button-background-color-active : color-mix(in srgb, var(--neo-desktop-taskbar-accent-color) 80%, black);
+    --neo-desktop-start-button-background-color-hover  : color-mix(in srgb, var(--neo-desktop-taskbar-accent-color) 85%, white);
+    --neo-desktop-start-button-background-color-pressed: var(--neo-desktop-start-button-background-color-hover);
+    --neo-desktop-start-menu-background-color           : light-dark(rgb(255 255 255 / .88), rgb(15 23 42 / .84));
+    --neo-desktop-start-menu-border-color               : var(--neo-desktop-taskbar-border-color);
+    --neo-desktop-start-menu-color                      : var(--neo-desktop-taskbar-color);
+    --neo-desktop-start-menu-icon-color                 : light-dark(#2563eb, #93c5fd);
+    --neo-desktop-start-menu-item-background-color-hover: var(--neo-desktop-taskbar-item-background-color-hover);
+    --neo-desktop-start-menu-border-radius              : 14px;
+    --neo-desktop-taskbar-accent-color                  : light-dark(#2563eb, #60a5fa);
+    --neo-desktop-taskbar-background-color              : light-dark(rgb(255 255 255 / .78), rgb(15 23 42 / .74));
+    --neo-desktop-taskbar-border-color                  : light-dark(rgb(15 23 42 / .08), rgb(255 255 255 / .10));
+    --neo-desktop-taskbar-color                         : light-dark(#0f172a, #f1f5f9);
+    --neo-desktop-taskbar-item-background-color-active  : light-dark(rgb(15 23 42 / .09), rgb(255 255 255 / .14));
+    --neo-desktop-taskbar-item-background-color-hover   : light-dark(rgb(15 23 42 / .05), rgb(255 255 255 / .08));
+}
+
+:where(.neo-theme-neo-light) {
+    --neo-desktop-start-menu-box-shadow: 0 30px 80px -24px rgb(30 41 59 / .35);
+}
+
+:where(.neo-theme-neo-dark) {
+    --neo-desktop-start-menu-box-shadow: 0 30px 80px -20px rgb(2 6 23 / .70);
+}

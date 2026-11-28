@@ -66,7 +66,10 @@ export const GRADES = PALETTE_GRADES;
  * run, so the list can only shrink.
  * @type {Object<String,String>}
  */
-export const BASE_COLOURS_ALLOWED = Object.freeze({});
+export const BASE_COLOURS_ALLOWED = Object.freeze({
+    'theme-base/component/wrapper/MonacoEditor.css|--neo-monaco-editor-background-color':
+        "Monaco's own vs and vs-dark canvas: a role would draw a seam at the editor's edge (#22295 rule 26)"
+});
 
 const
     BACKGROUND = '--neo-color-background-',
@@ -90,6 +93,7 @@ import {
     CONTRAST_PAIRS,
     contrastRatio,
     createSchemeColorReader,
+    encodeLinearSrgbChannel,
     evaluateThemeContrastReport,
     evaluateThemePairContrast,
     formatThemeContrastReport,
@@ -97,12 +101,21 @@ import {
     matchesThemeFolder,
     matchesThemeSelector,
     measurePairWithReader,
+    oklchToLinearSrgb,
     parseColor,
     parseContrastCli,
     resolveValue
 } from './themePaletteContrast.mjs';
 
-export {CONTRAST_PAIRS, contrastRatio, formatThemeContrastReport, parseColor, resolveValue};
+export {
+    CONTRAST_PAIRS,
+    contrastRatio,
+    encodeLinearSrgbChannel,
+    formatThemeContrastReport,
+    oklchToLinearSrgb,
+    parseColor,
+    resolveValue
+};
 
 /**
  * @summary Whether a custom property has a palette or role shape under the shared classifier.
@@ -116,12 +129,13 @@ function isPaletteOrRole(name) {
 }
 
 /**
- * @summary Whether a `resources/css`-relative path is a theme folder's `Global.css`.
+ * @summary Whether a `resources/css`-relative path is a theme folder's `Global.css` (excluding `theme-base/Global.css`,
+ * which is a component-variable base sheet).
  * @param {String} cssRelPath
  * @returns {Boolean}
  */
 function isThemeGlobal(cssRelPath) {
-    return /^theme-[a-z0-9-]+\/Global\.css$/.test(cssRelPath)
+    return cssRelPath !== 'theme-base/Global.css' && /^theme-[a-z0-9-]+\/Global\.css$/.test(cssRelPath)
 }
 
 /**
@@ -866,8 +880,9 @@ export function inspectThemePalettes({baseColoursAllowed = BASE_COLOURS_ALLOWED,
             const checkOutsideGlobal = name => {
                 if (isPaletteOrRole(name)) {
                     failures.add(
-                        `[scope] ${relPath} declares or registers ${name} outside Global.css; ` +
-                        `palette and role names are declared in Global.css only`
+                        cssRelPath === 'theme-base/Global.css'
+                            ? `[scope] ${relPath} declares or registers ${name} outside a theme Global.css; theme-base/Global.css declares component variables only`
+                            : `[scope] ${relPath} declares or registers ${name} outside Global.css; palette and role names are declared in Global.css only`
                     )
                 }
             };

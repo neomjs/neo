@@ -213,6 +213,14 @@ Options:
 
 Copies the plain-CSS theme sources (`resources/css`, plus the root a dependency names in `"neo": {"css": "<dir>"}`) into `dist/<env>/css` and writes the theme map.
 
+The `theme-material` folder builds both Material schemes. To offer them in an app's theme switcher, add
+`neo-theme-material-light` and `neo-theme-material-dark` to the `themes` array in its `neo-config.json`.
+
+On the 14.0 development line Material is opt-in while shared widget bindings move to `theme-base`.
+To check a release candidate, run `npm run theme-census -- --require-complete`. It lists unresolved
+Engine variables by scheme and exits nonzero if a pair is incomplete. Both version preparation
+and npm publication run this strict check.
+
 ```bash
 Usage: neo.mjs buildThemes [options]
 
@@ -222,7 +230,7 @@ Options:
   -e, --env <value>     "all", "dev", "esm", "prod"
   -f, --framework
   -n, --noquestions
-  -t, --themes <value>  all, theme-cyberpunk, theme-dark, theme-light, theme-neo-dark, theme-neo-light
+  -t, --themes <value>  all, theme-base, theme-cyberpunk, theme-dark, theme-light, theme-material, theme-neo, theme-neo-dark, theme-neo-light
   -h, --help            display help for command
 ```
 
@@ -341,6 +349,24 @@ Customize the generated variables, then put `"neo-theme-acme"` first in the rele
 a snapshot of the base's current values. Future base changes are not copied automatically. The
 snapshot includes the base's seven motion roles in its `Global.css`. The Engine's `src/Global.css`
 sets the duration roles to zero when reduced motion is enabled.
+
+To scaffold an editable light/dark OKLCH palette ramp on a palette-and-roles base (`theme-neo` by default), pass hue (`0..360`) and target chroma (`>= 0`) for all seven functional slots via `--slot <slot=hue,chroma>` (or `--palette <json-or-file>` mapping slots to `{hue, chroma}` or `[hue, chroma]`, optionally wrapped as `{slots, lightness}`), plus an optional 11-grade descending `--lightness` ladder:
+
+```bash
+npm run create-theme -- \
+  --name theme-studio \
+  --base theme-neo \
+  --noquestions \
+  --slot neutral=250,0.014 \
+  --slot accent=258,0.165 \
+  --slot brand=165,0.135 \
+  --slot danger=26,0.200 \
+  --slot warning=68,0.145 \
+  --slot success=150,0.160 \
+  --slot info=235,0.130
+```
+
+At each grade (`50..950`), `create-theme` holds lightness and hue fixed across slots, reduces chroma only as needed so unclamped linear-sRGB channels stay inside `[0, 1]` (within `1e-6` tolerance), writes one ordinary editable `resources/css/theme-studio/Global.css` with no manifest or build-time regeneration, and runs `check-theme-palette` to surface any remaining role-contrast warnings for manual tuning.
 
 ## `npm run create-class`
 **Script:** `buildScripts/create/class.mjs`
