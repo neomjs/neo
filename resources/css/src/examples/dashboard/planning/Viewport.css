@@ -111,7 +111,13 @@
     }
 
     .planning-card-person { font-weight: 600; }
-    .planning-card-person[data-person='mara'] { color: var(--neo-board-accent-color); }
+    .planning-card-person[data-person='mara'] { color: var(--neo-color-text-accent, var(--neo-board-accent-color)); }
+
+    /* A selected card's secondary text reads the board's selected ink, as the card's own text does */
+    .neo-selected {
+        .planning-card-dates,
+        .planning-card-person { color: var(--neo-board-card-muted-color-selected); }
+    }
 }
 
 @media (max-width: 650px) {
