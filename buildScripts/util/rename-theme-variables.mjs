@@ -757,10 +757,12 @@ export function collectTargetFiles(root, resolvedMapPath) {
 
 /**
  * @summary Loads and validates one or more rename-map JSON files or directories of `*.json` fragments (`{rules, entries}`).
- * Merges `rules` and `entries` fail-closed across sources (rejecting duplicate `oldName` keys, duplicate `to`/`split`
- * targets, conflicting rule descriptions, or cross-fragment chained renames). When `options.root` is supplied, also
- * verifies that every target custom property in the merged map is free across target files under `options.root`
- * (including dashless `setCssVariable({..., key: '<target-without-dashes>'})` calls in `.mjs` files).
+ * Merges all inputs' `rules` fail-closed before validating `entries`, so rule references resolve identically regardless of
+ * input order while rejecting duplicate `oldName` keys, duplicate `to`/`split` targets, conflicting rule descriptions, or
+ * cross-fragment chained renames. An entry renames (`to`), splits into several names (`split`, at least two distinct
+ * `--neo-` names) or is dropped (`dropped: true` with a one-line `reason`); a split or dropped name is never rewritten.
+ * When `options.root` is supplied, also verifies that every target custom property in the merged map is free across target
+ * files under `options.root` (including dashless `setCssVariable({..., key: '<target-without-dashes>'})` calls in `.mjs` files).
  * @param {String|String[]} [mapPath=defaultMapPath]
  * @param {Object} [options={}]
  * @param {String} [options.root] Optional repository root to check for pre-existing target collisions.
@@ -769,6 +771,7 @@ export function collectTargetFiles(root, resolvedMapPath) {
 export function loadRenameMap(mapPath = defaultMapPath, {root} = {}) {
     const
         mapFiles             = resolveMapFiles(mapPath),
+        parsedMaps           = [],
         rules                = {},
         ruleSourceByKey      = new Map(),
         entries              = new Map(),
@@ -792,8 +795,7 @@ export function loadRenameMap(mapPath = defaultMapPath, {root} = {}) {
 
         const
             fileRules  = parsed.rules || {},
-            raw        = parsed.entries,
-            rawEntries = Object.entries(raw);
+            rawEntries = Object.entries(parsed.entries);
 
         if (rawEntries.length === 0) {
             throw new Error(`Invalid rename map in "${resolvedMapPath}": "entries" must contain at least one rename mapping.`)
@@ -814,6 +816,10 @@ export function loadRenameMap(mapPath = defaultMapPath, {root} = {}) {
             if (!ruleSourceByKey.has(ruleKey)) ruleSourceByKey.set(ruleKey, resolvedMapPath)
         }
 
+        parsedMaps.push({rawEntries, resolvedMapPath})
+    }
+
+    for (const {rawEntries, resolvedMapPath} of parsedMaps) {
         for (const [oldName, spec] of rawEntries) {
             if (entries.has(oldName)) {
                 throw new Error(
@@ -862,7 +868,7 @@ export function loadRenameMap(mapPath = defaultMapPath, {root} = {}) {
                 for (const part of rule.split('+')) {
                     const trimmed = part.trim();
 
-                    if (!Object.hasOwn(fileRules, trimmed) && !Object.hasOwn(rules, trimmed)) {
+                    if (!Object.hasOwn(rules, trimmed)) {
                         throw new Error(`Entry "${oldName}" references unknown rule "${trimmed}" in ${resolvedMapPath}`)
                     }
                 }

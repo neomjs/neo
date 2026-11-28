@@ -107,7 +107,11 @@ test.describe('rename-theme-variables — canonical map validation, fail-closed 
         fs.mkdirSync(path.join(root, 'resources/css/src'), {recursive: true});
 
         fs.writeFileSync(baseMapPath, JSON.stringify({
-            rules  : {'neo-prefix': 'App and example variables gain --neo-', 'dropped': 'Unread removed'},
+            rules: {
+                'css-property-suffix': 'Suffix names CSS property',
+                'dropped'            : 'Unread removed',
+                'neo-prefix'         : 'App and example variables gain --neo-'
+            },
             entries: {'--legacy-app-ink': {to: '--neo-legacy-app-color', rule: 'neo-prefix'}}
         }, null, 2));
 
@@ -125,14 +129,29 @@ test.describe('rename-theme-variables — canonical map validation, fail-closed 
             }
         }, null, 2));
 
-        const
-            dirMerged = loadRenameMap(fragmentsDir),
-            autoPaths = getAppsAndExamplesMapPaths(root),
-            allMerged = loadRenameMap(autoPaths);
+        // Fragment omitting `"rules"` entirely while referencing `css-property-suffix` defined only in `baseMapPath`:
+        // must load identically in both `[baseMapPath, fragmentsDir]` and `[fragmentsDir, baseMapPath]` orders.
+        fs.writeFileSync(path.join(fragmentsDir, '03-gamma.json'), JSON.stringify({
+            entries: {'--gamma-border': {to: '--neo-gamma-border-color', rule: 'neo-prefix+css-property-suffix'}}
+        }, null, 2));
 
-        expect(dirMerged.entries.size).toBe(4);
+        const
+            autoPaths     = getAppsAndExamplesMapPaths(root),
+            fileFirst     = loadRenameMap([baseMapPath, fragmentsDir]),
+            dirFirst      = loadRenameMap([fragmentsDir, baseMapPath]),
+            standaloneDir = path.join(root, 'standalone-fragments');
+
+        fs.mkdirSync(standaloneDir, {recursive: true});
+        fs.writeFileSync(path.join(standaloneDir, '01-solo.json'), JSON.stringify({
+            rules  : {'neo-prefix': 'App and example variables gain --neo-'},
+            entries: {'--solo-bg': {to: '--neo-solo-background-color', rule: 'neo-prefix'}}
+        }, null, 2));
+
+        expect(loadRenameMap(standaloneDir).entries.size).toBe(1);
         expect(autoPaths).toEqual([baseMapPath, fragmentsDir]);
-        expect(allMerged.entries.size).toBe(5);
+        expect(fileFirst.entries.size).toBe(6);
+        expect(dirFirst.entries).toEqual(fileFirst.entries);
+        expect(dirFirst.rules).toEqual(fileFirst.rules);
 
         // Repeatable `--map <file> --map <dir>` CLI + API rewrite and `--check`
         fs.writeFileSync(
