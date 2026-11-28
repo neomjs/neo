@@ -4,6 +4,7 @@ import path           from 'node:path';
 import {test, expect} from '@playwright/test';
 import * as yaml      from 'js-yaml';
 
+import * as claimResponseModule from '../../../../../buildScripts/util/claimResponse.mjs';
 import {
     CLAIM_RELEASE_SINCE,
     CLAIM_WINDOW_DAYS,
@@ -1861,7 +1862,8 @@ test.describe('buildScripts/util/claimResponse', () => {
                 scriptStep    = steps.find(step => step.name === 'Answer the claim'),
                 prevWorkspace = process.env.GITHUB_WORKSPACE;
 
-            expect(Object.keys(workflow.on).sort()).toEqual(['issue_comment', 'pull_request_target', 'workflow_call']);
+            expect(Object.keys(workflow.on).sort()).toEqual(['issue_comment', 'issues', 'pull_request_target', 'workflow_call']);
+            expect(workflow.on.issues).toEqual({types: ['opened']});
             expect(workflow.on.workflow_call).toBeNull();
 
             expect(respondJob.if.replace(/\s+/g, ' ')).toContain(
@@ -2573,6 +2575,331 @@ test.describe('buildScripts/util/claimResponse', () => {
             });
             expect(plainControlRun.unassigned).toEqual([{assignees: ['outside-dev'], issue_number: 19143, owner: 'neomjs', repo: 'neo'}]);
             expect(plainControlRun.created).toHaveLength(1)
+        });
+    });
+
+    test.describe('outside author claiming their own uncurated issue (#22625)', () => {
+        const uncuratedIssue = (overrides = {}) => ({
+            assignees         : [],
+            author_association: 'CONTRIBUTOR',
+            body              : "Bug report details.\n\nI'd like to fix this myself.",
+            created_at        : '2026-11-28T15:54:22Z',
+            labels            : [],
+            number            : 22623,
+            state             : 'open',
+            user              : {id: 238554143, login: 'TruTruMaster', type: 'User'},
+            ...overrides
+        });
+
+        test('opened issue body claim assigns outside author once with label-triage reply while non-claims get nothing', () => {
+            expect(typeof claimResponseModule.decideIssueClaim).toBe('function');
+
+            const
+                issue    = uncuratedIssue(),
+                decision = claimResponseModule.decideIssueClaim({issue, repoUrl: REPO_URL, welcomeBack: true});
+
+            expect(decision).toBeTruthy();
+            expect(decision.assign).toBe(true);
+            expect(decision.assignedBody).toContain('welcome back');
+            expect(decision.assignedBody).toContain('Assigned to you');
+            expect(decision.assignedBody).toContain('triage');
+            expect(decision.assignedBody).toContain(replyMarker('TruTruMaster'));
+            expect(decision.body).toContain("You're first in line");
+            expect(decision.body).toContain('triage');
+            expect(decision.body).toContain(replyMarker('TruTruMaster'));
+
+            // Body without a claim gets nothing (filing is not volunteering)
+            expect(claimResponseModule.decideIssueClaim({
+                issue  : uncuratedIssue({body: 'Steps to reproduce: open MonthView in America/New_York and page down.'}),
+                repoUrl: REPO_URL
+            })).toBeNull();
+
+            // Replay after bot acceptance comment emits no duplicate reply
+            const botReply = comment('github-actions[bot]', '2026-11-28T15:54:25Z', decision.assignedBody, {type: 'Bot'});
+            expect(claimResponseModule.decideIssueClaim({
+                comments: [botReply],
+                issue,
+                repoUrl : REPO_URL
+            })).toBeNull();
+        });
+
+        test('claim comment on uncurated issue assigns only its outside author while others still get no reply', () => {
+            const
+                issue         = uncuratedIssue({body: 'Steps to reproduce the bug without a claim in the body.'}),
+                strangerClaim = comment('other-contributor', '2026-11-28T15:55:00Z', "I'd like to work on this.", {id: 9901}),
+                authorClaim   = comment('TruTruMaster', '2026-11-28T15:56:00Z', "I'd like to take this myself.", {association: 'CONTRIBUTOR', id: 238554143});
+
+            // Anyone else commenting a claim on an uncurated issue gets no reply
+            expect(decideClaim({
+                comment : strangerClaim,
+                comments: [strangerClaim],
+                issue,
+                repoUrl : REPO_URL
+            })).toBeNull();
+
+            // The outside author's own claim comment assigns them even after an ignored stranger claim and even when holding a curated slot
+            const decision = decideClaim({
+                claimLimit    : 1,
+                comment       : authorClaim,
+                comments      : [strangerClaim, authorClaim],
+                heldByClaimant: [19143],
+                issue,
+                repoUrl       : REPO_URL,
+                welcomeBack   : true
+            });
+
+            expect(decision).toBeTruthy();
+            expect(decision.assign).toBe(true);
+            expect(decision.assignedBody).toContain('Assigned to you');
+            expect(decision.assignedBody).toContain(replyMarker('TruTruMaster'));
+        });
+
+        test('outside pull request on uncurated issue assigns only when its author filed the unassigned issue', () => {
+            const
+                issue      = uncuratedIssue({body: 'Bug report without claim prose.'}),
+                strangerPr = {
+                    author_association: 'NONE',
+                    body              : 'Resolves #22623',
+                    created_at        : '2026-11-28T15:55:00Z',
+                    number            : 22620,
+                    user              : {id: 9902, login: 'other-contributor', type: 'User'}
+                },
+                authorPr   = {
+                    author_association: 'CONTRIBUTOR',
+                    body              : 'Resolves #22623',
+                    created_at        : '2026-11-28T15:57:15Z',
+                    number            : 22624,
+                    user              : {id: 238554143, login: 'TruTruMaster', type: 'User'}
+                };
+
+            // Someone else's outside PR on an uncurated issue assigns nobody and posts no notice
+            expect(decidePullRequestTarget({
+                issue,
+                pullRequest: strangerPr,
+                repoUrl    : REPO_URL
+            })).toBeNull();
+
+            // Author's own PR on their uncurated, unassigned issue assigns them even when already holding 1 curated issue
+            const decision = decidePullRequestTarget({
+                claimLimit  : 1,
+                heldByAuthor: [19143],
+                issue,
+                pullRequest : authorPr,
+                repoUrl     : REPO_URL
+            });
+
+            expect(decision).toEqual({assign: true, unassign: []});
+        });
+
+        test('team and bot authors, already-assigned issues, and pull requests remain unchanged while eligible self-claims assign', () => {
+            expect(typeof claimResponseModule.decideIssueClaim).toBe('function');
+
+            const
+                validIssue  = uncuratedIssue(),
+                authorClaim = comment('TruTruMaster', '2026-11-28T15:56:00Z', '/claim', {association: 'CONTRIBUTOR', id: 238554143}),
+                authorPr    = {
+                    author_association: 'CONTRIBUTOR',
+                    body              : 'Resolves #22623',
+                    created_at        : '2026-11-28T15:57:15Z',
+                    number            : 22624,
+                    user              : {id: 238554143, login: 'TruTruMaster', type: 'User'}
+                };
+
+            // Positive baseline on all three paths so this arm is red on dev
+            expect(claimResponseModule.decideIssueClaim({issue: validIssue, repoUrl: REPO_URL})?.assign).toBe(true);
+            expect(decideClaim({comment: authorClaim, comments: [authorClaim], issue: uncuratedIssue({body: 'Plain bug.'}), repoUrl: REPO_URL})?.assign).toBe(true);
+            expect(decidePullRequestTarget({issue: uncuratedIssue({body: 'Plain bug.'}), pullRequest: authorPr, repoUrl: REPO_URL})?.assign).toBe(true);
+
+            // Team authors (MEMBER / COLLABORATOR / OWNER) and Bot accounts get nothing
+            for (const association of TEAM_ASSOCIATIONS) {
+                const teamIssue   = uncuratedIssue({author_association: association, user: {id: 5001, login: 'team-member', type: 'User'}});
+                const teamComment = comment('team-member', '2026-11-28T15:56:00Z', '/claim', {association, id: 5001});
+                expect(claimResponseModule.decideIssueClaim({issue: teamIssue, repoUrl: REPO_URL})).toBeNull();
+                expect(decideClaim({comment: teamComment, comments: [teamComment], issue: teamIssue, repoUrl: REPO_URL})).toBeNull();
+            }
+
+            const botIssue   = uncuratedIssue({user: {id: 5002, login: 'dependabot[bot]', type: 'Bot'}});
+            const botComment = comment('dependabot[bot]', '2026-11-28T15:56:00Z', '/claim', {id: 5002, type: 'Bot'});
+            expect(claimResponseModule.decideIssueClaim({issue: botIssue, repoUrl: REPO_URL})).toBeNull();
+            expect(decideClaim({comment: botComment, comments: [botComment], issue: botIssue, repoUrl: REPO_URL})).toBeNull();
+
+            // Already-assigned uncurated issues (assigned to someone else OR to the author) emit nothing and change nothing
+            for (const assignees of [[{id: 8001, login: 'someone-else'}], [{id: 238554143, login: 'TruTruMaster'}]]) {
+                const assignedIssue = uncuratedIssue({assignees});
+                expect(claimResponseModule.decideIssueClaim({issue: assignedIssue, repoUrl: REPO_URL})).toBeNull();
+                expect(decideClaim({comment: authorClaim, comments: [authorClaim], issue: assignedIssue, repoUrl: REPO_URL})).toBeNull();
+                expect(decidePullRequestTarget({issue: assignedIssue, pullRequest: authorPr, repoUrl: REPO_URL})).toBeNull();
+            }
+
+            // Pull requests (issue.pull_request) and closed uncurated issues remain untouched
+            const prAsIssue = uncuratedIssue({pull_request: {url: 'https://api.github.com/repos/neomjs/neo/pulls/22624'}});
+            expect(claimResponseModule.decideIssueClaim({issue: prAsIssue, repoUrl: REPO_URL})).toBeNull();
+            expect(decideClaim({comment: authorClaim, comments: [authorClaim], issue: prAsIssue, repoUrl: REPO_URL})).toBeNull();
+            expect(decidePullRequestTarget({issue: prAsIssue, pullRequest: authorPr, repoUrl: REPO_URL})).toBeNull();
+            expect(decidePullRequestTarget({
+                issue             : uncuratedIssue({state: 'closed'}),
+                mergedPullRequests: [{author: 'team-member', number: 22600, repository: 'neomjs/neo'}],
+                pullRequest       : authorPr,
+                repoUrl           : REPO_URL
+            })).toBeNull();
+        });
+
+        test('replaying the real issue 22623 body and pull request 22624 open event through the rules and workflow assigns TruTruMaster', async () => {
+            expect(typeof claimResponseModule.decideIssueClaim).toBe('function');
+
+            const
+                issue22623 = {
+                    assignees         : [],
+                    author_association: 'CONTRIBUTOR',
+                    body              : [
+                        '## Context',
+                        '`Calendar` month and week views parse `YYYY-MM-DD` strings with `new Date(str)` (UTC midnight), shifting dates backward in negative UTC offsets.',
+                        '',
+                        "I'd like to fix this myself: read the flags as local dates through a `DateUtil.convertFromyyyymmdd` (the inverse of `convertToyyyymmdd`), add `MonthView.spec.mjs` and `WeekView.spec.mjs` to the unit-tz tier, and check the month view's new rows after paging down."
+                    ].join('\n'),
+                    created_at: '2026-11-28T15:54:22Z',
+                    labels    : [],
+                    number    : 22623,
+                    state     : 'open',
+                    user      : {id: 238554143, login: 'TruTruMaster', type: 'User'}
+                },
+                pr22624    = {
+                    author_association: 'CONTRIBUTOR',
+                    body              : 'Resolves #22623\n\nReads calendar date flags as local dates so negative UTC offsets keep the intended day.',
+                    created_at        : '2026-11-28T15:57:15Z',
+                    number            : 22624,
+                    state             : 'open',
+                    user              : {id: 238554143, login: 'TruTruMaster', type: 'User'}
+                };
+
+            expect(isClaim(issue22623.body)).toBe(true);
+            expect(claimResponseModule.decideIssueClaim({issue: issue22623, repoUrl: REPO_URL, welcomeBack: true})?.assign).toBe(true);
+            expect(decidePullRequestTarget({issue: {...issue22623, body: 'Plain issue body.'}, pullRequest: pr22624, repoUrl: REPO_URL})).toEqual({
+                assign  : true,
+                unassign: []
+            });
+
+            // End-to-end replay through `.github/workflows/claim-responder.yml` github-script across issues/issue_comment/pull_request_target
+            const
+                workflowPath  = path.resolve(process.cwd(), '.github/workflows/claim-responder.yml'),
+                raw           = fs.readFileSync(workflowPath, 'utf8'),
+                scriptBlock   = raw.split('script: |\n')[1].split('\n').map(line => line.slice(12)).join('\n'),
+                AsyncFunction = Object.getPrototypeOf(async function () {}).constructor,
+                runStep       = new AsyncFunction('github', 'context', 'core', scriptBlock),
+                prevWorkspace = process.env.GITHUB_WORKSPACE;
+
+            const runWorkflowScenario = async ({commentsSeed = [], eventName, issueSeed, openPrNodes = [], payload, permission = 'read'}) => {
+                const
+                    liveIssue = {...issueSeed, assignees: [...(issueSeed.assignees || [])]},
+                    comments  = [...commentsSeed],
+                    assigned  = [],
+                    created   = [];
+
+                const github = {
+                    graphql : async () => ({
+                        repository: {issue: {closedByPullRequestsReferences: {nodes: openPrNodes, pageInfo: {hasNextPage: false}}}}
+                    }),
+                    paginate: async fn => {
+                        if (fn === github.rest.issues.listComments) return [...comments];
+                        if (fn === github.rest.issues.listEvents)   return [];
+                        if (fn === github.rest.issues.listForRepo)  return [gfiIssue({assignees: [{id: 238554143, login: 'TruTruMaster'}], number: 19143, state: 'open'})];
+                        throw new Error('unexpected paginate')
+                    },
+                    rest: {
+                        issues: {
+                            addAssignees: async args => {
+                                assigned.push(args);
+                                liveIssue.assignees = args.assignees.map(login => ({id: 238554143, login}));
+                                return {data: liveIssue}
+                            },
+                            createComment: async args => {
+                                created.push(args);
+                                const entry = comment('github-actions[bot]', '2026-11-28T15:54:25Z', args.body, {type: 'Bot'});
+                                comments.push(entry);
+                                return {data: entry}
+                            },
+                            get         : async () => ({data: liveIssue}),
+                            listComments: Symbol('listComments'),
+                            listEvents  : Symbol('listEvents'),
+                            listForRepo : Symbol('listForRepo')
+                        },
+                        repos : {getCollaboratorPermissionLevel: async () => ({data: {permission}})},
+                        search: {
+                            issuesAndPullRequests: async ({q}) => q.startsWith('org:')
+                                ? {data: {incomplete_results: false, total_count: 1}}
+                                : {data: {items: []}}
+                        }
+                    }
+                };
+
+                await runStep(
+                    github,
+                    {eventName, payload, repo: {owner: 'neomjs', repo: 'neo'}},
+                    {info: () => {}, warning: () => {}}
+                );
+
+                return {assigned, comments, created, liveIssue}
+            };
+
+            process.env.GITHUB_WORKSPACE = process.cwd();
+            try {
+                // 1. Replay `issues` (`opened`) fixture -> assigns TruTruMaster once + posts 1 label-triage reply
+                const openedRes = await runWorkflowScenario({
+                    eventName: 'issues',
+                    issueSeed: issue22623,
+                    payload  : {action: 'opened', issue: issue22623}
+                });
+                expect(openedRes.assigned).toEqual([{assignees: ['TruTruMaster'], issue_number: 22623, owner: 'neomjs', repo: 'neo'}]);
+                expect(openedRes.liveIssue.assignees.map(a => a.login)).toEqual(['TruTruMaster']);
+                expect(openedRes.created).toHaveLength(1);
+                expect(openedRes.created[0].body).toContain('Assigned to you');
+                expect(openedRes.created[0].body).toContain('triage');
+
+                // Hidden-collaborator write permission on `issues` (`opened`) is skipped without assignment
+                const hiddenTeamOpened = await runWorkflowScenario({
+                    eventName : 'issues',
+                    issueSeed : issue22623,
+                    payload   : {action: 'opened', issue: issue22623},
+                    permission: 'write'
+                });
+                expect(hiddenTeamOpened.assigned).toEqual([]);
+                expect(hiddenTeamOpened.created).toEqual([]);
+
+                // 2. Replay `pull_request_target` (`opened`) fixture when target issue was still unassigned -> assigns TruTruMaster with 0 comments
+                const prRes = await runWorkflowScenario({
+                    eventName  : 'pull_request_target',
+                    issueSeed  : {...issue22623, body: 'Issue filed without claim prose.'},
+                    openPrNodes: [{author: {login: 'TruTruMaster'}, merged: false, number: 22624, repository: {nameWithOwner: 'neomjs/neo'}, state: 'OPEN'}],
+                    payload    : {action: 'opened', pull_request: pr22624}
+                });
+                expect(prRes.assigned).toEqual([{assignees: ['TruTruMaster'], issue_number: 22623, owner: 'neomjs', repo: 'neo'}]);
+                expect(prRes.created).toEqual([]);
+
+                // 3. Replay `issue_comment` (`created`) by author on own unassigned uncurated issue -> assigns TruTruMaster; non-claim comment posts no hint
+                const nonClaimComment = comment('TruTruMaster', '2026-11-28T15:55:00Z', 'Adding reproduction screenshot.', {association: 'CONTRIBUTOR', id: 238554143});
+                const nonClaimRes     = await runWorkflowScenario({
+                    commentsSeed: [nonClaimComment],
+                    eventName   : 'issue_comment',
+                    issueSeed   : {...issue22623, body: 'Plain bug.'},
+                    payload     : {action: 'created', comment: nonClaimComment, issue: {number: 22623, state: 'open'}}
+                });
+                expect(nonClaimRes.assigned).toEqual([]);
+                expect(nonClaimRes.created).toEqual([]);
+
+                const ownClaimComment = comment('TruTruMaster', '2026-11-28T15:56:00Z', "I'd like to fix this myself.", {association: 'CONTRIBUTOR', id: 238554143});
+                const commentRes      = await runWorkflowScenario({
+                    commentsSeed: [ownClaimComment],
+                    eventName   : 'issue_comment',
+                    issueSeed   : {...issue22623, body: 'Plain bug.'},
+                    payload     : {action: 'created', comment: ownClaimComment, issue: {number: 22623, state: 'open'}}
+                });
+                expect(commentRes.assigned).toEqual([{assignees: ['TruTruMaster'], issue_number: 22623, owner: 'neomjs', repo: 'neo'}]);
+                expect(commentRes.created).toHaveLength(1);
+                expect(commentRes.created[0].body).toContain('Assigned to you');
+            } finally {
+                if (prevWorkspace === undefined) delete process.env.GITHUB_WORKSPACE;
+                else process.env.GITHUB_WORKSPACE = prevWorkspace
+            }
         });
     });
 });
