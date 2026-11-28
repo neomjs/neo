@@ -63,22 +63,24 @@ class MainContainerController extends Component {
     }
 
     /**
-     * @summary Toggles the focused chip when Space is pressed on the ChipList.
+     * @summary Toggles the focused filter chip through the selection model when Space is pressed.
+     *
+     * Compensates for {@link Neo.selection.ListModel} mapping `Enter` and arrow keys without a built-in
+     * `Space` selection toggle on multi-select lists (`singleSelect: false`).
      * @param {Object} data
      */
     onChipSpaceKey(data) {
         let chipList = this.getReference('chipList'),
-            index    = chipList?.getInteractiveItemIndex(data.path),
+            index    = chipList.getInteractiveItemIndex(data.path),
             item     = index !== undefined ? data.path[index] : null;
 
         if (item) {
-            chipList.onItemClick(item, data);
-            chipList.selectionModel.onListClick({currentTarget: item.id})
+            chipList.selectionModel.toggleSelection(item.id)
         }
     }
 
     /**
-     * @summary Wires Space-key chip activation after the view hierarchy is constructed.
+     * @summary Initializes the live place count from the store and wires Space-key chip toggling.
      */
     onComponentConstructed() {
         super.onComponentConstructed();
@@ -86,7 +88,9 @@ class MainContainerController extends Component {
         let me       = this,
             chipList = me.getReference('chipList');
 
-        chipList?.keys?.add([{
+        me.setState('matchCount', me.getStore('places').getCount());
+
+        chipList.keys.add([{
             fn   : 'onChipSpaceKey',
             key  : 'Space',
             scope: me
@@ -102,13 +106,9 @@ class MainContainerController extends Component {
             searchField = me.getReference('searchField');
 
         me.isResetting = true;
-
-        if (searchField) {
-            searchField.value = null;
-            searchField.focus()
-        }
-
-        chipList?.selectionModel?.deselectAll();
+        searchField.value = null;
+        searchField.focus();
+        chipList.selectionModel.deselectAll();
         me.isResetting = false;
         me.applyFilters('', [])
     }

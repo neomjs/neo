@@ -19,7 +19,7 @@ class MainContainerStateProvider extends Provider {
          */
         data: {
             activeTags: [],
-            matchCount: 10,
+            matchCount: 0,
             query     : ''
         },
         /**
