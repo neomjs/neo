@@ -163,15 +163,29 @@
         }
     }
 
-    &.neo-list .neo-list-item:not(.neo-list-header):hover {
+    &.neo-list .neo-list-item:not(.neo-list-header):is(:hover, :active) {
         background-color: var(--neo-menu-list-item-background-color-hover, var(--neo-list-item-background-color-hover));
+        color           : var(--neo-menu-list-item-color, var(--neo-list-container-list-color));
+
+        &:active:not(:hover) {
+            background-color: var(--neo-menu-list-item-background-color-hover, var(--neo-list-item-background-color-active));
+        }
 
         &.neo-selected {
             background-color: var(--neo-menu-list-item-background-color-selected, var(--neo-list-item-background-color-hover));
+
+            &:active:not(:hover) {
+                background-color: var(--neo-menu-list-item-background-color-selected, var(--neo-list-item-background-color-active));
+            }
         }
 
         &.neo-disabled {
             background-color: var(--neo-menu-list-item-background-color-disabled, var(--neo-list-item-background-color-hover));
+            color           : var(--neo-menu-list-item-color-disabled, var(--neo-list-container-list-color));
+
+            &:active:not(:hover) {
+                background-color: var(--neo-menu-list-item-background-color-disabled, var(--neo-list-item-background-color-active));
+            }
         }
     }
 }
