@@ -1,5 +1,6 @@
 import Base                                                           from '../core/Base.mjs';
 import Observable                                                     from '../core/Observable.mjs';
+import PreventDefaultDomEvents                                        from './mixin/PreventDefaultDomEvents.mjs';
 import {isManagedRoutePath, normalizeRoutePathname, parseQueryParams} from '../util/Route.mjs';
 import StringUtil                                                     from '../util/String.mjs';
 import TouchDomEvents                                                 from './mixin/TouchDomEvents.mjs';
@@ -63,16 +64,11 @@ const lastWheelEvent = {
     target: null
 };
 
-const disabledInputKeys         = {},
-      preventClickTargets       = [],
-      preventContextmenuTargets = [],
-      preventDefaultChords      = new Map(),
-      preventDefaultKeys        = {};
-
 /**
  * @class Neo.main.DomEvents
  * @extends Neo.core.Base
  * @mixes Neo.core.Observable
+ * @mixes Neo.main.mixin.PreventDefaultDomEvents
  * @mixes Neo.main.mixin.TouchDomEvents
  * @singleton
  */
@@ -92,9 +88,9 @@ class DomEvents extends Base {
         className: 'Neo.main.DomEvents',
         /**
          * todo: conditional dynamic import once the build processes can handle it
-         * @member {Array} mixins=[TouchDomEvents]
+         * @member {Array} mixins=[PreventDefaultDomEvents,TouchDomEvents]
          */
-        mixins: [TouchDomEvents],
+        mixins: [PreventDefaultDomEvents, TouchDomEvents],
         /**
          * @member {boolean} singleton=true
          * @protected
@@ -107,10 +103,14 @@ class DomEvents extends Base {
          */
         remote: {
             app: [
-                'addDomListener', 'registerPreventDefaultTargets',
-                'registerDisabledInputChars', 'unregisterDisabledInputChars',
-                'registerPreventDefaultChords', 'unregisterPreventDefaultChords',
-                'registerPreventDefaultKeys', 'unregisterPreventDefaultKeys'
+                'addDomListener',
+                'registerDisabledInputChars',
+                'registerPreventDefaultChords',
+                'registerPreventDefaultKeys',
+                'registerPreventDefaultTargets',
+                'unregisterDisabledInputChars',
+                'unregisterPreventDefaultChords',
+                'unregisterPreventDefaultKeys'
             ]
         }
     }
@@ -764,7 +764,7 @@ class DomEvents extends Base {
         me.flushPendingMouseMove();
         me.sendMessageToApp(me.getMouseEventData(event));
 
-        if (me.testPathInclusion(event, preventClickTargets) || me.handlePathnameLinkClick(event)) {
+        if (me.testPathInclusion(event, PreventDefaultDomEvents.getPreventClickTargets()) || me.handlePathnameLinkClick(event)) {
             event.preventDefault()
         }
     }
@@ -779,7 +779,7 @@ class DomEvents extends Base {
         me.sendMessageToApp(me.getMouseEventData(event));
 
         if (event.ctrlKey || !event.target?.closest?.('.neo-form-field, input, textarea, [contenteditable="true"]') &&
-            me.testPathInclusion(event, preventContextmenuTargets)) {
+            me.testPathInclusion(event, PreventDefaultDomEvents.getPreventContextmenuTargets())) {
             event.preventDefault()
         }
     }
@@ -801,7 +801,7 @@ class DomEvents extends Base {
         me.flushPendingMouseMove();
         me.sendMessageToApp(me.getMouseEventData(event));
 
-        me.testPathInclusion(event, preventClickTargets) && event.preventDefault()
+        me.testPathInclusion(event, PreventDefaultDomEvents.getPreventClickTargets()) && event.preventDefault()
     }
 
     /**
@@ -898,7 +898,7 @@ class DomEvents extends Base {
             {tagName} = target,
             isInput   = tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT' || !!target.closest?.('select');
 
-        if (isInput && disabledInputKeys[target.id]?.includes(event.key)) {
+        if (isInput && PreventDefaultDomEvents.hasDisabledInputKey(target.id, event.key)) {
             event.preventDefault()
         } else {
             me.sendMessageToApp(me.getKeyboardEventData(event));
@@ -921,7 +921,7 @@ class DomEvents extends Base {
             // When the target is `document.body`, callers register against `'document.body'` because body often has no id.
             const preventId = target === document.body ? (target.id || 'document.body') : target.id;
 
-            if (preventDefaultKeys[preventId]?.includes(event.key) || DomEvents.hasMatchingPreventDefaultChord(event)) {
+            if (PreventDefaultDomEvents.hasPreventDefaultKeyOrChord(preventId, event)) {
                 event.preventDefault()
             }
 
@@ -1322,87 +1322,6 @@ class DomEvents extends Base {
     }
 
     /**
-     * @param {Object} data
-     * @param {String[]} data.chars
-     * @param {String} data.id
-     */
-    registerDisabledInputChars(data) {
-        disabledInputKeys[data.id] = data.chars
-    }
-
-    /**
-     * @summary Checks whether `event` matches any active document-wide keychord registered via
-     * {@link #registerPreventDefaultChords}.
-     * @param {KeyboardEvent} event The native browser keyboard event
-     * @returns {Boolean}
-     */
-    static hasMatchingPreventDefaultChord(event) {
-        if (preventDefaultChords.size === 0 || typeof event.key !== 'string') return false;
-        const keyLower = event.key.toLowerCase();
-
-        for (const chords of preventDefaultChords.values()) {
-            for (const chord of chords) {
-                const modOk = chord.ctrlOrMeta ? (event.ctrlKey || event.metaKey)
-                    : (Boolean(chord.ctrlKey) === Boolean(event.ctrlKey) && Boolean(chord.metaKey) === Boolean(event.metaKey));
-                if (modOk && Boolean(chord.altKey) === Boolean(event.altKey) && Boolean(chord.shiftKey) === Boolean(event.shiftKey) && String(chord.key).toLowerCase() === keyLower) {
-                    return true
-                }
-            }
-        }
-        return false
-    }
-
-    /**
-     * @summary Cancels the browser default for matching document-wide keychords under `scopeId` while still
-     * forwarding the `keydown` event to the App Worker, without overwriting other scopes or {@link #registerPreventDefaultKeys}.
-     * @param {Object}   data         Registration payload
-     * @param {Object[]} data.chords  `{key, ctrlOrMeta?, ctrlKey?, metaKey?, altKey?, shiftKey?}` descriptors
-     * @param {String}   data.scopeId Unique registration scope identifier
-     */
-    registerPreventDefaultChords(data) {
-        data?.scopeId && Array.isArray(data.chords) && preventDefaultChords.set(data.scopeId, data.chords)
-    }
-
-    /**
-     * Cancels the browser default of `keys` while the node `id` is the keydown target. Unlike
-     * {@link #registerDisabledInputChars} the event is still delivered to the App Worker, and the node need not be
-     * an input: this is for a key the worker handles itself on a focusable container, where letting the default
-     * through as well — Tab leaving the component, say — would undo what the handler does.
-     * @param {Object} data
-     * @param {String} data.id
-     * @param {String[]} data.keys `KeyboardEvent.key` values
-     */
-    registerPreventDefaultKeys(data) {
-        preventDefaultKeys[data.id] = data.keys
-    }
-
-    /**
-     * @param {Object} data
-     * @param {Array|String} data.cls
-     * @param {String} data.name
-     */
-    registerPreventDefaultTargets(data) {
-        let preventArray;
-
-        if (!Array.isArray(data.cls)) {
-            data.cls = [data.cls];
-        }
-
-        switch (data.name) {
-            case 'click':
-                preventArray = preventClickTargets;
-                break;
-            case 'contextmenu':
-                preventArray = preventContextmenuTargets;
-                break;
-        }
-
-        data.cls.forEach(cls => {
-            !preventArray.includes(cls) && preventArray.push(cls)
-        })
-    }
-
-    /**
      * @summary Adopts the `<base href>` path as `Neo.config.routerBasePath` when `'pathname'` mode runs under that
      * sub-path without an explicit `routerBasePath` override in `neo-config.json`.
      * @returns {String}
@@ -1597,31 +1516,6 @@ class DomEvents extends Base {
         }
 
         return false
-    }
-
-    /**
-     * @param {Object} data
-     * @param {String} data.id
-     */
-    unregisterDisabledInputChars(data) {
-        delete disabledInputKeys[data.id]
-    }
-
-    /**
-     * @summary Releases a scoped keychord registration added via {@link #registerPreventDefaultChords}.
-     * @param {Object} data         Unregistration payload
-     * @param {String} data.scopeId Unique registration scope identifier
-     */
-    unregisterPreventDefaultChords(data) {
-        data?.scopeId && preventDefaultChords.delete(data.scopeId)
-    }
-
-    /**
-     * @param {Object} data
-     * @param {String} data.id
-     */
-    unregisterPreventDefaultKeys(data) {
-        delete preventDefaultKeys[data.id]
     }
 
     /**

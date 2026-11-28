@@ -344,30 +344,6 @@
     font-weight: 600;
 }
 
-.neo-command-palette-alert {
-    align-items     : center;
-    background-color: var(--neo-command-palette-background-color);
-    border          : 1px solid var(--neo-command-palette-error-border-color);
-    border-left     : 4px solid var(--neo-command-palette-error-border-color);
-    border-radius   : var(--neo-command-palette-alert-border-radius);
-    box-shadow      : var(--neo-command-palette-box-shadow);
-    box-sizing      : border-box;
-    color           : var(--neo-command-palette-color);
-    cursor          : pointer;
-    display         : flex;
-    font-family     : var(--neo-command-palette-font-family);
-    font-size       : 0.8125rem;
-    font-weight     : 500;
-    gap             : 0.625rem;
-    line-height     : 1.4;
-    max-width       : min(28rem, calc(100vw - 1.5rem));
-    padding         : 0.625rem 0.875rem;
-    position        : fixed;
-    right           : 0.75rem;
-    top             : 0.75rem;
-    z-index         : 10002;
-}
-
 .neo-command-palette-legend {
     color      : var(--neo-command-palette-muted-color);
     font-size  : 0.75rem;

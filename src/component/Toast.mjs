@@ -309,26 +309,47 @@ class Toast extends Component {
      * @summary Fades the toast before unregistering it and removing it from the DOM.
      * Guards against duplicate invocations when manual close and {@link #removeDelay} overlap.
      * @param {Boolean} [updateParentVdom=true] Whether to remove the rendered node.
-     * @param {Boolean} [silent=false] Whether to update the parent VDOM silently.
+     * @param {Boolean} [silent=false]           Whether to update the parent VDOM silently.
+     * @param {Boolean} [immediate=false]        True to skip the fade-out animation and remove immediately.
      */
-    async destroy(updateParentVdom=true, silent=false) {
-        let me = this;
+    async destroy(updateParentVdom=true, silent=false, immediate=false) {
+        let me = this,
+            superDestroy;
 
-        if (me.isDestroyed || me.cls.includes('neo-toast-fade-out')) {
+        if (me.isDestroyed) {
             return
         }
 
-        const superDestroy = super.destroy.bind(me);
+        if (immediate) {
+            ToastManager.removeToast(me.id);
+            ToastManager.unregister(me);
+            super.destroy(updateParentVdom, silent);
+            return
+        }
+
+        if (me.cls.includes('neo-toast-fade-out')) {
+            return
+        }
+
+        superDestroy = super.destroy.bind(me);
 
         me.addDomListeners({
-            animationend: function () {
+            animationend() {
                 ToastManager.removeToast(me.id);
                 ToastManager.unregister(me);
-                superDestroy(updateParentVdom, silent);
+                superDestroy(updateParentVdom, silent)
             }
         });
 
-        me.addCls('neo-toast-fade-out')
+        me.addCls('neo-toast-fade-out');
+
+        me.timeout(350).then(() => {
+            if (!me.isDestroyed) {
+                ToastManager.removeToast(me.id);
+                ToastManager.unregister(me);
+                superDestroy(updateParentVdom, silent)
+            }
+        })
     }
 
     /**

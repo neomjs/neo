@@ -1,7 +1,6 @@
 :root .neo-theme-dark {
     --neo-command-palette-active-background-color  : rgba(94, 234, 212, 0.14);
     --neo-command-palette-active-border-color      : rgba(94, 234, 212, 0.48);
-    --neo-command-palette-alert-border-radius      : 8px;
     --neo-command-palette-backdrop-background-color: rgba(7, 10, 16, 0.68);
     --neo-command-palette-background-color         : #1e2430;
     --neo-command-palette-badge-background-color   : #262e3d;
@@ -11,7 +10,6 @@
     --neo-command-palette-box-shadow               : 0 22px 48px rgba(0, 0, 0, 0.55);
     --neo-command-palette-close-border-radius      : 6px;
     --neo-command-palette-color                    : #f1f5f9;
-    --neo-command-palette-error-border-color       : #f87171;
     --neo-command-palette-error-color              : #f87171;
     --neo-command-palette-focus-ring-color         : #5eead4;
     --neo-command-palette-font-family              : inherit;

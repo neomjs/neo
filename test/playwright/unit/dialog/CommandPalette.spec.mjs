@@ -28,12 +28,30 @@ import Container          from '../../../../src/container/Base.mjs';
 import Dialog             from '../../../../src/dialog/Base.mjs';
 import List               from '../../../../src/list/Base.mjs';
 import TextField          from '../../../../src/form/field/Text.mjs';
+import ToastManager       from '../../../../src/manager/Toast.mjs';
 import CommandActionModel from '../../../../src/dialog/model/CommandAction.mjs';
 import CommandPalette     from '../../../../src/dialog/CommandPalette.mjs';
 import CommandPaletteList from '../../../../src/dialog/CommandPaletteList.mjs';
 
+/**
+ * @summary Simulates browser focus entering the palette's search field through `Neo.manager.Focus`.
+ * @param {Neo.dialog.CommandPalette} palette
+ * @param {Neo.component.Base|null}   [fromCmp=null]
+ */
+function focusIntoPalette(palette, fromCmp=null) {
+    Neo.manager.Focus.onFocusin({
+        componentPath: [palette.queryField.id, palette.id],
+        data         : {
+            path         : [{id: palette.inputId}, {id: palette.id}],
+            relatedTarget: fromCmp ? {id: fromCmp.id} : null,
+            target       : {id: palette.inputId}
+        },
+        windowId     : palette.windowId
+    })
+}
+
 test.describe('Neo.dialog.CommandPalette (unit)', () => {
-    let bodyKeyMap, chordMap, domAccess, domEventsCalls, instances, navigatorCalls, navigatorMock, ownDomAccess, priorDomEvents, priorNavigator;
+    let bodyKeyMap, chordMap, domAccess, domEventsCalls, instances, navigatorCalls, navigatorMock, ownDomAccess, priorDomEvents, priorNavigator, priorToastUpdate;
 
     test.beforeEach(() => {
         instances      = [];
@@ -80,7 +98,12 @@ test.describe('Neo.dialog.CommandPalette (unit)', () => {
             unsubscribe: payload => navigatorCalls.unsubscribe.push(payload)
         };
         Neo.main.addon.Navigator = navigatorMock;
-        Neo.manager.Focus.removeWindow(1)
+
+        priorToastUpdate                   = ToastManager.updateItemsInPosition;
+        ToastManager.updateItemsInPosition = async () => {};
+
+        Neo.manager.Focus.removeWindow(1);
+        Neo.manager.Focus.removeWindow(2)
     });
 
     test.afterEach(() => {
@@ -94,9 +117,11 @@ test.describe('Neo.dialog.CommandPalette (unit)', () => {
             own ? domAccess[name] = method : delete domAccess[name]
         });
 
-        Neo.main.DomEvents       = priorDomEvents;
-        Neo.main.addon.Navigator = priorNavigator;
-        Neo.manager.Focus.removeWindow(1)
+        Neo.main.DomEvents                 = priorDomEvents;
+        Neo.main.addon.Navigator           = priorNavigator;
+        ToastManager.updateItemsInPosition = priorToastUpdate;
+        Neo.manager.Focus.removeWindow(1);
+        Neo.manager.Focus.removeWindow(2)
     });
 
     test('registers ntype command-palette and matches open shortcuts and multi-token queries', () => {
@@ -275,8 +300,8 @@ test.describe('Neo.dialog.CommandPalette (unit)', () => {
                   }]
               });
 
-        buttonA.focus = id => focusLog.push(['A', id]);
-        buttonB.focus = id => focusLog.push(['B', id]);
+        buttonA.focus = (id=buttonA.id) => focusLog.push(['A', id]);
+        buttonB.focus = (id=buttonB.id) => focusLog.push(['B', id]);
 
         instances.push(buttonA, buttonB, palette, owner);
 
@@ -284,12 +309,13 @@ test.describe('Neo.dialog.CommandPalette (unit)', () => {
         palette.onHostKeyDown(owner, {ctrlKey: true, key: 'k', target: {id: buttonA.id}});
         await expect.poll(() => palette.mounted).toBe(true);
         expect(palette.returnFocusId).toBe(buttonA.id);
+        focusIntoPalette(palette, buttonA);
 
         await palette.hide(false);
         expect(focusLog).toEqual([['A', buttonA.id]]);
         expect(palette.returnFocusId, 'hide clears stale returnFocusId').toBeNull();
 
-        // 2. Focus Button B and call palette.show() directly -> Escape returns to Button B, not Button A
+        // 2. Focus Button B and call palette.show() directly -> Escape returns to Button B via Dialog.Base focusEnterData
         focusLog.length = 0;
         Neo.manager.Focus.onFocusin({
             componentPath: [buttonB.id],
@@ -299,7 +325,8 @@ test.describe('Neo.dialog.CommandPalette (unit)', () => {
 
         palette.show(false);
         await expect.poll(() => palette.mounted).toBe(true);
-        expect(palette.returnFocusId).toBe(buttonB.id);
+        expect(palette.returnFocusId).toBeNull();
+        focusIntoPalette(palette, buttonB);
 
         palette.onKeyDownEscape();
         await expect.poll(() => palette.mounted).toBe(false);
@@ -308,10 +335,11 @@ test.describe('Neo.dialog.CommandPalette (unit)', () => {
         // 3. Pending async Save finishes AFTER palette reopened -> must not steal focus out of reopened dialog
         focusLog.length = 0;
         await palette.open({returnFocusId: buttonA.id, windowId: 1});
+        focusIntoPalette(palette, buttonA);
 
         const activationPromise = palette.activateRecord(palette.store.get('save'));
         await expect.poll(() => palette.mounted).toBe(false);
-        expect(typeof finishSave).toBe('function');
+        await expect.poll(() => typeof finishSave).toBe('function');
 
         // User reopens palette while Save is still in flight
         palette.show(false);
@@ -473,8 +501,8 @@ test.describe('Neo.dialog.CommandPalette (unit)', () => {
                   }]
               });
 
-        origin.focus   = id => focusLog.push(['origin', id]);
-        fallback.focus = id => focusLog.push(['fallback', id]);
+        origin.focus   = (id=origin.id)   => focusLog.push(['origin', id]);
+        fallback.focus = (id=fallback.id) => focusLog.push(['fallback', id]);
 
         instances.push(origin, fallback, palette);
 
@@ -483,6 +511,7 @@ test.describe('Neo.dialog.CommandPalette (unit)', () => {
             returnFocusId  : origin.id,
             windowId       : 1
         });
+        focusIntoPalette(palette, origin);
 
         await palette.hide(false);
         expect(palette.mounted).toBe(false);
@@ -495,6 +524,7 @@ test.describe('Neo.dialog.CommandPalette (unit)', () => {
             returnFocusId  : origin.id,
             windowId       : 1
         });
+        focusIntoPalette(palette, origin);
 
         await palette.activateRecord(palette.store.get('unmount-origin'));
         expect(focusLog).toEqual([['fallback', fallback.id]]);
@@ -505,6 +535,7 @@ test.describe('Neo.dialog.CommandPalette (unit)', () => {
             returnFocusId  : fallback.id,
             windowId       : 1
         });
+        focusIntoPalette(palette, fallback);
 
         await palette.activateRecord(palette.store.get('custom-focus'));
         expect(focusLog).toEqual(['pane-focused'])
@@ -564,26 +595,40 @@ test.describe('Neo.dialog.CommandPalette (unit)', () => {
         expect(owner1.destroy, 'destroying A leaves owner1.destroy untouched').toBe(priorDestroy1);
         expect(chordMap.has(`${paletteB.id}:${owner1.id}`)).toBe(true);
 
-        // Reassign B from window-1 owner1 to window-2 owner2, then call plain show()
+        // Reassign B from owner1 to owner2 -> updates parentComponent and shortcut host while preserving ordinary configs
         paletteB.owner = owner2;
         expect(owner1.destroy).toBe(priorDestroy1);
         expect(owner2.destroy).toBe(priorDestroy2);
         expect(paletteB.parentComponent).toBe(owner2);
-        expect(paletteB.windowId).toBe(2);
-        expect(paletteB.headerToolbar.windowId).toBe(2);
-        expect(paletteB.theme).toBe('neo-theme-neo-light');
+        expect(paletteB.windowId).toBe(1);
         expect(chordMap.has(`${paletteB.id}:${owner1.id}`)).toBe(false);
         expect(chordMap.has(`${paletteB.id}:${owner2.id}`)).toBe(true);
 
+        // Changing owner2's observed theme and windowId propagates cleanly via Dialog.Base#afterSetWindowId
+        owner2.theme    = 'neo-theme-neo-dark';
+        owner2.windowId = 3;
+        expect(paletteB.theme).toBe('neo-theme-neo-dark');
+        expect(paletteB.windowId).toBe(3);
+        expect(paletteB.headerToolbar.windowId).toBe(3);
+        expect(paletteB.statusComponent.windowId).toBe(3);
+
         paletteB.show(false);
         await expect.poll(() => paletteB.mounted).toBe(true);
+        expect(paletteB.windowId).toBe(3);
+        expect(paletteB.actionList.windowId).toBe(3);
+        expect(paletteB.actionList.navigator.windowId).toBe(3);
+        expect(providerWindows.at(-1)).toBe(3);
+        expect(navigatorCalls.navigateTo.at(-1)?.windowId).toBe(3);
+
+        // Changing windowId while mounted unmounts from old window and remounts in new window via Dialog.Base
+        paletteB.windowId = 2;
+        await expect.poll(() => paletteB.mounted).toBe(true);
         expect(paletteB.windowId).toBe(2);
+        expect(paletteB.headerToolbar.windowId).toBe(2);
         expect(paletteB.actionList.windowId).toBe(2);
         expect(paletteB.actionList.navigator.windowId).toBe(2);
-        expect(providerWindows.at(-1)).toBe(2);
-        expect(navigatorCalls.navigateTo.at(-1)?.windowId).toBe(2);
 
-        // Explicit windowId: 1 on owner1 stays pinned to window 1 when owner is reassigned to owner2 (window 2)
+        // Explicit windowId: 1 on owner1 stays pinned to window 1 when reassigned to owner2
         paletteExplicit.owner = owner2;
         expect(paletteExplicit.windowId).toBe(1);
         expect(paletteExplicit.headerToolbar.windowId).toBe(1);
@@ -636,8 +681,8 @@ test.describe('Neo.dialog.CommandPalette (unit)', () => {
                   }]
               });
 
-        buttonA.focus = id => focusLog.push(['A', id]);
-        buttonB.focus = id => focusLog.push(['B', id]);
+        buttonA.focus = (id=buttonA.id) => focusLog.push(['A', id]);
+        buttonB.focus = (id=buttonB.id) => focusLog.push(['B', id]);
         palette.on('commandError', payload => errors.push(payload));
         palette.on('select',       payload => selected.push(payload));
 
@@ -663,15 +708,18 @@ test.describe('Neo.dialog.CommandPalette (unit)', () => {
         expect(enterOutcome.error?.message).toBe('Disk quota exceeded');
         expect(selected).toEqual([]);
         expect(focusLog, 'failure restores focus to current opening origin A, never B').toEqual([['A', buttonA.id]]);
-        expect(palette.errorNotice?.role).toBe('alert');
-        expect(palette.errorNotice?.mounted).toBe(true);
-        expect(palette.errorNotice?.text).toBe('Save document failed: Disk quota exceeded');
+
+        const toast = ToastManager.get(palette.activeToastId);
+        expect(toast?.role).toBe('alert');
+        await expect.poll(() => toast?.mounted).toBe(true);
+        expect(toast?.msg).toBe('Save document failed: Disk quota exceeded');
         expect(errors[0]?.reason).toBe('handler-error');
 
         // Re-open and invoke unresolved string handlers via keyboard and pointer -> executed: false, palette stays open
         focusLog.length = 0;
         await palette.open({returnFocusId: buttonA.id, windowId: 1});
-        expect(palette.errorNotice?.mounted, 'reopening dismisses prior error alert').toBe(false);
+        expect(palette.activeToastId).toBeNull();
+        expect(toast.isDestroyed, 'reopening dismisses prior error toast').toBe(true);
 
         palette.setQuery('Broken string');
         const unresolvedKey = await palette.onDialogKeyDown({

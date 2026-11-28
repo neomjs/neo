@@ -121,7 +121,7 @@ class Focus extends CoreBase {
             component, data;
 
         me.setComponentFocus({componentPath: focusLeave, data: opts.data}, false);
-        me.setComponentFocus({componentPath: focusEnter, data: opts.data}, true);
+        me.setComponentFocus({componentPath: focusEnter, data: opts.data, oldComponentPath}, true);
 
         if (commonId) {
             component = Neo.getComponent(commonId);
@@ -266,7 +266,8 @@ class Focus extends CoreBase {
      */
     setComponentFocus(opts, containsFocus) {
         let data = {
-                relatedTarget: opts.data.relatedTarget
+                relatedTarget: opts.data.relatedTarget,
+                ...(containsFocus && opts.oldComponentPath && {oldComponentPath: opts.oldComponentPath})
             },
             components = opts.componentPath.map(id => Neo.getComponent(id)),
             handler;

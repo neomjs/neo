@@ -237,5 +237,55 @@ test.describe('dialog.Base: show() and hide() follow the component.Base visibili
         await tick(100);
 
         expect({hidden: dialog.hidden, mounted: dialog.mounted}).toEqual({hidden: true, mounted: false})
+    });
+
+    test('afterSetWindowId releases old window mask/trap/DOM and remounts visible dialogs in the target window', async () => {
+        const calls  = [],
+              dialog = create({modal: true, trapFocus: true}),
+              hidden = create({modal: true, trapFocus: true});
+
+        domAccess.syncModalMask = ({id, modal, windowId}) => {calls.push(`mask:${windowId}:${id}:${modal}`)};
+        domAccess.trapFocus     = ({id, trap, windowId})  => {calls.push(`trap:${windowId}:${id}:${trap}`)};
+
+        const originalApplyDeltas = Neo.applyDeltas;
+
+        Neo.applyDeltas = async (windowId, deltas) => {
+            for (const delta of [deltas].flat()) {
+                delta.action === 'insertNode' && calls.push(`insert:${windowId}:${delta.id}`);
+                delta.action === 'removeNode' && calls.push(`remove:${windowId}:${delta.id}`)
+            }
+        };
+
+        try {
+            // Hidden dialog updates windowId without mounting
+            hidden.windowId = 2;
+            expect(hidden.windowId).toBe(2);
+            expect(hidden.headerToolbar.windowId).toBe(2);
+            expect(hidden.mounted).toBe(false);
+            expect(calls).toEqual([]);
+
+            // Visible mounted dialog releases old window resources and remounts in new window
+            dialog.show(false);
+            await expect.poll(() => dialog.mounted).toBe(true);
+            calls.length = 0;
+
+            dialog.windowId = 2;
+            expect(calls.slice(0, 3)).toEqual([
+                `mask:1:${dialog.id}:false`,
+                `trap:1:${dialog.id}:false`,
+                `remove:1:${dialog.id}`
+            ]);
+
+            await expect.poll(() => dialog.mounted).toBe(true);
+            expect(dialog.windowId).toBe(2);
+            expect(dialog.headerToolbar.windowId).toBe(2);
+            expect(calls).toContain(`insert:2:${dialog.id}`);
+            expect(calls).toContain(`mask:2:${dialog.id}:true`);
+            expect(calls).toContain(`trap:2:${dialog.id}:true`)
+        } finally {
+            dialog.destroy();
+            hidden.destroy();
+            Neo.applyDeltas = originalApplyDeltas
+        }
     })
 });

@@ -192,5 +192,29 @@ test.describe('dialog.Base: a dialog takes its mask along and hands focus back',
 
         await expect.poll(() => dialog.mounted).toBe(true);
         expect(mounted).toContain(`${dialog.id}:true:true`)
+    });
+
+    test('resolves inner __input sub-node focus origins, falls back to oldComponentPath, and ignores hidden/destroyed targets', () => {
+        const opener   = createOpener('dialog-subnode-opener'),
+              previous = createOpener('dialog-subnode-previous'),
+              dialog   = create({animateTargetId: opener.id, autoShow: false});
+
+        // Inner sub-node id (`<componentId>__input`) resolves to the owning component
+        dialog.focusEnterData = {relatedTarget: {id: `${previous.id}__input`}};
+        expect(dialog.getFocusReturnTarget()).toBe(previous);
+
+        // When relatedTarget lacks a registered component id, oldComponentPath supplies the origin component
+        dialog.focusEnterData = {
+            oldComponentPath: ['unregistered-inner-id', previous.id],
+            relatedTarget   : {id: 'unregistered-inner-id'}
+        };
+        expect(dialog.getFocusReturnTarget()).toBe(previous);
+
+        // Hidden or destroyed origin falls back to animateTarget when live, else null
+        previous.hidden = true;
+        expect(dialog.getFocusReturnTarget()).toBe(opener);
+
+        opener.destroy();
+        expect(dialog.getFocusReturnTarget()).toBeNull()
     })
 });

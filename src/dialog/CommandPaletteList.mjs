@@ -81,58 +81,24 @@ class CommandPaletteList extends List {
     itemRole = 'option'
 
     /**
-     * @summary Populates `vdom.cn` silently while unmounted so pre-open `store` refreshes mount atomically
-     * inside `Neo.dialog.Base#show` instead of dispatching an unmounted child update.
-     * @param {Boolean} [silent=false] True to suppress immediate VDOM update dispatch
-     */
-    createItems(silent = false) {
-        super.createItems(silent || !this.mounted)
-    }
-
-    /**
-     * @summary Synchronizes `aria-selected` across rendered `<li role="option">` items and aligns
-     * {@link #focusIndex} without overwriting Main's `.neo-navigator-active-item` class.
-     * @param {Number}  activeIndex    Zero-based active option index, or `-1` when none
-     * @param {Boolean} [silent=false] True to suppress immediate VDOM update dispatch
-     */
-    syncActiveSelection(activeIndex, silent = false) {
-        const me    = this,
-              index = Neo.isNumber(activeIndex) ? activeIndex : -1,
-              nodes = me.vdom?.cn || [];
-
-        me.activeOptionIndex = index;
-        me._focusIndex       = index >= 0 ? index : null;
-
-        let changed = false;
-
-        for (let i = 0; i < nodes.length; i++) {
-            const node = nodes[i];
-
-            if (node) {
-                const expected = i === index ? 'true' : 'false';
-
-                if (node['aria-selected'] !== expected) {
-                    node['aria-selected'] = expected;
-                    changed               = true
-                }
-            }
-        }
-
-        if (changed && !silent && me.mounted) {
-            me.update()
-        }
-    }
-
-    /**
      * @summary Builds the structured VDOM payload merged into each `<li role="option">` item by `Neo.list.Base#createItem`.
      * @param {Neo.dialog.model.CommandAction} record Command action record to render
      * @param {Number}                         index  Zero-based index in the list store
      * @returns {Object}
      */
     createItemContent(record, index) {
-        const unavailable = !record.available,
-              cls         = ['neo-command-palette-option'],
-              metaNodes   = [];
+        let cls             = ['neo-command-palette-option'],
+            copyChildren    = null,
+            headingChildren = [{
+                tag : 'span',
+                cls : ['neo-command-palette-option-label'],
+                text: record.label
+            }],
+            mainChildren    = [],
+            metaNodes       = [],
+            optionChildren  = null,
+            selectedIndex   = this.activeOptionIndex >= 0 ? this.activeOptionIndex : this.focusIndex,
+            unavailable     = !record.available;
 
         if (unavailable) {
             cls.push('neo-is-unavailable');
@@ -154,12 +120,6 @@ class CommandPaletteList extends List {
             })
         }
 
-        const headingChildren = [{
-            tag : 'span',
-            cls : ['neo-command-palette-option-label'],
-            text: record.label
-        }];
-
         if (record.group) {
             headingChildren.push({
                 tag : 'span',
@@ -168,7 +128,7 @@ class CommandPaletteList extends List {
             })
         }
 
-        const copyChildren = [{
+        copyChildren = [{
             cls: ['neo-command-palette-option-heading'],
             cn : headingChildren
         }];
@@ -180,8 +140,6 @@ class CommandPaletteList extends List {
                 text: record.description
             })
         }
-
-        const mainChildren = [];
 
         if (record.iconCls) {
             mainChildren.push({
@@ -196,7 +154,7 @@ class CommandPaletteList extends List {
             cn : copyChildren
         });
 
-        const optionChildren = [{
+        optionChildren = [{
             cls: ['neo-command-palette-option-main'],
             cn : mainChildren
         }];
@@ -208,8 +166,6 @@ class CommandPaletteList extends List {
             })
         }
 
-        const selectedIndex = this.activeOptionIndex >= 0 ? this.activeOptionIndex : this.focusIndex;
-
         return {
             'aria-disabled': unavailable ? 'true' : 'false',
             'aria-selected': index === selectedIndex ? 'true' : 'false',
@@ -218,6 +174,49 @@ class CommandPaletteList extends List {
             data           : {
                 recordId: String(record.id)
             }
+        }
+    }
+
+    /**
+     * @summary Populates `vdom.cn` silently while unmounted so pre-open `store` refreshes mount atomically
+     * inside `Neo.dialog.Base#show` instead of dispatching an unmounted child update.
+     * @param {Boolean} [silent=false] True to suppress immediate VDOM update dispatch
+     */
+    createItems(silent=false) {
+        super.createItems(silent || !this.mounted)
+    }
+
+    /**
+     * @summary Synchronizes `aria-selected` across rendered `<li role="option">` items and aligns
+     * {@link #focusIndex} without overwriting Main's `.neo-navigator-active-item` class.
+     * @param {Number}  activeIndex    Zero-based active option index, or `-1` when none
+     * @param {Boolean} [silent=false] True to suppress immediate VDOM update dispatch
+     */
+    syncActiveSelection(activeIndex, silent=false) {
+        let me      = this,
+            changed = false,
+            index   = Neo.isNumber(activeIndex) ? activeIndex : -1,
+            nodes   = me.vdom?.cn || [],
+            expected, i, node;
+
+        me.activeOptionIndex = index;
+        me._focusIndex       = index >= 0 ? index : null;
+
+        for (i = 0; i < nodes.length; i++) {
+            node = nodes[i];
+
+            if (node) {
+                expected = i === index ? 'true' : 'false';
+
+                if (node['aria-selected'] !== expected) {
+                    node['aria-selected'] = expected;
+                    changed               = true
+                }
+            }
+        }
+
+        if (changed && !silent && me.mounted) {
+            me.update()
         }
     }
 }

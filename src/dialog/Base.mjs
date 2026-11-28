@@ -529,7 +529,21 @@ class Dialog extends Panel {
     afterSetWindowId(value, oldValue) {
         let me          = this,
             observation = me.#boundaryObservation,
-            resizable   = me.getPlugin('resizable');
+            resizable   = me.getPlugin('resizable'),
+            wasVisible  = false;
+
+        if (me.mounted && me.parentId === 'document.body' && oldValue != null && oldValue !== value) {
+            wasVisible = !me.hidden;
+
+            me.modal && Neo.main.DomAccess.syncModalMask({id: me.id, modal: false, windowId: oldValue});
+            (me.trapFocus || (me.modal && me.presentation === 'sheet')) && Neo.main.DomAccess.trapFocus({id: me.id, trap: false, windowId: oldValue});
+            Neo.applyDeltas(oldValue, {action: 'removeNode', id: me.vdom.id});
+
+            me.containsFocus  = false;
+            me.vdom.removeDom = true;
+            me._hidden        = true;
+            me.mounted        = false
+        }
 
         if (me.dragZone) {
             me.dragZone.windowId = value
@@ -545,7 +559,11 @@ class Dialog extends Panel {
             me.#boundaryObservation = {...observation, windowId: value}
         }
 
-        super.afterSetWindowId(value, oldValue)
+        super.afterSetWindowId(value, oldValue);
+
+        if (wasVisible && value != null) {
+            me.show(false)
+        }
     }
 
     /**
@@ -906,7 +924,16 @@ class Dialog extends Panel {
      * @returns {Neo.component.Base|null}
      */
     getFocusReturnTarget() {
-        return super.getFocusReturnTarget() || this.animateTarget
+        let me     = this,
+            target = super.getFocusReturnTarget();
+
+        if (me.isFocusTargetLive(target)) {
+            return target
+        }
+
+        target = me.animateTarget;
+
+        return me.isFocusTargetLive(target) ? target : null
     }
 
     /**
@@ -980,6 +1007,21 @@ class Dialog extends Panel {
         let me = this;
 
         me.animateTargetId && me.autoShow && me.show()
+    }
+
+    /**
+     * @summary Checks whether a focus-return candidate component is alive, visible, and mounted.
+     * @param {Neo.component.Base|null} target Candidate focus return target
+     * @returns {Boolean}
+     * @protected
+     */
+    isFocusTargetLive(target) {
+        return Boolean(
+            target &&
+            !target.isDestroyed &&
+            !target.hidden &&
+            (target.mounted !== false || (Neo.config.unitTestMode && !target.hasBeenMounted))
+        )
     }
 
     /**
