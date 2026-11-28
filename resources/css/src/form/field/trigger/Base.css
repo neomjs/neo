@@ -12,6 +12,8 @@
     font-size      : var(--neo-trigger-icon-size);
     height         : var(--neo-trigger-size);
     justify-content: center;
+    /* A button taller than its row overlaps the row's edges rather than growing the field */
+    margin-block   : min(0px, calc((var(--neo-textfield-content-height) - var(--neo-trigger-size)) / 2));
     text-align     : center;
     width          : var(--neo-trigger-size);
 

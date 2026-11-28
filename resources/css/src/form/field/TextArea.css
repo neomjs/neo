@@ -6,6 +6,12 @@
 
     .neo-input-wrapper {
         flex: 1 0 auto;
+
+        /* A textarea is taller than one row: its triggers keep the first row, as a chip field's do */
+        > .neo-field-trigger {
+            align-self  : flex-start;
+            margin-block: calc((var(--neo-textfield-input-height) - var(--neo-textfield-top-edge) - var(--neo-textfield-bottom-edge) - var(--neo-trigger-size)) / 2);
+        }
     }
 
     .neo-label-wrapper {
