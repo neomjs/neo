@@ -1,5 +1,4 @@
 import Button        from '../../button/Base.mjs';
-import CalendarStore from '../store/Calendars.mjs';
 import CheckBox      from '../../form/field/CheckBox.mjs';
 import ColorField    from '../../form/field/Color.mjs';
 import DateUtil      from '../../util/Date.mjs';
@@ -239,10 +238,7 @@ class EditEventContainer extends FormContainer {
                     return `var(--neo-event-${value}-color)`
                 },
 
-                store: {
-                    module  : CalendarStore,
-                    sourceId: me.stateProvider.getStore('calendars').id
-                },
+                store: me.stateProvider.getStore('calendars'),
 
                 ...me.calendarFieldConfig
             }, {
