@@ -1,0 +1,1028 @@
+{
+  "materialHead": "bb3117240a5b5b9558d249e7a2d5dacb80a7937e",
+  "globalCandidate": "cb12209bb364273eb201a621455112bcb9e7c246",
+  "globalMergeBase": "88c0141e120783ef3657086578bd24d35bea1a8c",
+  "method": "Independent source archives. The composed build adds the pending Global CSS and its layer-plugin and palette-check changes. Chromium selected Checkout themes with the shipped switcher and mounted the theme-equality matrix with the comparator. CDP CSS.getPlatformFontsForNode supplies the glyph fonts. External network was blocked. Neo's Source Sans 3 therefore fell back to Helvetica. Material scopes can have inactive legacy stylesheets loaded. Composition is a prerequisite check, not a merged release.",
+  "captures": [
+    {
+      "theme": "Material Light",
+      "paint": {
+        "heading": {
+          "text": "Address and payment",
+          "family": "Times",
+          "size": "22px",
+          "color": "oklch(0.187 0.012 300.4)",
+          "role": "Roboto, sans-serif",
+          "binding": "",
+          "ancestors": [
+            "neo-theme-material-light",
+            "neo-theme-material-light"
+          ],
+          "fonts": [
+            {
+              "familyName": "Times",
+              "postScriptName": "Times-Bold",
+              "isCustomFont": false,
+              "glyphCount": 19
+            }
+          ]
+        },
+        "paragraph": {
+          "text": "Do the fields know about countries? The postal code follows the country you pick. The IBAN format is checked for Austria, Germany and Switzerland, its check digits for every country.",
+          "family": "Times",
+          "size": "16px",
+          "color": "oklch(0.187 0.012 300.4)",
+          "role": "Roboto, sans-serif",
+          "binding": "",
+          "ancestors": [
+            "neo-theme-material-light",
+            "neo-theme-material-light"
+          ],
+          "fonts": [
+            {
+              "familyName": "Times",
+              "postScriptName": "Times-Roman",
+              "isCustomFont": false,
+              "glyphCount": 180
+            }
+          ]
+        },
+        "button": {
+          "text": "Check order",
+          "family": "Roboto, sans-serif",
+          "size": "14px",
+          "color": "oklch(0.187 0.012 300.4)",
+          "role": "Roboto, sans-serif",
+          "binding": "",
+          "ancestors": [
+            "neo-theme-material-light",
+            "neo-theme-material-light"
+          ],
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Medium",
+              "isCustomFont": true,
+              "glyphCount": 11
+            }
+          ]
+        }
+      },
+      "stylesheets": [
+        "/dist/development/css/src/Global.css",
+        "/dist/development/css/theme-neo/Global.css",
+        "/dist/development/css/theme-neo-light/Global.css",
+        "/dist/development/css/theme-neo-dark/Global.css",
+        "/dist/development/css/theme-material/Global.css"
+      ],
+      "path": "/examples/form/checkout/index.html",
+      "stage": "checkout",
+      "tree": "base",
+      "frame": "checkout-material-light-base.png",
+      "sha256": "6191ed9685039a5c0a7cd81f8006913500869ec298f679ba5afbc35935e0ad8e"
+    },
+    {
+      "theme": "Material Dark",
+      "paint": {
+        "heading": {
+          "text": "Address and payment",
+          "family": "Times",
+          "size": "22px",
+          "color": "oklch(0.916 0.014 314.5)",
+          "role": "Roboto, sans-serif",
+          "binding": "",
+          "ancestors": [
+            "neo-theme-material-dark",
+            "neo-theme-material-dark"
+          ],
+          "fonts": [
+            {
+              "familyName": "Times",
+              "postScriptName": "Times-Bold",
+              "isCustomFont": false,
+              "glyphCount": 19
+            }
+          ]
+        },
+        "paragraph": {
+          "text": "Do the fields know about countries? The postal code follows the country you pick. The IBAN format is checked for Austria, Germany and Switzerland, its check digits for every country.",
+          "family": "Times",
+          "size": "16px",
+          "color": "oklch(0.916 0.014 314.5)",
+          "role": "Roboto, sans-serif",
+          "binding": "",
+          "ancestors": [
+            "neo-theme-material-dark",
+            "neo-theme-material-dark"
+          ],
+          "fonts": [
+            {
+              "familyName": "Times",
+              "postScriptName": "Times-Roman",
+              "isCustomFont": false,
+              "glyphCount": 180
+            }
+          ]
+        },
+        "button": {
+          "text": "Check order",
+          "family": "Roboto, sans-serif",
+          "size": "14px",
+          "color": "oklch(0.916 0.014 314.5)",
+          "role": "Roboto, sans-serif",
+          "binding": "",
+          "ancestors": [
+            "neo-theme-material-dark",
+            "neo-theme-material-dark"
+          ],
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Medium",
+              "isCustomFont": true,
+              "glyphCount": 11
+            }
+          ]
+        }
+      },
+      "stylesheets": [
+        "/dist/development/css/src/Global.css",
+        "/dist/development/css/theme-neo/Global.css",
+        "/dist/development/css/theme-neo-light/Global.css",
+        "/dist/development/css/theme-neo-dark/Global.css",
+        "/dist/development/css/theme-material/Global.css"
+      ],
+      "path": "/examples/form/checkout/index.html",
+      "stage": "checkout",
+      "tree": "base",
+      "frame": "checkout-material-dark-base.png",
+      "sha256": "9eb24e7b659eb3ff399ac248ff65b82a8f52f42fdd76f19a5bb63980d8089a8f"
+    },
+    {
+      "theme": "Neo Light",
+      "paint": {
+        "heading": {
+          "text": "Address and payment",
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "22px",
+          "color": "rgb(0, 0, 0)",
+          "role": "'Source Sans 3', sans-serif",
+          "binding": "",
+          "ancestors": [
+            "neo-theme-neo-light",
+            "neo-theme-neo-light"
+          ],
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 19
+            }
+          ]
+        },
+        "paragraph": {
+          "text": "Do the fields know about countries? The postal code follows the country you pick. The IBAN format is checked for Austria, Germany and Switzerland, its check digits for every country.",
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "16px",
+          "color": "rgb(0, 0, 0)",
+          "role": "'Source Sans 3', sans-serif",
+          "binding": "",
+          "ancestors": [
+            "neo-theme-neo-light",
+            "neo-theme-neo-light"
+          ],
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica",
+              "isCustomFont": false,
+              "glyphCount": 180
+            }
+          ]
+        },
+        "button": {
+          "text": "Check order",
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "14px",
+          "color": "oklch(0.168 0.008 270)",
+          "role": "'Source Sans 3', sans-serif",
+          "binding": "",
+          "ancestors": [
+            "neo-theme-neo-light",
+            "neo-theme-neo-light"
+          ],
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 11
+            }
+          ]
+        }
+      },
+      "stylesheets": [
+        "/dist/development/css/src/Global.css",
+        "/dist/development/css/theme-neo/Global.css",
+        "/dist/development/css/theme-neo-light/Global.css",
+        "/dist/development/css/theme-neo-dark/Global.css",
+        "/dist/development/css/theme-material/Global.css"
+      ],
+      "path": "/examples/form/checkout/index.html",
+      "stage": "checkout",
+      "tree": "base",
+      "frame": "checkout-neo-light-base.png",
+      "sha256": "7250f5d87f742f2c933ddf0a8848a76848a5b1f5c7c94dc5e47a11be3f5352fa"
+    },
+    {
+      "theme": "Neo Dark",
+      "paint": {
+        "heading": {
+          "text": "Address and payment",
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "22px",
+          "color": "rgb(255, 255, 255)",
+          "role": "'Source Sans 3', sans-serif",
+          "binding": "",
+          "ancestors": [
+            "neo-theme-neo-dark",
+            "neo-theme-neo-dark"
+          ],
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 19
+            }
+          ]
+        },
+        "paragraph": {
+          "text": "Do the fields know about countries? The postal code follows the country you pick. The IBAN format is checked for Austria, Germany and Switzerland, its check digits for every country.",
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "16px",
+          "color": "rgb(221, 221, 238)",
+          "role": "'Source Sans 3', sans-serif",
+          "binding": "",
+          "ancestors": [
+            "neo-theme-neo-dark",
+            "neo-theme-neo-dark"
+          ],
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica",
+              "isCustomFont": false,
+              "glyphCount": 180
+            }
+          ]
+        },
+        "button": {
+          "text": "Check order",
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "14px",
+          "color": "oklch(0.96 0.004 270)",
+          "role": "'Source Sans 3', sans-serif",
+          "binding": "",
+          "ancestors": [
+            "neo-theme-neo-dark",
+            "neo-theme-neo-dark"
+          ],
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 11
+            }
+          ]
+        }
+      },
+      "stylesheets": [
+        "/dist/development/css/src/Global.css",
+        "/dist/development/css/theme-neo/Global.css",
+        "/dist/development/css/theme-neo-light/Global.css",
+        "/dist/development/css/theme-neo-dark/Global.css",
+        "/dist/development/css/theme-material/Global.css"
+      ],
+      "path": "/examples/form/checkout/index.html",
+      "stage": "checkout",
+      "tree": "base",
+      "frame": "checkout-neo-dark-base.png",
+      "sha256": "b9ca2970c62aead881c6a98b2f278c1e6631b9ef33d74a8d944ba121833f092a"
+    },
+    {
+      "theme": "neo-theme-material-light",
+      "classes": "neo-eq-stage-grid neo-viewport neo-theme-material-light",
+      "sheets": 255,
+      "matrixEntries": 81,
+      "missing": [],
+      "paint": {
+        "button": {
+          "text": "Action",
+          "family": "Roboto, sans-serif",
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Medium",
+              "isCustomFont": true,
+              "glyphCount": 6
+            }
+          ]
+        },
+        "label": {
+          "text": "Label",
+          "family": "Times",
+          "fonts": [
+            {
+              "familyName": "Times",
+              "postScriptName": "Times-Roman",
+              "isCustomFont": false,
+              "glyphCount": 5
+            }
+          ]
+        },
+        "markdown": {
+          "text": "Quote",
+          "family": "Times",
+          "fonts": [
+            {
+              "familyName": "Times",
+              "postScriptName": "Times-Italic",
+              "isCustomFont": false,
+              "glyphCount": 5
+            }
+          ]
+        }
+      },
+      "path": "/test/playwright/component/apps/theme-equality/index.html",
+      "stage": "matrix",
+      "tree": "base",
+      "frame": "matrix-material-light-base.png",
+      "sha256": "d230c4fa60f2daed7948579a5eae5ef9e132b2e2eb0f21465e85f45ae879c4c4"
+    },
+    {
+      "theme": "neo-theme-material-dark",
+      "classes": "neo-eq-stage-grid neo-viewport neo-theme-material-dark",
+      "sheets": 255,
+      "matrixEntries": 81,
+      "missing": [],
+      "paint": {
+        "button": {
+          "text": "Action",
+          "family": "Roboto, sans-serif",
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Medium",
+              "isCustomFont": true,
+              "glyphCount": 6
+            }
+          ]
+        },
+        "label": {
+          "text": "Label",
+          "family": "Times",
+          "fonts": [
+            {
+              "familyName": "Times",
+              "postScriptName": "Times-Roman",
+              "isCustomFont": false,
+              "glyphCount": 5
+            }
+          ]
+        },
+        "markdown": {
+          "text": "Quote",
+          "family": "Times",
+          "fonts": [
+            {
+              "familyName": "Times",
+              "postScriptName": "Times-Italic",
+              "isCustomFont": false,
+              "glyphCount": 5
+            }
+          ]
+        }
+      },
+      "path": "/test/playwright/component/apps/theme-equality/index.html",
+      "stage": "matrix",
+      "tree": "base",
+      "frame": "matrix-material-dark-base.png",
+      "sha256": "f543348a14dc20191de6c75720c1a5a8522e153df6948ac6e485913b63e4e223"
+    },
+    {
+      "theme": "neo-theme-neo-light",
+      "classes": "neo-eq-stage-grid neo-viewport neo-theme-neo-light",
+      "sheets": 298,
+      "matrixEntries": 81,
+      "missing": [],
+      "paint": {
+        "button": {
+          "text": "Action",
+          "family": "\"Source Sans 3\", sans-serif",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 6
+            }
+          ]
+        },
+        "label": {
+          "text": "Label",
+          "family": "\"Source Sans 3\", sans-serif",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica",
+              "isCustomFont": false,
+              "glyphCount": 5
+            }
+          ]
+        },
+        "markdown": {
+          "text": "Quote",
+          "family": "\"Source Sans 3\", sans-serif",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Oblique",
+              "isCustomFont": false,
+              "glyphCount": 5
+            }
+          ]
+        }
+      },
+      "path": "/test/playwright/component/apps/theme-equality/index.html",
+      "stage": "matrix",
+      "tree": "base",
+      "frame": "matrix-neo-light-base.png",
+      "sha256": "a5aa19e0a84fa571e9062bbfc55fb18524e119522cf8c4a295e1bc8249a07b84"
+    },
+    {
+      "theme": "neo-theme-neo-dark",
+      "classes": "neo-eq-stage-grid neo-viewport neo-theme-neo-dark",
+      "sheets": 298,
+      "matrixEntries": 81,
+      "missing": [],
+      "paint": {
+        "button": {
+          "text": "Action",
+          "family": "\"Source Sans 3\", sans-serif",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 6
+            }
+          ]
+        },
+        "label": {
+          "text": "Label",
+          "family": "\"Source Sans 3\", sans-serif",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica",
+              "isCustomFont": false,
+              "glyphCount": 5
+            }
+          ]
+        },
+        "markdown": {
+          "text": "Quote",
+          "family": "\"Source Sans 3\", sans-serif",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Oblique",
+              "isCustomFont": false,
+              "glyphCount": 5
+            }
+          ]
+        }
+      },
+      "path": "/test/playwright/component/apps/theme-equality/index.html",
+      "stage": "matrix",
+      "tree": "base",
+      "frame": "matrix-neo-dark-base.png",
+      "sha256": "057ddcadf8e290d3722400fdd13b1fe97e96a9ae4b72ab631957692befedc536"
+    },
+    {
+      "theme": "Material Light",
+      "paint": {
+        "heading": {
+          "text": "Address and payment",
+          "family": "Roboto, sans-serif",
+          "size": "22px",
+          "color": "rgb(0, 0, 0)",
+          "role": "Roboto, sans-serif",
+          "binding": "Roboto, sans-serif",
+          "ancestors": [
+            "neo-theme-material-light",
+            "neo-theme-material-light"
+          ],
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Medium",
+              "isCustomFont": true,
+              "glyphCount": 19
+            }
+          ]
+        },
+        "paragraph": {
+          "text": "Do the fields know about countries? The postal code follows the country you pick. The IBAN format is checked for Austria, Germany and Switzerland, its check digits for every country.",
+          "family": "Roboto, sans-serif",
+          "size": "16px",
+          "color": "oklch(0.187 0.012 300.4)",
+          "role": "Roboto, sans-serif",
+          "binding": "Roboto, sans-serif",
+          "ancestors": [
+            "neo-theme-material-light",
+            "neo-theme-material-light"
+          ],
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Regular",
+              "isCustomFont": true,
+              "glyphCount": 180
+            }
+          ]
+        },
+        "button": {
+          "text": "Check order",
+          "family": "Roboto, sans-serif",
+          "size": "14px",
+          "color": "oklch(0.187 0.012 300.4)",
+          "role": "Roboto, sans-serif",
+          "binding": "Roboto, sans-serif",
+          "ancestors": [
+            "neo-theme-material-light",
+            "neo-theme-material-light"
+          ],
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Medium",
+              "isCustomFont": true,
+              "glyphCount": 11
+            }
+          ]
+        }
+      },
+      "stylesheets": [
+        "/dist/development/css/src/Global.css",
+        "/dist/development/css/theme-base/Global.css",
+        "/dist/development/css/theme-neo/Global.css",
+        "/dist/development/css/theme-neo-light/Global.css",
+        "/dist/development/css/theme-neo-dark/Global.css",
+        "/dist/development/css/theme-material/Global.css"
+      ],
+      "path": "/examples/form/checkout/index.html",
+      "stage": "checkout",
+      "tree": "composed",
+      "frame": "checkout-material-light-composed.png",
+      "sha256": "bc662b88d6486b68ef32706af63fb5d788d724adafca066526a6f7e4162fdace"
+    },
+    {
+      "theme": "Material Dark",
+      "paint": {
+        "heading": {
+          "text": "Address and payment",
+          "family": "Roboto, sans-serif",
+          "size": "22px",
+          "color": "rgb(255, 255, 255)",
+          "role": "Roboto, sans-serif",
+          "binding": "Roboto, sans-serif",
+          "ancestors": [
+            "neo-theme-material-dark",
+            "neo-theme-material-dark"
+          ],
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Medium",
+              "isCustomFont": true,
+              "glyphCount": 19
+            }
+          ]
+        },
+        "paragraph": {
+          "text": "Do the fields know about countries? The postal code follows the country you pick. The IBAN format is checked for Austria, Germany and Switzerland, its check digits for every country.",
+          "family": "Roboto, sans-serif",
+          "size": "16px",
+          "color": "oklch(0.916 0.014 314.5)",
+          "role": "Roboto, sans-serif",
+          "binding": "Roboto, sans-serif",
+          "ancestors": [
+            "neo-theme-material-dark",
+            "neo-theme-material-dark"
+          ],
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Regular",
+              "isCustomFont": true,
+              "glyphCount": 180
+            }
+          ]
+        },
+        "button": {
+          "text": "Check order",
+          "family": "Roboto, sans-serif",
+          "size": "14px",
+          "color": "oklch(0.916 0.014 314.5)",
+          "role": "Roboto, sans-serif",
+          "binding": "Roboto, sans-serif",
+          "ancestors": [
+            "neo-theme-material-dark",
+            "neo-theme-material-dark"
+          ],
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Medium",
+              "isCustomFont": true,
+              "glyphCount": 11
+            }
+          ]
+        }
+      },
+      "stylesheets": [
+        "/dist/development/css/src/Global.css",
+        "/dist/development/css/theme-base/Global.css",
+        "/dist/development/css/theme-neo/Global.css",
+        "/dist/development/css/theme-neo-light/Global.css",
+        "/dist/development/css/theme-neo-dark/Global.css",
+        "/dist/development/css/theme-material/Global.css"
+      ],
+      "path": "/examples/form/checkout/index.html",
+      "stage": "checkout",
+      "tree": "composed",
+      "frame": "checkout-material-dark-composed.png",
+      "sha256": "545a294651b3f55989645af43144942b9f0b1d6d660322a809c5a408de855178"
+    },
+    {
+      "theme": "Neo Light",
+      "paint": {
+        "heading": {
+          "text": "Address and payment",
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "22px",
+          "color": "rgb(0, 0, 0)",
+          "role": "'Source Sans 3', sans-serif",
+          "binding": "'Source Sans 3', sans-serif",
+          "ancestors": [
+            "neo-theme-neo-light",
+            "neo-theme-neo-light"
+          ],
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 19
+            }
+          ]
+        },
+        "paragraph": {
+          "text": "Do the fields know about countries? The postal code follows the country you pick. The IBAN format is checked for Austria, Germany and Switzerland, its check digits for every country.",
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "16px",
+          "color": "oklch(0.168 0.008 270)",
+          "role": "'Source Sans 3', sans-serif",
+          "binding": "'Source Sans 3', sans-serif",
+          "ancestors": [
+            "neo-theme-neo-light",
+            "neo-theme-neo-light"
+          ],
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica",
+              "isCustomFont": false,
+              "glyphCount": 180
+            }
+          ]
+        },
+        "button": {
+          "text": "Check order",
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "14px",
+          "color": "oklch(0.168 0.008 270)",
+          "role": "'Source Sans 3', sans-serif",
+          "binding": "'Source Sans 3', sans-serif",
+          "ancestors": [
+            "neo-theme-neo-light",
+            "neo-theme-neo-light"
+          ],
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 11
+            }
+          ]
+        }
+      },
+      "stylesheets": [
+        "/dist/development/css/src/Global.css",
+        "/dist/development/css/theme-base/Global.css",
+        "/dist/development/css/theme-neo/Global.css",
+        "/dist/development/css/theme-neo-light/Global.css",
+        "/dist/development/css/theme-neo-dark/Global.css",
+        "/dist/development/css/theme-material/Global.css"
+      ],
+      "path": "/examples/form/checkout/index.html",
+      "stage": "checkout",
+      "tree": "composed",
+      "frame": "checkout-neo-light-composed.png",
+      "sha256": "21939e2fa000c38bab8ec7c345f8931da7990faa751658586437beb257983b9e"
+    },
+    {
+      "theme": "Neo Dark",
+      "paint": {
+        "heading": {
+          "text": "Address and payment",
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "22px",
+          "color": "rgb(255, 255, 255)",
+          "role": "'Source Sans 3', sans-serif",
+          "binding": "'Source Sans 3', sans-serif",
+          "ancestors": [
+            "neo-theme-neo-dark",
+            "neo-theme-neo-dark"
+          ],
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 19
+            }
+          ]
+        },
+        "paragraph": {
+          "text": "Do the fields know about countries? The postal code follows the country you pick. The IBAN format is checked for Austria, Germany and Switzerland, its check digits for every country.",
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "16px",
+          "color": "oklch(0.96 0.004 270)",
+          "role": "'Source Sans 3', sans-serif",
+          "binding": "'Source Sans 3', sans-serif",
+          "ancestors": [
+            "neo-theme-neo-dark",
+            "neo-theme-neo-dark"
+          ],
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica",
+              "isCustomFont": false,
+              "glyphCount": 180
+            }
+          ]
+        },
+        "button": {
+          "text": "Check order",
+          "family": "\"Source Sans 3\", sans-serif",
+          "size": "14px",
+          "color": "oklch(0.96 0.004 270)",
+          "role": "'Source Sans 3', sans-serif",
+          "binding": "'Source Sans 3', sans-serif",
+          "ancestors": [
+            "neo-theme-neo-dark",
+            "neo-theme-neo-dark"
+          ],
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 11
+            }
+          ]
+        }
+      },
+      "stylesheets": [
+        "/dist/development/css/src/Global.css",
+        "/dist/development/css/theme-base/Global.css",
+        "/dist/development/css/theme-neo/Global.css",
+        "/dist/development/css/theme-neo-light/Global.css",
+        "/dist/development/css/theme-neo-dark/Global.css",
+        "/dist/development/css/theme-material/Global.css"
+      ],
+      "path": "/examples/form/checkout/index.html",
+      "stage": "checkout",
+      "tree": "composed",
+      "frame": "checkout-neo-dark-composed.png",
+      "sha256": "f194e76e381685d1d43aa49b8cd1ac76e6f58160f48b55cd61a69932c9a79c56"
+    },
+    {
+      "theme": "neo-theme-material-light",
+      "classes": "neo-eq-stage-grid neo-viewport neo-theme-material-light",
+      "sheets": 256,
+      "matrixEntries": 81,
+      "missing": [],
+      "paint": {
+        "button": {
+          "text": "Action",
+          "family": "Roboto, sans-serif",
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Medium",
+              "isCustomFont": true,
+              "glyphCount": 6
+            }
+          ]
+        },
+        "label": {
+          "text": "Label",
+          "family": "Roboto, sans-serif",
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Regular",
+              "isCustomFont": true,
+              "glyphCount": 5
+            }
+          ]
+        },
+        "markdown": {
+          "text": "Quote",
+          "family": "Roboto, sans-serif",
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Regular",
+              "isCustomFont": true,
+              "glyphCount": 5
+            }
+          ]
+        }
+      },
+      "path": "/test/playwright/component/apps/theme-equality/index.html",
+      "stage": "matrix",
+      "tree": "composed",
+      "frame": "matrix-material-light-composed.png",
+      "sha256": "64019a9a4805a0d8de258164c034d69324d8e3381d00bd6b018df890965a9de7"
+    },
+    {
+      "theme": "neo-theme-material-dark",
+      "classes": "neo-eq-stage-grid neo-viewport neo-theme-material-dark",
+      "sheets": 256,
+      "matrixEntries": 81,
+      "missing": [],
+      "paint": {
+        "button": {
+          "text": "Action",
+          "family": "Roboto, sans-serif",
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Medium",
+              "isCustomFont": true,
+              "glyphCount": 6
+            }
+          ]
+        },
+        "label": {
+          "text": "Label",
+          "family": "Roboto, sans-serif",
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Regular",
+              "isCustomFont": true,
+              "glyphCount": 5
+            }
+          ]
+        },
+        "markdown": {
+          "text": "Quote",
+          "family": "Roboto, sans-serif",
+          "fonts": [
+            {
+              "familyName": "Roboto",
+              "postScriptName": "Roboto-Regular",
+              "isCustomFont": true,
+              "glyphCount": 5
+            }
+          ]
+        }
+      },
+      "path": "/test/playwright/component/apps/theme-equality/index.html",
+      "stage": "matrix",
+      "tree": "composed",
+      "frame": "matrix-material-dark-composed.png",
+      "sha256": "5443cb9767532796af1ac6e0489da2ed5a45840e1b93927ba034dc2aebf6c901"
+    },
+    {
+      "theme": "neo-theme-neo-light",
+      "classes": "neo-eq-stage-grid neo-viewport neo-theme-neo-light",
+      "sheets": 299,
+      "matrixEntries": 81,
+      "missing": [],
+      "paint": {
+        "button": {
+          "text": "Action",
+          "family": "\"Source Sans 3\", sans-serif",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 6
+            }
+          ]
+        },
+        "label": {
+          "text": "Label",
+          "family": "\"Source Sans 3\", sans-serif",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica",
+              "isCustomFont": false,
+              "glyphCount": 5
+            }
+          ]
+        },
+        "markdown": {
+          "text": "Quote",
+          "family": "\"Source Sans 3\", sans-serif",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Oblique",
+              "isCustomFont": false,
+              "glyphCount": 5
+            }
+          ]
+        }
+      },
+      "path": "/test/playwright/component/apps/theme-equality/index.html",
+      "stage": "matrix",
+      "tree": "composed",
+      "frame": "matrix-neo-light-composed.png",
+      "sha256": "08fbad0c9f8c0f5c66094967d0c59c714791d58f2ebf0f84c8f7fe993c18e58b"
+    },
+    {
+      "theme": "neo-theme-neo-dark",
+      "classes": "neo-eq-stage-grid neo-viewport neo-theme-neo-dark",
+      "sheets": 299,
+      "matrixEntries": 81,
+      "missing": [],
+      "paint": {
+        "button": {
+          "text": "Action",
+          "family": "\"Source Sans 3\", sans-serif",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Bold",
+              "isCustomFont": false,
+              "glyphCount": 6
+            }
+          ]
+        },
+        "label": {
+          "text": "Label",
+          "family": "\"Source Sans 3\", sans-serif",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica",
+              "isCustomFont": false,
+              "glyphCount": 5
+            }
+          ]
+        },
+        "markdown": {
+          "text": "Quote",
+          "family": "\"Source Sans 3\", sans-serif",
+          "fonts": [
+            {
+              "familyName": "Helvetica",
+              "postScriptName": "Helvetica-Oblique",
+              "isCustomFont": false,
+              "glyphCount": 5
+            }
+          ]
+        }
+      },
+      "path": "/test/playwright/component/apps/theme-equality/index.html",
+      "stage": "matrix",
+      "tree": "composed",
+      "frame": "matrix-neo-dark-composed.png",
+      "sha256": "8f9709cc3f8ecc5e0f2f619ee7c0db424d440bd1629a3cffe7f0e6745938315c"
+    }
+  ]
+}
