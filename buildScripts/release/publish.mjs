@@ -129,7 +129,7 @@ function fail(message) {
 }
 
 /**
- * @summary Checks the tracked theme sources of a saved release candidate when resuming or finishing a cut.
+ * @summary Checks the candidate's tracked CSS and optional theme map when resuming or finishing a cut.
  * @param {String} revision The prepared commit or the release PR's merge commit.
  */
 function checkCommittedThemes(revision) {
@@ -137,7 +137,9 @@ function checkCommittedThemes(revision) {
           tar = path.join(dir, 'css.tar');
 
     try {
-        execFileSync('git', ['archive', '--format=tar', '--output', tar, revision, 'resources/css'], {cwd: root});
+        const map    = execFileSync('git', ['ls-tree', '--name-only', revision, '--', 'resources/theme-map.json'], {cwd: root, encoding: 'utf8'}).trim();
+        const inputs = map ? ['resources/css', map] : ['resources/css'];
+        execFileSync('git', ['archive', '--format=tar', '--output', tar, revision, ...inputs], {cwd: root});
         execFileSync('tar', ['-xf', tar, '-C', dir]);
         execFileSync(process.execPath, [
             path.join(root, 'buildScripts/util/theme-census.mjs'), '--root', path.join(dir, 'resources/css'), '--require-complete'
