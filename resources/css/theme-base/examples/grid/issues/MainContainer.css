@@ -1,0 +1,24 @@
+[class*="neo-theme-"] { /* .neo-examples-grid-issues */
+    --neo-examples-grid-issues-area-border-color            : var(--neo-color-border-default);
+    --neo-examples-grid-issues-area-color                   : var(--neo-color-text-default);
+    --neo-examples-grid-issues-avatar-color                 : var(--neo-color-text-default);
+    --neo-examples-grid-issues-background-color             : var(--neo-color-background-canvas);
+    --neo-examples-grid-issues-border-color                 : var(--neo-color-border-default);
+    --neo-examples-grid-issues-chip-background-color        : var(--neo-color-background-surface-raised);
+    --neo-examples-grid-issues-chip-color                   : var(--neo-color-text-muted);
+    --neo-examples-grid-issues-color                        : var(--neo-color-text-default);
+    --neo-examples-grid-issues-grid-background-color        : var(--neo-color-background-surface);
+    --neo-examples-grid-issues-grid-box-shadow              : var(--neo-elevation-2);
+    --neo-examples-grid-issues-meta-color                   : var(--neo-color-text-muted);
+    --neo-examples-grid-issues-state-closed-background-color: var(--neo-color-background-accent-subtle);
+    --neo-examples-grid-issues-state-closed-color           : var(--neo-color-text-accent);
+    --neo-examples-grid-issues-state-open-background-color  : var(--neo-color-background-success-subtle);
+    --neo-examples-grid-issues-state-open-color             : var(--neo-color-text-success);
+    --neo-examples-grid-issues-title-color                  : var(--neo-color-text-default);
+    --neo-examples-grid-issues-type-bug-background-color    : var(--neo-color-background-danger-subtle);
+    --neo-examples-grid-issues-type-bug-color               : var(--neo-color-text-danger);
+    --neo-examples-grid-issues-type-epic-background-color   : var(--neo-color-background-warning-subtle);
+    --neo-examples-grid-issues-type-epic-color              : var(--neo-color-text-warning);
+    --neo-examples-grid-issues-type-feature-background-color: var(--neo-color-background-info-subtle);
+    --neo-examples-grid-issues-type-feature-color           : var(--neo-color-text-info);
+}

@@ -1,0 +1,19 @@
+[class*="neo-theme-"] { /* .neo-examples-grid-order-review-desk */
+    --neo-examples-grid-order-review-desk-background-color             : var(--neo-color-background-canvas);
+    --neo-examples-grid-order-review-desk-border-color                 : var(--neo-color-border-default);
+    --neo-examples-grid-order-review-desk-color                        : var(--neo-color-text-default);
+    --neo-examples-grid-order-review-desk-empty-state-background-color : var(--neo-color-background-surface);
+    --neo-examples-grid-order-review-desk-exception-background-color   : var(--neo-color-background-warning-subtle);
+    --neo-examples-grid-order-review-desk-exception-border-color       : var(--neo-color-border-warning);
+    --neo-examples-grid-order-review-desk-exception-color              : var(--neo-color-text-warning);
+    --neo-examples-grid-order-review-desk-filter-button-color          : var(--neo-color-text-muted);
+    --neo-examples-grid-order-review-desk-filter-button-color-hover    : var(--neo-color-text-default);
+    --neo-examples-grid-order-review-desk-filter-group-background-color: var(--neo-color-background-surface);
+    --neo-examples-grid-order-review-desk-grid-background-color        : var(--neo-color-background-surface);
+    --neo-examples-grid-order-review-desk-meta-color                   : var(--neo-color-text-muted);
+    --neo-examples-grid-order-review-desk-ok-background-color          : var(--neo-color-background-success-subtle);
+    --neo-examples-grid-order-review-desk-ok-border-color              : var(--neo-color-border-success);
+    --neo-examples-grid-order-review-desk-ok-color                     : var(--neo-color-text-success);
+    --neo-examples-grid-order-review-desk-receipt-background-color     : var(--neo-color-background-surface);
+    --neo-examples-grid-order-review-desk-title-color                  : var(--neo-color-text-default);
+}

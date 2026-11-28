@@ -1,21 +1,15 @@
-/* The header palette, on every theme carrier: the page, the view once its theme switches, and a column menu, which
-   floats on the body and carries a theme of its own. Each carrier resolves the values for its own theme. */
-.neo-theme-neo-dark,
-.neo-theme-neo-light {
-    --neo-grid-header-button-background-color      : var(--examples-grid-issues-surface);
-    --neo-grid-header-button-background-color-hover: var(--examples-grid-issues-hover);
-    --neo-grid-header-button-border-right-color    : var(--examples-grid-issues-border);
-    --neo-grid-header-button-color                 : var(--examples-grid-issues-muted-color);
-    --neo-grid-header-button-color-hover           : var(--examples-grid-issues-title-color);
-    --neo-grid-header-button-font-size             : 11px;
-    --neo-grid-header-button-font-weight           : 700;
-    --neo-grid-header-button-glyph-color           : var(--examples-grid-issues-muted-color);
-    --neo-grid-header-button-glyph-color-hover     : var(--examples-grid-issues-title-color);
+/* Keep the example's header type on each theme carrier, including drag proxies mounted outside its viewport. */
+.neo-examples-grid-issues,
+.neo-examples-grid-issues [class*=neo-theme-],
+body:has(.neo-examples-grid-issues) .neo-dragproxy,
+body:has(.neo-examples-grid-issues) .neo-dragproxy [class*=neo-theme-] {
+    --neo-grid-header-button-font-size  : 11px;
+    --neo-grid-header-button-font-weight: 700;
 }
 
 .neo-examples-grid-issues {
-    background-color: var(--examples-grid-issues-background);
-    color           : var(--examples-grid-issues-text-color);
+    background-color: var(--neo-examples-grid-issues-background-color);
+    color           : var(--neo-examples-grid-issues-color);
     font-family     : var(--neo-global-font-family);
     padding         : 0 20px 20px;
 
@@ -26,35 +20,30 @@
     }
 
     .issues-heading-title {
-        color         : var(--examples-grid-issues-title-color);
+        color         : var(--neo-examples-grid-issues-title-color);
         font-size     : 22px;
         font-weight   : 700;
         letter-spacing: -0.01em;
     }
 
     .issues-heading-subtitle {
-        color     : var(--examples-grid-issues-muted-color);
+        color     : var(--neo-examples-grid-issues-meta-color);
         font-size : 13px;
         margin-top: 4px;
     }
 
     .issues-toggle {
-        color    : var(--examples-grid-issues-text-color);
+        color    : var(--neo-examples-grid-issues-color);
         font-size: 13px;
     }
 
     .issues-grid {
-        --neo-grid-container-border-color              : var(--examples-grid-issues-border);
-        --neo-grid-container-cell-background-color     : var(--examples-grid-issues-surface);
-        --neo-grid-container-cell-background-color-even: var(--examples-grid-issues-surface);
-        --neo-grid-container-color                     : var(--examples-grid-issues-text-color);
-        --neo-grid-container-font-size                 : 14px;
-        --neo-grid-cell-background-color-hover         : var(--examples-grid-issues-hover);
+        --neo-grid-container-font-size: 14px;
 
-        background-color: var(--examples-grid-issues-surface);
-        border          : 1px solid var(--examples-grid-issues-border);
+        background-color: var(--neo-examples-grid-issues-grid-background-color);
+        border          : 1px solid var(--neo-examples-grid-issues-border-color);
         border-radius   : 12px;
-        box-shadow      : var(--examples-grid-issues-shadow);
+        box-shadow      : var(--neo-examples-grid-issues-grid-box-shadow);
         overflow        : hidden;
 
         .neo-grid-header-toolbar .neo-grid-header-button {
@@ -67,23 +56,23 @@
             padding     : 10px 14px;
 
             &.issues-id {
-                color             : var(--examples-grid-issues-muted-color);
+                color             : var(--neo-examples-grid-issues-meta-color);
                 font-size         : 13px;
                 font-variant-numeric: tabular-nums;
             }
 
             &.issues-title {
-                color      : var(--examples-grid-issues-title-color);
+                color      : var(--neo-examples-grid-issues-title-color);
                 font-weight: 600;
             }
 
             &.issues-summary {
-                color    : var(--examples-grid-issues-text-color);
+                color    : var(--neo-examples-grid-issues-color);
                 font-size: 13px;
             }
 
             &.issues-date {
-                color    : var(--examples-grid-issues-muted-color);
+                color    : var(--neo-examples-grid-issues-meta-color);
                 font-size: 13px;
             }
         }
@@ -110,22 +99,22 @@
         white-space  : nowrap;
     }
 
-    .issues-type-bug         {background-color: var(--examples-grid-issues-bug-bg);     color: var(--examples-grid-issues-bug-fg);}
-    .issues-type-feature     {background-color: var(--examples-grid-issues-feature-bg); color: var(--examples-grid-issues-feature-fg);}
-    .issues-type-epic        {background-color: var(--examples-grid-issues-epic-bg);    color: var(--examples-grid-issues-epic-fg);}
-    .issues-type-task        {background-color: var(--examples-grid-issues-neutral-bg); color: var(--examples-grid-issues-neutral-fg);}
+    .issues-type-bug         {background-color: var(--neo-examples-grid-issues-type-bug-background-color);     color: var(--neo-examples-grid-issues-type-bug-color);}
+    .issues-type-feature     {background-color: var(--neo-examples-grid-issues-type-feature-background-color); color: var(--neo-examples-grid-issues-type-feature-color);}
+    .issues-type-epic        {background-color: var(--neo-examples-grid-issues-type-epic-background-color);    color: var(--neo-examples-grid-issues-type-epic-color);}
+    .issues-type-task        {background-color: var(--neo-examples-grid-issues-chip-background-color);         color: var(--neo-examples-grid-issues-chip-color);}
 
     .issues-state            {padding-left: 8px;}
     .issues-state:before     {background-color: currentColor; border-radius: 50%; content: ''; height: 6px; margin: 7px 6px 0 0; width: 6px;}
-    .issues-state-open       {background-color: var(--examples-grid-issues-open-bg);    color: var(--examples-grid-issues-open-fg);}
-    .issues-state-closed     {background-color: var(--examples-grid-issues-closed-bg);  color: var(--examples-grid-issues-closed-fg);}
+    .issues-state-open       {background-color: var(--neo-examples-grid-issues-state-open-background-color);   color: var(--neo-examples-grid-issues-state-open-color);}
+    .issues-state-closed     {background-color: var(--neo-examples-grid-issues-state-closed-background-color); color: var(--neo-examples-grid-issues-state-closed-color);}
     .issues-state-not-planned,
-    .issues-state-duplicate  {background-color: var(--examples-grid-issues-neutral-bg); color: var(--examples-grid-issues-neutral-fg);}
+    .issues-state-duplicate  {background-color: var(--neo-examples-grid-issues-chip-background-color);         color: var(--neo-examples-grid-issues-chip-color);}
 
     .issues-area {
         background-color: transparent;
-        border          : 1px solid var(--examples-grid-issues-area-border);
-        color           : var(--examples-grid-issues-area-fg);
+        border          : 1px solid var(--neo-examples-grid-issues-area-border-color);
+        color           : var(--neo-examples-grid-issues-area-color);
         font-weight     : 500;
     }
 
@@ -138,9 +127,10 @@
 
     .issues-avatar {
         align-items     : center;
-        background-color: hsl(var(--issues-avatar-hue) var(--examples-grid-issues-avatar-tone));
+        /* A data hue at a scheme tone: two coordinates over the author's hue, which no role can hold (#22636 Q4) */
+        background-color: light-dark(hsl(var(--neo-examples-grid-issues-avatar-hue) 55% 86%), hsl(var(--neo-examples-grid-issues-avatar-hue) 32% 36%));
         border-radius   : 50%;
-        color           : var(--examples-grid-issues-avatar-fg);
+        color           : var(--neo-examples-grid-issues-avatar-color);
         display         : inline-flex;
         flex-shrink     : 0;
         font-size       : 11px;

@@ -127,7 +127,7 @@ class MainContainer extends Viewport {
             hue     = [...value].reduce((sum, char) => sum + char.charCodeAt(0), 0) * 47 % 360;
 
         return {
-            html: `<span class="issues-author"><span class="issues-avatar" style="--issues-avatar-hue:${hue}">${initial}` +
+            html: `<span class="issues-author"><span class="issues-avatar" style="--neo-examples-grid-issues-avatar-hue:${hue}">${initial}` +
                   `<img alt="" loading="lazy" src="https://github.com/${value}.png?size=48"></span>${value}</span>`
         }
     }

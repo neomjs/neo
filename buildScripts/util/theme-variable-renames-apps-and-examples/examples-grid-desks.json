@@ -1,0 +1,192 @@
+{
+    "entries": {
+        "--examples-grid-issues-area-border": {
+            "to": "--neo-examples-grid-issues-area-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-area-fg": {
+            "to": "--neo-examples-grid-issues-area-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-avatar-fg": {
+            "to": "--neo-examples-grid-issues-avatar-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-avatar-tone": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Two HSL coordinates, not a colour: the avatar fill is one listed light-dark() literal over the author hue in the src sheet (#22636 Q4)."
+        },
+        "--examples-grid-issues-background": {
+            "to": "--neo-examples-grid-issues-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-border": {
+            "to": "--neo-examples-grid-issues-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-bug-bg": {
+            "to": "--neo-examples-grid-issues-type-bug-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-bug-fg": {
+            "to": "--neo-examples-grid-issues-type-bug-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-closed-bg": {
+            "to": "--neo-examples-grid-issues-state-closed-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-closed-fg": {
+            "to": "--neo-examples-grid-issues-state-closed-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-epic-bg": {
+            "to": "--neo-examples-grid-issues-type-epic-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-epic-fg": {
+            "to": "--neo-examples-grid-issues-type-epic-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-feature-bg": {
+            "to": "--neo-examples-grid-issues-type-feature-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-feature-fg": {
+            "to": "--neo-examples-grid-issues-type-feature-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-hover": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its reads re-stated the engine's header hover and cell hover, which theme-base/grid binds (#22295 rules 15, 18)."
+        },
+        "--examples-grid-issues-muted-color": {
+            "to": "--neo-examples-grid-issues-meta-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-neutral-bg": {
+            "to": "--neo-examples-grid-issues-chip-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-neutral-fg": {
+            "to": "--neo-examples-grid-issues-chip-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-open-bg": {
+            "to": "--neo-examples-grid-issues-state-open-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-open-fg": {
+            "to": "--neo-examples-grid-issues-state-open-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-shadow": {
+            "to": "--neo-examples-grid-issues-grid-box-shadow",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-surface": {
+            "to": "--neo-examples-grid-issues-grid-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-text-color": {
+            "to": "--neo-examples-grid-issues-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--examples-grid-issues-title-color": {
+            "to": "--neo-examples-grid-issues-title-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--order-desk-accent": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its reads re-stated the engine: the header hover, the text field's focus border, the pressed pill's border and the buttons' hover border (#22295 rules 4, 15, 18)."
+        },
+        "--order-desk-alternate": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read, the grid's even cell fill, goes: theme Neo's grid paints no zebra (#22295), so the engine's binding applies."
+        },
+        "--order-desk-background": {
+            "to": "--neo-examples-grid-order-review-desk-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--order-desk-border": {
+            "to": "--neo-examples-grid-order-review-desk-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--order-desk-header": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read re-stated the engine's header fill, which theme-base/grid binds to background-surface-raised (#22295 rule 18)."
+        },
+        "--order-desk-hover": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its reads re-stated the engine's cell hover, header hover and button hover fill, which theme-base binds (#22295 rules 4, 18)."
+        },
+        "--order-desk-muted": {
+            "split": ["--neo-examples-grid-order-review-desk-filter-button-color", "--neo-examples-grid-order-review-desk-meta-color"],
+            "rule": "neo-prefix+css-property-suffix",
+            "reason": "Two parts read one tone, and each name identifies its part: the filter pill's label at rest and the meta text (subtitle, count, empty body, scope footer)."
+        },
+        "--order-desk-ok-bg": {
+            "to": "--neo-examples-grid-order-review-desk-ok-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--order-desk-ok-border": {
+            "to": "--neo-examples-grid-order-review-desk-ok-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--order-desk-ok-text": {
+            "to": "--neo-examples-grid-order-review-desk-ok-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--order-desk-pill-active-bg": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "The pressed filter pill takes the engine button's pressed state (background-selected, border-accent, text-strong; #22295 rule 15)."
+        },
+        "--order-desk-pill-active-text": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "The pressed filter pill takes the engine button's pressed state (background-selected, border-accent, text-strong; #22295 rule 15)."
+        },
+        "--order-desk-receipt-bg": {
+            "to": "--neo-examples-grid-order-review-desk-receipt-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--order-desk-selected-bg": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read re-stated the engine's cell selection, which theme-base/grid binds to background-selected-strong (#22295 rule 15)."
+        },
+        "--order-desk-surface": {
+            "split": ["--neo-examples-grid-order-review-desk-empty-state-background-color", "--neo-examples-grid-order-review-desk-filter-group-background-color", "--neo-examples-grid-order-review-desk-grid-background-color"],
+            "rule": "neo-prefix+css-property-suffix",
+            "reason": "Three parts read one fill, and each name identifies its part; the re-statements of the engine's cell fill, text field and buttons go."
+        },
+        "--order-desk-text": {
+            "to": "--neo-examples-grid-order-review-desk-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--order-desk-title": {
+            "split": ["--neo-examples-grid-order-review-desk-filter-button-color-hover", "--neo-examples-grid-order-review-desk-title-color"],
+            "rule": "neo-prefix+css-property-suffix",
+            "reason": "Two parts read one tone: the titles (page, receipt, empty state) and the filter pill's label on hover; the re-statements of the engine's header, selected cell, text field and buttons go."
+        },
+        "--order-desk-warn-bg": {
+            "to": "--neo-examples-grid-order-review-desk-exception-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--order-desk-warn-border": {
+            "to": "--neo-examples-grid-order-review-desk-exception-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--order-desk-warn-text": {
+            "to": "--neo-examples-grid-order-review-desk-exception-color",
+            "rule": "neo-prefix+css-property-suffix"
+        }
+    }
+}
