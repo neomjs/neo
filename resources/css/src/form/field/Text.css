@@ -20,9 +20,17 @@
     transition   : --neo-textfield-focus-extent var(--neo-textfield-focus-indicator-duration, 0s) var(--neo-ease-out, ease-out);
     white-space  : nowrap;
 
-    /* Grid rows need room for both the top label and the input. */
-    &:where(.label-top) {
+    /* Grid rows and column stacks need room for both the top/bottom label and the input. */
+    &:where(.label-top, .label-bottom) {
         height: auto;
+    }
+
+    &:not(.neo-chipfield) > :is(.neo-input-wrapper, .neo-textfield-input) {
+        align-self: stretch;
+    }
+
+    &:is(.label-top, .label-bottom) > .neo-textfield-input {
+        flex: 1 1 1px;
     }
 
     /* A counter or an in-flow error gets a row of its own under the input; inside a flex row it would take the
@@ -64,7 +72,6 @@
 
             > .neo-label-wrapper {
                 grid-area: input;
-                height   : 100%;
             }
         }
     }
@@ -332,7 +339,8 @@
 
             .neo-textfield-label {
                 color    : var(--neo-textfield-border-color-active) !important;
-                transform: translateX(4px) translateY(calc(-62% - 0.5 * var(--neo-textfield-top-edge))) scale(.7);
+                font-size: .7em;
+                transform: translateY(calc(-50% - 4px - 0.5 * var(--neo-textfield-top-edge)));
             }
         }
 
@@ -343,7 +351,8 @@
 
             .neo-textfield-label {
                 color    : var(--neo-textfield-label-color);
-                transform: translateX(4px) translateY(calc(-62% - 0.5 * var(--neo-textfield-top-edge))) scale(.7);
+                font-size: .7em;
+                transform: translateY(calc(-50% - 4px - 0.5 * var(--neo-textfield-top-edge)));
             }
         }
 
@@ -355,18 +364,25 @@
             border-color: transparent !important;
         }
 
+        > :is(.neo-input-wrapper, .neo-textfield-input) {
+            height: 100%;
+        }
+
         .neo-label-wrapper {
             background-color: var(--neo-textfield-label-wrapper-background-color);
             border-radius   : var(--neo-textfield-border-radius);
             display         : flex;
-            height          : var(--neo-textfield-box-height);
+            height          : 100%;
             position        : absolute;
             width           : 100%;
 
             .neo-center-border {
+                align-items  : flex-start;
                 border-bottom: var(--neo-textfield-bottom-edge) solid var(--neo-textfield-border-color);
                 border-top   : var(--neo-textfield-top-edge) solid var(--neo-textfield-border-color);
-                flex         : 0 0 auto;
+                display      : flex;
+                flex         : 0 1 auto;
+                min-width    : 0;
             }
 
             .neo-left-border {
@@ -390,6 +406,7 @@
                 border-top-left-radius   : 0;
                 border-top-width         : var(--neo-textfield-top-edge);
                 flex                     : 1 0 auto;
+                min-width                : calc(11px + var(--neo-textfield-inline-edge));
             }
         }
 
@@ -403,11 +420,15 @@
         }
 
         .neo-textfield-label {
+            flex            : 0 1 auto;
             margin-top      : 4px;
             max-width       : 100%;
-            text-overflow   : clip;
+            min-width       : 0;
+            overflow        : hidden;
+            padding-inline  : 4px;
+            text-overflow   : ellipsis;
             transform-origin: left top;
-            transition      : transform 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+            transition      : transform 150ms cubic-bezier(0.4, 0, 0.2, 1), font-size 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1);
             will-change     : color, transform;
 
             @media (prefers-reduced-motion: reduce) {
