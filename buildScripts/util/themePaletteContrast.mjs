@@ -72,11 +72,11 @@ function toLinear(value) {
 }
 
 /**
- * @summary Converts an OKLCH colour into gamma-encoded sRGB, clamped to the gamut.
+ * @summary Converts an OKLCH colour into unclamped linear-light sRGB channels `[r, g, b]`.
  * @param {Number[]} lch Lightness 0 to 1, chroma, hue in degrees
- * @returns {Number[]} `[r, g, b]`, each 0 to 1
+ * @returns {Number[]} Unclamped `[r, g, b]` linear-sRGB channels
  */
-function oklchToRgb([lightness, chroma, hue]) {
+export function oklchToLinearSrgb([lightness, chroma, hue]) {
     const
         a = chroma * Math.cos(hue * Math.PI / 180),
         b = chroma * Math.sin(hue * Math.PI / 180),
@@ -88,11 +88,27 @@ function oklchToRgb([lightness, chroma, hue]) {
          4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
         -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
         -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
-    ].map(value => {
-        const clamped = Math.min(1, Math.max(0, value));
+    ]
+}
 
-        return clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * (clamped ** (1 / 2.4)) - 0.055
-    })
+/**
+ * @summary Clamps a linear-light sRGB channel to `[0, 1]` and gamma-encodes it into `[0, 1]`.
+ * @param {Number} value Linear-light sRGB channel
+ * @returns {Number} Gamma-encoded `[0, 1]` sRGB channel
+ */
+export function encodeLinearSrgbChannel(value) {
+    const clamped = Math.min(1, Math.max(0, value));
+
+    return clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * (clamped ** (1 / 2.4)) - 0.055
+}
+
+/**
+ * @summary Converts an OKLCH colour into gamma-encoded sRGB, clamped to the gamut.
+ * @param {Number[]} lch Lightness 0 to 1, chroma, hue in degrees
+ * @returns {Number[]} `[r, g, b]`, each 0 to 1
+ */
+function oklchToRgb(lch) {
+    return oklchToLinearSrgb(lch).map(encodeLinearSrgbChannel)
 }
 
 /**

@@ -90,6 +90,7 @@ import {
     CONTRAST_PAIRS,
     contrastRatio,
     createSchemeColorReader,
+    encodeLinearSrgbChannel,
     evaluateThemeContrastReport,
     evaluateThemePairContrast,
     formatThemeContrastReport,
@@ -97,12 +98,21 @@ import {
     matchesThemeFolder,
     matchesThemeSelector,
     measurePairWithReader,
+    oklchToLinearSrgb,
     parseColor,
     parseContrastCli,
     resolveValue
 } from './themePaletteContrast.mjs';
 
-export {CONTRAST_PAIRS, contrastRatio, formatThemeContrastReport, parseColor, resolveValue};
+export {
+    CONTRAST_PAIRS,
+    contrastRatio,
+    encodeLinearSrgbChannel,
+    formatThemeContrastReport,
+    oklchToLinearSrgb,
+    parseColor,
+    resolveValue
+};
 
 /**
  * @summary Whether a custom property has a palette or role shape under the shared classifier.

@@ -13,6 +13,11 @@ import {
     resolveThemeFolders
 }                           from '../util/themeCss.mjs';
 import {themeCssRoots}      from '../util/themeCssRoots.mjs';
+import {
+    applyOklchPaletteToGlobalCss,
+    inspectGeneratedThemePalette,
+    parseCliPaletteArgs
+}                           from '../util/themeOklchPalette.mjs';
 
 const baseFolderPattern  = /^[a-z0-9]+(?:[_-][a-z0-9]+)*$/i,
       destinationPattern = /^theme-[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -166,14 +171,30 @@ function retargetCss(content, source, replacements) {
 
 /**
  * @summary Creates an editable theme snapshot without changing existing themes or application config.
+ * When opt-in `palette` `{hue, chroma}` slot inputs are supplied, rewrites the generated `Global.css`
+ * 7x11 `--neo-palette-<slot>-<grade>` ramp once (fitting chroma into unclamped linear-sRGB at fixed
+ * lightness and hue) and reports any remaining role-contrast failures through `onDiagnostics`.
  * @param {Object} options
  * @param {String} options.cwd Workspace or Engine repository root.
- * @param {String} options.baseTheme Existing theme folder resolved from the theme map, e.g. theme-neo-dark.
- * @param {String} options.themeName New theme folder, e.g. theme-acme.
+ * @param {String} [options.baseTheme] Existing theme folder resolved from the theme map (defaults to `'theme-neo'` when `palette` is supplied).
+ * @param {String} options.themeName New theme folder, e.g. `theme-acme`.
+ * @param {Object<String, {chroma: Number, hue: Number}|Number[]>} [options.palette] Opt-in 7-slot `{hue, chroma}` authoring input.
+ * @param {Number[]|String} [options.lightness] Optional 11-grade descending OKLCH lightness ladder for `palette`.
+ * @param {Function} [options.onDiagnostics] Optional callback invoked with `{allFailures, failures, names, palettes}` when `palette` is supplied.
  * @returns {String} Absolute generated theme directory.
  */
-export function generateTheme({cwd, baseTheme, themeName}) {
+export function generateTheme({cwd, baseTheme, themeName, palette, lightness, onDiagnostics}) {
     cwd = fs.realpathSync(cwd);
+
+    const hasPalette = palette !== undefined;
+
+    if (lightness !== undefined && !hasPalette) {
+        throw new Error('Lightness ladder requires opt-in palette slot inputs.');
+    }
+
+    if (hasPalette && baseTheme === undefined) {
+        baseTheme = 'theme-neo';
+    }
 
     if (typeof themeName !== 'string' || !destinationPattern.test(themeName) || themeName === 'theme-base') {
         throw new Error('Theme names must use theme- followed by lowercase letters, numbers and single hyphens.');
@@ -218,11 +239,16 @@ export function generateTheme({cwd, baseTheme, themeName}) {
 
         for (const entry of fs.readdirSync(directory, {withFileTypes: true})) {
             const source   = path.join(directory, entry.name),
-                  relative = path.relative(baseRoot, source);
+                  relative = path.relative(baseRoot, source),
+                  relPosix = relative.replaceAll('\\', '/');
 
             if (entry.isDirectory()) {
                 visit(source, baseRoot);
             } else if (entry.isFile()) {
+                if (hasPalette && (relPosix === 'apps' || relPosix.startsWith('apps/'))) {
+                    continue;
+                }
+
                 const content = fs.readFileSync(source);
                 files.set(relative, source.endsWith('.css')
                     ? retargetCss(content.toString('utf8'), source, replacements)
@@ -240,6 +266,17 @@ export function generateTheme({cwd, baseTheme, themeName}) {
 
     if (!files.has('Global.css')) throw new Error(`Base theme must contain Global.css: ${baseTheme}`);
 
+    if (hasPalette) {
+        const {css} = applyOklchPaletteToGlobalCss({
+            baseTheme,
+            globalCss: String(files.get('Global.css')),
+            lightness,
+            palette
+        });
+
+        files.set('Global.css', css);
+    }
+
     fs.mkdirSync(path.dirname(destination), {recursive: true});
     fs.mkdirSync(destination);
 
@@ -254,6 +291,16 @@ export function generateTheme({cwd, baseTheme, themeName}) {
         throw error;
     }
 
+    if (hasPalette) {
+        const diagnostics = inspectGeneratedThemePalette({
+            cwd,
+            roots,
+            themeClasses: [...replacements.values()],
+            themeName
+        });
+        onDiagnostics?.(diagnostics);
+    }
+
     return destination;
 }
 
@@ -265,18 +312,34 @@ async function main() {
     const {values: options} = parseArgs({options: {
         base       : {type: 'string', short: 'b'},
         help       : {type: 'boolean', short: 'h'},
+        lightness  : {type: 'string', short: 'l'},
         name       : {type: 'string', short: 'n'},
-        noquestions: {type: 'boolean'}
+        noquestions: {type: 'boolean'},
+        palette    : {type: 'string', short: 'p'},
+        slot       : {type: 'string', short: 's', multiple: true}
     }}), cwd = process.cwd();
 
     if (options.help) {
         console.log('Create an editable workspace theme from an existing theme.\n\n' +
             'Usage: create-theme [options]\n' +
-            '  -b, --base <theme>  Base folder, e.g. theme-neo-dark\n' +
-            '  -n, --name <theme>  New folder, e.g. theme-acme\n' +
-            '  --noquestions       Require explicit --name and --base; do not prompt\n' +
-            '  -h, --help          Display help');
+            '  -b, --base <theme>              Base folder, e.g. theme-neo or theme-neo-dark\n' +
+            '  -n, --name <theme>              New folder, e.g. theme-acme\n' +
+            '  -s, --slot <slot=hue,chroma>    Repeatable 7-slot OKLCH ramp input (neutral, accent, brand, danger, warning, success, info)\n' +
+            '  -p, --palette <json-or-file>    JSON object or file path mapping 7 slots to {hue, chroma} or [hue, chroma] (or {slots, lightness})\n' +
+            '  -l, --lightness <l50,...,l950>  Optional 11 descending OKLCH lightness values in (0, 1)\n' +
+            '  --noquestions                   Require explicit --name and --base (defaults --base to theme-neo with --slot/--palette)\n' +
+            '  -h, --help                      Display help');
         return;
+    }
+
+    const rampOptions = parseCliPaletteArgs({
+        lightness: options.lightness,
+        palette  : options.palette,
+        slot     : options.slot
+    }, cwd);
+
+    if (rampOptions && !options.base) {
+        options.base = 'theme-neo';
     }
 
     if (!options.noquestions && (!options.name || !options.base)) {
@@ -295,13 +358,35 @@ async function main() {
         }
     }
 
-    const destination     = generateTheme({cwd, baseTheme: options.base, themeName: options.name}),
+    let paletteDiagnostics = null;
+
+    const destination = generateTheme({
+              cwd,
+              baseTheme: options.base,
+              themeName: options.name,
+              ...(rampOptions ?? {}),
+              onDiagnostics: diagnostics => { paletteDiagnostics = diagnostics; }
+          }),
           declaredClasses = extractThemeClasses(fs.readFileSync(path.join(destination, 'Global.css'), 'utf8')),
           targetClasses   = (declaredClasses.length ? declaredClasses : [`neo-${options.name}`])
               .map(cls => `"${cls}"`)
               .join(', ');
 
     console.log(`Created ${destination}`);
+
+    if (paletteDiagnostics) {
+        if (paletteDiagnostics.failures.length === 0) {
+            console.log(`Palette check: PASS (${paletteDiagnostics.palettes.join(', ')}) — all role-contrast floors met.`);
+        } else {
+            console.log(
+                `Palette contrast warnings (${paletteDiagnostics.failures.length}) — adjust role bindings or slot chroma/lightness in resources/css/${options.name}/Global.css:`
+            );
+            for (const failure of paletteDiagnostics.failures) {
+                console.log(`  ${failure}`);
+            }
+        }
+    }
+
     console.log(
         declaredClasses.length > 1
             ? `Add ${targetClasses} to your application's neo-config.json themes array to select them.`
