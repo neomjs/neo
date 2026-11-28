@@ -280,6 +280,102 @@
             "to": "--neo-planning-ready-color",
             "rule": "neo-prefix+css-property-suffix"
         },
+        "--sp-accent": {
+            "split": ["--neo-sp-eyebrow-color", "--neo-sp-item-border-color-selected", "--neo-sp-pill-accent-border-color"],
+            "rule": "neo-prefix+css-property-suffix",
+            "reason": "One value painted text and borders: eyebrow and status text read the text role, the accent pill and the selected item the border role."
+        },
+        "--sp-accent-ink": {
+            "to": "--neo-sp-pill-accent-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-accent-soft": {
+            "to": "--neo-sp-pill-accent-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-avatar-bg": {
+            "to": "--neo-sp-avatar-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-avatar-ink": {
+            "to": "--neo-sp-avatar-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-bg": {
+            "to": "--neo-sp-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-border": {
+            "to": "--neo-sp-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-border-strong": {
+            "to": "--neo-sp-frame-border-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-btn-primary-bg": {
+            "split": ["--neo-sp-btn-primary-background-color", "--neo-sp-btn-primary-border-color"],
+            "rule": "neo-prefix+css-property-suffix",
+            "reason": "The primary button painted its border with its fill value: the fill reads the background role, the border the border role."
+        },
+        "--sp-btn-primary-ink": {
+            "to": "--neo-sp-btn-primary-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-hover-bg": {
+            "to": "--neo-sp-item-background-color-hover",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-ink": {
+            "to": "--neo-sp-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-mono": {
+            "to": "--neo-sp-label-font-family",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-muted": {
+            "to": "--neo-sp-meta-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-override": {
+            "split": ["--neo-sp-override-color", "--neo-sp-scope-row-override-border-color"],
+            "rule": "neo-prefix+css-property-suffix",
+            "reason": "One value painted text and a border: the override text reads the text role, the override scope row's border the border role."
+        },
+        "--sp-override-soft": {
+            "to": "--neo-sp-scope-row-override-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-sans": {
+            "to": "--neo-sp-font-family",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-scheme": {
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Its one read, the companion viewport's color-scheme, goes: resources/css/src/Global.css sets color-scheme on every themed scope."
+        },
+        "--sp-selected-bg": {
+            "to": "--neo-sp-item-background-color-selected",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-shadow": {
+            "to": "--neo-sp-card-box-shadow",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-surface": {
+            "to": "--neo-sp-card-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-surface-override": {
+            "to": "--neo-sp-nested-card-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
+        "--sp-surface-raised": {
+            "to": "--neo-sp-item-background-color",
+            "rule": "neo-prefix+css-property-suffix"
+        },
         "--tearout-priority": {
             "to": "--neo-example-tearout-priority-background-color",
             "rule": "neo-prefix+css-property-suffix"
