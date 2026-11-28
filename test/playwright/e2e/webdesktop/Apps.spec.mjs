@@ -466,9 +466,24 @@ test.describe('web desktop apps', () => {
         await expect(() => expectInsideWorkspace(page, reports)).toPass();
         await page.mouse.move(0, 0);
 
-        const readRoles = (body, {opacity, wallpaper}) => {
+        const neoGlass = {
+            dark: {
+                glass  : 'rgba(15, 23, 42, 0.74)',
+                border : 'rgba(255, 255, 255, 0.1)',
+                color  : 'rgb(241, 245, 249)',
+                control: 'rgba(226, 232, 240, 0.72)',
+                shadow : 'rgba(2, 6, 23, 0.7) 0px 30px 80px -20px'
+            },
+            light: {
+                glass  : 'rgba(255, 255, 255, 0.78)',
+                border : 'rgba(15, 23, 42, 0.08)',
+                color  : 'rgb(15, 23, 42)',
+                control: 'rgba(15, 23, 42, 0.66)'
+            }
+        };
+
+        const readThemeContext = (body, {glass, wallpaper}) => {
             const probe   = body.appendChild(document.createElement('h2')),
-                  glass   = `color-mix(in srgb, var(--neo-color-background-surface-raised) ${opacity}%, transparent)`,
                   resolve = (property, value) => {
                       probe.style.setProperty(property, value);
                       return getComputedStyle(probe).getPropertyValue(property)
@@ -476,16 +491,8 @@ test.describe('web desktop apps', () => {
 
             try {
                 return {
-                    glass     : resolve('background-color', glass),
                     bgImage   : wallpaper && resolve('background-image', `linear-gradient(${glass}, ${glass}), ${wallpaper}`),
-                    border    : resolve('border-bottom-color', 'var(--neo-color-border-default)'),
-                    color     : resolve('color', 'var(--neo-color-text-default)'),
-                    control   : resolve('color', 'var(--neo-color-text-muted)'),
-                    glyph     : resolve('color', 'var(--neo-color-text-on-accent)'),
                     gridHeader: resolve('background-color', 'var(--neo-color-background-surface-raised)'),
-                    radius    : resolve('border-radius', 'var(--neo-radius-extra-large)'),
-                    iconRadius: resolve('border-radius', 'var(--neo-radius-medium)'),
-                    shadow    : resolve('box-shadow', 'var(--neo-elevation-4)'),
                     h2Font    : getComputedStyle(probe).fontFamily
                 }
             } finally {
@@ -493,7 +500,7 @@ test.describe('web desktop apps', () => {
             }
         };
 
-        const darkRoles = await page.locator('body').evaluate(readRoles, {opacity: 74});
+        const darkContext = await page.locator('body').evaluate(readThemeContext, {});
         await expect.poll(() => reports.evaluate(element => {
             const style = getComputedStyle(element),
                   read  = selector => getComputedStyle(element.querySelector(selector)),
@@ -514,17 +521,13 @@ test.describe('web desktop apps', () => {
                 iconWidth   : icon.width
             }
         })).toEqual({
-            glass       : darkRoles.glass,
-            border      : darkRoles.border,
-            color       : darkRoles.color,
-            title       : darkRoles.color,
-            control     : darkRoles.control,
-            gridHeader  : darkRoles.gridHeader,
-            radius      : darkRoles.radius,
-            shadow      : darkRoles.shadow,
-            iconColor   : darkRoles.glyph,
+            ...neoGlass.dark,
+            title       : neoGlass.dark.color,
+            gridHeader  : darkContext.gridHeader,
+            radius      : '16px',
+            iconColor   : 'rgb(255, 255, 255)',
             iconFontSize: '12px',
-            iconRadius  : darkRoles.iconRadius,
+            iconRadius  : '7px',
             iconWidth   : '24px'
         });
 
@@ -563,42 +566,43 @@ test.describe('web desktop apps', () => {
                   }
               });
 
-        async function expectPopupSurface(scheme, opacity, desktopWallpaper) {
-            const theme = new RegExp(`neo-theme-neo-${scheme}`);
+        async function expectPopupSurface(scheme, desktopWallpaper) {
+            const theme = new RegExp(`neo-theme-neo-${scheme}`),
+                  paint = neoGlass[scheme];
             await expect(page.locator('body')).toHaveClass(theme);
             await expect(popup.locator('body')).toHaveClass(theme);
             expect(desktopWallpaper).toContain('radial-gradient');
 
-            const roles = await popup.locator('body').evaluate(readRoles, {opacity, wallpaper: desktopWallpaper});
-            expect(roles.bgImage).toContain('linear-gradient');
+            const context = await popup.locator('body').evaluate(readThemeContext, {glass: paint.glass, wallpaper: desktopWallpaper});
+            expect(context.bgImage).toContain('linear-gradient');
             await expect.poll(readPopupSurface).toEqual({
-                bgImage      : roles.bgImage,
+                bgImage      : context.bgImage,
                 bodyWrapBg   : 'rgba(0, 0, 0, 0)',
-                color        : roles.color,
-                title        : roles.color,
-                control      : roles.control,
-                gridHeader   : roles.gridHeader,
-                h2Font       : darkRoles.h2Font,
-                iconColor    : roles.glyph,
+                color        : paint.color,
+                title        : paint.color,
+                control      : paint.control,
+                gridHeader   : context.gridHeader,
+                h2Font       : darkContext.h2Font,
+                iconColor    : 'rgb(255, 255, 255)',
                 iconFontSize : '12px',
-                iconRadius   : roles.iconRadius,
+                iconRadius   : '7px',
                 iconWidth    : '24px',
                 tbBg         : 'rgba(0, 0, 0, 0)',
                 tbBorder     : 'solid',
-                tbBorderColor: roles.border
+                tbBorderColor: paint.border
             })
         }
 
         const darkWallpaper = await wallpaper();
-        await expectPopupSurface('dark', 74, darkWallpaper);
+        await expectPopupSurface('dark', darkWallpaper);
 
         await page.getByRole('button', {name: 'Switch theme'}).click();
         await expect.poll(wallpaper).not.toBe(darkWallpaper);
-        await expectPopupSurface('light', 78, await wallpaper());
+        await expectPopupSurface('light', await wallpaper());
 
         await page.getByRole('button', {name: 'Switch theme'}).click();
         await expect.poll(wallpaper).toBe(darkWallpaper);
-        await expectPopupSurface('dark', 74, darkWallpaper);
+        await expectPopupSurface('dark', darkWallpaper);
 
         await Promise.all([
             popup.waitForEvent('close'),

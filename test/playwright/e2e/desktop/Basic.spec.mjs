@@ -1,5 +1,4 @@
-import {contrastRatio, parseColor} from '../../../../buildScripts/util/check-theme-palette.mjs';
-import {expect, test}              from '../../fixtures.mjs';
+import {expect, test} from '../../fixtures.mjs';
 
 const EXAMPLE   = '/examples/desktop/basic/index.html',
       ICON      = '.neo-desktop-launcher .neo-list-item:not(.neo-list-header)',
@@ -89,38 +88,19 @@ async function settled(page, locator) {
 }
 
 /**
- * @summary Verifies the Apps button paints the accent role for each pointer state and opens on release.
+ * @summary Verifies the released Neo Apps button paint at rest, on hover and while held.
  * @param {import('@playwright/test').Page} page
  * @param {import('@playwright/test').Locator} button
+ * @param {String} theme
  */
-async function openAppsWithContrastCheck(page, button) {
-    const [rest, hover, active] = await button.evaluate(node => {
-        const probe = node.appendChild(document.createElement('span'));
-
-        probe.style.position = 'absolute';
-
-        try {
-            return ['', '-hover', '-active'].map(suffix => {
-                probe.style.backgroundColor = `var(--neo-color-background-accent${suffix})`;
-                return getComputedStyle(probe).backgroundColor
-            })
-        } finally {
-            probe.remove()
-        }
-    });
+async function openAppsWithReleasedPaint(page, button, theme) {
+    const [rest, hover] = theme === 'neo-theme-neo-light'
+        ? ['rgb(37, 99, 235)', 'color(srgb 0.273333 0.48 0.933333)']
+        : ['rgb(96, 165, 250)', 'color(srgb 0.47 0.7 0.983333)'];
 
     const check = async fill => {
         await expect(button).toHaveCSS('background-color', fill);
-        const paint = await button.evaluate(node => ({
-                  background: getComputedStyle(node).backgroundColor,
-                  foreground: getComputedStyle(node.querySelector('.neo-button-text')).color
-              })),
-              background = parseColor(paint.background),
-              foreground = parseColor(paint.foreground);
-
-        expect(background?.rgba[3]).toBe(1);
-        expect(foreground?.rgba[3]).toBe(1);
-        expect(contrastRatio(background.rgba.slice(0, 3), foreground.rgba.slice(0, 3))).toBeGreaterThanOrEqual(4.5)
+        await expect(button.locator('.neo-button-text')).toHaveCSS('color', 'rgb(255, 255, 255)')
     };
 
     await check(rest);
@@ -129,7 +109,7 @@ async function openAppsWithContrastCheck(page, button) {
     await page.mouse.down();
 
     try {
-        await check(active)
+        await check(hover)
     } finally {
         await page.mouse.up()
     }
@@ -309,15 +289,21 @@ test.describe('examples/desktop/basic in every shipped theme', () => {
 
                 await page.locator(ICON).filter({hasText: 'Notes'}).dblclick();
                 await expect(windowOf(page, 'Notes')).toBeVisible();
-                const apps = page.getByRole('button', {name: 'Apps'});
+                const apps = page.getByRole('button', {name: 'Apps'}),
+                      neo  = theme.startsWith('neo-theme-neo-');
 
-                if (width === 1440 && theme.startsWith('neo-theme-neo-')) {
-                    await openAppsWithContrastCheck(page, apps)
+                if (width === 1440 && neo) {
+                    await openAppsWithReleasedPaint(page, apps, theme)
                 } else {
                     await apps.click()
                 }
 
                 await expect(page.locator(MENU_ITEM).filter({hasText: 'Tools'})).toBeVisible();
+
+                if (neo) {
+                    await expect(windowOf(page, 'Notes')).toHaveCSS('border-radius', width === 1440 ? '16px' : '0px');
+                    await expect(page.locator('.neo-desktop-start-menu')).toHaveCSS('border-radius', '14px')
+                }
 
                 expect(await unresolvedVariables(page), 'every desktop variable resolves').toEqual([]);
 

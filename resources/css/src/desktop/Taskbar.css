@@ -71,6 +71,7 @@
 .neo-viewport:has(.neo-desktop) .neo-menu-list {
     --neo-menu-list-background-color           : var(--neo-desktop-start-menu-background-color);
     --neo-menu-list-border-color               : var(--neo-desktop-start-menu-border-color);
+    --neo-menu-list-border-radius              : var(--neo-desktop-start-menu-border-radius);
     --neo-menu-list-item-background-color-hover: var(--neo-desktop-start-menu-item-background-color-hover);
     --neo-menu-list-item-color                 : var(--neo-desktop-start-menu-color);
     --neo-menu-list-item-icon-color            : var(--neo-desktop-start-menu-icon-color);
@@ -78,7 +79,6 @@
     --neo-menu-list-item-padding               : 8px 12px;
 
     backdrop-filter: blur(24px) saturate(160%);
-    border-radius  : var(--neo-desktop-start-menu-border-radius);
     box-shadow     : var(--neo-desktop-start-menu-box-shadow);
     min-width      : 220px;
     padding        : 6px;
