@@ -17,6 +17,7 @@
             color         : var(--neo-combobox-input-hint-color);
             font-family   : var(--neo-textfield-input-font-family);
             font-size     : var(--neo-textfield-input-font-size);
+            font-style    : var(--neo-textfield-input-font-style);
             font-weight   : var(--neo-textfield-input-font-weight);
             inset         : 0;
             line-height   : var(--neo-textfield-input-line-height);
