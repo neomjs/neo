@@ -82,5 +82,35 @@
             "dist_prod": "dist/production/examples/tooltip/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "swipeable-sheet",
+        "family": "dialogs",
+        "order": 425,
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
+        "feature": "A three-position sheet with an independently scrolling list of 30 places",
+        "lookFor": "Drag the handle between heights, or focus it and use the arrow keys.",
+        "keywords": [
+            "bottom sheet",
+            "sheet",
+            "snap",
+            "drag",
+            "keyboard"
+        ],
+        "featured": false,
+        "image": "devmode/swipeable-sheet-14.jpg",
+        "hasLightCover": true,
+        "name": "Swipeable Sheet",
+        "sourceUrl": "examples/sheet/base",
+        "urls": {
+            "devmode": "examples/sheet/base/index.html",
+            "dist_dev": "dist/development/examples/sheet/base/index.html",
+            "dist_esm": "dist/esm/examples/sheet/base/index.html",
+            "dist_prod": "dist/production/examples/sheet/base/index.html"
+        },
+        "hiddenIn": []
     }
 ]

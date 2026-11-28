@@ -237,5 +237,65 @@
         "component": "CircleList",
         "feature": "Groups as circles in a list, each showing its member count",
         "lookFor": "Switch Sort to DESC, then rename a group in the panel."
+    },
+    {
+        "id": "swipe-actions",
+        "family": "lists",
+        "order": 1402,
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
+        "feature": "Archive and undo in a buffered reading queue of 500 items",
+        "lookFor": "Swipe a row to reveal Archive, or open its actions menu. Undo restores the item.",
+        "keywords": [
+            "gesture",
+            "swipe",
+            "archive",
+            "undo",
+            "buffered list"
+        ],
+        "featured": false,
+        "image": "devmode/swipe-actions-14.jpg",
+        "hasLightCover": true,
+        "name": "List Swipe Actions",
+        "sourceUrl": "examples/list/swipeActions",
+        "urls": {
+            "devmode": "examples/list/swipeActions/index.html",
+            "dist_dev": "dist/development/examples/list/swipeActions/index.html",
+            "dist_esm": "dist/esm/examples/list/swipeActions/index.html",
+            "dist_prod": "dist/production/examples/list/swipeActions/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "pull-to-refresh",
+        "family": "lists",
+        "order": 1404,
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
+        "feature": "A notes feed refreshes from the top while keeping native scrolling",
+        "lookFor": "On a supported touch browser, pull down at the top. You can also reach Refresh with Tab.",
+        "keywords": [
+            "pull to refresh",
+            "gesture",
+            "refresh",
+            "feed",
+            "keyboard"
+        ],
+        "featured": false,
+        "image": "devmode/pull-to-refresh-14.jpg",
+        "hasLightCover": true,
+        "name": "Pull to Refresh",
+        "sourceUrl": "examples/list/pullToRefresh",
+        "urls": {
+            "devmode": "examples/list/pullToRefresh/index.html",
+            "dist_dev": "dist/development/examples/list/pullToRefresh/index.html",
+            "dist_esm": "dist/esm/examples/list/pullToRefresh/index.html",
+            "dist_prod": "dist/production/examples/list/pullToRefresh/index.html"
+        },
+        "hiddenIn": []
     }
 ]
