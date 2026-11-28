@@ -219,26 +219,6 @@
         "lookFor": "Scroll through the records, then raise bufferRowRange or itemHeight in the panel."
     },
     {
-        "id": "list-circle",
-        "kind": "component",
-        "image": "devmode/tiles/list-circle-14.jpg",
-        "hasLightCover": true,
-        "name": "Circle list",
-        "sourceUrl": "examples/list/circle",
-        "urls": {
-            "devmode": "examples/list/circle/index.html",
-            "dist_dev": "dist/development/examples/list/circle/index.html",
-            "dist_esm": "dist/esm/examples/list/circle/index.html",
-            "dist_prod": "dist/production/examples/list/circle/index.html"
-        },
-        "hiddenIn": [],
-        "family": "lists",
-        "order": 1410,
-        "component": "CircleList",
-        "feature": "Groups as circles in a list, each showing its member count",
-        "lookFor": "Switch Sort to DESC, then rename a group in the panel."
-    },
-    {
         "id": "swipe-actions",
         "family": "lists",
         "order": 1402,
@@ -297,5 +277,25 @@
             "dist_prod": "dist/production/examples/list/pullToRefresh/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "list-circle",
+        "kind": "component",
+        "image": "devmode/tiles/list-circle-14.jpg",
+        "hasLightCover": true,
+        "name": "Circle list",
+        "sourceUrl": "examples/list/circle",
+        "urls": {
+            "devmode": "examples/list/circle/index.html",
+            "dist_dev": "dist/development/examples/list/circle/index.html",
+            "dist_esm": "dist/esm/examples/list/circle/index.html",
+            "dist_prod": "dist/production/examples/list/circle/index.html"
+        },
+        "hiddenIn": [],
+        "family": "lists",
+        "order": 1410,
+        "component": "CircleList",
+        "feature": "Groups as circles in a list, each showing its member count",
+        "lookFor": "Switch Sort to DESC, then rename a group in the panel."
     }
 ]
