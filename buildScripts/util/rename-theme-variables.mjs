@@ -21,7 +21,7 @@ import fs                from 'node:fs';
 import path              from 'node:path';
 import {fileURLToPath}   from 'node:url';
 import isEntryModule     from './isEntryModule.mjs';
-import {stripJsComments} from './check-theme-class-prefix.mjs';
+import {stripJsComments} from './stripJsComments.mjs';
 
 const
     dirname         = path.dirname(fileURLToPath(import.meta.url)),
