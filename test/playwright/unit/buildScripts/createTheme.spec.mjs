@@ -715,10 +715,12 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
 
         expect(cliOut).toContain('Palette check: PASS (neo-theme-studio-light (light), neo-theme-studio-dark (dark))');
 
-        const targetDir  = path.join(cssRoot, 'theme-studio'),
-              globalPath = path.join(targetDir, 'Global.css');
+        const baseDir    = path.join(engineRoot, 'resources/css/theme-neo'),
+              targetDir  = path.join(cssRoot, 'theme-studio'),
+              globalPath = path.join(targetDir, 'Global.css'),
+              files      = dir => snapshot(dir).filter(([, kind]) => kind !== 'directory').map(([file]) => file);
 
-        expect(fs.readdirSync(targetDir)).toEqual(['Global.css']);
+        expect(files(targetDir)).toEqual(files(baseDir).filter(file => file.split(path.sep, 1)[0] !== 'apps'));
         expect(verifySerializedPaletteGamut(read(globalPath), LINEAR_SRGB_GAMUT_TOLERANCE).checked).toBe(77);
 
         // Hand-edit one role in Global.css and build themes: the edited CSS compiles directly with no manifest or regeneration
