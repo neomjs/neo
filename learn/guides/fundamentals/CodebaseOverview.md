@@ -191,7 +191,7 @@ A complete form management system that goes beyond HTML forms:
 - **True Nested Forms**: Forms can contain other forms (impossible in HTML)
 - **Detached Validation**: Validate forms that aren't mounted in the DOM
 - **Integrated State Provider**: Form state lives in the App Worker
-- **20+ Field Types**: Text, Number, Date, Time, Picker, ComboBox, Chip, Currency, Phone, Email, URL, Password, Search, Range, Color, Country, FileUpload, Hidden, Switch, Radio, CheckBox
+- **26 Field Types**: CheckBox, Chip, Color, ComboBox, Country, Currency, Date, Display, Email, FileUpload, Hidden, IBAN, Number, Password, Phone, Picker, Radio, Range, Search, Select, Switch, Text, TextArea, Time, Url, ZipCode
 - **Multi-step Wizards**: Preserve state across navigation
 
 ---
