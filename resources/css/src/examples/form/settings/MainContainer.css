@@ -1,6 +1,6 @@
 .neo-phone-settings {
-    background: var(--neo-color-background-canvas);
-    color     : var(--neo-color-text-default);
+    background: var(--neo-color-background-canvas, transparent);
+    color     : var(--neo-color-text-default, inherit);
     overflow-y: auto;
     padding   : max(16px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
 
@@ -30,9 +30,9 @@
     }
 
     .neo-phone-settings-section {
-        background   : var(--neo-color-background-surface-raised);
-        border       : 1px solid var(--neo-color-border-default);
-        border-radius: var(--neo-radius-large);
+        background   : var(--neo-color-background-surface-raised, transparent);
+        border       : 1px solid var(--neo-color-border-default, currentColor);
+        border-radius: var(--neo-radius-large, 0);
         gap          : 10px;
         padding      : 14px;
     }

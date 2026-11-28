@@ -22,18 +22,10 @@ class MainContainer extends Viewport {
     static config = {
         /** @member {String} className='Neo.examples.form.settings.MainContainer' */
         className: 'Neo.examples.form.settings.MainContainer',
-        /** @member {String[]} cls=['neo-phone-settings'] */
+        /**
+         * @member {String[]} cls=['neo-phone-settings']
+         */
         cls: ['neo-phone-settings'],
-        /** @member {Object} layout={ntype:'vbox',align:'center'} */
-        layout: {ntype: 'vbox', align: 'center'},
-        /** @member {Object} stateProvider */
-        stateProvider: {
-            module: StateProvider,
-            data  : {
-                settings: {...DEFAULT_SETTINGS},
-                saved   : {...DEFAULT_SETTINGS}
-            }
-        },
         /** @member {Object[]} items */
         items: [{
             module: Container,
@@ -133,7 +125,19 @@ class MainContainer extends Viewport {
                 text   : 'Save settings',
                 ui     : 'primary'
             }]
-        }]
+        }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'center'}
+         */
+        layout: {ntype: 'vbox', align: 'center'},
+        /** @member {Object} stateProvider */
+        stateProvider: {
+            module: StateProvider,
+            data  : {
+                settings: {...DEFAULT_SETTINGS},
+                saved   : {...DEFAULT_SETTINGS}
+            }
+        }
     }
 
     /**
