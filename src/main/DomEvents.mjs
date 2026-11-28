@@ -299,6 +299,8 @@ class DomEvents extends Base {
 
         switch (event.type) {
             case 'mousemove':
+            case 'pointerenter':
+            case 'pointerleave':
                 Object.assign(config.data, me.getMouseEventData(event));
                 break
             default:

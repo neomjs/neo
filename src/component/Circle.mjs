@@ -188,9 +188,9 @@ class Circle extends Component {
         }
 
         me.addDomListeners([{
-            mouseenter: me.expand,
-            mouseleave: me.collapse,
-            scope     : me
+            pointerenter: me.onHoverEnter,
+            pointerleave: me.onHoverLeave,
+            scope       : me
         }, {
             contextmenu: me.onContextMenu,
             delegate   : 'neo-circle-back',
@@ -817,6 +817,28 @@ class Circle extends Component {
             me.set({rotationIndex: gesture.index, rotateZ: gesture.angle})
         } else if (Number.isFinite(rotation)) {
             me.applyInputRotation(gesture.angle + rotation)
+        }
+    }
+
+    /**
+     * @summary Expands Circle when a mouse pointer enters its surface.
+     * @param {Object} data
+     * @protected
+     */
+    onHoverEnter(data) {
+        if (data.pointerType === 'mouse') {
+            this.expand()
+        }
+    }
+
+    /**
+     * @summary Collapses Circle when a mouse pointer leaves its surface.
+     * @param {Object} data
+     * @protected
+     */
+    onHoverLeave(data) {
+        if (data.pointerType === 'mouse') {
+            this.collapse()
         }
     }
 

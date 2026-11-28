@@ -147,6 +147,39 @@ async function lastPhase(receipt, phase, rotation) {
     return event.gestureId
 }
 
+test('touch keeps the chosen presentation and mouse hover still expands Circle', async ({page}) => {
+    await page.setViewportSize({width: 402, height: 714});
+
+    const {cdp, circle, errors, readApp} = await bootCircle(page),
+          collapsed = () => expect.poll(async () => (await readApp()).collapsed),
+          disc      = circle.locator('.neo-circle-front .neo-circle');
+
+    try {
+        await page.getByRole('button', {name: 'Collapse', exact: true}).tap();
+        await collapsed().toBe(true);
+
+        const box = await disc.boundingBox();
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await collapsed().toBe(true);
+
+        await page.getByRole('button', {name: 'Expand', exact: true}).tap();
+        await collapsed().toBe(false);
+        await page.getByRole('button', {name: 'Collapse', exact: true}).tap();
+        await collapsed().toBe(true);
+
+        await page.mouse.move(0, 0);
+        const next = await disc.boundingBox();
+        await page.mouse.move(next.x + next.width / 2, next.y + next.height / 2);
+        await collapsed().toBe(false);
+        await page.mouse.move(0, 0);
+        await collapsed().toBe(true);
+        expect(errors).toEqual([])
+    } finally {
+        await cdp.detach()
+    }
+});
+
 test('real Circle applies signed two-contact turns from its wheel angle and clamps both limits', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
 
