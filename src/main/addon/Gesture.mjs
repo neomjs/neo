@@ -424,14 +424,18 @@ class Gesture extends Base {
 
     /**
      * @summary Hands WebKit's two-finger recognition to `Transform` for the touch sequence of the same trust, and
-     * keeps the native zoom off a pinch or rotation that a claim owns. Page pinch-zoom elsewhere stays native.
+     * keeps the native zoom off a pinch or rotation that a claim owns: one that admitted both contacts. A pair with a
+     * contact outside the claim's node, and page pinch-zoom elsewhere, stay native.
      * @param {GestureEvent} event
      * @protected
      */
     onWebKitGesture(event) {
         const sequence = this.#touchSequences.get(event.isTrusted);
 
-        if (sequence && ['pinch', 'rotate'].some(family => sequence.claims.get(family)?.live)) {
+        if (sequence && ['pinch', 'rotate'].some(family => {
+            const claim = sequence.claims.get(family);
+            return claim?.live && claim.ids.size >= 2
+        })) {
             event.cancelable && event.type !== 'gestureend' && event.preventDefault();
             this.#transform.trackWebKit(sequence, event)
         }

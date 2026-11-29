@@ -241,7 +241,21 @@ test.describe('on WebKit, where GestureEvent exists (#22802)', () => {
             // A pinch that no claim owns stays the page's own
             await touches('touchstart', null, [[3, 10, 10], [4, 60, 10]]);
             expect(await gesture('gesturestart', null)).toBe(false);
-            await touches('touchend', null, [[3, 10, 10], [4, 60, 10]])
+            await touches('touchend', null, [[3, 10, 10], [4, 60, 10]]);
+
+            // So does a mixed pair: the claim admits only the contact that starts on its node
+            const before = await phases();
+
+            await page.evaluate(({x, y}) => {
+                const target = document.getElementById('transform-target'),
+                      list   = [new Touch({clientX: x, clientY: y, identifier: 5, target}),
+                                new Touch({clientX: 10, clientY: 10, identifier: 6, target: document.body})];
+
+                target.dispatchEvent(new TouchEvent('touchstart', {bubbles: true, cancelable: true, changedTouches: list, targetTouches: [list[0]], touches: list}))
+            }, {x: box.x + 60, y: box.y + 80});
+            expect(await gesture('gesturestart', 'transform-target')).toBe(false);
+            expect(await gesture('gesturechange', 'transform-target', 2, 45)).toBe(false);
+            expect(await phases()).toEqual(before)
         } finally {
             await cdp.detach()
         }
