@@ -67,7 +67,7 @@ test.describe('Docs app class and source routes', () => {
         await results.locator('summary').press('Enter');
         await expect(results.getByText('resources/css/theme-base/button/Base.css')).toBeVisible();
         await expect(results).toContainText(/resources\/css\/src\/button\/Base\.css:\d+/);
-        await expect(header).toHaveText('Neo.button.Base');
+        await expect(header.locator('.neo-docs-header-text')).toHaveText('Neo.button.Base');
         await expect(page).toHaveURL(/#\/viewClass\/Neo\.button\.Base$/);
 
         await sourceRow(doc, 'Neo.button.Base').click();
@@ -181,5 +181,20 @@ test.describe('Docs app class and source routes', () => {
         await tabHeader(page, first).click();
         await expect(page).toHaveURL(new RegExp(`#${first}$`));
         await expect(tabHeader(page, first)).toHaveClass(/pressed/)
+    });
+
+    test('prose written after @summary renders under the class title and in the member list', async ({page}) => {
+        // Neo.button.Base keeps all of its class prose in @summary
+        await page.goto(`${DOCS}#/viewClass/Neo.button.Base`);
+        await expect(page.locator('[id="Neo.button.Base"] .neo-docs-header-description'))
+            .toContainText('The default button component for the Neo.mjs framework.');
+
+        // Neo.component.Base has a description and no @summary, its addCls() a @summary and no description
+        await page.evaluate(() => {location.hash = '/viewClass/Neo.component.Base'});
+        const doc = page.locator('[id="Neo.component.Base"]');
+
+        await expect(doc.locator('.neo-docs-header-description')).toHaveText('Base class for all Components which have a DOM representation');
+        await doc.getByPlaceholder('Filter Members').fill('addCls');
+        await expect(doc.locator('.docs-classhierarchy-memberslist')).toContainText('Adds one or more classes to the VDOM root.')
     });
 });
