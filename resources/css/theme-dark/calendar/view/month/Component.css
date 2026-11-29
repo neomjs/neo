@@ -9,3 +9,7 @@
     --neo-calendar-month-weekend-background-color: rgba(50, 50, 60, .35);
     --neo-calendar-month-year-color              : #ccc;
 }
+
+:root .neo-theme-dark {
+    --neo-calendar-month-header-background-color: initial;
+}

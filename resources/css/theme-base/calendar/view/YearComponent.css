@@ -1,0 +1,20 @@
+[class*="neo-theme-"] {
+    --neo-calendar-year-cell-border-color    : var(--neo-color-border-default);
+    --neo-calendar-year-cell-color           : var(--neo-color-text-default);
+    --neo-calendar-year-month-color          : var(--neo-color-text-default);
+    --neo-calendar-year-week-background-color: var(--neo-color-background-surface-raised);
+    --neo-calendar-year-week-color           : var(--neo-color-text-muted);
+    --neo-calendar-year-year-color           : var(--neo-color-text-default);
+    --neo-calendar-year-cell-content-background-color-focus: var(--neo-color-background-selected-strong);
+    --neo-calendar-year-cell-content-color-focus: var(--neo-color-text-default);
+    --neo-calendar-year-cell-content-outline-focus: 2px solid var(--neo-color-focus-ring);
+    --neo-calendar-year-cell-content-outline-offset-focus: -2px;
+    --neo-calendar-year-cell-content-box-shadow-focus: inset 0 0 0 1px var(--neo-color-background-inverse);
+    --neo-calendar-year-events-low-background-color: color-mix(in srgb, var(--neo-color-background-selected) 32%, transparent);
+    --neo-calendar-year-events-medium-background-color: color-mix(in srgb, var(--neo-color-background-selected) 65%, transparent);
+    --neo-calendar-year-events-high-background-color: var(--neo-color-background-selected);
+    --neo-calendar-year-today-background-color: var(--neo-color-background-accent);
+    --neo-calendar-year-today-color: var(--neo-color-text-on-accent);
+    --neo-calendar-year-today-background-color-focus: var(--neo-color-background-accent);
+    --neo-calendar-year-today-color-focus: var(--neo-color-text-on-accent);
+}
