@@ -144,6 +144,27 @@ test('a fresh tap right after a cancelled hold steps once (AC-1)', async ({page}
     }
 });
 
+test('Enter right after a cancelled hold steps once (AC-1)', async ({page}) => {
+    const {button, cdp, center, errors, runs, send} = await bootGallery(page);
+
+    try {
+        await send('touchStart', {...center, id: 1});
+        await expect.poll(async () => (await runs()).length, {timeout: 3000}).toBeGreaterThanOrEqual(2);
+        await send('touchCancel');
+        // Within the release window: a keyboard click carries `detail` 0 and is its own activation
+        await page.waitForTimeout(150);
+
+        const held = (await runs()).length;
+
+        await button.focus();
+        await page.keyboard.press('Enter');
+        await expect.poll(async () => (await runs()).slice(held)).toEqual(['click']);
+        expect(errors).toEqual([])
+    } finally {
+        await cdp.detach()
+    }
+});
+
 test('a held mouse button repeats, and the click its release dispatches adds no step (AC-3)', async ({page}) => {
     const {cdp, center, errors, expectSettled, runs} = await bootGallery(page);
 

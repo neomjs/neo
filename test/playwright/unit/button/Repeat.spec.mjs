@@ -112,6 +112,20 @@ test.describe('Neo.button.Base#repeat (#22852)', () => {
         expect(pressListeners(button)[0].tap).toBe(button.onRepeatTap)
     });
 
+    test('a keyboard click is a step during a hold and right after one', () => {
+        button.onRepeatPressStart({});
+        button.onClick({detail: 0});
+        expect(steps).toBe(2);
+
+        button.onRepeatPressEnd({});
+        button.onClick({detail: 0});
+        expect(steps).toBe(3);
+
+        // The pointer release the window was opened for still adds nothing
+        button.onClick({detail: 1});
+        expect(steps).toBe(3)
+    });
+
     test('a press cancelled before its hold leaves the next click a step', () => {
         button.onRepeatPressEnd({});
         button.onClick({});

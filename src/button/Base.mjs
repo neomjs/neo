@@ -818,8 +818,9 @@ class Button extends Component {
     onClick(data) {
         let me = this;
 
-        // The release can dispatch its click before or after press:end arrives
-        if (me.#repeatController || performance.now() < me.#swallowClickUntil) {
+        // The release can dispatch its click before or after press:end arrives. A keyboard or scripted click
+        // (`detail` 0) is always an activation of its own
+        if (data.detail !== 0 && (me.#repeatController || performance.now() < me.#swallowClickUntil)) {
             me.stopRepeat();
             me.#swallowClickUntil = 0;
             return
