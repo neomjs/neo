@@ -30,6 +30,7 @@
     }
 
     .neo-photo-strip-stage {
+        height      : 280px;
         touch-action: pan-y pinch-zoom;
 
         .neo-carousel-btn {
@@ -51,6 +52,57 @@
         padding   : 10px 14px;
         position  : absolute;
         right     : 0;
+    }
+}
+
+@media (max-width: 640px) {
+    .neo-phone-photo-strip {
+        gap: 12px;
+
+        .neo-photo-strip-header,
+        .neo-photo-strip-controls {
+            background-color: transparent;
+            padding-inline  : 0;
+        }
+
+        .neo-photo-strip-controls button {
+            min-width: 44px;
+        }
+
+        .neo-photo-strip-stage {
+            border-radius: var(--neo-photo-strip-stage-border-radius);
+            height       : clamp(280px, calc(100dvh - 264px), 480px);
+            overflow     : hidden;
+            padding      : 0;
+
+            .neo-carousel-inner {
+                border-radius: inherit;
+
+                &::before,
+                &::after {
+                    display: none;
+                }
+
+                .neo-carousel-item {
+                    display       : flex;
+                    flex-direction: column;
+                    padding       : 0;
+                }
+            }
+
+            img {
+                flex           : 1;
+                height         : auto;
+                min-height     : 0;
+                object-position: 84% center;
+            }
+        }
+
+        .neo-photo-strip-caption {
+            font-weight: 600;
+            position   : static;
+            text-align : start;
+        }
     }
 }
 

@@ -179,6 +179,83 @@ test('locked Task labels fit at their default width and ellipsize when resized',
     }
 });
 
+test('the Launch day connector clears the label and keeps its anchors through resize and scroll', async ({page}) => {
+    const expected = {anchored: true, separateDeparture: true, leavesStartOutward: true, entersFinishFromOutside: true};
+
+    const measure = () => page.evaluate(() => {
+        const paths = ['golive-beta', 'submit-golive', 'landing-golive'].map(id =>
+            document.querySelector(`path[data-dependency-id="${id}"]`));
+
+        if (paths.some(path => !path)) return null;
+
+        let anchored                = true,
+            separateDeparture       = false,
+            leavesStartOutward      = false,
+            entersFinishFromOutside = false;
+
+        for (const path of paths) {
+            const {fromId, toId, type} = path.dataset,
+                  source               = document.querySelector(`.neo-timeline-bar[data-event-id="${fromId}"]`)?.getBoundingClientRect(),
+                  target               = document.querySelector(`.neo-timeline-bar[data-event-id="${toId}"]`)?.getBoundingClientRect(),
+                  matrix               = path.getScreenCTM(),
+                  length               = path.getTotalLength();
+
+            if (!source || !target || !matrix || length < 8) return null;
+
+            const startToFinish = type === 'SF',
+                  point         = distance => path.getPointAtLength(distance).matrixTransform(matrix),
+                  first         = point(0),
+                  last          = point(length),
+                  sourceCenter  = source.top + source.height / 2,
+                  targetCenter  = target.top + target.height / 2;
+
+            anchored &&= Math.abs(first.x - (startToFinish ? source.left : source.right)) < 2
+                && Math.abs(last.x - (startToFinish ? target.right : target.left)) < 2
+                && (startToFinish ? first.y > source.top && first.y < source.bottom : Math.abs(first.y - sourceCenter) < 1)
+                && Math.abs(last.y - targetCenter) < 1;
+
+            if (startToFinish) {
+                separateDeparture       = (first.y - sourceCenter) * Math.sign(targetCenter - sourceCenter) >= 7;
+                leavesStartOutward      = point(4).x < first.x;
+                entersFinishFromOutside = point(length - 4).x > last.x
+            }
+        }
+
+        return {anchored, separateDeparture, leavesStartOutward, entersFinishFromOutside}
+    });
+
+    for (const scheme of ['light', 'dark']) {
+        await page.goto(`/examples/gantt/dependencies/index.html?theme=neo-theme-neo-${scheme}`);
+
+        const launch = page.locator('.neo-timeline-bar[data-event-id="golive"]');
+
+        await expect(launch).toHaveAttribute('aria-label', /^Launch day \(/);
+        await expect(page.locator('.neo-grid-cell.neo-locked-start .neo-tree-content').filter({hasText: /^Launch day$/})).toBeVisible();
+        await expect.poll(measure).toEqual(expected);
+
+        const width = (await launch.boundingBox()).width;
+
+        await dragTaskColumnEdge(page, 48);
+
+        try {
+            await expect.poll(measure).toEqual(expected)
+        } finally {
+            await page.mouse.up()
+        }
+
+        const scrollbar = page.locator('.neo-grid-horizontal-scrollbar'),
+              scroll    = await scrollbar.evaluate(node => {
+                  node.scrollLeft = 30;
+                  return node.scrollLeft
+              });
+
+        expect(scroll).toBeGreaterThan(0);
+        await expect.poll(() => inGantt(page, gantt => gantt.timelineColumn.scrollLeft)).toBe(scroll);
+        await expect.poll(measure).toEqual(expected);
+        expect((await launch.boundingBox()).width).toBeCloseTo(width, 0)
+    }
+});
+
 test('links stay on their bars while the column before the timeline is being resized', async ({page}) => {
     await unlockTaskColumn(page);
     await expect.poll(() => measureLinks(page, LINKS)).toBe('on bars');
