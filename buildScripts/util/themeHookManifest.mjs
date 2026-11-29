@@ -23,16 +23,32 @@ function variableNames(value) {
 }
 
 /**
+ * @summary Describes the source rule and its enclosing selectors without expanding CSS nesting.
+ * @param {Object} declaration PostCSS declaration.
+ * @returns {String} Outer-to-inner selector chain.
+ */
+function selectorChain(declaration) {
+    const selectors = [];
+
+    for (let node = declaration.parent; node; node = node.parent) {
+        if (node.type === 'rule') selectors.push(node.selector)
+    }
+
+    return selectors.reverse().join(' › ')
+}
+
+/**
  * @summary Builds a read-only index of public CSS hooks from the effective theme source roots.
- * @description Shared declarations and structural readers identify each hook. The manifest describes
- * source bindings; the browser still determines the computed value for each instance and theme.
+ * @description Engine declarations are joined by name while structural readers stay grouped by their
+ * CSS file. App and example overrides are outside this public index.
  * @param {String[]} cssRoots Engine, package and workspace CSS roots in override order.
  * @returns {Object} Versioned role names and component hook records keyed by CSS-relative path.
  */
 export function createThemeHookManifest(cssRoots) {
-    const sheets     = new Map(),
-          roles      = new Set(),
-          components = new Map();
+    const sheets       = new Map(),
+          roles        = new Set(),
+          components   = new Map(),
+          declarations = new Map();
 
     for (const root of cssRoots) {
         for (const layer of ['src', 'theme-base']) {
@@ -43,6 +59,8 @@ export function createThemeHookManifest(cssRoots) {
             for (const source of cssFiles(folder)) {
                 const component = path.relative(folder, source).split(path.sep).join('/'),
                       filename  = layer + '/' + component;
+
+                if (component.startsWith('apps/') || component.startsWith('examples/')) continue;
 
                 sheets.set(filename, {component, layer, source})
             }
@@ -59,8 +77,8 @@ export function createThemeHookManifest(cssRoots) {
         const {component, layer, source} = sheets.get(filename),
               hooks                      = components.get(component) ?? new Map();
 
-        const getHook = name => {
-            if (!hooks.has(name)) hooks.set(name, {name, declaredIn: new Set(), roles: new Set(), readers: []});
+        const getReaders = name => {
+            if (!hooks.has(name)) hooks.set(name, []);
             return hooks.get(name)
         };
 
@@ -68,20 +86,22 @@ export function createThemeHookManifest(cssRoots) {
             const names = new Set(variableNames(decl.value));
 
             if (kindOf(decl.prop) === 'component') {
-                const hook = getHook(decl.prop);
+                const binding = declarations.get(decl.prop) ?? {paths: new Set(), roles: new Set()};
 
-                hook.declaredIn.add(filename);
+                binding.paths.add(filename);
                 names.forEach(name => {
-                    if (kindOf(name) === 'role') hook.roles.add(name)
-                })
+                    if (kindOf(name) === 'role') binding.roles.add(name)
+                });
+                declarations.set(decl.prop, binding);
+                if (!hooks.has(decl.prop)) hooks.set(decl.prop, [])
             }
 
             if (layer === 'src') {
                 names.forEach(name => {
                     if (kindOf(name) === 'component') {
-                        getHook(name).readers.push({
+                        getReaders(name).push({
                             property: decl.prop,
-                            selector: decl.parent.selector ?? '',
+                            selector: selectorChain(decl),
                             line    : decl.source.start.line
                         })
                     }
@@ -99,13 +119,13 @@ export function createThemeHookManifest(cssRoots) {
             const hooks = components.get(component);
 
             return [component, [...hooks.keys()].sort().map(name => {
-                const hook = hooks.get(name);
+                const binding = declarations.get(name);
 
                 return {
                     name,
-                    declaredIn: [...hook.declaredIn],
-                    roles     : [...hook.roles].sort(),
-                    readers   : hook.readers
+                    declaredIn: [...(binding?.paths ?? [])].sort(),
+                    roles     : [...(binding?.roles ?? [])].sort(),
+                    readers   : hooks.get(name)
                 }
             })]
         }))

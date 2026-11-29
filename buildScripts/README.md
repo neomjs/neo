@@ -236,8 +236,9 @@ Options:
 
 The theme build writes `resources/theme-hooks.json` in the workspace and each built distribution.
 The manifest lists exact role names and indexes component hooks by CSS-relative file, such as
-`button/Base.css`. Each hook records its declaration locations, role references, and the lines in
-the corresponding `src` stylesheet that read it. The development watcher keeps the index current.
+`button/Base.css`. Each hook records its Engine declaration locations and role references, including
+declarations in other files, and the selector chains and lines where the corresponding `src` sheet
+reads it. The development watcher keeps the index current.
 
 ## `npm run build-threads`
 **Script:** `buildScripts/webpack/buildThreads.mjs`

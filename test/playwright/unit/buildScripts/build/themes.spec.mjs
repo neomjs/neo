@@ -109,6 +109,10 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         write(engine, 'src/button/Base.css', '.old {color: var(--neo-button-retired-color)}');
         write(root, 'src/button/Base.css', '.button:hover {background-color: var(--neo-button-primary-background-color-hover); content: "var(--neo-button-fiction-color)"}');
         write(root, 'theme-base/button/Base.css', '.neo-theme-neo-dark {--neo-button-primary-background-color-hover: var(--neo-color-focus-ring)}');
+        write(engine, 'theme-base/list/Base.css', '.neo-theme-neo-dark {--neo-list-border-color: var(--neo-color-focus-ring)}');
+        write(root, 'src/app/content/SectionsList.css', '.sections-list { &:hover { border-color: var(--neo-list-border-color); outline-color: var(--neo-list-border-color-focus); } }');
+        write(root, 'src/apps/workstation/Viewport.css', '.workstation {--neo-list-border-color: var(--neo-color-text-default)}');
+        write(root, 'theme-base/examples/list/Viewport.css', '.neo-theme-neo-dark {--neo-list-example-color: red}');
 
         runBuild(root, 'all');
 
@@ -123,11 +127,28 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
             schemaVersion: 1,
             roles        : ['--neo-color-focus-ring'],
             components   : {
+                'app/content/SectionsList.css': [{
+                    name      : '--neo-list-border-color',
+                    declaredIn: ['theme-base/list/Base.css'],
+                    roles     : ['--neo-color-focus-ring'],
+                    readers   : [{property: 'border-color', selector: '.sections-list › &:hover', line: 1}]
+                }, {
+                    name      : '--neo-list-border-color-focus',
+                    declaredIn: [],
+                    roles     : [],
+                    readers   : [{property: 'outline-color', selector: '.sections-list › &:hover', line: 1}]
+                }],
                 'button/Base.css': [{
                     name      : '--neo-button-primary-background-color-hover',
                     declaredIn: ['theme-base/button/Base.css'],
                     roles     : ['--neo-color-focus-ring'],
                     readers   : [{property: 'background-color', selector: '.button:hover', line: 1}]
+                }],
+                'list/Base.css': [{
+                    name      : '--neo-list-border-color',
+                    declaredIn: ['theme-base/list/Base.css'],
+                    roles     : ['--neo-color-focus-ring'],
+                    readers   : []
                 }]
             }
         });
