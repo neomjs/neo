@@ -4,12 +4,38 @@
  */
 
 /**
+ * The class that resolves component bindings against local roles in an enclosing theme.
+ * @type {String}
+ */
+export const THEME_SCOPE_CLASS = 'neo-theme-scope';
+
+/**
+ * The allowed category stems of theme role custom properties.
+ * @type {String[]}
+ */
+export const ROLE_CATEGORIES = Object.freeze([
+    'color', 'space', 'control', 'font', 'line-height', 'letter-spacing', 'radius',
+    'border-width', 'focus-ring', 'opacity', 'elevation', 'duration', 'ease'
+]);
+
+const roleName = new RegExp(`^--neo-(?:${ROLE_CATEGORIES.join('|')})-[a-z0-9]+(?:-[a-z0-9]+)*$`);
+
+/**
  * @summary Identifies a named theme carrier. A role scope keeps the enclosing theme.
  * @param {String} cls CSS class token.
  * @returns {Boolean}
  */
 export function isThemeClass(cls) {
-    return cls !== 'neo-theme-scope' && cls.startsWith('neo-theme-')
+    return cls !== THEME_SCOPE_CLASS && cls.startsWith('neo-theme-')
+}
+
+/**
+ * @summary Identifies a role custom property using the same grammar as the theme build.
+ * @param {String} name CSS custom property name.
+ * @returns {Boolean}
+ */
+export function isThemeRole(name) {
+    return typeof name === 'string' && roleName.test(name)
 }
 
 /**
