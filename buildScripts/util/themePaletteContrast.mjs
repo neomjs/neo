@@ -54,6 +54,7 @@ export const CONTRAST_PAIRS = Object.freeze([
         [BORDER + status,      CANVAS,                         3]
     ]),
     [BORDER + 'accent',        CANVAS,                         3],
+    [BORDER + 'accent-hover',  CANVAS,                         3],
     [BORDER + 'brand',         CANVAS,                         3],
     [BORDER + 'strong',        CANVAS,                         3],
     [BORDER + 'strong',        BACKGROUND + 'field',           3],
