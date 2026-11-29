@@ -185,7 +185,7 @@ test.describe('Grid: locked bodies and header toolbars', () => {
         bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false))
     });
 
-    test('a grid created with stripedRows false keeps every body unstriped across a relock, and a body-level value is refused', async () => {
+    test('a grid created with stripedRows false keeps every body unstriped across a relock', async () => {
         grid = await createGrid(store, {}, {}, {stripedRows: false});
 
         let bodies = () => [grid.bodyStart, grid.body, grid.bodyEnd];
@@ -197,11 +197,36 @@ test.describe('Grid: locked bodies and header toolbars', () => {
         grid.columns.get('state').locked = 'end';
         await grid.timeout(50);
 
+        bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false))
+    });
+
+    test('a 14.0 body-level stripedRows seeds the grid, and every body follows it across a relock', async () => {
+        grid = await createGrid(store, {stripedRows: false});
+
+        let bodies = () => [grid.bodyStart, grid.body, grid.bodyEnd];
+
+        expect(grid.stripedRows).toBe(false);
         bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false));
 
-        // The 14.0 shape would set the center body apart from the locked ones, so it fails loud
-        expect(() => Neo.create(GridContainer, {appName: 'GridLockedSubGridConfigsTest', body: {stripedRows: false}, store}))
-            .toThrow('stripedRows is the grid\'s config')
+        grid.columns.get('state').locked = null;
+        await grid.timeout(50);
+        grid.columns.get('state').locked = 'end';
+        await grid.timeout(50);
+
+        bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false));
+
+        // The grid stays the only writer: a later set reaches every body
+        grid.stripedRows = true;
+        await grid.timeout(50);
+
+        bodies().forEach(body => expect(body.stripedRows, body.id).toBe(true))
+    });
+
+    test('a stripedRows the grid is created with wins over a body config\'s', async () => {
+        grid = await createGrid(store, {stripedRows: false}, {}, {stripedRows: true});
+
+        expect(grid.stripedRows).toBe(true);
+        [grid.bodyStart, grid.body, grid.bodyEnd].forEach(body => expect(body.stripedRows, body.id).toBe(true))
     });
 
     test('a locked instance keeps its own identity and placement', async () => {

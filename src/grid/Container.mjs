@@ -236,7 +236,8 @@ class GridContainer extends BaseContainer {
         store_: null,
         /**
          * True paints every second row with the even-row fill. The grid owns it: a set reaches the start, center and
-         * end bodies, and a body a later lock creates follows it.
+         * end bodies, and a body a later lock creates follows it. A body config's value, the 14.0 shape, seeds it
+         * ({@link #seedStripedRows}).
          * @member {Boolean} stripedRows_=true
          * @reactive
          */
@@ -904,9 +905,7 @@ class GridContainer extends BaseContainer {
     beforeSetBody(value, oldValue) {
         const me = this;
 
-        me.assertBodyConfig(value);
-
-        return ClassSystemUtil.beforeSetInstance(value, GridBody, {
+        return ClassSystemUtil.beforeSetInstance(me.seedStripedRows(value), GridBody, {
             flex         : 1,
             gridContainer: me,
             parentId     : me.id,
@@ -999,15 +998,27 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary Refuses a body config that carries `stripedRows`. The grid owns it and sets every body's, so a
-     * body-level value would set the center body apart from the locked bodies a lock creates.
+     * @summary Takes a body config's `stripedRows`, the 14.0 shape, as the grid's value. The grid owns it and sets
+     * every body's, so the returned config drops it: the center body cannot split from the locked bodies a lock
+     * creates. A `stripedRows` the grid itself was created with wins.
      * @param {Object|Neo.grid.Body|null} value The incoming body config
+     * @returns {Object|Neo.grid.Body|null} The body config without `stripedRows`
      * @protected
      */
-    assertBodyConfig(value) {
+    seedStripedRows(value) {
+        let me = this;
+
         if (Neo.typeOf(value) === 'Object' && Object.hasOwn(value, 'stripedRows')) {
-            throw new Error(`${this.className}: stripedRows is the grid's config. Set it on the grid, not in body`)
+            let {stripedRows, ...body} = value;
+
+            if (!Object.hasOwn(me.originalConfig || {}, 'stripedRows')) {
+                me.stripedRows = stripedRows
+            }
+
+            return body
         }
+
+        return value
     }
 
     /**
