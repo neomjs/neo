@@ -3,6 +3,7 @@
 
     background-color: var(--neo-magic-move-text-background-color);
     color           : var(--neo-magic-move-text-color);
+    color-scheme    : var(--neo-magic-move-text-color-scheme);
     font-size       : 30px;
     font-weight     : bold;
 

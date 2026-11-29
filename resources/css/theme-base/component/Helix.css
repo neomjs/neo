@@ -1,0 +1,13 @@
+/* Helix, every theme: a dark island. A glow that decorates reads brand, the selected glow reads accent, and the
+   two radii are listed (rules 16 and 25 of #22295) */
+[class*="neo-theme-"] { /* .neo-helix */
+    --neo-helix-background-color           : var(--neo-color-background-canvas);
+    --neo-helix-border-color               : var(--neo-color-border-default);
+    --neo-helix-color-scheme               : dark;
+    --neo-helix-contact-border-radius      : 3px;
+    --neo-helix-contact-item-box-shadow    : 0 0 12px color-mix(in srgb, var(--neo-color-border-brand) 60%, transparent);
+    --neo-helix-contact-name-text-shadow   : 0 0 10px var(--neo-color-text-brand);
+    --neo-helix-item-background-color      : color-mix(in srgb, var(--neo-color-background-brand) 35%, transparent);
+    --neo-helix-item-border-radius-selected: 10px;
+    --neo-helix-item-box-shadow-selected   : 0 0 35px var(--neo-color-border-accent);
+}

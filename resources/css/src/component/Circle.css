@@ -1,6 +1,7 @@
 .neo-circle-component {
     background-color: var(--neo-circle-background-color);
     border          : 1px solid var(--neo-circle-border-color);
+    color-scheme    : var(--neo-circle-color-scheme);
     position        : relative;
     touch-action    : none;
 
