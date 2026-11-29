@@ -1,0 +1,3 @@
+:where(.neo-theme-fleet-light, .neo-theme-fleet-dark) {
+    --neo-dialog-header-button-height: auto;
+}
