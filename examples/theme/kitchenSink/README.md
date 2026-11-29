@@ -9,9 +9,11 @@ npm run build-themes -- -n -e dev -t all
 npm run server-start -- --no-open
 ```
 
-Open [the kitchen sink](./index.html). The page loads every theme class in the generated `resources/theme-map.json`, so a theme you build appears in the switcher with its scheme. Selections, edits and open pickers stay as they are when you switch.
+Open [the kitchen sink](./index.html). The page loads every theme class in the generated `resources/theme-map.json`, so a theme you build appears in the switcher with its scheme. A switch repaints the page in place, so edits and selections keep their state.
 
-To start on one theme, add `?theme=<class>`, for example `index.html?theme=neo-theme-material-light`. Type in the filter to narrow the cards by family or purpose.
+To start on one theme, add `?theme=<class>`, for example `index.html?theme=neo-theme-material-light`. Type in the filter to narrow the cards by family or purpose. The dialog, the sheet and the toast open from buttons on their cards, and tooltips show on hover.
+
+The cards' own frame reads the theme's roles. The classic themes (Light, Dark and Cyberpunk) declare none, so there the cards show without a frame.
 
 ## Author a theme against it
 
