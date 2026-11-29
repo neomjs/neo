@@ -73,11 +73,17 @@ body:has(.neo-examples-grid-export) .neo-dragproxy [class*=neo-theme-] {
             gap: 12px;
         }
 
-        /* The primary action: filled with the accent, so it reads as the one that leaves the page */
+        /* The primary action: filled with the accent, so it reads as the one that leaves the page.
+           The label and glyph read the button's variables; a `color` on the root never reaches them. */
         .neo-button:not(.neo-button-secondary) {
+            --neo-button-color             : var(--grid-export-surface);
+            --neo-button-color-active      : var(--grid-export-surface);
+            --neo-button-color-hover       : var(--grid-export-surface);
+            --neo-button-glyph-color       : var(--grid-export-surface);
+            --neo-button-glyph-color-active: var(--grid-export-surface);
+            --neo-button-glyph-color-hover : var(--grid-export-surface);
             background-color: var(--grid-export-accent);
             border-color: var(--grid-export-accent);
-            color: var(--grid-export-surface);
         }
     }
 

@@ -11,6 +11,9 @@ hard-code either here.
 - Local mode owns one resident checkout: fetch, switch, and restore in place.
   Never create a clone or worktree; Worktree mode is host-managed. Recheck
   identity after switches.
+- In every `collaboration.spawn_agent` call, explicitly set `fork_turns: "none"`.
+  Give each helper a self-contained brief with the task and relevant pointers.
+  Include this rule in any brief that permits further delegation.
 - `gh auth status` can report a false sandbox failure. Verify the live login with
   `gh api user --jq .login` before diagnosing broken authentication.
 - If a required GitHub call fails in the sandbox, retry it with the required

@@ -1,0 +1,11 @@
+/* The open thread: an edited cell keeps its corner lit until the record is saved.
+   A grid is fluted: it draws its column rules and leaves the rows to space.
+   At night a selected row takes the light in its text; by day its gold fill is the light. */
+:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
+    --neo-grid-cellrowmodel-row-cell-color-selected: light-dark(var(--neo-color-text-default), var(--neo-color-text-accent));
+    --neo-grid-rowmodel-cell-color-selected        : light-dark(var(--neo-color-text-default), var(--neo-color-text-accent));
+    --neo-grid-cell-border-bottom-color: transparent;
+    --neo-grid-cell-border-right-color : var(--neo-color-border-subtle);
+    --neo-grid-cell-ismodified-color   : var(--neo-color-border-accent);
+    --neo-grid-cell-ismodified-size    : var(--neo-space-3);
+}

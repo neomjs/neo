@@ -134,10 +134,16 @@
         }
     }
 
+    /* The label and glyph read the button's variables; a `color` on the root never reaches them */
     .streaming-reload-button {
-        background-color: var(--grid-streaming-accent);
-        border-color    : var(--grid-streaming-accent);
-        color           : var(--grid-streaming-surface);
+        --neo-button-color             : var(--grid-streaming-surface);
+        --neo-button-color-active      : var(--grid-streaming-surface);
+        --neo-button-color-hover       : var(--grid-streaming-surface);
+        --neo-button-glyph-color       : var(--grid-streaming-surface);
+        --neo-button-glyph-color-active: var(--grid-streaming-surface);
+        --neo-button-glyph-color-hover : var(--grid-streaming-surface);
+        background-color               : var(--grid-streaming-accent);
+        border-color                   : var(--grid-streaming-accent);
     }
 
     @media (max-width: 560px) {

@@ -1,0 +1,3 @@
+[class*="neo-theme-"] {
+    --neo-calendars-list-edit-icon-color: var(--neo-color-text-accent);
+}

@@ -38,7 +38,11 @@
         max-width  : 740px;
     }
 
+    /* The hero's two calls to action keep a semibold label. Their width also decides whether they wrap
+       under the intro, and at 1280 px a medium label's few pixels would pull them beside it. */
     .portal-examples-overview-actions {
+        --neo-button-text-font-weight: var(--neo-font-weight-semibold, 600);
+
         gap      : 12px 20px;
         max-width: 100%;
         min-width: 0;

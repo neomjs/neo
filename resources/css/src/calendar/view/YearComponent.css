@@ -122,6 +122,14 @@
                     background-color: var(--neo-calendar-year-cell-content-background-color-focus);
                     color           : var(--neo-calendar-year-cell-content-color-focus);
                     font-weight     : 900;
+                    outline         : var(--neo-calendar-year-cell-content-outline-focus, none);
+                    outline-offset  : var(--neo-calendar-year-cell-content-outline-offset-focus, 0);
+                    box-shadow      : var(--neo-calendar-year-cell-content-box-shadow-focus, none);
+
+                    &.neo-today {
+                        background-color: var(--neo-calendar-year-today-background-color-focus, var(--neo-calendar-year-cell-content-background-color-focus));
+                        color           : var(--neo-calendar-year-today-color-focus, var(--neo-calendar-year-cell-content-color-focus));
+                    }
                 }
             }
 

@@ -1,5 +1,8 @@
 /* The example takes its colours from the timeline's and the scheduler's theme tokens, so every theme styles it */
 .tz-viewport.neo-viewport {
+    /* The theme's container fill, read above the bar for the segmented track inside it */
+    --tz-track-background: var(--neo-container-background-color);
+
     .tz-toolbar.neo-toolbar {
         align-items  : center;
         background   : var(--neo-timeline-header-background);
@@ -23,8 +26,11 @@
         font-size: 13px;
     }
 
-    /* One segmented switch: the buttons share borders, the pressed one carries the accent */
+    /* One segmented switch: the buttons share borders, the pressed one carries the accent. Its track is a region
+       inside the bar, so it paints its own fill (#22295 rule 29) */
     .tz-zones {
+        --neo-container-background-color: var(--tz-track-background);
+
         flex-wrap: wrap;
         gap      : 0;
 
