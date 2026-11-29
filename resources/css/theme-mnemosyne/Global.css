@@ -3,9 +3,9 @@
  *
  * A dark stone wall, and in it one lit place. The neutral ramp is warm graphite that ends in cold stone (950).
  * The accent is thread light: the one warm light, pale at night and gold by day, with a bronze ink for its text.
- * An open thread stays lit. Where you are is lit too: at night graphite steps up and takes no colour. The brand slot
- * is the mark, the only blue: it paints the focus ring, where the one who looks is, and nothing else at rest. Edges
- * are hairlines, never shadows.
+ * An open thread stays lit. Where you are is lit too: at night graphite steps up and takes no colour. The brand
+ * palette is the mark, the only blue, and one role reads it: the focus ring, where the one who looks is. The brand
+ * roles repeat the accent, so identity glows warm. Edges are hairlines, never shadows.
  *
  * The names and the direction rule -> component variable -> role -> palette are theme Neo's (its Global.css).
  */
@@ -55,7 +55,7 @@
     --neo-palette-accent-900          : oklch(0.200 0.040 66.0); /* #221202 */
     --neo-palette-accent-950          : oklch(0.130 0.026 62.0); /* #0e0501 */
 
-    /* brand: the mark, the only blue */
+    /* brand: the mark, the only blue. Only the focus ring reads it */
     --neo-palette-brand-50            : oklch(0.975 0.010 262.0); /* #f3f7fe */
     --neo-palette-brand-100           : oklch(0.945 0.024 262.0); /* #e4edfe */
     --neo-palette-brand-200           : oklch(0.880 0.058 262.0); /* #c3d8ff */
@@ -147,7 +147,8 @@
     --neo-color-background-accent-subtle    : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-neutral-800));
     --neo-color-background-selected         : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-neutral-700));
     --neo-color-background-selected-strong  : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-neutral-600));
-    --neo-color-background-brand-subtle     : light-dark(var(--neo-palette-brand-100),   var(--neo-palette-brand-900));
+    /* background: a highlight is ember at night: it glows and lights nothing */
+    --neo-color-background-brand-subtle     : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-accent-800));
     --neo-color-background-danger-subtle    : light-dark(var(--neo-palette-danger-100),  var(--neo-palette-danger-900));
     --neo-color-background-warning-subtle   : light-dark(var(--neo-palette-warning-100), var(--neo-palette-warning-900));
     --neo-color-background-success-subtle   : light-dark(var(--neo-palette-success-100), var(--neo-palette-success-900));
@@ -162,7 +163,7 @@
     --neo-color-text-inverse                : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
     --neo-color-text-accent                 : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-300));
     --neo-color-text-on-accent              : var(--neo-palette-neutral-950);
-    --neo-color-text-brand                  : light-dark(var(--neo-palette-brand-600),   var(--neo-palette-brand-300));
+    --neo-color-text-brand                  : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-300));
     --neo-color-text-danger                 : light-dark(var(--neo-palette-danger-600),  var(--neo-palette-danger-300));
     --neo-color-text-warning                : light-dark(var(--neo-palette-warning-600), var(--neo-palette-warning-300));
     --neo-color-text-success                : light-dark(var(--neo-palette-success-600), var(--neo-palette-success-300));
