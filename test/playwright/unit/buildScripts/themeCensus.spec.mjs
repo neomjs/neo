@@ -130,6 +130,7 @@ test.describe('theme-census — the shape of the theme tree, as counts anyone ca
 
         expect(census.pairs.map(({dark, light}) => [dark, light])).toEqual([
             ['neo-theme-dark',             'neo-theme-light'],
+            ['neo-theme-fleet-dark',       'neo-theme-fleet-light'],
             ['neo-theme-material-dark',    'neo-theme-material-light'],
             ['neo-theme-mnemosyne-dark',   'neo-theme-mnemosyne-light'],
             ['neo-theme-neo-dark',         'neo-theme-neo-light'],
