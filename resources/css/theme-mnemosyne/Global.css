@@ -2,9 +2,10 @@
  * Theme Mnemosyne, "Kept Knot": palette and roles, light and dark in one file. Night is the home scheme.
  *
  * A dark stone wall, and in it one lit place. The neutral ramp is warm graphite that ends in cold stone (950).
- * The accent is thread light: the one warm light, pale at night and a bronze ink by day. An open thread stays lit,
- * and what was kept goes to ember, the accent's dark end. The brand slot is the mark, the only blue: it paints the
- * focus ring, where the one who looks is, and nothing else at rest. Edges are hairlines, never shadows.
+ * The accent is thread light: the one warm light, pale at night and gold by day, with a bronze ink for its text.
+ * An open thread stays lit. Where you are is lit too: at night graphite steps up and takes no colour. The brand slot
+ * is the mark, the only blue: it paints the focus ring, where the one who looks is, and nothing else at rest. Edges
+ * are hairlines, never shadows.
  *
  * The names and the direction rule -> component variable -> role -> palette are theme Neo's (its Global.css).
  */
@@ -35,10 +36,10 @@
     --neo-palette-neutral-300         : oklch(0.790 0.012 85.0); /* #bebab2 */
     --neo-palette-neutral-400         : oklch(0.680 0.012 85.0); /* #9c9890 */
     --neo-palette-neutral-500         : oklch(0.560 0.012 85.0); /* #78746d */
-    --neo-palette-neutral-600         : oklch(0.480 0.012 85.0); /* #615d56 */
-    --neo-palette-neutral-700         : oklch(0.350 0.012 85.0); /* #3d3a34 */
-    --neo-palette-neutral-800         : oklch(0.270 0.012 85.0); /* #292620 */
-    --neo-palette-neutral-900         : oklch(0.200 0.006 85.0); /* #171613 */
+    --neo-palette-neutral-600         : oklch(0.480 0.009 85.0); /* #605d58 */
+    --neo-palette-neutral-700         : oklch(0.350 0.007 85.0); /* #3c3a36 */
+    --neo-palette-neutral-800         : oklch(0.270 0.006 85.0); /* #282623 */
+    --neo-palette-neutral-900         : oklch(0.200 0.004 85.0); /* #171614 */
     --neo-palette-neutral-950         : oklch(0.130 0.004 270.0); /* #070709 */
 
     /* accent: thread light. 200 is lit, 300 the thread, 700 to 900 the ember */
@@ -138,13 +139,14 @@
     /* background: a handle is stone, so it reads on the lit track of a checked switch */
     --neo-color-background-handle           : var(--neo-palette-neutral-950);
     /* background: accent. The one bright point: a lit fill with an ink label in both schemes; hover is more light */
-    --neo-color-background-accent           : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-accent-200));
-    --neo-color-background-accent-hover     : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-100));
-    --neo-color-background-accent-active    : light-dark(var(--neo-palette-accent-400),  var(--neo-palette-accent-50));
-    --neo-color-background-accent-subtle    : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-accent-800));
-    /* background: what was chosen goes to ember. It glows and lights nothing */
-    --neo-color-background-selected         : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-700));
-    --neo-color-background-selected-strong  : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-accent-600));
+    --neo-color-background-accent           : light-dark(var(--neo-palette-accent-400),  var(--neo-palette-accent-200));
+    --neo-color-background-accent-hover     : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-accent-100));
+    --neo-color-background-accent-active    : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-50));
+    /* background: where you are is lit. At night that is graphite stepping up, never a colour: the thread light
+       stays the one colour in the room. By day it is the paper's gold */
+    --neo-color-background-accent-subtle    : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-neutral-800));
+    --neo-color-background-selected         : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-neutral-700));
+    --neo-color-background-selected-strong  : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-neutral-600));
     --neo-color-background-brand-subtle     : light-dark(var(--neo-palette-brand-100),   var(--neo-palette-brand-900));
     --neo-color-background-danger-subtle    : light-dark(var(--neo-palette-danger-100),  var(--neo-palette-danger-900));
     --neo-color-background-warning-subtle   : light-dark(var(--neo-palette-warning-100), var(--neo-palette-warning-900));
@@ -158,7 +160,7 @@
     --neo-color-text-subtle                 : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-400));
     --neo-color-text-disabled               : light-dark(var(--neo-palette-neutral-300), var(--neo-palette-neutral-500));
     --neo-color-text-inverse                : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
-    --neo-color-text-accent                 : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-300));
+    --neo-color-text-accent                 : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-300));
     --neo-color-text-on-accent              : var(--neo-palette-neutral-950);
     --neo-color-text-brand                  : light-dark(var(--neo-palette-brand-600),   var(--neo-palette-brand-300));
     --neo-color-text-danger                 : light-dark(var(--neo-palette-danger-600),  var(--neo-palette-danger-300));
@@ -171,7 +173,7 @@
     --neo-color-border-subtle               : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-800));
     --neo-color-border-strong               : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-600));
     --neo-color-border-strong-hover         : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
-    --neo-color-border-accent               : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-300));
+    --neo-color-border-accent               : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-300));
     --neo-color-border-danger               : light-dark(var(--neo-palette-danger-500),  var(--neo-palette-danger-400));
     --neo-color-border-warning              : light-dark(var(--neo-palette-warning-500), var(--neo-palette-warning-400));
     --neo-color-border-success              : light-dark(var(--neo-palette-success-500), var(--neo-palette-success-400));
