@@ -460,7 +460,8 @@ class ComboBox extends Picker {
     }
 
     /**
-     * Triggered before the value config gets changed.
+     * Triggered before the value config gets changed. A value the field accepts, whether a record, a resolved key or
+     * `null`, supersedes a key parked for a later load. A key the store cannot resolve yet stays parked.
      * @param {Number|Object|String} value
      * @param {Number|Object|String} oldValue
      * @returns {Number|Object|String}
@@ -473,10 +474,12 @@ class ComboBox extends Picker {
 
         // getting a record, nothing to do
         if (Neo.isRecord(value)) {
+            me.preStoreLoadValue = null;
             return value
         }
 
         if (value === null) {
+            me.preStoreLoadValue = null;
             return null
         }
 
@@ -489,6 +492,7 @@ class ComboBox extends Picker {
             record = store.isFiltered() ? store.allItems.get(value) : store.get(value);
 
             if (record) {
+                me.preStoreLoadValue = null;
                 return record
             }
 
@@ -496,7 +500,9 @@ class ComboBox extends Picker {
 
             // A miss during construction may be against a store the field is about to lose: a binding delivers
             // its store once construction ends. Park the key where a pending load parks it, for afterSetStore().
-            if (!record && !me.isConstructed) {
+            if (record) {
+                me.preStoreLoadValue = null
+            } else if (!me.isConstructed) {
                 me.preStoreLoadValue = value
             }
 
@@ -829,8 +835,8 @@ class ComboBox extends Picker {
     }
 
     /**
-     * Applies a key parked before the store held its records. A key that resolves to a record is dropped, so a later
-     * load never writes it over the user's choice; a key the store cannot resolve yet stays parked.
+     * Replays a key parked before the store held its records. {@link #beforeSetValue} drops the key once the field
+     * accepts any value, so a later load never writes it over the user's choice.
      * @param {Object[]} items
      */
     onStoreLoad(items) {
@@ -839,11 +845,7 @@ class ComboBox extends Picker {
 
         if (value !== null) {
             me._value = undefined; // silent update
-            me.value  = value;
-
-            if (Neo.isRecord(me.value)) {
-                me.preStoreLoadValue = null
-            }
+            me.value  = value
         }
     }
 

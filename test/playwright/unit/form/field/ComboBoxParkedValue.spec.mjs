@@ -96,6 +96,40 @@ test.describe('Neo.form.field.ComboBox: a value set before its records (#22844)'
         expect(combo.value?.id).toBe(2)
     });
 
+    test('a pick supersedes a key the first fill missed', async () => {
+        const store = createStore(),
+              combo = await createCombo({store, value: 1});
+
+        store.data = [{...records[1]}];
+        expect(combo.value).toBe(null);
+
+        combo.value = store.get(2);
+        store.add({...records[0]});
+        expect(combo.value?.id).toBe(2)
+    });
+
+    test('a key the first fill missed resolves on a later fill', async () => {
+        const store = createStore(),
+              combo = await createCombo({store, value: 1});
+
+        store.data = [{...records[1]}];
+        expect(combo.value).toBe(null);
+
+        store.add({...records[0]});
+        expect(combo.value?.id).toBe(1)
+    });
+
+    test('clearing the field supersedes a parked key', async () => {
+        const store = createStore(),
+              combo = await createCombo({store, value: 1});
+
+        store.data  = [{...records[1]}];
+        combo.value = null;
+
+        store.add({...records[0]});
+        expect(combo.value).toBe(null)
+    });
+
     test('resolves at construction over a sourceId view of a loaded store', async () => {
         const source = createStore({data: records}),
               combo  = await createCombo({store: {module: Store, model: ParkedValueModel, sourceId: source.id}, value: 2});
