@@ -73,6 +73,14 @@ export const BASE_COLOURS_ALLOWED = Object.freeze({
     'theme-base/calendar/view/MainContainer.css|--neo-event-red-color'          : 'Stored red calendar identity',
     'theme-base/calendar/view/MainContainer.css|--neo-event-yellow-border-color': 'Stored yellow calendar identity',
     'theme-base/calendar/view/MainContainer.css|--neo-event-yellow-color'       : 'Yellow calendar picker and resize control color',
+    'theme-base/component/Clock.css|--neo-clock-background-color':
+        "The Clock's released rim, light in both schemes: no background role holds its grey (#22653, rule 26)",
+    'theme-base/component/Clock.css|--neo-clock-background-image':
+        "The Clock's released face, a white-to-grey dome the surface roles flatten to 1.04:1 (#22653, rule 26)",
+    'theme-base/component/Clock.css|--neo-clock-disc-background-color':
+        "The Clock's released centre disc, the face's own grey (#22653, rule 26)",
+    'theme-base/component/Clock.css|--neo-clock-hand-background-color':
+        "The Clock's released crimson hand: brand would change its hue (#22653, rule 26)",
     'theme-base/component/wrapper/MonacoEditor.css|--neo-monaco-editor-background-color':
         "Monaco's own vs and vs-dark canvas: a role would draw a seam at the editor's edge (#22295 rule 26)"
 });

@@ -1,0 +1,5 @@
+/* Video, every theme: the play ghost is the text colour at 30 %, so it follows the page scheme */
+[class*="neo-theme-"] { /* .neo-video */
+    --neo-video-ghost-color: color-mix(in srgb, var(--neo-color-text-default) 30%, transparent);
+    --neo-video-ghost-size : 30px;
+}

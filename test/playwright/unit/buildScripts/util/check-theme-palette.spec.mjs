@@ -73,7 +73,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             'neo-theme-neo-light (light)',      'neo-theme-neo-dark (dark)',
             'neo-theme-material-light (light)', 'neo-theme-material-dark (dark)'
         ]));
-        expect(CONTRAST_PAIRS).toHaveLength(45);
+        expect(CONTRAST_PAIRS).toHaveLength(47);
         expect(GRADES).toEqual([50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950]);
         expect(SCAN_SURFACE).toEqual(['resources/css/**/*.css'])
     });
@@ -84,6 +84,14 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
 
         expect(weakTrack.failures.filter(failure => failure.includes('--neo-color-background-track on --neo-color-background-canvas'))).toHaveLength(2);
         expect(weakTrack.failures.filter(failure => failure.includes('--neo-color-background-handle on --neo-color-background-track'))).toHaveLength(1)
+    });
+
+    test('background-brand carries light text at 4.5:1, so a pastel dark grade fails', () => {
+        // The stages that read it are dark islands with light text, in either scheme
+        const pastel = plant(css => setRole(css, '--neo-color-background-brand',
+            'light-dark(var(--neo-palette-brand-600), var(--neo-palette-brand-300))'));
+
+        expect(pastel.failures.filter(failure => failure.includes('--neo-palette-white on --neo-color-background-brand'))).toHaveLength(1)
     });
 
     test('background-selected keeps at least a 1.1:1 step on background-accent-subtle in both schemes', () => {
@@ -288,7 +296,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             '\n.neo-theme-neo-light { @media print { --button-color: red; } }');
 
         expect(failures).toEqual([]);
-        expect(names).toBe(201)
+        expect(names).toBe(203)
     });
 
     test('a measured name with a second value fails across companion Global.css sheets, and any role or palette name outside Global.css fails as [scope]', () => {
@@ -456,7 +464,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
 
         // The block holds 86 palette entries and 48 colour roles. The scheme has a rule of its own.
         expect(palettes).toEqual([]);
-        expect(failures).toHaveLength(135);
+        expect(failures).toHaveLength(137);
         expect(failures.every(failure => failure.startsWith('[scope] resources/css/theme-neo/Global.css declares or registers --neo-'))).toBe(true)
     });
 
@@ -513,7 +521,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             });
 
         expect(failures).toEqual([]);
-        expect(names).toBe(201)
+        expect(names).toBe(203)
     });
 
     test('the four planted role/condition escapes fail with sheet and name, and src/Global.css refuses every selector arm that reaches a bare theme', () => {
@@ -735,13 +743,13 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         )))
     });
 
-    test('CONTROL: a second theme with the same names passes, and the live file declares 201', () => {
+    test('CONTROL: a second theme with the same names passes, and the live file declares 203', () => {
         const {failures, names, palettes} = plantSecond();
 
         expect(failures).toEqual([]);
         expect(palettes).toHaveLength(4);
-        expect(names).toBe(201);
-        expect(inspectThemePalettes().names).toBe(201)
+        expect(names).toBe(203);
+        expect(inspectThemePalettes().names).toBe(203)
     });
 
     test('a name a second theme lacks fails once, with both sides named', () => {
@@ -782,7 +790,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         const {failures, names} = added('font-Demo', '1px');
 
         expect(failures).toEqual([]);
-        expect(names).toBe(201)
+        expect(names).toBe(203)
     });
 
     // A product palette: an app's Global.css that re-values theme Neo's names on its classes.

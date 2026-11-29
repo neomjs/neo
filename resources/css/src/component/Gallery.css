@@ -1,5 +1,6 @@
 .neo-gallery {
     background-color: var(--neo-gallery-background-color);
+    color-scheme    : var(--neo-gallery-color-scheme);
     display         : block;
     border          : 1px solid var(--neo-gallery-border-color);
     margin          : 0 auto;

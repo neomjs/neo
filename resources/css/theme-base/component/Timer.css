@@ -1,0 +1,7 @@
+/* Timer, every theme: the stroke runs from success into danger as time runs out (rule 8 of #22295) */
+[class*="neo-theme-"] { /* .neo-timer */
+    --neo-timer-button-background-color: var(--neo-color-background-brand-subtle);
+    --neo-timer-color-end              : var(--neo-color-border-danger);
+    --neo-timer-color-start            : var(--neo-color-border-success);
+    --neo-timer-dimension              : --6rem;
+}

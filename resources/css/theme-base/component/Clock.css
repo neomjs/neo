@@ -1,4 +1,6 @@
-:where(.neo-theme-neo-dark) { /* .neo-clock */
+/* Clock, every theme: its released drawing, light in both schemes. A themed clock is a drawing task of its own,
+   so these are listed values (rule 26 of #22295) */
+[class*="neo-theme-"] { /* .neo-clock */
     --neo-clock-background-color     : #ddd;
     --neo-clock-background-image     : radial-gradient(farthest-side circle at center center, #fff 0%, #bbb 100%);
     --neo-clock-disc-background-color: #bbb;

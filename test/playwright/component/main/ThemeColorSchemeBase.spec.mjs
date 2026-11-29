@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import {toRgb}        from '../../util/srgb.mjs';
 
 /**
  * @summary Verifies that structural CSS sets `color-scheme: var(--neo-color-scheme)` once on
@@ -267,31 +268,31 @@ test.describe('Base [class*="neo-theme-"] color-scheme inheritance and nested sc
             await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 
             const btn   = document.querySelector(`#${ids.timerId} .flip-card-front > button`),
-                  style = getComputedStyle(btn),
-                  parse = rgb => rgb.match(/\d+/g).slice(0, 3).map(Number),
-                  lum   = ([r, g, b]) => {
-                      const chan = v => {
-                          const s = v / 255;
-                          return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-                      };
-                      return 0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b)
-                  };
-
-            const fgLum = lum(parse(style.color)),
-                  bgLum = lum(parse(style.backgroundColor)),
-                  ratio = (Math.max(fgLum, bgLum) + 0.05) / (Math.min(fgLum, bgLum) + 0.05);
+                  style = getComputedStyle(btn);
 
             return {
                 colorScheme    : style.colorScheme,
                 color          : style.color,
-                backgroundColor: style.backgroundColor,
-                contrastRatio  : Number(ratio.toFixed(2))
+                backgroundColor: style.backgroundColor
             }
         }, {ids: createdIds});
 
+        // The background is a role in oklch(); the ratio is measured on its sRGB conversion
+        const parse = rgb => toRgb(rgb).match(/[\d.]+/g).slice(0, 3).map(Number),
+              lum   = ([r, g, b]) => {
+                  const chan = v => {
+                      const s = v / 255;
+                      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+                  };
+                  return 0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b)
+              },
+              fgLum = lum(parse(timerMetrics.color)),
+              bgLum = lum(parse(timerMetrics.backgroundColor));
+
         expect(timerMetrics.colorScheme).toBe('dark');
         expect(timerMetrics.color).toBe('rgb(255, 255, 255)');
-        expect(timerMetrics.backgroundColor).toBe('rgb(31, 87, 84)');
-        expect(timerMetrics.contrastRatio).toBeGreaterThanOrEqual(4.5)
+        // background-brand-subtle in the dark scheme: brand-900, which theme Neo repeats from accent
+        expect(timerMetrics.backgroundColor).toBe('oklch(0.28 0.095 267)');
+        expect((Math.max(fgLum, bgLum) + 0.05) / (Math.min(fgLum, bgLum) + 0.05)).toBeGreaterThanOrEqual(4.5)
     })
 });
