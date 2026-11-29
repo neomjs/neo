@@ -209,13 +209,14 @@ for (const [outer, inner] of [
               standalone = await field(reference, await fieldContainer(reference, viewport)),
               roleFill   = 'rgb(24, 64, 96)',
               scope      = await fieldContainer(page, descendant, {
-                  cls: ['neo-theme-scope'], style: {'--neo-color-background-field': roleFill}
+                  style: {'--neo-color-background-field': roleFill}
               }),
               scoped     = await field(page, await fieldContainer(page, scope));
 
         await expect(page.locator('#' + island)).toContainClass(inner);
         await expect(page.locator('#' + host)).not.toHaveClass(/neo-theme-/);
         await expect(page.locator('#' + descendant)).not.toHaveClass(/neo-theme-/);
+        await expect(page.locator('#' + scope)).toContainClass('neo-theme-scope');
         await expect(nested).not.toHaveClass(/neo-theme-/);
         await expect(scoped).not.toHaveClass(/neo-theme-/);
         await expect(standalone.locator('input')).toBeVisible();
@@ -242,7 +243,11 @@ for (const [outer, inner] of [
         await expect.poll(() => surface(nested)).toEqual(normal);
         await expect.poll(() => surface(scoped)).toEqual(scopedSurface);
         await expect.poll(() => paint(plain)).toEqual(normalPaint);
-        await expect.poll(() => paint(scopedPlain)).toEqual({...normalPaint, backgroundColor: roleFill})
+        await expect.poll(() => paint(scopedPlain)).toEqual({...normalPaint, backgroundColor: roleFill});
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, style: {'--neo-color-background-field': null}}), scope);
+        await expect(page.locator('#' + scope)).not.toHaveClass(/neo-theme-scope/);
+        await expect.poll(() => paint(scopedPlain)).toEqual(normalPaint)
     });
 }
 
@@ -1106,8 +1111,7 @@ test.describe('Neo.form.field.Text', () => {
                 '/dist/development/css/src/form/field/trigger/Base.css',
                 '/dist/development/css/theme-base/form/field/Text.css',
                 '/dist/development/css/theme-base/form/field/trigger/Base.css',
-                '/dist/development/css/theme-neo/Global.css',
-                '/dist/development/css/theme-neo-dark/Global.css'
+                '/dist/development/css/theme-neo/Global.css'
             ];
 
             await Promise.all(sheets.map(href =>

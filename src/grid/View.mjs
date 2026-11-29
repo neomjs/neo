@@ -1812,9 +1812,9 @@ class View extends Base {
      * horizontal-scrollbar scrollport inset (`startWidth` / `endWidth`) is reset.
      */
     updateBodies() {
-        let me                                                                                                                  = this,
-            {gridContainer}                                                                                                     = me,
-            {body, horizontalScrollbar, lockedEndColumns, lockedStartColumns, rowHeight, store, theme, useInternalId, windowId} = gridContainer,
+        let me                                                                                                                               = this,
+            {gridContainer}                                                                                                                  = me,
+            {body, horizontalScrollbar, lockedEndColumns, lockedStartColumns, rowHeight, store, stripedRows, theme, useInternalId, windowId} = gridContainer,
             // A locked body is the center body's class with its configs, placed in this view
             lockedBody      = () => Neo.cloneNeoInstance(body, {
                 flex     : 'none',
@@ -1823,6 +1823,7 @@ class View extends Base {
                 reference: null,
                 rowHeight,
                 store,
+                stripedRows,
                 theme,
                 useInternalId,
                 windowId

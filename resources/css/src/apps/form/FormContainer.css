@@ -1,19 +1,19 @@
 .form-form-container.neo-container {
     background   : var(--neo-global-background-color);
-    border       : 1px solid var(--neo-sem-color-border-default);
+    border       : 1px solid var(--form-showcase-border-color);
     border-radius: 8px;
     margin       : 24px 24px 24px 0;
     min-width    : 0;
 
     .form-header {
         align-items  : baseline;
-        border-bottom: 1px solid var(--neo-sem-color-border-default);
+        border-bottom: 1px solid var(--form-showcase-border-color);
         gap          : 12px;
         padding      : 16px 24px;
     }
 
     .form-header-step {
-        color         : var(--neo-sem-color-text-neutral-subdued);
+        color         : var(--form-showcase-muted-text-color);
         font-size     : 12px;
         letter-spacing: .05em;
         text-transform: uppercase;
@@ -48,7 +48,7 @@
     }
 
     .form-footer {
-        border-top: 1px solid var(--neo-sem-color-border-default);
+        border-top: 1px solid var(--form-showcase-border-color);
         gap       : 12px;
         padding   : 12px 24px;
     }
@@ -108,7 +108,7 @@
         }
 
         .form-review-values {
-            border       : 1px solid var(--neo-sem-color-border-default);
+            border       : 1px solid var(--form-showcase-border-color);
             border-radius: 6px;
             font-size    : 13px;
             margin       : 0;

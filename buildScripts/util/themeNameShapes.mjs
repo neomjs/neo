@@ -8,6 +8,10 @@
  * every guard and report classifies `--neo-*` and foreign custom properties from one definition.
  */
 
+import {isThemeRole, ROLE_CATEGORIES} from '../../src/util/Theme.mjs';
+
+export {ROLE_CATEGORIES};
+
 /**
  * The active scheme property declared per theme class (`light` or `dark`).
  * @type {String}
@@ -48,26 +52,6 @@ export const PALETTE_EXTRAS = new Set([
     '--neo-palette-shade-5',
     '--neo-palette-tint-1',
     '--neo-palette-tint-2'
-]);
-
-/**
- * The thirteen role category stems (`--neo-<category>-<role>[-<state>]`).
- * @type {String[]}
- */
-export const ROLE_CATEGORIES = Object.freeze([
-    'color',
-    'space',
-    'control',
-    'font',
-    'line-height',
-    'letter-spacing',
-    'radius',
-    'border-width',
-    'focus-ring',
-    'opacity',
-    'elevation',
-    'duration',
-    'ease'
 ]);
 
 /**
@@ -165,11 +149,7 @@ export function kindOf(name) {
         return null
     }
 
-    for (const category of ROLE_CATEGORIES) {
-        if (rest.startsWith(`${category}-`) && KEBAB_TAIL_RE.test(rest.slice(category.length + 1))) {
-            return 'role'
-        }
-    }
+    if (isThemeRole(name)) return 'role';
 
     if (ROLE_SECOND_SEGMENTS.has(second)) {
         return null

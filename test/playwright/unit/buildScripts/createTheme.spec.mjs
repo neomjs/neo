@@ -125,7 +125,7 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
         fs.copyFileSync(path.join(repoRoot, 'package.json'), path.join(engineRoot, 'package.json'));
 
         // Physical npm layout: the build must resolve from the consumer's actual package, not a symlink.
-        for (const theme of ['theme-neo', 'theme-neo-dark', 'theme-light']) {
+        for (const theme of ['theme-neo', 'theme-neo-dark', 'theme-classic']) {
             fs.cpSync(path.join(repoRoot, 'resources/css', theme), path.join(engineRoot, 'resources/css', theme), {recursive: true});
         }
 
@@ -184,7 +184,7 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
         expect(structural).not.toMatch(/--neo-duration-fast\s*:\s*120ms/);
         const scope = postcss.parse(button).nodes.find(node => node.name === 'layer' && node.nodes).first;
         expect(scope.name).toBe('scope');
-        expect(scope.params).toBe('(.neo-theme-acme) to (:is(.neo-theme-acme, .neo-theme-light, .neo-theme-neo-dark, .neo-theme-neo-light))');
+        expect(scope.params).toBe('(.neo-theme-acme) to (:is(.neo-theme-acme, .neo-theme-dark, .neo-theme-light, .neo-theme-neo-dark, .neo-theme-neo-light))');
         expect(scope.first.selector).toBe(':where(:scope.neo-theme-acme, .neo-theme-scope)');
         expect(scope.first.first.prop).toBe('--neo-button-background-color');
         expect(map.Neo.Global).toContain('theme-acme');
@@ -500,7 +500,7 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
         write(path.join(cssRoot, 'theme-acme/keep.txt'), 'caller-owned');
 
         refuseWithoutWrites({});
-        refuseWithoutWrites({themeName: 'theme-light'});
+        refuseWithoutWrites({themeName: 'theme-classic'});
     });
 
     test('rejects a symlink within a base tree before copying any files', () => {
@@ -528,12 +528,13 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
         fs.copyFileSync(path.join(repoRoot, 'package.json'), path.join(root, 'package.json'));
         fs.rmSync(path.join(root, 'node_modules'), {recursive: true});
 
-        generate({baseTheme: 'theme-light'});
+        generate({baseTheme: 'theme-classic'});
 
         const target = path.join(cssRoot, 'theme-acme');
 
-        expect(read(path.join(target, 'button/Base.css'))).toContain(':root .neo-theme-acme');
-        expect(read(path.join(target, 'Global.css'))).toContain(':root .neo-theme-acme');
+        expect(read(path.join(target, 'button/Base.css'))).toContain(':root .neo-theme-acme-light');
+        expect(read(path.join(target, 'button/Base.css'))).toContain(':root .neo-theme-acme-dark');
+        expect(extractThemeClasses(read(path.join(target, 'Global.css'))).sort()).toEqual(['neo-theme-acme-dark', 'neo-theme-acme-light']);
     });
 
     test('scaffolds 7x11 OKLCH palette ramps with shared grade lightness and explicit zero, in-gamut and high-chroma controls', () => {
@@ -783,7 +784,8 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
         });
 
         // Base theme without 7x11 --neo-palette-* ramp
-        refuseWithoutWrites({baseTheme: 'theme-light', themeName: 'theme-bad', palette: validPalette});
+        write(path.join(cssRoot, 'theme-plain/Global.css'), '.neo-theme-plain { --neo-color-scheme: light; }\n');
+        refuseWithoutWrites({baseTheme: 'theme-plain', themeName: 'theme-bad', palette: validPalette});
 
         // Malformed CLI --slot and --palette inputs leave workspace untouched
         const before = snapshot(root);

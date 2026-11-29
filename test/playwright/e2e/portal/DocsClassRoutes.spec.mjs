@@ -19,6 +19,57 @@ const tabHeader = (page, route) => page.locator(`.neo-tab-header-button[href="#$
 test.describe('Docs app class and source routes', () => {
     test.beforeAll(ensureDocsOutput);
 
+    test('compiled CSS variables share member search and follow inherited and additional sheets', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 1000});
+
+        const index    = page.waitForResponse(response => response.url().endsWith('/docs/output/all.json') && response.ok()),
+              manifest = page.waitForResponse(response => response.url().endsWith('/resources/theme-hooks.json') && response.ok());
+        await page.goto(DOCS);
+        await (await index).finished();
+        await page.evaluate(() => {location.hash = '/viewClass/Neo.button.Base'});
+        await manifest;
+
+        const doc     = page.locator('[id="Neo.button.Base"]'),
+              header  = doc.locator('.neo-docs-classdetails-headercomponent'),
+              results = doc.locator('.neo-docs-css-variable');
+
+        await doc.getByRole('button', {name: /^CSS variables [1-9]/i}).click();
+        const section = doc.locator('[data-list-header="CSS variables"]');
+
+        await expect.poll(() => section.evaluate(heading => {
+            const {left, top} = heading.getBoundingClientRect(),
+                  hit         = document.elementFromPoint(left + 20, top + 15),
+                  listTop     = heading.closest('.docs-classhierarchy-memberslist').getBoundingClientRect().top;
+
+            return heading === hit && Math.abs(top - listTop) < 10
+        }), 'the CSS variables heading paints above the previous sticky heading').toBe(true);
+        await doc.getByPlaceholder('Filter Members').fill('primary-background-color-hover');
+        await doc.getByRole('button', {name: 'CSS variables 1'}).click();
+        await expect(results).toHaveCount(1);
+        await expect(results.locator('.neo-highlight-search')).toHaveText('primary-background-color-hover');
+        await results.locator('summary').press('Enter');
+        await expect(results.getByText('resources/css/theme-base/button/Base.css')).toBeVisible();
+        await expect(results).toContainText(/resources\/css\/src\/button\/Base\.css:\d+/);
+        await expect(header).toHaveText('Neo.button.Base');
+        await expect(page).toHaveURL(/#\/viewClass\/Neo\.button\.Base$/);
+
+        await page.evaluate(() => {location.hash = '/viewClass/Neo.button.Split'});
+        const child = page.locator('[id="Neo.button.Split"]');
+        await child.getByPlaceholder('Filter Members').fill('primary-background-color-hover');
+        await child.getByRole('button', {name: 'CSS variables 1'}).click();
+        await expect(child.locator('.neo-docs-css-variable')).toContainText('Neo.button.Base');
+
+        await page.evaluate(() => {location.hash = '/viewClass/Neo.dashboard.dock.Workspace'});
+        const workspace = page.locator('[id="Neo.dashboard.dock.Workspace"]'),
+              hook      = workspace.locator('.neo-docs-css-variable');
+
+        await workspace.getByPlaceholder('Filter Members').fill('dock-arrival-outline');
+        await workspace.getByRole('button', {name: 'CSS variables 1'}).click();
+        await expect(hook).toContainText('Neo.dashboard.Container');
+        await hook.locator('summary').press('Enter');
+        await expect(hook.getByText(/resources\/css\/src\/dashboard\/Container\.css:\d+/)).toBeVisible()
+    });
+
     test('a class tree click moves the URL to the class route, and a reload restores the active tab', async ({page}) => {
         const route = '/viewClass/Neo.form.field.TextArea';
 

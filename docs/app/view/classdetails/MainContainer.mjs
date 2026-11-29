@@ -57,55 +57,59 @@ class MainContainer extends Container {
                 cls    : ['neo-docs-classdetails-headerpanel', 'neo-panel', 'neo-container'],
                 headers: [{
                     dock : 'bottom',
-                    style: {borderWidth: 0},
+                    cls  : ['neo-docs-member-toolbar'],
                     items: [{
-                        handler  : 'onScrollIntoView',
-                        reference: 'showConfigs',
-                        style    : {marginRight: '5px'},
-                        text     : 'Configs'
+                        ntype       : 'container',
+                        cls         : ['neo-docs-member-controls'],
+                        itemDefaults: {ntype: 'button'},
+                        layout      : {ntype: 'hbox', align: 'center'},
+                        items       : [{
+                            handler  : 'onScrollIntoView',
+                            reference: 'showConfigs',
+                            text     : 'Configs'
+                        }, {
+                            handler  : 'onScrollIntoView',
+                            reference: 'showMethods',
+                            text     : 'Methods'
+                        }, {
+                            handler  : 'onScrollIntoView',
+                            reference: 'showEvents',
+                            text     : 'Events'
+                        }, {
+                            handler  : 'onScrollIntoView',
+                            hidden   : true,
+                            reference: 'showCssVariables',
+                            text     : 'CSS variables'
+                        }]
                     }, {
-                        handler  : 'onScrollIntoView',
-                        reference: 'showMethods',
-                        style    : {marginRight: '5px'},
-                        text     : 'Methods'
-                    }, {
-                        handler  : 'onScrollIntoView',
-                        reference: 'showEvents',
-                        text     : 'Events'
-                    }, {
-                        ntype: 'component',
-                        flex : 1
-                    }, {
-                        module         : SearchField,
-                        listeners      : {change: 'onSearchFieldChange'},
-                        placeholderText: 'Filter Members',
-                        width          : 160,
-
-                        style: {
-                            margin     : 0,
-                            marginRight: '5px',
-                            paddingTop : '2px'
-                        }
-                    }, {
-                        checked  : true,
-                        handler  : 'onToggleMembers',
-                        iconCls  : 'fa fa-check-square',
-                        reference: 'showPrivateMembers',
-                        style    : {marginRight: '5px'},
-                        text     : 'Private'
-                    }, {
-                        checked  : true,
-                        handler  : 'onToggleMembers',
-                        iconCls  : 'fa fa-check-square',
-                        reference: 'showProtectedMembers',
-                        style    : {marginRight: '5px'},
-                        text     : 'Protected'
-                    }, {
-                        checked  : true,
-                        handler  : 'onToggleMembers',
-                        iconCls  : 'fa fa-check-square',
-                        reference: 'showStaticMembers',
-                        text     : 'Static'
+                        ntype       : 'container',
+                        cls         : ['neo-docs-member-controls'],
+                        itemDefaults: {ntype: 'button'},
+                        layout      : {ntype: 'hbox', align: 'center'},
+                        items       : [{
+                            module         : SearchField,
+                            cls            : ['neo-docs-member-search'],
+                            listeners      : {change: 'onSearchFieldChange'},
+                            placeholderText: 'Filter Members'
+                        }, {
+                            checked  : true,
+                            handler  : 'onToggleMembers',
+                            iconCls  : 'fa fa-check-square',
+                            reference: 'showPrivateMembers',
+                            text     : 'Private'
+                        }, {
+                            checked  : true,
+                            handler  : 'onToggleMembers',
+                            iconCls  : 'fa fa-check-square',
+                            reference: 'showProtectedMembers',
+                            text     : 'Protected'
+                        }, {
+                            checked  : true,
+                            handler  : 'onToggleMembers',
+                            iconCls  : 'fa fa-check-square',
+                            reference: 'showStaticMembers',
+                            text     : 'Static'
+                        }]
                     }]
                 }],
 
@@ -131,7 +135,7 @@ class MainContainer extends Container {
         }, {
             module   : MembersList,
             flex     : 1,
-            listeners: {mutateItems: 'onMutateItems'},
+            listeners: {mutateItems: 'onMutateItems', themeHooksChange: 'onThemeHooksChange'},
             reference: 'classdetails-memberslist'
         }]
     }

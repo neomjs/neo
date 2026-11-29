@@ -41,6 +41,13 @@ class Navigator extends Base {
     }
 
     /**
+     * Subscriptions outlive their subject's DOM node until the owner unsubscribes.
+     * @member {Map<String,Object>} subscriptions
+     * @protected
+     */
+    subscriptions = new Map()
+
+    /**
      * @param {HTMLElement} el
      */
     clickItem(el) {
@@ -65,6 +72,19 @@ class Navigator extends Base {
                 clientY
             }))
         }
+    }
+
+    /**
+     * @summary Releases the observers and listeners owned by this addon.
+     */
+    destroy() {
+        let me = this;
+
+        for (const id of me.subscriptions.keys()) {
+            me.unsubscribe({id})
+        }
+
+        super.destroy()
     }
 
     /**
@@ -165,20 +185,16 @@ class Navigator extends Base {
     }
 
     /**
+     * @summary Returns the next matching item in the given direction, leaving wrapping to the caller.
      * @param {Number} direction
      * @param {Object} data
+     * @returns {HTMLElement|null}
      */
     navigateGetAdjacent(direction=1, data) {
         let {treeWalker} = data;
 
-        // Walk forwards or backwards to the next or previous node which matches our selector
         treeWalker.currentNode = this.navigatorGetActiveItem(data) || data.subject;
-        treeWalker[direction < 0 ? 'previousNode' : 'nextNode']();
-
-        // A walker that finds no target keeps its current node; the callers own wrapping
-        if (treeWalker.currentNode !== data.activeItem) {
-            return treeWalker.currentNode
-        }
+        return direction < 0 ? treeWalker.previousNode() : treeWalker.nextNode()
     }
 
     /**
@@ -311,16 +327,16 @@ class Navigator extends Base {
     navigateTargetChildListChange(mutations, data) {
         this.fixItemFocusability(data);
 
-        if (data.keepFocusIndex) {
-            // Active item gone.
-            // Try to activate the item at the same index;
-            if (data.activeItem && !data.subject.contains(data.activeItem)) {
-                const allItems = data.subject.querySelectorAll(data.selector);
+        if (data.activeItem && !data.subject.contains(data.activeItem)) {
+            const allItems = data.subject.querySelectorAll(data.selector);
 
-                allItems.length && this.navigateTo({
+            if (data.keepFocusIndex && allItems.length) {
+                this.navigateTo({
                     data,
                     target: allItems[Math.max(Math.min(data.activeIndex, allItems.length - 1), 0)]
                 })
+            } else {
+                this.setActiveItem(null, data)
             }
         }
     }
@@ -425,11 +441,12 @@ class Navigator extends Base {
     }
 
     /**
-     * @param {HTMLElement} newActiveElement
+     * @summary Updates the active option, or clears this subscription’s active reference when the option is null.
+     * @param {HTMLElement|Number|null} newActiveElement
      * @param {Object} data
      */
     setActiveItem(newActiveElement, data) {
-        const allItems = Array.from(data.subject.querySelectorAll(data.selector));
+        const allItems = newActiveElement == null ? null : Array.from(data.subject.querySelectorAll(data.selector));
 
         // Can navigate by index. This is useful if the active item is deleted.
         // We can navigate to the same index and preserve UI stability.
@@ -441,8 +458,19 @@ class Navigator extends Base {
         data.previousActiveRecordId = data.activeRecordId;
         (data.previousActiveItem = data.activeItem)?.classList.remove(data.activeCls);
         (data.activeItem = newActiveElement)?.classList.add(data.activeCls);
-        data.activeIndex = newActiveElement ? allItems.indexOf(newActiveElement) : -1;
         data.activeRecordId = newActiveElement?.dataset.recordId;
+
+        if (!newActiveElement) {
+            delete data.activeIndex;
+
+            if (!data.focusOnly && data.eventSource.getAttribute('aria-activedescendant') === data.previousActiveItem?.id) {
+                data.eventSource.removeAttribute('aria-activedescendant')
+            }
+
+            return
+        }
+
+        data.activeIndex = allItems.indexOf(newActiveElement);
 
         data.scrollIntoView !== false && newActiveElement.scrollIntoView({
             behavior: 'smooth',
@@ -526,12 +554,15 @@ class Navigator extends Base {
     subscribe(data) {
         const
             me          = this,
-            subject     = data.subject = DomAccess.getElement(data.id),
-            eventSource = data.eventSource = data.eventSource ? DomAccess.getElement(data.eventSource) : subject;
+            subject     = DomAccess.getElement(data.id),
+            eventSource = data.eventSource ? DomAccess.getElement(data.eventSource) : subject;
+
+        me.unsubscribe(data);
+
+        data.subject     = subject;
+        data.eventSource = eventSource;
 
         if (subject && eventSource) {
-            subject.$navigator = data;
-
             if (!data.activeCls) {
                 data.activeCls = 'neo-navigator-active-item'
             }
@@ -563,26 +594,37 @@ class Navigator extends Base {
             subject.addEventListener('mousedown',   data.l2 = e => me.navigateMouseDownHandler(e, data));
             subject.addEventListener('click',       data.l3 = e => me.navigateClickHandler(e, data));
             subject.addEventListener('focusin',     data.l4 = e => me.navigateFocusInHandler(e, data));
-            subject.addEventListener('focusout',    data.l5 = e => me.navigateFocusOutHandler(e, data))
+            subject.addEventListener('focusout',    data.l5 = e => me.navigateFocusOutHandler(e, data));
+
+            subject.$navigator = data;
+            me.subscriptions.set(data.id, data)
         }
     }
 
     /**
-     * @param {Object} data
+     * @summary Releases navigation state and event listeners even when the subject has left the DOM.
+     * @param {Object} config
+     * @param {String} config.id The subscribed subject's ID.
      */
-    unsubscribe(data) {
-        const target = DomAccess.getElement(data.id);
-
-        data = target?.$navigator;
+    unsubscribe({id}) {
+        const data = this.subscriptions.get(id);
 
         if (data) {
-            delete target.$navigator;
+            const {eventSource, subject} = data;
+
+            this.subscriptions.delete(id);
+            this.setActiveItem(null, data);
+
+            if (subject.$navigator === data) {
+                delete subject.$navigator
+            }
+
             data.targetMutationMonitor.disconnect();
-            data.eventSource.removeEventListener('keydown', data.l1);
-            target.removeEventListener('mousedown',    data.l2);
-            target.removeEventListener('click',        data.l3);
-            target.removeEventListener('focusin',      data.l4);
-            target.removeEventListener('focusout',     data.l5)
+            eventSource.removeEventListener('keydown', data.l1);
+            subject.removeEventListener('mousedown',   data.l2);
+            subject.removeEventListener('click',       data.l3);
+            subject.removeEventListener('focusin',     data.l4);
+            subject.removeEventListener('focusout',    data.l5)
         }
     }
 }

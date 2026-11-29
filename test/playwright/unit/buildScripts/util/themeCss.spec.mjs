@@ -6,7 +6,8 @@ import {fileURLToPath} from 'node:url';
 
 import {
     resolveThemeClassMap,
-    resolveThemeSchemes
+    resolveThemeSchemes,
+    skippedCssFolders
 } from '../../../../../buildScripts/util/themeCss.mjs';
 
 const cssRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../resources/css');
@@ -82,5 +83,42 @@ test.describe('themeCss — resolveThemeSchemes', () => {
         expect(resolveThemeSchemes({cssRoots: [pkg, workspace], themes})).toEqual({});
 
         [pkg, workspace].forEach(root => fs.rmSync(root, {recursive: true, force: true}))
+    })
+});
+
+/**
+ * @summary Unit suite for `skippedCssFolders`: the folders the theme build never reads, which it names.
+ */
+test.describe('themeCss — skippedCssFolders', () => {
+    test('names a workspace folder left behind by a moved theme, and no src, theme-base or theme folder', () => {
+        const [engine, workspace] = ['engine', 'workspace'].map(name => fs.mkdtempSync(path.join(os.tmpdir(), `theme-skipped-${name}-`))),
+              write               = (root, file, css = '') => {
+                  fs.mkdirSync(path.dirname(path.join(root, file)), {recursive: true});
+                  fs.writeFileSync(path.join(root, file), css)
+              };
+
+        write(engine,    'src/button/Base.css');
+        write(engine,    'theme-base/button/Base.css');
+        write(engine,    'theme-classic/Global.css', '.neo-theme-light {--neo-color-scheme: light}\n.neo-theme-dark {--neo-color-scheme: dark}');
+        write(workspace, 'src/apps/myapp/Viewport.css');
+        write(workspace, 'theme-classic/apps/myapp/Viewport.css');
+        write(workspace, 'theme-dark/apps/myapp/Viewport.css');
+        write(workspace, 'theme-light/apps/myapp/Viewport.css');
+
+        expect(skippedCssFolders([engine, workspace])).toEqual([
+            {folder: 'theme-dark',  root: workspace},
+            {folder: 'theme-light', root: workspace}
+        ]);
+
+        // A Global.css that declares a theme class makes the folder a theme of its own
+        write(workspace, 'theme-dark/Global.css', '.neo-theme-dark-custom {--neo-color-scheme: dark}');
+
+        expect(skippedCssFolders([engine, workspace])).toEqual([{folder: 'theme-light', root: workspace}]);
+
+        [engine, workspace].forEach(root => fs.rmSync(root, {recursive: true, force: true}))
+    });
+
+    test('the shipped CSS root has no skipped folder', () => {
+        expect(skippedCssFolders([cssRoot])).toEqual([])
     })
 });

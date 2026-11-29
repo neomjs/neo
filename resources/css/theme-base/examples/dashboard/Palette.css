@@ -12,6 +12,10 @@
     --neo-dashboard-example-pip-background-color        : var(--neo-color-background-track);
     --neo-dashboard-example-restore-report-background-color: var(--neo-color-background-brand-subtle);
     --neo-dashboard-example-terminal-font-family        : ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    --neo-dashboard-example-tour-play-background-color  : var(--neo-color-background-accent);
-    --neo-dashboard-example-tour-play-color             : var(--neo-color-text-on-accent);
+}
+
+/* Let the paired theme's Tour colors win independently of sheet arrival. */
+:where([class*="neo-theme-"]) {
+    --neo-dashboard-example-tour-play-background-color: var(--neo-color-background-accent);
+    --neo-dashboard-example-tour-play-color           : var(--neo-color-text-on-accent);
 }

@@ -1,5 +1,11 @@
 import Base from '../../core/Base.mjs';
 
+/**
+ * @summary Workspace-relative Engine sources for native imports from a compiled Development App Worker.
+ * @type {String}
+ */
+const developmentEngineSource = typeof NEO_DEVELOPMENT_ENGINE_SOURCE === 'string' ? NEO_DEVELOPMENT_ENGINE_SOURCE : 'src';
+
 const
     classNameRegex = /className\s*:\s*['"]([^'"]+)['"]/g,
     exportRegex    = /^(\s*)export\s+(?:default\s+)?(.*)/,
@@ -117,7 +123,7 @@ class NeoExecutor extends Base {
                     index = path.lastIndexOf('../');
 
                     if (index === 0) {
-                        path = '../../../../src/' + path.slice(index + 3)
+                        path = `../../../../${developmentEngineSource}/${path.slice(index + 3)}`
                     } else {
                         path = path.slice(0, index) + '../../../' + path.slice(index + 3)
                     }

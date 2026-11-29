@@ -116,6 +116,30 @@ test.describe('buildScripts/helpers/watchThemes (#15585)', () => {
         expect(calls).toEqual([['build', 'src/Panel.css']])
     });
 
+    test('both development hook manifests follow source edits and deletions', async () => {
+        const root      = createRoot(),
+              {logger}  = createLogger(),
+              file      = 'src/Panel.css',
+              manifests = () => ['resources/theme-hooks.json', 'dist/development/resources/theme-hooks.json']
+                  .map(target => JSON.parse(fs.readFileSync(path.join(root, target), 'utf8')));
+
+        const source = writeSource(root, file, '.panel { color: var(--neo-panel-color); }');
+        await reconcileFixture({logger, repoRoot: root});
+        expect(manifests().map(index => index.components['Panel.css'][0].name)).toEqual([
+            '--neo-panel-color', '--neo-panel-color'
+        ]);
+
+        writeSource(root, file, '.panel { color: var(--neo-panel-color-active); }');
+        await handleThemeWatchEvent('change', file, {logger, repoRoot: root});
+        expect(manifests().map(index => index.components['Panel.css'][0].name)).toEqual([
+            '--neo-panel-color-active', '--neo-panel-color-active'
+        ]);
+
+        fs.rmSync(source);
+        await handleThemeWatchEvent('rename', file, {logger, reconcile: reconcileFixture, repoRoot: root});
+        expect(manifests().map(index => index.components)).toEqual([{}, {}])
+    });
+
     test('a theme keeps its declared scheme through startup, and a Global.css edit reaches both maps (#22495)', async () => {
         const
             root     = createRoot(),

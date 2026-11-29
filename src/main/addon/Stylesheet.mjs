@@ -1,6 +1,6 @@
-import Base           from './Base.mjs';
-import DomAccess      from '../DomAccess.mjs';
-import {isThemeClass} from '../../util/Theme.mjs';
+import Base                              from './Base.mjs';
+import DomAccess                         from '../DomAccess.mjs';
+import {getThemeSheetPath, isThemeClass} from '../../util/Theme.mjs';
 
 /**
  * Logic to work with stylesheets, e.g. apply & switch Neo based themes
@@ -97,27 +97,21 @@ class Stylesheet extends Base {
      * @param {String[]} [data.themes]
      */
     async addThemeFiles(data) {
-        let {className} = data,
-            {config}    = Neo,
-            env         = config.environment,
-            path        = env.startsWith('dist/') ? '' : config.appPath.includes('docs') ? `../dist/${env}/` : `../../dist/${env}/`,
-            promises    = [],
-            rootPath    = config.basePath.substring(6),
-            available   = new Set(data.folders),
-            ordered     = ['src', 'theme-base', ...this.resolveThemeFolders(data.themes ?? config.themes)],
-            seen        = new Set();
-
-        if (className.startsWith('Neo.')) {
-            className = className.substring(4)
-        }
-
-        className = className.split('.').join('/');
+        let {config}  = Neo,
+            env       = config.environment,
+            file      = getThemeSheetPath(data.className),
+            path      = env.startsWith('dist/') ? '' : config.appPath.includes('docs') ? `../dist/${env}/` : `../../dist/${env}/`,
+            promises  = [],
+            rootPath  = config.basePath.substring(6),
+            available = new Set(data.folders),
+            ordered   = ['src', 'theme-base', ...this.resolveThemeFolders(data.themes ?? config.themes)],
+            seen      = new Set();
 
         for (const folder of ordered) {
             if (available.has(folder) && !seen.has(folder)) {
                 seen.add(folder);
 
-                const href = `${rootPath}${path}css/${folder}/${className}.css`;
+                const href = `${rootPath}${path}css/${folder}/${file}`;
 
                 if (!this.hasStyleSheet(href)) {
                     promises.push(this.createStyleSheet({href}))

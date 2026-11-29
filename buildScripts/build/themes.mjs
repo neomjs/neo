@@ -1,19 +1,21 @@
-import autoprefixer              from 'autoprefixer';
-import chalk                     from 'chalk';
-import cssnano                   from 'cssnano';
-import {Command}                 from 'commander';
-import envinfo                   from 'envinfo';
-import fs                        from 'fs-extra';
-import inquirer                  from 'inquirer';
-import path                      from 'path';
-import postcss                   from 'postcss';
-import {assertInteractivePrompt} from '../util/assertInteractivePrompt.mjs';
-import {sanitizeInput}           from '../util/sanitizer.mjs';
+import autoprefixer                                                                  from 'autoprefixer';
+import chalk                                                                         from 'chalk';
+import cssnano                                                                       from 'cssnano';
+import {Command}                                                                     from 'commander';
+import envinfo                                                                       from 'envinfo';
+import fs                                                                            from 'fs-extra';
+import inquirer                                                                      from 'inquirer';
+import path                                                                          from 'path';
+import postcss                                                                       from 'postcss';
+import {assertInteractivePrompt}                                                     from '../util/assertInteractivePrompt.mjs';
+import {sanitizeInput}                                                               from '../util/sanitizer.mjs';
+import {createThemeHookManifest, publishThemeHookManifest, THEME_HOOK_MANIFEST_PATH} from '../util/themeHookManifest.mjs';
 import {
     isCssTargetFolder,
     readThemeMapFile,
     resolveThemeClassMap,
-    resolveThemeSchemes
+    resolveThemeSchemes,
+    skippedCssFolders
 }                                from '../util/themeCss.mjs';
 import {
     cascadeLayer,
@@ -115,6 +117,12 @@ if (programOpts.info) {
               startDate   = new Date(),
               fileCount   = {development: 0, esm: 0, production: 0};
 
+        // A folder no theme class maps to is never built: name it, so sheets left behind by a moved theme are not lost silently
+        skippedCssFolders(activeRoots).forEach(({folder, root}) => console.warn(chalk.yellow(
+            `Skipped ${path.relative(cwd, path.join(root, folder))}: no theme class maps to this folder, so its sheets are not built. ` +
+            `Theme folders: ${themeFolders.filter(name => name !== 'theme-base').join(', ')}`
+        )));
+
         let themeMap;
 
         /**
@@ -173,6 +181,7 @@ if (programOpts.info) {
                   rootMap    = path.join(cwd, themeMapFile);
 
             fs.outputFileSync(path.join(cwd, 'dist', mode, themeMapFile), serialized);
+            publishThemeHookManifest(path.join(cwd, 'dist', mode, THEME_HOOK_MANIFEST_PATH), hookManifest);
 
             // Zero-build Development reads the root map. Other modes only seed a missing map.
             if (mode === 'development') {
@@ -330,7 +339,8 @@ if (programOpts.info) {
                   seedThemes         : engineSeedMap?.themes
               }),
               boundaries    = themeBoundarySelectors(themesByClass),
-              schemes       = resolveThemeSchemes({cssRoots: activeRoots, themes: themesByClass});
+              schemes       = resolveThemeSchemes({cssRoots: activeRoots, themes: themesByClass}),
+              hookManifest  = JSON.stringify(createThemeHookManifest(activeRoots));
 
         // dist/development
         if (env === 'all' || env === 'dev') {
@@ -357,6 +367,9 @@ if (programOpts.info) {
 
             fs.copySync(path.join(cwd, '/dist/esm/css'), cssPath);
             fs.copySync(path.join(cwd, '/dist/esm/resources/theme-map.json'), path.join(cwd, '/dist/production/resources/theme-map.json'));
+            publishThemeHookManifest(path.join(cwd, 'dist/production', THEME_HOOK_MANIFEST_PATH), hookManifest);
         }
+
+        publishThemeHookManifest(path.join(cwd, THEME_HOOK_MANIFEST_PATH), hookManifest);
     });
 }

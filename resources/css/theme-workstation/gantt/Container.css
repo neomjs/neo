@@ -1,0 +1,4 @@
+:where(.neo-theme-workstation-light, .neo-theme-workstation-dark) {
+    --neo-gantt-label-color                 : light-dark(#0E0F0D, #F0F1F4);
+    --neo-gantt-link-status-background-color: light-dark(#FAFAFA, #0D0F12);
+}

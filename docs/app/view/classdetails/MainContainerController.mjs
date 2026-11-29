@@ -74,7 +74,7 @@ class MainContainerController extends Component {
             button = Neo.getComponent(data.target.id);
 
         Neo.main.addon.HighlightJS.scrollIntoView({
-            text   : button.reference.substr(4),
+            text   : button.reference === 'showCssVariables' ? 'CSS variables' : button.reference.substr(4),
             vnodeId: me.component.vdom.id
         })
     }
@@ -85,6 +85,18 @@ class MainContainerController extends Component {
      */
     onSearchFieldChange(data) {
         this.getReference('classdetails-memberslist').filterMembersQuery = data.value
+    }
+
+    /**
+     * @summary Updates the CSS variables section shortcut after loading or filtering the reference.
+     * @param {Object} data Total and visible hook counts.
+     */
+    onThemeHooksChange({count, total}) {
+        this.getReference('showCssVariables').set({
+            disabled: !count,
+            hidden  : !total,
+            text    : 'CSS variables ' + count
+        })
     }
 
     /**

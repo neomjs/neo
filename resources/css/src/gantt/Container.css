@@ -9,9 +9,9 @@
         z-index: 5;
 
         &:not(:empty) {
-            background: var(--neo-sem-color-surface-neutral-default, Canvas);
+            background: var(--neo-gantt-link-status-background-color, Canvas);
             border: 1px solid var(--neo-gantt-arrow-color);
-            color: var(--neo-sem-color-text-neutral-default, CanvasText);
+            color: var(--neo-gantt-label-color, CanvasText);
             padding: 4px 8px;
         }
     }
@@ -189,7 +189,7 @@
         .neo-gantt-milestone-label {
             background   : color-mix(in srgb, var(--neo-grid-cell-background-color, Canvas) 94%, transparent);
             border-radius: var(--neo-gantt-milestone-label-border-radius);
-            color        : var(--neo-grid-cell-color, var(--neo-sem-color-text-neutral-default, CanvasText));
+            color        : var(--neo-grid-cell-color, var(--neo-gantt-label-color, CanvasText));
             font-size    : 12px;
             font-weight  : 600;
             left         : calc(100% + 14px);

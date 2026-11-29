@@ -1,9 +1,10 @@
-import autoprefixer  from 'autoprefixer';
-import chalk         from 'chalk';
-import fs            from 'fs-extra';
-import path          from 'node:path';
-import postcss       from 'postcss';
-import isEntryModule from '../util/isEntryModule.mjs';
+import autoprefixer                                                                  from 'autoprefixer';
+import chalk                                                                         from 'chalk';
+import fs                                                                            from 'fs-extra';
+import path                                                                          from 'node:path';
+import postcss                                                                       from 'postcss';
+import isEntryModule                                                                 from '../util/isEntryModule.mjs';
+import {createThemeHookManifest, publishThemeHookManifest, THEME_HOOK_MANIFEST_PATH} from '../util/themeHookManifest.mjs';
 import {
     isCssTargetFolder,
     readThemeMapFile,
@@ -192,6 +193,17 @@ export function regenerateDevelopmentThemeMap({
     }
 
     return themeMap
+}
+
+/**
+ * @summary Publishes the effective hook index for source and compiled Development.
+ * @param {String} repoRoot Repository root.
+ */
+function regenerateDevelopmentThemeHooks(repoRoot) {
+    const serialized = JSON.stringify(createThemeHookManifest(getThemeSourceRoots(repoRoot)));
+
+    publishThemeHookManifest(path.join(repoRoot, THEME_HOOK_MANIFEST_PATH), serialized);
+    publishThemeHookManifest(path.join(repoRoot, 'dist/development', THEME_HOOK_MANIFEST_PATH), serialized)
 }
 
 /**
@@ -462,6 +474,8 @@ export async function reconcileThemeStructure({
         }
     }
 
+    regenerateDevelopmentThemeHooks(repoRoot);
+
     return {
         built,
         removed : pruneDevelopmentThemeArtifacts({census, repoRoot}),
@@ -502,6 +516,7 @@ export async function handleThemeWatchEvent(eventType, filename, {
 
     if (eventType === 'change' && exists && !declaresTheme) {
         await build(normalized, {logger, repoRoot});
+        if (folder === 'src' || folder === 'theme-base') regenerateDevelopmentThemeHooks(repoRoot);
         return {action: 'built', built: [normalized], removed: []}
     }
 

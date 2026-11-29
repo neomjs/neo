@@ -1,9 +1,10 @@
-import {test, expect}  from '@playwright/test';
-import {execFileSync}  from 'node:child_process';
-import fs              from 'node:fs';
-import os              from 'node:os';
-import path            from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {test, expect}             from '@playwright/test';
+import {execFileSync, spawnSync}  from 'node:child_process';
+import fs                         from 'node:fs';
+import os                         from 'node:os';
+import path                       from 'node:path';
+import {fileURLToPath}            from 'node:url';
+import {compileThemeHookManifest} from '../../../../../buildScripts/util/themeHookManifest.mjs';
 
 const
     __filename = fileURLToPath(import.meta.url),
@@ -92,6 +93,99 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         expect(keys).toContain('Neo.button.Base');       // the engine overlay is preserved
         expect(keys).toContain('apps.demo.Widget');      // the workspace's own tree lands
         expect(keys).not.toContain('apps.demo.Fossil');  // the workspace's own fossil is not inherited
+    });
+
+    test('a workspace build names a CSS folder no theme class maps to, and builds the rest', () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-skipped-'));
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+            bugs   : {url: 'https://example.invalid'},
+            name   : 'demo-workspace',
+            version: '1.0.0'
+        }));
+        writeSource(root, 'apps/demo/Widget.css');
+
+        const engineResources = path.join(root, 'node_modules/neo.mjs/resources'),
+              leftBehind      = path.join(root, 'resources/css/theme-dark/apps/demo/Widget.css');
+
+        fs.mkdirSync(engineResources, {recursive: true});
+        fs.writeFileSync(path.join(engineResources, 'theme-map.json'), JSON.stringify({Neo: {button: {Base: ['src']}}}));
+        fs.mkdirSync(path.dirname(leftBehind), {recursive: true});
+        fs.writeFileSync(leftBehind, '.x { color: blue; }\n', 'utf8');
+
+        // console.warn writes to stderr, which execFileSync does not return
+        const {status, stderr} = spawnSync('node', [scriptPath, '-n', '-e', 'dev', '-t', 'all'], {cwd: root, encoding: 'utf8'});
+
+        expect(status).toBe(0);
+        expect(stderr).toContain('Skipped resources/css/theme-dark: no theme class maps to this folder');
+        expect(mapKeys(readMap(root))).toContain('apps.demo.Widget')
+    });
+
+    test('publishes the same effective hook manifest in source and all build modes', () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-hooks-'));
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({name: 'demo-workspace', version: '1.0.0'}));
+
+        const engine = path.join(root, 'node_modules/neo.mjs'),
+              sheets = new Map(),
+              write  = (base, file, css) => {
+                  const target = path.join(base, 'resources/css', file);
+                  fs.mkdirSync(path.dirname(target), {recursive: true});
+                  fs.writeFileSync(target, css);
+                  sheets.set(file, css)
+              };
+
+        write(engine, 'theme-neo/Global.css', '.neo-theme-neo-dark {--neo-color-focus-ring: blue; --neo-palette-accent-200: blue}');
+        write(engine, 'src/button/Base.css', '.old {color: var(--neo-button-retired-color)}');
+        write(root, 'src/button/Base.css', '.button:hover {background-color: var(--neo-button-primary-background-color-hover); content: "var(--neo-button-fiction-color)"}');
+        write(root, 'theme-base/button/Base.css', '.neo-theme-neo-dark {--neo-button-primary-background-color-hover: var(--neo-color-focus-ring)}');
+        write(engine, 'theme-base/list/Base.css', '.neo-theme-neo-dark {--neo-list-border-color: var(--neo-color-focus-ring)}');
+        write(root, 'src/app/content/SectionsList.css', '.sections-list { &:hover { border-color: var(--neo-list-border-color); outline-color: var(--neo-list-border-color-focus); } }');
+        write(root, 'src/apps/workstation/Viewport.css', '.workstation {--neo-list-border-color: var(--neo-color-text-default)}');
+        write(root, 'theme-base/examples/list/Viewport.css', '.neo-theme-neo-dark {--neo-list-example-color: red}');
+
+        runBuild(root, 'all');
+
+        const resource = 'resources/theme-hooks.json',
+              bytes    = fs.readFileSync(path.join(root, resource), 'utf8');
+
+        for (const mode of ['development', 'esm', 'production']) {
+            expect(fs.readFileSync(path.join(root, 'dist', mode, resource), 'utf8')).toBe(bytes)
+        }
+
+        // A revision-bound reader supplies effective paths and text, without an output directory.
+        sheets.set('apps/Global.css', '.app {--neo-color-text-danger: red}');
+        sheets.set('examples/Global.css', '.example {--neo-color-text-success: green}');
+        expect(JSON.stringify(compileThemeHookManifest([...sheets].reverse()))).toBe(bytes);
+
+        expect(JSON.parse(bytes)).toEqual({
+            schemaVersion: 1,
+            roles        : ['--neo-color-focus-ring'],
+            components   : {
+                'app/content/SectionsList.css': [{
+                    name      : '--neo-list-border-color',
+                    declaredIn: ['theme-base/list/Base.css'],
+                    roles     : ['--neo-color-focus-ring'],
+                    readers   : [{property: 'border-color', selector: '.sections-list › &:hover', line: 1}]
+                }, {
+                    name      : '--neo-list-border-color-focus',
+                    declaredIn: [],
+                    roles     : [],
+                    readers   : [{property: 'outline-color', selector: '.sections-list › &:hover', line: 1}]
+                }],
+                'button/Base.css': [{
+                    name      : '--neo-button-primary-background-color-hover',
+                    declaredIn: ['theme-base/button/Base.css'],
+                    roles     : ['--neo-color-focus-ring'],
+                    readers   : [{property: 'background-color', selector: '.button:hover', line: 1}]
+                }],
+                'list/Base.css': [{
+                    name      : '--neo-list-border-color',
+                    declaredIn: ['theme-base/list/Base.css'],
+                    roles     : ['--neo-color-focus-ring'],
+                    readers   : []
+                }]
+            }
+        });
+        expect(readMap(root)).not.toHaveProperty('components')
     });
 
     test('a workspace merges and deduplicates framework and workspace theme-* folders for selection and build (#3638)', () => {

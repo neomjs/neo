@@ -1,0 +1,23 @@
+:where(.neo-theme-light) {
+    --project-header-bg    : var(--neo-global-background-color);
+    --project-border       : var(--neo-grid-container-border-color, #ddd);
+    --project-title        : #163a5f;
+    --project-muted        : #4d4d4d;
+    --project-control      : var(--neo-button-background-color, #ffffff);
+    --project-hover        : #eef4fa;
+    --project-selected     : var(--neo-button-color, #1c60a0);
+    --project-selected-text: var(--neo-button-background-color, #ffffff);
+    --project-focus        : var(--neo-button-color, #1c60a0);
+}
+
+:where(.neo-theme-dark) {
+    --project-header-bg    : var(--neo-grid-container-border-color, #2b2b2b);
+    --project-border       : #4b5052;
+    --project-title        : #e8eaed;
+    --project-muted        : var(--neo-global-color);
+    --project-control      : var(--neo-grid-container-cell-background-color, #3c3f41);
+    --project-hover        : var(--neo-grid-cell-background-color-hover, #54595c);
+    --project-selected     : var(--neo-grid-rowmodel-cell-background-color-selected, #64b5f6);
+    --project-selected-text: #1e242b;
+    --project-focus        : var(--neo-grid-rowmodel-cell-background-color-selected, #64b5f6);
+}

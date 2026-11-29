@@ -1,0 +1,3 @@
+:where(.neo-theme-workstation-dark, .neo-theme-workstation-light) {
+    --neo-dialog-header-button-height: auto;
+}
