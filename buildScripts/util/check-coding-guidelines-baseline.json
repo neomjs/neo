@@ -1649,7 +1649,6 @@
     "static-config-order": ["Sparkline.ntype"]
   },
   "src/component/StatusBadge.mjs": {
-    "compact-jsdoc-loss": ["StatusBadge.sideIconAlert_","StatusBadge.sideIconError_","StatusBadge.sideIconInfo_","StatusBadge.sideIconNeutral_","StatusBadge.sideIconSuccess_"],
     "local-reactive-tag": ["StatusBadge.deactivateSideIcons_","StatusBadge.deactivateStateIcons_","StatusBadge.iconAlert_","StatusBadge.iconError_","StatusBadge.iconInfo_","StatusBadge.iconNeutral_","StatusBadge.iconSuccess_","StatusBadge.sideIconAlert_","StatusBadge.sideIconError_","StatusBadge.sideIconInfo_","StatusBadge.sideIconNeutral_","StatusBadge.sideIconSuccess_"],
     "static-config-order": ["StatusBadge.currentSideIcon","StatusBadge.deactivateSideIcons_"]
   },

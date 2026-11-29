@@ -1,8 +1,13 @@
 /* Status badge, every theme: subtle status fills under their status text, no solid fills (ADR 0044 decision 4, rule
    16 and A3 of #22295). */
 [class*="neo-theme-"] {
+    --neo-status-badge-border-radius                 : var(--neo-radius-small);
     --neo-status-badge-font-family                   : var(--neo-font-family-sans);
+    --neo-status-badge-font-size                     : var(--neo-font-size-caption);
     --neo-status-badge-font-weight                   : var(--neo-font-weight-semibold);
+    --neo-status-badge-gap                           : var(--neo-space-1);
+    --neo-status-badge-line-height                   : var(--neo-line-height-normal);
+    --neo-status-badge-padding                       : var(--neo-space-0-5) var(--neo-space-2);
     --neo-status-badge-state-alert-background-color  : var(--neo-color-background-warning-subtle);
     --neo-status-badge-state-alert-color             : var(--neo-color-text-warning);
     --neo-status-badge-state-error-background-color  : var(--neo-color-background-danger-subtle);
@@ -14,10 +19,6 @@
     --neo-status-badge-state-success-background-color: var(--neo-color-background-success-subtle);
     --neo-status-badge-state-success-color           : var(--neo-color-text-success);
 
-    /* Off the type and space scales, and keywords */
     --neo-status-badge-align-items                   : center;
-    --neo-status-badge-font-size                     : 11px;
-    --neo-status-badge-line-height                   : 11px;
-    --neo-status-badge-padding                       : 0 5px;
     --neo-status-badge-transform                     : none;
 }

@@ -39,6 +39,65 @@ async function switchTheme(page, theme) {
 }
 
 test.describe('Theme kitchen sink', () => {
+    test('status badges have a compact default and keep trailing icons opt-in', async ({page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+
+        const {errors, view} = await openKitchenSink(page, 'neo-theme-dark'),
+              badges         = view.locator('.neo-status-badge'),
+              selectors      = {
+                  alert  : 'sideIconAlert',
+                  error  : 'sideIconError',
+                  info   : 'sideIconInfo',
+                  neutral: 'sideIconNeutral',
+                  success: 'sideIconSuccess'
+              },
+              worker         = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
+
+        await expect(badges).toHaveCount(5);
+        await expect(badges.locator('.neo-state-glyph')).toHaveCount(5);
+        await expect(badges.locator('.fa-registered')).toHaveCount(0);
+
+        const info   = view.locator('.neo-status-badge.neo-state-info'),
+              row    = view.locator('.neo-kitchen-sink-row').filter({has: page.locator('.neo-status-badge')}),
+              infoId = await info.getAttribute('id');
+
+        await expect(info).toHaveCSS('gap', '4px');
+        await expect(info).toHaveCSS('padding', '2px 8px');
+        await expect(info.locator('.neo-state-text')).toHaveCSS('font-size', '12px');
+        await expect.poll(() => row.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+
+        const instances = await badges.evaluateAll(nodes => nodes.map(node => ({
+            id: node.id, state: [...node.classList].find(cls => cls.startsWith('neo-state-')).slice(10)
+        })));
+
+        for (const {id, state} of instances) {
+            await worker.evaluate(([id, config]) => {Neo.getComponent(id)[config] = 'fa fa-arrow-right'}, [id, selectors[state]])
+        }
+
+        await expect(badges.locator('.fa-arrow-right')).toHaveCount(5);
+
+        const badge = view.locator(`[id="${infoId}"]`),
+              set   = config => worker.evaluate(([id, values]) => Neo.getComponent(id).set(values), [infoId, config]);
+
+        await set({state: 'neutral'});
+        await expect(badge.locator('.neo-state-text')).toHaveText('Neutral');
+        await expect(badge.locator('.neo-state-glyph')).toHaveCount(1);
+        await set({state: 'info'});
+        await expect(badge.locator('.fa-arrow-right')).toHaveCount(1);
+
+        await set({deactivateSideIcons: true});
+        await expect(badge.locator('.neo-state-glyph')).toHaveCount(1);
+        await set({deactivateSideIcons: false});
+        await expect(badge.locator('.fa-arrow-right')).toHaveCount(1);
+        await set({sideIconInfo: ['fa', 'fa-arrow-left']});
+        await expect(badge.locator('.fa-arrow-left')).toHaveCount(1);
+        await expect(badge.locator('.fa-arrow-right')).toHaveCount(0);
+        await set({sideIconInfo: null});
+        await expect(badge.locator('.neo-state-glyph')).toHaveCount(1);
+        await expect(badge.locator('.fa-info')).toHaveCount(1);
+        expect(errors).toEqual([])
+    });
+
     test('a switch repaints the cards and keeps a selection, an edit and an open picker', async ({page}) => {
         const {errors, view} = await openKitchenSink(page, LIGHT),
               blair          = view.locator('.neo-list-item', {hasText: 'Blair'}),
