@@ -13,6 +13,19 @@
     --neo-board-column-background         : var(--neo-color-background-surface);
     --neo-board-column-border-color       : var(--neo-color-border-default);
     --neo-board-column-color              : var(--neo-color-text-default);
+    /* A column's frame: the rule above its head is the accent's width. `initial` falls back in the rule: the
+       corners to the board's radius, the title to the head's colour and size, the count to the badge, the body
+       to the container's surface. */
+    --neo-board-column-border-width       : 1px;
+    --neo-board-column-border-radius      : initial;
+    --neo-board-column-accent-width       : 3px;
+    --neo-board-column-title-color        : initial;
+    --neo-board-column-title-font-size    : initial;
+    --neo-board-column-title-letter-spacing: normal;
+    --neo-board-column-title-text-transform: none;
+    --neo-board-column-count-background   : initial;
+    --neo-board-column-body-background    : initial;
+    --neo-board-column-body-padding       : 4px 10px 12px;
     --neo-board-badge-background          : var(--neo-color-background-neutral-hover);
     --neo-board-badge-color               : var(--neo-color-text-muted);
     --neo-board-overdue-background        : var(--neo-color-background-danger-subtle);
@@ -21,6 +34,7 @@
     --neo-board-wip-color                 : var(--neo-color-border-warning);
     --neo-board-wip-contrast-color        : var(--neo-color-text-warning);
     --neo-board-card-gap                  : var(--neo-space-2);
+    --neo-board-card-accent-width         : 3px;
     --neo-board-card-background           : var(--neo-color-background-surface-raised);
     --neo-board-card-border-color         : var(--neo-color-border-default);
     --neo-board-card-border-color-hover   : var(--neo-color-border-strong);

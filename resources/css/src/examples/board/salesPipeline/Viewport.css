@@ -42,7 +42,8 @@
     }
 
     .sales-pipeline-advance.neo-button {
-        --neo-button-background-color       : var(--neo-board-accent-color);
+        /* The action takes the theme's action fill; a theme without roles keeps the board's accent */
+        --neo-button-background-color       : var(--neo-color-background-accent, var(--neo-board-accent-color));
         --neo-button-background-color-hover : var(--neo-board-outline-color-focus);
         --neo-button-background-image       : none;
         --neo-button-border                 : 0;
@@ -71,7 +72,7 @@
         }
 
         .neo-board-column-title {
-            font-size  : 15px;
+            font-size  : var(--neo-board-column-title-font-size, 15px);
             grid-area  : 1 / 1;
             line-height: 1.3;
         }
@@ -175,7 +176,7 @@
                 padding: 10px 8px;
             }
             .neo-board-column-title {
-                font-size: 13px;
+                font-size: var(--neo-board-column-title-font-size, 13px);
             }
         }
 
