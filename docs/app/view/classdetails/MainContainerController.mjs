@@ -93,9 +93,9 @@ class MainContainerController extends Component {
      */
     onThemeHooksChange({count, total}) {
         this.getReference('showCssVariables').set({
-            disabled: !count,
-            hidden  : !total,
-            text    : 'CSS variables ' + count
+            ariaLabel: 'CSS variables ' + count,
+            disabled : !count,
+            hidden   : !total
         })
     }
 
