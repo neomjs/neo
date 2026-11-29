@@ -33,24 +33,28 @@ test('mounts Neo.component.Video on the workbench stage and syncs playing state 
     await expect(video).toBeVisible();
     await expect(media).toBeVisible();
 
-    // Verify 320×180 video fits inside the 390×844 mobile workbench stage without horizontal or vertical clipping
+    // Verify the 320×180 video fits inside the 390×844 mobile workbench stage without horizontal or vertical clipping.
+    // It keeps its width and its configured height unless the stage's content box is shorter, which it then fills:
+    // the stage gets what the workbench's text rows leave, so its height follows the theme's face.
     const mobileFit = await stage.evaluate(stageNode => {
-        const s = stageNode.getBoundingClientRect(),
-              v = stageNode.querySelector('.neo-video').getBoundingClientRect(),
-              m = stageNode.querySelector('video.neo-video-media');
+        const s     = stageNode.getBoundingClientRect(),
+              style = getComputedStyle(stageNode),
+              v     = stageNode.querySelector('.neo-video').getBoundingClientRect(),
+              m     = stageNode.querySelector('video.neo-video-media');
 
         return {
-            fits  : v.left >= s.left - 1 && v.right <= s.right + 1 && v.top >= s.top - 1 && v.bottom <= s.bottom + 1,
-            muted : m.muted,
-            width : Math.round(v.width),
-            height: Math.round(v.height)
+            contentHeight: Math.round(s.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)),
+            fits         : v.left >= s.left - 1 && v.right <= s.right + 1 && v.top >= s.top - 1 && v.bottom <= s.bottom + 1,
+            muted        : m.muted,
+            width        : Math.round(v.width),
+            height       : Math.round(v.height)
         }
     });
 
     expect(mobileFit.fits).toBe(true);
     expect(mobileFit.muted).toBe(true);
     expect(mobileFit.width).toBe(320);
-    expect(Math.abs(mobileFit.height - 180)).toBeLessThanOrEqual(2);
+    expect(mobileFit.height).toBe(Math.min(180, mobileFit.contentHeight));
 
     const videoId   = await video.getAttribute('id'),
           videoInit = await app.getComponent(videoId, ['height', 'playing', 'width']);

@@ -18,12 +18,19 @@ import {test, expect} from '../../fixtures.mjs';
  *    and `Overflow#scheduleSortDragProjection`'s post-drag drain. Focusing the strip reveals its
  *    `showOnFocus` header actions, narrowing the usable extent so `Overflow.computeOverflow` keeps
  *    the 2 protected tabs (active + focused) and displaces the 3rd into the overflow menu.
+ *
+ * That geometry was measured with the fallback sans-serif, so the arms block the engine's web fonts:
+ * with theme Neo's Source Sans 3 the narrowed extent still holds the 3rd tab.
  */
 test.describe('Workstation — in-window tab drag keeps strip headers inside the strip', () => {
     test.setTimeout(90000);
     test.use({
         contextOptions: {screen: {height: 1000, width: 2200}},
         viewport      : {height: 1000, width: 2200}
+    });
+
+    test.beforeEach(async ({page}) => {
+        await page.route('**/resources/fonts/**', route => route.abort())
     });
 
     /**
