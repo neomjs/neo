@@ -328,7 +328,7 @@ test.describe('Portal examples section', () => {
         await page.evaluate(() => document.fonts.ready);
 
         // Two cards beside the lead set its bottom; one card or none leave its second row to the lead
-        for (const [group, count] of [['Forms & Fields', 4], ['Containers & Layouts', 2], ['Tabs', 1]]) {
+        for (const [group, count] of [['Forms & Fields', 5], ['Containers & Layouts', 2], ['Tabs', 1]]) {
             await openGroup(page, group);
             const cards = await expectCardLayout(page.locator(CARDS), 1440);
 
@@ -384,7 +384,7 @@ test.describe('Portal examples section', () => {
         await expect(list.locator('.neo-list-item.neo-selected')).toHaveCount(0);
 
         for (const [group, count, column] of [
-            ['Forms & Fields', 4, 1],
+            ['Forms & Fields', 5, 2],
             ['Dialogs & Overlays', 5, 2],
             ['Buttons, Menus & Toolbars', 6, 3],
             ['Lists & Galleries', 10, 1],
