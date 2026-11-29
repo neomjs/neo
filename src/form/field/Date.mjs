@@ -4,6 +4,8 @@ import DateUtil     from '../../util/Date.mjs';
 import Picker       from './Picker.mjs';
 
 /**
+ * @summary Date input field paired with a floating `Neo.component.DateSelector` dialog and `minValue` / `maxValue` validation.
+ *
  * @class Neo.form.field.Date
  * @extends Neo.form.field.Picker
  */
@@ -36,6 +38,16 @@ class DateField extends Picker {
          * @member {String} errorTextInvalidDate='Not a valid date'
          */
         errorTextInvalidDate: 'Not a valid date',
+        /**
+         * data passes maxValue, minValue & value properties
+         * @member {Function} errorTextMaxValue=data=>`Max value violation: ${data.value} / ${data.maxValue}`
+         */
+        errorTextMaxValue: data => `Max value violation: ${data.value} / ${data.maxValue}`,
+        /**
+         * data passes maxValue, minValue & value properties
+         * @member {Function} errorTextMinValue=data=>`Min value violation: ${data.value} / ${data.minValue}`
+         */
+        errorTextMinValue: data => `Min value violation: ${data.value} / ${data.minValue}`,
         /**
          * @member {Boolean} isoDate=false
          */
@@ -106,7 +118,7 @@ class DateField extends Picker {
             dayNameFormat: 'short',
             maxValue     : me.maxValue,
             minValue     : me.minValue,
-            value        : me.value || DateUtil.convertToyyyymmdd(new Date()),
+            value        : me.value || me.getInitialDateSelectorValue(),
             ...me.dateSelectorConfig
         });
 
@@ -134,6 +146,8 @@ class DateField extends Picker {
         if (me.dateSelector) {
             me.dateSelector.maxValue = value
         }
+
+        oldValue !== undefined && me.validate()
     }
 
     /**
@@ -150,6 +164,8 @@ class DateField extends Picker {
         if (me.dateSelector) {
             me.dateSelector.minValue = value
         }
+
+        oldValue !== undefined && me.validate()
     }
 
     /**
@@ -206,6 +222,27 @@ class DateField extends Picker {
      */
     createPickerComponent() {
         return this.dateSelector
+    }
+
+    /**
+     * @summary Returns the local calendar day clamped into `[minValue, maxValue]` for an empty field's picker.
+     * @returns {String}
+     * @protected
+     */
+    getInitialDateSelectorValue() {
+        let me            = this,
+            dateFromValue = DateSelector.prototype.dateFromValue,
+            date          = dateFromValue(new Date()),
+            maxDate       = me.maxValue && dateFromValue(me.maxValue),
+            minDate       = me.minValue && dateFromValue(me.minValue);
+
+        if (minDate && date < minDate) {
+            date = minDate
+        } else if (maxDate && date > maxDate) {
+            date = maxDate
+        }
+
+        return DateUtil.convertToyyyymmdd(date)
     }
 
     /**
@@ -341,18 +378,35 @@ class DateField extends Picker {
     }
 
     /**
-     * Checks for client-side field errors
+     * @summary Checks client-side validity, including native input state and `minValue` / `maxValue` bounds.
      * @param {Boolean} silent=true
      * @returns {Boolean} Returns true in case there are no client-side errors
      */
     validate(silent=true) {
-        let me          = this,
-            returnValue = super.validate(silent);
+        let me                          = this,
+            {maxValue, minValue, value} = me,
+            returnValue                 = super.validate(silent),
+            errorParam                  = {maxValue, minValue, value},
+            dateFromValue               = DateSelector.prototype.dateFromValue,
+            valueDate;
 
         if (returnValue) {
             if (me.invalidInput) {
-                me._error = me.errorTextInvalidDate;
+                me._error   = me.errorTextInvalidDate;
                 returnValue = false
+            } else if (value) {
+                valueDate = dateFromValue(value);
+
+                if (Number.isNaN(valueDate.getTime())) {
+                    me._error   = me.errorTextInvalidDate;
+                    returnValue = false
+                } else if (maxValue && valueDate > dateFromValue(maxValue)) {
+                    me._error   = me.errorTextMaxValue(errorParam);
+                    returnValue = false
+                } else if (minValue && valueDate < dateFromValue(minValue)) {
+                    me._error   = me.errorTextMinValue(errorParam);
+                    returnValue = false
+                }
             }
         }
 
