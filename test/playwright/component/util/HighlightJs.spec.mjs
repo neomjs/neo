@@ -48,6 +48,10 @@ for (const theme of ['light', 'dark', 'neo-light', 'neo-dark', 'material-light',
             }
         }
 
+        if (theme === 'neo-dark') {
+            await page.addStyleTag({url: `${cssRoot}/theme-neo/util/HighlightJs.css`})
+        }
+
         if (standalone) {
             await page.addStyleTag({url: `/resources/lib/highlightjs-custom-${theme.endsWith('light') ? 'github' : 'dark'}-theme.css`})
         }
@@ -119,6 +123,15 @@ for (const theme of ['light', 'dark', 'neo-light', 'neo-dark', 'material-light',
 
         const normal = await readContrast();
         let highlighted;
+
+        if (theme === 'neo-dark') {
+            const releasedColors = {regexp: 'rgb(165, 214, 255)', string: 'rgb(165, 214, 255)', title: 'rgb(210, 168, 255)'};
+
+            for (const [token, color] of Object.entries(releasedColors)) {
+                expect(normal.find(entry => entry.token === token).samples.map(sample => sample.color))
+                    .toEqual(expect.arrayContaining([color]))
+            }
+        }
 
         if (roleFamily) {
             const firstBlock = code.locator('.hljs-ln').first(),
