@@ -55,6 +55,15 @@ export function getThemeNamespace(className, appThemeFolder) {
 }
 
 /**
+ * @summary Converts a theme-map namespace into its CSS path below a theme folder.
+ * @param {String} namespace Resolved by {@link getThemeNamespace} for an app class.
+ * @returns {String} Stylesheet path, including its extension.
+ */
+export function getThemeSheetPath(namespace) {
+    return (namespace.startsWith('Neo.') ? namespace.substring(4) : namespace).replaceAll('.', '/') + '.css'
+}
+
+/**
  * @summary Locates a theme resource relative to the App worker in the current build.
  * @param {String} filename Resource filename.
  * @param {Object} config Worker configuration.
