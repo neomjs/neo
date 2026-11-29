@@ -44,6 +44,10 @@
         padding         : 10px;
         position        : sticky;
         top             : 0;
+
+        &[data-list-header="CSS variables"] {
+            z-index: 4;
+        }
     }
 
     .neo-list-item,

@@ -1,6 +1,6 @@
-import Base                    from '../../../../src/list/Base.mjs';
-import Collection              from '../../../../src/collection/Base.mjs';
-import {loadThemeHookManifest} from '../../../../src/util/Theme.mjs';
+import Base                                                          from '../../../../src/list/Base.mjs';
+import Collection                                                    from '../../../../src/collection/Base.mjs';
+import {getThemeNamespace, getThemeSheetPath, loadThemeHookManifest} from '../../../../src/util/Theme.mjs';
 
 /**
  * @summary Displays selected class and mixin members with their source and composition precedence.
@@ -86,21 +86,37 @@ class MembersList extends Base {
         });
 
         me.onRefreshClassMembers();
-        me.loadThemeHooks(hierarchyView.structureData.className)
+        me.loadThemeHooks()
     }
 
     /**
      * @summary Adds the generated CSS reference when the current build supplies it.
-     * @param {String} className Open Docs class.
      */
-    async loadThemeHooks(className) {
-        if (!className.startsWith('Neo.')) return;
-
+    async loadThemeHooks() {
         const manifest = await loadThemeHookManifest(Neo.config);
 
         if (this.isDestroyed || !manifest) return;
 
         this.themeHookManifest = manifest
+    }
+
+    /**
+     * @summary Reads the static theme dependencies documented for one class without loading that class.
+     * @param {String} className Class that owns the additional theme files config.
+     * @returns {String[]} Its documented class identifiers.
+     */
+    getAdditionalThemeFiles(className) {
+        const {store}        = this.up('main-container'),
+              {defaultvalue} = store.find({neoClassName: className, name: 'additionalThemeFiles'})[0] || {};
+
+        try {
+            const files = typeof defaultvalue === 'string' ?
+                JSON.parse(defaultvalue.replaceAll("'", '"').replace(/,\s*\]$/, ']')) : defaultvalue;
+
+            return Array.isArray(files) ? files.filter(file => typeof file === 'string' && /^\w+(?:\.\w+)+$/.test(file)) : []
+        } catch {
+            return []
+        }
     }
 
     /**
@@ -124,10 +140,10 @@ class MembersList extends Base {
 
         classes.add(hierarchy.structureData.className);
 
-        for (const className of [...classes].reverse()) {
-            if (!className.startsWith('Neo.')) continue;
+        const sheetClasses = new Set([...classes].reverse().flatMap(className => [className, ...me.getAdditionalThemeFiles(className)]));
 
-            const file = className.slice(4).replaceAll('.', '/') + '.css';
+        for (const className of sheetClasses) {
+            const file = getThemeSheetPath(getThemeNamespace(className));
 
             for (const {name, roles = [], declaredIn = [], readers = []} of me.themeHookManifest.components?.[file] || []) {
                 if (!hooks.has(name)) hooks.set(name, {className, declaredIn, file, name, readers, roles});
