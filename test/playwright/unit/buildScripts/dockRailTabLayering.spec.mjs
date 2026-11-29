@@ -31,8 +31,8 @@ test.describe('dock rail tab — the engine paints it, apps only set values', ()
         ENGINE_FILE = 'resources/css/src/dashboard/Container.css',
         // Every root an application stylesheet can live under. The first version scanned only
         // `src/apps` and would not have seen a rail tab repainted from `theme-neo-dark/apps`.
-        APP_ROOTS   = ['resources/css/src/apps',      'resources/css/theme-dark/apps',
-                       'resources/css/theme-light/apps', 'resources/css/theme-neo-dark/apps',
+        APP_ROOTS   = ['resources/css/src/apps',      'resources/css/theme-classic/apps',
+                       'resources/css/theme-neo-dark/apps',
                        'resources/css/theme-neo-light/apps'],
         TOKENS      = ['--neo-dock-rail-tab-background', '--neo-dock-rail-tab-background-hover',
                        '--neo-dock-rail-tab-color',      '--neo-dock-rail-tab-color-hover',

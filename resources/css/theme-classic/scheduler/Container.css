@@ -1,0 +1,25 @@
+:where(.neo-theme-light) { /* .neo-scheduler */
+    --neo-scheduler-divider-border-color      : var(--neo-grid-container-border-color, #ddd);
+    --neo-scheduler-bar-emerald-background     : #dcfce7;
+    --neo-scheduler-bar-emerald-border-color : #15803d;
+    --neo-scheduler-bar-amber-background       : #fef3c7;
+    --neo-scheduler-bar-amber-border-color   : #b45309;
+    --neo-scheduler-bar-violet-background      : #ede9fe;
+    --neo-scheduler-bar-violet-border-color  : #6d28d9;
+    --neo-scheduler-drag-preview-box-shadow: 0 5px 18px rgba(0, 0, 0, .28);
+    --neo-scheduler-bar-handle-border-radius   : 2px;
+    --neo-scheduler-drag-preview-border-radius : 4px;
+}
+
+:where(.neo-theme-dark) { /* .neo-scheduler */
+    --neo-scheduler-divider-border-color      : var(--neo-grid-container-border-color, #2b2b2b);
+    --neo-scheduler-bar-emerald-background     : #233b32;
+    --neo-scheduler-bar-emerald-border-color : #57bb8a;
+    --neo-scheduler-bar-amber-background       : #3d3222;
+    --neo-scheduler-bar-amber-border-color   : #f0b44c;
+    --neo-scheduler-bar-violet-background      : #342942;
+    --neo-scheduler-bar-violet-border-color  : #b392f0;
+    --neo-scheduler-drag-preview-box-shadow: 0 5px 18px rgba(0, 0, 0, .28);
+    --neo-scheduler-bar-handle-border-radius   : 2px;
+    --neo-scheduler-drag-preview-border-radius : 4px;
+}

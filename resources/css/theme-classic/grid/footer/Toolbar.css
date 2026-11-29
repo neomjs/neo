@@ -1,0 +1,11 @@
+:root .neo-theme-light { /* .neo-grid-footer-toolbar */
+    --neo-grid-footer-toolbar-background-color: #5d83a7;
+    --neo-grid-footer-toolbar-color           : #fff;
+    --neo-grid-footer-toolbar-padding         : 4px 10px;
+}
+
+:root .neo-theme-dark { /* .neo-grid-footer-toolbar */
+    --neo-grid-footer-toolbar-background-color: #323232;
+    --neo-grid-footer-toolbar-color           : #bbb;
+    --neo-grid-footer-toolbar-padding         : 4px 10px;
+}

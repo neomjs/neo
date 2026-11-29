@@ -1,0 +1,11 @@
+:root .neo-theme-light { /* .neo-pickerfield */
+    --neo-pickerfield-container-background-color: #fff;
+    --neo-pickerfield-container-border          : none;
+    --neo-pickerfield-container-box-shadow      : 0 5px 10px rgba(0,0,0,.4);
+}
+
+:root .neo-theme-dark { /* .neo-pickerfield */
+    --neo-pickerfield-container-background-color: #323232;
+    --neo-pickerfield-container-border          : none;
+    --neo-pickerfield-container-box-shadow      : 0 5px 10px rgba(0,0,0,.4);
+}

@@ -230,7 +230,7 @@ Options:
   -e, --env <value>     "all", "dev", "esm", "prod"
   -f, --framework
   -n, --noquestions
-  -t, --themes <value>  all, theme-base, theme-cyberpunk, theme-dark, theme-light, theme-material, theme-neo, theme-neo-dark, theme-neo-light
+  -t, --themes <value>  all, theme-base, theme-classic, theme-cyberpunk, theme-material, theme-neo, theme-neo-dark, theme-neo-light
   -h, --help            display help for command
 ```
 

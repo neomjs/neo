@@ -1,0 +1,21 @@
+:root .neo-theme-light { /* .neo-accordion-item */
+  --neo-accordion-item-arrow-background-color  : #dedede;
+  --neo-accordion-item-arrow-box-shadow    : 0 4px 16px rgba(0 0 0 / .1);
+  --neo-accordion-item-background-color        : #f9f9f9;
+  --neo-accordion-item-border-color    : #ddd;
+  --neo-accordion-item-content-background-color: #ffffff;
+  --neo-accordion-item-header-height   : 50px;
+  --neo-accordion-item-border-radius          : 5px;
+  --neo-accordion-item-box-shadow          : 0 4px 16px rgba(0 0 0 / .1);
+}
+
+:root .neo-theme-dark { /* .neo-accordion-item */
+    --neo-accordion-item-arrow-background-color  : #323232;
+    --neo-accordion-item-arrow-box-shadow    : 0 4px 16px rgba(0 0 0 / .15);
+    --neo-accordion-item-background-color        : #212121;
+    --neo-accordion-item-border-color    : #333;
+    --neo-accordion-item-content-background-color: #050505;
+    --neo-accordion-item-header-height   : 50px;
+    --neo-accordion-item-border-radius          : 5px;
+    --neo-accordion-item-box-shadow          : 0 4px 8px rgba(0 0 0 / .5);
+}

@@ -1,4 +1,5 @@
-import {expect, test} from '@playwright/test';
+import {expect, test}    from '@playwright/test';
+import {themeSheetHrefs} from '../../util/themeSheets.mjs';
 
 const source = '#!/usr/bin/env node\n/**\n * A multiline comment.\n * @returns {Promise<Boolean>}\n */\n' +
     'const value = `<div class="probe">&amp;</div>\n${true ?\n"yes" : "no"}\nend`;\n\n' +
@@ -32,24 +33,14 @@ for (const theme of ['light', 'dark', 'neo-light', 'neo-dark', 'material-light',
         await page.goto('/test/playwright/component/apps/empty-viewport/index.html');
         await expect(page.locator('#component-test-viewport')).toBeVisible();
 
-        if (roleFamily) {
-            await page.addStyleTag({url: `${cssRoot}/theme-${roleFamily}/Global.css`})
-        }
-
         for (const name of ['HighlightJs', 'HighlightJsLineNumbers']) {
-            await page.addStyleTag({url: `${cssRoot}/src/util/${name}.css`});
-
-            if (!standalone) {
-                await page.addStyleTag({url: `${cssRoot}/theme-base/util/${name}.css`});
-
-                if (!roleFamily) {
-                    await page.addStyleTag({url: `${cssRoot}/theme-${theme}/util/${name}.css`})
-                }
-            }
+            await page.addStyleTag({url: `${cssRoot}/src/util/${name}.css`})
         }
 
-        if (theme === 'neo-dark') {
-            await page.addStyleTag({url: `${cssRoot}/theme-neo/util/HighlightJs.css`})
+        if (!standalone) {
+            for (const url of themeSheetHrefs([`neo-theme-${theme}`], ['util.HighlightJs', 'util.HighlightJsLineNumbers'])) {
+                await page.addStyleTag({url})
+            }
         }
 
         if (standalone) {
