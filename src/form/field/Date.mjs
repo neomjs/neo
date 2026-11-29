@@ -4,6 +4,9 @@ import DateUtil     from '../../util/Date.mjs';
 import Picker       from './Picker.mjs';
 
 /**
+ * @summary Date input field paired with a floating `Neo.component.DateSelector` dialog and `minValue` / `maxValue` validation
+ * parsed via `Neo.util.Date.convertFromyyyymmdd`.
+ *
  * @class Neo.form.field.Date
  * @extends Neo.form.field.Picker
  */
@@ -36,6 +39,16 @@ class DateField extends Picker {
          * @member {String} errorTextInvalidDate='Not a valid date'
          */
         errorTextInvalidDate: 'Not a valid date',
+        /**
+         * data passes maxValue, minValue & value properties
+         * @member {Function} errorTextMaxValue=data=>`Max value violation: ${data.value} / ${data.maxValue}`
+         */
+        errorTextMaxValue: data => `Max value violation: ${data.value} / ${data.maxValue}`,
+        /**
+         * data passes maxValue, minValue & value properties
+         * @member {Function} errorTextMinValue=data=>`Min value violation: ${data.value} / ${data.minValue}`
+         */
+        errorTextMinValue: data => `Min value violation: ${data.value} / ${data.minValue}`,
         /**
          * @member {Boolean} isoDate=false
          */
@@ -106,9 +119,13 @@ class DateField extends Picker {
             dayNameFormat: 'short',
             maxValue     : me.maxValue,
             minValue     : me.minValue,
-            value        : me.value || DateUtil.convertToyyyymmdd(new Date()),
+            ...(me.value ? {value: me.value} : null),
             ...me.dateSelectorConfig
         });
+
+        if (!me.value && !me.dateSelectorConfig?.value) {
+            me.dateSelector.value = me.getInitialDateSelectorValue()
+        }
 
         me.dateSelector.keys._keys.push(
             {fn: 'onContainerKeyDownEscape', key: 'Escape', scope: me.id}
@@ -134,6 +151,8 @@ class DateField extends Picker {
         if (me.dateSelector) {
             me.dateSelector.maxValue = value
         }
+
+        oldValue !== undefined && me.validate()
     }
 
     /**
@@ -150,6 +169,8 @@ class DateField extends Picker {
         if (me.dateSelector) {
             me.dateSelector.minValue = value
         }
+
+        oldValue !== undefined && me.validate()
     }
 
     /**
@@ -206,6 +227,17 @@ class DateField extends Picker {
      */
     createPickerComponent() {
         return this.dateSelector
+    }
+
+    /**
+     * @summary Parses the local calendar day via `DateUtil.convertFromyyyymmdd` and clamps it through `dateSelector#clampDateToBounds`.
+     * @returns {String}
+     * @protected
+     */
+    getInitialDateSelectorValue() {
+        let today = DateUtil.convertFromyyyymmdd(DateUtil.convertToyyyymmdd(new Date()));
+
+        return DateUtil.convertToyyyymmdd(this.dateSelector.clampDateToBounds(today))
     }
 
     /**
@@ -341,18 +373,34 @@ class DateField extends Picker {
     }
 
     /**
-     * Checks for client-side field errors
+     * @summary Checks client-side validity, parsing `yyyy-mm-dd` values via `DateUtil.convertFromyyyymmdd` against `minValue` and `maxValue`.
      * @param {Boolean} silent=true
      * @returns {Boolean} Returns true in case there are no client-side errors
      */
     validate(silent=true) {
-        let me          = this,
-            returnValue = super.validate(silent);
+        let me                          = this,
+            {maxValue, minValue, value} = me,
+            returnValue                 = super.validate(silent),
+            errorParam                  = {maxValue, minValue, value},
+            valueDate;
 
         if (returnValue) {
             if (me.invalidInput) {
-                me._error = me.errorTextInvalidDate;
+                me._error   = me.errorTextInvalidDate;
                 returnValue = false
+            } else if (value) {
+                valueDate = DateUtil.convertFromyyyymmdd(value);
+
+                if (Number.isNaN(valueDate.getTime())) {
+                    me._error   = me.errorTextInvalidDate;
+                    returnValue = false
+                } else if (maxValue && valueDate > DateUtil.convertFromyyyymmdd(maxValue)) {
+                    me._error   = me.errorTextMaxValue(errorParam);
+                    returnValue = false
+                } else if (minValue && valueDate < DateUtil.convertFromyyyymmdd(minValue)) {
+                    me._error   = me.errorTextMinValue(errorParam);
+                    returnValue = false
+                }
             }
         }
 
