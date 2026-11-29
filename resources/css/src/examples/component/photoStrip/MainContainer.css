@@ -1,6 +1,6 @@
 .neo-phone-photo-strip {
-    background: var(--neo-color-background-canvas, transparent);
-    color     : var(--neo-color-text-default, inherit);
+    background: var(--neo-photo-strip-background-color);
+    color     : var(--neo-photo-strip-text-color);
     gap       : 16px;
     overflow-y: auto;
     padding   : max(16px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
@@ -44,9 +44,9 @@
     }
 
     .neo-photo-strip-caption {
-        background: var(--neo-color-background-surface-raised, Canvas);
+        background: var(--neo-photo-strip-caption-background-color);
         bottom    : 0;
-        color     : var(--neo-color-text-default, CanvasText);
+        color     : var(--neo-photo-strip-text-color);
         left      : 0;
         padding   : 10px 14px;
         position  : absolute;

@@ -4,6 +4,7 @@ import Carousel      from '../../../src/component/Carousel.mjs';
 import Component     from '../../../src/component/Base.mjs';
 import Progress      from '../../../src/component/Progress.mjs';
 import Viewport      from '../../../src/container/Viewport.mjs';
+import StateProvider from '../../../src/state/Provider.mjs';
 import Toolbar       from '../../../src/toolbar/Base.mjs';
 import '../../../src/component/Toast.mjs';
 
@@ -83,25 +84,40 @@ class MainContainer extends Viewport {
                 reference: 'next-photo',
                 text     : 'Next'
             }, '->', {
+                bind     : {
+                    disabled: data => data.uploading || data.added,
+                    text    : data => data.added ? 'Sample added' : 'Add sample photo'
+                },
                 module   : Button,
                 handler  : 'up.onAddPhoto',
-                reference: 'add-photo',
-                text     : 'Add sample photo',
                 ui       : 'primary'
             }]
         }, {
-            module   : Progress,
-            cls      : ['neo-photo-strip-progress'],
-            flex     : 'none',
-            hidden   : true,
-            labelText: 'Adding sample photo',
-            reference: 'upload-progress',
-            value    : 0
+            module: Progress,
+            cls   : ['neo-photo-strip-progress'],
+            flex  : 'none',
+            bind  : {
+                hidden: data => !data.uploading && data.progress === 0,
+                value : 'progress'
+            },
+            labelText: 'Adding sample photo'
         }],
         /**
          * @member {Object} layout={ntype:'vbox',align:'center'}
          */
-        layout: {ntype: 'vbox', align: 'center'}
+        layout: {ntype: 'vbox', align: 'center'},
+        /**
+         * The upload state shared by the Add button and progress indicator.
+         * @member {Object} stateProvider
+         */
+        stateProvider: {
+            module: StateProvider,
+            data  : {
+                added    : false,
+                progress : 0,
+                uploading: false
+            }
+        }
     }
 
     /** @summary Adds the native swipe listener only to the carousel surface. */
@@ -137,20 +153,18 @@ class MainContainer extends Viewport {
 
     /** @summary Simulates adding a bundled sample and announces completion through a dismissible Toast. */
     async onAddPhoto() {
-        let me = this,
-            button = me.getItem('add-photo'),
+        const me     = this,
             carousel = me.getItem('photos'),
-            progress = me.getItem('upload-progress');
+            provider = me.getStateProvider();
 
-        if (button.disabled) return;
+        if (provider.getData('uploading') || provider.getData('added')) return;
 
-        button.disabled = true;
-        progress.hidden = false;
+        provider.setData('uploading', true);
 
         try {
             for (const value of [25, 50, 75, 100]) {
                 await me.timeout(250);
-                progress.value = value
+                provider.setData('progress', value)
             }
         } catch (error) {
             if (error !== Neo.isDestroyed) throw error;
@@ -160,7 +174,7 @@ class MainContainer extends Viewport {
         // Carousel presents the second store row when it rebuilds its track.
         carousel.store.insert(1, SAMPLE_PHOTO);
         carousel.createBaseItems();
-        button.text = 'Sample added';
+        provider.setData({added: true, uploading: false});
         Neo.toast({
             action     : {text: 'Done', handler: me.onFinishUpload.bind(me)},
             appName    : me.appName,
@@ -174,8 +188,10 @@ class MainContainer extends Viewport {
 
     /** @summary Clears the completed progress display and returns focus to the paging controls. */
     onFinishUpload() {
-        this.getItem('upload-progress').hidden = true;
-        this.getItem('next-photo').focus()
+        const me = this;
+
+        me.getStateProvider().setData('progress', 0);
+        me.getItem('next-photo').focus()
     }
 }
 

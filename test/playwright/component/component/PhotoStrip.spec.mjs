@@ -31,24 +31,76 @@ async function openStrip(page, theme) {
 }
 
 /**
- * @summary Performs a trusted Chromium touch swipe through the Carousel's active bounds.
- * @param {import('@playwright/test').Page} page
+ * @summary Waits for Main to resolve a swipe claim for the rendered Carousel.
  * @param {import('@playwright/test').Locator} stage
  */
-async function swipeLeft(page, stage) {
-    const box = await stage.boundingBox(), cdp = await page.context().newCDPSession(page);
-    const at = fraction => [{x: Math.round(box.x + box.width * fraction), y: Math.round(box.y + box.height * 0.42), id: 1}];
+async function expectSwipeRegistration(stage) {
+    await expect.poll(() => stage.evaluate(node => {
+        const gesture = Neo.main.addon.Gesture;
+        if (!gesture) return false;
 
-    try {
-        await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: at(0.82)});
-        for (const fraction of [0.74, 0.63, 0.51, 0.38, 0.26, 0.15]) {
-            await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: at(fraction)});
-            await page.evaluate(() => new Promise(requestAnimationFrame))
-        }
-        await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []})
-    } finally {
-        await cdp.detach()
+        const sequence = gesture.createSequence({
+            composedPath: () => [node],
+            isTrusted   : false,
+            target      : node,
+            timeStamp   : performance.now(),
+            type        : 'touchstart'
+        }, 'touch');
+
+        return sequence.claims.get('swipe')?.node === node
+    }), {message: 'Main registered the Carousel swipe before input'}).toBe(true)
+}
+
+/**
+ * @summary Replays a trusted horizontal swipe at a fixed input cadence independent of runner speed.
+ * @param {import('@playwright/test').CDPSession} cdp
+ * @param {import('@playwright/test').Locator} target
+ * @param {Number[]} positions Horizontal fractions of the target along the contact path
+ */
+async function swipe(cdp, target, positions) {
+    const {x, y, width, height} = await target.boundingBox(),
+          start                 = Date.now() / 1000,
+          time                  = index => start + index / 60,
+          at                    = fraction => [{x: Math.round(x + width * fraction), y: Math.round(y + height * 0.42), id: 1}];
+
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', timestamp: time(0), touchPoints: at(positions[0])});
+    for (let index = 1; index < positions.length; index++) {
+        await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', timestamp: time(index), touchPoints: at(positions[index])});
+        await target.page().evaluate(() => new Promise(requestAnimationFrame))
     }
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', timestamp: time(positions.length), touchPoints: []})
+}
+
+/**
+ * @summary Activates the button through Chromium's trusted touch-pointer emulation.
+ * A raw touch tap can cancel the synthetic swipe's still-active fling instead of producing a click.
+ * @param {import('@playwright/test').CDPSession} cdp
+ * @param {import('@playwright/test').Locator} target
+ */
+async function tap(cdp, target) {
+    await target.scrollIntoViewIfNeeded();
+    const {x, y, width, height} = await target.boundingBox(),
+          point                 = {x: Math.round(x + width / 2), y: Math.round(y + height / 2), button: 'left', clickCount: 1};
+
+    await cdp.send('Input.emulateTouchFromMouseEvent', {...point, type: 'mousePressed'});
+    await cdp.send('Input.emulateTouchFromMouseEvent', {...point, type: 'mouseReleased'})
+}
+
+/**
+ * @summary Captures the native Add contact and its click so a lost browser event is distinct from a handler failure.
+ * @param {import('@playwright/test').Locator} target
+ * @returns {Promise<import('@playwright/test').JSHandle>}
+ */
+function observeActivation(target) {
+    return target.evaluateHandle(node => {
+        const events = [];
+        for (const type of ['pointerdown', 'pointerup', 'click']) {
+            node.addEventListener(type, event => {
+                if (event.isTrusted && event.pointerType === 'touch') events.push(event.type)
+            }, {once: true})
+        }
+        return events
+    })
 }
 
 /**
@@ -83,35 +135,58 @@ test.describe('Phone Photo Strip touch', () => {
     test.use({viewport: PHONE, hasTouch: true, isMobile: true, reducedMotion: 'reduce'});
 
     for (const theme of THEMES) {
-        test(`${theme}: page with a touch button and a trusted swipe`, async ({page}) => {
-            const strip = await openStrip(page, theme);
-            for (const button of [strip.previous, strip.next]) await expectTarget(button);
+        test(`${theme}: swipe, upload, page in both directions and dismiss with touch`, async ({page}) => {
+            const strip = await openStrip(page, theme),
+                  cdp   = await page.context().newCDPSession(page),
+                  left  = [0.82, 0.74, 0.63, 0.51, 0.38, 0.26, 0.15],
+                  right = left.slice().reverse();
 
-            await expect(strip.active).toHaveAttribute('alt', 'Observatory');
-            await strip.next.tap();
-            await expect(strip.active).toHaveAttribute('alt', 'Night service');
-            await swipeLeft(page, strip.stage);
-            await expect(strip.active).toHaveAttribute('alt', 'Observatory')
-        });
+            try {
+                for (const button of [strip.previous, strip.next, strip.add]) await expectTarget(button);
 
-        test(`${theme}: page by touch, add a sample and dismiss the toast`, async ({page}) => {
-            const strip = await openStrip(page, theme);
-            await expectTarget(strip.add);
-            await strip.next.tap();
-            await expect(strip.active).toHaveAttribute('alt', 'Night service');
-            await strip.add.tap();
-            await expect(strip.add, 'the touch tap starts the upload').toBeDisabled();
-            await expect(strip.progress).toBeVisible();
-            await expect.poll(() => strip.progress.evaluate(node => node.value > 0 && node.value < node.max)).toBe(true);
-            await expect(strip.progress).toHaveAttribute('value', '100');
-            await expect(strip.active).toHaveAttribute('alt', 'Night edition');
-            await expect.poll(() => strip.active.evaluate(node => node.complete && node.naturalWidth > 0)).toBe(true);
-            await expect(strip.toast).toBeVisible();
-            await expectTarget(strip.done);
-            await strip.done.tap();
-            await expect(strip.toast).toHaveCount(0);
-            await expect(strip.progress).toBeHidden();
-            await expect.poll(() => strip.view.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0)
+                await expect(strip.progress).toBeHidden();
+                await expect(strip.active).toHaveAttribute('alt', 'Observatory');
+                await expectSwipeRegistration(strip.stage);
+                await tap(cdp, strip.next);
+                await expect(strip.active).toHaveAttribute('alt', 'Night service');
+                await swipe(cdp, strip.stage, left);
+                await expect(strip.active).toHaveAttribute('alt', 'Observatory');
+
+                const activation = await observeActivation(strip.add);
+                try {
+                    await tap(cdp, strip.add);
+                    await expect.poll(() => activation.jsonValue()).toEqual(['pointerdown', 'pointerup', 'click'])
+                } finally {
+                    await activation.dispose()
+                }
+
+                await expect(strip.progress).toBeVisible();
+                await expect.poll(() => strip.progress.evaluate(node => node.value > 0 && node.value < node.max)).toBe(true);
+                await expect(strip.progress).toHaveAttribute('value', '100');
+                await expect(strip.active).toHaveAttribute('alt', 'Night edition');
+                await expect.poll(() => strip.active.evaluate(node => node.complete && node.naturalWidth > 0)).toBe(true);
+                const added = strip.view.getByRole('button', {name: 'Sample added', exact: true});
+                await expect(added).toBeDisabled();
+
+                await expect(strip.toast).toBeVisible();
+                await expectTarget(strip.done);
+                await tap(cdp, strip.done);
+                await expect(strip.toast).toHaveCount(0);
+                await expect(strip.progress).toBeHidden();
+                await expect(added).toBeDisabled();
+                await expect(strip.next).toBeFocused();
+
+                await swipe(cdp, strip.stage, left);
+                await expect(strip.active).toHaveAttribute('alt', 'Observatory');
+                await swipe(cdp, strip.stage, right);
+                await expect(strip.active).toHaveAttribute('alt', 'Night edition');
+                await swipe(cdp, strip.stage, right);
+                await expect(strip.active).toHaveAttribute('alt', 'Night service');
+
+                await expect.poll(() => strip.view.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0)
+            } finally {
+                await cdp.detach()
+            }
         })
     }
 });
