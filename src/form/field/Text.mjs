@@ -760,7 +760,7 @@ class Text extends Field {
     }
 
     /**
-     * Triggered after the placeholderText config got changed
+     * @summary Updates the placeholder and keeps the inline label floated while either text source is present.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
@@ -771,10 +771,8 @@ class Text extends Field {
 
         me.changeInputElKey('placeholder', value === '' ? null : value);
 
-        // a non-empty placeholder needs to keep the 'neo-has-content' rule
-        // => labelPosition: 'inline' should keep the label at the top
         if (Neo.isEmpty(value) !== Neo.isEmpty(oldValue)) {
-            NeoArray[value !== null && value.toString().length > 0 ? 'add' : 'remove'](cls, 'neo-has-content');
+            NeoArray.toggle(cls, 'neo-has-content', me.hasContent());
             me.cls = cls
         }
     }
