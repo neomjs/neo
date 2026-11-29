@@ -39,8 +39,9 @@ async function switchTheme(page, theme) {
 }
 
 test.describe('Theme kitchen sink', () => {
-    test('a switch repaints the cards and keeps an edit and an open picker', async ({page}) => {
+    test('a switch repaints the cards and keeps a selection, an edit and an open picker', async ({page}) => {
         const {errors, view} = await openKitchenSink(page, LIGHT),
+              blair          = view.locator('.neo-list-item', {hasText: 'Blair'}),
               project        = view.getByLabel('Project', {exact: true}),
               status         = view.getByLabel('Status', {exact: true}),
               picker         = page.locator('.neo-picker-container'),
@@ -50,6 +51,8 @@ test.describe('Theme kitchen sink', () => {
 
         const lightInk = await ink();
 
+        await blair.click();
+        await expect(blair).toHaveClass(/\bneo-selected\b/);
         await project.fill('Atlas 2');
         await status.click();
         await status.press('ArrowDown');
@@ -59,6 +62,7 @@ test.describe('Theme kitchen sink', () => {
 
         await expect(view).toHaveClass(new RegExp(`\\b${DARK}\\b`));
         await expect.poll(ink, {message: 'the field reads the dark text role'}).not.toBe(lightInk);
+        await expect(blair).toHaveClass(/\bneo-selected\b/);
         await expect(project).toHaveValue('Atlas 2');
         await expect(picker).toBeVisible();
         await expect(picker).toHaveClass(new RegExp(`\\b${DARK}\\b`));
