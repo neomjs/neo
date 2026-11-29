@@ -1,0 +1,412 @@
+{
+  "revision": "1ab278733cc6407b91d4334a2d6258387ea7f17a",
+  "browser": "158.0.8127.38",
+  "rows": [
+    {
+      "theme": "material-light",
+      "kind": "switch",
+      "state": "off",
+      "trackWidth": 40,
+      "trackHeight": 32,
+      "thumbWidth": 20,
+      "thumbHeight": 20,
+      "thumbCenter": 12,
+      "markCenter": 20
+    },
+    {
+      "theme": "material-light",
+      "kind": "switch",
+      "state": "on",
+      "trackWidth": 40,
+      "trackHeight": 32,
+      "thumbWidth": 20,
+      "thumbHeight": 20,
+      "thumbCenter": 12,
+      "markCenter": 20
+    },
+    {
+      "theme": "material-light",
+      "kind": "text",
+      "state": "filled",
+      "labelTop": -6,
+      "labelBottom": 6,
+      "textLineTop": 18.75,
+      "value": "Neo Workspace"
+    },
+    {
+      "theme": "material-light",
+      "kind": "text",
+      "state": "placeholder-cleared",
+      "labelTop": 4,
+      "labelBottom": 20,
+      "textLineTop": 18.75,
+      "value": "Neo Workspace"
+    },
+    {
+      "theme": "material-light",
+      "kind": "text",
+      "state": "empty",
+      "labelTop": 4,
+      "labelBottom": 20,
+      "textLineTop": 18.75,
+      "value": ""
+    },
+    {
+      "theme": "material-light",
+      "kind": "text",
+      "state": "focused",
+      "labelTop": -6,
+      "labelBottom": 6,
+      "textLineTop": 18.25,
+      "value": ""
+    },
+    {
+      "theme": "material-dark",
+      "kind": "switch",
+      "state": "off",
+      "trackWidth": 40,
+      "trackHeight": 32,
+      "thumbWidth": 20,
+      "thumbHeight": 20,
+      "thumbCenter": 12,
+      "markCenter": 20
+    },
+    {
+      "theme": "material-dark",
+      "kind": "switch",
+      "state": "on",
+      "trackWidth": 40,
+      "trackHeight": 32,
+      "thumbWidth": 20,
+      "thumbHeight": 20,
+      "thumbCenter": 12,
+      "markCenter": 20
+    },
+    {
+      "theme": "material-dark",
+      "kind": "text",
+      "state": "filled",
+      "labelTop": -6,
+      "labelBottom": 6,
+      "textLineTop": 18.75,
+      "value": "Neo Workspace"
+    },
+    {
+      "theme": "material-dark",
+      "kind": "text",
+      "state": "placeholder-cleared",
+      "labelTop": 4,
+      "labelBottom": 20,
+      "textLineTop": 18.75,
+      "value": "Neo Workspace"
+    },
+    {
+      "theme": "material-dark",
+      "kind": "text",
+      "state": "empty",
+      "labelTop": 4,
+      "labelBottom": 20,
+      "textLineTop": 18.75,
+      "value": ""
+    },
+    {
+      "theme": "material-dark",
+      "kind": "text",
+      "state": "focused",
+      "labelTop": -6,
+      "labelBottom": 6,
+      "textLineTop": 18.25,
+      "value": ""
+    },
+    {
+      "theme": "neo-light",
+      "kind": "switch",
+      "state": "off",
+      "trackWidth": 40,
+      "trackHeight": 24,
+      "thumbWidth": 20,
+      "thumbHeight": 20,
+      "thumbCenter": 12,
+      "markCenter": 12
+    },
+    {
+      "theme": "neo-light",
+      "kind": "switch",
+      "state": "on",
+      "trackWidth": 40,
+      "trackHeight": 24,
+      "thumbWidth": 20,
+      "thumbHeight": 20,
+      "thumbCenter": 12,
+      "markCenter": 12
+    },
+    {
+      "theme": "neo-light",
+      "kind": "text",
+      "state": "filled",
+      "labelTop": -5.5,
+      "labelBottom": 6.5,
+      "textLineTop": 5.6,
+      "value": "Neo Workspace"
+    },
+    {
+      "theme": "neo-light",
+      "kind": "text",
+      "state": "placeholder-cleared",
+      "labelTop": 5,
+      "labelBottom": 21,
+      "textLineTop": 5.6,
+      "value": "Neo Workspace"
+    },
+    {
+      "theme": "neo-light",
+      "kind": "text",
+      "state": "empty",
+      "labelTop": 5,
+      "labelBottom": 21,
+      "textLineTop": 5.6,
+      "value": ""
+    },
+    {
+      "theme": "neo-light",
+      "kind": "text",
+      "state": "focused",
+      "labelTop": -5.5,
+      "labelBottom": 6.5,
+      "textLineTop": 5.6,
+      "value": ""
+    },
+    {
+      "theme": "neo-dark",
+      "kind": "switch",
+      "state": "off",
+      "trackWidth": 40,
+      "trackHeight": 24,
+      "thumbWidth": 20,
+      "thumbHeight": 20,
+      "thumbCenter": 12,
+      "markCenter": 12
+    },
+    {
+      "theme": "neo-dark",
+      "kind": "switch",
+      "state": "on",
+      "trackWidth": 40,
+      "trackHeight": 24,
+      "thumbWidth": 20,
+      "thumbHeight": 20,
+      "thumbCenter": 12,
+      "markCenter": 12
+    },
+    {
+      "theme": "neo-dark",
+      "kind": "text",
+      "state": "filled",
+      "labelTop": -5.5,
+      "labelBottom": 6.5,
+      "textLineTop": 5.6,
+      "value": "Neo Workspace"
+    },
+    {
+      "theme": "neo-dark",
+      "kind": "text",
+      "state": "placeholder-cleared",
+      "labelTop": 5,
+      "labelBottom": 21,
+      "textLineTop": 5.6,
+      "value": "Neo Workspace"
+    },
+    {
+      "theme": "neo-dark",
+      "kind": "text",
+      "state": "empty",
+      "labelTop": 5,
+      "labelBottom": 21,
+      "textLineTop": 5.6,
+      "value": ""
+    },
+    {
+      "theme": "neo-dark",
+      "kind": "text",
+      "state": "focused",
+      "labelTop": -5.5,
+      "labelBottom": 6.5,
+      "textLineTop": 5.6,
+      "value": ""
+    },
+    {
+      "theme": "light",
+      "kind": "switch",
+      "state": "off",
+      "trackWidth": 40,
+      "trackHeight": 24,
+      "thumbWidth": 20,
+      "thumbHeight": 20,
+      "thumbCenter": 12,
+      "markCenter": 12
+    },
+    {
+      "theme": "light",
+      "kind": "switch",
+      "state": "on",
+      "trackWidth": 40,
+      "trackHeight": 24,
+      "thumbWidth": 20,
+      "thumbHeight": 20,
+      "thumbCenter": 12,
+      "markCenter": 12
+    },
+    {
+      "theme": "light",
+      "kind": "text",
+      "state": "filled",
+      "labelTop": -5,
+      "labelBottom": 6,
+      "textLineTop": 5.5,
+      "value": "Neo Workspace"
+    },
+    {
+      "theme": "light",
+      "kind": "text",
+      "state": "placeholder-cleared",
+      "labelTop": 5,
+      "labelBottom": 21,
+      "textLineTop": 5.5,
+      "value": "Neo Workspace"
+    },
+    {
+      "theme": "light",
+      "kind": "text",
+      "state": "empty",
+      "labelTop": 5,
+      "labelBottom": 21,
+      "textLineTop": 5.5,
+      "value": ""
+    },
+    {
+      "theme": "light",
+      "kind": "text",
+      "state": "focused",
+      "labelTop": -5,
+      "labelBottom": 6,
+      "textLineTop": 5.5,
+      "value": ""
+    },
+    {
+      "theme": "dark",
+      "kind": "switch",
+      "state": "off",
+      "trackWidth": 40,
+      "trackHeight": 24,
+      "thumbWidth": 20,
+      "thumbHeight": 20,
+      "thumbCenter": 12,
+      "markCenter": 12
+    },
+    {
+      "theme": "dark",
+      "kind": "switch",
+      "state": "on",
+      "trackWidth": 40,
+      "trackHeight": 24,
+      "thumbWidth": 20,
+      "thumbHeight": 20,
+      "thumbCenter": 12,
+      "markCenter": 12
+    },
+    {
+      "theme": "dark",
+      "kind": "text",
+      "state": "filled",
+      "labelTop": -5,
+      "labelBottom": 6,
+      "textLineTop": 5.5,
+      "value": "Neo Workspace"
+    },
+    {
+      "theme": "dark",
+      "kind": "text",
+      "state": "placeholder-cleared",
+      "labelTop": 5,
+      "labelBottom": 21,
+      "textLineTop": 5.5,
+      "value": "Neo Workspace"
+    },
+    {
+      "theme": "dark",
+      "kind": "text",
+      "state": "empty",
+      "labelTop": 5,
+      "labelBottom": 21,
+      "textLineTop": 5.5,
+      "value": ""
+    },
+    {
+      "theme": "dark",
+      "kind": "text",
+      "state": "focused",
+      "labelTop": -5,
+      "labelBottom": 6,
+      "textLineTop": 5.5,
+      "value": ""
+    },
+    {
+      "theme": "cyberpunk",
+      "kind": "switch",
+      "state": "off",
+      "trackWidth": 0,
+      "trackHeight": 0,
+      "thumbWidth": 0,
+      "thumbHeight": 0,
+      "thumbCenter": 2,
+      "markCenter": -11
+    },
+    {
+      "theme": "cyberpunk",
+      "kind": "switch",
+      "state": "on",
+      "trackWidth": 0,
+      "trackHeight": 0,
+      "thumbWidth": 0,
+      "thumbHeight": 0,
+      "thumbCenter": 2,
+      "markCenter": -12
+    },
+    {
+      "theme": "cyberpunk",
+      "kind": "text",
+      "state": "filled",
+      "labelTop": -5,
+      "labelBottom": 6,
+      "textLineTop": 6,
+      "value": "Neo Workspace"
+    },
+    {
+      "theme": "cyberpunk",
+      "kind": "text",
+      "state": "placeholder-cleared",
+      "labelTop": 5,
+      "labelBottom": 21,
+      "textLineTop": 6,
+      "value": "Neo Workspace"
+    },
+    {
+      "theme": "cyberpunk",
+      "kind": "text",
+      "state": "empty",
+      "labelTop": 5,
+      "labelBottom": 21,
+      "textLineTop": 6,
+      "value": ""
+    },
+    {
+      "theme": "cyberpunk",
+      "kind": "text",
+      "state": "focused",
+      "labelTop": -5,
+      "labelBottom": 6,
+      "textLineTop": 6,
+      "value": ""
+    }
+  ]
+}
