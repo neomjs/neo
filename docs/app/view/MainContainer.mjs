@@ -149,25 +149,8 @@ class MainContainer extends Viewport {
         }
     }
 
-    /** @member {Promise|null} memberDocletsPromise=null */
+    /** @member {Promise<void>|null} memberDocletsPromise=null The shared load of the class member collection. */
     memberDocletsPromise = null;
-
-    /**
-     * @summary Loads the member doclets once for every class tab in this Docs view.
-     * @returns {Promise}
-     */
-    loadMemberDoclets() {
-        let me  = this,
-            url = '../../docs/output/all.json';
-
-        return me.memberDocletsPromise ??= Neo.Xhr.promiseJson({url}).then(data => {
-            if (data && !me.isDestroyed) {
-                me.store.items = data.json
-            }
-        }).catch(error => {
-            console.error('Error loading Docs member doclets', {error, url})
-        })
-    }
 
     /**
      * @summary Starts loading the structure and member indexes independently.
@@ -175,7 +158,8 @@ class MainContainer extends Viewport {
     onConstructed() {
         super.onConstructed();
 
-        let me = this;
+        let me  = this,
+            url = '../../docs/output/all.json';
 
         // Dist builds cannot serve the examples yet.
         me.controller.getReference('examples-tab-button').disabled = Neo.config.environment !== 'development';
@@ -189,7 +173,13 @@ class MainContainer extends Viewport {
             }
         });
 
-        me.loadMemberDoclets()
+        me.memberDocletsPromise = Neo.Xhr.promiseJson({url}).then(data => {
+            if (data && !me.isDestroyed) {
+                me.store.items = data.json
+            }
+        }).catch(error => {
+            console.error('Error loading Docs member doclets', {error, url})
+        })
     }
 }
 

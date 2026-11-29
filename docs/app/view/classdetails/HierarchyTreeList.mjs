@@ -52,7 +52,7 @@ class HierarchyTreeList extends TreeList {
 
         if (me.isDestroyed) return;
 
-        await me.up('main-container').loadMemberDoclets();
+        await me.up('main-container').memberDocletsPromise;
 
         if (me.isDestroyed) return;
 

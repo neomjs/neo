@@ -66,7 +66,7 @@ class HeaderComponent extends Component {
             className = me.record.className,
             mainView  = me.up('main-container');
 
-        await mainView.loadMemberDoclets();
+        await mainView.memberDocletsPromise;
 
         if (me.isDestroyed) return;
 
