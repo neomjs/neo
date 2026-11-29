@@ -55,18 +55,18 @@
     --neo-palette-accent-900          : oklch(0.200 0.040 66.0); /* #221202 */
     --neo-palette-accent-950          : oklch(0.130 0.026 62.0); /* #0e0501 */
 
-    /* brand: the mark, the only blue. Only the focus ring reads it */
-    --neo-palette-brand-50            : oklch(0.975 0.010 262.0); /* #f3f7fe */
-    --neo-palette-brand-100           : oklch(0.945 0.024 262.0); /* #e4edfe */
-    --neo-palette-brand-200           : oklch(0.880 0.058 262.0); /* #c3d8ff */
-    --neo-palette-brand-300           : oklch(0.790 0.105 262.0); /* #96bbfe */
-    --neo-palette-brand-400           : oklch(0.680 0.168 262.0); /* #5d94ff */
-    --neo-palette-brand-500           : oklch(0.560 0.190 262.0); /* #306ce2 */
-    --neo-palette-brand-600           : oklch(0.480 0.190 262.0); /* #1853c6 */
-    --neo-palette-brand-700           : oklch(0.350 0.160 262.0); /* #012f8c */
-    --neo-palette-brand-800           : oklch(0.270 0.124 262.0); /* #001e61 */
-    --neo-palette-brand-900           : oklch(0.200 0.092 262.0); /* #00103f */
-    --neo-palette-brand-950           : oklch(0.130 0.060 262.0); /* #00051f */
+    /* brand: the mark, the only blue. Only the focus ring reads it. A lapis, clear of the browser's own cobalt */
+    --neo-palette-brand-50            : oklch(0.975 0.008 262.0); /* #f4f7fc */
+    --neo-palette-brand-100           : oklch(0.945 0.018 262.0); /* #e6edf9 */
+    --neo-palette-brand-200           : oklch(0.880 0.042 262.0); /* #c9d8f4 */
+    --neo-palette-brand-300           : oklch(0.790 0.075 262.0); /* #a0bbeb */
+    --neo-palette-brand-400           : oklch(0.680 0.120 262.0); /* #6f97e2 */
+    --neo-palette-brand-500           : oklch(0.560 0.130 262.0); /* #4972c0 */
+    --neo-palette-brand-600           : oklch(0.480 0.130 262.0); /* #335aa6 */
+    --neo-palette-brand-700           : oklch(0.350 0.110 262.0); /* #183773 */
+    --neo-palette-brand-800           : oklch(0.270 0.088 262.0); /* #0c2351 */
+    --neo-palette-brand-900           : oklch(0.200 0.065 262.0); /* #051433 */
+    --neo-palette-brand-950           : oklch(0.130 0.042 262.0); /* #010618 */
 
     /* danger: honest, at full chroma */
     --neo-palette-danger-50           : oklch(0.975 0.012 26.0); /* #fff4f3 */
