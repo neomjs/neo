@@ -1,0 +1,3 @@
+:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
+    --neo-selectfield-border-color-focus: var(--neo-color-focus-ring);
+}

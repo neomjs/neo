@@ -1,5 +1,8 @@
 /* The example takes its colours from the timeline's and the scheduler's theme tokens, so every theme styles it */
 .venue-viewport.neo-viewport {
+    /* The theme's container fill, read above the bar for the segmented track inside it */
+    --venue-track-background: var(--neo-container-background-color);
+
     .venue-toolbar.neo-toolbar {
         align-items  : center;
         background   : var(--neo-timeline-header-background);
@@ -23,8 +26,11 @@
         font-size: 13px;
     }
 
-    /* One segmented control: the buttons share their borders, the pressed one carries the bar colour */
+    /* One segmented control: the buttons share their borders, the pressed one carries the bar colour. Its track is a
+       region inside the bar, so it paints its own fill (#22295 rule 29) */
     .venue-levels {
+        --neo-container-background-color: var(--venue-track-background);
+
         gap: 0;
 
         .venue-level.neo-button {
@@ -89,8 +95,8 @@
     }
 
     .venue-legend-violet::before {
-        background  : var(--neo-scheduler-bar-violet-bg);
-        border-color: var(--neo-scheduler-bar-violet-border);
+        background  : var(--neo-scheduler-bar-violet-background);
+        border-color: var(--neo-scheduler-bar-violet-border-color);
     }
 
     .venue-legend-talk::before {
@@ -99,13 +105,13 @@
     }
 
     .venue-legend-emerald::before {
-        background  : var(--neo-scheduler-bar-emerald-bg);
-        border-color: var(--neo-scheduler-bar-emerald-border);
+        background  : var(--neo-scheduler-bar-emerald-background);
+        border-color: var(--neo-scheduler-bar-emerald-border-color);
     }
 
     .venue-legend-amber::before {
-        background  : var(--neo-scheduler-bar-amber-bg);
-        border-color: var(--neo-scheduler-bar-amber-border);
+        background  : var(--neo-scheduler-bar-amber-background);
+        border-color: var(--neo-scheduler-bar-amber-border-color);
     }
 
     .venue-room-name,

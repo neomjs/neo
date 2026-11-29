@@ -7,31 +7,66 @@ import TextField    from '../../../src/form/field/Text.mjs';
 
 /**
  * @summary Modal form dialog for editing a partner row's nested `user` and `address` fields with explicit Save/Cancel
- * commit semantics, keyboard focus trapping, and focus restoration to the triggering row button.
+ * commit semantics, keyboard focus trapping, focus restoration to the actual opener, and a position kept
+ * inside the viewport when the window narrows while it is open.
  * @class Neo.examples.grid.nestedRecordFields.EditUserDialog
  * @extends Neo.dialog.Base
  */
 class EditUserDialog extends Dialog {
+    /**
+     * @summary Resolves the initial and live presentation from the owning viewport's width.
+     * @param {Number} width
+     * @returns {String}
+     */
+    static getPresentation(width) {
+        return width <= 600 ? 'sheet' : 'dialog'
+    }
+
     static config = {
-        className  : 'Neo.examples.grid.nestedRecordFields.EditUserDialog',
-        closeAction: 'hide',
-        cls        : ['neo-edit-partner-dialog'],
-        keys       : {
+        className     : 'Neo.examples.grid.nestedRecordFields.EditUserDialog',
+        closeAction   : 'hide',
+        cls           : ['neo-edit-partner-dialog'],
+        /**
+         * Keeps the dialog inside its boundary container when the window narrows while it is open
+         * ({@link Neo.dialog.Base#keepInBoundary}).
+         * @member {Boolean} keepInBoundary=true
+         * @reactive
+         */
+        keepInBoundary: true,
+        keys          : {
             Enter : 'onKeyDownEnter',
             Escape: 'onKeyDownEscape'
         },
         modal    : true,
         record_  : null,
+        /**
+         * @summary Applies the new presentation to the existing editor when the owning viewport crosses the breakpoint.
+         * @member {Object} responsive
+         */
+        responsive: {
+            compact: {presentation: 'sheet'},
+            wide   : {presentation: 'dialog'}
+        },
+        /**
+         * @summary Uses the same width decision for live resizes and initial opening.
+         * @member {Object} responsiveConfig
+         */
+        responsiveConfig: {
+            compact: ({width}) => EditUserDialog.getPresentation(width) === 'sheet',
+            wide   : ({width}) => EditUserDialog.getPresentation(width) === 'dialog'
+        },
         title    : 'Edit Partner Contact',
         trapFocus: true,
 
         style: {
-            width: 'min(420px, calc(100vw - 24px))'
+            maxHeight: 'calc(100dvh - 24px)',
+            width    : 'min(420px, calc(100vw - 24px))'
         },
 
         containerConfig: {
-            layout: {ntype: 'vbox', align: 'stretch'},
-            style : {padding: '16px'}
+            layout    : {ntype: 'vbox', align: 'stretch'},
+            scrollable: 'y',
+            style     : {padding: '16px'}
         },
 
         itemDefaults: {
@@ -106,8 +141,7 @@ class EditUserDialog extends Dialog {
     }
 
     /**
-     * @summary The row's `Edit` button that opened the dialog takes focus back, ahead of the component focus came
-     * from: the grid view takes focus on the way in. The engine hands it over as the dialog leaves the DOM.
+     * @summary Restores focus to the row or floating Edit button that opened the dialog as it leaves the DOM.
      * @returns {Neo.component.Base|null}
      */
     getFocusReturnTarget() {
@@ -123,8 +157,8 @@ class EditUserDialog extends Dialog {
     }
 
     /**
-     * Submits the form on `Enter` inside plain text inputs while leaving buttons and picker fields (`Country`, `Date`)
-     * to their own `Enter` handlers.
+     * Submits the form on `Enter` inside plain text inputs and leaves the sheet grip, buttons and picker fields
+     * (`Country`, `Date`) to handle their own keyboard input.
      * @param {Object} data
      */
     onKeyDownEnter(data) {
@@ -134,6 +168,7 @@ class EditUserDialog extends Dialog {
                 me.down({reference: 'cancel-button'})?.id,
                 me.down({reference: 'country-field'})?.id,
                 me.down({reference: 'date-field'})?.id,
+                me.down({ntype: 'sheet-handle'})?.id,
                 me.headerToolbar?.id
             ];
 

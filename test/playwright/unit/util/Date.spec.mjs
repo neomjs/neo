@@ -21,6 +21,26 @@ test.describe('Neo.util.Date', () => {
         expect(DateUtil.clone(null)).toBeNull()
     });
 
+    test('convertFromyyyymmdd returns the local midnight of the day and round-trips convertToyyyymmdd', () => {
+        const date = DateUtil.convertFromyyyymmdd('2026-05-03');
+
+        expect([date.getFullYear(), date.getMonth(), date.getDate(), date.getHours()]).toEqual([2026, 4, 3, 0]);
+        expect(DateUtil.convertToyyyymmdd(DateUtil.convertFromyyyymmdd('2024-02-29'))).toBe('2024-02-29')
+    });
+
+    test('convertFromyyyymmdd keeps the full year of early, zero, negative and five-digit years', () => {
+        for (const year of [-1, 0, 99, 10000]) {
+            const date = new Date(2000, 0, 2);
+
+            date.setFullYear(year);
+
+            const value = DateUtil.convertToyyyymmdd(date);
+
+            expect(DateUtil.convertFromyyyymmdd(value).getFullYear(), value).toBe(year);
+            expect(DateUtil.convertToyyyymmdd(DateUtil.convertFromyyyymmdd(value))).toBe(value)
+        }
+    });
+
     test('convertToyyyymmdd returns the local calendar day as yyyy-mm-dd', () => {
         expect(DateUtil.convertToyyyymmdd(new Date(2024, 4, 17, 13, 45))).toBe('2024-05-17');
         expect(DateUtil.convertToyyyymmdd(new Date(2024, 0, 9))).toBe('2024-01-09')
@@ -58,12 +78,66 @@ test.describe('Neo.util.Date', () => {
 
     test('getWeekOfYear follows ISO 8601 across the year boundary', () => {
         // 2019-12-30 (a Monday) belongs to week 1 of the ISO week year 2020
-        expect(DateUtil.getWeekOfYear(new Date(Date.UTC(2019, 11, 30)))).toBe(1);
+        expect(DateUtil.getWeekOfYear(new Date(2019, 11, 30))).toBe(1);
 
         // 2021-01-01 (a Friday) still belongs to week 53 of the ISO week year 2020
-        expect(DateUtil.getWeekOfYear(new Date(Date.UTC(2021, 0, 1)))).toBe(53);
+        expect(DateUtil.getWeekOfYear(new Date(2021, 0, 1))).toBe(53);
 
-        expect(DateUtil.getWeekOfYear(new Date(Date.UTC(2024, 5, 15)))).toBe(24)
+        expect(DateUtil.getWeekOfYear(new Date(2024, 5, 15))).toBe(24)
+    });
+
+    test('getWeekOfYear reads the local calendar day, whatever the zone or the time of day', () => {
+        // Monday 2026-11-23 is in ISO week 48 from 00:00 to 23:59 local time
+        [[0, 30], [8, 30], [12, 0], [23, 30]].forEach(([hours, minutes]) => {
+            expect(DateUtil.getWeekOfYear(new Date(2026, 10, 23, hours, minutes))).toBe(48)
+        });
+
+        // Sunday 2026-11-29 is the last day of ISO week 48
+        expect(DateUtil.getWeekOfYear(new Date(2026, 10, 29, 0, 30))).toBe(48);
+        expect(DateUtil.getWeekOfYear(new Date(2026, 10, 29, 23, 30))).toBe(48);
+
+        // Monday 2026-11-30 starts ISO week 49
+        expect(DateUtil.getWeekOfYear(new Date(2026, 10, 30, 0, 30))).toBe(49);
+
+        // The year boundary holds at both ends of the day
+        expect(DateUtil.getWeekOfYear(new Date(2019, 11, 29, 23, 30))).toBe(52);
+        expect(DateUtil.getWeekOfYear(new Date(2019, 11, 30, 0, 30))).toBe(1);
+        expect(DateUtil.getWeekOfYear(new Date(2021, 0, 3, 23, 30))).toBe(53);
+        expect(DateUtil.getWeekOfYear(new Date(2021, 0, 4, 0, 30))).toBe(1)
+    });
+
+    test('getWeekOfYear keeps the full year for years below 100', () => {
+        // The Date constructor and Date.UTC() read the years 0-99 as 1900-1999, so the dates are built via setFullYear()
+        let localDate = (year, month, day) => {
+            let date = new Date(2000, 0, 1, 12, 0);
+
+            date.setFullYear(year, month, day);
+
+            return date
+        };
+
+        // 0099-01-01 (a Thursday) is in week 1 of the ISO week year 99
+        expect(DateUtil.getWeekOfYear(localDate(99, 0, 1))).toBe(1);
+
+        // 0099-12-31 (a Thursday) is in week 53 of the ISO week year 99
+        expect(DateUtil.getWeekOfYear(localDate(99, 11, 31))).toBe(53);
+
+        // 0100-01-01 (a Friday) and 0100-01-03 (a Sunday) still belong to week 53 of the ISO week year 99
+        expect(DateUtil.getWeekOfYear(localDate(100, 0, 1))).toBe(53);
+        expect(DateUtil.getWeekOfYear(localDate(100, 0, 3))).toBe(53);
+
+        // 0100-01-04 (a Monday) starts week 1 of the ISO week year 100
+        expect(DateUtil.getWeekOfYear(localDate(100, 0, 4))).toBe(1);
+
+        expect(DateUtil.getWeekOfYear(localDate(50, 5, 15))).toBe(24)
+    });
+
+    test('getWeekOfYear does not change the passed date', () => {
+        let date = new Date(2026, 10, 29, 23, 30);
+
+        DateUtil.getWeekOfYear(date);
+
+        expect(date.getTime()).toBe(new Date(2026, 10, 29, 23, 30).getTime())
     });
 
     test('getWeeksOfMonth returns 6 weeks when a month spills into a sixth row', () => {
@@ -85,5 +159,32 @@ test.describe('Neo.util.Date', () => {
         expect(DateUtil.matchDate(new Date(2024, 6, 4), new Date(2024, 6, 5))).toBe(false);
         expect(DateUtil.matchDate(new Date(2024, 6, 4), new Date(2024, 7, 4))).toBe(false);
         expect(DateUtil.matchDate(new Date(2024, 6, 4), new Date(2025, 6, 4))).toBe(false)
+    });
+
+    test('toLocalNoon normalizes Date instances, ISO date strings, signed/early years, and timestamps without mutating inputs', () => {
+        const input = new Date(2026, 9, 21, 23, 45),
+              noon  = DateUtil.toLocalNoon(input);
+
+        expect(noon).not.toBe(input);
+        expect(input.getHours()).toBe(23);
+        expect([noon.getFullYear(), noon.getMonth(), noon.getDate(), noon.getHours()]).toEqual([2026, 9, 21, 12]);
+
+        const fromIso = DateUtil.toLocalNoon('2026-10-21');
+        expect([fromIso.getFullYear(), fromIso.getMonth(), fromIso.getDate(), fromIso.getHours()]).toEqual([2026, 9, 21, 12]);
+
+        const fromUnpadded = DateUtil.toLocalNoon('2026-9-5');
+        expect([fromUnpadded.getFullYear(), fromUnpadded.getMonth(), fromUnpadded.getDate(), fromUnpadded.getHours()]).toEqual([2026, 8, 5, 12]);
+
+        for (const year of [-1, 0, 99, 10000]) {
+            const seed = new Date(2000, 0, 2, 12);
+            seed.setFullYear(year);
+
+            const str    = DateUtil.convertToyyyymmdd(seed),
+                  parsed = DateUtil.toLocalNoon(str);
+
+            expect([parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), parsed.getHours()]).toEqual([year, 0, 2, 12])
+        }
+
+        expect(Number.isNaN(DateUtil.toLocalNoon('not-a-date').getTime())).toBe(true)
     })
 });

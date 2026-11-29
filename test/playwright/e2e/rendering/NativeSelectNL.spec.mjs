@@ -158,20 +158,21 @@ test('aligns closed chrome, ComboBox-style trigger, and open picker across all f
                   icon   = getComputedStyle(sel, '::picker-icon');
 
             return {
-                appearance : cs.appearance,
-                bg         : cs.backgroundColor,
-                bgImage    : cs.backgroundImage,
-                bgSize     : cs.backgroundSize,
-                border     : cs.borderTopColor,
-                color      : cs.color,
-                radius     : cs.borderTopLeftRadius,
-                textBg     : tbcs.backgroundColor,
-                textBorder : tbcs.borderTopColor,
-                textColor  : tcs.color,
-                textRadius : tbcs.borderTopLeftRadius,
-                iconContent: icon.content,
-                iconWidth  : icon.width,
-                iconBorderR: icon.borderRightWidth
+                appearance  : cs.appearance,
+                bg          : cs.backgroundColor,
+                bgImage     : cs.backgroundImage,
+                bgSize      : cs.backgroundSize,
+                border      : cs.borderTopColor,
+                color       : cs.color,
+                radius      : cs.borderTopLeftRadius,
+                textBg      : tbcs.backgroundColor,
+                textBorder  : tbcs.borderTopColor,
+                textColor   : tcs.color,
+                textRadius  : tbcs.borderTopLeftRadius,
+                iconContent : icon.content,
+                iconWidth   : icon.width,
+                iconBorderR : icon.borderRightWidth,
+                triggerWidth: cs.getPropertyValue('--neo-trigger-width').trim()
             }
         }, {selId: selectId, txtSel: `#${textFields[0].id} .neo-textfield-input`});
 
@@ -181,7 +182,9 @@ test('aligns closed chrome, ComboBox-style trigger, and open picker across all f
         expect(closed.color).toBe(closed.textColor);
         expect(closed.radius).toBe(closed.textRadius);
         expect(closed.bgImage).toContain('linear-gradient');
-        expect(closed.bgSize).toBe('22px 100%');
+        // The segment is as wide as every field's trigger, at least the 24 px of a WCAG 2.5.8 target
+        expect(closed.bgSize).toBe(`${closed.triggerWidth} 100%`);
+        expect(parseFloat(closed.triggerWidth)).toBeGreaterThanOrEqual(24);
         expect(closed.iconContent).toBe('""');
         expect(closed.iconWidth).toBe('6px');
         expect(parseFloat(closed.iconBorderR)).toBeGreaterThanOrEqual(1);
@@ -211,7 +214,21 @@ test('aligns closed chrome, ComboBox-style trigger, and open picker across all f
 
         const invalidBorder = await invalidEl.evaluate(el => getComputedStyle(el).borderTopColor);
         expect(invalidBorder).not.toBe(closed.border);
-        await expect.poll(() => disabledBox.evaluate(el => parseFloat(getComputedStyle(el).opacity))).toBeLessThan(1);
+
+        if (theme.startsWith('neo-theme-neo-')) {
+            await expect.poll(() => disabledBox.evaluate((el, closedState) => {
+                const input   = el.querySelector('.neo-selectfield-input'),
+                      ics     = getComputedStyle(input),
+                      opacity = parseFloat(getComputedStyle(el).opacity);
+
+                return opacity === 1
+                    && ics.backgroundColor !== closedState.bg
+                    && ics.borderTopColor  !== closedState.border
+                    && ics.color           !== closedState.color
+            }, closed)).toBe(true)
+        } else {
+            await expect.poll(() => disabledBox.evaluate(el => parseFloat(getComputedStyle(el).opacity))).toBeLessThan(1)
+        }
 
         // Open customizable picker follows active theme surface, text, and selected option
         await selectEl.click();
@@ -241,7 +258,7 @@ test('aligns closed chrome, ComboBox-style trigger, and open picker across all f
         await expect.poll(() => selectEl.evaluate(el => el.matches(':open'))).toBe(false);
     }
 
-    // Classic native fallback removes base-select and the custom 22px divider so only one native arrow renders
+    // Classic native fallback removes base-select and the custom trigger segment so only one native arrow renders
     await app.setProperties(selectId, {customizable: false});
     await expect.poll(() => selectEl.evaluate(el => {
         const cs = getComputedStyle(el);

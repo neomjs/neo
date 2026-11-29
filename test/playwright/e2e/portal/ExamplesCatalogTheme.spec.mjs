@@ -210,7 +210,7 @@ test.describe('Examples that start through resolveStartTheme', () => {
             await expect(viewport).toHaveClass(new RegExp(`\\b${DARK}\\b`));
 
             const button = control.text
-                ? page.locator('.neo-button, .neo-theme-switcher').filter({hasText: control.text}).first()
+                ? page.locator('.neo-button, .neo-themeswitcher').filter({hasText: control.text}).first()
                 : page.locator('.issues-theme-button');
 
             await expect(button, 'a dark start offers the light theme').toBeVisible();
@@ -358,7 +358,7 @@ const CUSTOM_TOGGLE_EXAMPLES = [{
     url          : '/examples/dialog/index.html',
     assertControl: async (page, app, expectedTheme, {expectOpenDialog = false} = {}) => {
         const expectedLabel = expectedTheme === DARK ? 'Neo Dark' : 'Neo Light',
-              switcher      = await queryProps(app, {ntype: 'theme-switcher'}, ['ariaLabel', 'text']);
+              switcher      = await queryProps(app, {ntype: 'themeswitcher'}, ['ariaLabel', 'text']);
 
         expect(switcher.text).toBe(expectedLabel);
         expect(switcher.ariaLabel).toBe(`Theme: ${expectedLabel}`);
@@ -378,9 +378,9 @@ const CUSTOM_TOGGLE_EXAMPLES = [{
         }
 
         const label = targetTheme === DARK ? 'Neo Dark' : 'Neo Light',
-              menu  = page.locator('.neo-theme-switcher-menu');
+              menu  = page.locator('.neo-themeswitcher-menu');
 
-        await page.locator('.neo-theme-switcher').first().click();
+        await page.locator('.neo-themeswitcher').first().click();
         await expect(menu).toBeVisible();
         await menu.getByRole('menuitemradio', {name: label, exact: true}).click()
     }
@@ -485,6 +485,31 @@ test.describe('Examples with custom theme toggles (#21973)', () => {
         await neuralLink.routeConfig(page, config => ({...config, useAiClient: true}))
     });
 
+    test('Tab Container honors supported launch themes and keeps its workbench switch in sync', async ({page, neuralLink}) => {
+        const url    = '/examples/tab/container/index.html',
+              toggle = page.locator('.neo-button-theme-switch');
+
+        for (const [requested, initial, label, next] of [
+            [LIGHT, LIGHT, 'Theme Dark', 'neo-theme-dark'],
+            ['neo-theme-light', 'neo-theme-light', 'Theme Neo-Light', LIGHT],
+            [DARK, 'neo-theme-dark'],
+            [null, 'neo-theme-dark']
+        ]) {
+            await page.goto(requested ? `${url}?theme=${requested}` : url);
+
+            const viewportId = await page.locator('.neo-viewport').first().getAttribute('id'),
+                  app        = await neuralLink.connectToApp('Neo.examples.tab.container');
+
+            await expectAlignedTheme(page, app, viewportId, initial, requested || 'default');
+
+            if (next) {
+                await expect(toggle).toHaveText(label);
+                await toggle.click();
+                await expectAlignedTheme(page, app, viewportId, next, `${requested} first switch`)
+            }
+        }
+    });
+
     for (const example of CUSTOM_TOGGLE_EXAMPLES) {
         test(`${example.name} honors dark and light catalog launches and switches cleanly on the first action`, async ({page, neuralLink}) => {
             const hash     = example.hash || '',
@@ -539,8 +564,8 @@ test.describe('Examples with custom theme toggles (#21973)', () => {
         await expect(page.locator('.neo-dialog')).toBeVisible();
         await expect(page.locator('.neo-dialog')).toHaveClass(new RegExp(`\\b${startTheme}\\b`));
 
-        const menu = page.locator('.neo-theme-switcher-menu');
-        await page.locator('.neo-theme-switcher').first().click();
+        const menu = page.locator('.neo-themeswitcher-menu');
+        await page.locator('.neo-themeswitcher').first().click();
         await expect(menu).toBeVisible();
         await menu.getByRole('menuitemradio', {name: nextLabel, exact: true}).click();
 

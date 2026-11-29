@@ -92,7 +92,7 @@ class DateSelectorModel extends Model {
             idArray = data.path[0].id.split('__')
         }
 
-        return this.view.dateFromValue(idArray[1])
+        return DateUtil.toLocalNoon(idArray[1])
     }
 
     /**
@@ -103,15 +103,16 @@ class DateSelectorModel extends Model {
     }
 
     /**
-     * @summary Commits the keyboard destination without changing default select-on-navigation behavior or hijacking
-     * the header's buttons and month / year label.
+     * @summary Commits the active or navigated day cell on Enter, including an unchanged initial day in an empty
+     * field's picker, without hijacking the header's buttons or month / year label.
      * @param {Object} data
      */
     onKeyDownEnter(data) {
         let inHeader = data.path?.some(node => node.cls?.includes('neo-dateselector-header'));
 
-        if (!inHeader && !this.selectOnNavigate) {
-            let id = this.navigationId || this.items[0];
+        if (!inHeader) {
+            let targetId = data.path?.[0]?.cls?.includes('neo-cell') ? data.path[0].id : null,
+                id       = (!this.selectOnNavigate && this.navigationId) || this.items[0] || targetId;
 
             id && this.view.selectDate(id.split('__')[1])
         }
@@ -139,26 +140,36 @@ class DateSelectorModel extends Model {
     }
 
     /**
-     * @summary Wraps within the current month when `stayInMonth` is `true`, or walks into adjacent months/years when `false`.
+     * @summary Wraps within the current month when `stayInMonth` is `true`, or walks into adjacent months/years when
+     * `false`, staying put when the step or destination falls on a disabled day.
      * @param {Object} data
      * @param {Number} step
      */
     onNavKeyColumn(data, step) {
         let me           = this,
             cellDate     = me.getCellDate(data),
+            stepDate     = DateUtil.clone(cellDate),
             initialMonth = cellDate.getMonth(),
             initialYear  = cellDate.getFullYear(),
             {view}       = me,
-            daysInMonth, id, newDay;
+            daysInMonth, id, newDay, targetDate;
+
+        stepDate.setDate(stepDate.getDate() + step);
 
         if (me.stayInMonth) {
             daysInMonth = DateUtil.getDaysInMonth(cellDate);
             newDay      = (cellDate.getDate() + step) % daysInMonth;
-
-            newDay = newDay === 0 ? daysInMonth : newDay
+            newDay      = newDay === 0 ? daysInMonth : newDay;
+            targetDate  = DateUtil.clone(cellDate);
+            targetDate.setDate(newDay)
         } else {
-            cellDate.setDate(cellDate.getDate() + step);
-            newDay = cellDate.getDate()
+            cellDate   = stepDate;
+            newDay     = cellDate.getDate();
+            targetDate = cellDate
+        }
+
+        if (view.isDateDisabled?.(stepDate) || view.isDateDisabled?.(targetDate)) {
+            return
         }
 
         id = view.getCellId(cellDate.getFullYear(), cellDate.getMonth() + 1, newDay);
@@ -171,17 +182,21 @@ class DateSelectorModel extends Model {
     }
 
     /**
-     * @summary Folds back into the current month when `stayInMonth` is `true`, or walks into adjacent months/years when `false`.
+     * @summary Folds back into the current month when `stayInMonth` is `true`, or walks into adjacent months/years when
+     * `false`, staying put when the step or destination falls on a disabled day.
      * @param {Object} data
      * @param {Number} step
      */
     onNavKeyRow(data, step) {
         let me           = this,
             cellDate     = me.getCellDate(data),
+            stepDate     = DateUtil.clone(cellDate),
             initialMonth = cellDate.getMonth(),
             initialYear  = cellDate.getFullYear(),
             {view}       = me,
-            daysInMonth, id, newDay;
+            daysInMonth, id, newDay, targetDate;
+
+        stepDate.setDate(stepDate.getDate() + step);
 
         if (me.stayInMonth) {
             daysInMonth = DateUtil.getDaysInMonth(cellDate);
@@ -204,9 +219,17 @@ class DateSelectorModel extends Model {
                     newDay -= step
                 }
             }
+
+            targetDate = DateUtil.clone(cellDate);
+            targetDate.setDate(newDay)
         } else {
-            cellDate.setDate(cellDate.getDate() + step);
-            newDay = cellDate.getDate()
+            cellDate   = stepDate;
+            newDay     = cellDate.getDate();
+            targetDate = cellDate
+        }
+
+        if (view.isDateDisabled?.(stepDate) || view.isDateDisabled?.(targetDate)) {
+            return
         }
 
         id = view.getCellId(cellDate.getFullYear(), cellDate.getMonth() + 1, newDay);
@@ -228,7 +251,7 @@ class DateSelectorModel extends Model {
             this.select(id)
         } else {
             this.navigationId = id;
-            this.view.navigateToDate(this.view.dateFromValue(id.split('__')[1]))
+            this.view.navigateToDate(DateUtil.toLocalNoon(id.split('__')[1]))
         }
     }
 
@@ -272,6 +295,23 @@ class DateSelectorModel extends Model {
             {fn: 'onKeyDownRight' ,key: 'Right' ,...scope},
             {fn: 'onKeyDownUp'    ,key: 'Up'    ,...scope}
         )
+    }
+
+    /**
+     * @summary Refuses selection of disabled calendar days before delegating to `Neo.selection.Model#select`.
+     * @param {Object|Object[]|String[]} items
+     * @param {Object[]|String[]} [itemCollection=this.items]
+     * @param {String} [selectedCls]
+     */
+    select(items, itemCollection=this.items, selectedCls) {
+        let target  = Array.isArray(items) ? items[0] : items,
+            dateStr = Neo.isString(target) && target.includes('__') ? target.split('__')[1] : null;
+
+        if (dateStr && this.view?.isDateDisabled?.(dateStr)) {
+            return
+        }
+
+        super.select(items, itemCollection, selectedCls)
     }
 
     /**

@@ -1,0 +1,6 @@
+:root .neo-theme-dark { /* .neo-clock */
+    --neo-clock-background-color     : #ddd;
+    --neo-clock-background-image     : radial-gradient(farthest-side circle at center center, #fff 0%, #bbb 100%);
+    --neo-clock-disc-background-color: #bbb;
+    --neo-clock-hand-background-color: #962033;
+}

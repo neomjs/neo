@@ -23,7 +23,8 @@ globalThis.document = Object.assign(new EventTarget(), {body: {}, documentElemen
 globalThis.window = new EventTarget();
 delete Neo.main.DomAccess;
 delete Neo.main.addon.DragDrop;
-const {default: MainDragDrop} = await import('../../../../../src/main/addon/DragDrop.mjs');
+const {default: MainDragDrop}  = await import('../../../../../src/main/addon/DragDrop.mjs'),
+      {default: MainDomAccess} = await import('../../../../../src/main/DomAccess.mjs');
 Neo.main.DomAccess = savedDomAccess;
 Neo.main.addon.DragDrop = savedDragDrop;
 if (savedDocument === undefined) delete globalThis.document; else globalThis.document = savedDocument;
@@ -145,8 +146,14 @@ test.beforeEach(() => {
         }
     };
     Helper.updateBatch = async function(data) {
-        const response = originalBatch.call(this, data);
-        MainDragDrop.prototype.onDeltaUpdate(response);
+        const response   = originalBatch.call(this, data);
+        const getElement = MainDomAccess.getElement;
+        MainDomAccess.getElement = () => null;
+        try {
+            MainDragDrop.prototype.onDeltaUpdate(response)
+        } finally {
+            MainDomAccess.getElement = getElement
+        }
         if (recording) batches.push({rootIds: Object.keys(data.updates), absorbedMetaKeys: Object.keys(data.meta || {}),
             meta: structuredClone(response.meta || {}), deltas: structuredClone(response.deltas)});
         // The remote Helper reply arrives only after Main. The local mode instead exercises VdomLifecycle's actual applyDeltas branch.

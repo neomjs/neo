@@ -1,11 +1,13 @@
 .neo-helix {
-    background-color: #000;
-    border          : 1px solid #3c3f41;
+    background-color: var(--neo-helix-background-color);
+    border          : 1px solid var(--neo-helix-border-color);
+    color-scheme    : var(--neo-helix-color-scheme);
     display         : flex;
-    font-family     : var(--neo-font-family);
+    font-family     : var(--neo-global-font-family);
     margin          : 0;
     padding         : 0;
     perspective     : 800px;
+    touch-action    : pan-y;
     transform       : translateZ(0px);
     transform-style : flat;
 
@@ -69,7 +71,7 @@
 
     .neo-helix-item {
         backface-visibility: visible;
-        background-color   : rgba(73, 160, 154, 0.35);
+        background-color   : var(--neo-helix-item-background-color);
         height             : 160px;
         overflow           : hidden;
         width              : 120px;
@@ -80,14 +82,14 @@
         }
 
         &.neo-selected {
-            border-radius: 10px !important;
-            box-shadow   : 0 0 35px #61DFE5;
+            border-radius: var(--neo-helix-item-border-radius-selected) !important;
+            box-shadow   : var(--neo-helix-item-box-shadow-selected);
             opacity      : 1 !important;
         }
 
         .contact-item {
-            border-radius: 3px;
-            box-shadow   : 0 0 12px rgba(231, 254, 237, 0.6);
+            border-radius: var(--neo-helix-contact-border-radius);
+            box-shadow   : var(--neo-helix-contact-item-box-shadow);
             height       : 160px;
             width        : 120px;
         }
@@ -99,6 +101,6 @@
         left        : 0;
         position    : absolute;
         right       : 0;
-        text-shadow : 0 0 10px #61DFE5;
+        text-shadow : var(--neo-helix-contact-name-text-shadow);
     }
 }

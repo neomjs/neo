@@ -10,7 +10,11 @@ import VdomHelper from '../../../../../src/vdom/Helper.mjs';
 
 const savedDocument  = globalThis.document, savedWindow = globalThis.window,
       savedDomAccess = Neo.main.DomAccess, savedDragDrop = Neo.main.addon.DragDrop,
-      documentRef    = Object.assign(new EventTarget(), {body: {}, documentElement: {}}), windowRef = new EventTarget();
+      documentRef    = Object.assign(new EventTarget(), {
+          body: {}, documentElement: {},
+          getElementById() {return null},
+          querySelector()  {return null}
+      }), windowRef = new EventTarget();
 globalThis.document = documentRef;
 globalThis.window = windowRef;
 Neo.worker.Manager.on ??= () => {};
@@ -181,45 +185,33 @@ test('the update event dispatches every composed descriptor and the ordinary tai
     }
 });
 
-for (const mode of ['first', 'repeated', 'distinct', 'unchanged', 'fallback']) {
-    test(`terminal native moves: ${mode} performs only the necessary intermediate layout read`, () => {
-        const reads       = [], moved = [], parent = {childNodes: [], isConnected: false},
-              source      = {childNodes: [], isConnected: false}, nodes = {parent, source},
-              originalGet = DomAccess.getElement, state = {nativeMoveBefore: mode !== 'fallback'};
-        for (const id of ['a', 'b', 'c']) {
-            const node = nodes[id] = {
-                id, nodeType: 1, parentNode: source,
-                get nextSibling() {return this.parentNode.childNodes[this.parentNode.childNodes.indexOf(this) + 1] || null},
-                getBoundingClientRect() {reads.push(id)}, contains() {return false}
-            };
-            source.childNodes.push(node)
-        }
-        // Model native reparenting only. Production moveNode owns index and no-op decisions.
-        const place = (node, sibling) => {
-            moved.push(node.id);
-            node.parentNode.childNodes.splice(node.parentNode.childNodes.indexOf(node), 1);
-            parent.childNodes.splice(sibling ? parent.childNodes.indexOf(sibling) : parent.childNodes.length, 0, node);
-            node.parentNode = parent
-        };
-        parent.moveBefore = place;
-        parent.insertBefore = place;
-        DomAccess.getElement = id => nodes[id];
-        const move = (id, index) => DeltaUpdates.moveNode.call(state, {id, index, parentId: 'parent'});
-        try {
-            move('a', 0);
-            if (mode === 'repeated' || mode === 'fallback') {
-                move('b', 0);
-                move('a', 0)
-            } else if (mode === 'distinct') move('b', 1);
-            else if (mode === 'unchanged') move('a', 1);
-            expect(reads).toEqual(mode === 'repeated' ? ['a'] : []);
-            expect(moved).toEqual(mode === 'repeated' || mode === 'fallback' ? ['a', 'b', 'a'] :
-                mode === 'distinct' ? ['a', 'b'] : ['a']);
-            DeltaUpdates.flushLayoutHeals.call(state);
-            expect(state.pendingNativeMoves).toBeNull();
-            expect(state.pendingLayoutHeals ?? null).toBeNull()
-        } finally {
-            DomAccess.getElement = originalGet
-        }
-    })
-}
+test('preserves the original subtree offsets only after its own successful batch', () => {
+    const addon   = Neo.create(DragDrop, {addGlobalEventListeners() {}}),
+          child   = {isConnected: true, scrollTop: 1200, scrollLeft: -20},
+          removed = {isConnected: true, scrollTop: 40, scrollLeft: 0},
+          node    = {isConnected: true, scrollTop: 50, scrollLeft: 5, querySelectorAll: () => [child, removed]},
+          data    = {deltas: [], meta: {owner: {sortZoneTerminal: [
+              {action: 'moveNode', id: 'original', parentId: 'owner', index: 1}
+          ]}}},
+          originalGet = DomAccess.getElement;
+    DomAccess.getElement = id => id === 'original' ? node : null;
+    try {
+        addon.onDeltaUpdate(data);
+        node.scrollTop = node.scrollLeft = child.scrollTop = child.scrollLeft = removed.scrollTop = 0;
+        removed.isConnected = false;
+
+        addon.onDeltaUpdated({deltas: []});
+        expect([node.scrollTop, child.scrollTop]).toEqual([0, 0]);
+
+        addon.onDeltaUpdated(data);
+        expect([node.scrollLeft, node.scrollTop, child.scrollLeft, child.scrollTop, removed.scrollTop])
+            .toEqual([5, 50, -20, 1200, 0]);
+
+        child.scrollTop = 9;
+        addon.onDeltaUpdated(data);
+        expect(child.scrollTop).toBe(9)
+    } finally {
+        DomAccess.getElement = originalGet;
+        addon.destroy()
+    }
+});

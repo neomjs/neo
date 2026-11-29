@@ -1,12 +1,24 @@
+:root:has(> .neo-theme-light),
 :root .neo-theme-light {
-    --neo-background-color: #fafafa;
-    --neo-color           : #000;
-    /* The platform-level light/dark hint for THIS theme, declared rather than derived from the
-       theme's name: `theme-cyberpunk` is dark and named neither. Read by `Main.windowOpen` to
-       stage a popup's blank document in the right scheme instead of flashing the UA default. */
-    --neo-color-scheme    : light;
-    --neo-disabled-opacity: 0.5;
-    --neo-font-family     : "Helvetica Neue", "Helvetica", "Arial", "Lucida Grande", sans-serif;
+    /* Active light/dark scheme for this theme scope and the document root when body carries this class. */
+    --neo-color-scheme: light;
+}
+
+:where(.neo-theme-light) {
+    --neo-duration-fast   : 120ms;
+    --neo-duration-base   : 200ms;
+    --neo-duration-panel  : 280ms;
+    --neo-duration-stage  : 400ms;
+    --neo-duration-stagger: 24ms;
+    --neo-ease-out        : cubic-bezier(0.22, 1, 0.36, 1);
+    --neo-ease-in         : cubic-bezier(0.55, 0, 0.55, 0.2);
+}
+
+:root .neo-theme-light {
+    --neo-global-background-color: #fafafa;
+    --neo-global-color           : #000;
+    --neo-global-opacity-disabled: 0.5;
+    --neo-global-font-family     : "Helvetica Neue", "Helvetica", "Arial", "Lucida Grande", sans-serif;
     --neo-font-smoothing  : antialiased;
 
     /* Global element typography — this family DECLINES it (#18232), and `initial` is how a family
@@ -18,29 +30,43 @@
 
        This replaces the hand-written `p { …: inherit }` reset. That block stated the same intent for
        one element; these declarations state it for every element the structure layer now covers. */
-    --core-fontfamily-sans         : initial;
-    --core-fontsize-body           : initial;
-    --core-fontsize-h1             : initial;
-    --core-fontsize-h2             : initial;
-    --core-fontsize-h3             : initial;
-    --core-fontweight-regular      : initial;
-    --core-fontweight-semibold     : initial;
-    --core-lineheight-headline     : initial;
-    --core-lineheight-paragraph    : initial;
-    --sem-color-fg-neutral-contrast: initial;
+    --neo-core-fontfamily-sans         : initial;
+    --neo-core-fontsize-body           : initial;
+    --neo-core-fontsize-h1             : initial;
+    --neo-core-fontsize-h2             : initial;
+    --neo-core-fontsize-h3             : initial;
+    --neo-core-fontweight-regular      : initial;
+    --neo-core-fontweight-semibold     : initial;
+    --neo-core-lineheight-headline     : initial;
+    --neo-core-lineheight-paragraph    : initial;
+    --neo-sem-color-fg-neutral-contrast: initial;
 
-    --global-code-background-color : initial;
-    --global-code-border           : initial;
-    --global-code-font-family      : initial;
-    --global-code-border-radius    : initial;
-    --global-code-font-size        : initial;
-    --global-code-padding          : initial;
-    --global-heading-code-color    : initial;
-    --global-heading-code-margin   : initial;
-    --global-heading-code-padding  : initial;
-    --global-heading-letter-spacing: initial;
-    --global-mark-background-color : initial;
-    --global-mark-color            : initial;
-    --global-mark-padding          : initial;
-    --global-paragraph-color       : initial;
+    --neo-global-code-background-color  : initial;
+    --neo-global-code-border            : initial;
+    --neo-global-code-border-radius     : initial;
+    --neo-global-code-color             : initial;
+    --neo-global-code-font-family       : initial;
+    --neo-global-code-font-size         : initial;
+    --neo-global-code-font-weight       : initial;
+    --neo-global-code-line-height       : initial;
+    --neo-global-code-padding           : initial;
+    --neo-global-heading-1-font-size    : initial;
+    --neo-global-heading-2-font-size    : initial;
+    --neo-global-heading-3-font-size    : initial;
+    --neo-global-heading-code-color     : initial;
+    --neo-global-heading-code-margin    : initial;
+    --neo-global-heading-code-padding   : initial;
+    --neo-global-heading-color          : initial;
+    --neo-global-heading-font-family    : initial;
+    --neo-global-heading-font-weight    : initial;
+    --neo-global-heading-letter-spacing : initial;
+    --neo-global-heading-line-height    : initial;
+    --neo-global-mark-background-color  : initial;
+    --neo-global-mark-color             : initial;
+    --neo-global-mark-padding           : initial;
+    --neo-global-paragraph-color        : initial;
+    --neo-global-paragraph-font-family  : initial;
+    --neo-global-paragraph-font-size    : initial;
+    --neo-global-paragraph-font-weight  : initial;
+    --neo-global-paragraph-line-height  : initial;
 }

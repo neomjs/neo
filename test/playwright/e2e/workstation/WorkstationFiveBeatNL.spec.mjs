@@ -1888,8 +1888,8 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
 
             return {
                 isVessel: !!document.querySelector('.workstation-popout-host'),
-                cellBg  : styles?.getPropertyValue('--grid-container-cell-background-color').trim(),
-                stripBg : styles?.getPropertyValue('--tab-strip-background-color').trim(),
+                cellBg  : styles?.getPropertyValue('--neo-grid-container-cell-background-color').trim(),
+                stripBg : styles?.getPropertyValue('--neo-tab-strip-background-color').trim(),
                 panel   : styles?.getPropertyValue('--workstation-panel').trim(),
                 panel2  : styles?.getPropertyValue('--workstation-panel-2').trim()
             }
@@ -1975,7 +1975,7 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
                   styles   = viewport && getComputedStyle(viewport);
 
             return {
-                cellBg: styles?.getPropertyValue('--grid-container-cell-background-color').trim(),
+                cellBg: styles?.getPropertyValue('--neo-grid-container-cell-background-color').trim(),
                 panel : styles?.getPropertyValue('--workstation-panel').trim()
             }
         });
@@ -2006,6 +2006,16 @@ test.describe('Workstation — the five-beat multi-window journey', () => {
         expect(await popup.locator('.workstation-viewport').evaluate(viewport =>
             [...viewport.classList].filter(name => name.startsWith('neo-theme-'))
         )).toEqual(['neo-theme-neo-dark']);
+
+        if (!filmTake) {
+            const close   = page.locator('.workstation-dock-host').getByRole('button', {name: /^close$/i}).first(),
+                  tooltip = page.locator('.neo-tooltip').filter({hasText: /^Close$/});
+
+            // The tooltip mounts under body and needs the retained header action's worker theme.
+            await close.hover();
+            await expect(tooltip).toBeVisible();
+            await expect(tooltip).toHaveClass(/\bneo-theme-neo-dark\b/)
+        }
 
         // The heartbeat moved FORWARD — nothing reloaded, nothing recreated.
         expect(await readHeartbeat(app, wsId)).toBeGreaterThan(heartbeatBefore);

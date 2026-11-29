@@ -39,9 +39,9 @@ class Component extends ContentComponent {
             resize: 'onResize'
         },
         /**
-         * @member {String} issuesUrl='#/news/tickets/'
+         * @member {String} issuesUrl='/news/tickets/'
          */
-        issuesUrl: '#/news/tickets/',
+        issuesUrl: '/news/tickets/',
         /**
          * @member {Boolean} updateSectionsStore=false
          */
@@ -128,7 +128,7 @@ class Component extends ContentComponent {
      * @returns {String}
      */
     rewriteLinks(html) {
-        return rewriteRepoLinks(super.rewriteLinks(html))
+        return rewriteRepoLinks(super.rewriteLinks(html), null, this.windowId)
     }
 
     /**

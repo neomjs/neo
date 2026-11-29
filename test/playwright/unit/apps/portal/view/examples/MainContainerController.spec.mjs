@@ -149,6 +149,31 @@ test.afterEach(() => {
 });
 
 test.describe('Portal examples overview and group pages', () => {
+    for (const value of ['date', '']) {
+        test(`a delayed shared catalog keeps a newer ${value ? 'Find edit' : 'Clear'}`, async () => {
+            const view       = createView(),
+                  controller = view.getController(),
+                  store      = view.getCatalogStore(),
+                  load       = Promise.withResolvers();
+
+            store.isLoaded = false;
+            store.load     = () => load.promise;
+
+            const route = controller.onExamplesRoute({itemId: 'grid'}, {search: 'find=drag&catalogMode=dist_esm'});
+
+            expect(view.findQuery).toBe('drag');
+            expect(view.catalogMode).toBe('dist_esm');
+
+            value ? controller.onFindFieldChange({value}) : controller.clearFind();
+            store.isLoaded = true;
+            load.resolve();
+            await route;
+
+            expect(view.findQuery).toBe(value);
+            expect(controller.getOpenRoute()).toBe('/examples/grid')
+        })
+    }
+
     test('an initial shared ESM selection renders ESM destinations on the group pages', () => {
         const view = createView(catalog, 'dist_esm');
 
@@ -407,6 +432,64 @@ test.describe('Portal examples overview and group pages', () => {
             expect(cards).toEqual([first.route, third.route])
         } finally {
             Neo.Main = originalMain
+        }
+    });
+
+    test('history Back moves focus to the open destination link when focus rests in the side nav, and leaves outside focus untouched (#22120)', async () => {
+        const view              = createView(),
+              controller        = view.getController(),
+              index             = view.getGroupIndex(),
+              [first, second]   = index.store.items.slice(-2),
+              linkId            = family => `${index.id}__${family}`,
+              originalMain      = Neo.Main,
+              originalNavigator = Neo.main?.addon?.Navigator,
+              navigated         = [],
+              routes            = [];
+
+        Neo.ns('Neo.main.addon', true);
+        Neo.Main                 = {...originalMain, setRoute: data => routes.push(data)};
+        Neo.main.addon.Navigator = {
+            navigateTo : data => navigated.push(data),
+            subscribe  : () => {},
+            unsubscribe: () => {}
+        };
+
+        try {
+            index.mounted = true;
+            await controller.onExamplesRoute({itemId: first.route.slice('/examples/'.length)});
+            navigated.length = 0;
+
+            index.containsFocus = true;
+            index.onKeyDown({key: 'ArrowDown', target: {id: linkId(first.family)}});
+            index.onKeyUp(  {key: 'ArrowDown', target: {id: linkId(second.family)}});
+            expect(index.walking).toBe(true);
+            expect(routes).toEqual([{replace: false, value: second.route, windowId: 1}]);
+
+            await controller.onExamplesRoute({itemId: second.route.slice('/examples/'.length)});
+            expect(navigated, 'a route the walk itself asked for does not overwrite live walk focus').toEqual([]);
+            expect(index.walking).toBe(true);
+
+            // History Back returns to `first` without `walk`: focus realigns to `first`'s link and ends the prior walk
+            await controller.onExamplesRoute({itemId: first.route.slice('/examples/'.length)});
+            expect(index.walking).toBe(false);
+            expect(navigated).toEqual([{
+                data      : index.navigator,
+                fromTarget: index.id,
+                target    : linkId(first.family),
+                windowId  : 1
+            }]);
+
+            // History Back / Forward while focus sits outside the side nav leaves focus untouched
+            index.containsFocus = false;
+            await controller.onExamplesRoute({itemId: second.route.slice('/examples/'.length)});
+            expect(navigated).toHaveLength(1)
+        } finally {
+            Neo.Main = originalMain;
+            if (originalNavigator) {
+                Neo.main.addon.Navigator = originalNavigator
+            } else {
+                delete Neo.main.addon.Navigator
+            }
         }
     });
 
@@ -707,8 +790,16 @@ test.describe('Portal examples overview and group pages', () => {
         controller.onSelectBuild({id: 'devmode'});
         expect(view.getSidebarFindField().placeholderText).toBe(`Search ${publishedCount - 1} examples…  /`);
         expect(matchedIds()).toEqual([]);
-        expect(searchResults.down({reference: 'search-empty'}).hidden).toBe(false);
+        const emptyState = searchResults.down({reference: 'search-empty'});
+        expect(emptyState.className).toBe('Neo.component.EmptyState');
+        expect(emptyState.hidden).toBe(false);
+        expect(searchResults.down({reference: 'search-clear-button'}).hidden).toBe(true);
+        expect(emptyState.text).toBe('No published examples match your query in the selected build.');
+        expect(emptyState.description).toBe('Try a capability term such as drag, date, grid or dashboard, or press Escape to return.');
+        expect(emptyState.actionText).toBe('Clear (Esc)');
+        expect(emptyState.actionHandler).toBe('onClearFind');
         controller.onSelectBuild({id: 'dist_prod'});
+        expect(searchResults.down({reference: 'search-clear-button'}).hidden).toBe(false);
         expect(view.getSidebarFindField().placeholderText).toBe(`Search ${publishedCount} examples…  /`);
         expect(matchedIds()).toEqual(['liquid-glass']);
 
@@ -1169,10 +1260,10 @@ test.describe('Portal examples canonical catalog', () => {
 
         expect(store.getSource()).toBe(catalogStore);
         expect(store.items.map(record => record.id)).toEqual(expectedPage('multi-window').cards);
-        // the dock examples moved home to Dashboard & Docking; two of them stay listed here through alsoIn, as do Email
-        // and On Air at Eight
+        // the dock examples moved home to Dashboard & Docking; two of them stay listed here through alsoIn, as do Web Desktop,
+        // Email and On Air at Eight
         expect(catalogStore.items.filter(record => Example.belongsTo(record, 'multi-window') && record.family !== 'multi-window')
-            .map(record => record.id)).toEqual(expect.arrayContaining(['dock-cross-window', 'dock-tear-out', 'email', 'on-air-at-eight']));
+            .map(record => record.id)).toEqual(expect.arrayContaining(['webdesktop', 'dock-cross-window', 'dock-tear-out', 'email', 'on-air-at-eight']));
 
         for (const mode of modes) {
 
@@ -1184,6 +1275,7 @@ test.describe('Portal examples canonical catalog', () => {
 
         expect(catalogStore.get('dock-layouts').sharedWorkers).toBe(false);
         expect(catalogStore.get('dock-tear-out').sharedWorkers).toBe(true);
+        expect(catalogStore.get('webdesktop').sharedWorkers).toBe(true);
         expect(catalogStore.get('multi-window-helix')).toBeNull();
         expect(catalogStore.get('multi-window-state-provider')).toBeNull();
         expect(fs.existsSync(path.join(repoRoot, 'examples/component/multiWindowHelix/index.html'))).toBe(true);

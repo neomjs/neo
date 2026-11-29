@@ -97,14 +97,6 @@ class DeltaUpdates extends Base {
      */
     pendingLayoutHeals = null
     /**
-     * Native nodes moved in the current batch. Before moving the same node again, commit its
-     * current layout so the browser retains descendant scroll offsets across the second move.
-     * Different-node reorders still defer their single parent rebuild to flushLayoutHeals().
-     * @member {Set|null} pendingNativeMoves=null
-     * @protected
-     */
-    pendingNativeMoves = null
-    /**
      * The id of the node {@link #removeNode} is removing, for the duration of its `remove()` call. A
      * browser that blurs a removed node fires `focusout` synchronously inside that call, and
      * `Neo.main.DomEvents` stamps the event with this id.
@@ -409,6 +401,7 @@ class DeltaUpdates extends Base {
      * @param {String}         delta.parentId               The ID of the parent DOM node.
      * @param {Object[]}       [delta.postMountUpdates]     Array of post-mount updates (e.g. scroll state).
      * @param {Neo.vdom.VNode} [delta.vnode]                The VNode representation of the new node (for direct DOM API mounting).
+     * @returns {Boolean} `true` when the node was inserted into a resolved parent, `false` when skipped.
      */
     insertNode({hasLeadingTextChildren, index, outerHTML, parentId, postMountUpdates, vnode}) {
         this.checkRendererAvailability();
@@ -470,12 +463,16 @@ class DeltaUpdates extends Base {
                         }
                     })
                 }
+
+                return true
             } else {
                 console.error('insertNode: Failed to create newNode', {outerHTML, vnode});
             }
         } else {
             console.error('insertNode: Parent not found', {parentId, index});
         }
+
+        return false
     }
 
     /**
@@ -484,6 +481,7 @@ class DeltaUpdates extends Base {
      * into a single DocumentFragment insertion, minimizing browser reflows.
      *
      * @param {Object[]} batch Array of delta objects to insert.
+     * @returns {Boolean} `true` when the parent resolved and every batch node was created, `false` otherwise.
      * @protected
      */
     insertNodeBatch(batch) {
@@ -512,6 +510,7 @@ class DeltaUpdates extends Base {
                 {render}            = Neo.main,
                 namespace           = NeoConfig.useDomApiRenderer ? render.DomApiRenderer.getChildNamespace(parentNode) : null,
                 allPostMountUpdates = [];
+            let insertedAll = true;
 
             batch.forEach(delta => {
                 let localPostMountUpdates = delta.postMountUpdates || [],
@@ -536,6 +535,7 @@ class DeltaUpdates extends Base {
                         allPostMountUpdates.push(...localPostMountUpdates)
                     }
                 } else {
+                    insertedAll = false;
                     console.error('insertNodeBatch: Failed to create node', delta);
                 }
             });
@@ -561,9 +561,13 @@ class DeltaUpdates extends Base {
                     }
                 })
             }
+
+            return insertedAll
         } else {
             console.error('insertNodeBatch: Parent not found', {parentId, index});
         }
+
+        return false
     }
 
     /**
@@ -658,16 +662,12 @@ class DeltaUpdates extends Base {
         if (node && parentNode) {
             // Only proceed if the node is not already at its target position.
             // Note: For DocumentFragments (nodeType 11), we always move, as the fragment wrapper is transient.
-            if (node.nodeType === 11 || (node !== siblingRef &&
-                !(node.parentNode === parentNode && node.nextSibling === (siblingRef || null)))) {
+            if (node !== siblingRef) {
                 if (this.nativeMoveBefore === null) {
                     this.nativeMoveBefore = typeof parentNode.moveBefore === 'function'
                 }
 
                 if (this.nativeMoveBefore) {
-                    const moved = this.pendingNativeMoves ||= new Set();
-                    if (moved.has(node)) node.getBoundingClientRect?.();
-                    moved.add(node);
                     parentNode.moveBefore(node, siblingRef || null);
 
                     // Chromium (observed in 146 & 149) can leave the parent's box-tree sibling chain
@@ -726,7 +726,6 @@ class DeltaUpdates extends Base {
      * @protected
      */
     flushLayoutHeals() {
-        this.pendingNativeMoves = null;
         const parents = this.pendingLayoutHeals;
 
         if (!parents) return;
@@ -936,7 +935,11 @@ class DeltaUpdates extends Base {
                             val = value[key];
 
                             if (voidAttributes.has(key)) {
-                                node[key] = val === 'true' // vnode attribute values get converted into strings
+                                if (key === 'readonly') {
+                                    node.toggleAttribute(key, val === 'true' || val === true)
+                                } else {
+                                    node[key] = val === 'true' // vnode attribute values get converted into strings
+                                }
                             } else if (val === null || val === '') {
                                 if (key === 'value') {
                                     node[key] = '' // input fields => pseudo attribute can not be removed
@@ -1188,14 +1191,18 @@ class DeltaUpdates extends Base {
                     }
 
                     if (batch.length > 1) {
-                        me.insertNodeBatch(batch);
+                        if (me.insertNodeBatch(batch) === false) {
+                            data.skippedInserts = (data.skippedInserts || 0) + 1
+                        }
                         i = j; // Skip the processed batch
                         continue
                     }
                 }
 
                 // Fallback for non-batched operations
-                me[delta.action || 'updateNode'](delta);
+                if (me[delta.action || 'updateNode'](delta) === false && delta.action === 'insertNode') {
+                    data.skippedInserts = (data.skippedInserts || 0) + 1
+                }
                 i++
             }
         } finally {

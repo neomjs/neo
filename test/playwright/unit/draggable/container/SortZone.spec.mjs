@@ -28,7 +28,8 @@ globalThis.document = Object.assign(new EventTarget(), {body: {}, documentElemen
 globalThis.window = new EventTarget();
 delete Neo.main.DomAccess;
 delete Neo.main.addon.DragDrop;
-const {default: MainDragDrop} = await import('../../../../../src/main/addon/DragDrop.mjs');
+const {default: MainDragDrop}  = await import('../../../../../src/main/addon/DragDrop.mjs'),
+      {default: MainDomAccess} = await import('../../../../../src/main/DomAccess.mjs');
 Neo.main.DomAccess = savedDomAccess;
 Neo.main.addon.DragDrop = savedDragDrop;
 if (savedDocument === undefined) delete globalThis.document; else globalThis.document = savedDocument;
@@ -128,8 +129,14 @@ test.describe('SortZone live proxy owner slots (#20861)', () => {
         const updateBatch = VdomHelper.updateBatch;
         // Explicit Main boundary; App-worker metadata transport has its own native acceptance.
         VdomHelper.updateBatch = function(data) {
-            const response = updateBatch.call(this, data);
-            MainDragDrop.prototype.onDeltaUpdate(response);
+            const response   = updateBatch.call(this, data);
+            const getElement = MainDomAccess.getElement;
+            MainDomAccess.getElement = () => null;
+            try {
+                MainDragDrop.prototype.onDeltaUpdate(response)
+            } finally {
+                MainDomAccess.getElement = getElement
+            }
             return response
         };
         Neo.applyDeltas = async (windowId, batch) => {
@@ -1349,11 +1356,17 @@ test.describe('SortZone drag end after the drop destroyed the owner', () => {
      * @returns {Object}
      */
     function spyComponent(id, writes, isDestroyed) {
-        const component = {dragResortable: true, id, isDestroyed};
+        const component = {dragResortable: true, id, isDestroyed, removeCls: Component.prototype.removeCls};
+        let   cls       = ['neo-no-animation', 'keep-toolbar-class'];
 
         ['cls', 'style', 'wrapperStyle'].forEach(key => Object.defineProperty(component, key, {
-            get: () => key === 'cls' ? ['neo-no-animation'] : {},
-            set: () => writes.push(`${id}.${key}`)
+            get: () => key === 'cls' ? [...cls] : {},
+            set: value => {
+                if (key === 'cls') {
+                    cls = value
+                }
+                writes.push(`${id}.${key}`)
+            }
         }));
 
         return component
@@ -1405,6 +1418,7 @@ test.describe('SortZone drag end after the drop destroyed the owner', () => {
         await Promise.resolve();
 
         expect(destroyed.writes, 'nothing is written onto destroyed components').toEqual([]);
-        expect(live.writes, 'the control: the live toolbar gets its cls written').toContain('toolbar.cls')
+        expect(live.writes.filter(key => key === 'toolbar.cls')).toHaveLength(1);
+        expect(live.zone.owner.cls).toEqual(['keep-toolbar-class'])
     })
 });

@@ -139,6 +139,26 @@
         "lookFor": "Watch a portrait slide in every four seconds, then change the height and width in the panel."
     },
     {
+        "id": "phone-photo-strip",
+        "environments": ["Desktop", "Mobile"],
+        "image": "devmode/photo-strip-14.jpg",
+        "hasLightCover": true,
+        "name": "Photo strip",
+        "sourceUrl": "examples/component/photoStrip",
+        "urls": {
+            "devmode": "examples/component/photoStrip/index.html",
+            "dist_dev": "dist/development/examples/component/photoStrip/index.html",
+            "dist_esm": "dist/esm/examples/component/photoStrip/index.html",
+            "dist_prod": "dist/production/examples/component/photoStrip/index.html"
+        },
+        "hiddenIn": [],
+        "family": "lists",
+        "order": 305,
+        "component": "Carousel, Progress and Toast",
+        "feature": "A photo carousel with paging buttons, swipe, and a simulated upload",
+        "lookFor": "Page through the photos, add a sample, then dismiss the completion toast."
+    },
+    {
         "id": "list-base",
         "kind": "component",
         "image": "devmode/tiles/list-base-14.jpg",
@@ -217,6 +237,96 @@
         "component": "Buffered",
         "feature": "A list of 5,000 records that renders only the rows in view and recycles them as you scroll",
         "lookFor": "Scroll through the records, then raise bufferRowRange or itemHeight in the panel."
+    },
+    {
+        "id": "swipe-actions",
+        "family": "lists",
+        "order": 1402,
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
+        "feature": "Archive and undo in a buffered reading queue of 500 items",
+        "lookFor": "Swipe a row to reveal Archive, or open its actions menu. Undo restores the item.",
+        "keywords": [
+            "gesture",
+            "swipe",
+            "archive",
+            "undo",
+            "buffered list"
+        ],
+        "featured": false,
+        "image": "devmode/swipe-actions-14.jpg",
+        "hasLightCover": true,
+        "name": "List Swipe Actions",
+        "sourceUrl": "examples/list/swipeActions",
+        "urls": {
+            "devmode": "examples/list/swipeActions/index.html",
+            "dist_dev": "dist/development/examples/list/swipeActions/index.html",
+            "dist_esm": "dist/esm/examples/list/swipeActions/index.html",
+            "dist_prod": "dist/production/examples/list/swipeActions/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "pull-to-refresh",
+        "family": "lists",
+        "order": 1404,
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
+        "feature": "A notes feed refreshes from the top while keeping native scrolling",
+        "lookFor": "On a supported touch browser, pull down at the top. You can also reach Refresh with Tab.",
+        "keywords": [
+            "pull to refresh",
+            "gesture",
+            "refresh",
+            "feed",
+            "keyboard"
+        ],
+        "featured": false,
+        "image": "devmode/pull-to-refresh-14.jpg",
+        "hasLightCover": true,
+        "name": "Pull to Refresh",
+        "sourceUrl": "examples/list/pullToRefresh",
+        "urls": {
+            "devmode": "examples/list/pullToRefresh/index.html",
+            "dist_dev": "dist/development/examples/list/pullToRefresh/index.html",
+            "dist_esm": "dist/esm/examples/list/pullToRefresh/index.html",
+            "dist_prod": "dist/production/examples/list/pullToRefresh/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "mobile-search",
+        "family": "lists",
+        "order": 1406,
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
+        "feature": "Search a place directory on a phone, narrow with filter chips, and recover from empty results",
+        "lookFor": "Tap Coffee or Quiet to narrow the list, then search for an unmatched term to trigger Reset search & filters.",
+        "keywords": [
+            "search",
+            "filter chips",
+            "chip list",
+            "empty state",
+            "mobile"
+        ],
+        "featured": false,
+        "image": "devmode/mobile-search-14.jpg",
+        "hasLightCover": true,
+        "name": "Mobile Search",
+        "sourceUrl": "examples/list/mobileSearch",
+        "urls": {
+            "devmode": "examples/list/mobileSearch/index.html",
+            "dist_dev": "dist/development/examples/list/mobileSearch/index.html",
+            "dist_esm": "dist/esm/examples/list/mobileSearch/index.html",
+            "dist_prod": "dist/production/examples/list/mobileSearch/index.html"
+        },
+        "hiddenIn": []
     },
     {
         "id": "list-circle",

@@ -962,14 +962,14 @@ test.describe('Neo.board.SortZone', () => {
         expect(lead3.cls).not.toContain('neo-board-card-ghost');
         expect(stackCards3).toHaveLength(2);
         expect(badge3).toEqual({tag: 'span', cls: ['neo-board-stack-count'], text: '3'});
-        expect(stackCards3[0].style['--stack-angle']).toBe('3deg');
-        expect(stackCards3[1].style['--stack-angle']).toBe('-4deg');
-        expect(stackCards3[0].style['--stack-opacity']).toBe('0.9');
-        expect(stackCards3[1].style['--stack-opacity']).toBe('0.8');
-        expect(stackCards3[0].style['--flip-x']).toBe('300px');
-        expect(stackCards3[0].style['--flip-y']).toBe('0px');
-        expect(stackCards3[1].style['--flip-x']).toBe('300px');
-        expect(stackCards3[1].style['--flip-y']).toBe('100px');
+        expect(stackCards3[0].style['--neo-board-stack-angle']).toBe('3deg');
+        expect(stackCards3[1].style['--neo-board-stack-angle']).toBe('-4deg');
+        expect(stackCards3[0].style['--neo-board-stack-opacity']).toBe('0.9');
+        expect(stackCards3[1].style['--neo-board-stack-opacity']).toBe('0.8');
+        expect(stackCards3[0].style['--neo-board-stack-flip-x']).toBe('300px');
+        expect(stackCards3[0].style['--neo-board-stack-flip-y']).toBe('0px');
+        expect(stackCards3[1].style['--neo-board-stack-flip-x']).toBe('300px');
+        expect(stackCards3[1].style['--neo-board-stack-flip-y']).toBe('100px');
 
         await zone.onDragCancel({});
 
@@ -985,8 +985,8 @@ test.describe('Neo.board.SortZone', () => {
 
         expect(stack7.cn[0].cls).toContain('neo-board-stack-lead');
         expect(stackCards7).toHaveLength(4);
-        expect(stackCards7.map(node => node.style['--stack-angle'])).toEqual(['3deg', '-4deg', '5deg', '-6deg']);
-        expect(stackCards7.map(node => node.style['--stack-opacity'])).toEqual(['0.9', '0.8', '0.7', '0.6']);
+        expect(stackCards7.map(node => node.style['--neo-board-stack-angle'])).toEqual(['3deg', '-4deg', '5deg', '-6deg']);
+        expect(stackCards7.map(node => node.style['--neo-board-stack-opacity'])).toEqual(['0.9', '0.8', '0.7', '0.6']);
         expect(badge7).toEqual({tag: 'span', cls: ['neo-board-stack-count'], text: '7'});
 
         await zone.onDragCancel({});
@@ -1332,5 +1332,32 @@ test.describe('Neo.board.SortZone', () => {
         expect(deltas).toEqual([{action: 'moveNode', id: card.id, index: 1, parentId: root('in-progress')}]);
         expect(zone.activeColumn).toBe(board.getColumn('in-progress'));
         expect(card.wrapperStyle.position).toBe('absolute')
+    });
+
+    test('single-card drag proxy vdom carries no pinned column-body offset while keeping the card root id and accent', async () => {
+        store = createStore(cards().map(record => record.id === 'c5' ? {...record, color: '#e5484d'} : record));
+
+        const
+            zone = await startZone(),
+            card = board.getCard('c5');
+
+        Neo.main.DomAccess.getAttributes = () => Promise.resolve({scrollTop: 40});
+
+        await drag(zone, 'c5', 400, 270);
+
+        expect(card.wrapperStyle.position, 'the live card in the column body is pinned out of flow').toBe('absolute');
+        expect(card.wrapperStyle.top).toBe('250px');
+        expect(zone.getDragElementRoot().id, 'root id stays bound to the dragged card').toBe(card.id);
+        expect(zone.dragProxyConfig.vdom, 'single-card drags keep dragProxyConfig.vdom unset').toBeUndefined();
+
+        const proxyCard = zone.getDragProxyVdom().cn[0];
+
+        expect(proxyCard.id).toBeUndefined();
+        expect(proxyCard.cls).not.toContain('neo-board-card-slot');
+        expect(proxyCard.cls).not.toContain('neo-board-card-ghost');
+        expect(proxyCard.style).toEqual({'--neo-board-card-accent-color': '#e5484d'});
+
+        await zone.onDragCancel({});
+        expectNothingPinned()
     })
 });

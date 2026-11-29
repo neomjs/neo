@@ -11,6 +11,9 @@ import HashHistory         from '../util/HashHistory.mjs';
 import {getThemeNamespace} from '../util/Theme.mjs';
 import {generateUUID}     from '../util/UUID.mjs';
 
+// A terminated worker or closed channel need not deliver either leg or an error event.
+const vdomReplyTimeout = 30_000;
+
 /**
  * The App worker contains most parts of the framework as well as all apps which get created.
  * See the tutorials for further infos.
@@ -81,6 +84,11 @@ class App extends Base {
      * @protected
      */
     themeMapFetchStarted = false
+    /**
+     * @member {Promise|null} vdomHelperPromise=null
+     * @protected
+     */
+    vdomHelperPromise = null
     /**
      * @member {String} workerId='app'
      * @protected
@@ -229,7 +237,9 @@ class App extends Base {
     }
 
     /**
-     * @param {Object} data
+     * @summary Stores the theme map, themes the windows that waited for it, and fires `themeMapLoaded`: components
+     * built before it arrived re-resolve a theme they map by its declared scheme (`Neo.util.Theme#reapplyOnThemeMap`).
+     * @param {Object} data `resources/theme-map.json`: `themes` (class → folders) and `schemes` (class → scheme)
      */
     createThemeMap(data) {
         Neo.ns('Neo.cssMap.fileInfo', true);
@@ -242,7 +252,12 @@ class App extends Base {
             delete config.cssMap
         }
 
-        this.resolveThemeFilesCache()
+        this.themedWindows.forEach(windowId => {
+            this.initWindowThemes(windowId)
+        });
+
+        this.resolveThemeFilesCache();
+        this.fire('themeMapLoaded', {schemes: data.schemes || {}})
     }
 
     /**
@@ -339,6 +354,18 @@ class App extends Base {
      * @protected
      */
     windowAddons = {}
+    /**
+     * Windows whose `Stylesheet` theme map and `Neo.Global` sheets have already been dispatched.
+     * @member {Set<String>} initializedThemeWindows
+     * @protected
+     */
+    initializedThemeWindows = new Set()
+    /**
+     * Windows that have reached `onLoadApplication` and participate in theme loading once `Neo.cssMap` arrives.
+     * @member {Set<String>} themedWindows
+     * @protected
+     */
+    themedWindows = new Set()
 
     /**
      * Created in construct(); synced by onConnect() and onVisibilityChange()
@@ -445,6 +472,38 @@ class App extends Base {
             /* webpackMode: "lazy" */
             `../../${path}.mjs`
         )
+    }
+
+    /**
+     * @summary Syncs the `class → folders` map to a window's `Stylesheet` addon and queues `Neo.Global` ahead of component stylesheets.
+     * @param {String} windowId
+     * @protected
+     */
+    initWindowThemes(windowId) {
+        let me        = this,
+            appConfig = Neo.windowConfigs?.[windowId] || Neo.config,
+            cssMap    = Neo.cssMap;
+
+        if (
+            !cssMap ||
+            me.initializedThemeWindows.has(windowId) ||
+            appConfig.useSSR ||
+            !appConfig.themes?.length ||
+            appConfig.themes[0] === '' ||
+            (appConfig.mainThreadAddons && !appConfig.mainThreadAddons.includes('Stylesheet')) ||
+            !Neo.main?.addon?.Stylesheet
+        ) {
+            return
+        }
+
+        me.initializedThemeWindows.add(windowId);
+
+        Neo.main.addon.Stylesheet.setThemeMap({
+            themes: cssMap.fileInfo?.themes || {},
+            windowId
+        });
+
+        me.insertThemeFiles(windowId, null, 'Neo.Global')
     }
 
     /**
@@ -574,24 +633,45 @@ class App extends Base {
     }
 
     /**
-     * @summary Receives the ping from the Canvas Worker confirming a direct canvas transfer.
-     *
-     * This method resolves the promise created in `Neo.component.Canvas#afterSetMounted`.
-     * It is the final step in the "Triangular Communication" pattern where the Main Thread sends the
-     * `OffscreenCanvas` directly to the Canvas Worker, bypassing the App Worker's standard message payload,
-     * to avoid transfer restrictions in Firefox SharedWorkers.
+     * @summary Confirms a direct `OffscreenCanvas` transfer when its owning `Canvas` component still awaits that exact
+     * transfer, or evicts that specific transfer in `Neo.worker.Canvas` if superseded, unmounted, moved, or destroyed.
      *
      * @param {Object} msg
      * @param {String} msg.componentId
      * @param {String} msg.nodeId
+     * @param {String} [msg.transferId]
+     * @param {String} [msg.windowId]
      * @protected
      */
-    onCanvasRegistered({componentId, nodeId}) {
-        let instance = Neo.get(componentId);
+    onCanvasRegistered({componentId, nodeId, transferId, windowId}) {
+        let instance        = Neo.get(componentId),
+            callback        = instance?.registerCanvasCallbacks?.[nodeId],
+            matchesWindow   = !windowId || !instance?.windowId || instance.windowId === windowId,
+            matchesTransfer = callback?.transferId === undefined || callback.transferId === transferId,
+            targetWindowId  = windowId || instance?.windowId;
 
-        if (instance?.registerCanvasCallbacks?.[nodeId]) {
-            instance.registerCanvasCallbacks[nodeId]();
-            delete instance.registerCanvasCallbacks[nodeId]
+        if (callback && !instance.isDestroyed && instance.mounted && matchesWindow && matchesTransfer) {
+            delete instance.registerCanvasCallbacks[nodeId];
+            callback();
+            return
+        }
+
+        let activeSameBinding = Boolean(
+            instance &&
+            !instance.isDestroyed &&
+            instance.mounted &&
+            instance.offscreenRegistered &&
+            instance.getCanvasId?.() === nodeId &&
+            matchesWindow &&
+            (!transferId || !instance.activeTransferId || instance.activeTransferId === transferId)
+        );
+
+        if (!activeSameBinding && nodeId) {
+            Neo.worker.Canvas?.unregisterCanvas?.({
+                nodeId,
+                ...(transferId     ? {transferId}             : {}),
+                ...(targetWindowId ? {windowId: targetWindowId} : {})
+            })?.catch?.(() => {})
         }
     }
 
@@ -692,6 +772,28 @@ class App extends Base {
     }
 
     /**
+     * @summary Synchronizes the active window route's `#fragment` and notifies same-route listeners without re-running routing.
+     * @param {Object} data
+     */
+    onFragmentChange(data) {
+        const payload = data?.data;
+
+        if (payload) {
+            const {fragment, hashString, windowId} = payload;
+
+            HashHistory.updateFragment(payload);
+
+            for (const cfg of [Neo.windowConfigs?.[windowId], Neo.config]) {
+                if (cfg?.hash && cfg.hash.windowId === windowId && cfg.hash.hashString === hashString) {
+                    fragment ? (cfg.hash.fragment = fragment) : delete cfg.hash.fragment
+                }
+            }
+        }
+
+        this.fire('fragmentChange', payload)
+    }
+
+    /**
      * Every URL hash-change will create a post message in main and end up here first.
      * @param {Object} data parsed key-value pairs for each hash value
      */
@@ -700,31 +802,47 @@ class App extends Base {
     }
 
     /**
-     * The starting point for apps
+     * @summary Boots an application in `windowId` and seeds its initial per-window route unless a live route arrived first.
      * @param {Object} data
      */
     onLoadApplication(data) {
-        let me        = this,
-            {config}  = Neo,
-            windowId  = data.windowId,
-            appConfig = Neo.windowConfigs[windowId] || config,
-            appPath   = appConfig.appPath;
+        let me              = this,
+            {config}        = Neo,
+            windowId        = data?.windowId ?? config.windowId,
+            hasWindowConfig = Boolean(windowId != null && Neo.windowConfigs?.[windowId]),
+            appConfig       = hasWindowConfig ? Neo.windowConfigs[windowId] : config,
+            appPath         = appConfig.appPath;
+
+        me.themedWindows.add(windowId);
+        me.initWindowThemes(windowId);
 
         if (appConfig.environment !== 'development') {
             appPath = appPath.startsWith('/') ? appPath.substring(1) : appPath
         }
 
-        me.importApp(appPath).then(module => {
+        return Promise.all([me.importApp(appPath), me.vdomHelperPromise]).then(([module]) => {
             Neo.bootingWindowId = windowId;
             module.onStart();
             delete Neo.bootingWindowId;
 
+            const initialHash = appConfig.hash;
+
             // short delay to ensure Component Controllers are ready
-            config.hash && me.timeout(5).then(() => {
-                HashHistory.push(config.hash);
-                // apps which will get created later must not use outdated hash values
-                delete config.hash
-            })
+            if (initialHash) {
+                return me.timeout(5).then(() => {
+                    const windowStillLive = (!hasWindowConfig || Boolean(Neo.windowConfigs?.[windowId])) && !me.isWindowDeparted?.(windowId);
+
+                    if (windowStillLive && !HashHistory.getCount(windowId)) {
+                        HashHistory.push(initialHash)
+                    }
+
+                    delete appConfig.hash;
+
+                    if (!hasWindowConfig || config.windowId === windowId) {
+                        delete config.hash
+                    }
+                })
+            }
         })
     }
 
@@ -822,7 +940,9 @@ class App extends Base {
             })
         }
 
-        !config.useVdomWorker && import('../vdom/Helper.mjs')
+        if (!config.useVdomWorker && !me.vdomHelperPromise) {
+            me.vdomHelperPromise = import('../vdom/Helper.mjs').then(({default: helper}) => helper.ready())
+        }
     }
 
     /**
@@ -857,9 +977,119 @@ class App extends Base {
             return
         }
 
-        port.onmessage = me.onMessage.bind(me);
+        if (origin === 'vdom') {
+            port.onmessageerror = () => me.rejectVdomReplies(port);
+            port.onmessage = event => {
+                if (event.data.action === 'vdomChannelActive') {
+                    // A departing window can deliver its provisional port after a sibling delivered the replacement.
+                    // Only the port still owned by VDom can answer this handshake.
+                    const previous = me.channelPorts.vdom;
+                    if (previous && previous !== port) {
+                        me.rejectVdomReplies(previous);
+                        previous.close()
+                    }
+                    me.channelPorts.vdom = port;
+                    port.postMessage({action: 'vdomChannelRegistered'})
+                } else if (me.channelPorts.vdom === port) {
+                    me.onMessage(event)
+                }
+            };
+            port.addEventListener('close', () => {
+                me.rejectVdomReplies(port);
+                if (me.channelPorts.vdom === port) delete me.channelPorts.vdom
+            });
+            port.postMessage({action: 'vdomChannelReady'});
+            return
+        }
 
+        port.onmessage = me.onMessage.bind(me);
         me.channelPorts[origin] = port
+    }
+
+    /**
+     * @summary Joins Main's DOM-write acknowledgement with the direct VDom result. An ordinary reply, including
+     * a rejection, retains the base settlement path.
+     * @param {Object} msg
+     * @protected
+     */
+    onReply(msg) {
+        const pending = this.promises[msg.replyId];
+
+        if (pending?.vdomPort && !msg.reject && msg.success === true) {
+            pending.mainAckReceived = true;
+            if (!pending.vdomPayload) return;
+            msg = {...msg, data: pending.vdomPayload}
+        }
+        super.onReply(msg)
+    }
+
+    /**
+     * @summary Accepts the tree for one update. No-delta/no-meta updates have no Main leg.
+     * @param {Object} msg
+     * @protected
+     */
+    onVdomTreeReply({replyId, domAckRequired, data}) {
+        const pending = this.promises[replyId];
+
+        if (!pending?.vdomPort) return;
+
+        if (domAckRequired && !pending.mainAckReceived) {
+            pending.vdomPayload = data
+        } else {
+            super.onReply({replyId, data})
+        }
+    }
+
+    /**
+     * @summary A window observing its VDom worker fail releases its own outstanding update flights.
+     * @param {Object} msg
+     * @protected
+     */
+    onVdomWorkerFailed({windowId}) {
+        this.rejectVdomReplies(this.channelPorts.vdom, windowId)
+    }
+
+    /**
+     * @summary Releases update flights owned by a failed VDom channel generation.
+     * @param {MessagePort} port
+     * @param {String} [windowId]
+     * @protected
+     */
+    rejectVdomReplies(port, windowId) {
+        for (const [replyId, pending] of Object.entries(this.promises)) {
+            if (port && pending.vdomPort === port && (!windowId || !this.isSharedWorker || pending.windowId === windowId)) {
+                this.onReply({replyId, reject: true, data: new Error('VDom channel failed before update completed')})
+            }
+        }
+    }
+
+    /**
+     * @summary Marks only remote VDom helper updates for split settlement; create and other RPCs keep one reply.
+     * @param {String} dest
+     * @param {Object} opts
+     * @param {Array} [transfer]
+     * @returns {Promise<*>}
+     */
+    promiseMessage(dest, opts, transfer) {
+        if (dest !== 'vdom' || !Message.isVdomUpdate(opts)) {
+            return super.promiseMessage(dest, opts, transfer)
+        }
+        const port = this.channelPorts.vdom;
+        if (!port) return Promise.reject(new Error('VDom update channel is unavailable'));
+
+        const result  = super.promiseMessage(dest, opts, transfer),
+              id      = opts.id,
+              pending = this.promises[id];
+
+        if (!pending) return result;
+
+        pending.vdomPort = port;
+        const timer = setTimeout(() => {
+            if (this.promises[id] === pending) {
+                this.onReply({replyId: id, reject: true, data: new Error('VDom update timed out waiting for its tree and DOM acknowledgement')})
+            }
+        }, vdomReplyTimeout);
+        return result.finally(() => clearTimeout(timer))
     }
 
     /**
@@ -951,6 +1181,8 @@ class App extends Base {
             delete Neo.cssMap?.[windowId];
             delete Neo.windowConfigs?.[windowId];
             delete me.windowAddons[windowId];
+            me.initializedThemeWindows.delete(windowId);
+            me.themedWindows.delete(windowId);
             me.hiddenTick.stop(windowId)
         }
     }
@@ -987,7 +1219,7 @@ class App extends Base {
     /**
      * @summary Retires a port as the base does, and with it the canvas waits that exact port admitted. When it was the
      * window's last port, that window leaves its canvas group too, so only its own canvas waits reject — as its
-     * departure — and a sibling keeps waiting. Its focus history and pending leave retire at this same boundary,
+     * departure — and a sibling keeps waiting. Its focus history and active gestures retire at this boundary,
      * before disconnect listeners can rescue a component into a different window.
      * @param {Object} portEntry
      * @returns {Boolean} True when the entry was live and removed
@@ -1001,8 +1233,16 @@ class App extends Base {
             me.canvasGroups.retirePort(portEntry);
 
             if (windowId && !me.ports.some(entry => entry.windowId === windowId)) {
+                let group = me.canvasGroups.windows.get(windowId);
+
                 me.canvasGroups.removeWindow(windowId);
-                FocusManager.removeWindow(windowId)
+                group && me.canvasGroups.has(group) && me.sendMessage('canvas', {
+                    action     : 'releaseWindowCanvases',
+                    canvasGroup: group,
+                    windowId
+                });
+                FocusManager.removeWindow(windowId);
+                DomEventManager.releaseWindowGestures(windowId)
             }
         }
 
@@ -1107,24 +1347,26 @@ class App extends Base {
     }
 
     /**
+     * @summary Resolves `data.theme` to its mapped CSS folders and updates the custom property via `main.addon.Stylesheet`.
      * @param {Object} data
      * @param {String} data.key
      * @param {String} [data.priority] optionally pass 'important'
-     * @param {String} data.theme=Neo.config.themes[0]
+     * @param {String} [data.theme=Neo.config.themes[0]]
      * @param {String} data.value
-     * @param {String} data.windowId
-     * @returns {Promise<any>}
+     * @param {String} [data.windowId]
+     * @returns {Promise<Boolean>}
      */
     async setCssVariable(data) {
         let appConfig  = Neo.windowConfigs?.[data.windowId] || Neo.config,
             Stylesheet = await this.getAddon('Stylesheet', data.windowId),
-            theme      = data.theme || appConfig.themes?.[0];
+            theme      = data.theme || appConfig.themes?.[0],
+            folders    = theme ? Neo.cssMap?.fileInfo?.themes?.[theme] : undefined;
 
-        if (theme?.startsWith('neo-')) {
-            theme = theme.substring(4)
-        }
-
-        return Stylesheet.setCssVariable({theme, ...data})
+        return Stylesheet.setCssVariable({
+            ...data,
+            ...(folders ? {folders} : {}),
+            theme
+        })
     }
 
     /**

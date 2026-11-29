@@ -1,12 +1,17 @@
 .neo-gallery {
-    background-color: #000;
+    background-color: var(--neo-gallery-background-color);
+    color-scheme    : var(--neo-gallery-color-scheme);
     display         : block;
-    border          : 1px solid #3c3f41;
+    border          : 1px solid var(--neo-gallery-border-color);
     margin          : 0 auto;
     overflow        : hidden;
     perspective     : 600px;
     text-align      : center;
     transform-style : preserve-3d;
+
+    &.neo-gallery-swipe-navigation {
+        touch-action: pan-y pinch-zoom;
+    }
 
     &:focus {
         outline: 0;

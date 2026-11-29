@@ -192,52 +192,53 @@ class Navigator extends Base {
     }
 
     /**
+     * @summary Moves focus using explicit keys or the subject's current painted axis.
      * @param {KeyboardEvent} keyEvent
      * @param {Object} data
      */
     navigateKeyDownHandler(keyEvent, data) {
+        // A nested subscription can already have moved focus. The same key still bubbles so other listeners
+        // (including the App worker) receive it, but it must not move the enclosing navigator a second time.
+        if (keyEvent.defaultPrevented && DomUtils.closest(keyEvent.target, el => el.$navigator?.eventSource === el, data.eventSource)) {
+            return
+        }
+
         if (data.workerKeys?.includes(keyEvent.key) || data.workerChords && (keyEvent.ctrlKey || keyEvent.metaKey) && chordKeys.has(keyEvent.key)) {
             keyEvent.preventDefault();
             return
         }
 
-        const
-            me              = this,
-            {subject, wrap} = data,
-            firstItem       = subject.querySelector(data.selector);
+        const me = this;
 
-        if (!data.nextKey && firstItem) {
+        let {key, target}                         = keyEvent,
+            {nextKey, previousKey, subject, wrap} = data,
+            newActiveElement;
+
+        const firstItem = (!nextKey || !previousKey) && key.startsWith('Arrow')
+            ? subject.querySelector(data.selector)
+            : null;
+
+        if (firstItem) {
             const
                 containerStyle = getComputedStyle(subject),
-                itemStyle      = getComputedStyle(firstItem);
+                itemStyle      = getComputedStyle(firstItem),
+                horizontal     = containerStyle.display === 'flex' && containerStyle.flexDirection === 'row'
+                    || itemStyle.display === 'inline' || itemStyle.display === 'inline-block';
 
-            // Detect what the next and prev keys should be.
-            // Child elements layed out horizontally.
-            if (containerStyle.display === 'flex' && containerStyle.flexDirection === 'row'
-                || itemStyle.display === 'inline' || itemStyle.display === 'inline-block') {
-                data.previousKey = 'ArrowLeft';
-                data.nextKey     = 'ArrowRight'
-            }
-            // Child elements layed out vertically.
-            else {
-                data.previousKey = 'ArrowUp';
-                data.nextKey     = 'ArrowDown'
-            }
+            previousKey ||= horizontal ? 'ArrowLeft' : 'ArrowUp';
+            nextKey     ||= horizontal ? 'ArrowRight' : 'ArrowDown'
         }
-
-        let {key, target} = keyEvent,
-            newActiveElement;
 
         switch (key) {
             // Move to the previous navigable item
-            case data.previousKey:
+            case previousKey:
                 newActiveElement = me.navigateGetAdjacent(-1, data);
                 if (!newActiveElement && wrap) {
                     newActiveElement = me.navigateGetLast(data)
                 }
                 break;
             // Move to the next navigable item
-            case data.nextKey:
+            case nextKey:
                 newActiveElement = me.navigateGetAdjacent(1, data);
                 if (!newActiveElement && wrap) {
                     newActiveElement = subject.querySelector(data.selector)
@@ -254,7 +255,16 @@ class Navigator extends Base {
             // Click the currently active item if necessary
             case 'Enter':
                 if (data.activeItem && !enterActivatedTags[target.tagName]) {
-                    this.clickItem(data.activeItem)
+                    if (data.clickSelector) {
+                        const clickTarget = data.activeItem.querySelector(data.clickSelector);
+
+                        if (clickTarget) {
+                            keyEvent.preventDefault();
+                            this.clickItem(clickTarget)
+                        }
+                    } else {
+                        this.clickItem(data.activeItem)
+                    }
                 }
         }
 
@@ -503,6 +513,7 @@ class Navigator extends Base {
      * @param {Boolean} data.wrap Pass as `true` to have navigation wrap from first to last and vice versa.
      * @param {Boolean} [data.autoClick=false] Pass as `true` to have navigation click the target navigated to.
      * TabPanels will use this on their tab toolbar.
+     * @param {String} [data.clickSelector] Optional CSS selector inside `activeItem` clicked on `Enter` instead of `activeItem`.
      * @param {Boolean} [data.focusOnly=false] Pass as `true` when the items are real focusable elements whose Tab stop and
      * state the subscriber renders, as an index of links does: the keys only move focus, and no `tabIndex` or
      * `aria-activedescendant` is written.

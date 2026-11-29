@@ -2,7 +2,8 @@ import {expect, test} from '../../fixtures.mjs';
 
 /**
  * @summary Verifies `Neo.button.ThemeSwitcher` across all standalone `board`, `scheduler`, `gantt`, and `timeline`
- * examples at `1440 × 900` and `390 × 844`, including live 5-theme menu switching and App Worker `getTheme()` parity.
+ * examples at `1440 × 900` and `390 × 844`, including live menu switching across each example's themes and App
+ * Worker `getTheme()` parity. `timeline/basic` also offers Material, whose timeline bars the theme-base binding paints.
  */
 
 const
@@ -13,12 +14,17 @@ const
         Dark       : 'neo-theme-dark',
         Cyberpunk  : 'neo-theme-cyberpunk'
     },
+    WITH_MATERIAL = {
+        ...THEMES,
+        'Material Light': 'neo-theme-material-light',
+        'Material Dark' : 'neo-theme-material-dark'
+    },
     INTERACTIVE_EXAMPLES = [
         {appName: 'GanttBasic',          path: 'gantt/basic'},
         {appName: 'SchedulerBasic',      path: 'scheduler/basic'},
         {appName: 'MeridianObservatory', path: 'scheduler/meridian', routeAiClient: true},
         {appName: 'BoardBasic',          path: 'board/basic'},
-        {appName: 'TimelineBasic',       path: 'timeline/basic'}
+        {appName: 'TimelineBasic',       path: 'timeline/basic', themes: WITH_MATERIAL}
     ],
     ALL_PLANNING_EXAMPLES = [
         'board/basic',
@@ -51,8 +57,8 @@ const
     ];
 
 test.describe('Planning & Timeline ThemeSwitcher', () => {
-    for (const {appName, path, routeAiClient} of INTERACTIVE_EXAMPLES) {
-        test(`${path} switches live across all five themes in the App Worker and DOM`, async ({page, neuralLink}) => {
+    for (const {appName, path, routeAiClient, themes = THEMES} of INTERACTIVE_EXAMPLES) {
+        test(`${path} switches live across every theme it offers in the App Worker and DOM`, async ({page, neuralLink}) => {
             const errors = [];
             page.on('pageerror', err => errors.push(err.message));
             page.on('console', msg => {
@@ -71,7 +77,7 @@ test.describe('Planning & Timeline ThemeSwitcher', () => {
             await page.goto(`/examples/${path}/index.html`);
 
             const
-                switcher = page.locator('.neo-theme-switcher').first(),
+                switcher = page.locator('.neo-themeswitcher').first(),
                 menu     = page.getByRole('menu');
 
             await expect(switcher).toBeVisible();
@@ -81,11 +87,11 @@ test.describe('Planning & Timeline ThemeSwitcher', () => {
                 viewportId = await page.locator('.neo-viewport').first().getAttribute('id');
 
             await switcher.click();
-            await expect(menu.getByRole('menuitemradio')).toHaveCount(5);
+            await expect(menu.getByRole('menuitemradio')).toHaveCount(Object.keys(themes).length);
             await page.keyboard.press('Escape');
             await expect(menu).toBeHidden();
 
-            for (const [label, theme] of Object.entries(THEMES)) {
+            for (const [label, theme] of Object.entries(themes)) {
                 const current = await app.callMethod(viewportId, 'getTheme', []);
                 if (current === theme) continue;
 
@@ -116,11 +122,11 @@ test.describe('Planning & Timeline ThemeSwitcher', () => {
                     await expect(editor).toBeHidden()
                 }
 
-                const switcher = page.locator('.neo-theme-switcher').first();
+                const switcher = page.locator('.neo-themeswitcher').first();
                 await expect(switcher, `${path} @ ${width}x${height}`).toBeVisible();
 
                 const check = await page.evaluate(vw => {
-                    const sw  = document.querySelector('.neo-theme-switcher'),
+                    const sw  = document.querySelector('.neo-themeswitcher'),
                           bar = sw?.closest('.neo-toolbar, .meridian-mast');
 
                     if (!sw || !bar) return {ok: false, reason: 'missing switcher or bar'};

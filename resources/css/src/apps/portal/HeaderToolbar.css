@@ -1,6 +1,8 @@
 .portal-header-toolbar {
-    box-shadow: var(--portal-header-shadow);
-    z-index   : 8;
+    /* The canvas's night sky: the header keeps its own ground, whatever a default toolbar reads */
+    background-color: var(--portal-header-background-color, var(--neo-toolbar-background-color));
+    box-shadow      : var(--portal-header-shadow);
+    z-index         : 8;
 
     .neo-button.neo-button-ghost {
         &:hover,
@@ -42,9 +44,9 @@
 
     /* Must stay aligned with `Viewport#getSize` (`x-small` <= 640px) and `HeaderToolbar` `home-button` text bind */
     @media (max-width: 640px) {
-        --button-min-width     : 30px;
-        --button-padding       : 0 4px;
-        --button-text-font-size: 13px;
+        --neo-button-min-width     : 30px;
+        --neo-button-padding       : 0 4px;
+        --neo-button-text-font-size: 13px;
 
         .neo-button.neo-button-ghost {
             &:not(:first-child) {
@@ -88,8 +90,8 @@
     }
 
     @media (min-width: 390px) and (max-width: 640px) {
-        --button-min-width: 36px;
-        --button-padding  : 0 6px;
+        --neo-button-min-width: 36px;
+        --neo-button-padding  : 0 6px;
 
         .neo-button.neo-button-ghost {
             &.no-text,

@@ -7,9 +7,9 @@
         }
 
         td.hljs-ln-numbers {
-            background-color     : var(--hljs-line-numbers-background-color);
-            border-right         : var(--hljs-line-numbers-border-right);
-            color                : var(--hljs-line-numbers-color);
+            background-color     : var(--neo-hljs-line-numbers-background-color);
+            border-right         : var(--neo-hljs-line-numbers-border-right);
+            color                : var(--neo-hljs-line-numbers-color);
             padding-right        : 5px;
             text-align           : right;
             user-select          : none;
@@ -27,7 +27,10 @@
         content: attr(data-line-number)
     }
 
-    .neo-highlighted-line {
-        background-color: var(--hljs-line-numbers-highlighted-line);
+    /* Main marks the row. Its cells must paint over the gutter's own surface. */
+    .neo-highlighted-line,
+    .hljs-ln tr.neo-highlighted-line > td,
+    .hljs-ln td.neo-highlighted-line {
+        background-color: var(--neo-hljs-line-numbers-highlighted-line);
     }
 }

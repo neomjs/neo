@@ -1,9 +1,9 @@
 .neo-toast {
     align-items     : center;
-    background-color: var(--toast-background-color);
-    border-radius   : 0.5rem;
-    box-shadow      : 0 0.25rem 0.5rem var(--toast-shadow-color);
-    color           : var(--toast-color);
+    background-color: var(--neo-toast-background-color);
+    border-radius   : var(--neo-toast-border-radius);
+    box-shadow      : 0 0.25rem 0.5rem var(--neo-toast-shadow-color);
+    color           : var(--neo-toast-color);
     display         : flex;
     transition      : bottom .3s ease-out, top .3s ease-out;
 
@@ -28,7 +28,7 @@
         }
 
         .neo-toast-icon {
-            border-right: 2px solid var(--toast-color);
+            border-right: 2px solid var(--neo-toast-color);
             flex        : 1;
             font-size   : 1.5em;
         }
@@ -56,20 +56,30 @@
             line-height: 1.5;
             margin-left: auto;
         }
+
+        .neo-toast-action {
+            background     : transparent;
+            border         : 0;
+            color          : inherit;
+            cursor         : pointer;
+            font           : inherit;
+            padding        : 0.25em 0.5em;
+            text-decoration: underline;
+        }
     }
 }
 
 /* ui: danger */
 .neo-toast-danger {
-    background-color: var(--toast-danger-background-color);
-    color: var(--toast-danger-color);
+    background-color: var(--neo-toast-danger-background-color);
+    color: var(--neo-toast-danger-color);
 
     & > div {
 
         .neo-toast-inner {
 
             .neo-toast-icon {
-                border-right: 2px solid var(--toast-danger-color);
+                border-right: 2px solid var(--neo-toast-danger-color);
             }
         }
     }
@@ -77,21 +87,25 @@
 
 /* ui: success */
 .neo-toast-success {
-    background-color: var(--toast-success-background-color);
-    color: var(--toast-success-color);
+    background-color: var(--neo-toast-success-background-color);
+    color: var(--neo-toast-success-color);
 
     & > div {
 
         .neo-toast-inner {
 
             .neo-toast-icon {
-                border-right: 2px solid var(--toast-success-color);
+                border-right: 2px solid var(--neo-toast-success-color);
             }
         }
     }
 }
 
 /* Toast positions */
+.neo-toast:is(.neo-toast-bl, .neo-toast-bc, .neo-toast-br) {
+    top: auto;
+}
+
 .neo-toast-tr {
     right: 1rem;
     left : auto;

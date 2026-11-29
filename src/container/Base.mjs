@@ -195,7 +195,8 @@ class Container extends Component {
     }
 
     /**
-     * Triggered after the mounted config got changed
+     * @summary Cascades unmounts immediately; to keep `mounted` aligned with live DOM/vnode truth, cascades `mounted: true`
+     * only to items whose vnode exists (or when test-mode VDOM updates are disabled), leaving unrendered items to the `syncVnodeTree` of the render that draws them.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -204,8 +205,10 @@ class Container extends Component {
         if (oldValue !== undefined) {
             super.afterSetMounted(value, oldValue);
 
+            const vdomDisabledInTest = Neo.config.unitTestMode && !Neo.config.allowVdomUpdatesInTests;
+
             for (let i = 0, {items} = this, {length} = items; i < length; i++) {
-                if (!items[i].vdom.removeDom) {
+                if (!items[i].vdom.removeDom && (!value || vdomDisabledInTest || Boolean(items[i].vnode))) {
                     items[i].mounted = value
                 }
             }
@@ -302,17 +305,11 @@ class Container extends Component {
     afterSetTheme(value, oldValue) {
         super.afterSetTheme(value, oldValue);
 
-        // Live items follow a theme change. A raw item config is left to `createItem`, which
-        // resolves its theme with the full precedence — the config's own theme, itemDefaults, the
-        // class default, then this container's; stamping this theme onto the config here would
-        // pre-empt the first three, since `itemDefaults` only fill what is absent.
-        //
-        // An item still holding the replaced theme was inheriting it; any other theme is the item's
-        // own, and overwriting it would make an adopted subtree disagree with a config-built one.
-        value && this.items?.forEach(item => {
-            const inherited = !item.theme || item.theme === oldValue;
-
-            if (inherited && !Neo.isString(item) && Neo.typeOf(item) !== 'Object') {
+        (value || oldValue !== undefined) && this.items?.forEach(item => {
+            if (!(item instanceof Neo.core.Base)) return;
+            if (item.applyParentTheme && item.ownsTheme != null) {
+                !item.ownsTheme && item.applyParentTheme(value)
+            } else if (!item.theme || item.theme === oldValue) {
                 item.theme = value
             }
         })
@@ -410,7 +407,8 @@ class Container extends Component {
         switch (Neo.typeOf(item)) {
             case 'NeoClass': {
                 item = Neo.create({
-                    theme: item.config.theme || me.theme,
+                    ownsTheme: Boolean(defaults.theme || item.config.theme),
+                    theme    : item.config.theme || me.theme,
                     ...defaults,
                     module: item,
                     ...config
@@ -421,8 +419,10 @@ class Container extends Component {
             case 'NeoInstance': {
                 parent = item.parent;
 
-                // Read before the move re-parents it: a theme the instance only inherited follows it to this container.
-                const inheritsTheme = !item.theme || item.theme === parent?.theme;
+                // A prebuilt instance can carry a copy of its owner's theme (e.g. grid.View).
+                // On its first adoption, an equal owner/destination theme keeps the legacy inheritance.
+                const inheritsTheme = item.applyParentTheme && item.ownsTheme != null ? !item.ownsTheme :
+                    !item.theme || item.theme === (parent || me).theme;
 
                 if (parent && parent !== me) {
                     if (removeFromPreviousParent) {
@@ -447,12 +447,24 @@ class Container extends Component {
                 // Carried inside the existing batch: a separate assignment afterwards would run a second
                 // reactive cycle across the subtree. An explicit `theme` in `config` still wins, as any
                 // other key does.
-                item.set(inheritsTheme ? {theme: me.theme, ...config} : config);
+                if (item.applyParentTheme) {
+                    item.ownsTheme = !inheritsTheme
+                }
+                if (inheritsTheme && item.applyParentTheme) {
+                    item.applyParentTheme(me.theme, config)
+                } else {
+                    item.set(inheritsTheme ? {theme: me.theme, ...config} : config)
+                }
+                if (!inheritsTheme && item.applyParentTheme) {
+                    item.syncThemeClass(item.theme, item.theme)
+                }
                 item.getStateProvider?.()?.createBindings(item);
                 break
             }
 
             case 'Object': {
+                // An ntype resolves its class default during construction. Only the module path below supplies a parent fallback.
+                config.ownsTheme = true;
                 if (defaults) {
                     Neo.assignDefaults(item, defaults)
                 }
@@ -470,7 +482,9 @@ class Container extends Component {
                     // The item config's own theme first — the precedence every other item config key
                     // has — then itemDefaults, the class default, the parent. A nested theme is how
                     // a light scope lives inside a dark host, and the shared tooltip reads it.
-                    item.theme     = item.theme || defaults.theme || module.config.theme || me.theme
+                    const declaredTheme = item.theme || defaults.theme || module.config.theme;
+                    config.ownsTheme = Boolean(declaredTheme);
+                    item.theme       = declaredTheme || me.theme
                 }
 
                 if (item.handlerScope === 'this') {
@@ -494,8 +508,9 @@ class Container extends Component {
 
             case 'String': {
                 item = Neo.create({
-                    module: Component,
-                    vdom  : {text: item},
+                    module   : Component,
+                    ownsTheme: false,
+                    vdom     : {text: item},
                     ...config
                 });
 

@@ -1,9 +1,11 @@
 import Button       from '../../../../src/button/Base.mjs';
 import Container    from '../../../../src/container/Base.mjs';
+import EmptyState   from '../../../../src/component/EmptyState.mjs';
 import Example      from '../../model/Example.mjs';
 import ExampleStore from '../../store/Examples.mjs';
 import List         from './List.mjs';
 import StringUtil   from '../../../../src/util/String.mjs';
+import TextField    from '../../../../src/form/field/Text.mjs';
 
 /**
  * @summary Cross-group search results view inside `.portal-examples-stage`: renders live catalog matches grouped under
@@ -47,7 +49,7 @@ class SearchResults extends Container {
     }
 
     /**
-     * @summary Builds the results header (summary, Clear button, build selector), empty message and group container.
+     * @summary Builds the results header, share feedback, empty message and group container.
      * @protected
      */
     createItems() {
@@ -86,23 +88,45 @@ class SearchResults extends Container {
                     text     : 'Clear (Esc)',
                     ui       : 'secondary'
                 }, {
+                    module : Button,
+                    flex   : 'none',
+                    handler: 'onCopySearchLink',
+                    iconCls: 'fa fa-link',
+                    text   : 'Copy search link',
+                    ui     : 'secondary'
+                }, {
                     ...me.buildControl,
                     flex: 'none'
                 }]
             }]
         }, {
             ntype    : 'component',
-            cls      : ['portal-examples-search-empty'],
+            cls      : ['portal-examples-search-share-status'],
             flex     : 'none',
-            hidden   : true,
-            reference: 'search-empty',
-            vdom     : {
-                tag: 'div',
-                cn : [
-                    {tag: 'p', cls: ['portal-examples-search-empty-title'], text: 'No published examples match your query in the selected build.'},
-                    {tag: 'p', cls: ['portal-examples-search-empty-hint'],  text: 'Try a capability term such as drag, date, grid or dashboard, or press Escape to return.'}
-                ]
-            }
+            reference: 'search-share-status',
+            role     : 'status',
+            vdom     : {tag: 'p', text: ''}
+        }, {
+            module       : TextField,
+            clearable    : false,
+            cls          : ['portal-examples-search-share-url'],
+            flex         : 'none',
+            hidden       : true,
+            labelPosition: 'top',
+            labelText    : 'Search link',
+            readOnly     : true,
+            reference    : 'search-share-url'
+        }, {
+            module       : EmptyState,
+            actionHandler: 'onClearFind',
+            actionIconCls: 'fa fa-xmark',
+            actionText   : 'Clear (Esc)',
+            cls          : ['portal-examples-search-empty'],
+            description  : 'Try a capability term such as drag, date, grid or dashboard, or press Escape to return.',
+            flex         : 'none',
+            hidden       : true,
+            reference    : 'search-empty',
+            text         : 'No published examples match your query in the selected build.'
         }, {
             module   : Container,
             cls      : ['portal-examples-search-groups'],
@@ -166,7 +190,8 @@ class SearchResults extends Container {
      */
     clearResults() {
         this.getGroupsContainer().removeAll(true);
-        this.down({reference: 'search-empty'}).hidden = true
+        this.down({reference: 'search-clear-button'}).hidden = false;
+        this.down({reference: 'search-empty'}).hidden        = true
     }
 
     /**
@@ -181,6 +206,23 @@ class SearchResults extends Container {
      */
     getLists() {
         return this.getGroupsContainer().items.flatMap(group => group.items.filter(item => item instanceof List))
+    }
+
+    /**
+     * @summary Announces copy feedback and exposes the selectable URL when the write was unconfirmed.
+     * @param {String} [message='']
+     * @param {String} [url='']
+     */
+    setShareFeedback(message='', url='') {
+        const status = this.down({reference: 'search-share-status'}),
+              field  = this.down({reference: 'search-share-url'});
+
+        if (status.vdom.text !== message) {
+            status.vdom.text = message;
+            status.update()
+        }
+
+        field.set({hidden: !url, value: url})
     }
 
     /**
@@ -202,13 +244,15 @@ class SearchResults extends Container {
         heading.vdom.cn[1].text = totalMatches > 0
             ? `${totalMatches} ${exampleWord} in ${groupCount} ${groupWord}`
             : `No matches for "${query}"`;
-        heading.vdom.cn[2].text = totalMatches > 0
+        heading.vdom.cn[2].removeDom = totalMatches === 0;
+        heading.vdom.cn[2].text      = totalMatches > 0
             ? `Showing live examples matching "${query}" across titles, captions, group names and keywords.`
-            : `No live examples match "${query}".`;
+            : '';
         heading.update();
 
         groupsContainer.removeAll(true);
-        me.down({reference: 'search-empty'}).hidden = totalMatches > 0;
+        me.down({reference: 'search-clear-button'}).hidden = totalMatches === 0;
+        me.down({reference: 'search-empty'}).hidden        = totalMatches > 0;
 
         if (groups.length > 0) {
             groupsContainer.add(groups.map(({definition, records}) => {
@@ -232,7 +276,7 @@ class SearchResults extends Container {
                             tag: 'h2',
                             cn : [{
                                 tag : 'a',
-                                href: StringUtil.toRouteHref(definition.route),
+                                href: StringUtil.toRouteHref(definition.route, me.windowId),
                                 cn  : [
                                     {tag: 'i', cls: [...definition.iconCls.split(' '), 'portal-examples-search-group-icon'], 'aria-hidden': true},
                                     {tag: 'span', text: definition.title}

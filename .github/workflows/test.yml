@@ -37,6 +37,10 @@ on:
         type: choice
         options: ['', unit, unit-tz, components, e2e]
         default: ''
+      neoConfig:
+        description: 'e2e only: JSON keys set in every Neural Link page''s neo-config.json before the spec''s own edits, e.g. {"useVdomWorker":false}. Empty serves the files as they are.'
+        type: string
+        default: ''
 
 concurrency:
   # Initial attempts share the ref stream so new heads still supersede old work.
@@ -494,8 +498,8 @@ jobs:
       # A selection brings a matrix sized to it. The full matrix is `FULL_SHARDS.engine` in
       # `e2eCiSelection.mjs`, which a unit arm holds to these lines
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[1]' || needs.changes.outputs.e2e_engine_matrix || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]') }}
-        shards: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[1]' || needs.changes.outputs.e2e_engine_shards || '[18]') }}
+        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[1]' || needs.changes.outputs.e2e_engine_matrix || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]') }}
+        shards: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[1]' || needs.changes.outputs.e2e_engine_shards || '[20]') }}
     # The gate keeps its twelve minutes: provisioning plus a six-minute test step, so a hung
     # install cannot occupy a runner indefinitely.
     #
@@ -641,6 +645,7 @@ jobs:
           # data, because they are not literal text in this script.
           PROBE_SPECS: ${{ inputs.specs }}
           PROBE_REPEAT: ${{ inputs.repeatEach || '1' }}
+          NEO_E2E_NEO_CONFIG: ${{ inputs.neoConfig }}
           SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
           TIER_PATHS: ${{ steps.selection.outputs.paths }}
         run: |
