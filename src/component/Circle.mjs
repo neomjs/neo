@@ -216,7 +216,7 @@ class Circle extends Component {
             }
         }, {
             'press:start': me.onGesturePress,
-            delegate     : 'neo-circle-front',
+            delegate     : 'neo-circle',
             scope        : me
         }, {
             'rotate:start' : me.onGestureRotate,
