@@ -94,6 +94,46 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         expect(keys).not.toContain('apps.demo.Fossil');  // the workspace's own fossil is not inherited
     });
 
+    test('publishes the same effective hook manifest in source and all build modes', () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-hooks-'));
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({name: 'demo-workspace', version: '1.0.0'}));
+
+        const engine = path.join(root, 'node_modules/neo.mjs'),
+              write  = (base, file, css) => {
+                  const target = path.join(base, 'resources/css', file);
+                  fs.mkdirSync(path.dirname(target), {recursive: true});
+                  fs.writeFileSync(target, css)
+              };
+
+        write(engine, 'theme-neo/Global.css', '.neo-theme-neo-dark {--neo-color-focus-ring: blue; --neo-palette-accent-200: blue}');
+        write(engine, 'src/button/Base.css', '.old {color: var(--neo-button-retired-color)}');
+        write(root, 'src/button/Base.css', '.button:hover {background-color: var(--neo-button-primary-background-color-hover); content: "var(--neo-button-fiction-color)"}');
+        write(root, 'theme-base/button/Base.css', '.neo-theme-neo-dark {--neo-button-primary-background-color-hover: var(--neo-color-focus-ring)}');
+
+        runBuild(root, 'all');
+
+        const resource = 'resources/theme-hooks.json',
+              bytes    = fs.readFileSync(path.join(root, resource), 'utf8');
+
+        for (const mode of ['development', 'esm', 'production']) {
+            expect(fs.readFileSync(path.join(root, 'dist', mode, resource), 'utf8')).toBe(bytes)
+        }
+
+        expect(JSON.parse(bytes)).toEqual({
+            schemaVersion: 1,
+            roles        : ['--neo-color-focus-ring'],
+            components   : {
+                'button/Base.css': [{
+                    name      : '--neo-button-primary-background-color-hover',
+                    declaredIn: ['theme-base/button/Base.css'],
+                    roles     : ['--neo-color-focus-ring'],
+                    readers   : [{property: 'background-color', selector: '.button:hover', line: 1}]
+                }]
+            }
+        });
+        expect(readMap(root)).not.toHaveProperty('components')
+    });
+
     test('a workspace merges and deduplicates framework and workspace theme-* folders for selection and build (#3638)', () => {
         root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-merge-'));
         fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
