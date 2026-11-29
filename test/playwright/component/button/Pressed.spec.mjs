@@ -69,7 +69,7 @@ const readColors = async (page, id) => Object.fromEntries(Object.entries(await p
           style  = getComputedStyle(button),
           probe  = document.createElement('div');
 
-    probe.style.backgroundColor = 'var(--neo-sem-color-surface-neutral-default)';
+    probe.style.backgroundColor = 'var(--neo-color-background-surface)';
     document.body.appendChild(probe);
 
     const surface = getComputedStyle(probe).backgroundColor;

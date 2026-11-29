@@ -71,7 +71,6 @@ test.describe('Global.css role bindings in neo.roles', () => {
             <style>${readBuilt('src/Global.css')}</style>
             <style>${readBuilt('theme-base/Global.css')}</style>
             <style>${readBuilt('theme-neo/Global.css')}</style>
-            <style>${readBuilt('theme-neo-light/Global.css')}</style>
             <style>${readBuilt('theme-light/Global.css')}</style>
         </head><body id="outer-body" class="neo-body neo-theme-neo-light">
             <h1 id="outer-h1">Outer</h1>
