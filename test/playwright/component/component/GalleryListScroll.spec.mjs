@@ -1,0 +1,175 @@
+import {expect, test} from '@playwright/test';
+
+test.use({hasTouch: true, isMobile: true, viewport: {width: 390, height: 844}});
+
+/**
+ * @summary Boots the stock Gallery example, waits for Main's pan claim, and reads the selection as a column.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<Object>}
+ */
+async function bootGallery(page) {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+
+    await page.goto('/examples/component/gallery/index.html');
+
+    const gallery = page.locator('.neo-gallery').first();
+
+    await expect(page.locator('.neo-gallery-item.neo-selected')).toHaveCount(1);
+
+    const id     = await gallery.getAttribute('id'),
+          worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
+
+    await expect.poll(() => gallery.evaluate(node => {
+        const gesture = Neo.main.addon.Gesture;
+        if (!gesture) return false;
+
+        const sequence = gesture.createSequence({
+            composedPath: () => [node], isTrusted: false, target: node, timeStamp: performance.now(), type: 'touchstart'
+        }, 'touch');
+
+        return sequence.claims.get('pan')?.node === node && sequence.claims.get('swipe')?.node === node
+    }), {message: 'Main registered the Gallery pan and swipe before input'}).toBe(true);
+
+    const read = () => worker.evaluate(id => {
+              const view  = Neo.get(id),
+                    store = view.store,
+                    index = store.indexOf(store.get(view.selectionModel.items[0])),
+                    count = Math.min(view.maxItems, store.getCount());
+
+              return {column: Math.floor(index / view.amountRows), columns: Math.ceil(count / view.amountRows), spacing: view.getColumnSpacing()}
+          }, id),
+          seed = column => worker.evaluate(({column, id}) => {
+              const view = Neo.get(id);
+
+              view.selectionModel.select(view.getRecordId(view.store.getAt(column * view.amountRows)))
+          }, {column, id}),
+          box  = await gallery.boundingBox(),
+          y    = Math.round(box.y + box.height * 0.55),
+          cdp  = await page.context().newCDPSession(page),
+          send = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints});
+
+    // A stroke of `points` x positions, `stepMs` apart, then `restMs` still before the lift
+    const stroke = async (points, {restMs=0, stepMs=16}={}) => {
+        await send('touchStart', {id: 1, x: points[0], y});
+
+        for (const x of points.slice(1)) {
+            await page.waitForTimeout(stepMs);
+            await send('touchMove', {id: 1, x, y})
+        }
+
+        restMs && await page.waitForTimeout(restMs);
+        await send('touchEnd')
+    };
+
+    // Settled once two reads 400 ms apart agree
+    const settle = async () => {
+        let previous = null;
+
+        await expect.poll(async () => {
+            const current = (await read()).column, same = current === previous;
+
+            previous = current;
+            return same
+        }, {intervals: [400], timeout: 6000}).toBe(true);
+
+        return previous
+    };
+
+    return {box, cdp, errors, read, seed, send, settle, stroke, y}
+}
+
+test('a drag moves the selection with the finger by distance, back when it reverses, and no further without a flick (AC-1, AC-2)', async ({page}) => {
+    const {box, cdp, errors, read, seed, send, settle, y} = await bootGallery(page);
+
+    try {
+        const {columns, spacing} = await read(),
+              start              = Math.floor(columns / 2),
+              x0                 = Math.round(box.x + box.width * 0.85);
+
+        await seed(start);
+        await expect.poll(async () => (await read()).column).toBe(start);
+
+        // Two and a half column pitches to the left, slowly: two columns to the right
+        await send('touchStart', {id: 1, x: x0, y});
+        for (let step = 1; step <= 10; step++) {
+            await page.waitForTimeout(30);
+            await send('touchMove', {id: 1, x: Math.round(x0 - spacing * 2.5 * step / 10), y})
+        }
+        await expect.poll(async () => (await read()).column).toBe(start + 2);
+
+        // Back by one pitch with the finger still down
+        await send('touchMove', {id: 1, x: Math.round(x0 - spacing * 1.5), y});
+        await expect.poll(async () => (await read()).column).toBe(start + 1);
+
+        // A still finger before the lift publishes no swipe: the drag moved only as far as it went
+        await page.waitForTimeout(150);
+        await send('touchEnd');
+
+        expect(await settle()).toBe(start + 1);
+        expect(errors).toEqual([])
+    } finally {
+        await cdp.detach()
+    }
+});
+
+test('a flick carries the selection on, a faster one further, and it settles (AC-2)', async ({page}) => {
+    const {box, cdp, errors, read, seed, settle, stroke} = await bootGallery(page);
+
+    try {
+        const {columns, spacing} = await read(),
+              start              = 2,
+              x0                 = Math.round(box.x + box.width * 0.8),
+              moved              = [];
+
+        for (const pitch of [2, 4]) {
+            await seed(start);
+            await expect.poll(async () => (await read()).column).toBe(start);
+
+            // Four 16 ms samples covering `pitch` column pitches: twice the distance in the same time is twice the speed
+            const travel = spacing * pitch;
+
+            await stroke([0, 1, 2, 3, 4].map(step => Math.round(x0 - travel * step / 4)));
+            moved.push(await settle() - start)
+        }
+
+        // Beyond the drag's own two columns, and further for the faster flick, without passing the last column
+        expect(moved[0]).toBeGreaterThan(2);
+        expect(moved[1]).toBeGreaterThan(moved[0]);
+        expect(start + moved[1]).toBeLessThanOrEqual(columns - 1);
+        expect(errors).toEqual([])
+    } finally {
+        await cdp.detach()
+    }
+});
+
+test('a touch stops the momentum, and a flick stops at the last column instead of wrapping (AC-3)', async ({page}) => {
+    const {box, cdp, errors, read, seed, send, settle, stroke, y} = await bootGallery(page);
+
+    try {
+        const {columns, spacing} = await read(),
+              x0                 = Math.round(box.x + box.width * 0.8),
+              flick              = [0, 1, 2, 3, 4].map(step => Math.round(x0 - spacing * 3 * step / 4));
+
+        await seed(1);
+        await expect.poll(async () => (await read()).column).toBe(1);
+        await stroke(flick, {stepMs: 12});
+        await page.waitForTimeout(150);
+        await send('touchStart', {id: 1, x: x0, y});
+
+        const caught = await settle();
+
+        await send('touchEnd');
+        expect(caught).toBeLessThan(columns - 1);
+        expect(await settle()).toBe(caught);
+
+        await seed(columns - 3);
+        await expect.poll(async () => (await read()).column).toBe(columns - 3);
+        await stroke(flick, {stepMs: 12});
+
+        expect(await settle()).toBe(columns - 1);
+        expect(errors).toEqual([])
+    } finally {
+        await cdp.detach()
+    }
+});
