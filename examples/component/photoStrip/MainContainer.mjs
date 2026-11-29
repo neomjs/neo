@@ -50,7 +50,6 @@ class MainContainer extends Viewport {
             module   : Carousel,
             cls      : ['neo-photo-strip-stage'],
             flex     : 'none',
-            height   : 280,
             reference: 'photos',
 
             itemTpl: photo => [{
