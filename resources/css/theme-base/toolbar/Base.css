@@ -1,8 +1,8 @@
 /* Toolbar, every theme: each variable bound to a role (ADR 0044 decision 4). A theme re-values one in its own
    toolbar/Base.css only where its design language deviates. The rules in src/toolbar/Base.css read these. */
 [class*="neo-theme-"] {
-    /* .neo-toolbar – chrome: a raised bar in both schemes */
-    --neo-toolbar-background-color: var(--neo-color-background-surface-raised);
+    /* .neo-toolbar – a flat bar: it paints what a container paints (#22295 rule 18) */
+    --neo-toolbar-background-color: var(--neo-color-background-surface);
     /* Listed literal: on space-1 a toolbar is 40px high instead of 42px. It binds with the first density scope */
     --neo-toolbar-padding         : 5px;
 
