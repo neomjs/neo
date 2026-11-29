@@ -1,0 +1,7 @@
+:root .neo-theme-light { /* .neo-calendar-timeaxis */
+    --neo-calendar-week-timeaxis-item-color: #999;
+}
+
+:root .neo-theme-dark { /* .neo-calendar-timeaxis */
+    --neo-calendar-week-timeaxis-item-color: #999;
+}

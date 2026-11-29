@@ -1,0 +1,21 @@
+:where(.neo-theme-light) { /* .neo-desktop-task-list: the toolbar's ink and the badge's blue */
+    --neo-desktop-task-list-accent-color                : var(--neo-button-badge-background-color, #1c60a0);
+    --neo-desktop-task-list-color                       : #2b2b2b;
+    --neo-desktop-task-list-icon-color                  : #fff;
+    --neo-desktop-task-list-item-background-color-active: rgba(28, 96, 160, .12);
+    --neo-desktop-task-list-item-background-color-hover : rgba(0, 0, 0, .05);
+    --neo-desktop-task-border-radius                    : 12px;
+    --neo-desktop-task-indicator-border-radius          : 2px;
+    --neo-desktop-task-icon-border-radius               : 8px;
+}
+
+:where(.neo-theme-dark) { /* .neo-desktop-task-list: the toolbar's ink and the badge's blue */
+    --neo-desktop-task-list-accent-color                : var(--neo-button-badge-background-color, #64b5f6);
+    --neo-desktop-task-list-color                       : var(--neo-global-color, #bbb);
+    --neo-desktop-task-list-icon-color                  : #fff;
+    --neo-desktop-task-list-item-background-color-active: rgba(255, 255, 255, .12);
+    --neo-desktop-task-list-item-background-color-hover : rgba(255, 255, 255, .06);
+    --neo-desktop-task-border-radius                    : 12px;
+    --neo-desktop-task-indicator-border-radius          : 2px;
+    --neo-desktop-task-icon-border-radius               : 8px;
+}
