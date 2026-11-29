@@ -16,7 +16,8 @@ const
 
 /**
  * The pairs a palette keeps readable, as `[foreground, background, floor]`: text needs 4.5:1 on its
- * region, a border and the focus ring 3:1, `background-selected` keeps at least a 1.1:1 step on
+ * region, light text 4.5:1 on `background-brand` (its readers are dark islands, so the pair holds in both schemes),
+ * a border and the focus ring 3:1, `background-selected` keeps at least a 1.1:1 step on
  * `background-accent-subtle`, and `background-selected-strong` keeps at least a 1.1:1 step on
  * `background-selected`. A translucent background is measured over the canvas.
  * @type {Array[]}
@@ -46,6 +47,7 @@ export const CONTRAST_PAIRS = Object.freeze([
     [TEXT + 'on-accent',       BACKGROUND + 'accent-active',   4.5],
     [TEXT + 'brand',           CANVAS,                         4.5],
     [TEXT + 'brand',           BACKGROUND + 'brand-subtle',    4.5],
+    ['--neo-palette-white',    BACKGROUND + 'brand',           4.5],
     ...STATUSES.flatMap(status => [
         [TEXT + status,        CANVAS,                         4.5],
         [TEXT + status,        BACKGROUND + status + '-subtle', 4.5],

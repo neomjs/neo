@@ -73,7 +73,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             'neo-theme-neo-light (light)',      'neo-theme-neo-dark (dark)',
             'neo-theme-material-light (light)', 'neo-theme-material-dark (dark)'
         ]));
-        expect(CONTRAST_PAIRS).toHaveLength(46);
+        expect(CONTRAST_PAIRS).toHaveLength(47);
         expect(GRADES).toEqual([50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950]);
         expect(SCAN_SURFACE).toEqual(['resources/css/**/*.css'])
     });
@@ -84,6 +84,14 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
 
         expect(weakTrack.failures.filter(failure => failure.includes('--neo-color-background-track on --neo-color-background-canvas'))).toHaveLength(2);
         expect(weakTrack.failures.filter(failure => failure.includes('--neo-color-background-handle on --neo-color-background-track'))).toHaveLength(1)
+    });
+
+    test('background-brand carries light text at 4.5:1, so a pastel dark grade fails', () => {
+        // The stages that read it are dark islands with light text, in either scheme
+        const pastel = plant(css => setRole(css, '--neo-color-background-brand',
+            'light-dark(var(--neo-palette-brand-600), var(--neo-palette-brand-300))'));
+
+        expect(pastel.failures.filter(failure => failure.includes('--neo-palette-white on --neo-color-background-brand'))).toHaveLength(1)
     });
 
     test('background-selected keeps at least a 1.1:1 step on background-accent-subtle in both schemes', () => {
