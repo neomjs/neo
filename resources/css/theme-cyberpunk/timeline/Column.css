@@ -1,15 +1,15 @@
 :where(.neo-theme-cyberpunk) { /* .neo-timeline-cell / .neo-timeline-bar */
-    --neo-timeline-gridline-color         : color-mix(in srgb, var(--neo-cyber-cyan) 10%, transparent);
+    --neo-timeline-gridline-color         : color-mix(in srgb, var(--neo-color-border-accent) 10%, transparent);
     --neo-timeline-gridline-step          : 120px;
-    --neo-timeline-bar-background         : color-mix(in srgb, var(--neo-cyber-cyan) 16%, var(--neo-cyber-background-color));
-    --neo-timeline-bar-border-color       : var(--neo-cyber-cyan);
-    --neo-timeline-bar-border-color-hover : var(--neo-cyber-gold);
-    --neo-timeline-bar-progress-background: color-mix(in srgb, var(--neo-cyber-cyan) 28%, transparent);
-    --neo-timeline-bar-color              : var(--neo-cyber-color);
+    --neo-timeline-bar-background         : color-mix(in srgb, var(--neo-color-background-accent) 16%, var(--neo-color-background-canvas));
+    --neo-timeline-bar-border-color       : var(--neo-color-border-accent);
+    --neo-timeline-bar-border-color-hover : var(--neo-color-border-brand);
+    --neo-timeline-bar-progress-background: color-mix(in srgb, var(--neo-color-background-accent) 28%, transparent);
+    --neo-timeline-bar-color              : var(--neo-color-text-default);
     --neo-timeline-bar-border-radius             : 2px;
-    --neo-timeline-bar-box-shadow             : var(--neo-cyber-glow);
-    --neo-timeline-outline-color-focus            : var(--neo-cyber-cyan);
-    --neo-timeline-non-working-background         : color-mix(in srgb, var(--neo-cyber-cyan) 4.5%, transparent);
-    --neo-timeline-non-working-border-color     : color-mix(in srgb, var(--neo-cyber-cyan) 16%, transparent);
-    --neo-timeline-now-color              : var(--neo-cyber-red);
+    --neo-timeline-bar-box-shadow             : 0 0 10px var(--neo-color-border-accent);
+    --neo-timeline-outline-color-focus            : var(--neo-color-focus-ring);
+    --neo-timeline-non-working-background         : color-mix(in srgb, var(--neo-color-background-accent) 4.5%, transparent);
+    --neo-timeline-non-working-border-color     : color-mix(in srgb, var(--neo-color-border-accent) 16%, transparent);
+    --neo-timeline-now-color              : var(--neo-color-border-danger);
 }

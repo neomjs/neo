@@ -1,6 +1,6 @@
 :where(.neo-theme-cyberpunk) {
-    --te-header-bg: var(--neo-cyber-background-color);
-    --te-border   : var(--neo-cyber-border);
-    --te-title    : var(--neo-cyber-cyan);
-    --te-muted    : var(--neo-cyber-color);
+    --te-header-bg: var(--neo-color-background-canvas);
+    --te-border   : var(--neo-color-border-default);
+    --te-title    : var(--neo-color-text-accent);
+    --te-muted    : var(--neo-color-text-default);
 }

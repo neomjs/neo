@@ -1,4 +1,6 @@
 :root .neo-theme-cyberpunk { /* .neo-checkboxfield */
+    --neo-checkboxfield-color           : var(--neo-color-text-default);
+    --neo-checkboxfield-icon-font-size  : initial;
     --neo-checkboxfield-icon-margin     : initial;
     --neo-checkboxfield-label-top-margin: initial;
 }

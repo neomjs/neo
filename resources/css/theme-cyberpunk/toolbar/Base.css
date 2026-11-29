@@ -1,5 +1,5 @@
 :root .neo-theme-cyberpunk {
-    --neo-toolbar-background-color: var(--neo-cyber-alt-background-color);
+    --neo-toolbar-background-color: var(--neo-color-background-surface-raised);
     --neo-toolbar-padding         : 5px;
 
     /* A toolbar's buttons: the medium size, which is the theme's default, whatever an ancestor raises a button to */

@@ -1,11 +1,11 @@
 :where(.neo-theme-cyberpunk) {
-    --zoom-header-bg    : var(--neo-cyber-background-color);
-    --zoom-border       : var(--neo-cyber-border);
-    --zoom-title        : var(--neo-cyber-cyan);
-    --zoom-muted        : var(--neo-cyber-color);
-    --zoom-track        : var(--neo-cyber-alt-background-color);
-    --zoom-hover        : color-mix(in srgb, var(--neo-cyber-cyan) 14%, transparent);
-    --zoom-selected     : var(--neo-cyber-cyan);
-    --zoom-selected-text: var(--neo-cyber-background-color);
-    --zoom-focus        : var(--neo-cyber-gold);
+    --zoom-header-bg    : var(--neo-color-background-canvas);
+    --zoom-border       : var(--neo-color-border-default);
+    --zoom-title        : var(--neo-color-text-accent);
+    --zoom-muted        : var(--neo-color-text-default);
+    --zoom-track        : var(--neo-color-background-surface-raised);
+    --zoom-hover        : color-mix(in srgb, var(--neo-color-text-accent) 14%, transparent);
+    --zoom-selected     : var(--neo-color-background-accent);
+    --zoom-selected-text: var(--neo-color-background-canvas);
+    --zoom-focus        : var(--neo-color-border-brand);
 }
