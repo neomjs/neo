@@ -140,23 +140,25 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         try {
             const initialHeight = viewport.exampleComponent.height,
                   store         = viewport.exampleComponent.store,
-                  columns       = viewport.exampleComponent.columns;
+                  columns       = viewport.exampleComponent.columns,
+                  stripes       = viewport.down({name: 'stripedRows'});
 
             viewport.onConfigChange('height', {value: 300});
             expect(viewport.exampleComponent.height).toBe(300);
-            viewport.exampleComponent.stripedRows = true;
+            stripes.checked = true;
+            expect(viewport.exampleComponent.view.stripedRows).toBe(true);
 
             viewport.onReset();
 
             expect(viewport.exampleComponent.height).toBe(initialHeight);
-            expect(viewport.exampleComponent.stripedRows).toBe(false);
+            // The stripes toggle drives the View's stripedRows, so Reset restores it through the control
+            expect(viewport.exampleComponent.view.stripedRows).toBe(false);
             expect(viewport.exampleComponent.store).toBe(store);
             expect(viewport.exampleComponent.columns).toBe(columns);
 
             const keys = Object.keys(viewport.initialConfigValues);
 
-            // The stripes checkbox is named after the grid's own stripedRows config, so Reset restores it
-            expect(keys).toEqual(['stripedRows', 'height']);
+            expect(keys).toEqual(['height']);
             ['store', 'columns', 'body', 'module', 'columnDefaults', 'wrapperStyle'].forEach(key => {
                 expect(keys).not.toContain(key)
             });

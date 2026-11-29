@@ -81,13 +81,13 @@ class Documents extends Container {
                     text     : 'Delete'
                 }]
             }, {
-                module    : GlassGrid,
-                bind      : {store: 'stores.documents'},
-                cls       : ['webdesktop-files-grid'],
-                flex      : 1,
-                reference : 'files',
-                viewConfig: {selectionModel: {module: RowModel}},
-                columns   : [
+                module   : GlassGrid,
+                bind     : {store: 'stores.documents'},
+                cls      : ['webdesktop-files-grid'],
+                flex     : 1,
+                reference: 'files',
+                view     : {selectionModel: {module: RowModel}},
+                columns  : [
                     {dataField: 'iconCls',      text: '',         width: 40, type: 'icon'},
                     {dataField: 'name',         text: 'Name',     flex : 1},
                     {dataField: 'folder',       text: 'Folder',   width: 96},

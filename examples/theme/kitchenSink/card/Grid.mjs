@@ -27,7 +27,7 @@ class GridCard extends Card {
                 cellEditing: true,
                 height     : 230,
                 reference  : 'grid',
-                viewConfig : {selectionModel: CellRowModel},
+                view       : {selectionModel: CellRowModel},
                 columns    : [{
                     dataField: 'id',
                     text     : 'Record',

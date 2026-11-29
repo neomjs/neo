@@ -104,7 +104,7 @@ const createStore = () => Neo.create(Store, {
 const createGrid = async (store, selectionModel) => {
     const grid = Neo.create(GridContainer, {
         appName, columns, height: 300, rowHeight: 40, store, useInternalId: false, width: 400,
-        viewConfig: {selectionModel}
+        view: {selectionModel}
     });
 
     await grid.initVnode();

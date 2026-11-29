@@ -33,12 +33,12 @@ class Music extends Container {
          * @member {Object[]} items
          */
         items: [{
-            module    : GlassGrid,
-            cls       : ['webdesktop-music-library'],
-            flex      : 1,
-            reference : 'library',
-            viewConfig: {selectionModel: {module: RowModel}},
-            columns   : [
+            module   : GlassGrid,
+            cls      : ['webdesktop-music-library'],
+            flex     : 1,
+            reference: 'library',
+            view     : {selectionModel: {module: RowModel}},
+            columns  : [
                 {dataField: 'id',       text: '#',      width: 52},
                 {dataField: 'title',    text: 'Title',  flex : 3},
                 {dataField: 'artist',   text: 'Artist', flex : 2},

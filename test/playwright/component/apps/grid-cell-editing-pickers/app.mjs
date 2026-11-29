@@ -51,7 +51,7 @@ export const onStart = () => Neo.app({
             cellEditing: true,
             flex       : 1,
             store      : pooledStore,
-            viewConfig : {selectionModel: CellModel},
+            view       : {selectionModel: CellModel},
 
             columns: Array.from({length: 20}, (_, c) => ({
                 dataField: `c${c}`,
