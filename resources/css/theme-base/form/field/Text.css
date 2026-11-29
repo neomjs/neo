@@ -17,6 +17,8 @@
     --neo-textfield-error-color                      : var(--neo-color-text-danger);
     --neo-textfield-focus-indicator-color            : initial;
     --neo-textfield-focus-indicator-duration         : 0s;
+    --neo-textfield-inline-input-padding             : initial;
+    --neo-textfield-inline-label-offset              : initial;
     --neo-textfield-input-background-color           : var(--neo-color-background-field);
     --neo-textfield-input-background-color-disabled  : var(--neo-color-background-disabled);
     --neo-textfield-input-background-color-readonly  : var(--neo-color-background-canvas);
@@ -37,6 +39,7 @@
     --neo-textfield-label-color                      : var(--neo-color-text-muted);
     --neo-textfield-label-color-disabled             : var(--neo-color-text-disabled);
     --neo-textfield-label-color-readonly             : var(--neo-color-text-muted);
+    --neo-textfield-label-font-size-floating         : .7em;
     --neo-textfield-label-top-margin                 : 0 0 3px;
     --neo-textfield-label-wrapper-background-color    : transparent;
     --neo-textfield-opacity-disabled                 : 1;

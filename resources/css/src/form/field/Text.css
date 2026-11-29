@@ -348,9 +348,7 @@
             }
 
             .neo-textfield-label {
-                color    : var(--neo-textfield-border-color-active) !important;
-                font-size: .7em;
-                transform: translateY(calc(-50% - 4px - 0.5 * var(--neo-textfield-top-edge)));
+                color: var(--neo-textfield-border-color-active) !important;
             }
         }
 
@@ -360,10 +358,13 @@
             }
 
             .neo-textfield-label {
-                color    : var(--neo-textfield-label-color);
-                font-size: .7em;
-                transform: translateY(calc(-50% - 4px - 0.5 * var(--neo-textfield-top-edge)));
+                color: var(--neo-textfield-label-color);
             }
+        }
+
+        &:is(.neo-focus, .neo-has-content) .neo-textfield-label {
+            font-size: var(--neo-textfield-label-font-size-floating);
+            transform: translateY(calc(var(--neo-textfield-inline-label-offset, 0px) - 50% - 4px - 0.5 * var(--neo-textfield-top-edge)));
         }
 
         .neo-field-trigger {
@@ -424,6 +425,7 @@
             background-color: transparent;
             border-color    : transparent;
             margin          : 0; /* important for Safari => #1125 */
+            padding         : var(--neo-textfield-inline-input-padding, var(--neo-textfield-input-padding));
             padding-left    : 16px;
             position        : relative; /* overwriting the browser default static, to ensure the z-index gets applied */
             z-index         : 1;
@@ -437,6 +439,7 @@
             overflow        : hidden;
             padding-inline  : 4px;
             text-overflow   : ellipsis;
+            transform       : translateY(var(--neo-textfield-inline-label-offset));
             transform-origin: left top;
             transition      : transform 150ms cubic-bezier(0.4, 0, 0.2, 1), font-size 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1);
             will-change     : color, transform;
