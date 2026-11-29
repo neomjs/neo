@@ -123,12 +123,21 @@ test.describe('Booking form example', () => {
         await expect(page.locator(timeInput)).toHaveValue('10:30');
 
         // Typing filters the services; ArrowDown and Enter pick the first match
+        const chipInput = page.locator(`${FORM} .neo-chipfield input`),
+              items     = page.locator(`${PICKER} .neo-list-item`),
+              // the option ArrowDown made active, named by the input's aria-activedescendant
+              active    = () => chipInput.evaluate(el => document.getElementById(el.getAttribute('aria-activedescendant'))?.textContent || '');
+
         await tabTo(page, `${FORM} .neo-chipfield input`);
 
         for (const name of ['Safety', 'Brake']) {
+            await expect(chipInput).toHaveValue('');
             await page.keyboard.type(name);
-            await expect(page.locator(`${PICKER} .neo-list-item`, {hasText: name})).toBeVisible();
+            // the filter runs in the App worker, so the list can still show other services when the match appears
+            await expect(items.filter({hasText: name})).toBeVisible();
+            await expect(items.filter({hasNotText: name})).toHaveCount(0);
             await page.keyboard.press('ArrowDown');
+            await expect.poll(active).toContain(name);
             await page.keyboard.press('Enter');
             await expect(page.getByRole('button', {name: new RegExp(`^Remove ${name}`)})).toBeVisible()
         }
