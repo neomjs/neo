@@ -45,7 +45,7 @@ test.describe('Global.css role bindings in neo.roles', () => {
         await page.setContent(`<!doctype html><html><head>
             <style>${readBuilt('src/Global.css')}</style>
             <style>${readBuilt('theme-base/Global.css')}</style>
-            <style>${readBuilt('theme-light/Global.css')}</style>
+            <style>${readBuilt('theme-classic/Global.css')}</style>
         </head><body id="classic-body" class="neo-body neo-theme-light">
             <h1 id="classic-h1">Heading</h1>
             <p id="classic-p">Paragraph</p>
@@ -71,7 +71,7 @@ test.describe('Global.css role bindings in neo.roles', () => {
             <style>${readBuilt('src/Global.css')}</style>
             <style>${readBuilt('theme-base/Global.css')}</style>
             <style>${readBuilt('theme-neo/Global.css')}</style>
-            <style>${readBuilt('theme-light/Global.css')}</style>
+            <style>${readBuilt('theme-classic/Global.css')}</style>
         </head><body id="outer-body" class="neo-body neo-theme-neo-light">
             <h1 id="outer-h1">Outer</h1>
             <p><mark id="outer-mark">Outer mark</mark></p>

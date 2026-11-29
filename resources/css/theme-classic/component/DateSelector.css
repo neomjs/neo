@@ -3,6 +3,8 @@
     --neo-dateselector-border-color                  : #ddd;
     --neo-dateselector-cell-background-color         : #fff;
     --neo-dateselector-cell-background-color-disabled: #fff;
+    --neo-dateselector-cell-background-color-selected: initial;
+    --neo-dateselector-cell-border-color-selected    : initial;
     --neo-dateselector-cell-color                    : #000;
     --neo-dateselector-cell-color-disabled           : #999;
     --neo-dateselector-cell-color-selected           : #fff;
@@ -28,6 +30,8 @@
     --neo-dateselector-border-color                  : #3c3f41;
     --neo-dateselector-cell-background-color         : #323232;
     --neo-dateselector-cell-background-color-disabled: #323232;
+    --neo-dateselector-cell-background-color-selected: initial;
+    --neo-dateselector-cell-border-color-selected    : initial;
     --neo-dateselector-cell-color                    : #bbb;
     --neo-dateselector-cell-color-disabled           : #555;
     --neo-dateselector-cell-color-selected           : #fff;
