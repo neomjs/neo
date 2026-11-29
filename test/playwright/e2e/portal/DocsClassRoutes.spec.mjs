@@ -39,10 +39,15 @@ test.describe('Docs app class and source routes', () => {
 
         await page.goto(DOCS + '#/viewClass/Neo.button.Base');
         const details = page.locator('[id="Neo.button.Base"] .neo-docs-theme-hooks');
-        await details.locator('summary').click();
-        await expect(details).toContainText('--neo-button-primary-background-color-hover');
-        await expect(details).toContainText('--neo-color-background-accent-hover');
-        await expect(details).toContainText('src/button/Base.css:248');
+        await details.locator(':scope > summary').press('Enter');
+        const hook = details.locator('li details').filter({hasText: '--neo-button-primary-background-color-hover'});
+        const sources = hook.locator('.neo-docs-theme-hook-details');
+        await expect(sources).toBeHidden();
+        await hook.locator('summary').press('Enter');
+        await expect(sources).toBeVisible();
+        await expect(sources).toContainText('--neo-color-background-accent-hover');
+        await expect(sources).toContainText('resources/css/theme-base/button/Base.css');
+        await expect(sources).toContainText('resources/css/src/button/Base.css:248');
 
         await page.evaluate(() => {location.hash = '/viewClass/Neo.component.DateSelector'});
         await expect(tabHeader(page, '/viewClass/Neo.component.DateSelector')).toHaveClass(/pressed/);

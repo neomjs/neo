@@ -111,21 +111,27 @@ class HeaderComponent extends Component {
             cn : [
                 {tag: 'summary', text: 'Theme hooks'},
                 {
-                    tag: 'dl',
-                    cn : hooks.flatMap(hook => [{
-                        tag: 'dt',
-                        cn : [{tag: 'code', text: hook.name}]
-                    }, {
-                        tag: 'dd',
-                        cn : [
-                            hook.roles.length && {tag: 'div', text: 'Roles · ' + hook.roles.join(', ')},
-                            hook.declaredIn.length && {tag: 'div', text: 'Declared in · ' + hook.declaredIn.join(', ')},
-                            ...hook.readers.map(({property, selector, line}) => ({
-                                tag : 'div',
-                                text: [property, selector, `src/${file}:${line}`].filter(Boolean).join(' · ')
-                            }))
-                        ].filter(Boolean)
-                    }])
+                    tag: 'ul',
+                    cn : hooks.map(hook => ({
+                        tag: 'li',
+                        cn : [{
+                            tag: 'details',
+                            cn : [
+                                {tag: 'summary', cn: [{tag: 'code', text: hook.name}]},
+                                {
+                                    cls: ['neo-docs-theme-hook-details'],
+                                    cn : [
+                                        hook.roles.length && {tag: 'div', text: 'Roles · ' + hook.roles.join(', ')},
+                                        hook.declaredIn.length && {tag: 'div', text: 'Declared in · ' + hook.declaredIn.map(path => `resources/css/${path}`).join(', ')},
+                                        ...hook.readers.map(({property, selector, line}) => ({
+                                            tag : 'div',
+                                            text: [property, selector, `resources/css/src/${file}:${line}`].filter(Boolean).join(' · ')
+                                        }))
+                                    ].filter(Boolean)
+                                }
+                            ]
+                        }]
+                    }))
                 }
             ]
         });

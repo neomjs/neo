@@ -26,16 +26,26 @@
         overflow-wrap: anywhere;
 
         summary {
-            cursor     : pointer;
+            cursor: pointer;
+        }
+
+        > summary {
             font-weight: 600;
         }
 
-        dt {
-            margin-top: 0.5em;
+        > ul {
+            display       : grid;
+            gap           : 0.25em;
+            list-style    : none;
+            margin-block  : 0.5em 0;
+            max-block-size: min(15rem, 35vh);
+            overflow      : auto;
+            padding       : 0.125em 0.25em 0.25em 1em;
         }
 
-        dd {
-            margin-inline-start: 1em;
+        .neo-docs-theme-hook-details {
+            line-height  : 1.4;
+            margin-inline: 1em 0;
         }
     }
 }
