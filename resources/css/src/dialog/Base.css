@@ -113,8 +113,8 @@
     }
 
     &.neo-panel {
-        /* Its docked bars are part of the dialog's surface (#22295 rule 35). Unbound, a bar keeps its toolbar paint */
-        :is(.neo-footer-toolbar, .neo-header-toolbar) {
+        /* Docked bars share the dialog's surface unless raised; unbound, a bar keeps its toolbar paint */
+        :is(.neo-footer-toolbar, .neo-header-toolbar):where(:not(.neo-raised)) {
             background-color: var(--neo-dialog-toolbar-background-color, var(--neo-toolbar-background-color));
         }
 
