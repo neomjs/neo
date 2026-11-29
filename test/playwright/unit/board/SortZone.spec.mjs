@@ -1359,5 +1359,189 @@ test.describe('Neo.board.SortZone', () => {
 
         await zone.onDragCancel({});
         expectNothingPinned()
+    });
+
+    /**
+     * @summary A pointer held at an edge sends no moves: the zone steps the board and the active body itself, a frame
+     * at a time, until the pointer leaves, the scroller ends or the drag does. The fake board is 600px wide
+     * over 1200px of columns, and `scrollBy` moves its geometry.
+     */
+    test.describe('edge scroll', () => {
+        const
+            realScrollBy = Neo.main.DomAccess.scrollBy,
+            columnEvents = () => Neo.draggable.container.SortZone.activeTrace.events.filter(event => event.t === 'column').map(event => event.status),
+            scrollable   = ({clientHeight=550, scrollHeight=1150}={}) => {
+                const scroll = {left: 0, tops: {}},
+                      within = (value, max) => Math.max(0, Math.min(max, value));
+
+                Container.prototype.getDomRect = ids => Promise.resolve(ids.map(id => {
+                    if (id === board.id) return new Rectangle(0, 0, 600, 600);
+
+                    const rect = rectFor(id);
+
+                    rect.x -= scroll.left;
+                    return rect
+                }));
+
+                Neo.main.DomAccess.getAttributes = ({id}) => Promise.resolve(id === board.id
+                    ? {clientWidth: 600, scrollLeft: scroll.left, scrollWidth: 1200}
+                    : {clientHeight, scrollHeight, scrollTop: scroll.tops[id] || 0});
+
+                Neo.main.DomAccess.scrollBy = ({direction, id, value}) => {
+                    if (direction === 'left') {
+                        scroll.left = within(scroll.left + value, 600)
+                    } else {
+                        scroll.tops[id] = within((scroll.tops[id] || 0) + value, scrollHeight - clientHeight)
+                    }
+
+                    return Promise.resolve({id})
+                };
+
+                return scroll
+            };
+
+        test.afterEach(() => {
+            Neo.main.DomAccess.scrollBy = realScrollBy
+        });
+
+        test('a card held at the board\'s right edge scrolls it to its end, enters the columns it brings in, and drops in the last one', async () => {
+            store = createStore();
+
+            const zone = await startZone(), scroll = scrollable(), events = recordChanges(store);
+
+            await drag(zone, 'c1', 100, 70);
+            // Held 10px inside the right edge: the one move the pointer sends
+            await zone.onDragMove({clientX: 590, clientY: 160});
+            await zone.edgeScrollRun;
+
+            expect(scroll.left, 'the board scrolled to its end').toBe(600);
+            expect(zone.boardScroll.left, 'and the zone read it back').toBe(600);
+            expect(columnEvents(), 'every column the board brought under the pointer took the card in turn').toEqual(['review', 'done']);
+            expect(zone.edgeScrollRun, 'the loop ended at the board\'s end').toBe(null);
+
+            await zone.onDragMove({clientX: 440, clientY: 160});
+            await zone.onDragEnd({clientX: 440, clientY: 160});
+
+            expect(events).toEqual([{id: 'c1', names: ['order', 'status']}]);
+            expect(keys(board.getColumn('done'))).toEqual(['c6', 'c1']);
+            expectNothingPinned()
+        });
+
+        test('held at the left edge, the board scrolls back to its start and the drop lands in the first column', async () => {
+            store = createStore();
+
+            const zone = await startZone(), scroll = scrollable(), events = recordChanges(store);
+
+            scroll.left = 600;
+
+            await drag(zone, 'c6', 400, 70);
+            await zone.onDragMove({clientX: 10, clientY: 160});
+            await zone.edgeScrollRun;
+
+            expect(scroll.left, 'the board scrolled back to its start').toBe(0);
+            expect(columnEvents()).toEqual(['review', 'in-progress', 'backlog']);
+
+            await zone.onDragMove({clientX: 140, clientY: 270});
+            await zone.onDragEnd({clientX: 140, clientY: 270});
+
+            expect(events).toEqual([{id: 'c6', names: ['order', 'status']}]);
+            expect(keys(board.getColumn('backlog'))).toEqual(['c1', 'c2', 'c6'])
+        });
+
+        test('a card held near a long body\'s bottom edge scrolls the body, the sort reads the live scrollTop, and the top edge scrolls back', async () => {
+            store = createStore([...cards(), ...Array.from({length: 5}, (_, i) => ({id: `c${i + 7}`, title: `Card ${i + 7}`, status: 'in-progress', order: (i + 4) * 1000}))]);
+
+            const zone = await startZone(), column = board.getColumn('in-progress'), events = recordChanges(store),
+                  // Eight cards span 780px of the 550px body: 250px of scroll
+                  scroll = scrollable({scrollHeight: 800});
+
+            await drag(zone, 'c3', 400, 70);
+            await zone.onDragMove({clientX: 400, clientY: 590});
+            await zone.edgeScrollRun;
+
+            expect(scroll.tops[column.body.id], 'the body scrolled to its end').toBe(250);
+            expect(zone.scrollTop).toBe(250);
+            // Unscrolled, the pointer sits over the sixth slot; scrolled by 250px, past the eighth
+            expect(zone.currentIndex, 'the sort read the scrolled body').toBe(7);
+
+            await zone.onDragMove({clientX: 400, clientY: 60});
+            await zone.edgeScrollRun;
+
+            expect(scroll.tops[column.body.id], 'held at the top edge, the body scrolled back').toBe(0);
+            expect(zone.currentIndex).toBe(0);
+
+            await zone.onDragMove({clientX: 400, clientY: 590});
+            await zone.edgeScrollRun;
+            await zone.onDragEnd({clientX: 400, clientY: 590});
+
+            expect(events).toEqual([{id: 'c3', names: ['order']}]);
+            expect(keys(column).at(-1), 'the card lands where the scrolled body put it').toBe('c3')
+        });
+
+        test('a windowed column\'s edge scroll stops at the cards it renders, since its window holds still under the drag', async () => {
+            store = slicedStore();
+
+            const zone = await startZone({columns: slicedColumns}), column = board.getColumn('backlog'),
+                  // Four rendered cards span 380px of the 200px body, 296 cards more follow in its spacer
+                  scroll = scrollable({clientHeight: 200, scrollHeight: 30000});
+
+            await drag(zone, 'b1', 100, 170);
+            await zone.onDragMove({clientX: 100, clientY: 590});
+            await zone.edgeScrollRun;
+
+            expect(scroll.tops[column.body.id], 'the body scrolled until its last rendered card, not into its spacer').toBe(190);
+            expect(zone.scrollTop).toBe(190);
+
+            await zone.onDragCancel({})
+        });
+
+        test('a windowed column the drag holds keeps its window through a body scroll, and follows the scroll once the drag lets go', async () => {
+            store = slicedStore();
+
+            const zone = await startZone({columns: slicedColumns}), column = board.getColumn('backlog');
+
+            await drag(zone, 'b1', 100, 170);
+
+            // The body reports a native scroll, as an edge scroll or a wheel does
+            column.onBodyScroll({scrollTop: 500, target: {id: column.body.id, data: {}}});
+
+            expect(zone.holdsColumnWindow(column)).toBe(true);
+            expect(keys(column), 'the window holds still under the drag').toEqual(['b0', 'b1', 'b2', 'b3']);
+
+            await zone.onDragCancel({});
+            // `applyBodyScroll` is throttled to a frame, and the scroll above took this one
+            await new Promise(resolve => setTimeout(resolve, 30));
+
+            expect(zone.holdsColumnWindow(column)).toBe(false);
+            expect(keys(column), 'released, it follows the scroll it waited out').toEqual(['b5', 'b6', 'b7', 'b8'])
+        });
+
+        [{name: 'a drop', end: zone => zone.onDragEnd({clientX: 590, clientY: 160})}, {name: 'Escape', end: zone => zone.onDragCancel({})}].forEach(({name, end}) => {
+            test(`${name} during an edge-scroll step waits for that step and ends the loop: nothing scrolls after it`, async () => {
+                store = createStore();
+
+                const zone = await startZone(), scroll = scrollable(), step = Neo.main.DomAccess.scrollBy, held = [];
+
+                // The first step hangs in the main thread until released
+                Neo.main.DomAccess.scrollBy = data => new Promise(resolve => held.push(() => resolve(step(data))));
+
+                await drag(zone, 'c1', 100, 70);
+                await zone.onDragMove({clientX: 590, clientY: 160});
+                await settle();
+                expect(held, 'one step is in flight').toHaveLength(1);
+
+                const ending = end(zone);
+
+                await settle();
+                held.splice(0).forEach(resume => resume());
+                await ending;
+                await settle();
+
+                expect(scroll.left, 'the step in flight landed, and no other followed').toBe(13);
+                expect(held).toHaveLength(0);
+                expect(zone.edgeScrollRun).toBe(null);
+                expectNothingPinned()
+            })
+        })
     })
 });
