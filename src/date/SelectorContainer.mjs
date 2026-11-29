@@ -371,7 +371,7 @@ class SelectorContainer extends Container {
 
         if (value) {
             if (!me.isUpdating) {
-                me.currentDate = me.dateFromValue(value);
+                me.currentDate = DateUtil.toLocalNoon(value);
                 me.syncStateProvider();
                 me.syncSelectionModel();
 
@@ -433,7 +433,7 @@ class SelectorContainer extends Container {
             return DateUtil.convertToyyyymmdd(new Date())
         }
 
-        if (Object.prototype.toString.call(value) === '[object Date]') {
+        if (Neo.typeOf(value) === 'Date') {
             return DateUtil.convertToyyyymmdd(value)
         }
 
@@ -481,28 +481,19 @@ class SelectorContainer extends Container {
      */
     clampDateToBounds(date) {
         let me      = this,
-            maxDate = me.maxValue && me.dateFromValue(me.maxValue),
-            minDate = me.minValue && me.dateFromValue(me.minValue);
+            target  = DateUtil.toLocalNoon(date),
+            maxDate = me.maxValue && DateUtil.toLocalNoon(me.maxValue),
+            minDate = me.minValue && DateUtil.toLocalNoon(me.minValue);
 
-        if (minDate && date < minDate) {
+        if (minDate && target < minDate) {
             return minDate
         }
 
-        if (maxDate && date > maxDate) {
+        if (maxDate && target > maxDate) {
             return maxDate
         }
 
         return date
-    }
-
-    /**
-     * @summary Reads a date-only string or `Date` at local noon so calendar-day bounds compare without UTC rollover.
-     * @param {Date|String} value
-     * @returns {Date}
-     * @protected
-     */
-    dateFromValue(value) {
-        return DayViewComponent.prototype.dateFromValue(value)
     }
 
     /**
@@ -547,15 +538,15 @@ class SelectorContainer extends Container {
         }
 
         let me   = this,
-            date = me.dateFromValue(value),
+            date = DateUtil.toLocalNoon(value),
             maxDate, minDate;
 
         if (Number.isNaN(date.getTime())) {
             return true
         }
 
-        maxDate = me.maxValue && me.dateFromValue(me.maxValue);
-        minDate = me.minValue && me.dateFromValue(me.minValue);
+        maxDate = me.maxValue && DateUtil.toLocalNoon(me.maxValue);
+        minDate = me.minValue && DateUtil.toLocalNoon(me.minValue);
 
         return Boolean(maxDate && date > maxDate || minDate && date < minDate)
     }

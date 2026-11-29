@@ -196,9 +196,9 @@ class DayViewComponent extends Base {
             today           = new Date(),
             todayDay        = today.getDate(),
             isCurrentMonth  = today.getFullYear() === currentYear && today.getMonth() === currentMonth,
-            maxDate         = me.maxValue && me.dateFromValue(me.maxValue),
-            minDate         = me.minValue && me.dateFromValue(me.minValue),
-            valueDate       = me.value ? me.dateFromValue(me.value) : null,
+            maxDate         = me.maxValue && DateUtil.toLocalNoon(me.maxValue),
+            minDate         = me.minValue && DateUtil.toLocalNoon(me.minValue),
+            valueDate       = me.value ? DateUtil.toLocalNoon(me.value) : null,
             valueDay        = valueDate?.getDate(),
             valueMonth      = valueDate?.getMonth(),
             valueYear       = valueDate?.getFullYear(),
@@ -318,30 +318,6 @@ class DayViewComponent extends Base {
         }
 
         return row
-    }
-
-    /**
-     * @summary Reads a date-only string or `Date` at local noon so calendar-day comparisons avoid UTC rollover.
-     * @param {Date|String} value
-     * @returns {Date}
-     * @protected
-     */
-    dateFromValue(value) {
-        if (Object.prototype.toString.call(value) === '[object Date]') {
-            let year = value.getFullYear(),
-                date = new Date(year, value.getMonth(), value.getDate(), 12);
-
-            date.setFullYear(year);
-
-            return date
-        }
-
-        let [year, month, day] = String(value).split('-').map(Number),
-            date               = new Date(year, month - 1, day, 12);
-
-        date.setFullYear(year);
-
-        return date
     }
 
     /**

@@ -23,30 +23,37 @@ class SelectorContainerStateProvider extends StateProvider {
             merge         : 'deep',
             value         : {
                 /**
+                 * Localized month and year label bound by the header toolbar button
                  * @member {String} data.headerText=''
                  */
                 headerText: '',
                 /**
+                 * Formatter producing weekday column headings for the active locale and `dayNameFormat`
                  * @member {Intl.DateTimeFormat|null} data.intlFormatDay=null
                  */
                 intlFormatDay: null,
                 /**
+                 * Upper inclusive `yyyy-mm-dd` selectable date bound
                  * @member {String|null} data.maxValue=null
                  */
                 maxValue: null,
                 /**
+                 * Lower inclusive `yyyy-mm-dd` selectable date bound
                  * @member {String|null} data.minValue=null
                  */
                 minValue: null,
                 /**
+                 * True renders day numbers inside adjacent-month overflow cells
                  * @member {Boolean} data.showDisabledDays=true
                  */
                 showDisabledDays: true,
                 /**
+                 * True keeps Saturday and Sunday columns in the month grid
                  * @member {Boolean} data.showWeekends=true
                  */
                 showWeekends: true,
                 /**
+                 * Committed `yyyy-mm-dd` selection marked `.neo-selected` in `DayViewComponent`
                  * @member {String|null} data.value=null
                  */
                 value: null,

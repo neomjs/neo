@@ -290,7 +290,7 @@ class DateSelector extends Component {
         if (value === false) {
             let me = this;
 
-            if (me.cachedUpdate && me.cachedUpdate.getTime() !== me.dateFromValue(me.value).getTime()) {
+            if (me.cachedUpdate && me.cachedUpdate.getTime() !== DateUtil.toLocalNoon(me.value).getTime()) {
                 me.afterSetValue(me.value, DateUtil.convertToyyyymmdd(me.cachedUpdate))
             }
 
@@ -460,7 +460,7 @@ class DateSelector extends Component {
 
         if (value) {
             if (!me.isUpdating) {
-                me.currentDate = me.dateFromValue(value);
+                me.currentDate = DateUtil.toLocalNoon(value);
 
                 me.fire('change', {
                     component: me,
@@ -704,9 +704,9 @@ class DateSelector extends Component {
      */
     clampDateToBounds(date) {
         let me      = this,
-            target  = me.dateFromValue(date),
-            maxDate = me.maxValue && me.dateFromValue(me.maxValue),
-            minDate = me.minValue && me.dateFromValue(me.minValue);
+            target  = DateUtil.toLocalNoon(date),
+            maxDate = me.maxValue && DateUtil.toLocalNoon(me.maxValue),
+            minDate = me.minValue && DateUtil.toLocalNoon(me.minValue);
 
         if (minDate && target < minDate) {
             return minDate
@@ -790,7 +790,7 @@ class DateSelector extends Component {
             todayDay        = today.getDate(),
             isCurrentMonth  = today.getFullYear() === currentYear && today.getMonth() === currentMonth,
             fullDateFormat  = new Intl.DateTimeFormat(me.locale, {dateStyle: 'full'}),
-            valueDate       = me.value ? me.dateFromValue(me.value) : null,
+            valueDate       = me.value ? DateUtil.toLocalNoon(me.value) : null,
             valueDay        = valueDate?.getDate(),
             valueMonth      = valueDate?.getMonth(),
             valueYear       = valueDate?.getFullYear(),
@@ -918,30 +918,6 @@ class DateSelector extends Component {
     }
 
     /**
-     * @summary Reads a date-only string or `Date` at local noon, preserving its calendar day in every UTC offset.
-     * @param {Date|String} value
-     * @returns {Date}
-     * @protected
-     */
-    dateFromValue(value) {
-        if (Object.prototype.toString.call(value) === '[object Date]') {
-            let year = value.getFullYear(),
-                date = new Date(year, value.getMonth(), value.getDate(), 12);
-
-            date.setFullYear(year);
-
-            return date
-        }
-
-        let [year, month, day] = String(value).split('-').map(Number),
-            date               = new Date(year, month - 1, day, 12);
-
-        date.setFullYear(year);
-
-        return date
-    }
-
-    /**
      * @summary Displays an uncommitted keyboard date, retaining only the latest destination during rendering.
      * @param {Date} date
      */
@@ -1049,15 +1025,15 @@ class DateSelector extends Component {
         }
 
         let me   = this,
-            date = me.dateFromValue(value),
+            date = DateUtil.toLocalNoon(value),
             maxDate, minDate;
 
         if (Number.isNaN(date.getTime())) {
             return true
         }
 
-        maxDate = me.maxValue && me.dateFromValue(me.maxValue);
-        minDate = me.minValue && me.dateFromValue(me.minValue);
+        maxDate = me.maxValue && DateUtil.toLocalNoon(me.maxValue);
+        minDate = me.minValue && DateUtil.toLocalNoon(me.minValue);
 
         return Boolean(maxDate && date > maxDate || minDate && date < minDate)
     }
@@ -1316,7 +1292,7 @@ class DateSelector extends Component {
             me.isUpdating = true;
 
             me.promiseUpdate().then(async () => {
-                let isSettled = (!me.cachedUpdate || me.cachedUpdate.getTime() === me.dateFromValue(me.value).getTime()) &&
+                let isSettled = (!me.cachedUpdate || me.cachedUpdate.getTime() === DateUtil.toLocalNoon(me.value).getTime()) &&
                                           !me.cachedNavigationDate &&
                                           !me.cachedDayViewRebuild,
                     preserveHeaderFocus = me.preserveHeaderFocus;
