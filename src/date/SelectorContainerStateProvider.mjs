@@ -22,14 +22,39 @@ class SelectorContainerStateProvider extends StateProvider {
             [isDescriptor]: true,
             merge         : 'deep',
             value         : {
-                headerText      : '',
-                intlFormatDay   : null,
-                maxValue        : null,
-                minValue        : null,
+                /**
+                 * @member {String} data.headerText=''
+                 */
+                headerText: '',
+                /**
+                 * @member {Intl.DateTimeFormat|null} data.intlFormatDay=null
+                 */
+                intlFormatDay: null,
+                /**
+                 * @member {String|null} data.maxValue=null
+                 */
+                maxValue: null,
+                /**
+                 * @member {String|null} data.minValue=null
+                 */
+                minValue: null,
+                /**
+                 * @member {Boolean} data.showDisabledDays=true
+                 */
                 showDisabledDays: true,
-                showWeekends    : true,
-                value           : null,
-                weekStartDay    : 0
+                /**
+                 * @member {Boolean} data.showWeekends=true
+                 */
+                showWeekends: true,
+                /**
+                 * @member {String|null} data.value=null
+                 */
+                value: null,
+                /**
+                 * 0-6 => Sun-Sat
+                 * @member {Number} data.weekStartDay=0
+                 */
+                weekStartDay: 0
             }
         }
     }
