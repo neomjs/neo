@@ -51,7 +51,7 @@ A phone user swipes a row, holds a handle, pinches a canvas. The [touch discussi
 ### Themes and mobile, in this cut
 
 Built alongside the foundations, not after them:
-- **Themes:** Material light and dark, Workstation light and dark, and the Fleet Manager theme.
+- **Themes:** Material light and dark, Blue Slate light and dark (Workstation's look), and the Fleet Manager theme.
 - **Gesture events:** the events [the touch discussion](https://github.com/orgs/neomjs/discussions/22259) decides.
 - **Mobile components:** more of them, starting with a sheet that swipes and a floating action button.
 - **Mobile examples:** new ones that run these on a phone.

@@ -1,4 +1,4 @@
 /* Toolbar from the released Neo pair: a white bar a hair above its region in light, flat on the ground in dark. */
-:where(.neo-theme-workstation-light, .neo-theme-workstation-dark) {
+:where(.neo-theme-blue-slate-light, .neo-theme-blue-slate-dark) {
     --neo-toolbar-background-color: light-dark(var(--neo-color-background-surface-raised), var(--neo-color-background-surface));
 }
