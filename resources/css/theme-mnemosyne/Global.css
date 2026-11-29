@@ -124,7 +124,7 @@
     /* background: the canvas is the wall, a surface is a pane at rest, a raised surface is the lit place */
     --neo-color-background-canvas           : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-950));
     --neo-color-background-surface          : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-900));
-    --neo-color-background-surface-raised   : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-800));
+    --neo-color-background-surface-raised   : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-800));
     /* background: a field is cut into the wall */
     --neo-color-background-field            : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-950));
     --neo-color-background-inverse          : light-dark(var(--neo-palette-neutral-800), var(--neo-palette-neutral-100));
@@ -135,16 +135,16 @@
     --neo-color-background-disabled         : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-shade-4));
     --neo-color-background-track            : var(--neo-palette-neutral-500);
     --neo-color-background-track-hover      : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-400));
-    /* background: at night a handle is stone, so it reads on the lit track of a checked switch */
-    --neo-color-background-handle           : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-950));
-    /* background: accent. The one bright point at night; by day the light is lost to a bronze ink */
-    --neo-color-background-accent           : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-200));
-    --neo-color-background-accent-hover     : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-100));
-    --neo-color-background-accent-active    : light-dark(var(--neo-palette-accent-800),  var(--neo-palette-accent-50));
-    --neo-color-background-accent-subtle    : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-accent-900));
+    /* background: a handle is stone, so it reads on the lit track of a checked switch */
+    --neo-color-background-handle           : var(--neo-palette-neutral-950);
+    /* background: accent. The one bright point: a lit fill with an ink label in both schemes; hover is more light */
+    --neo-color-background-accent           : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-accent-200));
+    --neo-color-background-accent-hover     : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-100));
+    --neo-color-background-accent-active    : light-dark(var(--neo-palette-accent-400),  var(--neo-palette-accent-50));
+    --neo-color-background-accent-subtle    : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-accent-800));
     /* background: what was chosen goes to ember. It glows and lights nothing */
-    --neo-color-background-selected         : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-800));
-    --neo-color-background-selected-strong  : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-accent-700));
+    --neo-color-background-selected         : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-700));
+    --neo-color-background-selected-strong  : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-accent-600));
     --neo-color-background-brand-subtle     : light-dark(var(--neo-palette-brand-100),   var(--neo-palette-brand-900));
     --neo-color-background-danger-subtle    : light-dark(var(--neo-palette-danger-100),  var(--neo-palette-danger-900));
     --neo-color-background-warning-subtle   : light-dark(var(--neo-palette-warning-100), var(--neo-palette-warning-900));
@@ -156,10 +156,10 @@
     --neo-color-text-strong                 : light-dark(var(--neo-palette-black),       var(--neo-palette-neutral-50));
     --neo-color-text-muted                  : light-dark(var(--neo-palette-neutral-700), var(--neo-palette-neutral-300));
     --neo-color-text-subtle                 : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-400));
-    --neo-color-text-disabled               : light-dark(var(--neo-palette-neutral-300), var(--neo-palette-neutral-600));
+    --neo-color-text-disabled               : light-dark(var(--neo-palette-neutral-300), var(--neo-palette-neutral-500));
     --neo-color-text-inverse                : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
     --neo-color-text-accent                 : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-300));
-    --neo-color-text-on-accent              : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
+    --neo-color-text-on-accent              : var(--neo-palette-neutral-950);
     --neo-color-text-brand                  : light-dark(var(--neo-palette-brand-600),   var(--neo-palette-brand-300));
     --neo-color-text-danger                 : light-dark(var(--neo-palette-danger-600),  var(--neo-palette-danger-300));
     --neo-color-text-warning                : light-dark(var(--neo-palette-warning-600), var(--neo-palette-warning-300));
@@ -212,7 +212,7 @@
     --neo-control-radius              : var(--neo-radius-medium);
     --neo-control-border-width        : var(--neo-border-width-thin);
 
-    /* ── Type: the reading size is 15px on a 1.5 line ─────────────────────────────────────────────────── */
+    /* ── Type: stock sizes. A larger reading size truncated fixed-width grid headers ──────────────────── */
     --neo-font-family-sans            : 'Source Sans 3', sans-serif;
     --neo-font-family-mono            : 'Source Code Pro', monospace;
     --neo-font-smoothing              : antialiased;
@@ -220,8 +220,8 @@
     --neo-font-weight-medium          : 500;
     --neo-font-weight-semibold        : 600;
     --neo-font-weight-bold            : 700;
-    --neo-font-size-caption           : 0.8125rem;
-    --neo-font-size-small             : 0.9375rem;
+    --neo-font-size-caption           : 0.75rem;
+    --neo-font-size-small             : 0.875rem;
     --neo-font-size-body              : 1rem;
     --neo-font-size-code              : 0.875rem;
     --neo-font-size-heading-3         : 1.25rem;
