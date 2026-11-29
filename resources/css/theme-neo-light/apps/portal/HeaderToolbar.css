@@ -1,3 +1,4 @@
 :where(.neo-theme-neo-light) {
-    --portal-header-shadow: 0 5px 10px rgba(0,0,0,.3);
+    --portal-header-background-color: #fff;
+    --portal-header-shadow          : 0 5px 10px rgba(0,0,0,.3);
 }
