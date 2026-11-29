@@ -1,6 +1,7 @@
-import Service     from './Service.mjs';
-import TreeBuilder from '../../util/vdom/TreeBuilder.mjs';
-import VdomUtil    from '../../util/VDom.mjs';
+import Service                 from './Service.mjs';
+import TreeBuilder             from '../../util/vdom/TreeBuilder.mjs';
+import VdomUtil                from '../../util/VDom.mjs';
+import {loadThemeHookManifest} from '../../util/Theme.mjs';
 
 /**
  * @summary Registers the JSON-RPC method prefixes one ComponentService instance answers.
@@ -39,6 +40,7 @@ class ComponentService extends Service {
     }
 
     /**
+     * @summary Reads named computed styles, or discovers and reads Engine hooks for an empty list.
      * @param {Object}   params
      * @param {String}   params.componentId
      * @param {String[]} params.variables
@@ -51,12 +53,50 @@ class ComponentService extends Service {
             throw new Error(`Component not found: ${componentId}`)
         }
 
+        if (Array.isArray(variables) && !variables.length) {
+            variables = await this.discoverThemeHookNames(component);
+
+            if (!variables.length) return {styles: {}}
+        }
+
         const styles = await Neo.main.DomAccess.getComputedStyle({
-            id   : component.id,
-            style: variables
+            id      : component.id,
+            style   : variables,
+            windowId: component.windowId
         });
 
         return {styles}
+    }
+
+    /**
+     * @summary Finds hook names for the component's own, inherited and additional Engine CSS sheets.
+     * @param {Neo.component.Base} component Target instance.
+     * @returns {Promise<String[]>} Unique names to resolve on the live DOM node.
+     * @protected
+     */
+    async discoverThemeHookNames(component) {
+        const config   = Neo.windowConfigs?.[component.windowId] || Neo.config,
+              manifest = await loadThemeHookManifest(config);
+
+        if (!manifest) return [];
+
+        const classes = new Set(),
+              names   = new Set();
+
+        for (let proto = component; proto?.className; proto = Object.getPrototypeOf(proto)) {
+            classes.add(proto.className);
+            proto.additionalThemeFiles?.forEach(name => classes.add(name))
+        }
+
+        for (const className of classes) {
+            if (!className.startsWith('Neo.')) continue;
+
+            const file = className.slice(4).replaceAll('.', '/') + '.css';
+
+            manifest.components?.[file]?.forEach(hook => names.add(hook.name))
+        }
+
+        return [...names].sort()
     }
 
     /**
