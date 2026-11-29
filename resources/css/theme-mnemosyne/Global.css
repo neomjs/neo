@@ -225,6 +225,7 @@
 
     /* ── Type: stock sizes. A larger reading size truncated fixed-width grid headers ──────────────────── */
     --neo-font-family-sans            : 'Source Sans 3', system-ui, sans-serif;
+    --neo-font-family-display         : 'Source Serif 4', 'Iowan Old Style', Georgia, serif;
     --neo-font-family-mono            : 'Source Code Pro', ui-monospace, monospace;
     --neo-font-smoothing              : antialiased;
     --neo-font-weight-regular         : 400;

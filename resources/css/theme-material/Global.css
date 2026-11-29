@@ -211,6 +211,7 @@
 
     /* Type: Material's widget sizes 12, 14, 16, 22, 28, 36 px */
     --neo-font-family-sans              : Roboto, sans-serif;
+    --neo-font-family-display           : var(--neo-font-family-sans);
     --neo-font-family-mono              : 'Roboto Mono', monospace;
     --neo-font-smoothing                : antialiased;
     --neo-font-weight-regular           : 400;

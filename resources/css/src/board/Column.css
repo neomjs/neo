@@ -73,6 +73,7 @@
     }
 
     .neo-board-column-summary {
+        font-family         : var(--neo-board-column-summary-font-family);
         font-size           : 0.85em;
         font-variant-numeric: tabular-nums;
         min-width           : 0;

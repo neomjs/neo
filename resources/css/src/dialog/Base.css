@@ -170,6 +170,7 @@
 
             .neo-panel-header-text {
                 color         : var(--neo-dialog-header-color);
+                font-family   : var(--neo-dialog-header-font-family);
                 overflow      : hidden;
                 pointer-events: none;
                 text-overflow : ellipsis;

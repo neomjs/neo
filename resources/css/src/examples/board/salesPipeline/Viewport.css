@@ -20,6 +20,7 @@
 
     .sales-pipeline-title {
         color         : var(--neo-board-color);
+        font-family   : var(--neo-global-heading-font-family, inherit);
         font-size     : clamp(28px, 3vw, 42px);
         font-weight   : 650;
         letter-spacing: -0.045em;

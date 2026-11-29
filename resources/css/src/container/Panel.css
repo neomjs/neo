@@ -3,6 +3,7 @@
 
     .neo-panel-header-text {
         color      : var(--neo-panel-header-color);
+        font-family: var(--neo-panel-header-font-family);
         font-size  : 16px;
         font-weight: 600;
     }
