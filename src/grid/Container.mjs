@@ -235,6 +235,13 @@ class GridContainer extends BaseContainer {
          */
         store_: null,
         /**
+         * True paints every second row with the even-row fill. The grid owns it: a set reaches the start, center and
+         * end bodies, and a body a later lock creates follows it.
+         * @member {Boolean} stripedRows_=true
+         * @reactive
+         */
+        stripedRows_: true,
+        /**
          * @member {Boolean} useInternalId_=true
          * @reactive
          */
@@ -805,6 +812,19 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * Triggered after the stripedRows config got changed. The bodies took the first value as a seed, so only a
+     * change reaches them here.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetStripedRows(value, oldValue) {
+        if (oldValue !== undefined) {
+            (this.view?.bodies || (this.body ? [this.body] : [])).forEach(body => {body.stripedRows = value})
+        }
+    }
+
+    /**
      * Triggered after the useInternalId config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -889,6 +909,7 @@ class GridContainer extends BaseContainer {
             gridContainer: me,
             parentId     : me.id,
             store        : me.store,
+            stripedRows  : me.stripedRows,
             theme        : me.theme,
             useInternalId: me.useInternalId
         })

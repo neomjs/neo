@@ -163,6 +163,27 @@ test.describe('Grid: locked bodies and header toolbars', () => {
         })
     });
 
+    test('the grid\'s stripedRows reaches every body, existing or created by a later lock', async () => {
+        grid = await createGrid(store);
+
+        let bodies = () => [grid.bodyStart, grid.body, grid.bodyEnd];
+
+        bodies().forEach(body => expect(body.stripedRows, body.id).toBe(true));
+
+        // The end region goes, the stripes go off, and the end region returns as a fresh clone of the center body
+        grid.columns.get('state').locked = null;
+        await grid.timeout(50);
+        expect(grid.bodyEnd).toBeNull();
+
+        grid.stripedRows = false;
+        await grid.timeout(50);
+
+        grid.columns.get('state').locked = 'end';
+        await grid.timeout(50);
+
+        bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false))
+    });
+
     test('a locked instance keeps its own identity and placement', async () => {
         grid = await createGrid(store, {module: CustomBody, reference: 'centerBody'}, {reference: 'centerHeader'});
 

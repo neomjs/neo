@@ -592,7 +592,7 @@ class Container extends SchedulerContainer {
      */
     beforeSetBody(value) {
         return ClassSystemUtil.beforeSetInstance(value, GanttBody, {
-            flex : 1, gridContainer: this, parentId: this.id, store: this.store,
+            flex : 1, gridContainer: this, parentId: this.id, store: this.store, stripedRows: this.stripedRows,
             theme: this.theme, useInternalId: this.useInternalId
         })
     }
