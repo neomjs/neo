@@ -23,14 +23,17 @@ const paintOf = element => {
  * @summary Opens `examples/dialog` in a theme and reads the paint of the dialog's body and its docked bars.
  * @param {Object} page
  * @param {String} theme
+ * @param {String} [style] CSS an app adds on top
  * @returns {Promise<Object>} `{body, footer, header, theme}`
  */
-async function dialogPaints(page, theme) {
+async function dialogPaints(page, theme, style) {
     await page.goto(`/examples/dialog/index.html?theme=${theme}`);
 
     const dialog = page.locator('.neo-dialog').first();
 
     await expect(dialog.locator('input[name="name"]')).toBeFocused();
+
+    if (style) await page.addStyleTag({content: style});
 
     return dialog.evaluate((element, paintSource) => {
         const paint = new Function(`return (${paintSource})`)();
@@ -54,6 +57,14 @@ for (const theme of ['neo-theme-neo-dark', 'neo-theme-neo-light']) {
         expect(paints.footer).toBe(paints.body)
     });
 }
+
+test('neo-theme-neo-dark: a fill set on one dialog reaches its docked bars', async ({page}) => {
+    const paints = await dialogPaints(page, 'neo-theme-neo-dark', '.neo-dialog {--neo-dialog-background-color: rgb(30, 52, 64)}');
+
+    expect(paints.body).toBe('rgb(30, 52, 64)');
+    expect(paints.header).toBe('rgb(30, 52, 64)');
+    expect(paints.footer).toBe('rgb(30, 52, 64)')
+});
 
 // The classic themes keep their released bars, measured on 14.0
 test('neo-theme-dark: the dialog keeps its released toolbar bars on its own fill', async ({page}) => {
