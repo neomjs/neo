@@ -106,7 +106,7 @@ test.describe('check-consumer-runtime-build — rule logic', () => {
         'dist/monaco/json.worker.mjs', 'dist/monaco/ts.worker.mjs'
     ];
 
-    const workspaceFiles = ['dist/highlight/highlight.custom.js', 'dist/highlight/highlight.custom.min.js'],
+    const workspaceFiles = runtimeFiles.filter(file => /^dist\/(highlight|monaco)\//.test(file)),
           installedFiles = runtimeFiles.filter(file => !workspaceFiles.includes(file));
 
     const APP_VIEW         = './node_modules/neo.mjs/apps/portal/view/news/tickets/Component.mjs',
@@ -199,7 +199,7 @@ test.describe('check-consumer-runtime-build — rule logic', () => {
         expect(findMissingBrowserArtifacts([...installedFiles, 'dist/unrelated.mjs'], workspaceFiles)).toEqual([])
     });
 
-    test('highlighter files generated only inside the package cannot satisfy workspace URLs', () => {
+    test('Highlight.js and Monaco files generated only inside the package cannot satisfy workspace URLs', () => {
         expect(findMissingBrowserArtifacts(runtimeFiles)).toEqual(workspaceFiles);
         expect(findMissingBrowserArtifacts([], runtimeFiles)).toEqual(installedFiles)
     });
