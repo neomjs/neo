@@ -1,6 +1,6 @@
 /*
  * Fleet Light and Dark, defined by the Engine role contract.
- * Reference paint: installed Fleet Manager at aa975704edbe with Engine dae45d9f66e.
+ * Shell paint: installed Fleet Manager at bac67124a8e3 with Engine 6e9c031007b2.
  */
 :where(:root:has(> .neo-theme-fleet-light), .neo-theme-fleet-light) {
     --neo-color-scheme: light;
@@ -120,9 +120,9 @@
        …-background-color binds to background, …-color to text, …-border-color to border. */
 
     /* background: regions */
-    --neo-color-background-canvas           : light-dark(#f2f5f9, #0b0e13);
+    --neo-color-background-canvas           : light-dark(#eff2f6, #0c0f14);
     --neo-color-background-surface          : light-dark(#fff, #141a23);
-    --neo-color-background-surface-raised   : light-dark(#f7f9fc, #1a212c);
+    --neo-color-background-surface-raised   : light-dark(#f8fafe, #1b212a);
     --neo-color-background-field            : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-950));
     --neo-color-background-inverse          : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-neutral-50));
     /* background: what dims the page under a modal surface */
@@ -152,23 +152,23 @@
     --neo-color-background-info-subtle      : light-dark(var(--neo-palette-info-100),    var(--neo-palette-info-900));
 
     /* text: icons and glyphs take text roles too */
-    --neo-color-text-default                : light-dark(#1f2733, #d6dce6);
+    --neo-color-text-default                : light-dark(#262f3d, #cfd6e1);
     --neo-color-text-strong                 : light-dark(var(--neo-palette-black),       var(--neo-palette-white));
-    --neo-color-text-muted                  : light-dark(#5a6b80, #8b97a8);
-    --neo-color-text-subtle                 : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
+    --neo-color-text-muted                  : light-dark(#4d5c71, #939fb1);
+    --neo-color-text-subtle                 : light-dark(#5b6a80, #778498);
     --neo-color-text-disabled               : light-dark(var(--neo-palette-neutral-300), var(--neo-palette-neutral-600));
     --neo-color-text-inverse                : light-dark(var(--neo-palette-white),       var(--neo-palette-black));
-    --neo-color-text-accent                 : light-dark(#0f766e, #5eead4);
+    --neo-color-text-accent                 : light-dark(#16796e, #4ad3c2);
     --neo-color-text-on-accent              : var(--neo-palette-white);
     --neo-color-text-brand                  : light-dark(var(--neo-palette-brand-700),   var(--neo-palette-brand-200));
     --neo-color-text-danger                 : light-dark(#be123c, #f4718b);
-    --neo-color-text-warning                : light-dark(#b45309, #f5b544);
+    --neo-color-text-warning                : light-dark(var(--neo-palette-warning-700), var(--neo-palette-warning-300));
     --neo-color-text-success                : light-dark(#047857, #34d399);
     --neo-color-text-info                   : light-dark(#0e7490, #2ac3de);
 
     /* border */
-    --neo-color-border-default              : light-dark(#d3dae4, #262f3d);
-    --neo-color-border-subtle               : light-dark(#e4e9f0, #1c242f);
+    --neo-color-border-default              : light-dark(#cfd6e1, #262f3d);
+    --neo-color-border-subtle               : light-dark(#e5e9ef, #1d242f);
     /* border: an edge that has to be seen by itself, as on an outlined field. 3:1 on canvas and on field */
     --neo-color-border-strong               : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-600));
     --neo-color-border-strong-hover         : light-dark(#5a6b80, #8b97a8);
@@ -181,7 +181,7 @@
     --neo-color-border-info                 : light-dark(var(--neo-palette-info-600),    var(--neo-palette-info-400));
 
     /* focus and shadow. The ring keeps a raised surface's edge visible on a dark canvas */
-    --neo-color-focus-ring                  : light-dark(#0f766e, #5eead4);
+    --neo-color-focus-ring                  : light-dark(#16796e, #4ad3c2);
     --neo-color-shadow                      : light-dark(rgb(15 23 35 / .18), rgb(0 0 0 / .55));
     --neo-color-shadow-ring                 : light-dark(transparent,                    var(--neo-palette-tint-2));
     --neo-color-shadow-strong               : light-dark(var(--neo-palette-shade-4),     var(--neo-palette-shade-5)); /* a floating layer's contact edge */
