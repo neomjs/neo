@@ -2,10 +2,10 @@
  * Theme Mnemosyne, "Kept Knot": palette and roles, light and dark in one file. Night is the home scheme.
  *
  * A dark stone wall, and in it one lit place. The neutral ramp is warm graphite that ends in cold stone (950).
- * The accent is thread light: the one warm light, pale at night and gold by day, with a bronze ink for its text.
+ * The accent is thread light: the one warm light, a pale fill at night and a gold line by day, with a bronze ink.
  * An open thread stays lit. Where you are is lit too: at night graphite steps up and takes no colour. The brand
  * palette is the mark, the only blue, and one role reads it: the focus ring, where the one who looks is. The brand
- * roles repeat the accent, so identity glows warm. Edges are hairlines, never shadows.
+ * roles repeat the accent, so identity glows warm. Edges are hairlines; a raised sheet casts a soft shadow.
  *
  * The names and the direction rule -> component variable -> role -> palette are theme Neo's (its Global.css).
  */
@@ -15,9 +15,10 @@
 .neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark {
     /* ── Palette ──────────────────────────────────────────────────────────────────────────────────────────
        grade      50    100   200   300   400   500   600   700   800   900   950
-       lightness  0.975 0.945 0.880 0.790 0.680 0.560 0.480 0.350 0.270 0.200 0.130   (OKLCH)
+       lightness  0.985 0.945 0.880 0.790 0.680 0.560 0.480 0.350 0.270 0.200 0.130   (OKLCH)
        night      text  text        muted subtle       edge        lit   pane  wall
-       600 is the darkest grade that holds 3:1 on the wall, so a field's edge is as quiet as it may be. */
+       600 is the darkest grade that holds 3:1 on the wall, so a field's edge is as quiet as it may be.
+       50 sits at 0.985, so by day a selected row (100) clears a hovered one (50). */
     --neo-palette-white               : #fff;
     --neo-palette-black               : #000;
     /* shade darkens what is under it, tint lightens it */
@@ -30,7 +31,7 @@
     --neo-palette-tint-2              : rgb(255 255 255 / .1);
 
     /* neutral: paper down to warm graphite; the last grade is the wall, cold stone */
-    --neo-palette-neutral-50          : oklch(0.975 0.012 85.0); /* #faf6ee */
+    --neo-palette-neutral-50          : oklch(0.985 0.012 85.0); /* #fefaf1 */
     --neo-palette-neutral-100         : oklch(0.945 0.012 85.0); /* #f0ece4 */
     --neo-palette-neutral-200         : oklch(0.880 0.012 85.0); /* #dbd7cf */
     --neo-palette-neutral-300         : oklch(0.790 0.012 85.0); /* #bebab2 */
@@ -42,8 +43,8 @@
     --neo-palette-neutral-900         : oklch(0.200 0.004 85.0); /* #171614 */
     --neo-palette-neutral-950         : oklch(0.130 0.004 270.0); /* #070709 */
 
-    /* accent: thread light. 200 is lit, 300 the thread, 700 to 900 the ember */
-    --neo-palette-accent-50           : oklch(0.975 0.018 80.0); /* #fdf6ea */
+    /* accent: thread light. 50 and 100 are the day's washes, 200 is lit, 300 the thread, 700 to 900 the ember */
+    --neo-palette-accent-50           : oklch(0.985 0.014 80.0); /* #fff9f0 */
     --neo-palette-accent-100          : oklch(0.945 0.040 80.0); /* #fbebcf */
     --neo-palette-accent-200          : oklch(0.880 0.070 78.0); /* #f1d3a4 */
     --neo-palette-accent-300          : oklch(0.790 0.090 78.0); /* #dbb477 */
@@ -56,7 +57,7 @@
     --neo-palette-accent-950          : oklch(0.130 0.026 62.0); /* #0e0501 */
 
     /* brand: the mark, the only blue. Only the focus ring reads it. A lapis, clear of the browser's own cobalt */
-    --neo-palette-brand-50            : oklch(0.975 0.008 262.0); /* #f4f7fc */
+    --neo-palette-brand-50            : oklch(0.985 0.005 262.0); /* #f8fafe */
     --neo-palette-brand-100           : oklch(0.945 0.018 262.0); /* #e6edf9 */
     --neo-palette-brand-200           : oklch(0.880 0.042 262.0); /* #c9d8f4 */
     --neo-palette-brand-300           : oklch(0.790 0.075 262.0); /* #a0bbeb */
@@ -69,7 +70,7 @@
     --neo-palette-brand-950           : oklch(0.130 0.042 262.0); /* #010618 */
 
     /* danger: honest, at full chroma */
-    --neo-palette-danger-50           : oklch(0.975 0.012 26.0); /* #fff4f3 */
+    --neo-palette-danger-50           : oklch(0.985 0.007 26.0); /* #fff8f8 */
     --neo-palette-danger-100          : oklch(0.945 0.027 26.0); /* #ffe6e3 */
     --neo-palette-danger-200          : oklch(0.880 0.063 26.0); /* #ffc8c2 */
     --neo-palette-danger-300          : oklch(0.790 0.121 26.0); /* #ff9b92 */
@@ -82,7 +83,7 @@
     --neo-palette-danger-950          : oklch(0.130 0.052 26.0); /* #170001 */
 
     /* warning: hue 50, away from the thread light's 78 */
-    --neo-palette-warning-50          : oklch(0.975 0.013 50.0); /* #fff4ef */
+    --neo-palette-warning-50          : oklch(0.985 0.008 50.0); /* #fff9f5 */
     --neo-palette-warning-100         : oklch(0.945 0.030 50.0); /* #fee8db */
     --neo-palette-warning-200         : oklch(0.880 0.070 50.0); /* #fecbaf */
     --neo-palette-warning-300         : oklch(0.790 0.134 50.0); /* #ffa068 */
@@ -95,7 +96,7 @@
     --neo-palette-warning-950         : oklch(0.130 0.034 50.0); /* #110400 */
 
     /* success: quiet */
-    --neo-palette-success-50          : oklch(0.975 0.008 150.0); /* #f3f8f4 */
+    --neo-palette-success-50          : oklch(0.985 0.005 150.0); /* #f8fbf8 */
     --neo-palette-success-100         : oklch(0.945 0.018 150.0); /* #e5f0e7 */
     --neo-palette-success-200         : oklch(0.880 0.040 150.0); /* #c6dfca */
     --neo-palette-success-300         : oklch(0.790 0.065 150.0); /* #9dc7a5 */
@@ -108,7 +109,7 @@
     --neo-palette-success-950         : oklch(0.130 0.030 150.0); /* #010a03 */
 
     /* info: plain, close to stone */
-    --neo-palette-info-50             : oklch(0.975 0.006 240.0); /* #f3f7fa */
+    --neo-palette-info-50             : oklch(0.985 0.004 240.0); /* #f8fafd */
     --neo-palette-info-100            : oklch(0.945 0.014 240.0); /* #e5eef5 */
     --neo-palette-info-200            : oklch(0.880 0.030 240.0); /* #c7dbea */
     --neo-palette-info-300            : oklch(0.790 0.045 240.0); /* #a1bfd5 */
@@ -122,10 +123,11 @@
 
     /* ── Colour roles ───────────────────────────────────────────────────────────────────────────────────── */
 
-    /* background: the canvas is the wall, a surface is a pane at rest, a raised surface is the lit place */
+    /* background: the canvas is the wall, a surface is a pane at rest, a raised surface is the lit place.
+       By day every pane is white paper on the wall */
     --neo-color-background-canvas           : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-950));
-    --neo-color-background-surface          : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-900));
-    --neo-color-background-surface-raised   : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-800));
+    --neo-color-background-surface          : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-900));
+    --neo-color-background-surface-raised   : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-800));
     /* background: a field is cut into the wall */
     --neo-color-background-field            : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-950));
     --neo-color-background-inverse          : light-dark(var(--neo-palette-neutral-800), var(--neo-palette-neutral-100));
@@ -136,17 +138,18 @@
     --neo-color-background-disabled         : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-shade-4));
     --neo-color-background-track            : var(--neo-palette-neutral-500);
     --neo-color-background-track-hover      : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-400));
-    /* background: a handle is stone, so it reads on the lit track of a checked switch */
-    --neo-color-background-handle           : var(--neo-palette-neutral-950);
-    /* background: accent. The one bright point: a lit fill with an ink label in both schemes; hover is more light */
-    --neo-color-background-accent           : light-dark(var(--neo-palette-accent-400),  var(--neo-palette-accent-200));
-    --neo-color-background-accent-hover     : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-accent-100));
-    --neo-color-background-accent-active    : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-50));
+    /* background: a handle reads on a checked switch's track: stone on the lit one, white on the ink one */
+    --neo-color-background-handle           : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-950));
+    /* background: accent, the one strong point. At night it is a lit fill with an ink label. By day the room is
+       lit already, so it is ink with a paper label. Hover and active step one and two grades toward the light */
+    --neo-color-background-accent           : light-dark(var(--neo-palette-neutral-900), var(--neo-palette-accent-200));
+    --neo-color-background-accent-hover     : light-dark(var(--neo-palette-neutral-800), var(--neo-palette-accent-100));
+    --neo-color-background-accent-active    : light-dark(var(--neo-palette-neutral-700), var(--neo-palette-accent-50));
     /* background: where you are is lit. At night that is graphite stepping up, never a colour: the thread light
-       stays the one colour in the room. By day it is the paper's gold */
-    --neo-color-background-accent-subtle    : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-neutral-800));
-    --neo-color-background-selected         : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-neutral-700));
-    --neo-color-background-selected-strong  : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-neutral-600));
+       stays the one colour in the room. By day it is a wash of the thread's gold on the paper */
+    --neo-color-background-accent-subtle    : light-dark(var(--neo-palette-accent-50),   var(--neo-palette-neutral-800));
+    --neo-color-background-selected         : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-neutral-700));
+    --neo-color-background-selected-strong  : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-neutral-600));
     /* background: a solid brand fill, one grade: its readers are dark islands, which keep light text on it */
     --neo-color-background-brand            : var(--neo-palette-accent-600);
     /* background: a highlight is ember at night: it glows and lights nothing */
@@ -157,37 +160,38 @@
     --neo-color-background-info-subtle      : light-dark(var(--neo-palette-info-100),    var(--neo-palette-info-900));
 
     /* text */
-    --neo-color-text-default                : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-neutral-100));
-    --neo-color-text-strong                 : light-dark(var(--neo-palette-black),       var(--neo-palette-neutral-50));
+    --neo-color-text-default                : light-dark(var(--neo-palette-neutral-900), var(--neo-palette-neutral-100));
+    --neo-color-text-strong                 : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-neutral-50));
     --neo-color-text-muted                  : light-dark(var(--neo-palette-neutral-700), var(--neo-palette-neutral-300));
     --neo-color-text-subtle                 : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-400));
     --neo-color-text-disabled               : light-dark(var(--neo-palette-neutral-300), var(--neo-palette-neutral-500));
     --neo-color-text-inverse                : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
-    --neo-color-text-accent                 : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-300));
-    --neo-color-text-on-accent              : var(--neo-palette-neutral-950);
-    --neo-color-text-brand                  : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-300));
+    --neo-color-text-accent                 : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-300));
+    --neo-color-text-on-accent              : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
+    --neo-color-text-brand                  : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-300));
     --neo-color-text-danger                 : light-dark(var(--neo-palette-danger-600),  var(--neo-palette-danger-300));
     --neo-color-text-warning                : light-dark(var(--neo-palette-warning-600), var(--neo-palette-warning-300));
     --neo-color-text-success                : light-dark(var(--neo-palette-success-600), var(--neo-palette-success-300));
     --neo-color-text-info                   : light-dark(var(--neo-palette-info-600),    var(--neo-palette-info-300));
 
-    /* border: hairlines carry every edge, so they sit a grade stronger than theme Neo's */
-    --neo-color-border-default              : light-dark(var(--neo-palette-neutral-300), var(--neo-palette-neutral-700));
-    --neo-color-border-subtle               : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-800));
+    /* border: by day a hairline is ink at 10 %, so one value holds on paper, on the wall and on a wash. At night
+       it is graphite. The thread is a line of gold by day */
+    --neo-color-border-default              : light-dark(var(--neo-palette-shade-2),     var(--neo-palette-neutral-700));
+    --neo-color-border-subtle               : light-dark(var(--neo-palette-shade-1),     var(--neo-palette-neutral-800));
     --neo-color-border-strong               : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-600));
     --neo-color-border-strong-hover         : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
-    --neo-color-border-accent               : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-300));
-    --neo-color-border-accent-hover         : light-dark(var(--neo-palette-accent-800),  var(--neo-palette-accent-200));
-    --neo-color-border-brand                : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-300));
+    --neo-color-border-accent               : light-dark(var(--neo-palette-accent-500),  var(--neo-palette-accent-300));
+    --neo-color-border-accent-hover         : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-200));
+    --neo-color-border-brand                : light-dark(var(--neo-palette-accent-500),  var(--neo-palette-accent-300));
     --neo-color-border-danger              : light-dark(var(--neo-palette-danger-500),  var(--neo-palette-danger-400));
     --neo-color-border-warning              : light-dark(var(--neo-palette-warning-500), var(--neo-palette-warning-400));
     --neo-color-border-success              : light-dark(var(--neo-palette-success-500), var(--neo-palette-success-400));
     --neo-color-border-info                 : light-dark(var(--neo-palette-info-500),    var(--neo-palette-info-400));
 
-    /* focus and shadow. The ring is the mark. A raised surface's ring is its jamb: an ember hairline at night */
+    /* focus and shadow. The ring is the mark. A floating layer's ring is its jamb: an ember hairline at night */
     --neo-color-focus-ring                  : light-dark(var(--neo-palette-brand-600),   var(--neo-palette-brand-400));
     --neo-color-shadow                      : light-dark(var(--neo-palette-shade-2),     var(--neo-palette-shade-5));
-    --neo-color-shadow-ring                 : light-dark(var(--neo-palette-neutral-300), var(--neo-palette-accent-700));
+    --neo-color-shadow-ring                 : light-dark(var(--neo-palette-shade-2),     var(--neo-palette-accent-700));
     --neo-color-shadow-strong               : light-dark(var(--neo-palette-shade-3),     var(--neo-palette-shade-5));
 
     /* ── Space: step × 4px ────────────────────────────────────────────────────────────────────────────── */
@@ -220,8 +224,8 @@
     --neo-control-border-width        : var(--neo-border-width-thin);
 
     /* ── Type: stock sizes. A larger reading size truncated fixed-width grid headers ──────────────────── */
-    --neo-font-family-sans            : 'Source Sans 3', sans-serif;
-    --neo-font-family-mono            : 'Source Code Pro', monospace;
+    --neo-font-family-sans            : 'Source Sans 3', system-ui, sans-serif;
+    --neo-font-family-mono            : 'Source Code Pro', ui-monospace, monospace;
     --neo-font-smoothing              : antialiased;
     --neo-font-weight-regular         : 400;
     --neo-font-weight-medium          : 500;
@@ -238,12 +242,12 @@
     --neo-line-height-normal          : 1.5;
     --neo-letter-spacing-heading      : -0.02em;
 
-    /* ── Shape: 2 and 4px ─────────────────────────────────────────────────────────────────────────────── */
+    /* ── Shape: 4 to 14px─────────────────────────────────────────────────────────────────────────────── */
     --neo-radius-none                 : 0;
-    --neo-radius-small                : 2px;
-    --neo-radius-medium               : 4px;
-    --neo-radius-large                : 4px;
-    --neo-radius-extra-large          : 4px;
+    --neo-radius-small                : 4px;
+    --neo-radius-medium               : 7px;
+    --neo-radius-large                : 10px;
+    --neo-radius-extra-large          : 14px;
     --neo-radius-full                 : 9999px;
     --neo-border-width-thin           : 1px;
     --neo-border-width-thick          : 2px;
@@ -251,9 +255,9 @@
     --neo-focus-ring-offset           : -2px; /* its readers are list and menu rows, which clip an outer ring */
     --neo-opacity-disabled            : 0.5;
 
-    /* ── Elevation: a hairline first. Only a floating layer adds a shadow ─────────────────────────────── */
+    /* ── Elevation: a soft shadow first. A floating layer adds its ring. ─────────────────────────────── */
     --neo-elevation-0                 : none;
-    --neo-elevation-1                 : 0 0 0 1px var(--neo-color-shadow-ring);
+    --neo-elevation-1                 : 0 1px 2px var(--neo-color-shadow);
     --neo-elevation-2                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 4px 16px var(--neo-color-shadow);
     --neo-elevation-3                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 12px 32px var(--neo-color-shadow);
     --neo-elevation-4                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 16px 48px var(--neo-color-shadow-strong);
