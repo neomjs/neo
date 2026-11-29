@@ -1753,6 +1753,12 @@
         "schemaType": "WebPage",
         "lastmod": "2026-11-26"
     },
+    "/examples/form/booking/index.html": {
+        "title": "Booking Form — Web Worker JavaScript UI Demo | Neo.mjs",
+        "description": "Pick a day, a time and services as chips on a phone-sized form, then book. Tap Book first to see which fields are still needed.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-11-29"
+    },
     "/examples/form/checkout/index.html": {
         "title": "Checkout Form — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "Country, ZipCode, Phone, Currency and IBAN in one checkout form, where the postal code follows the country. Enter 1010 as the postal code, then pick...",
