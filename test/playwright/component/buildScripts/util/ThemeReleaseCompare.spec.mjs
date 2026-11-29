@@ -3,6 +3,7 @@ import {test, expect} from '@playwright/test';
 import {
     ELEMENT_SET,
     PROPERTIES,
+    diffSnapshots,
     enforceScheme,
     readElements,
     resolveOwners
@@ -70,12 +71,17 @@ test.describe('theme-release-compare — the in-page reads', () => {
         expect(await enforceScheme(page, 'neo-theme-neo-dark', 1000)).toEqual({observed: themes[2], via: null})
     });
 
-    test('measures the variable a label paints through, not an equal-valued role, and the one a font size reads', async ({page}) => {
+    test('reports text-host typography changes and measures the variables their labels paint through', async ({page}) => {
         await page.setContent(`
             <style>
-                :root        {--neo-color-text-muted: rgb(62, 68, 88); --neo-control-font-size: 20px}
-                .neo-button  {--neo-button-label-color: var(--neo-color-text-muted); font-size: var(--neo-control-font-size)}
-                .neo-button  {& .neo-button-text {color: var(--neo-button-label-color)}}
+                :root        {--neo-color-text-muted: rgb(62, 68, 88); --neo-control-font-size: 20px; --neo-font-weight-bold: 600}
+                .neo-button  {--neo-button-label-color: var(--neo-color-text-muted); font-size: 14px; font-weight: 400; height: 30px; padding-left: 12px}
+                .neo-button  {& .neo-button-text {
+                    --neo-button-label-weight: var(--neo-font-weight-bold);
+                    color: var(--neo-button-label-color);
+                    font-size: var(--neo-control-font-size);
+                    font-weight: var(--neo-button-label-weight);
+                }}
                 .neo-toolbar {background-color: rgb(255, 255, 255)}
             </style>
             <div class="neo-toolbar"><div class="neo-button"><span class="neo-button-text">Save</span></div></div>`);
@@ -85,15 +91,29 @@ test.describe('theme-release-compare — the in-page reads', () => {
 
         expect(button.values.color).toBe('rgba(62, 68, 88, 1)');
         expect(button.values['font-size']).toBe('20px');
+        expect(button.values['font-weight']).toBe('600');
+        expect(button.values['padding-left']).toBe('12px');
         expect(button.backdrop.color).toBe('rgba(255, 255, 255, 1)');
 
-        const [color, fontSize] = await page.evaluate(resolveOwners, [
+        const [color, fontSize, fontWeight] = await page.evaluate(resolveOwners, [
             {group: 'button', index: 0, property: 'color'},
-            {group: 'button', index: 0, property: 'font-size'}
+            {group: 'button', index: 0, property: 'font-size'},
+            {group: 'button', index: 0, property: 'font-weight'}
         ]);
 
         expect(color).toEqual({variable: '--neo-button-label-color', declared: 'var(--neo-color-text-muted)'});
-        expect(fontSize.variable).toBe('--neo-control-font-size')
+        expect(fontSize.variable).toBe('--neo-control-font-size');
+        expect(fontWeight).toEqual({variable: '--neo-button-label-weight', declared: 'var(--neo-font-weight-bold)'});
+
+        await page.locator('.neo-button-text').evaluate(label => {
+            label.style.setProperty('--neo-control-font-size', '18px');
+            label.style.setProperty('--neo-button-label-weight', '500')
+        });
+
+        const updated = await page.evaluate(readElements, {elementSet: ELEMENT_SET, properties: PROPERTIES, perGroup: 6});
+
+        expect(diffSnapshots(elements, updated).filter(row => row.group === 'button').map(({property, released, dev}) => [property, released, dev]))
+            .toEqual([['font-size', '20px', '18px'], ['font-weight', '600', '500']])
     });
 
     test('a probe restores an inline !important value, and a button two groups sample keeps both markers', async ({page}) => {
