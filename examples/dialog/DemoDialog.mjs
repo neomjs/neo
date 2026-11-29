@@ -83,7 +83,8 @@ class DemoDialog extends Dialog {
                 }, {
                     module : Button,
                     handler: 'up.save',
-                    text   : 'Save'
+                    text   : 'Save',
+                    ui     : 'primary'
                 }]
             }],
             title       : `Edit ${record.name}`,

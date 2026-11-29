@@ -1,13 +1,50 @@
-import {test, expect} from '@playwright/test';
+import {test, expect} from '../../../fixtures.mjs';
 
 /**
- * @summary `Neo.form.field.Date` in a real browser, outside any grid: the keys that open its picker.
+ * @summary `Neo.form.field.Date` in a real browser, outside any grid: the keys that open its picker and commit or bound days.
  *
  * Harness: `apps/empty-viewport`, one field created through `Neo.worker.App.createNeoInstance`.
  */
 const PICKER = '.neo-picker-container';
 
 let componentId;
+
+/**
+ * Formats the browser page's local calendar day as `yyyy-mm-dd`.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<String>}
+ */
+const browserToday = page => page.evaluate(() => {
+    const d = new Date();
+    return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+});
+
+/**
+ * Replaces the default field from `beforeEach` with a field configured for the scenario under test.
+ * @param {import('@playwright/test').Page} page
+ * @param {Object} config
+ * @returns {Promise<String>}
+ */
+async function recreateDateField(page, config) {
+    if (componentId) {
+        await page.evaluate(id => Neo.worker.App.destroyNeoInstance(id), componentId);
+        componentId = null
+    }
+
+    const result = await page.evaluate(cfg => Neo.worker.App.createNeoInstance({
+        importPath: '../form/field/Date.mjs',
+        ntype     : 'datefield',
+        parentId  : 'component-test-viewport',
+        labelText : 'Day',
+        width     : 300,
+        ...cfg
+    }), config);
+
+    expect(result.success, 'the replacement field was created').toBe(true);
+    componentId = result.id;
+
+    return componentId
+}
 
 test.describe('Neo.form.field.Date', () => {
     test.beforeEach(async ({page}) => {
@@ -231,5 +268,108 @@ test.describe('Neo.form.field.Date', () => {
         for (const weekday of ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag']) {
             await expect(picker.getByRole('columnheader', {name: weekday})).toBeVisible()
         }
-    })
+    });
+
+    test('with an empty Date field, Alt+ArrowDown then Enter commits today just as clicking today does', async ({page}) => {
+        const today = await browserToday(page);
+
+        await recreateDateField(page, {hidePickerOnSelect: true, value: null});
+
+        const input  = page.locator(`#${componentId} input`),
+              picker = page.locator(PICKER);
+
+        await expect(input).toHaveValue('');
+        await input.focus();
+        await page.keyboard.press('Alt+ArrowDown');
+        await expect(picker).toBeVisible();
+
+        const selectorId = await picker.locator('.neo-dateselector').getAttribute('id'),
+              todayCell  = page.locator(`#${selectorId}__${today}`);
+
+        await expect(todayCell).toBeFocused();
+        await expect(input).toHaveValue('');
+
+        await page.keyboard.press('Enter');
+        await expect(input).toHaveValue(today);
+        await expect(picker).toBeHidden();
+
+        // Tap/click parity on a fresh empty field
+        await recreateDateField(page, {hidePickerOnSelect: true, value: null});
+        const tapInput = page.locator(`#${componentId} input`);
+
+        await tapInput.focus();
+        await page.keyboard.press('Alt+ArrowDown');
+        await expect(picker).toBeVisible();
+
+        const tapSelectorId = await picker.locator('.neo-dateselector').getAttribute('id');
+        await page.locator(`#${tapSelectorId}__${today}`).click();
+        await expect(tapInput).toHaveValue(today);
+        await expect(picker).toBeHidden()
+    });
+
+    for (const selectOnNavigate of [true, false]) {
+        test(`arrows at minValue and maxValue keep focus on an enabled day and Enter never commits out of range (selectOnNavigate: ${selectOnNavigate})`, async ({page, neo}) => {
+            const today = await browserToday(page);
+
+            // Lower bound: minValue = today
+            await recreateDateField(page, {
+                dateSelectorConfig: {selectionModel: {selectOnNavigate}, useAnimations: false},
+                minValue          : today,
+                value             : null
+            });
+
+            let input  = page.locator(`#${componentId} input`),
+                picker = page.locator(PICKER);
+
+            await input.focus();
+            await page.keyboard.press('Alt+ArrowDown');
+            await expect(picker).toBeVisible();
+
+            let selectorId = await picker.locator('.neo-dateselector').getAttribute('id'),
+                todayCell  = page.locator(`#${selectorId}__${today}`);
+
+            await expect(todayCell).toBeFocused();
+
+            await page.keyboard.press('ArrowLeft');
+            await page.keyboard.press('ArrowLeft');
+            await page.keyboard.press('ArrowUp');
+
+            await expect(todayCell).toBeFocused();
+            await expect(todayCell).not.toHaveClass(/neo-disabled/);
+            expect(await neo.getConfig(componentId, ['value'])).toEqual([null]);
+
+            await page.keyboard.press('Enter');
+            await expect(input).toHaveValue(today);
+
+            // Upper bound: maxValue = today
+            await recreateDateField(page, {
+                dateSelectorConfig: {selectionModel: {selectOnNavigate}, useAnimations: false},
+                maxValue          : today,
+                value             : null
+            });
+
+            input  = page.locator(`#${componentId} input`);
+            picker = page.locator(PICKER);
+
+            await input.focus();
+            await page.keyboard.press('Alt+ArrowDown');
+            await expect(picker).toBeVisible();
+
+            selectorId = await picker.locator('.neo-dateselector').getAttribute('id');
+            todayCell  = page.locator(`#${selectorId}__${today}`);
+
+            await expect(todayCell).toBeFocused();
+
+            await page.keyboard.press('ArrowRight');
+            await page.keyboard.press('ArrowRight');
+            await page.keyboard.press('ArrowDown');
+
+            await expect(todayCell).toBeFocused();
+            await expect(todayCell).not.toHaveClass(/neo-disabled/);
+            expect(await neo.getConfig(componentId, ['value'])).toEqual([null]);
+
+            await page.keyboard.press('Enter');
+            await expect(input).toHaveValue(today)
+        })
+    }
 });

@@ -146,7 +146,7 @@ class LaunchViewport extends Viewport {
             minorFormatter     : tick => tick.size < 44 ? String(tick.date.getUTCDate()) : DAY_FMT.format(tick.date),
             reference          : 'gantt',
             rowHeight          : 40,
-            taskColumns        : [{type: 'tree', dataField: 'title', text: 'Task', width: 176, locked: 'start'}],
+            taskColumns        : [{type: 'tree', dataField: 'title', text: 'Task', width: 188, locked: 'start'}],
             timeAxis           : {
                 end        : AXIS_END,
                 now        : '2026-10-26T00:00:00Z',

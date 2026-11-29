@@ -179,7 +179,7 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
         });
     }
 
-    test('stretches NumberField 50%/50% spin buttons, ComboBox, PickerField, flex-stretched TextField, and TextArea triggers', async ({page}) => {
+    test('stretches NumberField 50%/50% spin buttons, ComboBox, PickerField, and flex-stretched TextField triggers', async ({page}) => {
         const numId = await mountField(page, {
             importPath   : '../form/field/Number.mjs',
             ntype        : 'numberfield',
@@ -209,14 +209,6 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
             height       : 50,
             labelPosition: 'inline',
             value        : 'Picked'
-        });
-        const areaId = await mountField(page, {
-            importPath   : '../form/field/TextArea.mjs',
-            ntype        : 'textarea',
-            clearable    : true,
-            height       : 104,
-            labelPosition: 'inline',
-            value        : 'Multi-line\ncontent'
         });
 
         // Flex-stretched TextField inside a fixed-height hbox container with align: 'stretch'
@@ -264,7 +256,7 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
         expect(numTopDefaultG.spins[0].height).toBeGreaterThanOrEqual(11);
         expect(numTopDefaultG.spins[1].height).toBeGreaterThanOrEqual(11);
 
-        for (const targetId of [comboId, pickerId, areaId, flexFieldId]) {
+        for (const targetId of [comboId, pickerId, flexFieldId]) {
             const g = await readFieldGeometry(page, targetId);
             expect(g.triggers.length).toBeGreaterThan(0);
             for (const trigger of g.triggers) {
@@ -344,31 +336,176 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
         expect(matFocused.triggers[0].height).toBeCloseTo(54, 0);
     });
 
-    test('keeps the ChipField picker trigger at its token height, centred, with no chips and with chips that wrap', async ({page}) => {
+    test('gives every trigger segment the theme\'s trigger width: 24 px by default, 48 px where a theme sets it', async ({page}) => {
         const
-            store   = {data: Array.from({length: 8}, (_, i) => ({id: String(i + 1), name: `Tag ${i + 1}`}))},
-            emptyId = await mountField(page, {importPath: '../form/field/Chip.mjs', ntype: 'chipfield', labelText: 'Tags', store}),
-            wrapId  = await mountField(page, {
-                importPath: '../form/field/Chip.mjs',
-                ntype     : 'chipfield',
-                labelText : 'Tags',
-                store,
-                value     : ['1', '2', '3', '4', '5', '6', '7', '8']
-            }),
-            token   = await page.evaluate(id => parseFloat(getComputedStyle(document.getElementById(id)).getPropertyValue('--neo-textfield-input-height')), emptyId);
+            dateField = style => mountField(page, {importPath: '../form/field/Date.mjs', ntype: 'datefield', style, value: '2026-12-02'}),
+            defaultId = await dateField({margin: '12px'}),
+            wideId    = await dateField({margin: '12px', '--neo-trigger-width': '48px'}),
+            numberId  = await mountField(page, {importPath: '../form/field/Number.mjs', ntype: 'numberfield', clearable: true, value: 7});
 
-        for (const id of [emptyId, wrapId]) {
-            const g       = await readFieldGeometry(page, id),
-                  trigger = g.triggers.at(-1);
+        await expect(page.locator(`#${defaultId} .neo-trigger-clear`)).toBeVisible();
 
-            // The hit area keeps the token height, centred on the wrapper, whatever the chips do to the wrapper
-            expect(trigger.height).toBeCloseTo(token, 0);
-            expect(Math.abs((trigger.y + trigger.height / 2) - (g.wrapper.y + g.wrapper.height / 2))).toBeLessThanOrEqual(1)
+        for (const [id, width] of [[defaultId, 24], [wideId, 48]]) {
+            const {triggers} = await readFieldGeometry(page, id);
+
+            expect(triggers).toHaveLength(2);
+            triggers.forEach(t => expect(t.width).toBeCloseTo(width, 0))
         }
 
-        // The control arm: the chips did wrap, so the wrapper is taller than one row
-        expect((await readFieldGeometry(page, wrapId)).wrapper.height).toBeGreaterThan(token * 1.5)
+        // The spinner's buttons fill their segment
+        const num = await readFieldGeometry(page, numberId);
+
+        num.spins.forEach(s => expect(s.width).toBeCloseTo(num.triggers.find(t => t.cls.includes('neo-spin-buttons')).width, 0))
     });
+
+    // Material's theme sheets do not load in this harness, so its row geometry comes in as the variables they set
+    for (const [geometry, style] of [
+        ['Neo', {margin: '12px'}],
+        ['Material', {
+            margin                                      : '12px',
+            '--neo-chipfield-flow-padding-block'        : '12px',
+            '--neo-chipfield-flow-padding-inline'       : '12px',
+            '--neo-chipfield-input-min-height'          : '30px',
+            '--neo-textfield-border-bottom-width'       : '1px',
+            '--neo-textfield-border-bottom-width-active': '2px',
+            '--neo-textfield-border-top-width'          : '0px',
+            '--neo-textfield-input-height'              : '56px'
+        }]
+    ]) {
+        test(`docks the ChipField trigger strip in its first row: the whole field at one row, closed below once chips wrap (${geometry})`, async ({page}) => {
+            const
+                store     = {data: Array.from({length: 8}, (_, i) => ({id: String(i + 1), name: `Tag ${i + 1}`}))},
+                // Wide enough that one chip and the input share a row beside Material's 48 px triggers
+                chipField = value => mountField(page, {importPath: '../form/field/Chip.mjs', ntype: 'chipfield', labelText: 'Tags', store, style, value, width: 420}),
+                emptyId   = await chipField([]),
+                oneId     = await chipField(['1']),
+                wrapId    = await chipField(['1', '2', '3', '4', '5', '6', '7', '8']),
+                inner     = g => ({
+                    bottom: g.wrapper.y + g.wrapper.height - g.wrapper.borderBottom,
+                    right : g.wrapper.x + g.wrapper.width  - g.wrapper.borderRight,
+                    top   : g.wrapper.y + g.wrapper.borderTop
+                }),
+                shown     = g => g.triggers.filter(t => t.width > 1);
+
+            // One row, with or without a chip: the strip spans the field as in every field. With a chip, its edge lies
+            // under the field's own border, where the wrapper's clip hides it
+            for (const id of [emptyId, oneId]) {
+                const g = await readFieldGeometry(page, id);
+
+                for (const t of shown(g)) {
+                    expect(Math.abs(t.y - inner(g).top)).toBeLessThan(1);
+                    expect(Math.abs((t.y + t.height - t.borderBottom) - inner(g).bottom)).toBeLessThanOrEqual(1)
+                }
+            }
+
+            const
+                one   = await readFieldGeometry(page, oneId),
+                wrap  = await readFieldGeometry(page, wrapId),
+                strip = shown(wrap),
+                chip  = await page.evaluate(id => {
+                    const r = document.querySelector(`#${id} .neo-chip-field-values > *`).getBoundingClientRect();
+                    return {height: r.height, y: r.y}
+                }, wrapId);
+
+            // The control arm: the chips did wrap
+            expect(wrap.wrapper.height).toBeGreaterThan(one.wrapper.height * 1.5);
+            expect(strip).toHaveLength(2);
+
+            // Wrapped, the strip keeps the box of one row: flush with the field's top and end, its segments meeting,
+            // closed below by an edge, and its glyphs on the first chip line
+            strip.forEach((t, i) => {
+                expect(Math.abs(t.y - inner(wrap).top)).toBeLessThan(1);
+                expect(t.height).toBeCloseTo(shown(one)[i].height, 0);
+                expect(t.borderBottom).toBeGreaterThan(0);
+                expect(t.y + t.height).toBeLessThan(inner(wrap).bottom - 10);
+                expect(Math.abs((t.y + (t.height - t.borderBottom) / 2) - (chip.y + chip.height / 2))).toBeLessThanOrEqual(1)
+            });
+
+            expect(Math.abs(strip[0].x + strip[0].width - strip[1].x)).toBeLessThan(1);
+            expect(Math.abs(strip[1].x + strip[1].width - inner(wrap).right)).toBeLessThan(1);
+
+            // Focus may thicken the field's bottom border; the strip and its glyphs stay where they are
+            await page.locator(`#${wrapId} input`).focus();
+            await expect(page.locator(`#${wrapId}`)).toHaveClass(/neo-focus/);
+
+            shown(await readFieldGeometry(page, wrapId)).forEach((t, i) => {
+                expect(t.y).toBeCloseTo(strip[i].y, 0);
+                expect(t.height).toBeCloseTo(strip[i].height, 0)
+            })
+        });
+    }
+
+    test('docks a TextArea trigger strip in its first row, beside the first line, closed below', async ({page}) => {
+        const
+            id    = await mountField(page, {
+                importPath   : '../form/field/TextArea.mjs',
+                ntype        : 'textarea',
+                clearable    : true,
+                height       : 104,
+                labelPosition: 'left',
+                value        : 'Multi-line\ncontent\nthird line'
+            }),
+            token = await page.evaluate(fieldId => parseFloat(getComputedStyle(document.getElementById(fieldId)).getPropertyValue('--neo-textfield-input-height')), id);
+
+        await expect(page.locator(`#${id} .neo-trigger-clear`)).toBeVisible();
+
+        const
+            g    = await readFieldGeometry(page, id),
+            t    = g.triggers.at(-1),
+            line = await page.evaluate(fieldId => {
+                const area = document.querySelector(`#${fieldId} textarea`),
+                      s    = getComputedStyle(area);
+                return area.getBoundingClientRect().y + parseFloat(s.borderTopWidth) + parseFloat(s.paddingTop) + parseFloat(s.lineHeight) / 2
+            }, id);
+
+        // One row's box below the field's top edge, then the edge that closes it
+        expect(t.height - t.borderBottom).toBeCloseTo(token - g.wrapper.borderTop - g.wrapper.borderBottom, 0);
+        expect(Math.abs(t.y - (g.wrapper.y + g.wrapper.borderTop))).toBeLessThan(1);
+        expect(t.borderBottom).toBeGreaterThan(0);
+        expect(t.y + t.height).toBeLessThan(g.wrapper.y + g.wrapper.height - token);
+        expect(Math.abs(t.x + t.width - (g.wrapper.x + g.wrapper.width - g.wrapper.borderRight))).toBeLessThan(1);
+
+        // The first line of text sits beside the strip
+        expect(Math.abs((t.y + (t.height - t.borderBottom) / 2) - line)).toBeLessThanOrEqual(1.5)
+    });
+
+    for (const labelPosition of ['top', 'bottom']) {
+        test(`grows a ${labelPosition}-labelled ChipField's wrapper around chips that wrap, clear of its label (#22685)`, async ({page}) => {
+            const
+                store = {data: Array.from({length: 8}, (_, i) => ({id: String(i + 1), name: `Tag ${i + 1}`}))},
+                id    = await mountField(page, {
+                    importPath: '../form/field/Chip.mjs',
+                    ntype     : 'chipfield',
+                    labelPosition,
+                    labelText : 'Tags',
+                    store,
+                    value     : ['1', '2', '3', '4', '5', '6', '7', '8']
+                }),
+                g     = await readFieldGeometry(page, id),
+                flow  = await page.evaluate(fieldId => {
+                    const r = document.querySelector(`#${fieldId} .neo-chipfield-flow`).getBoundingClientRect();
+                    return {bottom: r.bottom, top: r.top}
+                }, id);
+
+            // The wrapper holds the wrapped chips and the input
+            expect(flow.top).toBeGreaterThanOrEqual(g.wrapper.y - 0.5);
+            expect(flow.bottom).toBeLessThanOrEqual(g.wrapper.y + g.wrapper.height + 0.5);
+
+            // The label keeps its own row instead of lying under the chips
+            if (labelPosition === 'top') {
+                expect(g.label.y + g.label.height).toBeLessThanOrEqual(g.wrapper.y + 0.5)
+            } else {
+                expect(g.label.y).toBeGreaterThanOrEqual(g.wrapper.y + g.wrapper.height - 0.5)
+            }
+
+            // One row: the wrapper takes the padded height a left-labelled chip field already has
+            const
+                rowId  = await mountField(page, {importPath: '../form/field/Chip.mjs', ntype: 'chipfield', labelPosition, labelText: 'Tags', store}),
+                leftId = await mountField(page, {importPath: '../form/field/Chip.mjs', ntype: 'chipfield', labelText: 'Tags', store});
+
+            expect((await readFieldGeometry(page, rowId)).wrapper.height).toBeCloseTo((await readFieldGeometry(page, leftId)).wrapper.height, 0)
+        });
+    }
 
     test('theme-equality stage cells disable vbox flex-1 vertical stretching', async ({page}) => {
         await page.goto('/test/playwright/component/apps/theme-equality/index.html');

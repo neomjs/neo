@@ -82,9 +82,11 @@ Horizontal scrolling poses a different problem. Once the customer and item colum
 away, how do you know whose quantity you're changing? Keep the order ID on the start edge and
 the outcome on the end edge. Group the center columns by the question they answer.
 
-Open the second preview. Scroll horizontally inside the grid. **Order** and **Settlement**
-stay in place while **Customer** and **Line Item** move. Each `columns` entry with children
-makes a header above their captions. Locking the Settlement group keeps its two columns together.
+Open the second preview. Scroll horizontally inside the grid. On a wide preview, **Order** and
+**Settlement** stay in place while **Customer** and **Line Item** move. Each `columns` entry with
+children makes a header above their captions. Locking the Settlement group keeps its two columns
+together. On a compact preview, **Order** stays pinned and **Settlement** scrolls so you can read
+and edit **Quantity**.
 
 ```javascript live-preview
 import NumberField from '../form/field/Number.mjs';
@@ -97,6 +99,12 @@ class MainView extends Grid {
         className  : 'Tutorials.OrderReview.Repair.MainView',
         height     : 320,
         cellEditing: true,
+        responsiveLockPolicy: {
+            breakpoints: [
+                {maxWidth: 640,  columns: {orderId: 'start', lineTotal: null,  exceptionReason: null}},
+                {maxWidth: 4000, columns: {orderId: 'start', lineTotal: 'end', exceptionReason: 'end'}}
+            ]
+        },
         store      : {
             model          : Order,
             keyProperty    : 'orderId',
