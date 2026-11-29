@@ -51,6 +51,57 @@ async function fieldContainer(page, parentId, config = {}) {
     return result.id
 }
 
+test('filled inline labels sit inside the control while an outlined theme keeps its notch', async ({page}) => {
+    const themes = ['neo-theme-material-light', 'neo-theme-material-dark', 'neo-theme-neo-light'];
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await openThemedViewport(page, themes);
+    const host  = await fieldContainer(page, 'component-test-viewport', {theme: themes[1]}),
+          id    = await createTextField(page, {parentId: host, labelPosition: 'inline', value: ''}),
+          field = page.locator('#' + id),
+          input = field.locator('input');
+    const geometry = () => field.evaluate(el => {
+        const wrapper = el.querySelector('.neo-label-wrapper').getBoundingClientRect(),
+              input   = el.querySelector('input'),
+              style   = getComputedStyle(input),
+              range   = document.createRange();
+        range.selectNodeContents(el.querySelector('.neo-textfield-label'));
+        const glyphs = range.getBoundingClientRect(),
+              top    = input.getBoundingClientRect().top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop),
+              bottom = input.getBoundingClientRect().bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom);
+        return {
+            centered: Math.abs((glyphs.top + glyphs.bottom - wrapper.top - wrapper.bottom) / 2) < 4,
+            inside  : glyphs.top >= wrapper.top && glyphs.bottom < (top + bottom - parseFloat(style.lineHeight)) / 2,
+            notched : glyphs.top < wrapper.top && glyphs.bottom > wrapper.top
+        }
+    });
+
+    for (const theme of [themes[1], themes[0], themes[2]]) {
+        await page.evaluate(({host, theme}) => Neo.worker.App.setConfigs({id: host, theme}), {host, theme});
+        await expect(page.locator('#' + host)).toContainClass(theme);
+        await input.fill('');
+        await input.blur();
+        await expect(field).not.toHaveClass(/neo-focus/);
+        const filled = theme.startsWith('neo-theme-material-');
+        if (filled) await expect.poll(geometry).toMatchObject({centered: true});
+        await input.focus();
+        await expect(field).toHaveClass(/neo-focus/);
+        await expect.poll(geometry).toMatchObject(filled ? {inside: true} : {notched: true});
+        await input.fill('Neo');
+        await input.blur();
+        const setPlaceholder = placeholderText => page.evaluate(({id, placeholderText}) => Neo.worker.App.setConfigs({id, placeholderText}), {id, placeholderText});
+        await setPlaceholder('A name');
+        await setPlaceholder(null);
+        await expect(field).toHaveClass(/neo-has-content/);
+        await expect.poll(geometry).toMatchObject(filled ? {inside: true} : {notched: true});
+        await setPlaceholder('A name');
+        await input.fill('');
+        await input.blur();
+        await expect(field).toHaveClass(/neo-has-content/);
+        await setPlaceholder(null);
+        await expect(field).not.toHaveClass(/neo-has-content/)
+    }
+});
+
 test('Material fields paint a single bottom indicator and a nested Neo field keeps its local border width', async ({page}) => {
     await openThemedViewport(page, ['neo-theme-material-dark', 'neo-theme-neo-light']);
 
