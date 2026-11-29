@@ -139,7 +139,7 @@
     --neo-color-background-accent           : #3e63dd;
     --neo-color-background-accent-hover     : var(--neo-palette-accent-700);
     --neo-color-background-accent-active    : var(--neo-palette-accent-800);
-    --neo-color-background-accent-subtle    : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-accent-900));
+    --neo-color-background-accent-subtle    : light-dark(#ecf4f3, #1a2b31);
     /* background: the selected row, the pressed button; selected-strong marks the active cell inside a selected row or column. Default text stays on both */
     --neo-color-background-selected         : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-800));
     --neo-color-background-selected-strong  : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-accent-700));
