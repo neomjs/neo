@@ -1106,8 +1106,7 @@ test.describe('Neo.form.field.Text', () => {
                 '/dist/development/css/src/form/field/trigger/Base.css',
                 '/dist/development/css/theme-base/form/field/Text.css',
                 '/dist/development/css/theme-base/form/field/trigger/Base.css',
-                '/dist/development/css/theme-neo/Global.css',
-                '/dist/development/css/theme-neo-dark/Global.css'
+                '/dist/development/css/theme-neo/Global.css'
             ];
 
             await Promise.all(sheets.map(href =>
