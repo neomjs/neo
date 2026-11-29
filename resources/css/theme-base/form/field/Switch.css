@@ -13,6 +13,7 @@
     --neo-switchfield-opacity-disabled              : var(--neo-opacity-disabled);
     --neo-switchfield-outline-color-focus           : var(--neo-color-focus-ring);
     --neo-switchfield-outline-width-focus           : var(--neo-focus-ring-width);
+    --neo-switchfield-state-mark-display            : block;
     --neo-switchfield-track-border-radius           : var(--neo-radius-full);
     --neo-switchfield-width                         : 40px;
 }

@@ -13,10 +13,8 @@
 
         &:after,
         &:before {
-            content     : "";
-            inset-block : 0;
-            margin-block: auto;
-            position    : absolute;
+            content : "";
+            position: absolute;
         }
 
         &:before {
@@ -24,7 +22,9 @@
             background-color: var(--neo-switchfield-knob-background-color);
             border-radius   : 50%;
             height          : min(var(--neo-switchfield-knobsize), calc(100% - 4px));
+            inset-block     : 2px;
             left            : 2px;
+            margin-block    : auto;
             max-width       : calc(100% - 4px);
             transition      : left 150ms ease-out, transform 150ms ease-out;
         }
@@ -32,6 +32,8 @@
         &:after {
             border       : 1px solid var(--neo-switchfield-icon-off-border-color);
             border-radius: 50%;
+            bottom       : 8px;
+            display      : var(--neo-switchfield-state-mark-display);
             height       : 6px;
             right        : 5px;
             width        : 6px;

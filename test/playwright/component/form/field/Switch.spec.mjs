@@ -52,7 +52,7 @@ function configChecked(page, id) {
     return page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'checked'}), id)
 }
 
-test('switch thumb and marks center on their track and follow its configured width', async ({page}) => {
+test('Material omits stock state marks and keeps the thumb centered as the track resizes', async ({page}) => {
     const themes = ['neo-theme-material-light', 'neo-theme-material-dark', 'neo-theme-neo-light'];
     await page.route('**/empty-viewport/neo-config.json', async route => {
         const response = await route.fetch();
@@ -72,7 +72,7 @@ test('switch thumb and marks center on their track and follow its configured wid
         return {
             diameter: width,
             edge    : Math.round(el.checked ? track.width - x - width : x),
-            mark    : gap(mark) + (parseFloat(mark.height) + parseFloat(mark.borderTopWidth) + parseFloat(mark.borderBottomWidth)) / 2,
+            mark    : mark.display === 'none' ? null : gap(mark) + (parseFloat(mark.height) + parseFloat(mark.borderTopWidth) + parseFloat(mark.borderBottomWidth)) / 2,
             thumb   : gap(thumb) + parseFloat(thumb.height) / 2
         }
     });
@@ -89,14 +89,17 @@ test('switch thumb and marks center on their track and follow its configured wid
             })
         }
         await expect(input).toHaveCSS('width', width + 'px');
+        await expect(input).toBeFocused();
+        await expect(input).toHaveCSS('outline-style', 'solid');
         for (const checked of [true, false]) {
             await page.keyboard.press('Space');
             await expect.poll(() => configChecked(page, id)).toBe(checked);
-            await expect.poll(geometry).toEqual({diameter: Math.min(20, height - 4), edge: 2, mark: height / 2, thumb: height / 2});
-            if (!checked && theme.startsWith('neo-theme-material-')) {
-                const trackColor = await input.evaluate(el => getComputedStyle(el).backgroundColor);
-                await expect.poll(() => input.evaluate(el => getComputedStyle(el, '::after').borderTopColor)).not.toBe(trackColor)
-            }
+            await expect.poll(geometry).toEqual({
+                diameter: Math.min(20, height - 4),
+                edge    : 2,
+                mark    : theme === 'neo-theme-neo-light' ? height / 2 : null,
+                thumb   : height / 2
+            })
         }
     }
 });
