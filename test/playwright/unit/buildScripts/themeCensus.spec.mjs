@@ -82,8 +82,14 @@ const
     };
 
 /**
- * @summary The shared-package reads allowed during Material's development on 14.0.0.
- * A repaired shared binding, an unknown name or a Material-only failure cannot use the recorded debt.
+ * Pairs written on the roles alone. Until the last shared package binds its variables in theme-base, each
+ * inherits the same recorded reads; a pair with a Neo or classic folder of its own gets no allowance.
+ */
+const DEVELOPMENT_PAIRS = ['neo-theme-material', 'neo-theme-mnemosyne'];
+
+/**
+ * @summary The shared-package reads allowed to a development pair on 14.0.0.
+ * A repaired shared binding, an unknown name or a failure of the pair's own cannot use the recorded debt.
  * @param {String} version Engine package version.
  * @param {Set<String>} known Names outstanding when the implementation was separated from the release.
  * @param {String[]} reference Unresolved reads of the corresponding newly generated scheme.
@@ -111,7 +117,7 @@ test.describe('theme-census — the shape of the theme tree, as counts anyone ca
         fs.rmSync(tmpRoot, {recursive: true, force: true});
     });
 
-    test('shipped pairs are complete; development Material can inherit only outstanding, recorded shared-package reads', async () => {
+    test('shipped pairs are complete; a development pair can inherit only outstanding, recorded shared-package reads', async () => {
         const
             {RUNTIME_PROPERTIES} = await import('../../../../buildScripts/util/themeCss.mjs'),
             {generateTheme}      = await import('../../../../buildScripts/create/theme.mjs'),
@@ -123,8 +129,9 @@ test.describe('theme-census — the shape of the theme tree, as counts anyone ca
             known                = new Set(Object.entries(inventory).flatMap(([prefix, endings]) => endings.map(end => `--neo-${prefix}-${end}`)));
 
         expect(census.pairs.map(({dark, light}) => [dark, light])).toEqual([
-            ['neo-theme-material-dark', 'neo-theme-material-light'],
-            ['neo-theme-neo-dark',      'neo-theme-neo-light'],
+            ['neo-theme-material-dark',  'neo-theme-material-light'],
+            ['neo-theme-mnemosyne-dark', 'neo-theme-mnemosyne-light'],
+            ['neo-theme-neo-dark',       'neo-theme-neo-light'],
             ['theme-dark',              'theme-light']
         ]);
         expect(Object.values(census.themes).flatMap(theme => Object.values(theme.unresolved).flat()).filter(name => name in RUNTIME_PROPERTIES)).toEqual([]);
@@ -140,7 +147,7 @@ test.describe('theme-census — the shape of the theme tree, as counts anyone ca
                 const name = pair[scheme],
                       gaps = census.themes[name].unresolved.engine;
 
-                if (name === `neo-theme-material-${scheme}`) {
+                if (DEVELOPMENT_PAIRS.includes(name.slice(0, -scheme.length - 1))) {
                     const allowed = materialPreviewAllowance(version, known, reference[`neo-theme-reference-${scheme}`].unresolved.engine);
                     expect(gaps.filter(property => !allowed.has(property)), name).toEqual([])
                 } else {
