@@ -261,12 +261,12 @@ test.describe('Relocated dock examples — example-owned palette (Neural Link)',
               'neo-theme-neo-dark': {
                   background : 'oklch(0.168 0.008 270)',
                   panelPaint : 'oklch(0.28 0.022 270)',
-                  signalPaint: 'oklch(0.875 0.17 161)'
+                  signalPaint: 'oklch(0.875 0.061 267)'
               },
               'neo-theme-neo-light': {
                   background : 'oklch(0.985 0.002 270)',
                   panelPaint : 'rgb(255, 255, 255)',
-                  signalPaint: 'oklch(0.47 0.105 161)'
+                  signalPaint: 'oklch(0.47 0.17 267)'
               }
           },
           PALETTE_REQUEST = '**/css/theme-base/examples/dashboard/Palette.css*';
