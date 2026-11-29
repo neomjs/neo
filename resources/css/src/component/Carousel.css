@@ -65,7 +65,29 @@
             transition-timing-function: var(--neo-carousel-transition-timing);
             z-index                   : 10;
         }
+
+        &[data-carousel-entry-side] > .neo-carousel-translate-x-0 {
+            animation-duration       : var(--neo-carousel-duration);
+            animation-timing-function: var(--neo-carousel-transition-timing);
+            transition-property      : none;
+        }
+
+        &[data-carousel-entry-side="left"] > .neo-carousel-translate-x-0 {
+            animation-name: neo-carousel-enter-left;
+        }
+
+        &[data-carousel-entry-side="right"] > .neo-carousel-translate-x-0 {
+            animation-name: neo-carousel-enter-right;
+        }
     }
+}
+
+@keyframes neo-carousel-enter-left {
+    from {transform: translate(-100%, var(--neo-carousel-translate-y))}
+}
+
+@keyframes neo-carousel-enter-right {
+    from {transform: translate(100%, var(--neo-carousel-translate-y))}
 }
 
 .neo-carousel--translate-x-full {
