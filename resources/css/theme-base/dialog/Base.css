@@ -13,4 +13,6 @@
     --neo-dialog-icon-color-hover                    : var(--neo-color-text-default);
     --neo-dialog-modal-mask-background-color         : var(--neo-color-background-scrim);
     --neo-dialog-sheet-border-radius                 : var(--neo-radius-extra-large);
+    /* Docked header and footer bars show the dialog's own fill, whatever a theme paints it */
+    --neo-dialog-toolbar-background-color            : transparent;
 }
