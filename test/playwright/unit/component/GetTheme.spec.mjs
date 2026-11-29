@@ -11,6 +11,7 @@ import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import Component      from '../../../../src/component/Base.mjs';
 import Container      from '../../../../src/container/Base.mjs';
+import Progress       from '../../../../src/component/Progress.mjs';
 
 /**
  * @summary A container whose class default names the light theme, so its children inherit it
@@ -76,6 +77,31 @@ test.describe('Neo.component.Base#getTheme — the closest theme through the com
         });
 
         expect(root.items[0].items[0].getTheme()).toBe('neo-theme-material-dark')
+    });
+
+    test('inline roles scope only the physical node carrying their style', () => {
+        const scopeClass = 'neo-theme-scope',
+              role       = '--neo-space-2';
+
+        root = Neo.create(Progress, {
+            appName,
+            style       : {[role]: 0},
+            wrapperStyle: {'--neo-progress-color': 'red'}
+        });
+
+        expect(root.getVdomRoot().cls).toContain(scopeClass);
+        expect(root.vdom.cls).not.toContain(scopeClass);
+
+        root.set({style: {[role]: null}, wrapperStyle: {[role]: '10px'}});
+        expect(root.getVdomRoot().cls).not.toContain(scopeClass);
+        expect(root.vdom.cls).toContain(scopeClass);
+
+        root.wrapperCls = [scopeClass];
+        root.wrapperStyle = {[role]: null};
+        expect(root.vdom.cls).toContain(scopeClass);
+
+        root.wrapperCls = [];
+        expect(root.vdom.cls).not.toContain(scopeClass)
     });
 
     test('a component with no theme anywhere on its chain answers the app default', () => {

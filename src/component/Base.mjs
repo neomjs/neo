@@ -1,15 +1,15 @@
-import Abstract         from './Abstract.mjs';
-import ClassSystemUtil  from '../util/ClassSystem.mjs';
-import ComponentManager from '../manager/Component.mjs';
-import KeyNavigation    from '../util/KeyNavigation.mjs';
-import Logger           from '../util/Logger.mjs';
-import NeoArray         from '../util/Array.mjs';
-import Rectangle        from '../util/Rectangle.mjs';
-import Style            from '../util/Style.mjs';
-import VDomUpdate       from '../manager/VDomUpdate.mjs';
-import VDomUtil         from '../util/VDom.mjs';
-import {isDescriptor}   from '../core/ConfigSymbols.mjs';
-import {isThemeClass}   from '../util/Theme.mjs';
+import Abstract                                       from './Abstract.mjs';
+import ClassSystemUtil                                from '../util/ClassSystem.mjs';
+import ComponentManager                               from '../manager/Component.mjs';
+import KeyNavigation                                  from '../util/KeyNavigation.mjs';
+import Logger                                         from '../util/Logger.mjs';
+import NeoArray                                       from '../util/Array.mjs';
+import Rectangle                                      from '../util/Rectangle.mjs';
+import Style                                          from '../util/Style.mjs';
+import VDomUpdate                                     from '../manager/VDomUpdate.mjs';
+import VDomUtil                                       from '../util/VDom.mjs';
+import {isDescriptor}                                 from '../core/ConfigSymbols.mjs';
+import {isThemeClass, isThemeRole, THEME_SCOPE_CLASS} from '../util/Theme.mjs';
 
 const
     addUnits          = value => value == null ? value : isNaN(value) ? value : `${value}px`,
@@ -268,6 +268,7 @@ class Component extends Abstract {
         scrollable_: false,
         /**
          * Style attributes added to this vdom root. see: getVdomRoot()
+         * Inline theme roles give that node a local CSS scope within its current theme.
          *
          * **Important:** When `vdom === vdomRoot` (single node component), the `wrapperStyle` mechanism
          * creates a persistent state loop to support runtime VDOM mutations.
@@ -410,6 +411,12 @@ class Component extends Abstract {
     #applyingParentTheme = false
 
     /**
+     * Tracks VDOM nodes whose scope class comes from inline roles rather than caller classes.
+     * @type {WeakSet|null}
+     */
+    #inlineThemeScopes = null
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -512,6 +519,8 @@ class Component extends Abstract {
             vdom.cls = cls
         }
 
+        me.syncInlineThemeScope(vdomRoot, value?.includes(THEME_SCOPE_CLASS) ||
+            (vdom === vdomRoot && me.wrapperCls.includes(THEME_SCOPE_CLASS)));
         me.update()
     }
 
@@ -1198,6 +1207,8 @@ class Component extends Abstract {
             vdom.cls = cls
         }
 
+        me.syncInlineThemeScope(vdom, value.includes(THEME_SCOPE_CLASS) ||
+            (vdom === vdomRoot && me.cls.includes(THEME_SCOPE_CLASS)));
         me.update()
     }
 
@@ -2118,6 +2129,35 @@ class Component extends Abstract {
     }
 
     /**
+     * @summary Projects an inline role scope on the node that carries the style.
+     * @param {Object} node VDOM node receiving the style.
+     * @param {Boolean} [explicitScope=false] The caller named the scope in its classes.
+     * @protected
+     */
+    syncInlineThemeScope(node, explicitScope = false) {
+        if (explicitScope) {
+            this.#inlineThemeScopes?.delete(node);
+            return
+        }
+
+        const {style} = node,
+              hasRole = Object.keys(style ?? {}).some(name => isThemeRole(name) && style[name] != null && style[name] !== ''),
+              managed = this.#inlineThemeScopes?.has(node);
+
+        if (hasRole || managed) {
+            const cls = typeof node.cls === 'string' ? node.cls.trim().split(/\s+/) : node.cls ?? [];
+
+            if (hasRole && !cls.includes(THEME_SCOPE_CLASS)) {
+                (this.#inlineThemeScopes ??= new WeakSet()).add(node);
+                node.cls = [...cls, THEME_SCOPE_CLASS]
+            } else if (!hasRole) {
+                this.#inlineThemeScopes.delete(node);
+                node.cls = cls.filter(cls => cls !== THEME_SCOPE_CLASS)
+            }
+        }
+    }
+
+    /**
      * Toggle a cls inside the vdomRoot of the component
      * @param {String} value
      * @param {Boolean} [add] Use this param to enforce an add() or remove() operation.
@@ -2184,7 +2224,7 @@ class Component extends Abstract {
     }
 
     /**
-     *
+     * @summary Applies styles and local theme scopes to the matching VDOM nodes.
      */
     updateStyle() {
         let me       = this,
@@ -2193,11 +2233,13 @@ class Component extends Abstract {
 
         if (vdom !== vdomRoot) {
             vdom    .style = me.wrapperStyle;
-            vdomRoot.style = me.style
+            vdomRoot.style = me.style;
+            me.syncInlineThemeScope(vdomRoot)
         } else {
             vdom.style = {...me.wrapperStyle, ...me.style}
         }
 
+        me.syncInlineThemeScope(vdom);
         me.update()
     }
 
