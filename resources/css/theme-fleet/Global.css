@@ -218,6 +218,7 @@
 
     /* ── Type: one variable per property, never a font shorthand ──────────────────────────────────────── */
     --neo-font-family-sans            : system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --neo-font-family-display         : var(--neo-font-family-sans);
     --neo-font-family-mono            : ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --neo-font-smoothing              : antialiased;
     --neo-font-weight-regular         : 400;

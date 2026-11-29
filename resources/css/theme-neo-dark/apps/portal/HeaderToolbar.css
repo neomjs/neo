@@ -1,4 +1,5 @@
-:where(.neo-theme-neo-dark) {
-    --portal-header-background-color: #0d0f12;
-    --portal-header-shadow          : 0 5px 10px rgba(0,0,0,.5);
+:where(.neo-theme-neo-dark) .portal-header-toolbar,
+:where(.neo-theme-neo-dark).portal-header-toolbar {
+    --neo-container-raised-background-color: #0d0f12;
+    --neo-container-raised-box-shadow      : 0 5px 10px rgba(0,0,0,.5);
 }

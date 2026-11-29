@@ -12,4 +12,6 @@
     --neo-dialog-icon-color-hover                    : var(--neo-dialog-icon-color);
     --neo-dialog-modal-mask-background-color         : rgba(100, 100, 100, 0.5);
     --neo-dialog-sheet-border-radius                  : 16px;
+    /* Unset, so the docked bars keep the released toolbar paint */
+    --neo-dialog-toolbar-background-color            : initial;
 }

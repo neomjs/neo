@@ -91,6 +91,7 @@ class MainContainer extends Viewport {
             module: Container,
             cls   : ['examples-layouts-frame', `examples-layouts-frame-${name}`],
             layout: {ntype: 'vbox', align: 'stretch'},
+            raised: true,
 
             items: [{
                 cls : ['examples-layouts-frame-title'],

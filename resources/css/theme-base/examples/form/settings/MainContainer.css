@@ -1,6 +1,5 @@
 [class*="neo-theme-"] { /* .neo-phone-settings */
     --neo-phone-settings-background-color        : var(--neo-color-background-canvas);
-    --neo-phone-settings-section-background-color: var(--neo-color-background-surface-raised);
     --neo-phone-settings-section-border-color    : var(--neo-color-border-default);
     --neo-phone-settings-section-border-radius   : var(--neo-radius-large);
     --neo-phone-settings-text-color              : var(--neo-color-text-default);

@@ -1,8 +1,5 @@
 .portal-header-toolbar {
-    /* The canvas's night sky: the header keeps its own ground, whatever a default toolbar reads */
-    background-color: var(--portal-header-background-color, var(--neo-toolbar-background-color));
-    box-shadow      : var(--portal-header-shadow);
-    z-index         : 8;
+    z-index: 8;
 
     .neo-button.neo-button-ghost {
         &:hover,

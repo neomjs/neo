@@ -4,11 +4,18 @@
     padding: var(--neo-toolbar-padding);
 }
 
-/* A container inside a bar is layout, not a region, and paints no fill (#22295 rule 29). Each container carries its
-   own theme class, which re-binds the variable on itself, so the rule names the descendants instead of relying on
-   inheritance. A region inside a bar that wants a fill paints it in its own sheet. */
-.neo-toolbar .neo-container {
+/* A container inside a bar is layout, not a region, and paints no fill unless it is raised itself (#22295 rule 29,
+   #22732). Each container carries its own theme class, which re-binds the variable on itself, so the rule names the
+   descendants instead of relying on inheritance. A region inside a bar that wants a fill sets `raised: true` or paints
+   it in its own sheet. */
+.neo-toolbar .neo-container:where(:not(.neo-raised)) {
     --neo-container-background-color: transparent;
+}
+
+.neo-toolbar.neo-raised {
+    --neo-toolbar-background-color: var(--neo-container-raised-background-color);
+
+    box-shadow: var(--neo-container-raised-box-shadow);
 }
 
 /* A toolbar's buttons take their theme's toolbar size, whatever an ancestor raises a button to, such as the Portal's

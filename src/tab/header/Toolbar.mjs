@@ -1,6 +1,11 @@
 import BaseToolbar from '../../toolbar/Base.mjs';
 
 /**
+ * @summary Tab-strip header toolbar (`role="tablist"`) managing semantic tab buttons and focus-gated pane actions.
+ *
+ * `.neo-tab-header-toolbar` sets `background-color: transparent` so standalone tab strips sit directly on their host
+ * surface, while `ui: 'inline'` on `Neo.tab.Container` paints `--neo-tab-header-inline-background-color`.
+ *
  * @class Neo.tab.header.Toolbar
  * @extends Neo.toolbar.Base
  */

@@ -1,6 +1,11 @@
 import BaseToolbar from '../../toolbar/Base.mjs';
 
 /**
+ * @summary Column header toolbar for `Neo.grid.Container` managing sort, filter, drag-reorder, and body column geometry.
+ *
+ * `.neo-grid-header-toolbar` lays out a zero-padding row whose visible band is painted by its
+ * `Neo.grid.header.Button` items (`--neo-grid-header-button-background-color`) rather than `--neo-toolbar-background-color`.
+ *
  * @class Neo.grid.header.Toolbar
  * @extends Neo.toolbar.Base
  */
