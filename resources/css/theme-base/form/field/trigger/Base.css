@@ -3,4 +3,5 @@
     --neo-trigger-border-width          : var(--neo-border-width-thin);
     --neo-trigger-color                 : var(--neo-color-text-muted);
     --neo-trigger-color-hover           : var(--neo-color-text-accent);
+    --neo-trigger-width                 : var(--neo-space-6); /* WCAG 2.5.8: a target is at least 24 px */
 }

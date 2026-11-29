@@ -336,6 +336,28 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
         expect(matFocused.triggers[0].height).toBeCloseTo(54, 0);
     });
 
+    test('gives every trigger segment the theme\'s trigger width: 24 px by default, 48 px where a theme sets it', async ({page}) => {
+        const
+            dateField = style => mountField(page, {importPath: '../form/field/Date.mjs', ntype: 'datefield', style, value: '2026-12-02'}),
+            defaultId = await dateField({margin: '12px'}),
+            wideId    = await dateField({margin: '12px', '--neo-trigger-width': '48px'}),
+            numberId  = await mountField(page, {importPath: '../form/field/Number.mjs', ntype: 'numberfield', clearable: true, value: 7});
+
+        await expect(page.locator(`#${defaultId} .neo-trigger-clear`)).toBeVisible();
+
+        for (const [id, width] of [[defaultId, 24], [wideId, 48]]) {
+            const {triggers} = await readFieldGeometry(page, id);
+
+            expect(triggers).toHaveLength(2);
+            triggers.forEach(t => expect(t.width).toBeCloseTo(width, 0))
+        }
+
+        // The spinner's buttons fill their segment
+        const num = await readFieldGeometry(page, numberId);
+
+        num.spins.forEach(s => expect(s.width).toBeCloseTo(num.triggers.find(t => t.cls.includes('neo-spin-buttons')).width, 0))
+    });
+
     // Material's theme sheets do not load in this harness, so its row geometry comes in as the variables they set
     for (const [geometry, style] of [
         ['Neo', {margin: '12px'}],
@@ -353,7 +375,8 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
         test(`docks the ChipField trigger strip in its first row: the whole field at one row, closed below once chips wrap (${geometry})`, async ({page}) => {
             const
                 store     = {data: Array.from({length: 8}, (_, i) => ({id: String(i + 1), name: `Tag ${i + 1}`}))},
-                chipField = value => mountField(page, {importPath: '../form/field/Chip.mjs', ntype: 'chipfield', labelText: 'Tags', store, style, value}),
+                // Wide enough that one chip and the input share a row beside Material's 48 px triggers
+                chipField = value => mountField(page, {importPath: '../form/field/Chip.mjs', ntype: 'chipfield', labelText: 'Tags', store, style, value, width: 420}),
                 emptyId   = await chipField([]),
                 oneId     = await chipField(['1']),
                 wrapId    = await chipField(['1', '2', '3', '4', '5', '6', '7', '8']),
