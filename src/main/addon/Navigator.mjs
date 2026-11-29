@@ -165,20 +165,16 @@ class Navigator extends Base {
     }
 
     /**
+     * @summary Returns the next matching item in the given direction, leaving wrapping to the caller.
      * @param {Number} direction
      * @param {Object} data
+     * @returns {HTMLElement|null}
      */
     navigateGetAdjacent(direction=1, data) {
         let {treeWalker} = data;
 
-        // Walk forwards or backwards to the next or previous node which matches our selector
         treeWalker.currentNode = this.navigatorGetActiveItem(data) || data.subject;
-        treeWalker[direction < 0 ? 'previousNode' : 'nextNode']();
-
-        // A walker that finds no target keeps its current node; the callers own wrapping
-        if (treeWalker.currentNode !== data.activeItem) {
-            return treeWalker.currentNode
-        }
+        return direction < 0 ? treeWalker.previousNode() : treeWalker.nextNode()
     }
 
     /**
@@ -311,13 +307,13 @@ class Navigator extends Base {
     navigateTargetChildListChange(mutations, data) {
         this.fixItemFocusability(data);
 
-        if (data.keepFocusIndex) {
-            // Active item gone.
-            // Try to activate the item at the same index;
-            if (data.activeItem && !data.subject.contains(data.activeItem)) {
-                const allItems = data.subject.querySelectorAll(data.selector);
+        if (data.activeItem && !data.subject.contains(data.activeItem)) {
+            const allItems = data.subject.querySelectorAll(data.selector);
 
-                allItems.length && this.navigateTo({
+            if (!allItems.length) {
+                this.setActiveItem(null, data)
+            } else if (data.keepFocusIndex) {
+                this.navigateTo({
                     data,
                     target: allItems[Math.max(Math.min(data.activeIndex, allItems.length - 1), 0)]
                 })
@@ -425,7 +421,8 @@ class Navigator extends Base {
     }
 
     /**
-     * @param {HTMLElement} newActiveElement
+     * @summary Updates the active option, or clears this subscription’s active reference when the option is null.
+     * @param {HTMLElement|Number|null} newActiveElement
      * @param {Object} data
      */
     setActiveItem(newActiveElement, data) {
@@ -441,8 +438,19 @@ class Navigator extends Base {
         data.previousActiveRecordId = data.activeRecordId;
         (data.previousActiveItem = data.activeItem)?.classList.remove(data.activeCls);
         (data.activeItem = newActiveElement)?.classList.add(data.activeCls);
-        data.activeIndex = newActiveElement ? allItems.indexOf(newActiveElement) : -1;
         data.activeRecordId = newActiveElement?.dataset.recordId;
+
+        if (!newActiveElement) {
+            delete data.activeIndex;
+
+            if (!data.focusOnly && data.eventSource.getAttribute('aria-activedescendant') === data.previousActiveItem?.id) {
+                data.eventSource.removeAttribute('aria-activedescendant')
+            }
+
+            return
+        }
+
+        data.activeIndex = allItems.indexOf(newActiveElement);
 
         data.scrollIntoView !== false && newActiveElement.scrollIntoView({
             behavior: 'smooth',
@@ -576,6 +584,7 @@ class Navigator extends Base {
         data = target?.$navigator;
 
         if (data) {
+            this.setActiveItem(null, data);
             delete target.$navigator;
             data.targetMutationMonitor.disconnect();
             data.eventSource.removeEventListener('keydown', data.l1);

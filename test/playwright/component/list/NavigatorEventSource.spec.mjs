@@ -195,3 +195,63 @@ test('omitted clickSelector preserves native form submit when pressing Enter in 
 
     expect(counts).toEqual({itemClicks: 1, submits: 1})
 });
+
+/** @summary Mounts an input-backed list and activates its first option from the keyboard. */
+async function activateExternalOption(page) {
+    await page.evaluate(() => {
+        const host = document.createElement('div');
+        host.innerHTML = [
+            '<input id="nav-query" role="combobox" aria-controls="nav-results">',
+            '<ul id="nav-results" role="listbox"><li id="nav-first" role="option">Alpha</li></ul>',
+            '<ul id="nav-other-results" role="listbox"><li id="nav-other" role="option">Other result</li></ul>'
+        ].join('');
+        document.body.appendChild(host);
+
+        Neo.main.addon.Navigator.subscribe({
+            id            : 'nav-results',
+            eventSource   : 'nav-query',
+            keepFocusIndex: true,
+            nextKey       : 'ArrowDown',
+            previousKey   : 'ArrowUp',
+            selector      : 'li'
+        })
+    });
+
+    const input = page.locator('#nav-query');
+    await input.press('ArrowDown');
+    await expect(input).toHaveAttribute('aria-activedescendant', 'nav-first');
+    return input
+}
+
+test('clears the active descendant on empty and resumes navigation when options return', async ({page}) => {
+    const input = await activateExternalOption(page),
+          list  = page.locator('#nav-results');
+
+    await list.evaluate(el => el.replaceChildren());
+    await expect(input).not.toHaveAttribute('aria-activedescendant', /.+/);
+    await input.press('ArrowDown');
+    await input.press('Enter');
+    await expect(input).not.toHaveAttribute('aria-activedescendant', /.+/);
+    await expect(input).toBeFocused();
+
+    await list.evaluate(el => {el.innerHTML = '<li id="nav-returned" role="option">Beta</li>'});
+    await input.press('ArrowDown');
+    await expect(input).toHaveAttribute('aria-activedescendant', 'nav-returned');
+    await expect(input).toBeFocused()
+});
+
+test('clears only its own active descendant on unsubscribe', async ({page}) => {
+    const input = await activateExternalOption(page);
+
+    await page.evaluate(() => Neo.main.addon.Navigator.unsubscribe({id: 'nav-results'}));
+    await expect(input).not.toHaveAttribute('aria-activedescendant', /.+/);
+
+    await page.evaluate(() => Neo.main.addon.Navigator.subscribe({
+        id: 'nav-results', eventSource: 'nav-query', selector: 'li', nextKey: 'ArrowDown'
+    }));
+    await input.press('ArrowDown');
+    await expect(input).toHaveAttribute('aria-activedescendant', 'nav-first');
+    await input.evaluate(el => el.setAttribute('aria-activedescendant', 'nav-other'));
+    await page.evaluate(() => Neo.main.addon.Navigator.unsubscribe({id: 'nav-results'}));
+    await expect(input).toHaveAttribute('aria-activedescendant', 'nav-other')
+});
