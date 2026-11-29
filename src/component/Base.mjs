@@ -2079,7 +2079,9 @@ class Component extends Abstract {
     revertFocusOnDeparture() {
         let me = this;
 
-        me.containsFocus && me.getFocusReturnTarget()?.focus(undefined, false, me.focusReturnPreventScroll, undefined, me.id)
+        me.containsFocus && me.getFocusReturnTarget()?.focus(
+            undefined, false, me.focusReturnPreventScroll || undefined, undefined, me.id
+        )
     }
 
     /**
