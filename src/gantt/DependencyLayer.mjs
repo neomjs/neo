@@ -374,6 +374,7 @@ class DependencyLayer extends Component {
      * milestone whose label sits immediately to the right of its diamond — turns at the row boundary next to its source,
      * where no bar or milestone label stands, and drops in a stub left of its target: a run through the source row or
      * intermediate rows would cross milestone labels or bars starting on the same date.
+     * Start-to-finish uses the same row gap with opposite stubs, leaving left and approaching from the right.
      * @param {Number}  x1                    The link's start x in pixels
      * @param {Number}  y1                    The link's start y in pixels
      * @param {Number}  x2                    The link's end x in pixels
@@ -383,11 +384,12 @@ class DependencyLayer extends Component {
      * @returns {String}
      */
     buildPathD(x1, y1, x2, y2, type='FS', fromMilestone=false) {
-        let normType = String(type || 'FS').toUpperCase(),
-            r1       = Math.round(x1 * 100) / 100,
-            ry1      = Math.round(y1 * 100) / 100,
-            r2       = Math.round(x2 * 100) / 100,
-            ry2      = Math.round(y2 * 100) / 100;
+        let normType  = String(type || 'FS').toUpperCase(),
+            direction = normType === 'SF' ? -1 : 1,
+            r1        = Math.round(x1 * 100) / 100,
+            ry1       = Math.round(y1 * 100) / 100,
+            r2        = Math.round(x2 * 100) / 100,
+            ry2       = Math.round(y2 * 100) / 100;
 
         if (normType === 'SS') {
             let turnX = Math.min(r1, r2) - ARROW_STUB_PX;
@@ -399,14 +401,14 @@ class DependencyLayer extends Component {
             return `M ${r1} ${ry1} L ${turnX} ${ry1} L ${turnX} ${ry2} L ${r2} ${ry2}`
         }
 
-        if (!fromMilestone && r2 >= r1 + ARROW_STUB_PX * 2) {
+        if (direction > 0 && !fromMilestone && r2 >= r1 + ARROW_STUB_PX * 2) {
             let midX = Math.round(((r1 + r2) / 2) * 100) / 100;
             return `M ${r1} ${ry1} L ${midX} ${ry1} L ${midX} ${ry2} L ${r2} ${ry2}`
         }
 
         let half  = Math.max(1, this.rowHeight || 48) / 2,
-            outX  = r1 + ARROW_STUB_PX,
-            inX   = r2 - ARROW_STUB_PX,
+            outX  = r1 + direction * ARROW_STUB_PX,
+            inX   = r2 - direction * ARROW_STUB_PX,
             turnY = Math.round((ry2 < ry1 ? ry1 - half : ry1 + half) * 100) / 100;
 
         return `M ${r1} ${ry1} L ${outX} ${ry1} L ${outX} ${turnY} L ${inX} ${turnY} L ${inX} ${ry2} L ${r2} ${ry2}`

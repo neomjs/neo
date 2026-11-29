@@ -78,7 +78,7 @@ test('the buffered horizontal window intersects the rounded SVG route, including
         expect(byId.get('left')).toEqual(['left', layer.id + '__dep__left', 'M 100 12 L 88 12 L 88 36 L 100 36']);
         expect(byId.get('right')[2]).toBe('M 208.01 60 L 220.01 60 L 220.01 84 L 208.01 84');
         // A return turns on the boundary between rows c and b (y 48), never through b's bar at its centre (y 36)
-        expect(byId.get('return-sf')[2]).toBe('M 200.01 60 L 212.01 60 L 212.01 48 L 96 48 L 96 12 L 108 12');
+        expect(byId.get('return-sf')[2]).toBe('M 200.01 60 L 188.01 60 L 188.01 48 L 120 48 L 120 12 L 108 12');
         expect(byId.get('return-fs')[2]).toBe('M 208.01 60 L 220.01 60 L 220.01 48 L 88 48 L 88 12 L 100 12');
         expect(byId.get('forward')[2]).toBe('M 108 12 L 154.01 12 L 154.01 60 L 200.01 60');
         // The left edge needs overscan to touch x=88. The right edge rounds out to 220.01.
@@ -86,7 +86,7 @@ test('the buffered horizontal window intersects the rounded SVG route, including
         expect(project(86, 1)).toEqual([]);
         expect(project(220.01, 1)).toEqual(['right','return-fs'].map(id => byId.get(id)));
         expect(project(220.011, 1)).toEqual([]);
-        expect(project(212.01, 1)).toContainEqual(byId.get('return-sf'));
+        expect(project(188.01, 1)).toContainEqual(byId.get('return-sf'));
         expect(project(150, 1)).toEqual(['return-sf','forward','return-fs'].map(id => byId.get(id)));
         expect(project(800, 20)).toEqual([]);
         store.collapse('parent');
@@ -140,7 +140,8 @@ test('links into and out of a milestone meet the left and right points of its di
             {id: 'to-gate-fs',   fromId: 'work-a', toId: 'gate',   type: 'FS'},
             {id: 'from-gate-fs', fromId: 'gate',   toId: 'work-b', type: 'FS'},
             {id: 'from-gate-ss', fromId: 'gate',   toId: 'work-b', type: 'SS'},
-            {id: 'to-gate-ff',   fromId: 'work-a', toId: 'gate',   type: 'FF'}
+            {id: 'to-gate-ff',   fromId: 'work-a', toId: 'gate',   type: 'FF'},
+            {id: 'to-gate-sf',   fromId: 'work-a', toId: 'gate',   type: 'SF'}
         ]}),
         axis      = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1}),
         layer     = Neo.create(DependencyLayer, {
@@ -154,7 +155,8 @@ test('links into and out of a milestone meet the left and right points of its di
         expect(byId.get('to-gate-fs').d).toMatch(new RegExp(`^M 100 20 .* L ${160 - half} 60$`));
         expect(byId.get('from-gate-fs').d).toBe(`M ${160 + half} 60 L ${160 + half + 12} 60 L ${160 + half + 12} 80 L 208 80 L 208 100 L 220 100`);
         expect(byId.get('from-gate-ss').d).toMatch(new RegExp(`^M ${160 - half} 60 .* L 220 100$`));
-        expect(byId.get('to-gate-ff').d).toMatch(new RegExp(`^M 100 20 .* L ${160 + half} 60$`))
+        expect(byId.get('to-gate-ff').d).toMatch(new RegExp(`^M 100 20 .* L ${160 + half} 60$`));
+        expect(byId.get('to-gate-sf').d).toBe(`M 40 20 L 28 20 L 28 40 L ${160 + half + 12} 40 L ${160 + half + 12} 60 L ${160 + half} 60`)
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }
