@@ -290,7 +290,7 @@ class DateSelector extends Component {
         if (value === false) {
             let me = this;
 
-            if (me.cachedUpdate && me.cachedUpdate.getTime() !== me.dateFromValue(me.value).getTime()) {
+            if (me.cachedUpdate && me.cachedUpdate.getTime() !== DateUtil.toLocalNoon(me.value).getTime()) {
                 me.afterSetValue(me.value, DateUtil.convertToyyyymmdd(me.cachedUpdate))
             }
 
@@ -460,7 +460,7 @@ class DateSelector extends Component {
 
         if (value) {
             if (!me.isUpdating) {
-                me.currentDate = me.dateFromValue(value);
+                me.currentDate = DateUtil.toLocalNoon(value);
 
                 me.fire('change', {
                     component: me,
@@ -697,6 +697,29 @@ class DateSelector extends Component {
     }
 
     /**
+     * @summary Clamps a `Date` instance into `[minValue, maxValue]` on calendar-day boundaries when either bound is configured.
+     * @param {Date} date
+     * @returns {Date}
+     * @protected
+     */
+    clampDateToBounds(date) {
+        let me      = this,
+            target  = DateUtil.toLocalNoon(date),
+            maxDate = me.maxValue && DateUtil.toLocalNoon(me.maxValue),
+            minDate = me.minValue && DateUtil.toLocalNoon(me.minValue);
+
+        if (minDate && target < minDate) {
+            return minDate
+        }
+
+        if (maxDate && target > maxDate) {
+            return maxDate
+        }
+
+        return date
+    }
+
+    /**
      * @summary Closes the month and year selector. A focus inside it moves to the header label first: removing the
      * focused node would let the focus leave the date selector, and a date field closes its picker when it does.
      * @returns {Promise<void>}
@@ -767,12 +790,10 @@ class DateSelector extends Component {
             todayDay        = today.getDate(),
             isCurrentMonth  = today.getFullYear() === currentYear && today.getMonth() === currentMonth,
             fullDateFormat  = new Intl.DateTimeFormat(me.locale, {dateStyle: 'full'}),
-            maxDate         = me.maxValue && me.dateFromValue(me.maxValue),
-            minDate         = me.minValue && me.dateFromValue(me.minValue),
-            valueDate       = me.dateFromValue(me.value),
-            valueDay        = valueDate.getDate(),
-            valueMonth      = valueDate.getMonth(),
-            valueYear       = valueDate.getFullYear(),
+            valueDate       = me.value ? DateUtil.toLocalNoon(me.value) : null,
+            valueDay        = valueDate?.getDate(),
+            valueMonth      = valueDate?.getMonth(),
+            valueYear       = valueDate?.getFullYear(),
             daysInMonth     = DateUtil.getDaysInMonth(currentDate),
             firstDayInMonth = DateUtil.getFirstDayOfMonth(currentDate),
             firstDayOffset  = firstDayInMonth - me.weekStartDay,
@@ -826,7 +847,7 @@ class DateSelector extends Component {
                     config.cls.push('neo-weekend')
                 }
 
-                if (maxDate && date > maxDate || minDate && date < minDate) {
+                if (me.isDateDisabled(date)) {
                     NeoArray.add(config.cls, 'neo-disabled')
                 }
 
@@ -842,10 +863,14 @@ class DateSelector extends Component {
                 }
 
                 if (valueYear === currentYear && valueMonth === currentMonth && day === valueDay) {
-                    config['aria-selected'] = true;
-                    config.cls.push('neo-selected');
-                    me.selectionModel.items = [cellId]; // silent update
-                    activeCellConfig = activeCellConfig || config
+                    if (!config.cls.includes('neo-disabled')) {
+                        config['aria-selected'] = true;
+                        config.cls.push('neo-selected');
+                        me.selectionModel.items = [cellId]; // silent update
+                        activeCellConfig = activeCellConfig || config
+                    } else {
+                        me.selectionModel.items = []
+                    }
                 }
 
                 if (cellId === me.selectionModel.navigationId) {
@@ -881,25 +906,15 @@ class DateSelector extends Component {
     }
 
     /**
-     * @summary Focuses the pending keyboard destination, or the committed day when no preview exists.
+     * @summary Focuses the pending keyboard destination, the committed day, or the first enabled day cell.
      */
     focusCurrentItem() {
-        this.focus(this.selectionModel.navigationId || this.selectionModel.items[0])
-    }
+        let me       = this,
+            targetId = me.selectionModel.navigationId ||
+                       me.selectionModel.items[0] ||
+                       VDomUtil.find(me.getCenterContentEl(), {tabIndex: 0})?.vdom.id;
 
-    /**
-     * @summary Reads a date-only value at local noon, preserving its calendar day in every UTC offset.
-     * @param {String} value
-     * @returns {Date}
-     * @protected
-     */
-    dateFromValue(value) {
-        let [year, month, day] = String(value).split('-').map(Number),
-            date               = new Date(year, month - 1, day, 12);
-
-        date.setFullYear(year);
-
-        return date
+        targetId && me.focus(targetId)
     }
 
     /**
@@ -908,6 +923,10 @@ class DateSelector extends Component {
      */
     navigateToDate(date) {
         let me = this;
+
+        if (me.isDateDisabled(date)) {
+            return
+        }
 
         if (me.isUpdating) {
             me.cachedNavigationDate = date
@@ -920,11 +939,15 @@ class DateSelector extends Component {
     }
 
     /**
-     * @summary Commits a date through the existing selection path, including an unchanged date in an empty field picker.
+     * @summary Commits an enabled date through the selection path, including an unchanged date in an empty field picker.
      * @param {String} value
      */
     selectDate(value) {
         let me = this;
+
+        if (me.isDateDisabled(value)) {
+            return
+        }
 
         me._value = value;
         me.selectionModel.clearNavigation?.();
@@ -992,14 +1015,43 @@ class DateSelector extends Component {
     }
 
     /**
-     * @summary Commits the clicked calendar cell through the shared date-selection path.
+     * @summary Reports whether a date falls outside `minValue` or `maxValue`.
+     * @param {Date|String|null} value
+     * @returns {Boolean}
+     */
+    isDateDisabled(value) {
+        if (!value) {
+            return true
+        }
+
+        let me   = this,
+            date = DateUtil.toLocalNoon(value),
+            maxDate, minDate;
+
+        if (Number.isNaN(date.getTime())) {
+            return true
+        }
+
+        maxDate = me.maxValue && DateUtil.toLocalNoon(me.maxValue);
+        minDate = me.minValue && DateUtil.toLocalNoon(me.minValue);
+
+        return Boolean(maxDate && date > maxDate || minDate && date < minDate)
+    }
+
+    /**
+     * @summary Commits the clicked calendar cell through the shared date-selection path when enabled.
      * @param {Object} data
      */
     onCellClick(data) {
         let me     = this,
             cellEl = VDomUtil.find(me.vdom, data.path[0].id),
-            date   = me.currentDate; // cloned
+            date;
 
+        if (!cellEl || cellEl.vdom.cls.includes('neo-disabled')) {
+            return
+        }
+
+        date = me.currentDate; // cloned
         date.setDate(parseInt(cellEl.vdom.cn[0].text));
         date = DateUtil.convertToyyyymmdd(date);
 
@@ -1025,7 +1077,7 @@ class DateSelector extends Component {
             me.preserveHeaderFocus = me.mounted;
             date = me.currentDate; // cloned
             date.setMonth(date.getMonth() + monthIncrement);
-            me.value = DateUtil.convertToyyyymmdd(date)
+            me.value = DateUtil.convertToyyyymmdd(me.clampDateToBounds(date))
         }
     }
 
@@ -1074,11 +1126,11 @@ class DateSelector extends Component {
         if (monthIncrement) {
             date = me.currentDate; // cloned
             date.setMonth(date.getMonth() + monthIncrement);
-            me.value = DateUtil.convertToyyyymmdd(date)
+            me.value = DateUtil.convertToyyyymmdd(me.clampDateToBounds(date))
         } else if (yearIncrement) {
             date = me.currentDate; // cloned
             date.setFullYear(date.getFullYear() + yearIncrement);
-            me.value = DateUtil.convertToyyyymmdd(date)
+            me.value = DateUtil.convertToyyyymmdd(me.clampDateToBounds(date))
         }
     }
 
@@ -1100,21 +1152,12 @@ class DateSelector extends Component {
      * @protected
      */
     async onMonthYearSelect({month, year}) {
-        let me      = this,
-            date    = new Date(2000, 0, 1, 12),
-            maxDate = me.maxValue && me.dateFromValue(me.maxValue),
-            minDate = me.minValue && me.dateFromValue(me.minValue),
+        let me   = this,
+            date = new Date(2000, 0, 1, 12),
             value;
 
         date.setFullYear(year, month, Math.min(me.currentDate.getDate(), DateUtil.getDaysInMonth(new Date(year, month, 1))));
-
-        if (minDate && date < minDate) {
-            date = minDate
-        } else if (maxDate && date > maxDate) {
-            date = maxDate
-        }
-
-        value = DateUtil.convertToyyyymmdd(date);
+        value = DateUtil.convertToyyyymmdd(me.clampDateToBounds(date));
 
         await me.closeMonthYearSelector();
 
@@ -1128,7 +1171,11 @@ class DateSelector extends Component {
      * @param {String[]} items
      */
     onSelect(items) {
-        this.value = items[0].split('__')[1]
+        let value = items[0]?.split('__')[1];
+
+        if (value && !this.isDateDisabled(value)) {
+            this.value = value
+        }
     }
 
     /**
@@ -1245,7 +1292,7 @@ class DateSelector extends Component {
             me.isUpdating = true;
 
             me.promiseUpdate().then(async () => {
-                let isSettled = (!me.cachedUpdate || me.cachedUpdate.getTime() === me.dateFromValue(me.value).getTime()) &&
+                let isSettled = (!me.cachedUpdate || me.cachedUpdate.getTime() === DateUtil.toLocalNoon(me.value).getTime()) &&
                                           !me.cachedNavigationDate &&
                                           !me.cachedDayViewRebuild,
                     preserveHeaderFocus = me.preserveHeaderFocus;

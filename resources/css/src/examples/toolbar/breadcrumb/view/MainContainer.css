@@ -5,7 +5,10 @@
     gap             : 12px;
     padding         : 24px;
 
+    /* A region that holds a bar takes the bar's fill, so the header reads as one surface (#22295 rule 29) */
     .neo-breadcrumb-folders-header {
+        --neo-container-background-color: var(--neo-toolbar-background-color);
+
         border-bottom : 1px solid var(--neo-breadcrumb-folders-border-color);
         gap           : 8px 12px;
         padding-bottom: 8px;

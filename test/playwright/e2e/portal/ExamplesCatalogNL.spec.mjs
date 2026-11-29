@@ -387,7 +387,7 @@ test.describe('Portal examples section', () => {
             ['Forms & Fields', 4, 1],
             ['Dialogs & Overlays', 5, 2],
             ['Buttons, Menus & Toolbars', 6, 3],
-            ['Lists & Galleries', 9, 3],
+            ['Lists & Galleries', 10, 1],
             ['Scheduler', 13, 1],
             ['Apps', 10, 1]
         ]) {

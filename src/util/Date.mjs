@@ -165,6 +165,43 @@ class DateUtil extends Base {
                date1.getMonth()    === date2.getMonth()    &&
                date1.getDate()     === date2.getDate()
     }
+
+    /**
+     * @summary Normalizes a `Date`, ISO `yyyy-mm-dd` date string, or timestamp into local noon (`12:00:00`) of its
+     * calendar day, avoiding UTC midnight rollover, time-of-day skew in day-bound comparisons, and DST midnight gaps
+     * across date selectors, calendars, schedulers, and Gantt charts.
+     * @param {Date|Number|String} value
+     * @returns {Date}
+     */
+    static toLocalNoon(value) {
+        if (Neo.isString(value)) {
+            if (/^[+-]?\d{4,}-\d{2}-\d{2}$/.test(value)) {
+                return new Date(`${value}T12:00:00`)
+            }
+
+            if (/^\d{1,4}-\d{1,2}-\d{1,2}$/.test(value)) {
+                let [year, month, day] = value.split('-').map(Number),
+                    date               = new Date(year, month - 1, day, 12);
+
+                date.setFullYear(year);
+
+                return date
+            }
+        }
+
+        let source = Neo.typeOf(value) === 'Date' ? value : new Date(value);
+
+        if (Number.isNaN(source.getTime())) {
+            return new Date(NaN)
+        }
+
+        let year = source.getFullYear(),
+            date = new Date(year, source.getMonth(), source.getDate(), 12);
+
+        date.setFullYear(year);
+
+        return date
+    }
 }
 
 export default Neo.setupClass(DateUtil);
