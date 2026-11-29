@@ -1,5 +1,25 @@
-import {test, expect}      from '@playwright/test';
-import {resolveStartTheme} from '../../../../src/util/Theme.mjs';
+import {test, expect}                            from '@playwright/test';
+import {getThemeResourcePath, resolveStartTheme} from '../../../../src/util/Theme.mjs';
+
+test('theme resources resolve beside the workspace or distribution using the existing worker layout', () => {
+    const cases = [
+        ['development', '/workspace/src/worker/App.mjs', '/workspace'],
+        ['development', '/workspace/node_modules/neo.mjs/src/worker/App.mjs', '/workspace'],
+        ['dist/development', '/workspace/dist/development/appworker.js', '/workspace/dist/development'],
+        ['dist/esm', '/workspace/dist/esm/src/worker/App.mjs', '/workspace/dist/esm'],
+        ['dist/production', '/workspace/dist/production/appworker.js', '/workspace/dist/production']
+    ];
+
+    for (const [environment, worker, base] of cases) {
+        const workerBasePath = worker.slice(0, worker.lastIndexOf('/') + 1),
+              location       = 'https://example.invalid' + worker,
+              config         = {environment, workerBasePath};
+
+        for (const filename of ['theme-map.json', 'theme-hooks.json']) {
+            expect(new URL(getThemeResourcePath(filename, config), location).pathname).toBe(base + '/resources/' + filename)
+        }
+    }
+});
 
 test.describe('Neo.util.Theme resolveStartTheme', () => {
     const themes = ['neo-theme-light', 'neo-theme-neo-dark'];

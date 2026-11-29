@@ -1,5 +1,8 @@
-import Component           from '../../../../src/component/Base.mjs';
-import SourceViewComponent from './SourceViewComponent.mjs';
+import Component              from '../../../../src/component/Base.mjs';
+import SourceViewComponent    from './SourceViewComponent.mjs';
+import {getThemeResourcePath} from '../../../../src/util/Theme.mjs';
+
+const manifests = new Map();
 
 /**
  * @class Docs.view.classdetails.HeaderComponent
@@ -74,6 +77,58 @@ class HeaderComponent extends Component {
             })
         }
 
+        me.update();
+        me.addThemeHooks(className)
+    }
+
+    /**
+     * @summary Shows the public CSS hooks for the current Engine class when its build provides them.
+     * @param {String} className Docs class name.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async addThemeHooks(className) {
+        if (!className.startsWith('Neo.')) return;
+
+        const me   = this,
+              path = getThemeResourcePath('theme-hooks.json', Neo.config),
+              file = className.slice(4).replaceAll('.', '/') + '.css';
+
+        if (!manifests.has(path)) {
+            manifests.set(path, fetch(path)
+                .then(response => response.ok ? response.json() : null)
+                .catch(() => null))
+        }
+
+        const manifest = await manifests.get(path),
+              hooks    = manifest?.schemaVersion === 1 && manifest.components?.[file];
+
+        if (me.isDestroyed || me.record?.className !== className || !Array.isArray(hooks) || !hooks.length) return;
+
+        me.vdom.cn.push({
+            tag: 'details',
+            cls: ['neo-docs-theme-hooks'],
+            cn : [
+                {tag: 'summary', text: 'Theme hooks'},
+                {
+                    tag: 'dl',
+                    cn : hooks.flatMap(hook => [{
+                        tag: 'dt',
+                        cn : [{tag: 'code', text: hook.name}]
+                    }, {
+                        tag: 'dd',
+                        cn : [
+                            hook.roles.length && {tag: 'div', text: 'Roles · ' + hook.roles.join(', ')},
+                            hook.declaredIn.length && {tag: 'div', text: 'Declared in · ' + hook.declaredIn.join(', ')},
+                            ...hook.readers.map(({property, selector, line}) => ({
+                                tag : 'div',
+                                text: [property, selector, `src/${file}:${line}`].filter(Boolean).join(' · ')
+                            }))
+                        ].filter(Boolean)
+                    }])
+                }
+            ]
+        });
         me.update()
     }
 }

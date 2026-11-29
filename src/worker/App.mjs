@@ -1,15 +1,15 @@
-import Neo                 from '../Neo.mjs';
-import Base                from './Base.mjs';
-import CanvasGroups        from './CanvasGroups.mjs';
-import HiddenTick          from './HiddenTick.mjs';
-import Message             from './Message.mjs';
-import Application         from '../controller/Application.mjs';
-import InstanceManager     from '../manager/Instance.mjs';
-import DomEventManager     from '../manager/DomEvent.mjs';
-import FocusManager        from '../manager/Focus.mjs';
-import HashHistory         from '../util/HashHistory.mjs';
-import {getThemeNamespace} from '../util/Theme.mjs';
-import {generateUUID}     from '../util/UUID.mjs';
+import Neo                                       from '../Neo.mjs';
+import Base                                      from './Base.mjs';
+import CanvasGroups                              from './CanvasGroups.mjs';
+import HiddenTick                                from './HiddenTick.mjs';
+import Message                                   from './Message.mjs';
+import Application                               from '../controller/Application.mjs';
+import InstanceManager                           from '../manager/Instance.mjs';
+import DomEventManager                           from '../manager/DomEvent.mjs';
+import FocusManager                              from '../manager/Focus.mjs';
+import HashHistory                               from '../util/HashHistory.mjs';
+import {getThemeNamespace, getThemeResourcePath} from '../util/Theme.mjs';
+import {generateUUID}                            from '../util/UUID.mjs';
 
 // A terminated worker or closed channel need not deliver either leg or an error event.
 const vdomReplyTimeout = 30_000;
@@ -903,8 +903,7 @@ class App extends Base {
 
         let me       = this,
             {config} = Neo,
-            {data}   = msg,
-            url      = 'resources/theme-map.json';
+            {data}   = msg;
 
         Neo.windowConfigs = Neo.windowConfigs || {};
 
@@ -913,19 +912,7 @@ class App extends Base {
         if (!me.themeMapFetchStarted) {
             me.themeMapFetchStarted = true;
 
-            if (config.environment === 'development' || config.environment === 'dist/esm') {
-                url = `../../${url}`
-            }
-
-            if (config.workerBasePath?.includes('node_modules')) {
-                url = `../../${url}`
-            }
-
-            if (url[0] !== '.') {
-                url = `./${url}`
-            }
-
-            fetch(url)
+            fetch(getThemeResourcePath('theme-map.json', config))
                 .then(response => response.json())
                 .then(data => {me.createThemeMap(data)});
         }

@@ -29,6 +29,20 @@ export function getThemeNamespace(className, appThemeFolder) {
 }
 
 /**
+ * @summary Locates a theme resource relative to the App worker in the current build.
+ * @param {String} filename Resource filename.
+ * @param {Object} config Worker configuration.
+ * @returns {String} Worker-relative resource path.
+ */
+export function getThemeResourcePath(filename, {environment, workerBasePath}) {
+    let prefix = environment === 'development' || environment === 'dist/esm' ? '../../' : '';
+
+    if (workerBasePath?.includes('node_modules')) prefix += '../../';
+
+    return (prefix || './') + 'resources/' + filename
+}
+
+/**
  * @summary The classic theme of the same scheme, for a requested Neo theme an app does not configure.
  * @type {Object<String, String>}
  */

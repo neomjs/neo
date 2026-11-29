@@ -19,6 +19,37 @@ const tabHeader = (page, route) => page.locator(`.neo-tab-header-button[href="#$
 test.describe('Docs app class and source routes', () => {
     test.beforeAll(ensureDocsOutput);
 
+    test('a class detail reads its theme hooks once and leaves other classes unchanged', async ({page}) => {
+        let requests = 0;
+
+        await page.route('**/resources/theme-hooks.json', route => {
+            requests++;
+            return route.fulfill({json: {
+                schemaVersion: 1,
+                components   : {
+                    'button/Base.css': [{
+                        name      : '--neo-button-primary-background-color-hover',
+                        roles     : ['--neo-color-background-accent-hover'],
+                        declaredIn: ['theme-base/button/Base.css'],
+                        readers   : [{property: '--neo-button-background-color-hover', selector: '&.neo-button-primary', line: 248}]
+                    }]
+                }
+            }})
+        });
+
+        await page.goto(DOCS + '#/viewClass/Neo.button.Base');
+        const details = page.locator('[id="Neo.button.Base"] .neo-docs-theme-hooks');
+        await details.locator('summary').click();
+        await expect(details).toContainText('--neo-button-primary-background-color-hover');
+        await expect(details).toContainText('--neo-color-background-accent-hover');
+        await expect(details).toContainText('src/button/Base.css:248');
+
+        await page.evaluate(() => {location.hash = '/viewClass/Neo.component.DateSelector'});
+        await expect(tabHeader(page, '/viewClass/Neo.component.DateSelector')).toHaveClass(/pressed/);
+        await expect(page.locator('[id="Neo.component.DateSelector"] .neo-docs-theme-hooks')).toHaveCount(0);
+        expect(requests).toBe(1)
+    });
+
     test('a class tree click moves the URL to the class route, and a reload restores the active tab', async ({page}) => {
         const route = '/viewClass/Neo.form.field.TextArea';
 

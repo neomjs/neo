@@ -20,4 +20,22 @@
         font-weight    : 800;
         text-shadow    : var(--neo-docs-classdetails-header-text-shadow);
     }
+
+    .neo-docs-theme-hooks {
+        margin-top   : 0.75em;
+        overflow-wrap: anywhere;
+
+        summary {
+            cursor     : pointer;
+            font-weight: 600;
+        }
+
+        dt {
+            margin-top: 0.5em;
+        }
+
+        dd {
+            margin-inline-start: 1em;
+        }
+    }
 }
