@@ -246,13 +246,16 @@ class GridContainer extends BaseContainer {
         /**
          * The grid.View that holds the bodies, and the place for what the View owns: `{selectionModel: null}` selects
          * nothing, `{selectionModel: {module: CellModel}}` names the model, `{stripedRows: false}` stripes no body.
-         * A subclass's value and an instance's merge deep. On a live grid, an object merges into the existing View.
-         * @member {Object|Neo.grid.View|null} [view_={[isDescriptor]:true,merge:'deep',value:null}]
+         * A View class is the shorthand for `{module: ViewClass}`, so a subclass's value and an instance's merge deep in
+         * either form. On a live grid, an object merges into the existing View, except for {@link #getOwnedViewConfig}.
+         * @member {Object|Function|Neo.grid.View|null} view_=null
          * @reactive
          */
         view_: {
             [isDescriptor]: true,
-            merge         : 'deep',
+            merge         : (defaultValue, instanceValue) => Neo.mergeConfig(
+                GridContainer.toViewConfig(defaultValue), GridContainer.toViewConfig(instanceValue), 'deep'
+            ),
             value         : null
         }
     }
@@ -983,33 +986,38 @@ class GridContainer extends BaseContainer {
 
     /**
      * Triggered before the view config gets changed. The View holds the bodies, so {@link #construct} creates it once
-     * the configs are applied, and `view` stays `null` until then. The container's own keys win over the configured
-     * ones, and a 14.0 body config's `stripedRows` seeds the View's. On a live grid, an object merges into the
-     * existing View, which keeps its identity.
+     * the configs are applied, and `view` stays `null` until then. A 14.0 body config's `stripedRows` seeds the View's,
+     * the configured View wins over the seed, and {@link #getOwnedViewConfig} wins over both. On a live grid, an
+     * object merges into the existing View, which keeps its identity, and the keys the grid owns are left out.
      * @param {Object|Function|null} value    A config object or a View class
      * @param {Neo.grid.View|null}   oldValue The live View, or null before it exists
      * @returns {Neo.grid.View|null}
      * @protected
      */
     beforeSetView(value, oldValue) {
-        let me = this;
+        let me = this,
+            body, owned;
 
         if (!me.configsApplied) {
             me.#pendingView = value;
             return null
         }
 
+        owned = me.getOwnedViewConfig();
+
         if (oldValue) {
             // The setter parks the incoming object in the backing field, and the bodies the merge renders read the View
             me._view = oldValue;
-            Neo.typeOf(value) === 'Object' && oldValue.set(value);
+            Neo.typeOf(value) === 'Object' && oldValue.set(Object.fromEntries(Object.entries(value).filter(([key]) => !(key in owned))));
             return oldValue
         }
 
+        body = me.body;
+
         return ClassSystemUtil.beforeSetInstance({
-            stripedRows: me.body.stripedRows, ...(Neo.typeOf(value) === 'NeoClass' ? {module: value} : value),
-            appName    : me.appName, contentSizedRows: me.contentSizedRows, flex: 1, gridContainer: me,
-            isLoading  : me.isLoading, items: [me.body], theme: me.theme, windowId: me.windowId
+            ...Object.hasOwn(body.originalConfig || {}, 'stripedRows') && {stripedRows: body.stripedRows},
+            ...me.constructor.toViewConfig(value),
+            ...owned
         }, View)
     }
 
@@ -1565,6 +1573,21 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * @summary The View configs the grid owns. It passes them when it creates the View, and a `view` object set on a
+     * live grid cannot change them: the View's place, its bodies and its owner stay the grid's.
+     * @returns {Object}
+     * @protected
+     */
+    getOwnedViewConfig() {
+        let me = this;
+
+        return {
+            appName  : me.appName, contentSizedRows: me.contentSizedRows, flex: 1, gridContainer: me,
+            isLoading: me.isLoading, items: [me.body], theme: me.theme, windowId: me.windowId
+        }
+    }
+
+    /**
      * @param {Object} data
      */
     onColumnsMutate(data) {
@@ -2036,6 +2059,16 @@ class GridContainer extends BaseContainer {
             store             : me.store?.toJSON(),
             useTriStateSorting: me.useTriStateSorting
         }
+    }
+
+    /**
+     * @summary A View class is the shorthand for `{module: ViewClass}`. The `view` descriptor's merge normalizes both
+     * sides, so a subclass's class and an instance's object, or the reverse, merge deep instead of replacing.
+     * @param {Object|Function|null} value A View config, a View class or null
+     * @returns {Object|null}
+     */
+    static toViewConfig(value) {
+        return Neo.typeOf(value) === 'NeoClass' ? {module: value} : value
     }
 
     /**

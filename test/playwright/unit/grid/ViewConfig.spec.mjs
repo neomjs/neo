@@ -55,6 +55,24 @@ class CustomView extends GridView {
 
 Neo.setupClass(CustomView);
 
+class StripelessView extends GridView {
+    static config = {
+        className  : 'Test.Unit.Grid.ViewConfig.StripelessView',
+        stripedRows: false
+    }
+}
+
+Neo.setupClass(StripelessView);
+
+class ClassViewGrid extends GridContainer {
+    static config = {
+        className: 'Test.Unit.Grid.ViewConfig.ClassViewGrid',
+        view     : CustomView
+    }
+}
+
+Neo.setupClass(ClassViewGrid);
+
 const createStore = () => Neo.create(Store, {
     data : [{id: 1, name: 'one'}, {id: 2, name: 'two'}],
     model: {fields: [{name: 'id', type: 'Integer'}, {name: 'name', type: 'String'}]}
@@ -109,6 +127,28 @@ test.describe('grid.Container#view', () => {
         expect(byModule.view.stripedRows).toBe(false)
     });
 
+    test('a View class merges like {module: ViewClass}: a subclass\'s class keeps an instance\'s object, and the reverse', () => {
+        let classFirst  = create(ClassViewGrid, {view: {selectedRecordField: 'mark'}}),
+            objectFirst = create(ConfiguredGrid, {view: CustomView});
+
+        expect(classFirst.view).toBeInstanceOf(CustomView);
+        expect(classFirst.view.selectedRecordField).toBe('mark');
+
+        expect(objectFirst.view).toBeInstanceOf(CustomView);
+        expect(objectFirst.view.selectedRecordField, 'the subclass object survives').toBe('flag')
+    });
+
+    test('a View class default applies unless a body config supplies stripedRows', () => {
+        let classDefault = create(GridContainer, {view: StripelessView}),
+            bodySeed     = create(GridContainer, {body: {stripedRows: true}, view: StripelessView});
+
+        expect(classDefault.view.stripedRows).toBe(false);
+        expect(classDefault.body.stripedRows).toBe(false);
+
+        expect(bodySeed.view.stripedRows, 'a 14.0 body config seeds the View').toBe(true);
+        expect(bodySeed.body.stripedRows).toBe(true)
+    });
+
     test('on a live grid, an object merges into the existing View, which keeps its identity', async () => {
         let grid = create(GridContainer),
             view = grid.view;
@@ -127,6 +167,20 @@ test.describe('grid.Container#view', () => {
         expect(view.selectionModel.ntype).toBe('selection-grid-cellmodel');
         expect(view.stripedRows).toBe(false);
         expect(grid.body.stripedRows).toBe(false)
+    });
+
+    test('a live view object cannot change what the grid owns: the View\'s owner, bodies and place', async () => {
+        let grid = create(GridContainer),
+            view = grid.view;
+
+        grid.view = {flex: 2, gridContainer: null, items: [], stripedRows: false};
+
+        expect(grid.view).toBe(view);
+        expect(view.gridContainer).toBe(grid);
+        expect(view.items).toContain(grid.body);
+        expect(view.flex).toBe(1);
+        expect(grid.body.stripedRows, 'the View-owned key still reaches the bodies').toBe(false);
+        expect(() => view.updateBodies()).not.toThrow()
     });
 
     test('viewConfig is gone: assigning it throws with a pointer to view', () => {
