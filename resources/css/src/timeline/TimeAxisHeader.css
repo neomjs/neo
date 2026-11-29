@@ -64,6 +64,14 @@
         }
     }
 
+    /* `overflow: clip` hides the `::after` trailing edge grid/header/Button.css draws outside the button. A box-shadow
+       is the button's own paint: it shows across unused width as the body's last column does (timeline/Column.css),
+       and the toolbar still clips it where the timeline ends its region */
+    &:last-child,
+    &:last-child:hover {
+        box-shadow: 1px 0 var(--neo-grid-header-button-border-right-color), inset 0 -1px var(--neo-grid-container-border-color);
+    }
+
     .neo-timeline-header-row {
         box-sizing: border-box;
         flex      : 1 1 50%;
