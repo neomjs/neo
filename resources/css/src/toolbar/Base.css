@@ -4,6 +4,13 @@
     padding: var(--neo-toolbar-padding);
 }
 
+/* A container inside a bar is layout, not a region, and paints no fill (#22295 rule 29). Each container carries its
+   own theme class, which re-binds the variable on itself, so the rule names the descendants instead of relying on
+   inheritance. A region inside a bar that wants a fill paints it in its own sheet. */
+.neo-toolbar .neo-container {
+    --neo-container-background-color: transparent;
+}
+
 /* A toolbar's buttons take their theme's toolbar size, whatever an ancestor raises a button to, such as the Portal's
    calls to action. Each theme declares `--toolbar-button-*` on its own scope, so in a nested scope the nearest theme
    wins, and zero specificity leaves a toolbar's own size, such as the taskbar's, in charge. */
