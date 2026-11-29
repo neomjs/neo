@@ -1,6 +1,7 @@
 import {test, expect}       from '@playwright/test';
 import fs                   from 'node:fs';
 import path                 from 'node:path';
+import postcss              from 'postcss';
 import {fileURLToPath}      from 'node:url';
 import {findSelectorBlocks} from '../../../../buildScripts/util/check-theme-value-files.mjs';
 import flattenCss           from '../../util/flattenCss.mjs';
@@ -10,16 +11,12 @@ const
     repoRoot  = path.resolve(__dirname, '../../../..'),
     srcPath   = path.join(repoRoot, 'resources/css/src/component/Carousel.css'),
     themes    = [
-        {name: 'theme-light',     selector: ':root .neo-theme-light',        path: path.join(repoRoot, 'resources/css/theme-light/component/Carousel.css')},
-        {name: 'theme-dark',      selector: ':root .neo-theme-dark',         path: path.join(repoRoot, 'resources/css/theme-dark/component/Carousel.css')},
+        {name: 'Classic Light',   selector: ':root .neo-theme-light',        path: path.join(repoRoot, 'resources/css/theme-classic/component/Carousel.css')},
+        {name: 'Classic Dark',    selector: ':root .neo-theme-dark',         path: path.join(repoRoot, 'resources/css/theme-classic/component/Carousel.css')},
         {name: 'theme-base',      selector: '[class*="neo-theme-"]',         path: path.join(repoRoot, 'resources/css/theme-base/component/Carousel.css')},
         {name: 'theme-cyberpunk', selector: ':root .neo-theme-cyberpunk',    path: path.join(repoRoot, 'resources/css/theme-cyberpunk/component/Carousel.css')}
     ],
     flat      = file => flattenCss(fs.readFileSync(path.join(repoRoot, 'resources/css', file), 'utf8'));
-
-const extractDefinedTokens = source => new Set(
-    [...source.matchAll(/^\s*(--neo-carousel-[a-z0-9-]+)\s*:/gm)].map(m => m[1])
-);
 
 const extractConsumedTokens = source => new Set(
     [...source.matchAll(/var\(\s*(--[a-z0-9-]+)/g)].map(m => m[1])
@@ -53,14 +50,17 @@ test.describe('Neo.component.Carousel theme variable files', () => {
             consumed = [...extractConsumedTokens(src)].sort();
 
         for (const theme of themes) {
-            expect(fs.existsSync(theme.path), `${theme.name}/component/Carousel.css exists`).toBe(true);
+            expect(fs.existsSync(theme.path), `${theme.name} Carousel sheet exists`).toBe(true);
 
             const
-                content = fs.readFileSync(theme.path, 'utf8'),
-                defined = [...extractDefinedTokens(content)].sort();
+                content = postcss.parse(fs.readFileSync(theme.path, 'utf8')),
+                rule    = content.nodes.find(node => node.type === 'rule' && node.selector === theme.selector);
 
-            expect(content.replace(/^\s*\/\*[\s\S]*?\*\/\s*/, '').startsWith(theme.selector), `${theme.name} uses ${theme.selector}`).toBe(true);
-            expect(defined, `${theme.name} defines all consumed --carousel-* tokens`).toEqual(consumed);
+            expect(rule, `${theme.name} uses ${theme.selector}`).toBeDefined();
+            const defined = rule.nodes.filter(node => node.type === 'decl' && node.prop.startsWith('--neo-carousel-'))
+                .map(node => node.prop).sort();
+
+            expect(defined, `${theme.name} defines all consumed --neo-carousel-* tokens`).toEqual(consumed);
             expect(findSelectorBlocks(theme.path), `${theme.name} declares variables only`).toEqual([]);
         }
     });
@@ -69,7 +69,7 @@ test.describe('Neo.component.Carousel theme variable files', () => {
         const
             cyberGlobal = flat('theme-cyberpunk/Global.css'),
             cyberTheme  = flat('theme-cyberpunk/component/Carousel.css'),
-            lightTheme  = flat('theme-light/component/Carousel.css'),
+            lightTheme  = flat('theme-classic/component/Carousel.css'),
             structural  = flat('src/component/Carousel.css');
 
         const parseDeclarations = css => {

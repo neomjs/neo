@@ -6,6 +6,45 @@ import {test, expect} from '@playwright/test';
  * in a live browser + App Worker runtime.
  */
 test.describe('Stylesheet theme-map loading and layered setCssVariable', () => {
+    test('loads both Classic schemes from one sheet and resolves the local radius role', async ({page}) => {
+        const requests = [];
+        page.on('request', request => requests.push(new URL(request.url()).pathname));
+        await page.route('**/empty-viewport/neo-config.json', async route => {
+            const response = await route.fetch();
+            await route.fulfill({json: {...await response.json(), themes: ['neo-theme-light', 'neo-theme-dark']}})
+        });
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await expect(page.locator('#component-test-viewport')).toBeAttached();
+
+        const button = await page.evaluate(() => Neo.worker.App.createNeoInstance({
+            importPath: '../button/Base.mjs', ntype: 'button', parentId: 'component-test-viewport', text: 'Classic'
+        }));
+        await expect(page.locator('#' + button.id)).toBeVisible();
+
+        const actual = await page.evaluate(() => {
+            const light = document.createElement('div'),
+                  dark  = document.createElement('div'),
+                  read  = node => [getComputedStyle(node).colorScheme, getComputedStyle(node).borderRadius];
+
+            light.className = 'neo-theme-light neo-button';
+            dark.className  = 'neo-theme-dark neo-button';
+            light.append(dark);
+            document.body.append(light);
+
+            const result = {light: read(light), dark: read(dark)};
+            light.style.setProperty('--neo-radius-small', '13px');
+            result.overridden = read(light);
+            result.nested     = read(dark);
+            light.remove();
+
+            return result
+        });
+
+        expect(actual).toEqual({light: ['light', '3px'], dark: ['dark', '0px'], overridden: ['light', '13px'], nested: ['dark', '0px']});
+        expect(requests.filter(path => path.endsWith('/theme-classic/Global.css'))).toHaveLength(1);
+        expect(requests.filter(path => path.endsWith('/theme-classic/button/Base.css'))).toHaveLength(1)
+    });
+
     test('editing a compiled Material widget variable updates its role scopes in that scheme only', async ({page}) => {
         await page.route('**/empty-viewport/neo-config.json', async route => {
             const response = await route.fetch();
@@ -69,7 +108,7 @@ test.describe('Stylesheet theme-map loading and layered setCssVariable', () => {
 
             json.themes = {
                 ...(json.themes || {}),
-                'neo-theme-dark'     : ['theme-dark'],
+                'neo-theme-dark'     : ['theme-classic'],
                 'neo-theme-neo-dark' : ['theme-neo-fixture'],
                 'neo-theme-neo-light': ['theme-neo-fixture']
             };
@@ -78,7 +117,7 @@ test.describe('Stylesheet theme-map loading and layered setCssVariable', () => {
                 ...(list || ['src']),
                 'theme-base',
                 'theme-neo-fixture',
-                'theme-dark'
+                'theme-classic'
             ])];
 
             json.Neo.Global      = withFixture(json.Neo.Global);
@@ -132,7 +171,7 @@ test.describe('Stylesheet theme-map loading and layered setCssVariable', () => {
                 '    }',
                 '}'
             ].join('\n'),
-            '/dist/development/css/theme-dark/Global.css': [
+            '/dist/development/css/theme-classic/Global.css': [
                 '@layer neo.roles, neo.base, neo.theme, neo.rules;',
                 '@layer neo.roles {',
                 '    :root .neo-theme-dark {',

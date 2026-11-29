@@ -1,0 +1,21 @@
+:where(.neo-theme-light) { /* .neo-desktop-app-window: a white sheet with the dialog's border, shadow and blue icons */
+    --neo-desktop-app-window-background-color: #fff;
+    --neo-desktop-app-window-border-color    : var(--neo-dialog-border-color, #ddd);
+    --neo-desktop-app-window-color           : #2b2b2b;
+    --neo-desktop-app-window-glyph-color     : #fff;
+    --neo-desktop-app-window-icon-color      : var(--neo-dialog-icon-color, #1c60a0);
+    --neo-desktop-app-window-box-shadow          : var(--neo-dialog-box-shadow, 0 5px 10px rgba(0, 0, 0, .4));
+    --neo-desktop-app-window-border-radius   : 16px;
+    --neo-desktop-app-window-icon-border-radius : 7px;
+}
+
+:where(.neo-theme-dark) { /* .neo-desktop-app-window: the dialog's border, shadow and header ink on the theme's grey */
+    --neo-desktop-app-window-background-color: var(--neo-global-background-color, #323232);
+    --neo-desktop-app-window-border-color    : var(--neo-dialog-border-color, #3c3f41);
+    --neo-desktop-app-window-color           : var(--neo-dialog-header-color, floralwhite);
+    --neo-desktop-app-window-glyph-color     : #fff;
+    --neo-desktop-app-window-icon-color      : var(--neo-dialog-icon-color, floralwhite);
+    --neo-desktop-app-window-box-shadow          : var(--neo-dialog-box-shadow, 0 5px 10px rgba(0, 0, 0, .4));
+    --neo-desktop-app-window-border-radius   : 16px;
+    --neo-desktop-app-window-icon-border-radius : 7px;
+}

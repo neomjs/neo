@@ -501,6 +501,53 @@ test.describe('Board, basic example: one store, two views', () => {
         await testInfo.attach('board-basic-390', {body: await page.screenshot(), contentType: 'image/png'})
     });
 
+    test('phone landscape keeps a full card row and the table on screen', async ({page, neuralLink}, testInfo) => {
+        await page.setViewportSize({width: 402, height: 714});
+        await open(page, neuralLink);
+
+        const panels  = page.locator('.board-example-body'),
+              measure = () => panels.evaluate(node => {
+                  const board     = node.querySelector('.neo-board'),
+                        boardRect = board.getBoundingClientRect(),
+                        table     = node.querySelector('.board-example-list'),
+                        row       = table.querySelector('.neo-grid-row')?.getBoundingClientRect(),
+                        cards     = [...board.querySelectorAll('.neo-board-column-body')].filter(column => {
+                            const body = column.getBoundingClientRect(),
+                                  card = column.querySelector('.neo-board-card')?.getBoundingClientRect();
+
+                            return card?.height > 0 && card.top >= Math.max(body.top, boardRect.top) &&
+                                card.bottom <= Math.min(body.bottom, boardRect.bottom, innerHeight)
+                        }).length;
+
+                  return {
+                      cards,
+                      horizontalScroll: board.scrollWidth > board.clientWidth,
+                      tableHeight     : table.offsetHeight,
+                      tableRowVisible : row?.height > 0 && row.bottom <= Math.min(table.getBoundingClientRect().bottom, innerHeight)
+                  }
+              });
+
+        await expect.poll(async () => (await measure()).tableHeight).toBe(260);
+
+        for (const [width, height] of [[714, 402], [844, 390]]) {
+            await page.setViewportSize({width, height});
+            await expect.poll(measure, `${width} × ${height}`).toMatchObject({
+                cards: 5, horizontalScroll: true, tableRowVisible: true
+            });
+            await testInfo.attach(`board-basic-${width}x${height}`, {body: await page.screenshot(), contentType: 'image/png'})
+        }
+
+        await page.setViewportSize({width: 640, height: 320});
+        await panels.evaluate(node => {node.scrollTop = node.scrollHeight});
+        await expect.poll(async () => (await measure()).tableRowVisible, 'the table can scroll into view with short browser chrome').toBe(true);
+        await panels.evaluate(node => {node.scrollTop = 0});
+
+        for (const [width, height] of [[402, 714], [1440, 900]]) {
+            await page.setViewportSize({width, height});
+            await expect.poll(async () => (await measure()).tableHeight, `${width} × ${height}`).toBe(260)
+        }
+    });
+
     test('with swimlanes, every lane header reads toggle, title and count from its start and keeps them in view, also on a board narrower than its columns', async ({page, neuralLink}) => {
         const {app, boardId, storeId} = await open(page, neuralLink),
               lanes                   = ['Alpha', 'Beta', 'Gamma'],
