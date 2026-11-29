@@ -1915,6 +1915,12 @@
         "schemaType": "WebPage",
         "lastmod": "2026-11-23"
     },
+    "/examples/form/settings/index.html": {
+        "title": "Playback Settings — Web Worker JavaScript UI Demo | Neo.mjs",
+        "description": "Change switches, ranges and video quality on a phone-sized Settings screen. Save values and revert unsaved changes with touch or the keyboard.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-11-28"
+    },
     "/examples/form/validation/index.html": {
         "title": "Form Validation — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "A sign-up form validates as you type, blocks submit and lists the errors. Type a bad email, fix it, and sign up.",

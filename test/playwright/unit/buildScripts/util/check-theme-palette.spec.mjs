@@ -630,12 +630,14 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             `  neo-theme-material-dark (dark): ${material.pairs[1].formatted}`
         ]);
 
-        // Every checked pair passes its floor in both schemes of both palettes.
+        // Every checked pair passes its floor in every scheme of every palette the repository holds.
+        const paletteCount = inspectThemePalettes().palettes.length;
+
         for (const [foreground, background, floor] of CONTRAST_PAIRS) {
             const fromCommand = measureThemePairContrast(foreground, background, {theme: 'all'});
 
             expect(fromCommand.failures).toEqual([]);
-            expect(fromCommand.pairs).toHaveLength(4);
+            expect(fromCommand.pairs).toHaveLength(paletteCount);
             expect(fromCommand.pairs.every(({ratio}) => ratio >= floor)).toBe(true)
         }
 
