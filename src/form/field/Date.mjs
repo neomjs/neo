@@ -4,7 +4,8 @@ import DateUtil     from '../../util/Date.mjs';
 import Picker       from './Picker.mjs';
 
 /**
- * @summary Date input field paired with a floating `Neo.component.DateSelector` dialog and `minValue` / `maxValue` validation.
+ * @summary Date input field paired with a floating `Neo.component.DateSelector` dialog and `minValue` / `maxValue` validation
+ * parsed via `Neo.util.Date.convertFromyyyymmdd`.
  *
  * @class Neo.form.field.Date
  * @extends Neo.form.field.Picker
@@ -118,9 +119,13 @@ class DateField extends Picker {
             dayNameFormat: 'short',
             maxValue     : me.maxValue,
             minValue     : me.minValue,
-            value        : me.value || me.getInitialDateSelectorValue(),
+            ...(me.value ? {value: me.value} : null),
             ...me.dateSelectorConfig
         });
+
+        if (!me.value && !me.dateSelectorConfig?.value) {
+            me.dateSelector.value = me.getInitialDateSelectorValue()
+        }
 
         me.dateSelector.keys._keys.push(
             {fn: 'onContainerKeyDownEscape', key: 'Escape', scope: me.id}
@@ -225,24 +230,14 @@ class DateField extends Picker {
     }
 
     /**
-     * @summary Returns the local calendar day clamped into `[minValue, maxValue]` for an empty field's picker.
+     * @summary Parses the local calendar day via `DateUtil.convertFromyyyymmdd` and clamps it through `dateSelector#clampDateToBounds`.
      * @returns {String}
      * @protected
      */
     getInitialDateSelectorValue() {
-        let me            = this,
-            dateFromValue = DateSelector.prototype.dateFromValue,
-            date          = dateFromValue(new Date()),
-            maxDate       = me.maxValue && dateFromValue(me.maxValue),
-            minDate       = me.minValue && dateFromValue(me.minValue);
+        let today = DateUtil.convertFromyyyymmdd(DateUtil.convertToyyyymmdd(new Date()));
 
-        if (minDate && date < minDate) {
-            date = minDate
-        } else if (maxDate && date > maxDate) {
-            date = maxDate
-        }
-
-        return DateUtil.convertToyyyymmdd(date)
+        return DateUtil.convertToyyyymmdd(this.dateSelector.clampDateToBounds(today))
     }
 
     /**
@@ -378,7 +373,7 @@ class DateField extends Picker {
     }
 
     /**
-     * @summary Checks client-side validity, including native input state and `minValue` / `maxValue` bounds.
+     * @summary Checks client-side validity, parsing `yyyy-mm-dd` values via `DateUtil.convertFromyyyymmdd` against `minValue` and `maxValue`.
      * @param {Boolean} silent=true
      * @returns {Boolean} Returns true in case there are no client-side errors
      */
@@ -387,7 +382,6 @@ class DateField extends Picker {
             {maxValue, minValue, value} = me,
             returnValue                 = super.validate(silent),
             errorParam                  = {maxValue, minValue, value},
-            dateFromValue               = DateSelector.prototype.dateFromValue,
             valueDate;
 
         if (returnValue) {
@@ -395,15 +389,15 @@ class DateField extends Picker {
                 me._error   = me.errorTextInvalidDate;
                 returnValue = false
             } else if (value) {
-                valueDate = dateFromValue(value);
+                valueDate = DateUtil.convertFromyyyymmdd(value);
 
                 if (Number.isNaN(valueDate.getTime())) {
                     me._error   = me.errorTextInvalidDate;
                     returnValue = false
-                } else if (maxValue && valueDate > dateFromValue(maxValue)) {
+                } else if (maxValue && valueDate > DateUtil.convertFromyyyymmdd(maxValue)) {
                     me._error   = me.errorTextMaxValue(errorParam);
                     returnValue = false
-                } else if (minValue && valueDate < dateFromValue(minValue)) {
+                } else if (minValue && valueDate < DateUtil.convertFromyyyymmdd(minValue)) {
                     me._error   = me.errorTextMinValue(errorParam);
                     returnValue = false
                 }

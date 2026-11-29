@@ -697,21 +697,22 @@ class DateSelector extends Component {
     }
 
     /**
-     * @summary Clamps a `Date` instance into `[minValue, maxValue]` when either bound is configured.
+     * @summary Clamps a `Date` instance into `[minValue, maxValue]` on calendar-day boundaries when either bound is configured.
      * @param {Date} date
      * @returns {Date}
      * @protected
      */
     clampDateToBounds(date) {
         let me      = this,
+            target  = me.dateFromValue(date),
             maxDate = me.maxValue && me.dateFromValue(me.maxValue),
             minDate = me.minValue && me.dateFromValue(me.minValue);
 
-        if (minDate && date < minDate) {
+        if (minDate && target < minDate) {
             return minDate
         }
 
-        if (maxDate && date > maxDate) {
+        if (maxDate && target > maxDate) {
             return maxDate
         }
 
