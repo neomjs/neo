@@ -85,13 +85,13 @@ export const onStart = () => Neo.app({
         layout: {ntype: 'vbox', align: 'stretch'},
 
         items: [{
-            module    : GridContainer,
-            id        : 'grid-cell-editing',
-            flex      : 1,
-            listeners : announceCancel('grid-cell-editing'),
-            plugins   : [{module: CellEditing, id: 'grid-cell-editing-plugin'}],
-            store     : smallStore,
-            viewConfig: {selectionModel: CellModel},
+            module   : GridContainer,
+            id       : 'grid-cell-editing',
+            flex     : 1,
+            listeners: announceCancel('grid-cell-editing'),
+            plugins  : [{module: CellEditing, id: 'grid-cell-editing-plugin'}],
+            store    : smallStore,
+            view     : {selectionModel: CellModel},
 
             columns: [
                 {dataField: 'code',  text: 'Code',  width: 110, editable: true, locked: 'start'},
@@ -108,7 +108,7 @@ export const onStart = () => Neo.app({
             flex       : 1,
             listeners  : announceCancel('grid-cell-editing-pooled'),
             store      : pooledStore,
-            viewConfig : {selectionModel: CellModel},
+            view       : {selectionModel: CellModel},
 
             columns: Array.from({length: 40}, (_, c) => ({
                 dataField: `c${c}`,

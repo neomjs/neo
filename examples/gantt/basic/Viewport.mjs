@@ -143,9 +143,9 @@ class ProjectViewport extends Viewport {
 
     /** @summary Toggles the row stripes of every grid body, the locked Task column's included. */
     onStripes() {
-        const gantt = this.getReference('gantt');
-        gantt.stripedRows = !gantt.stripedRows;
-        this.getReference('stripes').pressed = gantt.stripedRows
+        const {view} = this.getReference('gantt');
+        view.stripedRows = !view.stripedRows;
+        this.getReference('stripes').pressed = view.stripedRows
     }
 
     /** @summary Toggles use of the project's working calendar. */

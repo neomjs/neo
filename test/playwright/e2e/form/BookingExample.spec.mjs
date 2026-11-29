@@ -62,17 +62,30 @@ test.describe('Booking form example', () => {
         test('Book names the missing fields, then books a day, a time and two services', async ({page}) => {
             await ready(page);
 
-            const book = page.locator(`${FORM} .booking-actions .neo-button`),
-                  day  = await today(page);
+            const book     = page.locator(`${FORM} .booking-actions .neo-button`),
+                  day      = await today(page),
+                  dayInput = page.locator(`${FORM} .neo-datefield input`);
 
             // Nothing picked: Book names every field still needed, in the error colour
             await book.tap();
             await expect(page.locator(STATUS)).toHaveText('Still needed: Day, Time, Services.');
             await expect(page.locator(STATUS)).toHaveClass(/booking-status-fix/);
 
+            const nativeFocusEvents = await dayInput.evaluateHandle(input => {
+                const events = [];
+
+                input.addEventListener('focus', event => events.push(event.type), {once: true});
+                return events
+            });
+
             await trigger(page, 'neo-datefield').tap();
-            await page.locator(`${PICKER} [id$="__${day}"]`).tap();
-            await expect(page.locator(`${FORM} .neo-datefield input`)).toHaveValue(day);
+
+            const dayCell = page.locator(`${PICKER} [id$="__${day}"]`);
+
+            await expect(dayCell).toBeFocused();
+            expect(await nativeFocusEvents.jsonValue()).toEqual([]);
+            await dayCell.tap();
+            await expect(dayInput).toHaveValue(day);
             await expect(page.locator(STATUS)).not.toHaveClass(/booking-status-fix/);
 
             // The time list stays open over the field below after a pick: a tap on the heading closes it

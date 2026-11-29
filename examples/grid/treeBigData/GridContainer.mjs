@@ -55,10 +55,12 @@ class GridContainer extends BaseGridContainer {
          */
         store: MainStore,
         /**
-         * @member {Boolean} stripedRows=false
+         * @member {Object} view={stripedRows:false}
          * @reactive
          */
-        stripedRows: false
+        view: {
+            stripedRows: false
+        }
     }
 
     /**

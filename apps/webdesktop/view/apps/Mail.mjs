@@ -31,12 +31,12 @@ class Mail extends Container {
          * @member {Object[]} items
          */
         items: [{
-            module    : GlassGrid,
-            cls       : ['webdesktop-mail-inbox'],
-            flex      : 1.4,
-            reference : 'inbox',
-            viewConfig: {selectionModel: {module: RowModel}},
-            columns   : [
+            module   : GlassGrid,
+            cls      : ['webdesktop-mail-inbox'],
+            flex     : 1.4,
+            reference: 'inbox',
+            view     : {selectionModel: {module: RowModel}},
+            columns  : [
                 {dataField: 'from',     text: 'From',     width: 140},
                 {dataField: 'subject',  text: 'Subject',  flex : 1},
                 {dataField: 'received', text: 'Received', width: 104, renderer: ({value}) => receivedFormat.format(value)}

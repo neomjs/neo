@@ -1,6 +1,6 @@
 import {test, expect} from '../../fixtures.mjs';
 
-test('the Gantt\'s stripedRows reaches the locked Task column and the timeline, and Stripe rows toggles it', async ({page, neuralLink}) => {
+test('the Gantt View\'s stripedRows reaches the locked Task column and the timeline, and Stripe rows toggles it', async ({page, neuralLink}) => {
     await page.goto('/examples/gantt/basic/index.html');
     await expect(page.locator('.neo-timeline-bar[data-event-id="survey"]')).toBeVisible();
 
@@ -16,12 +16,12 @@ test('the Gantt\'s stripedRows reaches the locked Task column and the timeline, 
     expect((await bodies()).length).toBe(2);
     await expect.poll(stripedBodies).toBe(2);
 
-    // A set on the Gantt reaches both bodies, not only the center one
-    await app.setProperties(gantt.id, {stripedRows: false});
+    // A view config set on the Gantt merges into its View and reaches both bodies, not only the center one
+    await app.setProperties(gantt.id, {view: {stripedRows: false}});
     await expect.poll(async () => (await bodies()).map(body => body.stripedRows)).toEqual([false, false]);
     await expect.poll(stripedBodies).toBe(0);
 
-    await app.setProperties(gantt.id, {stripedRows: true});
+    await app.setProperties(gantt.id, {view: {stripedRows: true}});
     await expect.poll(stripedBodies).toBe(2);
 
     // The header toggle drives the same config

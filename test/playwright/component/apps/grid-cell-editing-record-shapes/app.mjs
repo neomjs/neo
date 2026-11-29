@@ -116,7 +116,7 @@ export const onStart = () => Neo.app({
             cellEditing: true,
             flex       : 1,
             store      : nestedStore,
-            viewConfig : {selectionModel: CellModel},
+            view       : {selectionModel: CellModel},
 
             columns: [
                 {dataField: 'id',             text: '#',         width: 60},
@@ -138,7 +138,7 @@ export const onStart = () => Neo.app({
             cellEditing: true,
             flex       : 1,
             store      : treeStore,
-            viewConfig : {selectionModel: CellModel},
+            view       : {selectionModel: CellModel},
 
             columns: [
                 {dataField: 'name',     text: 'Name',     type: 'tree', width: 250, editable: true},
