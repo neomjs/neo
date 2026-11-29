@@ -139,8 +139,7 @@
                 margin-right: 0.3em;
                 padding     : 0;
 
-                /* Theme Neo paints these controls flat with the rule at the end of this file, so the
-                   hover state is declared here, above it, and a disabled control keeps no hover state. */
+                /* Header hover also applies to themes that opt into the content-sized controls. */
                 &:hover:not(.neo-disabled) {
                     background-color: var(--neo-dialog-header-button-background-color-hover, transparent);
                 }
@@ -154,8 +153,7 @@
                 }
             }
 
-            /* The glyph draws at text size inside a fixed box: the neo themes unset the button's own size, so the
-               box keeps every control a 24px target (WCAG 2.2 SC 2.5.8) */
+            /* The fixed glyph box keeps a content-sized button at least 24px tall. */
             .neo-button-glyph {
                 align-items    : center;
                 color          : var(--neo-dialog-icon-color);
@@ -196,12 +194,12 @@
     position: absolute;
 }
 
-/* Theme Neo paints the header buttons flat and content-sized. The rule outweighs twelve of the
-   fifteen button background states; the ghost, secondary and tertiary :active states keep theirs
-   through !important. It stays a rule, not tokens, so a new button variant still applies inside a
-   dialog header in every other theme. */
-:is(.neo-theme-neo-dark, .neo-theme-neo-light) .neo-dialog .neo-header-toolbar .neo-button {
-    background-color: transparent;
-    height          : unset;
-    min-width       : unset;
+/* Only an explicit header height selects the flat treatment. The enabled hover rule and important
+   variant presses keep their priority. */
+@container style(--neo-dialog-header-button-height) {
+    .neo-dialog.neo-panel .neo-header-toolbar .neo-button {
+        background-color: transparent;
+        height          : var(--neo-dialog-header-button-height);
+        min-width       : auto;
+    }
 }
