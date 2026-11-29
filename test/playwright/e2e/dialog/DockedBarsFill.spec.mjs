@@ -157,3 +157,76 @@ for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
         expect(whenCleared.footerShadow).toBe('none')
     });
 }
+
+for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
+    test(`${theme}: desktop AppWindow header bar paints raised: true and restores its glass fill when cleared`, async ({page, neuralLink}) => {
+        await page.goto(`/examples/desktop/basic/index.html?theme=${theme}`);
+
+        const nlApp = await neuralLink.connectToApp('DesktopBasic'),
+              icon  = page.locator('.neo-desktop-launcher .neo-list-item:not(.neo-list-header)').filter({hasText: 'Notes'});
+
+        await expect(icon).toBeVisible();
+        await icon.dblclick();
+
+        const appWindow = page.locator('.neo-dialog.neo-desktop-app-window').filter({hasText: 'Notes'}).first();
+
+        await expect(appWindow).toBeVisible();
+
+        const {atRestOwn, elevation, headerColor, headerId, raisedFill} = await appWindow.evaluate(element => {
+            const header = element.querySelector('.neo-header-toolbar'),
+                  probe  = document.createElement('div');
+
+            element.appendChild(probe);
+            probe.style.backgroundColor = 'var(--neo-container-raised-background-color)';
+            probe.style.boxShadow       = 'var(--neo-container-raised-box-shadow)';
+
+            const style      = getComputedStyle(probe),
+                  raisedFill = style.backgroundColor,
+                  elevation  = style.boxShadow;
+
+            probe.remove();
+
+            return {
+                atRestOwn  : getComputedStyle(header).backgroundColor,
+                elevation,
+                headerColor: getComputedStyle(header.querySelector('.neo-panel-header-text')).color,
+                headerId   : header.id,
+                raisedFill
+            }
+        });
+
+        expect(atRestOwn).toBe('rgba(0, 0, 0, 0)');
+
+        await nlApp.setProperties(headerId, {raised: true});
+        await expect(appWindow.locator('.neo-header-toolbar')).toHaveClass(/neo-raised/);
+
+        const whenRaised = await appWindow.evaluate(element => {
+            const header = element.querySelector('.neo-header-toolbar');
+
+            return {
+                headerColor : getComputedStyle(header.querySelector('.neo-panel-header-text')).color,
+                headerOwn   : getComputedStyle(header).backgroundColor,
+                headerShadow: getComputedStyle(header).boxShadow
+            }
+        });
+
+        expect(whenRaised.headerOwn).toBe(raisedFill);
+        expect(whenRaised.headerShadow).toBe(elevation);
+        expect(whenRaised.headerColor).toBe(headerColor);
+
+        await nlApp.setProperties(headerId, {raised: false});
+        await expect(appWindow.locator('.neo-header-toolbar')).not.toHaveClass(/neo-raised/);
+
+        const whenCleared = await appWindow.evaluate(element => {
+            const header = element.querySelector('.neo-header-toolbar');
+
+            return {
+                headerOwn   : getComputedStyle(header).backgroundColor,
+                headerShadow: getComputedStyle(header).boxShadow
+            }
+        });
+
+        expect(whenCleared.headerOwn).toBe('rgba(0, 0, 0, 0)');
+        expect(whenCleared.headerShadow).toBe('none')
+    });
+}
