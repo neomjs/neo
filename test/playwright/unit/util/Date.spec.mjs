@@ -7,6 +7,7 @@ setup({
 });
 
 import {test, expect} from '@playwright/test';
+import {execFileSync} from 'node:child_process';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import DateUtil       from '../../../../src/util/Date.mjs';
@@ -44,6 +45,25 @@ test.describe('Neo.util.Date', () => {
     test('convertToyyyymmdd returns the local calendar day as yyyy-mm-dd', () => {
         expect(DateUtil.convertToyyyymmdd(new Date(2024, 4, 17, 13, 45))).toBe('2024-05-17');
         expect(DateUtil.convertToyyyymmdd(new Date(2024, 0, 9))).toBe('2024-01-09')
+    });
+
+    test('convertToyyyymmdd preserves the local day with a historical Berlin offset', () => {
+        const days   = ['1800-01-01', '-000001-01-01'],
+              output = execFileSync(process.execPath, ['--input-type=module', '--eval', `
+                  import './src/Neo.mjs';
+                  import DateUtil from './src/util/Date.mjs';
+
+                  const dates = ${JSON.stringify(days)}.map(day =>
+                      DateUtil.convertToyyyymmdd(DateUtil.convertFromyyyymmdd(day)));
+
+                  process.stdout.write(JSON.stringify(dates));
+              `], {
+                  cwd     : new URL('../../../../', import.meta.url),
+                  encoding: 'utf8',
+                  env     : {...process.env, TZ: 'Europe/Berlin'}
+              });
+
+        expect(JSON.parse(output)).toEqual(days)
     });
 
     test('formatWall formats UTC wall-clock dates and inclusive ranges without local-zone rollover', () => {
