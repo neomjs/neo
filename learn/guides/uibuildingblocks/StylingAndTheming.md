@@ -2,6 +2,46 @@
 
 This guide provides a comprehensive overview of how to style your Neo.mjs applications, from basic component styling to creating entirely new themes.
 
+## Find a theme hook
+
+Start with the part and state you want to change. In `resources/css/src/button/Base.css`, the hover rule reads a button variable. The `.neo-button-primary` variant gives that variable its primary value. The shared bindings in `resources/css/theme-base/button/Base.css` show the roles behind the component defaults.
+
+### One primary button
+
+Search for **primary** to find the Button variant. The **accent** roles supply its action colors. Set the variant's component variable on the button itself to change a single state.
+
+```javascript readonly
+{
+    ntype: 'button',
+    text : 'Publish',
+    ui   : 'primary',
+    style: {
+        '--neo-button-primary-background-color-hover': 'var(--neo-color-background-accent-active)'
+    }
+}
+```
+
+Hover Publish. Its fill changes from the resting accent to the active accent for the current scheme. In Neo, you’ll see the color normally used when pressing the button. Material uses the same color for hover and active.
+
+### A group of controls
+
+If you look for **focus-color**, the shared role is `--neo-color-focus-ring`. Set it on the container when related controls should share a focus color. The inline role gives that container a local CSS scope in its current theme.
+
+```javascript readonly
+{
+    ntype: 'container',
+    style: {'--neo-color-focus-ring': 'var(--neo-color-border-warning)'},
+    items: [
+        {ntype: 'button', text: 'Publish', ui: 'primary'},
+        {ntype: 'button', text: 'Preview'}
+    ]
+}
+```
+
+Tab through the two buttons to see the warning-colored outline. Set the role to `null` in the container's `style` config to restore its inherited value. A descendant with an explicitly assigned theme starts its own theme boundary.
+
+For defaults that apply throughout a theme, set roles in that theme's `Global.css`. Set widget-specific values in its component file, using its declared theme class.
+
 ## The Core Concepts
 
 Styling in Neo.mjs is a layered system designed for both performance and flexibility. It combines component-level styles, a plain-CSS theme engine, and a lazy-loading mechanism to ensure that only the necessary CSS is loaded at any given time.
