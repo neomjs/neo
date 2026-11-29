@@ -1,0 +1,1440 @@
+{
+  "released": "https://neomjs.com",
+  "tree": "/private/tmp/neo-22725-dev.Tx3pcl",
+  "runs": [
+    {
+      "surface": "apps/portal",
+      "scheme": "neo-theme-neo-light",
+      "route": "/learn",
+      "frames": {
+        "released": "frames/apps-portal-light-route-1-released.png",
+        "dev": "frames/apps-portal-light-route-1-dev.png"
+      },
+      "sides": {
+        "released": {
+          "status": "ok",
+          "observed": "neo-theme-neo-light",
+          "via": "switcher",
+          "route": "/learn"
+        },
+        "dev": {
+          "status": "ok",
+          "observed": "neo-theme-neo-light",
+          "via": "switcher",
+          "route": "/learn"
+        }
+      },
+      "coverage": {
+        "button": [
+          6,
+          6
+        ],
+        "toolbar": [
+          1,
+          1
+        ],
+        "list-item": [
+          6,
+          6
+        ]
+      },
+      "outcome": "differs",
+      "rows": [
+        {
+          "key": "button#0 Neo.mjs",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#1 Learn",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 1,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#2 News",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 2,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#3 Examples",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 3,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#4 Connect",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 4,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "toolbar#0 Neo.mjsLearnNewsExamples",
+          "group": "toolbar",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "list-item#0 What Is Neo.mjs?",
+          "group": "list-item",
+          "property": "color",
+          "released": "rgba(62, 99, 221, 1)",
+          "dev": "rgba(14, 15, 19, 1)",
+          "devIndex": 0,
+          "equalValue": [
+            "--neo-color-background-inverse",
+            "--neo-color-text-default",
+            "--neo-list-container-list-color",
+            "--neo-list-item-color-selected"
+          ],
+          "owner": {
+            "variable": "--neo-list-item-color-selected",
+            "declared": "var(--neo-color-text-default)"
+          }
+        },
+        {
+          "key": "list-item#1 1. The friction — what a",
+          "group": "list-item",
+          "property": "color",
+          "released": "rgba(69, 75, 66, 1)",
+          "dev": "rgba(62, 68, 88, 1)",
+          "devIndex": 1,
+          "equalValue": [
+            "--neo-color-text-muted",
+            "--neo-list-item-glyph-color",
+            "--neo-palette-neutral-800",
+            "--neo-app-content-sections-item-color"
+          ],
+          "owner": {
+            "variable": "--neo-app-content-sections-item-color",
+            "declared": "var(--neo-color-text-muted)"
+          }
+        },
+        {
+          "key": "list-item#2 2. Why a better loop can",
+          "group": "list-item",
+          "property": "color",
+          "released": "rgba(69, 75, 66, 1)",
+          "dev": "rgba(62, 68, 88, 1)",
+          "devIndex": 2,
+          "equalValue": [
+            "--neo-color-text-muted",
+            "--neo-list-item-glyph-color",
+            "--neo-palette-neutral-800",
+            "--neo-app-content-sections-item-color"
+          ],
+          "owner": {
+            "variable": "--neo-app-content-sections-item-color",
+            "declared": "var(--neo-color-text-muted)"
+          }
+        },
+        {
+          "key": "list-item#3 3. The soul — trust as a",
+          "group": "list-item",
+          "property": "color",
+          "released": "rgba(69, 75, 66, 1)",
+          "dev": "rgba(62, 68, 88, 1)",
+          "devIndex": 3,
+          "equalValue": [
+            "--neo-color-text-muted",
+            "--neo-list-item-glyph-color",
+            "--neo-palette-neutral-800",
+            "--neo-app-content-sections-item-color"
+          ],
+          "owner": {
+            "variable": "--neo-app-content-sections-item-color",
+            "declared": "var(--neo-color-text-muted)"
+          }
+        },
+        {
+          "key": "list-item#4 4. What Neo.mjs is — two",
+          "group": "list-item",
+          "property": "color",
+          "released": "rgba(69, 75, 66, 1)",
+          "dev": "rgba(62, 68, 88, 1)",
+          "devIndex": 4,
+          "equalValue": [
+            "--neo-color-text-muted",
+            "--neo-list-item-glyph-color",
+            "--neo-palette-neutral-800",
+            "--neo-app-content-sections-item-color"
+          ],
+          "owner": {
+            "variable": "--neo-app-content-sections-item-color",
+            "declared": "var(--neo-color-text-muted)"
+          }
+        },
+        {
+          "key": "list-item#5 🤖 The Body — the founde",
+          "group": "list-item",
+          "property": "color",
+          "released": "rgba(69, 75, 66, 1)",
+          "dev": "rgba(62, 68, 88, 1)",
+          "devIndex": 5,
+          "equalValue": [
+            "--neo-color-text-muted",
+            "--neo-list-item-glyph-color",
+            "--neo-palette-neutral-800",
+            "--neo-app-content-sections-item-color"
+          ],
+          "owner": {
+            "variable": "--neo-app-content-sections-item-color",
+            "declared": "var(--neo-color-text-muted)"
+          }
+        }
+      ]
+    },
+    {
+      "surface": "apps/portal",
+      "scheme": "neo-theme-neo-dark",
+      "route": "/learn",
+      "frames": {
+        "released": "frames/apps-portal-dark-route-1-released.png",
+        "dev": "frames/apps-portal-dark-route-1-dev.png"
+      },
+      "sides": {
+        "released": {
+          "status": "ok",
+          "observed": "neo-theme-neo-dark",
+          "via": "load",
+          "route": "/learn"
+        },
+        "dev": {
+          "status": "ok",
+          "observed": "neo-theme-neo-dark",
+          "via": "load",
+          "route": "/learn"
+        }
+      },
+      "coverage": {
+        "button": [
+          6,
+          6
+        ],
+        "toolbar": [
+          1,
+          1
+        ],
+        "list-item": [
+          6,
+          6
+        ]
+      },
+      "outcome": "differs",
+      "rows": [
+        {
+          "key": "button#0 Neo.mjs",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#1 Learn",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 1,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#2 News",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 2,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#3 Examples",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 3,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#4 Connect",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 4,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#5",
+          "group": "button",
+          "property": "color",
+          "released": "rgba(0, 0, 0, 1)",
+          "dev": "rgba(255, 255, 255, 1)",
+          "devIndex": 5,
+          "equalValue": [
+            "--neo-color-background-handle",
+            "--neo-color-text-on-accent",
+            "--neo-color-text-strong",
+            "--neo-button-color-active"
+          ],
+          "owner": {
+            "variable": null,
+            "literal": false
+          }
+        },
+        {
+          "key": "toolbar#0 Neo.mjsLearnNewsExamples",
+          "group": "toolbar",
+          "property": "background-color",
+          "released": "rgba(13, 15, 18, 1)",
+          "dev": "rgba(37, 41, 52, 1)",
+          "devIndex": 0,
+          "equalValue": [
+            "--neo-color-background-disabled",
+            "--neo-color-background-surface-raised",
+            "--neo-color-border-subtle",
+            "--neo-toolbar-background-color"
+          ],
+          "owner": {
+            "variable": "--neo-toolbar-background-color",
+            "declared": "var(--neo-color-background-surface-raised)"
+          }
+        },
+        {
+          "key": "toolbar#0 Neo.mjsLearnNewsExamples",
+          "group": "toolbar",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "list-item#0 What Is Neo.mjs?",
+          "group": "list-item",
+          "property": "color",
+          "released": "rgba(84, 114, 228, 1)",
+          "dev": "rgba(241, 242, 245, 1)",
+          "devIndex": 0,
+          "equalValue": [
+            "--neo-color-text-default",
+            "--neo-list-container-list-color",
+            "--neo-list-item-color-selected",
+            "--neo-palette-neutral-100"
+          ],
+          "owner": {
+            "variable": "--neo-list-item-color-selected",
+            "declared": "var(--neo-color-text-default)"
+          }
+        }
+      ]
+    },
+    {
+      "surface": "apps/portal",
+      "scheme": "neo-theme-neo-light",
+      "route": "/news",
+      "frames": {
+        "released": "frames/apps-portal-light-route-2-released.png",
+        "dev": "frames/apps-portal-light-route-2-dev.png"
+      },
+      "sides": {
+        "released": {
+          "status": "ok",
+          "observed": "neo-theme-neo-light",
+          "via": "switcher",
+          "route": "/news/releases/14.0.0"
+        },
+        "dev": {
+          "status": "ok",
+          "observed": "neo-theme-neo-light",
+          "via": "switcher",
+          "route": "/news/releases/14.0.0"
+        }
+      },
+      "coverage": {
+        "button": [
+          6,
+          6
+        ],
+        "toolbar": [
+          2,
+          2
+        ],
+        "tab": [
+          5,
+          5
+        ],
+        "list-item": [
+          6,
+          6
+        ]
+      },
+      "outcome": "differs",
+      "rows": [
+        {
+          "key": "button#0 Neo.mjs",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#1 Learn",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 1,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#2 News",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 2,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#3 Examples",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 3,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#4 Connect",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 4,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "toolbar#0 Neo.mjsLearnNewsExamples",
+          "group": "toolbar",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "list-item#0 Neo.mjs v14.0.0 Release ",
+          "group": "list-item",
+          "property": "color",
+          "released": "rgba(69, 75, 66, 1)",
+          "dev": "rgba(62, 68, 88, 1)",
+          "devIndex": 0,
+          "equalValue": [
+            "--neo-color-text-muted",
+            "--neo-list-item-glyph-color",
+            "--neo-palette-neutral-800",
+            "--neo-app-content-sections-item-color"
+          ],
+          "owner": {
+            "variable": "--neo-app-content-sections-item-color",
+            "declared": "var(--neo-color-text-muted)"
+          }
+        },
+        {
+          "key": "list-item#1 14 in two minutes",
+          "group": "list-item",
+          "property": "color",
+          "released": "rgba(69, 75, 66, 1)",
+          "dev": "rgba(62, 68, 88, 1)",
+          "devIndex": 1,
+          "equalValue": [
+            "--neo-color-text-muted",
+            "--neo-list-item-glyph-color",
+            "--neo-palette-neutral-800",
+            "--neo-app-content-sections-item-color"
+          ],
+          "owner": {
+            "variable": "--neo-app-content-sections-item-color",
+            "declared": "var(--neo-color-text-muted)"
+          }
+        },
+        {
+          "key": "list-item#2 Web Desktop: the window ",
+          "group": "list-item",
+          "property": "color",
+          "released": "rgba(69, 75, 66, 1)",
+          "dev": "rgba(62, 68, 88, 1)",
+          "devIndex": 2,
+          "equalValue": [
+            "--neo-color-text-muted",
+            "--neo-list-item-glyph-color",
+            "--neo-palette-neutral-800",
+            "--neo-app-content-sections-item-color"
+          ],
+          "owner": {
+            "variable": "--neo-app-content-sections-item-color",
+            "declared": "var(--neo-color-text-muted)"
+          }
+        },
+        {
+          "key": "list-item#3 Scheduler, Gantt, Task B",
+          "group": "list-item",
+          "property": "color",
+          "released": "rgba(69, 75, 66, 1)",
+          "dev": "rgba(62, 68, 88, 1)",
+          "devIndex": 3,
+          "equalValue": [
+            "--neo-color-text-muted",
+            "--neo-list-item-glyph-color",
+            "--neo-palette-neutral-800",
+            "--neo-app-content-sections-item-color"
+          ],
+          "owner": {
+            "variable": "--neo-app-content-sections-item-color",
+            "declared": "var(--neo-color-text-muted)"
+          }
+        },
+        {
+          "key": "list-item#4 Neural Link: the same pl",
+          "group": "list-item",
+          "property": "color",
+          "released": "rgba(69, 75, 66, 1)",
+          "dev": "rgba(62, 68, 88, 1)",
+          "devIndex": 4,
+          "equalValue": [
+            "--neo-color-text-muted",
+            "--neo-list-item-glyph-color",
+            "--neo-palette-neutral-800",
+            "--neo-app-content-sections-item-color"
+          ],
+          "owner": {
+            "variable": "--neo-app-content-sections-item-color",
+            "declared": "var(--neo-color-text-muted)"
+          }
+        },
+        {
+          "key": "list-item#5 The Agent Institution: a",
+          "group": "list-item",
+          "property": "color",
+          "released": "rgba(69, 75, 66, 1)",
+          "dev": "rgba(62, 68, 88, 1)",
+          "devIndex": 5,
+          "equalValue": [
+            "--neo-color-text-muted",
+            "--neo-list-item-glyph-color",
+            "--neo-palette-neutral-800",
+            "--neo-app-content-sections-item-color"
+          ],
+          "owner": {
+            "variable": "--neo-app-content-sections-item-color",
+            "declared": "var(--neo-color-text-muted)"
+          }
+        }
+      ]
+    },
+    {
+      "surface": "apps/portal",
+      "scheme": "neo-theme-neo-dark",
+      "route": "/news",
+      "frames": {
+        "released": "frames/apps-portal-dark-route-2-released.png",
+        "dev": "frames/apps-portal-dark-route-2-dev.png"
+      },
+      "sides": {
+        "released": {
+          "status": "ok",
+          "observed": "neo-theme-neo-dark",
+          "via": "load",
+          "route": "/news/releases/14.0.0"
+        },
+        "dev": {
+          "status": "ok",
+          "observed": "neo-theme-neo-dark",
+          "via": "load",
+          "route": "/news/releases/14.0.0"
+        }
+      },
+      "coverage": {
+        "button": [
+          6,
+          6
+        ],
+        "toolbar": [
+          2,
+          2
+        ],
+        "tab": [
+          5,
+          5
+        ],
+        "list-item": [
+          6,
+          6
+        ]
+      },
+      "outcome": "differs",
+      "rows": [
+        {
+          "key": "button#0 Neo.mjs",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#1 Learn",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 1,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#2 News",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 2,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#3 Examples",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 3,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#4 Connect",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 4,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#5",
+          "group": "button",
+          "property": "color",
+          "released": "rgba(0, 0, 0, 1)",
+          "dev": "rgba(255, 255, 255, 1)",
+          "devIndex": 5,
+          "equalValue": [
+            "--neo-color-background-handle",
+            "--neo-color-text-on-accent",
+            "--neo-color-text-strong",
+            "--neo-button-color-active"
+          ],
+          "owner": {
+            "variable": null,
+            "literal": false
+          }
+        },
+        {
+          "key": "toolbar#0 Neo.mjsLearnNewsExamples",
+          "group": "toolbar",
+          "property": "background-color",
+          "released": "rgba(13, 15, 18, 1)",
+          "dev": "rgba(37, 41, 52, 1)",
+          "devIndex": 0,
+          "equalValue": [
+            "--neo-color-background-disabled",
+            "--neo-color-background-surface-raised",
+            "--neo-color-border-subtle",
+            "--neo-toolbar-background-color"
+          ],
+          "owner": {
+            "variable": "--neo-toolbar-background-color",
+            "declared": "var(--neo-color-background-surface-raised)"
+          }
+        },
+        {
+          "key": "toolbar#0 Neo.mjsLearnNewsExamples",
+          "group": "toolbar",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        }
+      ]
+    },
+    {
+      "surface": "apps/portal",
+      "scheme": "neo-theme-neo-light",
+      "route": "/examples",
+      "frames": {
+        "released": "frames/apps-portal-light-route-3-released.png",
+        "dev": "frames/apps-portal-light-route-3-dev.png"
+      },
+      "sides": {
+        "released": {
+          "status": "ok",
+          "observed": "neo-theme-neo-light",
+          "via": "switcher",
+          "route": "/examples"
+        },
+        "dev": {
+          "status": "ok",
+          "observed": "neo-theme-neo-light",
+          "via": "switcher",
+          "route": "/examples"
+        }
+      },
+      "coverage": {
+        "button": [
+          6,
+          6
+        ],
+        "field": [
+          1,
+          1
+        ],
+        "toolbar": [
+          1,
+          1
+        ],
+        "list-item": [
+          4,
+          4
+        ]
+      },
+      "outcome": "differs",
+      "rows": [
+        {
+          "key": "button#0 Neo.mjs",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#1 Learn",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 1,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#2 News",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 2,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#3 Examples",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 3,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#4 Connect",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 4,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "toolbar#0 Neo.mjsLearnNewsExamples",
+          "group": "toolbar",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "list-item#0 Multi-windowMulti-Window",
+          "group": "list-item",
+          "property": "height",
+          "released": "352.688px",
+          "dev": "361.688px",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": null,
+            "literal": false
+          }
+        },
+        {
+          "key": "list-item#1 Grid & TableData Grid: 1",
+          "group": "list-item",
+          "property": "height",
+          "released": "352.688px",
+          "dev": "361.688px",
+          "devIndex": 1,
+          "equalValue": [],
+          "owner": {
+            "variable": null,
+            "literal": false
+          }
+        },
+        {
+          "key": "list-item#2 Grid & TableTreeGrid - B",
+          "group": "list-item",
+          "property": "height",
+          "released": "352.688px",
+          "dev": "361.688px",
+          "devIndex": 2,
+          "equalValue": [],
+          "owner": {
+            "variable": null,
+            "literal": false
+          }
+        },
+        {
+          "key": "list-item#3 AppsGitHub Meritocracy I",
+          "group": "list-item",
+          "property": "height",
+          "released": "352.688px",
+          "dev": "361.688px",
+          "devIndex": 3,
+          "equalValue": [],
+          "owner": {
+            "variable": null,
+            "literal": false
+          }
+        }
+      ]
+    },
+    {
+      "surface": "apps/portal",
+      "scheme": "neo-theme-neo-dark",
+      "route": "/examples",
+      "frames": {
+        "released": "frames/apps-portal-dark-route-3-released.png",
+        "dev": "frames/apps-portal-dark-route-3-dev.png"
+      },
+      "sides": {
+        "released": {
+          "status": "ok",
+          "observed": "neo-theme-neo-dark",
+          "via": "load",
+          "route": "/examples"
+        },
+        "dev": {
+          "status": "ok",
+          "observed": "neo-theme-neo-dark",
+          "via": "load",
+          "route": "/examples"
+        }
+      },
+      "coverage": {
+        "button": [
+          6,
+          6
+        ],
+        "field": [
+          1,
+          1
+        ],
+        "toolbar": [
+          1,
+          1
+        ],
+        "list-item": [
+          4,
+          4
+        ]
+      },
+      "outcome": "differs",
+      "rows": [
+        {
+          "key": "button#0 Neo.mjs",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#1 Learn",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 1,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#2 News",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 2,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#3 Examples",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 3,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#4 Connect",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 4,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#5",
+          "group": "button",
+          "property": "color",
+          "released": "rgba(0, 0, 0, 1)",
+          "dev": "rgba(255, 255, 255, 1)",
+          "devIndex": 5,
+          "equalValue": [
+            "--neo-color-background-handle",
+            "--neo-color-text-on-accent",
+            "--neo-color-text-strong",
+            "--neo-button-color-active"
+          ],
+          "owner": {
+            "variable": null,
+            "literal": false
+          }
+        },
+        {
+          "key": "toolbar#0 Neo.mjsLearnNewsExamples",
+          "group": "toolbar",
+          "property": "background-color",
+          "released": "rgba(13, 15, 18, 1)",
+          "dev": "rgba(37, 41, 52, 1)",
+          "devIndex": 0,
+          "equalValue": [
+            "--neo-color-background-disabled",
+            "--neo-color-background-surface-raised",
+            "--neo-color-border-subtle",
+            "--neo-toolbar-background-color"
+          ],
+          "owner": {
+            "variable": "--neo-toolbar-background-color",
+            "declared": "var(--neo-color-background-surface-raised)"
+          }
+        },
+        {
+          "key": "toolbar#0 Neo.mjsLearnNewsExamples",
+          "group": "toolbar",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "list-item#0 Multi-windowMulti-Window",
+          "group": "list-item",
+          "property": "height",
+          "released": "352.688px",
+          "dev": "361.688px",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": null,
+            "literal": false
+          }
+        },
+        {
+          "key": "list-item#1 Grid & TableData Grid: 1",
+          "group": "list-item",
+          "property": "height",
+          "released": "352.688px",
+          "dev": "361.688px",
+          "devIndex": 1,
+          "equalValue": [],
+          "owner": {
+            "variable": null,
+            "literal": false
+          }
+        },
+        {
+          "key": "list-item#2 Grid & TableTreeGrid - B",
+          "group": "list-item",
+          "property": "height",
+          "released": "352.688px",
+          "dev": "361.688px",
+          "devIndex": 2,
+          "equalValue": [],
+          "owner": {
+            "variable": null,
+            "literal": false
+          }
+        },
+        {
+          "key": "list-item#3 AppsGitHub Meritocracy I",
+          "group": "list-item",
+          "property": "height",
+          "released": "352.688px",
+          "dev": "361.688px",
+          "devIndex": 3,
+          "equalValue": [],
+          "owner": {
+            "variable": null,
+            "literal": false
+          }
+        }
+      ]
+    },
+    {
+      "surface": "apps/portal",
+      "scheme": "neo-theme-neo-light",
+      "route": "/services",
+      "frames": {
+        "released": "frames/apps-portal-light-route-4-released.png",
+        "dev": "frames/apps-portal-light-route-4-dev.png"
+      },
+      "sides": {
+        "released": {
+          "status": "ok",
+          "observed": "neo-theme-neo-light",
+          "via": "switcher",
+          "route": "/services"
+        },
+        "dev": {
+          "status": "ok",
+          "observed": "neo-theme-neo-light",
+          "via": "switcher",
+          "route": "/services"
+        }
+      },
+      "coverage": {
+        "button": [
+          6,
+          6
+        ],
+        "toolbar": [
+          1,
+          1
+        ]
+      },
+      "outcome": "differs",
+      "rows": [
+        {
+          "key": "button#0 Neo.mjs",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#1 Learn",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 1,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#2 News",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 2,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#3 Examples",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 3,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#4 Connect",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 4,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "toolbar#0 Neo.mjsLearnNewsExamples",
+          "group": "toolbar",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        }
+      ]
+    },
+    {
+      "surface": "apps/portal",
+      "scheme": "neo-theme-neo-dark",
+      "route": "/services",
+      "frames": {
+        "released": "frames/apps-portal-dark-route-4-released.png",
+        "dev": "frames/apps-portal-dark-route-4-dev.png"
+      },
+      "sides": {
+        "released": {
+          "status": "ok",
+          "observed": "neo-theme-neo-dark",
+          "via": "load",
+          "route": "/services"
+        },
+        "dev": {
+          "status": "ok",
+          "observed": "neo-theme-neo-dark",
+          "via": "load",
+          "route": "/services"
+        }
+      },
+      "coverage": {
+        "button": [
+          6,
+          6
+        ],
+        "toolbar": [
+          1,
+          1
+        ]
+      },
+      "outcome": "differs",
+      "rows": [
+        {
+          "key": "button#0 Neo.mjs",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#1 Learn",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 1,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#2 News",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 2,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#3 Examples",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 3,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#4 Connect",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 4,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#5",
+          "group": "button",
+          "property": "color",
+          "released": "rgba(0, 0, 0, 1)",
+          "dev": "rgba(255, 255, 255, 1)",
+          "devIndex": 5,
+          "equalValue": [
+            "--neo-color-background-handle",
+            "--neo-color-text-on-accent",
+            "--neo-color-text-strong",
+            "--neo-button-color-active"
+          ],
+          "owner": {
+            "variable": null,
+            "literal": false
+          }
+        },
+        {
+          "key": "toolbar#0 Neo.mjsLearnNewsExamples",
+          "group": "toolbar",
+          "property": "background-color",
+          "released": "rgba(13, 15, 18, 1)",
+          "dev": "rgba(37, 41, 52, 1)",
+          "devIndex": 0,
+          "equalValue": [
+            "--neo-color-background-disabled",
+            "--neo-color-background-surface-raised",
+            "--neo-color-border-subtle",
+            "--neo-toolbar-background-color"
+          ],
+          "owner": {
+            "variable": "--neo-toolbar-background-color",
+            "declared": "var(--neo-color-background-surface-raised)"
+          }
+        },
+        {
+          "key": "toolbar#0 Neo.mjsLearnNewsExamples",
+          "group": "toolbar",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        }
+      ]
+    }
+  ]
+}

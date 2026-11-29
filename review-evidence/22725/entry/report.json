@@ -1,0 +1,256 @@
+{
+  "released": "https://neomjs.com",
+  "tree": "/private/tmp/neo-22725-dev.Tx3pcl",
+  "runs": [
+    {
+      "surface": "apps/portal",
+      "scheme": "neo-theme-neo-light",
+      "sides": {
+        "released": {
+          "status": "ok",
+          "observed": "neo-theme-neo-light",
+          "via": "switcher"
+        },
+        "dev": {
+          "status": "ok",
+          "observed": "neo-theme-neo-light",
+          "via": "switcher"
+        }
+      },
+      "coverage": {
+        "button": [
+          6,
+          6
+        ],
+        "toolbar": [
+          1,
+          1
+        ]
+      },
+      "outcome": "differs",
+      "rows": [
+        {
+          "key": "button#0 Neo.mjs",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#1 Learn",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 1,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#2 News",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 2,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#3 Examples",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 3,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#4 Connect",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 4,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "toolbar#0 Neo.mjsLearnNewsExamples",
+          "group": "toolbar",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        }
+      ]
+    },
+    {
+      "surface": "apps/portal",
+      "scheme": "neo-theme-neo-dark",
+      "sides": {
+        "released": {
+          "status": "ok",
+          "observed": "neo-theme-neo-dark",
+          "via": "load"
+        },
+        "dev": {
+          "status": "ok",
+          "observed": "neo-theme-neo-dark",
+          "via": "load"
+        }
+      },
+      "coverage": {
+        "button": [
+          6,
+          6
+        ],
+        "toolbar": [
+          1,
+          1
+        ]
+      },
+      "outcome": "differs",
+      "rows": [
+        {
+          "key": "button#0 Neo.mjs",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#1 Learn",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 1,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#2 News",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 2,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#3 Examples",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 3,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#4 Connect",
+          "group": "button",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 4,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        },
+        {
+          "key": "button#5",
+          "group": "button",
+          "property": "color",
+          "released": "rgba(0, 0, 0, 1)",
+          "dev": "rgba(255, 255, 255, 1)",
+          "devIndex": 5,
+          "equalValue": [
+            "--neo-color-background-handle",
+            "--neo-color-text-on-accent",
+            "--neo-color-text-strong",
+            "--neo-button-color-active"
+          ],
+          "owner": {
+            "variable": null,
+            "literal": false
+          }
+        },
+        {
+          "key": "toolbar#0 Neo.mjsLearnNewsExamples",
+          "group": "toolbar",
+          "property": "background-color",
+          "released": "rgba(13, 15, 18, 1)",
+          "dev": "rgba(37, 41, 52, 1)",
+          "devIndex": 0,
+          "equalValue": [
+            "--neo-color-background-disabled",
+            "--neo-color-background-surface-raised",
+            "--neo-color-border-subtle",
+            "--neo-toolbar-background-color"
+          ],
+          "owner": {
+            "variable": "--neo-toolbar-background-color",
+            "declared": "var(--neo-color-background-surface-raised)"
+          }
+        },
+        {
+          "key": "toolbar#0 Neo.mjsLearnNewsExamples",
+          "group": "toolbar",
+          "property": "font-weight",
+          "released": "600",
+          "dev": "500",
+          "devIndex": 0,
+          "equalValue": [],
+          "owner": {
+            "variable": "--neo-button-text-font-weight",
+            "declared": "var(--neo-font-weight-medium)"
+          }
+        }
+      ]
+    }
+  ]
+}
