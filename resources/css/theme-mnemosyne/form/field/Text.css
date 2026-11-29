@@ -1,0 +1,4 @@
+/* Blue is the one who looks: a focused field's edge is the mark, never the thread light. */
+:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
+    --neo-textfield-border-color-active: var(--neo-color-focus-ring);
+}

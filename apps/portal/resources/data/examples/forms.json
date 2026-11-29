@@ -627,6 +627,26 @@
         "lookFor": "Enter 1010 as the postal code, then pick Austria. Check an IBAN with one wrong check digit."
     },
     {
+        "id": "phone-settings",
+        "environments": ["Desktop", "Mobile"],
+        "image": "devmode/form-settings-14.jpg",
+        "hasLightCover": true,
+        "name": "Playback settings",
+        "sourceUrl": "examples/form/settings",
+        "urls": {
+            "devmode": "examples/form/settings/index.html",
+            "dist_dev": "dist/development/examples/form/settings/index.html",
+            "dist_esm": "dist/esm/examples/form/settings/index.html",
+            "dist_prod": "dist/production/examples/form/settings/index.html"
+        },
+        "hiddenIn": [],
+        "family": "forms",
+        "order": 1030,
+        "component": "Switch, Range and Segmented",
+        "feature": "Phone settings with switches, sliders, a quality choice and save confirmation",
+        "lookFor": "Tap a slider track or change a value with the keyboard. Save your settings, then use More to revert an unsaved change."
+    },
+    {
         "id": "form-booking",
         "environments": ["Desktop", "Mobile"],
         "image": "devmode/form-booking-14.jpg",
@@ -641,7 +661,7 @@
         },
         "hiddenIn": [],
         "family": "forms",
-        "order": 1030,
+        "order": 1040,
         "component": "Form Container",
         "feature": "Date, Time and Chip fields bound two-way to a state provider, whose formula writes the booking as you pick",
         "lookFor": "Tap Book first to see what is still needed. Then pick a day, a time and two services, and book."
