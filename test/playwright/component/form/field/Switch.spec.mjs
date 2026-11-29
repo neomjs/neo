@@ -92,7 +92,11 @@ test('switch thumb and marks center on their track and follow its configured wid
         for (const checked of [true, false]) {
             await page.keyboard.press('Space');
             await expect.poll(() => configChecked(page, id)).toBe(checked);
-            await expect.poll(geometry).toEqual({diameter: Math.min(20, height - 4), edge: 2, mark: height / 2, thumb: height / 2})
+            await expect.poll(geometry).toEqual({diameter: Math.min(20, height - 4), edge: 2, mark: height / 2, thumb: height / 2});
+            if (!checked && theme.startsWith('neo-theme-material-')) {
+                const trackColor = await input.evaluate(el => getComputedStyle(el).backgroundColor);
+                await expect.poll(() => input.evaluate(el => getComputedStyle(el, '::after').borderTopColor)).not.toBe(trackColor)
+            }
         }
     }
 });
