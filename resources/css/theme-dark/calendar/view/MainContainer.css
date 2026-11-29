@@ -22,3 +22,9 @@
     --neo-event-yellow-color-focus           : #fff;
     --neo-event-border-radius                : 3px;
 }
+
+:root .neo-theme-dark {
+    --neo-calendar-event-label-color: initial;
+    --neo-calendar-event-focus-outline: initial;
+    --neo-calendar-event-focus-outline-offset: initial;
+}

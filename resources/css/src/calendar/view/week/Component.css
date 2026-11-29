@@ -107,7 +107,8 @@
 
         &.neo-focus {
             color  : var(--neo-calendar-week-event-color-focus);
-            outline: 0;
+            outline: var(--neo-calendar-event-focus-outline, 0);
+            outline-offset: var(--neo-calendar-event-focus-outline-offset, 0);
 
             .neo-resizable {
                 color: var(--neo-calendar-week-event-color-focus);
@@ -257,7 +258,8 @@
 
         &.neo-focus {
             color  : var(--neo-calendar-week-allday-event-color-focus);
-            outline: 0;
+            outline: var(--neo-calendar-event-focus-outline, 0);
+            outline-offset: var(--neo-calendar-event-focus-outline-offset, 0);
         }
 
         > .neo-event-title {
