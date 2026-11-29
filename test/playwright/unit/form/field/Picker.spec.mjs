@@ -45,7 +45,10 @@ import ComponentManager from '../../../../../src/manager/Component.mjs';
 import Container        from '../../../../../src/container/Base.mjs';
 import DateField        from '../../../../../src/form/field/Date.mjs';
 import FocusManager     from '../../../../../src/manager/Focus.mjs';
+import GridRow          from '../../../../../src/grid/Row.mjs';
+import Markdown         from '../../../../../src/component/Markdown.mjs';
 import Picker           from '../../../../../src/form/field/Picker.mjs';
+import TableBody        from '../../../../../src/table/Body.mjs';
 import TimeField        from '../../../../../src/form/field/Time.mjs';
 
 class TestPicker extends Picker {
@@ -240,6 +243,74 @@ test.describe('Neo.form.field.Picker Enter', () => {
 });
 
 test.describe('Neo.form.field.Picker floating theme inheritance', () => {
+    test('a container theme change preserves an explicit picker theme before and after creation', () => {
+        const popupTheme   = 'neo-theme-dark',
+              pickerConfig = {theme: popupTheme},
+              host         = Neo.create(Container, {
+                  appName,
+                  theme: 'neo-theme-neo-light',
+                  items: [
+                      {module: TestPicker, pickerConfig},
+                      {module: TestPicker, pickerConfig},
+                      {module: TestPicker},
+                      {module: TestPicker, pickerConfig, theme: 'neo-theme-material-light'}
+                  ]
+              }),
+              [lazy, opened, following, release] = host.items,
+              openedPicker = opened.getPicker(),
+              followingPicker = following.getPicker();
+
+        try {
+            expect(lazy.picker).toBeNull();
+            expect(openedPicker.theme).toBe(popupTheme);
+            expect(followingPicker.theme).toBe('neo-theme-neo-light');
+
+            host.theme = 'neo-theme-neo-dark';
+
+            expect(lazy.theme).toBe('neo-theme-neo-dark');
+            expect(lazy.getPicker().theme).toBe(popupTheme);
+            expect(openedPicker.theme).toBe(popupTheme);
+            expect(followingPicker.theme).toBe('neo-theme-neo-dark');
+
+            opened.theme = 'neo-theme-cyberpunk';
+            expect(openedPicker.theme).toBe('neo-theme-cyberpunk');
+
+            release.theme = null;
+            expect(release.getPicker().theme).toBe('neo-theme-neo-dark');
+            expect(pickerConfig.theme).toBe(popupTheme);
+        } finally {
+            host.destroy()
+        }
+    });
+
+    for (const [name, Owner, attach] of [
+        ['a pooled grid cell', GridRow, (owner, field) => {owner.components = {cell: field}}],
+        ['a table cell', TableBody, (owner, field) => {owner.createdCellComponents = new Map([['cell', field]])}],
+        ['an embedded Markdown component', Markdown, (owner, field) => {owner.activeComponents = [field]}]
+    ]) {
+        test(`an inherited theme preserves the explicit picker theme in ${name}`, () => {
+            const theme = 'neo-theme-neo-light',
+                  host  = Neo.create(Container, {appName, theme, items: [{module: Owner, autoInitVnode: false}]}),
+                  owner = host.items[0],
+                  field = Neo.create(TestPicker, {appName, theme, pickerConfig: {theme: 'neo-theme-dark'}});
+
+            attach(owner, field);
+
+            try {
+                const picker = field.getPicker();
+
+                owner.theme = 'neo-theme-neo-dark';
+
+                expect(field.theme).toBe('neo-theme-neo-dark');
+                expect(picker.theme).toBe('neo-theme-dark');
+                expect(field.pickerConfig.theme).toBe('neo-theme-dark')
+            } finally {
+                host.destroy();
+                if (!field.isDestroyed) field.destroy()
+            }
+        })
+    }
+
     test('propagates ancestor themes, declarative nested cls scopes, and runtime field theme changes to the document.body picker', () => {
         const sharedPickerCfg = {theme: 'neo-theme-pinned'},
               outer           = Neo.create(Component, {appName, id: Neo.getId('picker-theme-outer'), theme: 'neo-theme-neo-light'}),

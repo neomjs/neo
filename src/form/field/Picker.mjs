@@ -115,6 +115,9 @@ class Picker extends Text {
      */
     outsidePointerListenerOwner = null
 
+    /** @member {Boolean} #applyingInheritedTheme=false Identifies an update sent through applyParentTheme(). */
+    #applyingInheritedTheme = false
+
     /**
      * @param {Object} config
      */
@@ -154,7 +157,12 @@ class Picker extends Text {
      * @protected
      */
     afterSetTheme(value, oldValue) {
+        const inherited = this.#applyingInheritedTheme;
+
+        this.#applyingInheritedTheme = false;
         super.afterSetTheme(value, oldValue);
+
+        if (inherited && this.pickerConfig?.theme) return;
 
         if (oldValue !== undefined && this.pickerConfig?.theme) {
             const {theme, ...rest} = this.pickerConfig;
@@ -163,6 +171,23 @@ class Picker extends Text {
 
         if (this.picker) {
             this.picker.applyParentTheme(this.resolvePickerTheme())
+        }
+    }
+
+    /**
+     * @summary Preserves an explicit popup theme while the field receives an inherited theme.
+     * @param {String|null} theme
+     * @param {Object} [config]
+     * @protected
+     */
+    applyParentTheme(theme, config) {
+        const previous = this.#applyingInheritedTheme;
+        this.#applyingInheritedTheme = true;
+
+        try {
+            super.applyParentTheme(theme, config)
+        } finally {
+            this.#applyingInheritedTheme = previous
         }
     }
 
