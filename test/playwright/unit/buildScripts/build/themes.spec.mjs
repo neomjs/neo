@@ -1,5 +1,5 @@
 import {test, expect}             from '@playwright/test';
-import {execFileSync}             from 'node:child_process';
+import {execFileSync, spawnSync}  from 'node:child_process';
 import fs                         from 'node:fs';
 import os                         from 'node:os';
 import path                       from 'node:path';
@@ -93,6 +93,31 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         expect(keys).toContain('Neo.button.Base');       // the engine overlay is preserved
         expect(keys).toContain('apps.demo.Widget');      // the workspace's own tree lands
         expect(keys).not.toContain('apps.demo.Fossil');  // the workspace's own fossil is not inherited
+    });
+
+    test('a workspace build names a CSS folder no theme class maps to, and builds the rest', () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-skipped-'));
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+            bugs   : {url: 'https://example.invalid'},
+            name   : 'demo-workspace',
+            version: '1.0.0'
+        }));
+        writeSource(root, 'apps/demo/Widget.css');
+
+        const engineResources = path.join(root, 'node_modules/neo.mjs/resources'),
+              leftBehind      = path.join(root, 'resources/css/theme-dark/apps/demo/Widget.css');
+
+        fs.mkdirSync(engineResources, {recursive: true});
+        fs.writeFileSync(path.join(engineResources, 'theme-map.json'), JSON.stringify({Neo: {button: {Base: ['src']}}}));
+        fs.mkdirSync(path.dirname(leftBehind), {recursive: true});
+        fs.writeFileSync(leftBehind, '.x { color: blue; }\n', 'utf8');
+
+        // console.warn writes to stderr, which execFileSync does not return
+        const {status, stderr} = spawnSync('node', [scriptPath, '-n', '-e', 'dev', '-t', 'all'], {cwd: root, encoding: 'utf8'});
+
+        expect(status).toBe(0);
+        expect(stderr).toContain('Skipped resources/css/theme-dark: no theme class maps to this folder');
+        expect(mapKeys(readMap(root))).toContain('apps.demo.Widget')
     });
 
     test('publishes the same effective hook manifest in source and all build modes', () => {
