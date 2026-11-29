@@ -119,8 +119,8 @@ class MembersList extends Base {
 
             const file = className.slice(4).replaceAll('.', '/') + '.css';
 
-            for (const hook of me.themeHookManifest.components?.[file] || []) {
-                if (!hooks.has(hook.name)) hooks.set(hook.name, {...hook, className, file});
+            for (const {name, roles = [], declaredIn = [], readers = []} of me.themeHookManifest.components?.[file] || []) {
+                if (!hooks.has(name)) hooks.set(name, {className, declaredIn, file, name, readers, roles});
             }
         }
 

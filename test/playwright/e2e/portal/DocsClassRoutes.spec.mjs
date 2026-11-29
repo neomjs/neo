@@ -29,10 +29,7 @@ test.describe('Docs app class and source routes', () => {
                     declaredIn: ['theme-base/button/Base.css'],
                     readers   : [{property: 'background-color', selector: '.neo-button-primary:hover', line: 248}]
                 }, {
-                    name      : '--neo-button-secondary-background-color-hover',
-                    roles     : [],
-                    declaredIn: [],
-                    readers   : []
+                    name: '--neo-button-secondary-background-color-hover'
                 }]
             }
         }}));
