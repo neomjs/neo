@@ -6,6 +6,8 @@ import MembersList             from './MembersList.mjs';
 import Panel                   from '../../../../src/container/Panel.mjs';
 import SearchField             from '../../../../src/form/field/Search.mjs';
 import Splitter                from '../../../../src/component/Splitter.mjs';
+import TabContainer            from '../../../../src/tab/Container.mjs';
+import ThemeHooksPanel         from './ThemeHooksPanel.mjs';
 
 /**
  * @class Docs.view.classdetails.MainContainer
@@ -48,15 +50,40 @@ class MainContainer extends Container {
         items: [{
             ntype    : 'container',
             cls      : ['neo-docs-classdetails-headercontainer'],
-            flex     : '1 1 auto',
+            flex     : '0 1 19rem',
             layout   : {ntype: 'hbox', align: 'stretch'},
             minHeight: 200,
 
             items: [{
+                module: Panel,
+                cls   : ['neo-docs-classdetails-headerpanel', 'neo-panel', 'neo-container'],
+                items : [{
+                    module: HeaderComponent,
+                    flex  : 1,
+                    record: '@config:structureData'
+                }]
+            }, {
+                module: Splitter,
+                size  : 5
+            }, {
+                module       : HierarchyTreeList,
+                flex         : '0 0 auto',
+                minWidth     : 330,
+                structureData: '@config:structureData'
+            }]
+        }, {
+            module      : Splitter,
+            direction   : 'horizontal',
+            resizeTarget: 'previous',
+            size        : 5
+        }, {
+            module: TabContainer,
+            flex  : 1,
+            items : [{
                 module : Panel,
-                cls    : ['neo-docs-classdetails-headerpanel', 'neo-panel', 'neo-container'],
+                header : {text: 'API members'},
                 headers: [{
-                    dock : 'bottom',
+                    dock : 'top',
                     style: {borderWidth: 0},
                     items: [{
                         handler  : 'onScrollIntoView',
@@ -110,29 +137,16 @@ class MainContainer extends Container {
                 }],
 
                 items: [{
-                    module: HeaderComponent,
-                    flex  : 1,
-                    record: '@config:structureData'
+                    module   : MembersList,
+                    flex     : 1,
+                    listeners: {mutateItems: 'onMutateItems'},
+                    reference: 'classdetails-memberslist'
                 }]
             }, {
-                module: Splitter,
-                size  : 5
-            }, {
-                module       : HierarchyTreeList,
-                flex         : '0 0 auto',
-                minWidth     : 330,
-                structureData: '@config:structureData'
+                module   : ThemeHooksPanel,
+                header   : {text: 'Theme hooks'},
+                reference: 'classdetails-themehooks'
             }]
-        }, {
-            module      : Splitter,
-            direction   : 'horizontal',
-            resizeTarget: 'previous',
-            size        : 5
-        }, {
-            module   : MembersList,
-            flex     : 1,
-            listeners: {mutateItems: 'onMutateItems'},
-            reference: 'classdetails-memberslist'
         }]
     }
 }

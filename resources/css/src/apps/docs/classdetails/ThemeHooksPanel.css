@@ -1,0 +1,32 @@
+.neo-docs-theme-hooks-panel {
+    min-block-size: 0;
+
+    .neo-docs-theme-hooks-search {
+        margin: 0.75rem 1rem 0.5rem;
+        max-inline-size: calc(100% - 2rem);
+    }
+
+    .neo-docs-theme-hooks-results {
+        min-block-size: 0;
+        overflow: auto;
+        padding: 0 1rem 0.75rem;
+
+        summary {
+            cursor: pointer;
+            padding-block: 0.3rem;
+            overflow-wrap: anywhere;
+        }
+
+        .neo-docs-theme-hook-detail {
+            display: grid;
+            gap: 0.35rem 1rem;
+            grid-template-columns: max-content minmax(0, 1fr);
+            margin-inline-start: 1rem;
+            overflow-wrap: anywhere;
+
+            dd {
+                margin: 0;
+            }
+        }
+    }
+}

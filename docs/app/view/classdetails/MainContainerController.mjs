@@ -88,6 +88,14 @@ class MainContainerController extends Component {
     }
 
     /**
+     * @summary Applies the reference pane's theme hook search.
+     * @param {Object} data Search field change.
+     */
+    onThemeHookSearch(data) {
+        this.getReference('classdetails-themehooks').query = data.value
+    }
+
+    /**
      *
      * @param {Object} data
      */
