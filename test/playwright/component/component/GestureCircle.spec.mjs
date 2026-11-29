@@ -217,6 +217,36 @@ test('touch keeps the chosen presentation and mouse hover still expands Circle',
     }
 });
 
+test('a long press on the disc toggles the presentation on touch (#22806)', async ({page}) => {
+    await page.setViewportSize({width: 402, height: 714});
+
+    const {cdp, circle, errors, readApp, send} = await bootCircle(page),
+          collapsed                            = () => expect.poll(async () => (await readApp()).collapsed),
+          disc                                 = circle.locator('.neo-circle-front .neo-circle'),
+          collapse                             = page.locator('.neo-circle-stage-actions').getByRole('button', {name: 'Collapse', exact: true});
+
+    // The press fires while the finger is still down, after the hold, so the state is polled during the contact
+    const longPress = async expected => {
+        const box   = await disc.boundingBox(),
+              point = {x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1};
+
+        await send('touchStart', point);
+        await collapsed().toBe(expected);
+        await send('touchEnd')
+    };
+
+    try {
+        await collapse.tap();
+        await collapsed().toBe(true);
+
+        await longPress(false);
+        await longPress(true);
+        expect(errors).toEqual([])
+    } finally {
+        await cdp.detach()
+    }
+});
+
 test('real Circle applies signed two-contact turns from its wheel angle and clamps both limits', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
 
