@@ -1,6 +1,11 @@
 import Base from '../../toolbar/Base.mjs';
 
 /**
+ * @summary Header toolbar for dialogs and app windows, carrying the title label and window action buttons.
+ *
+ * Shares the enclosing dialog's surface fill (`--neo-dialog-toolbar-background-color`) at rest, while setting
+ * {@link Neo.container.Base#raised} paints the theme's raised toolbar fill and lift.
+ *
  * @class Neo.dialog.header.Toolbar
  * @extends Neo.toolbar.Base
  */
