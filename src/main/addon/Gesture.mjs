@@ -15,8 +15,10 @@ const pointerEvents           = ['pointerdown', 'pointermove', 'pointerup', 'poi
 /**
  * @summary Tracks contact ownership for subscribed nodes in one Main document, and owns the recognizers
  * that read it: `Neo.main.gesture.TapPress` for tap and press, `Neo.main.gesture.Transform` for pinch and
- * rotation. The contact stream stays in Main. A recognizer reads `contact` frames and publishes semantic
- * phases through the selected claim. Native events continue through the existing raw path.
+ * rotation, and `Neo.main.gesture.Translation` for pan and swipe. The contact stream stays in Main.
+ * Native events continue through the existing raw path.
+ * The pan default uses Android's density-independent slop in browser CSS pixels at normal zoom:
+ * one Android dp corresponds to one CSS px in Chrome's DIP coordinate space.
  * @class Neo.main.addon.Gesture
  * @extends Neo.main.addon.Base
  */
@@ -29,8 +31,12 @@ class Gesture extends Base {
          * @protected
          */
         mixins: [Observable],
-        /** @member {Number} panDistance=6 Minimum translation in CSS px before pan starts. */
-        panDistance: 6,
+        /**
+         * Minimum translation in CSS px before pan starts, from Android's ViewConfiguration touch slop.
+         * @member {Number} panDistance=8
+         * @see https://android.googlesource.com/platform/frameworks/base/+/1cdfff555f4a21f71ccc978290e2e212e2f8b168/core/java/android/view/ViewConfiguration.java
+         */
+        panDistance: 8,
         /** @member {Boolean} preloadFilesDelay=false */
         preloadFilesDelay: false,
         /** @member {Number} pressHoldMs=500 Hold time in milliseconds before a press starts. */
@@ -50,15 +56,17 @@ class Gesture extends Base {
         swipeDirectionRatio: 1.2,
         /** @member {Number} swipeDistance=30 Minimum travel in CSS px on the dominant axis. */
         swipeDistance: 30,
-        /** @member {Number} swipeNoise=2 Maximum reverse jitter in CSS px on the dominant axis. */
-        swipeNoise: 2,
-        /** @member {Number} swipeReleaseWindow=120 Time window in ms for measuring release velocity. */
-        swipeReleaseWindow: 120,
+        /** @member {Number} swipeReleaseWindow=100 Movement history in ms relative to the latest sample. */
+        swipeReleaseWindow: 100,
         /** @member {Number} swipeRestMs=50 Maximum elapsed ms since meaningful advance towards the lift. */
         swipeRestMs: 50,
         /** @member {Number} swipeSampleLimit=32 Total contact samples retained for release qualification. */
         swipeSampleLimit: 32,
-        /** @member {Number} swipeVelocity=0.25 Minimum release velocity on the dominant axis in CSS px/ms. */
+        /**
+         * Inherited terminal swipe cutoff on the dominant axis, in CSS px/ms. This is distinct from the platform
+         * fling floor and has not been calibrated on a handset.
+         * @member {Number} swipeVelocity=0.25
+         */
         swipeVelocity: 0.25,
         /** @member {Number} tapDuration=250 Maximum time in milliseconds from first contact to final lift. */
         tapDuration: 250,

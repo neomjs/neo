@@ -1,5 +1,8 @@
 import Base from '../../core/Base.mjs';
 
+// Android VelocityTracker clears its fit when movement stops for more than 40 ms.
+const swipeStopGap = 40;
+
 /**
  * @summary Recognizes continuous pan and terminal swipe from the Main contact owner's normalized frames.
  * @class Neo.main.gesture.Translation
@@ -136,13 +139,56 @@ class Translation extends Base {
     }
 
     /**
+     * @summary Estimates both velocity components in CSS px/ms at the newest movement sample.
+     * Times are normalized before a quadratic least-squares fit. With only two distinct times,
+     * or a degenerate quadratic basis, the fit is linear.
+     * @param {Object[]} samples Bounded movement history with distinct increasing sample times.
+     * @returns {Object|null}
+     * @see https://android.googlesource.com/platform/frameworks/native/+/4f463a6b1de9198963dc6aff74154a504ba3f8f6/libs/input/VelocityTracker.cpp
+     * @protected
+     */
+    getSwipeVelocity(samples) {
+        const newest   = samples.at(-1),
+              duration = newest.elapsed - samples[0].elapsed,
+              times    = samples.map(sample => (sample.elapsed - newest.elapsed) / duration),
+              count    = samples.length,
+              mean     = times.reduce((sum, time) => sum + time, 0) / count,
+              meanSq   = times.reduce((sum, time) => sum + time * time, 0) / count;
+
+        const linear  = times.map(time => time - mean),
+              squared = times.map(time => time * time - meanSq),
+              energy  = linear.reduce((sum, time) => sum + time * time, 0);
+
+        if (!(energy > 0)) return null;
+
+        // Remove the linear component from the quadratic basis, then recover the slope at t=0.
+        const projection      = squared.reduce((sum, time, index) => sum + time * linear[index], 0) / energy,
+              curvature       = squared.map((time, index) => time - projection * linear[index]),
+              curvatureEnergy = curvature.reduce((sum, time) => sum + time * time, 0),
+              useQuadratic    = count > 2 && curvatureEnergy > Number.EPSILON;
+
+        let velocityX = 0,
+            velocityY = 0;
+
+        samples.forEach((sample, index) => {
+            const correction = useQuadratic ? projection * curvature[index] / curvatureEnergy : 0,
+                  weight     = (linear[index] / energy - correction) / duration;
+
+            velocityX += weight * (sample.x - newest.x);
+            velocityY += weight * (sample.y - newest.y)
+        });
+
+        return {velocityX, velocityY}
+    }
+
+    /**
      * @summary Reports a single directional swipe at the observed one-contact lift position.
-     * Within `swipeReleaseWindow`, tolerate reverse jitter up to `swipeNoise` and require
-     * meaningful advance within `swipeRestMs` of the lift.
+     * The fit uses recent movement, resets after a stop gap, and excludes the lift sample.
+     * The lift still supplies the final position and requires recent forward advance.
      * @param {Object} frame
      */
     trackSwipe({claim, kind, contacts, elapsed, lifted=[]}) {
-        const {swipeDirectionRatio, swipeDistance, swipeNoise, swipeReleaseWindow, swipeRestMs, swipeSampleLimit, swipeVelocity} = this.settings;
+        const {swipeDirectionRatio, swipeDistance, swipeReleaseWindow, swipeRestMs, swipeSampleLimit, swipeVelocity} = this.settings;
 
         let state = this.#claims.get(claim);
 
@@ -160,7 +206,11 @@ class Translation extends Base {
             state.single &&= contacts.length === 1;
             if (!state.single) return;
 
-            const samples = state.samples.filter(sample => elapsed - sample.elapsed <= swipeReleaseWindow);
+            const newest  = state.samples.at(-1),
+                  samples = newest && elapsed - newest.elapsed > swipeStopGap
+                      ? []
+                      : state.samples.filter(sample => elapsed > sample.elapsed && elapsed - sample.elapsed <= swipeReleaseWindow);
+
             samples.push({...contacts[0], elapsed});
             state.samples = samples.slice(Math.max(0, samples.length - swipeSampleLimit));
             return
@@ -172,19 +222,22 @@ class Translation extends Base {
 
         if (!state?.single || kind !== 'end' || point?.id !== state.origin.id) return;
 
-        const recent = state.samples.find(sample => elapsed - sample.elapsed <= swipeReleaseWindow && elapsed > sample.elapsed);
+        const {samples} = state;
 
-        if (!recent) return;
+        if (samples.length < 2 || elapsed - samples.at(-1).elapsed > swipeStopGap) return;
 
-        const dx         = point.x - state.origin.x, dy = point.y - state.origin.y,
-              dt         = elapsed - recent.elapsed,
-              velocityX  = (point.x - recent.x) / dt,
-              velocityY  = (point.y - recent.y) / dt,
-              horizontal = Math.abs(dx) >= Math.abs(dy),
-              main       = horizontal ? dx : dy,
-              cross      = horizontal ? dy : dx,
-              speed      = horizontal ? velocityX : velocityY,
-              sign       = Math.sign(main);
+        const velocity = this.getSwipeVelocity(samples);
+
+        if (!velocity) return;
+
+        const {velocityX, velocityY} = velocity,
+              dx                     = point.x - state.origin.x,
+              dy                     = point.y - state.origin.y,
+              horizontal             = Math.abs(dx) >= Math.abs(dy),
+              main                   = horizontal ? dx : dy,
+              cross                  = horizontal ? dy : dx,
+              speed                  = horizontal ? velocityX : velocityY,
+              sign                   = Math.sign(main);
 
         if (!Number.isFinite(velocityX) || !Number.isFinite(velocityY) || Math.abs(main) < swipeDistance ||
             Math.abs(main) < swipeDirectionRatio * Math.abs(cross) || speed * sign < swipeVelocity) {
@@ -192,20 +245,14 @@ class Translation extends Base {
         }
 
         const axis     = horizontal ? 'x' : 'y';
-        let   advanced = sign * recent[axis],
-              furthest   = advanced,
-              lastMotion = recent.elapsed;
+        let   advanced = sign * samples[0][axis],
+              lastMotion = samples[0].elapsed;
 
-        for (const sample of [...state.samples, {...point, elapsed}]) {
-            if (sample.elapsed < recent.elapsed) continue;
+        for (const sample of [...samples.slice(1), {...point, elapsed}]) {
+            const position = sign * sample[axis],
+                  gap      = sample.elapsed - lastMotion;
 
-            const position = sign * sample[axis];
-
-            if (furthest - position > swipeNoise) return;
-
-            furthest = Math.max(furthest, position);
-
-            if (position - advanced >= Math.max(swipeNoise, swipeVelocity * (sample.elapsed - lastMotion))) {
+            if (gap > 0 && position - advanced >= swipeVelocity * gap) {
                 advanced   = position;
                 lastMotion = sample.elapsed
             }

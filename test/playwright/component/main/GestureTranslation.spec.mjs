@@ -150,6 +150,7 @@ test('translation accumulates coalesced steps, rebases the centroid, and qualifi
             const pan = {family: 'pan'};
             sample(pan, 'start', 0, [point(3, 20)], [3]);
             sample(pan, 'move', 0, [point(3, 27)], [3]);
+            sample(pan, 'move', 0, [point(3, 28)], [3]);
             sample(pan, 'move', 10, [point(3, 37)], [3]);
             sample(pan, 'move', 20, [point(3, 57)], [3]);
             await new Promise(resolve => requestAnimationFrame(resolve));
@@ -181,16 +182,23 @@ test('translation accumulates coalesced steps, rebases the centroid, and qualifi
             swipe([[40, 120], [70, 90]], [90, 70]);
             swipe([[30, 120], [55, 120], [80, 120]], [100, 120]);
             swipe([[30, 120], [55, 120.75], [80, 119.5]], [110, 121]);
-            swipe([[30, 20, -65], [45, 20, -64]], [57, 20, -64]);
-            swipe([[30, 120]], [80, 120]);
-            swipe([[30, 120]], [81, 120]);
+            swipe([[15, 20, -24], [30, 20, -64], [42, 20, -63], [55, 20, -84]], [60, 20, -84]);
+            // A release at the stop gap still qualifies. An additional millisecond clears it.
+            swipe([[30, 120]], [70, 120]);
+            swipe([[30, 120]], [71, 120]);
+            // A resumed move needs a second distinct sample. It cannot inherit the old velocity.
+            swipe([[20, 50], [80, 82]], [95, 82]);
+            swipe([[20, 50], [80, 82], [95, 92]], [100, 92]);
+            swipe([[20, 38], [40, 60], [55, 57], [75, 85]], [90, 99]);
+            swipe([[20, 24], [40, 36], [60, 56]], [69, 56]);
+            swipe([[0, 21], [20, 50]], [30, 51]);
             translation.destroy();
             return records
         });
 
         const pan = frames.filter(event => event.type.startsWith('pan:'));
         expect(pan.map(({type, deltaX, stepX}) => [type, deltaX, stepX])).toEqual([
-            ['pan:start', 7, 7], ['pan:move', 37, 30], ['pan:move', 37, 0], ['pan:cancel', 57, 20]
+            ['pan:start', 8, 8], ['pan:move', 37, 29], ['pan:move', 37, 0], ['pan:cancel', 57, 20]
         ]);
         expect(pan[0].velocityX).toBe(0);
         expect(pan[2]).toMatchObject({contacts: [{id: 1, x: 97}], changed: [1, 0]});
@@ -198,11 +206,14 @@ test('translation accumulates coalesced steps, rebases the centroid, and qualifi
 
         const swipes = frames.filter(event => event.type === 'swipe');
         expect(swipes.map(({direction, elapsed}) => [direction, elapsed])).toEqual([
-            ['right', 60], ['up', 57], ['right', 80]
+            ['right', 60], ['up', 60], ['right', 70], ['right', 100], ['right', 90], ['right', 69], ['right', 30]
         ]);
         expect(swipes[0]).toMatchObject({contacts: [], changed: [0], direction: 'right', elapsed: 60, x: 100, y: 15});
         expect(swipes[0].phase).toBeUndefined();
-        expect(swipes[0].velocityX).toBeCloseTo(80 / 60)
+        expect(swipes[0].velocityX).toBeCloseTo(45 / 30);
+        expect(swipes[3].velocityX).toBeCloseTo(10 / 15);
+        expect(swipes[5].velocityX).toBeCloseTo(1.2);
+        expect(swipes[6].velocityX).toBeCloseTo(29 / 20)
     } finally {
         await cdp.detach()
     }
