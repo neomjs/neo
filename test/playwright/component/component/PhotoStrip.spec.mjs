@@ -83,17 +83,24 @@ test.describe('Phone Photo Strip touch', () => {
     test.use({viewport: PHONE, hasTouch: true, isMobile: true, reducedMotion: 'reduce'});
 
     for (const theme of THEMES) {
-        test(`${theme}: page, swipe, add and dismiss with touch`, async ({page}) => {
+        test(`${theme}: page with a touch button and a trusted swipe`, async ({page}) => {
             const strip = await openStrip(page, theme);
-            for (const button of [strip.previous, strip.next, strip.add]) await expectTarget(button);
+            for (const button of [strip.previous, strip.next]) await expectTarget(button);
 
             await expect(strip.active).toHaveAttribute('alt', 'Observatory');
             await strip.next.tap();
             await expect(strip.active).toHaveAttribute('alt', 'Night service');
             await swipeLeft(page, strip.stage);
-            await expect(strip.active).toHaveAttribute('alt', 'Observatory');
+            await expect(strip.active).toHaveAttribute('alt', 'Observatory')
+        });
 
+        test(`${theme}: page by touch, add a sample and dismiss the toast`, async ({page}) => {
+            const strip = await openStrip(page, theme);
+            await expectTarget(strip.add);
+            await strip.next.tap();
+            await expect(strip.active).toHaveAttribute('alt', 'Night service');
             await strip.add.tap();
+            await expect(strip.add, 'the touch tap starts the upload').toBeDisabled();
             await expect(strip.progress).toBeVisible();
             await expect.poll(() => strip.progress.evaluate(node => node.value > 0 && node.value < node.max)).toBe(true);
             await expect(strip.progress).toHaveAttribute('value', '100');

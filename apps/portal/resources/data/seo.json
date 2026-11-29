@@ -2,85 +2,85 @@
     "/": {
         "title": "Neo.mjs - An Agent Institution",
         "description": "Neo.mjs is an agent institution: AI peers from rival labs who own their work, hold each other to account, and improve their own tools and rules. Start with one coding agent's record on your codebase; Agent Institution is how a team gets an institution.",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-26"
     },
     "/about-us": {
         "title": "About Us - Neo.mjs",
         "description": "Learn more about the team behind Neo.mjs.",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-24"
     },
     "/docs": {
         "title": "API Documentation — Multi-Threaded JavaScript Application Engine | Neo.mjs",
         "description": "API reference for 460+ Neo.mjs classes across Web Worker UI components, virtual-scrolling data grids, reactive state providers, SharedWorkers & Canvas.",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-24"
     },
     "/examples": {
         "title": "Live JavaScript Examples — Web Worker Grids & Multi-Window UI | Neo.mjs",
         "description": "Interactive Neo.mjs examples running off the main thread: 100k-row virtual-scrolling data grids, SharedWorker multi-window apps, calendars & OffscreenCanvas.",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/learn": {
         "title": "Developer Guides — Web Worker UI Engine, SharedWorker & AI Agent OS | Neo.mjs",
         "description": "Learn how to build off-main-thread JavaScript apps and AI Agent OS workflows with Neo.mjs: Web Worker UIs, multi-window SharedWorkers, data grids & MCP tools.",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/news": {
         "title": "News, Blog & Release Notes — Multi-Threaded JavaScript Engine | Neo.mjs",
         "description": "Engineering blog posts, release notes, architectural discussions, and live demos from the Neo.mjs multi-threaded JavaScript engine and AI Agent OS team.",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-24"
     },
     "/news/blog": {
         "title": "Engineering Blog — Web Worker UI Architecture & AI Agent OS | Neo.mjs",
         "description": "Engineering deep dives from the Neo.mjs team on Web Worker data grids, SharedWorker multi-window UIs, OffscreenCanvas, GraphRAG memory, and MCP servers.",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-24"
     },
     "/news/discussions": {
         "title": "Architectural Discussions & RFCs — Neo.mjs Engine & Agent OS",
         "description": "Open architectural discussions, RFCs, and cross-model design reviews from the human and AI maintainers building the Neo.mjs engine and Agent OS.",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-24"
     },
     "/news/medium": {
         "title": "Medium & ITNEXT Article Archive — Neo.mjs Engineering",
         "description": "External engineering articles published by the Neo.mjs team on Medium and ITNEXT covering Web Workers, SharedWorkers, VDOM diffing, and multi-window UIs.",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-24"
     },
     "/news/pulls": {
         "title": "GitHub Pull Request Archive — Neo.mjs",
         "description": "Searchable archive of Neo.mjs GitHub pull requests and cross-family AI code reviews.",
         "robots": "noindex, follow",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-24"
     },
     "/news/releases": {
         "title": "Release Notes & Changelog — Multi-Threaded JavaScript Engine | Neo.mjs",
         "description": "Version history, architecture notes, and release highlights for the Neo.mjs multi-threaded JavaScript application engine and AI Agent OS.",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-24"
     },
     "/news/tickets": {
         "title": "GitHub Issue Archive — Neo.mjs",
         "description": "Searchable archive of Neo.mjs GitHub issues, bug reports, and engineering specifications.",
         "robots": "noindex, follow",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-24"
     },
     "/news/videos": {
         "title": "Videos & Live Demos — Multi-Window Web Apps & Agent OS | Neo.mjs",
         "description": "Recorded demos and product films of Neo.mjs multi-window browser workspaces, Web Worker data grids, OffscreenCanvas charts, and the AI maintainer team.",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-24"
     },
     "/services": {
         "title": "Connect with Neo.mjs",
         "description": "Build an app with Neo.mjs, explore persistent project memory for coding agents, join the public development work, or reach the maintainers directly.",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-26"
     },
     "/home": {
         "title": "Neo.mjs - An Agent Institution",
         "description": "Neo.mjs is an agent institution: AI peers from rival labs who own their work, hold each other to account, and improve their own tools and rules. Start with one coding agent's record on your codebase; Agent Institution is how a team gets an institution.",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-26"
     },
     "/learn/UsingTheseTopics": {
         "title": "Using These Topics — Multi-Threaded JavaScript Application Engine | Neo.mjs",
         "description": "Welcome to the Neo.mjs learning base! Neo.mjs is a complete application platform — 514 classes in 44 namespaces from grid, forms, calendar, and dashboard...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/learn/benefits/Introduction": {
         "title": "What Is Neo.mjs?",
@@ -104,7 +104,7 @@
         "title": "The Engine Agents Build On — Multi-Threaded JavaScript Application Engine | Neo.mjs",
         "description": "Coding agents understand Neo.mjs, excel with it and build on it. The AI peers who maintain the engine work this way every day.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-25"
     },
     "/learn/benefits/body/ObjectPermanence": {
         "title": "Object Permanence & Component Trees — Multi-Threaded JavaScript Application Engine | Neo.mjs",
@@ -122,7 +122,7 @@
         "title": "Off-Main-Thread JavaScript UI in Web Workers | Neo.mjs",
         "description": "Run your JavaScript UI, state, data stores, and VDOM diffing inside Web Workers across multiple CPU cores so the browser main thread never freezes.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-25"
     },
     "/learn/benefits/body/FourEnvironments": {
         "title": "4 Environments — Multi-Threaded JavaScript Application Engine | Neo.mjs",
@@ -146,13 +146,13 @@
         "title": "60fps JavaScript UI Speed: 40,000 Delta VDOM Updates/s in Web Workers | Neo.mjs",
         "description": "Achieve 60fps JavaScript UI responsiveness and 40,000+ delta DOM updates per second by running app logic, data processing, and VDOM diffing in Web Workers.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-14"
+        "lastmod": "2026-11-27"
     },
     "/learn/benefits/body/MultiWindow": {
         "title": "Multi-Window JavaScript Apps with SharedWorker State | Neo.mjs",
         "description": "Build multi-window JavaScript apps where one SharedWorker holds live components, stores, and Dock Layouts across browser windows and monitors.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-14"
+        "lastmod": "2026-11-27"
     },
     "/learn/benefits/body/Quick": {
         "title": "Quick Application Development — Multi-Threaded JavaScript Application Engine | Neo.mjs",
@@ -170,7 +170,7 @@
         "title": "Forms Engine — Multi-Threaded JavaScript Application Engine | Neo.mjs",
         "description": "Building robust and user-friendly forms is often a significant challenge in web development. Traditional approaches can lead to complex state management...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-07"
+        "lastmod": "2026-11-27"
     },
     "/learn/benefits/body/Features": {
         "title": "Features and Benefits Summary — Multi-Threaded JavaScript Application Engine | Neo.mjs",
@@ -182,55 +182,55 @@
         "title": "Setup — Multi-Threaded JavaScript Application Engine | Neo.mjs",
         "description": "Setting up a Neo.mjs project is straightforward. The recommended method is to use npx neo-app, a command-line tool that generates a ready-to-use workspace...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-06"
+        "lastmod": "2026-11-26"
     },
     "/learn/gettingstarted/Workspaces": {
         "title": "Workspaces and Applications — Multi-Threaded JavaScript Application Engine | Neo.mjs",
         "description": "The purpose of this tutorial is to let you see the structure of a Neo.mjs workspace, and the structure of an application.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-27"
     },
     "/learn/gettingstarted/DescribingTheUI": {
         "title": "Describing a View — Multi-Threaded JavaScript Application Engine | Neo.mjs",
         "description": "A Neo.mjs view is comprised of components and containers. A component is a visual widget, like a button, and a container is a visual collection of components.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-07-19"
+        "lastmod": "2026-11-27"
     },
     "/learn/gettingstarted/Events": {
         "title": "Events — Multi-Threaded JavaScript Application Engine | Neo.mjs",
         "description": "All components fire events. For example, form fields fire a change event, various focus events, and others. Some other types fire events too, such as...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-16"
+        "lastmod": "2026-11-27"
     },
     "/learn/gettingstarted/References": {
         "title": "Component References — Multi-Threaded JavaScript Application Engine | Neo.mjs",
         "description": "Controllers often need to get references to components in order to update the UI or access component properties. There are two common ways of doing that:",
         "schemaType": "TechArticle",
-        "lastmod": "2025-07-15"
+        "lastmod": "2026-11-27"
     },
     "/learn/gettingstarted/Extending": {
         "title": "Extending Classes — Multi-Threaded JavaScript Application Engine | Neo.mjs",
         "description": "In theory, a Neo.mjs app could be defined in a single .mjs source file. But that would be very hard to maintain, and any reusable configs would have to be...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-16"
+        "lastmod": "2026-11-27"
     },
     "/learn/gettingstarted/Config": {
         "title": "Config — Multi-Threaded JavaScript Application Engine | Neo.mjs",
         "description": "As you've probably noticed, Neo.mjs classes have a static config property.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-16"
+        "lastmod": "2026-11-27"
     },
     "/learn/gettingstarted/ComponentModels": {
         "title": "Shared Bindable Data — Multi-Threaded JavaScript Application Engine | Neo.mjs",
         "description": "Neo has a feature that allows shared, bindable, data.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-27"
     },
     "/learn/gettingstarted/CreatingYourFirstApp": {
         "title": "Creating Your First App — Multi-Threaded JavaScript Application Engine | Neo.mjs",
         "description": "The purpose of this tutorial is to give you a simple overview of the Neo.mjs workspace and app structure.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-07-19"
+        "lastmod": "2026-11-26"
     },
     "/learn/agentos/FleetManagerArchitecture": {
         "title": "Fleet Manager: The Cockpit That Refuses to Lie - Neo.mjs",
@@ -315,7 +315,7 @@
         "title": "ADR 0029: Docking Design — Multi-Window Layout Model, Perspectives, Cross-Window Drag - Neo.mjs",
         "description": "learn/agentos/DockZoneModel.md (dockZone.v1) is the model contract of record: the serializable dock-zone tree, its semantic operations, the preview payload...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-27"
     },
     "/learn/agentos/decisions/0031-target-architecture-composition": {
         "title": "ADR 0031: Target-Architecture Composition — the Seam Table + Trajectory Layer - Neo.mjs",
@@ -352,9 +352,16 @@
         "robots": "noindex, follow"
     },
     "/learn/agentos/decisions/0043-vdom-diff-placement": {
-        "title": "ADR 0043: The App worker diffs; the VDom worker retires - Neo.mjs",
-        "description": "Today stage 3 runs in the VDom worker. The App worker clones each payload's vdom and old vnode and sends them over a channel. The worker diffs and replies...",
-        "schemaType": "TechArticle"
+        "title": "ADR 0043: VDOM diff placement - Neo.mjs",
+        "description": "At the original decision, stage 3 ran in the VDom worker by default. The App worker cloned each payload's vdom and old vnode over a channel; the worker's...",
+        "schemaType": "TechArticle",
+        "lastmod": "2026-11-27"
+    },
+    "/learn/agentos/decisions/0045-touch-gesture-events": {
+        "title": "ADR 0045: Touch gesture events, their teardown and replay - Neo.mjs",
+        "description": "1. No gesture event exists. Each consumer reads raw touch its own way. Helix maps one finger to rotation and depth (Helix.mjs:1008). Circle reads only the...",
+        "schemaType": "TechArticle",
+        "lastmod": "2026-11-28"
     },
     "/learn/guides/fundamentals/CodebaseOverview": {
         "title": "Codebase Overview: Neo.mjs - The AI-Native Web Platform",
@@ -366,7 +373,7 @@
         "title": "Neo.mjs Application Bootstrap Process",
         "description": "This guide explains how Neo.mjs applications start, initialize, and come to life - from the initial HTML file to your first mounted component.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-08-30"
+        "lastmod": "2026-11-26"
     },
     "/learn/guides/fundamentals/InstanceLifecycle": {
         "title": "Instance Lifecycle — Neo.mjs Developer Guide",
@@ -378,7 +385,7 @@
         "title": "Web Worker UI Architecture: App, Data, VDom & Canvas Threads | Neo.mjs",
         "description": "Inside Neo.mjs multi-threaded Web Worker UI architecture: how App, VDom, Data, and Canvas workers communicate while keeping the main thread thin.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-26"
     },
     "/learn/guides/fundamentals/AsyncDestruction": {
         "title": "Async Destruction & The Trap Pattern — Neo.mjs Developer Guide",
@@ -402,7 +409,7 @@
         "title": "Asymmetric VDOM Updates: A Technical Deep Dive - Neo.mjs",
         "description": "Neo.mjs can update Parent and Child components independently and in parallel, or merge them into a single atomic transaction—whichever is most efficient.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-07-19"
+        "lastmod": "2026-11-25"
     },
     "/learn/guides/fundamentals/ConfigSystemDeepDive": {
         "title": "Config System Deep Dive — Neo.mjs Developer Guide",
@@ -467,40 +474,44 @@
     "/learn/guides/vdomengine/Overview": {
         "title": "The VDOM Engine — Neo.mjs Developer Guide",
         "description": "Every visible change in a Neo application takes one path. A component edits its vdom in the App worker. The engine computes the smallest set of DOM...",
-        "schemaType": "TechArticle"
+        "schemaType": "TechArticle",
+        "lastmod": "2026-11-26"
     },
     "/learn/guides/vdomengine/AppWorker": {
         "title": "VDOM Engine: App Worker - Neo.mjs",
         "description": "The App worker runs stages 1, 2 and 5 of the VDOM engine. It owns every component's two trees: vdom, what the component should render, and vnode, what the...",
-        "schemaType": "TechArticle"
+        "schemaType": "TechArticle",
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/vdomengine/VdomWorker": {
         "title": "VDOM Engine: VDom Worker - Neo.mjs",
-        "description": "The VDom worker runs stage 3 of the VDOM engine, the diff: each payload becomes deltas and a new vnode. The diff runs in the VDom worker by default, and...",
-        "schemaType": "TechArticle"
+        "description": "Stage 3 of the VDOM engine is the diff: each payload becomes deltas and a new vnode. By default (useVdomWorker: false), the diff runs inside the App worker...",
+        "schemaType": "TechArticle",
+        "lastmod": "2026-11-26"
     },
     "/learn/guides/vdomengine/MainThread": {
         "title": "VDOM Engine: Main Thread - Neo.mjs",
         "description": "The Main thread runs stage 4 of the VDOM engine: it writes deltas to the DOM and decides when the App worker hears about it. It keeps no vdom and no vnode...",
-        "schemaType": "TechArticle"
+        "schemaType": "TechArticle",
+        "lastmod": "2026-11-26"
     },
     "/learn/guides/uibuildingblocks/ComponentsAndContainers": {
         "title": "Component and Container Basics — Neo.mjs Developer Guide",
         "description": "Neo.mjs views are made up of components and containers.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-07-19"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/uibuildingblocks/Layouts": {
         "title": "Layouts — Neo.mjs Developer Guide",
         "description": "Layouts are fundamental to arranging components within your application's user interface. In Neo.mjs, layouts are managed declaratively through the layout...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-07-19"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/uibuildingblocks/TabContainers": {
         "title": "Tab Containers: Keep the Work, Change the View - Neo.mjs",
         "description": "You are halfway through a draft when you need to check another panel. Switching tabs should not feel like leaving the application: the title you just typed...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-06"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/uibuildingblocks/DockLayouts": {
         "title": "Multi-Window JavaScript Dock Layouts & SharedWorker Workspaces | Neo.mjs",
@@ -512,7 +523,7 @@
         "title": "Dock Layouts: Adopting in Your App - Neo.mjs",
         "description": "The Dock Layouts intro answers what this is and why it works: one committed document, one mutation path, panes that survive every re-projection as live...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-17"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/uibuildingblocks/DockLayoutsStateAndPersistence": {
         "title": "Dock Layouts: State, Operations and Persistence - Neo.mjs",
@@ -524,7 +535,7 @@
         "title": "Dock Layouts: Panes Are Ordinary Components - Neo.mjs",
         "description": "A work queue is useful because it remembers the work. You mark a task complete, move the queue beside your editor, and keep going. Collapsing it into a side...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-10-26"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/uibuildingblocks/DockLayoutsWindows": {
         "title": "Multi-Window Dashboards & SharedWorker Tear-Out Dock Layouts | Neo.mjs",
@@ -536,13 +547,13 @@
         "title": "Dock Layouts: Styling, Themes and Action Chrome - Neo.mjs",
         "description": "A docked workspace paints in more places than any single component does. The inline header that names each pane and carries its actions, the splitter...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-17"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/uibuildingblocks/DockLayoutsMechanics": {
         "title": "Dock Layouts: How a Gesture Becomes One Commit - Neo.mjs",
         "description": "The simplest way to build a docking layout lets the code that follows the pointer edit the layout while the pointer moves. The splitter writes new sizes on...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-09-14"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/uibuildingblocks/DockLayoutsFeatures": {
         "title": "Dock Layouts: What Users Can Do, and What the Dock Will Refuse - Neo.mjs",
@@ -560,19 +571,19 @@
         "title": "Fragments: Phantom Containers - Neo.mjs",
         "description": "Neo.container.Fragment represents a significant architectural evolution in how we structure Web Applications. Unlike traditional containers that render a...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-07-19"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/uibuildingblocks/CustomComponents": {
         "title": "Custom Components — Neo.mjs Developer Guide",
         "description": "A major strength of Neo.mjs is its extensive library of components. In most cases, you can build sophisticated user interfaces simply by creating...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-08-30"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/uibuildingblocks/WorkingWithVDom": {
         "title": "Working with VDom — Neo.mjs Developer Guide",
         "description": "While 99% of Neo.mjs development happens at the Component Tree layer, creating custom components requires working with the VDom layer. This guide covers the...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-08-30"
+        "lastmod": "2026-11-25"
     },
     "/learn/guides/uibuildingblocks/HtmlTemplates": {
         "title": "Using HTML Templates for VDOM — Neo.mjs Developer Guide",
@@ -590,13 +601,13 @@
         "title": "Styling and Theming in Neo.mjs",
         "description": "This guide provides a comprehensive overview of how to style your Neo.mjs applications, from basic component styling to creating entirely new themes.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-17"
+        "lastmod": "2026-11-28"
     },
     "/learn/guides/datahandling/DataPipelines": {
         "title": "The Unified Data Pipeline Architecture — Neo.mjs Developer Guide",
         "description": "Historically, frontend frameworks have handled local API requests (like fetching a JSON file) and remote procedure calls (RPC) to backend services using...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/datahandling/Collections": {
         "title": "Collections — Neo.mjs Developer Guide",
@@ -614,7 +625,7 @@
         "title": "JavaScript Data Grid Guide: Virtual Scrolling & Pooled Cells | Neo.mjs",
         "description": "Build high-performance JavaScript data grids with Neo.grid.Container: virtual scrolling, pooled DOM cells, sorting, header filters, and inline editing.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/datahandling/DynamicGrids": {
         "title": "100k-Row JavaScript Data Grid: Dynamic Columns & Virtual Scrolling | Neo.mjs",
@@ -650,13 +661,13 @@
         "title": "Building Gantt Charts with Linked Tasks | Neo.mjs",
         "description": "Learn how to build interactive Gantt charts with Neo.gantt.Container: hierarchical task trees, dependency records, cascade propagation, and working calendars.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/datahandling/Board": {
         "title": "Building Kanban Boards | Neo.mjs",
         "description": "Learn how to build a kanban board with Neo.board.Container: columns projected from one store, swimlanes, card moves through moveCard, card items, and long...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-26"
     },
     "/learn/guides/datahandling/Tables": {
         "title": "Tables (Stores) — Neo.mjs Developer Guide",
@@ -668,7 +679,7 @@
         "title": "Using data.Store — Neo.mjs Developer Guide",
         "description": "A location picker and a grid can begin with the same list and still have different jobs. Someone types “Arizo” into the picker to find Arizona; the grid...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-06"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/datahandling/TreeStore": {
         "title": "TreeStore and Hierarchical Data — Neo.mjs Developer Guide",
@@ -680,7 +691,7 @@
         "title": "Shared Bindable Data (State Providers) — Neo.mjs Developer Guide",
         "description": "Share bindable data across a Neo.mjs component tree with State Providers: one source of truth for a view section, with business logic kept out of views.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/userinteraction/Forms": {
         "title": "User Input (Forms) — Neo.mjs Developer Guide",
@@ -692,19 +703,19 @@
         "title": "ComboBox Field — Neo.mjs Developer Guide",
         "description": "The Neo.form.field.ComboBox is a powerful and flexible input component that provides a dropdown list for selecting one item. It combines the functionality...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-08-25"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/userinteraction/events/CustomEvents": {
         "title": "Custom Events — Neo.mjs Developer Guide",
         "description": "As you read in the Getting Started Events topic, components, stores, and many other objects fire events. This page is about those events, which Neo...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/userinteraction/events/DomEvents": {
         "title": "DOM Events — Neo.mjs Developer Guide",
         "description": "This page covers the events the browser fires on DOM nodes and how a component subscribes to them from the app worker. Events that Neo instances fire...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-16"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/testing/Overview": {
         "title": "Testing Neo.mjs Applications",
@@ -734,7 +745,7 @@
         "title": "Whitebox E2E Testing with Neural Link — Neo.mjs Developer Guide",
         "description": "Whitebox E2E testing for Neo.mjs: Playwright tests reach component and store state in the App Worker through the Neural Link instead of chasing DOM nodes.",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/learn/guides/testing/DockLayoutsTesting": {
         "title": "Dock Layouts: Testing and Debugging - Neo.mjs",
@@ -785,7 +796,7 @@
         "title": "Record-Driven Canvas Scenes: A Deterministic Replay off the Main Thread | Neo.mjs",
         "description": "Draw a team's real work as an animated canvas scene that loops, seeks and tests exactly: one frame is a function of a record and a clock, rendered in a...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-20"
+        "lastmod": "2026-11-27"
     },
     "/learn/guides/advanced/NeuralTimeline": {
         "title": "The Neural Timeline (App Worker Coordination) - Neo.mjs",
@@ -808,33 +819,45 @@
     },
     "/learn/tutorials/Earthquakes": {
         "title": "Earthquakes — Neo.mjs Tutorial | Neo.mjs",
-        "description": "In this topic you'll create an application that fetches data on earthquakes in Iceland, and show the information in two views: a table, and a map.",
+        "description": "In this topic you'll create an application that fetches live data on earthquakes in Iceland and shows the same records in two synchronized views: a buffered...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-26"
+    },
+    "/learn/tutorials/EnterpriseGrid": {
+        "title": "Build an order-review desk — Neo.mjs Tutorial | Neo.mjs",
+        "description": "An order for more units than a customer can buy is easy to spot in a four-row spreadsheet. Now put it on row 64,000. The person reviewing it still needs to...",
+        "schemaType": "TechArticle",
+        "lastmod": "2026-11-26"
     },
     "/learn/tutorials/TodoList": {
         "title": "Todo List — Neo.mjs Tutorial | Neo.mjs",
         "description": "This tutorial guides you through creating the same simple Todo List application using three different coding styles available in Neo.mjs. This will help you...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-07-19"
+        "lastmod": "2026-11-27"
     },
     "/learn/tutorials/CreatingAFunctionalButton": {
         "title": "Creating a Custom Functional Button — Neo.mjs Tutorial | Neo.mjs",
         "description": "In the \"Describing a View\" guide, you learned the basics of functional and class-based components. Now, let's dive deeper into the modern approach by...",
         "schemaType": "TechArticle",
-        "lastmod": "2025-10-04"
+        "lastmod": "2026-11-27"
+    },
+    "/learn/tutorials/DataPipelineWorkers": {
+        "title": "Build Along: Observe a Data Pipeline on Both Workers - Neo.mjs",
+        "description": "Load half a million order records into a browser application, parse every timestamp, group revenue and distinct customers by country, and ask a simple...",
+        "schemaType": "TechArticle",
+        "lastmod": "2026-11-27"
     },
     "/learn/tutorials/Routing": {
         "title": "Routing — Neo.mjs Tutorial | Neo.mjs",
         "description": "In this tutorial, you'll build a simple single-page application (SPA) with multiple views and learn how to manage navigation between them using Neo.mjs's...",
         "schemaType": "TechArticle",
-        "lastmod": "2025-09-20"
+        "lastmod": "2026-11-27"
     },
     "/learn/tutorials/DockLayoutsFirstLayout": {
         "title": "Your First Dock Layout — Neo.mjs Tutorial | Neo.mjs",
         "description": "Every IDE-shaped application eventually needs the same thing: an editor in the middle, a preview beside it, a console under that, and a file tree you can...",
         "schemaType": "TechArticle",
-        "lastmod": "2026-09-09"
+        "lastmod": "2026-11-27"
     },
     "/learn/javascript/Classes": {
         "title": "Classes, Properties, and Methods — Multi-Threaded JavaScript Application Engine | Neo.mjs",
@@ -846,7 +869,7 @@
         "title": "Overriding Methods — Multi-Threaded JavaScript Application Engine | Neo.mjs",
         "description": "In Neo.mjs you sub-class and override methods in the usual way.",
         "schemaType": "TechArticle",
-        "lastmod": "2025-07-15"
+        "lastmod": "2026-11-27"
     },
     "/learn/javascript/ClassFeatures": {
         "title": "Other JavaScript Class Features — Multi-Threaded JavaScript Application Engine | Neo.mjs",
@@ -984,19 +1007,19 @@
         "title": "From two configs to a second screen: building a dashboard with Neo.mjs Dock Layouts.",
         "description": "The first post showed what the person at a dashboard gets from Dock Layouts. This one builds it, step by step: a workspace from two configs, panes with...",
         "schemaType": "BlogPosting",
-        "lastmod": "2026-10-31"
+        "lastmod": "2026-11-27"
     },
     "/news/blog/multi-window-dashboards-with-dock-layouts": {
         "title": "Drag it to the other screen: multi-window dashboards with Neo.mjs Dock Layouts.",
         "description": "The person in front of a dashboard often knows where a panel belongs better than the person who designed it, and sometimes the answer is the other screen...",
         "schemaType": "BlogPosting",
-        "lastmod": "2026-10-11"
+        "lastmod": "2026-11-27"
     },
     "/news/blog/a-workspace-that-can-leave-its-window": {
         "title": "Move web app panels between windows—keep their state - Neo.mjs",
         "description": "Move a grid into another browser window and dock it back with its filters, selection, and scroll position intact. Neo.mjs keeps the same live component in a...",
         "schemaType": "BlogPosting",
-        "lastmod": "2026-10-18"
+        "lastmod": "2026-11-27"
     },
     "/news/blog/one-repository-per-reader": {
         "title": "One repository per reader: why Neo.mjs split in 13.2, and the cockpit we build next.",
@@ -1056,7 +1079,7 @@
         "title": "Designing a State Manager for Performance: A Deep Dive into Hierarchical Reactivity - Neo.mjs",
         "description": "A look at a new architecture that makes UI state management fast by default.",
         "schemaType": "BlogPosting",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-27"
     },
     "/news/blog/benchmarking-frontends-2025": {
         "title": "Benchmarking Frontends in 2025 - Neo.mjs",
@@ -1104,127 +1127,127 @@
         "title": "JavaScript Web App Examples — Full Apps on Worker Threads | Neo.mjs",
         "description": "Explore 11 live JavaScript web app examples: A living-data workspace whose panes can leave the browser window; GitHub contributor rankings in a buffered grid.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/grid": {
         "title": "JavaScript Data Grid Examples — 100k Rows in a Web Worker | Neo.mjs",
-        "description": "Explore 21 live JavaScript data grid examples: Opens at 20,000 × 50 and scales to 100,000 × 200, row-buffered, data in a Web Worker.",
+        "description": "Explore 22 live JavaScript data grid examples: Opens at 20,000 × 50 and scales to 100,000 × 200, row-buffered, data in a Web Worker.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/tree": {
         "title": "JavaScript Trees — Tree Grids, Lists & Accordions | Neo.mjs",
         "description": "Explore 5 live JavaScript tree and tree grid examples: An organization of 20,000 people and units as a tree grid, up to 100,000 rows, 200 columns and 20 levels.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/lists": {
         "title": "JavaScript Lists & Galleries — 3D Helix & Gallery Views | Neo.mjs",
-        "description": "Explore 15 live JavaScript list and gallery examples: Image items on a 3D helix that you reshape live.",
+        "description": "Explore 16 live JavaScript list and gallery examples: Image items on a 3D helix that you reshape live.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/charts": {
         "title": "JavaScript Charts, Canvas & Maps — OffscreenCanvas Demos | Neo.mjs",
         "description": "Explore 6 live JavaScript chart and canvas examples: A million points, moved and drawn in a canvas worker every frame.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/calendar": {
         "title": "MIT JavaScript Calendar — Day, Week, Month & Year Views | Neo.mjs",
         "description": "Explore 3 live JavaScript calendar examples: A full calendar with day, week, month and year views, a month navigator and color-coded calendars.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/scheduler": {
         "title": "MIT JavaScript Resource Scheduler — Editable Timeline | Neo.mjs",
         "description": "Explore 13 live JavaScript resource scheduler examples: Resource bookings on an editable timeline.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/gantt": {
         "title": "MIT JavaScript Gantt Chart — Linked, Editable Tasks | Neo.mjs",
         "description": "Explore 12 live JavaScript Gantt chart examples: A project plan with linked, editable tasks.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/board": {
         "title": "JavaScript Task & Kanban Board — Swimlanes & Cards | Neo.mjs",
         "description": "Explore 12 live JavaScript task and kanban board examples: A kanban board and a table over one store of cards.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/dashboard": {
         "title": "JavaScript Dashboard & Docking — Panes That Pop Out | Neo.mjs",
         "description": "Explore 6 live JavaScript dashboard examples: A scripted layout tour splits, groups and auto-hides live panes.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/tabs": {
         "title": "JavaScript Tabs — Reorderable Tab Bars & Overflow | Neo.mjs",
         "description": "Explore 2 live JavaScript tabs examples: Tab buttons whose text, icon, color and badge change live.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/layouts": {
         "title": "JavaScript Containers & Layouts — Flexbox, Card & Form | Neo.mjs",
         "description": "Explore 6 live JavaScript layout examples: A form composed by the layout-form layout with shared itemDefaults.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/dialogs": {
         "title": "JavaScript Dialogs & Overlays — Live Examples | Neo.mjs",
         "description": "Explore 5 live JavaScript dialog examples: Edit contacts in dialogs you can move, resize, or open together.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/forms": {
         "title": "JavaScript Form Examples — Fields, Pickers & Validation | Neo.mjs",
         "description": "Explore 32 live JavaScript form examples: The standalone date selector component; A date field with picker and live configuration.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/buttons": {
         "title": "JavaScript Buttons, Menus & Toolbars — Live Examples | Neo.mjs",
         "description": "Explore 10 live JavaScript button and menu examples: A right-click on a project file opens its actions at the pointer, and every action changes the list.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/components": {
         "title": "JavaScript UI Component Examples — Off the Main Thread | Neo.mjs",
         "description": "Explore 15 live JavaScript UI component examples: A compact chip combines an icon, editable text and an optional close action.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/multi-window": {
         "title": "Multi-Window JavaScript App Examples — SharedWorker State | Neo.mjs",
         "description": "Explore 13 live multi-window JavaScript app examples: A living-data workspace whose panes can leave the browser window.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/platform": {
         "title": "JavaScript Web Worker Examples — Workers & Platform | Neo.mjs",
         "description": "Explore 5 live JavaScript web worker examples: A million points, moved and drawn in a canvas worker every frame.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/state": {
         "title": "JavaScript State Management Examples — Reactive Stores | Neo.mjs",
-        "description": "Explore 5 live JavaScript state management examples: The todo list to compare: add, check off, filter and count, kept in the browser's storage across a reload.",
+        "description": "Explore 6 live JavaScript state management examples: 100,000 local orders with pinned Order and Settlement columns, exception filtering, typed quantity...",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/functional": {
         "title": "JavaScript Functional Component Examples | Neo.mjs",
         "description": "Explore 7 live JavaScript functional component examples: The engine's code editor runs the function component it holds, and runs it again after every edit.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/drag-drop": {
         "title": "JavaScript Drag & Drop Examples — Boards, Lists & Panes | Neo.mjs",
         "description": "Explore 13 live JavaScript drag and drop examples: A kanban board and a table over one store of cards.",
         "schemaType": "CollectionPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/apps/colors/index.html": {
         "title": "Colors Dashboard — Multi-Window JavaScript Demo | Neo.mjs",
@@ -1260,7 +1283,7 @@
         "title": "Legit — Multi-Threaded JavaScript App | Neo.mjs",
         "description": "Live runnable Legit app in Neo.mjs, the multi-threaded JavaScript application engine running UI components and state in Web Workers.",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-27"
     },
     "/apps/realworld/index.html": {
         "title": "Conduit — Multi-Threaded JavaScript App | Neo.mjs",
@@ -1290,13 +1313,13 @@
         "title": "Web Desktop — Multi-Window JavaScript Demo | Neo.mjs",
         "description": "A desktop whose icons, menus and windows follow the signed-in account's permissions through one store filter. Sign in as two accounts to compare their apps...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/apps/workstation/index.html": {
         "title": "Workstation — Multi-Window JavaScript Demo | Neo.mjs",
         "description": "A living-data workspace whose panes can leave the browser window. Pop out the 100k Matrix tab, use it in its own window, then close that window to bring it...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-28"
     },
     "/examples/board/basic/index.html": {
         "title": "Sprint board · Neo Board — Web Worker JavaScript UI Demo | Neo.mjs",
@@ -1314,7 +1337,7 @@
         "title": "Card designs · Editorial calendar · Neo Board — Live Demo | Neo.mjs",
         "description": "The same articles as compact, standard and detailed cards, built from five card items. Switch between the three designs: the cards re-draw in place and keep...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-26"
     },
     "/examples/board/cardEditor/index.html": {
         "title": "Hiring pipeline · Neo Board — JavaScript UI Demo | Neo.mjs",
@@ -1369,6 +1392,12 @@
         "description": "Live runnable EffectButton example in Neo.mjs, the multi-threaded JavaScript application engine running UI components and state in Web Workers.",
         "schemaType": "WebPage",
         "lastmod": "2026-11-23"
+    },
+    "/examples/button/floatingAction/index.html": {
+        "title": "FloatingActionButton — Web Worker JavaScript UI Demo | Neo.mjs",
+        "description": "Two floating actions respond differently as a task list scrolls. Scroll down until New task collapses and the filter hides. Scroll back up, then add a task...",
+        "schemaType": "WebPage",
+        "lastmod": "2026-11-28"
     },
     "/examples/button/split/index.html": {
         "title": "SplitButton — Web Worker JavaScript UI Demo | Neo.mjs",
@@ -1428,7 +1457,7 @@
         "title": "Circle — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "A three-dimensional circle distributes items around a configurable radius. Change the item size, maximum item count and rotation, then press Expand...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/component/clock/index.html": {
         "title": "Clock — Web Worker JavaScript UI Demo | Neo.mjs",
@@ -1458,7 +1487,7 @@
         "title": "Gallery — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "Image items in a 3D gallery that you reshape live. Raise Amount Rows in Gallery Controls until the wall fills the window, then press Order by Row.",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-28"
     },
     "/examples/component/graphScene/index.html": {
         "title": "GraphScene — Web Worker JavaScript UI Demo | Neo.mjs",
@@ -1470,7 +1499,7 @@
         "title": "Helix — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "Image items on a 3D helix that you reshape live. Scroll over the helix, then change Radius and Perspective in Helix Controls.",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-28"
     },
     "/examples/component/magicmovetext/index.html": {
         "title": "Magic Move - Text — Web Worker JavaScript UI Demo | Neo.mjs",
@@ -1572,7 +1601,7 @@
         "title": "Toast Component — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "A live form previews toast configuration and launches a temporary notification. Enter a message and watch the code preview follow each field, choose a...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-28"
     },
     "/examples/component/video/index.html": {
         "title": "Video — Web Worker JavaScript UI Demo | Neo.mjs",
@@ -1650,7 +1679,7 @@
         "title": "Cross-Window Dock — Multi-Window JavaScript Demo | Neo.mjs",
         "description": "A live workbench travels between windows without restarting its counter. Press Tour and follow Workbench into the popup and home again as its counter keeps...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-25"
     },
     "/examples/dashboard/desk/index.html": {
         "title": "Dashboard — Operations Desk — JavaScript UI Demo | Neo.mjs",
@@ -1662,13 +1691,13 @@
         "title": "Dashboard — Dock Layout — Multi-Window JavaScript Demo | Neo.mjs",
         "description": "Live runnable Dashboard — Dock Layout example in Neo.mjs, the multi-threaded JavaScript application engine running UI components and state in Web Workers.",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-12"
+        "lastmod": "2026-11-27"
     },
     "/examples/dashboard/planning/index.html": {
         "title": "One plan, three windows · Gallery opening — Live Demo | Neo.mjs",
         "description": "Move a gallery booking in the Scheduler and follow its task, dependency and board card across three browser windows.",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-28"
     },
     "/examples/dashboard/sortable/index.html": {
         "title": "A sortable dashboard whose tiles open in their own wind... | Neo.mjs",
@@ -1704,7 +1733,7 @@
         "title": "Dialog — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "Live runnable Dialog example in Neo.mjs, the multi-threaded JavaScript application engine running UI components and state in Web Workers.",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-28"
     },
     "/examples/fields/index.html": {
         "title": "Fields — Web Worker JavaScript UI Demo | Neo.mjs",
@@ -1722,13 +1751,13 @@
         "title": "A file explorer: folders, drag, rename and a filter · N... | Neo.mjs",
         "description": "Drag files between folders, rename in place, and filter while keeping matched paths. Drag a file onto another folder, double-click a name to rename it, type...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-26"
     },
     "/examples/form/checkout/index.html": {
         "title": "Checkout Form — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "Country, ZipCode, Phone, Currency and IBAN in one checkout form, where the postal code follows the country. Enter 1010 as the postal code, then pick...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-28"
     },
     "/examples/form/field/checkbox/index.html": {
         "title": "CheckBoxField — Web Worker JavaScript UI Demo | Neo.mjs",
@@ -1740,7 +1769,7 @@
         "title": "ChipField — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "A chip field selecting multiple store entries as removable chips. Remove a state chip with its icon, pick more states from the list, and watch the value...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-18"
+        "lastmod": "2026-11-28"
     },
     "/examples/form/field/color/index.html": {
         "title": "ColorField — Web Worker JavaScript UI Demo | Neo.mjs",
@@ -1752,7 +1781,7 @@
         "title": "ComboBox — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "A combo box over a store with a live configuration panel. Type to filter the list, choose an entry, then toggle readOnly or required from the panel.",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-18"
+        "lastmod": "2026-11-28"
     },
     "/examples/form/field/country/index.html": {
         "title": "CountryField — Web Worker JavaScript UI Demo | Neo.mjs",
@@ -1896,7 +1925,7 @@
         "title": "Form Validation — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "A sign-up form validates as you type, blocks submit and lists the errors. Type a bad email, fix it, and sign up.",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-28"
     },
     "/examples/functional/button/base/index.html": {
         "title": "Functional Button — Web Worker JavaScript UI Demo | Neo.mjs",
@@ -2010,7 +2039,7 @@
         "title": "Grid CellEditing — Web Worker Data Grid Demo | Neo.mjs",
         "description": "An order sheet with typed editors, a refused quantity and a calculated line total. Double-click or press Enter to edit, Tab to move on. A quantity over 50...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-28"
     },
     "/examples/grid/cellTypes/index.html": {
         "title": "Grid Built-in Cell Types — Web Worker Data Grid Demo | Neo.mjs",
@@ -2064,7 +2093,13 @@
         "title": "Grid: Nested Record Fields — Web Worker Data Grid Demo | Neo.mjs",
         "description": "Modal form editing on a grid row. Press Edit in any row to open its dialog form, change contact or nested address fields, and save to highlight modified...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
+    },
+    "/examples/grid/orderReviewDesk/index.html": {
+        "title": "Grid Order Review Desk — Web Worker Data Grid Demo | Neo.mjs",
+        "description": "100,000 local orders with pinned Order and Settlement columns, exception filtering, typed quantity editing and recalculated line totals. Filter to the 6...",
+        "schemaType": "WebPage",
+        "lastmod": "2026-11-26"
     },
     "/examples/grid/pinnedColumns/index.html": {
         "title": "JavaScript Data Grid with Pinned Columns | Neo.mjs",
@@ -2162,17 +2197,35 @@
         "schemaType": "WebPage",
         "lastmod": "2026-11-23"
     },
+    "/examples/list/mobileSearch/index.html": {
+        "title": "Nearby places — Web Worker JavaScript UI Demo | Neo.mjs",
+        "description": "Search a place directory on a phone, narrow with filter chips, and recover from empty results. Tap Coffee or Quiet to narrow the list, then search for an...",
+        "schemaType": "WebPage",
+        "lastmod": "2026-11-28"
+    },
     "/examples/list/onAir/index.html": {
         "title": "On Air at Eight — Live Broadcast Desk | Neo.mjs",
         "description": "Direct a live TV opening from a sortable rundown that drives the program feed and the presenter’s next cue. Drag Night Service ahead of the late guest, then...",
         "schemaType": "WebPage",
         "lastmod": "2026-11-21"
     },
+    "/examples/list/pullToRefresh/index.html": {
+        "title": "Field notes — Web Worker JavaScript UI Demo | Neo.mjs",
+        "description": "A notes feed refreshes from the top while keeping native scrolling. On a supported touch browser, pull down at the top. You can also reach Refresh with Tab.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-11-28"
+    },
     "/examples/list/reorder/index.html": {
         "title": "Reorder by Drag — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "A checklist and a wall of portraits, each reordered by drag and drop over its own store. Drag Freeze the release branch below Write the release notes, then...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-27"
+    },
+    "/examples/list/swipeActions/index.html": {
+        "title": "Reading queue — Web Worker JavaScript UI Demo | Neo.mjs",
+        "description": "Archive and undo in a buffered reading queue of 500 items. Swipe a row to reveal Archive, or open its actions menu. Undo restores the item.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-11-28"
     },
     "/examples/menu/context/index.html": {
         "title": "Context Menu — Web Worker JavaScript UI Demo | Neo.mjs",
@@ -2214,7 +2267,7 @@
         "title": "Popover — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "A popover opens beside its button on the chosen side and flips when space runs out. Press Click Me, then pick another align value in the inspector and press...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-28"
     },
     "/examples/preloadingAssets/index.html": {
         "title": "Ready before the click — Web Worker JavaScript UI Demo | Neo.mjs",
@@ -2300,6 +2353,12 @@
         "schemaType": "WebPage",
         "lastmod": "2026-11-05"
     },
+    "/examples/sheet/base/index.html": {
+        "title": "Sheet — Web Worker JavaScript UI Demo | Neo.mjs",
+        "description": "A three-position sheet with an independently scrolling list of 30 places. Drag the handle between heights, or focus it and use the arrow keys.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-11-28"
+    },
     "/examples/sitemap/index.html": {
         "title": "Sitemap — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "A two-column sitemap groups real pages from the Neo.mjs Portal. Follow a link in either group, or resize the sitemap in the inspector.",
@@ -2310,7 +2369,7 @@
         "title": "One State, Every Surface — StateProvider | Neo.mjs",
         "description": "A profile form, a dialog and a second window edit one member; one card keeps its own density. Type in Full name and watch the header follow; open Edit in...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/stateProvider/dialog/index.html": {
         "title": "state.Provider: dialog — Web Worker JavaScript UI Demo | Neo.mjs",
@@ -2376,7 +2435,7 @@
         "title": "TabContainer — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "Tab buttons whose text, icon, color and badge change live. Type a new Tab 1 text and a badgeText, then pick another badgePosition.",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-28"
     },
     "/examples/table/container/index.html": {
         "title": "TableContainer — Web Worker Data Grid Demo | Neo.mjs",
@@ -2388,13 +2447,19 @@
         "title": "Table Filtering — Web Worker Data Grid Demo | Neo.mjs",
         "description": "Live runnable Table Filtering example in Neo.mjs, the multi-threaded JavaScript application engine running UI components and state in Web Workers.",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-22"
+        "lastmod": "2026-11-28"
     },
     "/examples/tabs/index.html": {
         "title": "Tabs — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "Live runnable Tabs example in Neo.mjs, the multi-threaded JavaScript application engine running UI components and state in Web Workers.",
         "schemaType": "WebPage",
         "lastmod": "2025-06-16"
+    },
+    "/examples/theme/specimen/index.html": {
+        "title": "Theme Specimen — Web Worker JavaScript UI Demo | Neo.mjs",
+        "description": "Live runnable Theme Specimen example in Neo.mjs, the multi-threaded JavaScript application engine running UI components and state in Web Workers.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-11-28"
     },
     "/examples/timeline/basic/index.html": {
         "title": "Resource Timeline · Neo Timeline — JavaScript UI Demo | Neo.mjs",
@@ -2426,6 +2491,12 @@
         "schemaType": "WebPage",
         "lastmod": "2026-11-23"
     },
+    "/examples/toolbar/navigation/index.html": {
+        "title": "Adaptive Navigation — Web Worker JavaScript UI Demo | Neo.mjs",
+        "description": "A phone navigation bar becomes a desktop rail without losing your draft. Open Schedule, type a draft, then narrow the window. The draft stays while...",
+        "schemaType": "WebPage",
+        "lastmod": "2026-11-28"
+    },
     "/examples/tooltip/index.html": {
         "title": "Tooltips — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "Plain hints, a rich velocity card and tunable delays work by pointer or keyboard. Hover a toolbar button or a ticket, or move there with Tab; open Velocity...",
@@ -2436,13 +2507,13 @@
         "title": "Tree — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "A music library whose tracks, or whole albums, drag into a playlist. Drag a track onto the playlist, then drag an album: it brings every track it holds...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-25"
     },
     "/examples/treeAccordion/index.html": {
         "title": "TreeAccordion — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "An app's settings in sections that open and close, headed by the setting selected. Open Notifications and pick Quiet hours, then move through the settings...",
         "schemaType": "WebPage",
-        "lastmod": "2026-11-23"
+        "lastmod": "2026-11-25"
     },
     "/examples/videoMove/index.html": {
         "title": "Moving a Video Tag — Web Worker JavaScript UI Demo | Neo.mjs",
@@ -2467,30 +2538,5 @@
         "description": "The same prime count in two workers shows when the interface can keep responding. Type while the Task Worker runs, then run the App Worker and compare the...",
         "schemaType": "WebPage",
         "lastmod": "2026-11-22"
-    },
-    "/examples/button/floatingAction/index.html": {
-        "title": "FloatingActionButton — Web Worker JavaScript UI Demo | Neo.mjs",
-        "description": "Two floating actions respond differently as a task list scrolls. Scroll down until New task collapses and the filter hides. Scroll back up, then add a task...",
-        "schemaType": "WebPage"
-    },
-    "/examples/list/pullToRefresh/index.html": {
-        "title": "Field notes — Web Worker JavaScript UI Demo | Neo.mjs",
-        "description": "A notes feed refreshes from the top while keeping native scrolling. On a supported touch browser, pull down at the top. You can also reach Refresh with Tab.",
-        "schemaType": "WebPage"
-    },
-    "/examples/list/swipeActions/index.html": {
-        "title": "Reading queue — Web Worker JavaScript UI Demo | Neo.mjs",
-        "description": "Archive and undo in a buffered reading queue of 500 items. Swipe a row to reveal Archive, or open its actions menu. Undo restores the item.",
-        "schemaType": "WebPage"
-    },
-    "/examples/sheet/base/index.html": {
-        "title": "Sheet — Web Worker JavaScript UI Demo | Neo.mjs",
-        "description": "A three-position sheet with an independently scrolling list of 30 places. Drag the handle between heights, or focus it and use the arrow keys.",
-        "schemaType": "WebPage"
-    },
-    "/examples/toolbar/navigation/index.html": {
-        "title": "Adaptive Navigation — Web Worker JavaScript UI Demo | Neo.mjs",
-        "description": "A phone navigation bar becomes a desktop rail without losing your draft. Open Schedule, type a draft, then narrow the window. The draft stays while...",
-        "schemaType": "WebPage"
     }
 }

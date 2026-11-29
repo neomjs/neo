@@ -1,0 +1,124 @@
+.neo-mobile-search-viewport {
+    background-color: var(--neo-mobile-search-surface-background-color);
+}
+
+.neo-mobile-search-toolbar {
+    gap           : var(--neo-mobile-search-toolbar-gap);
+    min-block-size: var(--neo-mobile-search-toolbar-height);
+    padding-inline: var(--neo-mobile-search-padding);
+}
+
+.neo-mobile-search-title {
+    color      : var(--neo-mobile-search-title-color);
+    font-size  : var(--neo-mobile-search-title-font-size);
+    font-weight: var(--neo-mobile-search-title-font-weight);
+}
+
+.neo-mobile-search-controls {
+    background-color: var(--neo-mobile-search-controls-background-color);
+    border-block-end: var(--neo-mobile-search-border);
+    box-sizing      : border-box;
+    gap             : var(--neo-mobile-search-controls-gap);
+    padding         : var(--neo-mobile-search-controls-padding);
+
+    .neo-searchfield {
+        margin: 0;
+
+        .neo-field-trigger:not(.neo-is-hidden) {
+            min-height: var(--neo-mobile-search-touch-min);
+            min-width : var(--neo-mobile-search-touch-min);
+            width     : var(--neo-mobile-search-touch-min);
+        }
+    }
+}
+
+.neo-mobile-search-chips {
+    background-color: transparent;
+    border          : none;
+    display         : flex;
+    flex-wrap       : wrap;
+    gap             : var(--neo-mobile-search-chip-gap);
+    overflow        : visible;
+
+    .neo-list-item {
+        -webkit-tap-highlight-color: transparent;
+        flex                       : 0 0 auto;
+        padding                    : 0;
+
+        .neo-chip {
+            min-height: var(--neo-mobile-search-touch-min);
+            min-width : var(--neo-mobile-search-touch-min);
+        }
+    }
+}
+
+.neo-mobile-search-status-row {
+    gap           : var(--neo-mobile-search-row-header-gap);
+    min-block-size: var(--neo-mobile-search-touch-min);
+}
+
+.neo-mobile-search-status {
+    color      : var(--neo-mobile-search-muted-color);
+    font-size  : var(--neo-mobile-search-status-font-size);
+    font-weight: var(--neo-mobile-search-status-font-weight);
+}
+
+.neo-mobile-search-body {
+    background-color: var(--neo-mobile-search-surface-background-color);
+    min-block-size  : 0;
+    overflow        : hidden;
+    position        : relative;
+}
+
+.neo-mobile-search-results {
+    background-color: var(--neo-mobile-search-surface-background-color);
+    min-block-size  : 0;
+
+    .neo-list-item {
+        border-block-end: var(--neo-mobile-search-border);
+        box-sizing      : border-box;
+        display         : flex;
+        flex-direction  : column;
+        gap             : var(--neo-mobile-search-row-gap);
+        min-block-size  : var(--neo-mobile-search-row-min-height);
+        padding         : var(--neo-mobile-search-row-padding);
+        white-space     : normal;
+    }
+}
+
+.neo-mobile-search-row-header {
+    align-items    : baseline;
+    display        : flex;
+    gap            : var(--neo-mobile-search-row-header-gap);
+    justify-content: space-between;
+}
+
+.neo-mobile-search-row-title {
+    color          : var(--neo-mobile-search-title-color);
+    font-size      : var(--neo-mobile-search-row-title-font-size);
+    font-weight    : var(--neo-mobile-search-row-title-font-weight);
+    min-inline-size: 0;
+}
+
+.neo-mobile-search-row-badge {
+    color      : var(--neo-mobile-search-badge-color);
+    flex-shrink: 0;
+    font-size  : var(--neo-mobile-search-badge-font-size);
+    white-space: nowrap;
+}
+
+.neo-mobile-search-row-subtitle {
+    color      : var(--neo-mobile-search-subtitle-color);
+    font-size  : var(--neo-mobile-search-subtitle-font-size);
+    font-weight: var(--neo-mobile-search-subtitle-font-weight);
+}
+
+.neo-mobile-search-row-summary {
+    color      : var(--neo-mobile-search-muted-color);
+    font-size  : var(--neo-mobile-search-summary-font-size);
+    line-height: var(--neo-mobile-search-summary-line-height);
+}
+
+.neo-mobile-search-empty {
+    padding: var(--neo-mobile-search-empty-padding);
+}
