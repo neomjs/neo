@@ -74,8 +74,11 @@ export function createThemeHookManifest(cssRoots) {
 
 /**
  * @summary Compiles the public hook manifest from effective CSS sheet text.
- * @description Use this entry point when a caller reads from a pinned revision. Each entry has
- * a forward-slash path relative to resources/css and the effective text at that path.
+ * @description Paths use forward slashes relative to `resources/css`, such as `src/button/Base.css`.
+ * For duplicate paths, the last entry wins. `src/` and `theme-base/` supply component sheets,
+ * and `<theme>/Global.css` supplies palette role names. App and example sheets in any of those
+ * locations and other paths are ignored. The version 1 output keeps cross-file declarations and
+ * readers grouped by sheet. Callers importing this from an installed package need PostCSS resolvable.
  * @param {Iterable<Array<String>>} entries CSS-relative filename and stylesheet text pairs.
  * @returns {Object} Versioned role names and component hook records keyed by CSS-relative path.
  */
