@@ -129,18 +129,17 @@ class MembersList extends Base {
     }
 
     /**
-     * @summary Collects hooks from the class and its ancestors, preferring the nearest sheet for a name.
+     * @summary Collects hooks from checked classes and their additional sheets, preferring the nearest sheet for a name.
      * @returns {Object[]} Manifest entries with their owning class and reader path.
      */
     getThemeHooks() {
         const me        = this,
               hierarchy = me.up('classdetails-maincontainer').down('classhierarchy-treelist'),
-              classes   = new Set(hierarchy.store.items.filter(source => !source.isMixin).map(source => source.sourceClassName)),
-              hooks     = new Map();
+              hooks     = new Map(),
+              classes   = hierarchy.store.items.filter(source => source.checked && !source.isMixin)
+                  .map(source => source.sourceClassName);
 
-        classes.add(hierarchy.structureData.className);
-
-        const sheetClasses = new Set([...classes].reverse().flatMap(className => [className, ...me.getAdditionalThemeFiles(className)]));
+        const sheetClasses = new Set(classes.reverse().flatMap(className => [className, ...me.getAdditionalThemeFiles(className)]));
 
         for (const className of sheetClasses) {
             const file = getThemeSheetPath(getThemeNamespace(className));

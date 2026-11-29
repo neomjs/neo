@@ -19,7 +19,7 @@ const tabHeader = (page, route) => page.locator(`.neo-tab-header-button[href="#$
 test.describe('Docs app class and source routes', () => {
     test.beforeAll(ensureDocsOutput);
 
-    test('compiled CSS variables share member search and follow inherited and additional sheets', async ({page}) => {
+    test('compiled CSS variables follow the checked sources and member search', async ({page}) => {
         await page.setViewportSize({width: 1440, height: 1000});
 
         const index    = page.waitForResponse(response => response.url().endsWith('/docs/output/all.json') && response.ok()),
@@ -29,11 +29,28 @@ test.describe('Docs app class and source routes', () => {
         await page.evaluate(() => {location.hash = '/viewClass/Neo.button.Base'});
         await manifest;
 
-        const doc     = page.locator('[id="Neo.button.Base"]'),
-              header  = doc.locator('.neo-docs-classdetails-headercomponent'),
-              results = doc.locator('.neo-docs-css-variable');
+        const doc       = page.locator('[id="Neo.button.Base"]'),
+              header    = doc.locator('.neo-docs-classdetails-headercomponent'),
+              results   = doc.locator('.neo-docs-css-variable'),
+              sourceRow = (classDoc, name) => classDoc.locator('.docs-classhierarchy-treelist .neo-list-item')
+                  .filter({has: page.getByText(name, {exact: true})}),
+              parent    = sourceRow(doc, 'Neo.component.Base'),
+              hooks     = doc.getByRole('button', {name: /^CSS variables [1-9]/i}),
+              inherited = results.locator('summary > span').filter({hasText: /^Neo\.component\.Base$/});
 
-        await doc.getByRole('button', {name: /^CSS variables [1-9]/i}).click();
+        await expect(hooks).toBeVisible();
+        await expect(inherited).toHaveCount(0);
+
+        const initialCount = await hooks.textContent();
+
+        await parent.click();
+        await expect(inherited.first()).toBeAttached();
+        await expect(hooks).not.toHaveText(initialCount);
+        await parent.click();
+        await expect(inherited).toHaveCount(0);
+        await expect(hooks).toHaveText(initialCount);
+
+        await hooks.click();
         const section = doc.locator('[data-list-header="CSS variables"]');
 
         await expect.poll(() => section.evaluate(heading => {
@@ -53,11 +70,20 @@ test.describe('Docs app class and source routes', () => {
         await expect(header).toHaveText('Neo.button.Base');
         await expect(page).toHaveURL(/#\/viewClass\/Neo\.button\.Base$/);
 
+        await sourceRow(doc, 'Neo.button.Base').click();
+        await expect(results).toHaveCount(0);
+
         await page.evaluate(() => {location.hash = '/viewClass/Neo.button.Split'});
-        const child = page.locator('[id="Neo.button.Split"]');
+        const child       = page.locator('[id="Neo.button.Split"]'),
+              childSource = sourceRow(child, 'Neo.button.Base');
+
         await child.getByPlaceholder('Filter Members').fill('primary-background-color-hover');
+        await expect(child.locator('.neo-docs-css-variable')).toHaveCount(0);
+        await childSource.click();
         await child.getByRole('button', {name: 'CSS variables 1'}).click();
         await expect(child.locator('.neo-docs-css-variable')).toContainText('Neo.button.Base');
+        await childSource.click();
+        await expect(child.locator('.neo-docs-css-variable')).toHaveCount(0);
 
         await page.evaluate(() => {location.hash = '/viewClass/Neo.dashboard.dock.Workspace'});
         const workspace = page.locator('[id="Neo.dashboard.dock.Workspace"]'),
