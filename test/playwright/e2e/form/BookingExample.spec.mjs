@@ -99,16 +99,15 @@ test.describe('Booking form example', () => {
 
         const dayInput  = `${FORM} .neo-datefield input`,
               timeInput = `${FORM} .neo-timefield input`,
-              tomorrow  = await today(page, 1);
+              day       = await today(page);
 
-        // The picker opens on today, which Enter does not commit to an empty field: tomorrow is one step on
+        // The picker opens on today, and Enter commits it to the empty field
         await page.locator(dayInput).focus();
         await page.keyboard.press('Alt+ArrowDown');
-        await expect(page.locator(`${PICKER} [id$="__${await today(page)}"]`)).toBeFocused();
-        await page.keyboard.press('ArrowRight');
+        await expect(page.locator(`${PICKER} [id$="__${day}"]`)).toBeFocused();
         await page.keyboard.press('Enter');
         await page.keyboard.press('Escape');
-        await expect(page.locator(dayInput)).toHaveValue(tomorrow);
+        await expect(page.locator(dayInput)).toHaveValue(day);
         await expect(page.locator(dayInput)).toBeFocused();
 
         await tabTo(page, timeInput);
