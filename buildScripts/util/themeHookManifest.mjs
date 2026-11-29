@@ -38,17 +38,12 @@ function selectorChain(declaration) {
 }
 
 /**
- * @summary Builds a read-only index of public CSS hooks from the effective theme source roots.
- * @description Engine declarations are joined by name while structural readers stay grouped by their
- * CSS file. App and example overrides are outside this public index.
+ * @summary Reads the effective sheets in filesystem override order and compiles their hook index.
  * @param {String[]} cssRoots Engine, package and workspace CSS roots in override order.
  * @returns {Object} Versioned role names and component hook records keyed by CSS-relative path.
  */
 export function createThemeHookManifest(cssRoots) {
-    const sheets       = new Map(),
-          roles        = new Set(),
-          components   = new Map(),
-          declarations = new Map();
+    const sources = new Map();
 
     for (const root of cssRoots) {
         for (const layer of ['src', 'theme-base']) {
@@ -60,29 +55,59 @@ export function createThemeHookManifest(cssRoots) {
                 const component = path.relative(folder, source).split(path.sep).join('/'),
                       filename  = layer + '/' + component;
 
-                if (component.startsWith('apps/') || component.startsWith('examples/')) continue;
-
-                sheets.set(filename, {component, layer, source})
+                sources.set(filename, source)
             }
         }
     }
 
-    for (const source of effectiveThemeGlobals(cssRoots).values()) {
-        postcss.parse(fs.readFileSync(source, 'utf8'), {from: source}).walkDecls(decl => {
-            if (kindOf(decl.prop) === 'role') roles.add(decl.prop)
-        })
+    for (const [layer, source] of effectiveThemeGlobals(cssRoots)) {
+        sources.set(layer + '/Global.css', source)
     }
 
+    return compileThemeHookManifest(Array.from(sources, ([filename, source]) => [
+        filename, fs.readFileSync(source, 'utf8')
+    ]))
+}
+
+/**
+ * @summary Compiles the public hook manifest from effective CSS sheet text.
+ * @description Use this entry point when a caller reads from a pinned revision. Each entry has
+ * a forward-slash path relative to resources/css and the effective text at that path.
+ * @param {Iterable<Array<String>>} entries CSS-relative filename and stylesheet text pairs.
+ * @returns {Object} Versioned role names and component hook records keyed by CSS-relative path.
+ */
+export function compileThemeHookManifest(entries) {
+    const sheets       = new Map(entries),
+          roles        = new Set(),
+          components   = new Map(),
+          declarations = new Map();
+
     for (const filename of [...sheets.keys()].sort()) {
-        const {component, layer, source} = sheets.get(filename),
-              hooks                      = components.get(component) ?? new Map();
+        const separator = filename.indexOf('/'),
+              layer     = filename.slice(0, separator),
+              component = filename.slice(separator + 1);
+
+        if (separator < 0 || !filename.endsWith('.css')) continue;
+
+        if (layer !== 'src' && layer !== 'theme-base') {
+            if (component === 'Global.css') {
+                postcss.parse(sheets.get(filename), {from: filename}).walkDecls(decl => {
+                    if (kindOf(decl.prop) === 'role') roles.add(decl.prop)
+                })
+            }
+            continue
+        }
+
+        if (component.startsWith('apps/') || component.startsWith('examples/')) continue;
+
+        const hooks = components.get(component) ?? new Map();
 
         const getReaders = name => {
             if (!hooks.has(name)) hooks.set(name, []);
             return hooks.get(name)
         };
 
-        postcss.parse(fs.readFileSync(source, 'utf8'), {from: source}).walkDecls(decl => {
+        postcss.parse(sheets.get(filename), {from: filename}).walkDecls(decl => {
             const names = new Set(variableNames(decl.value));
 
             if (kindOf(decl.prop) === 'component') {
