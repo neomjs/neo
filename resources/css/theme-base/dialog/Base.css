@@ -8,6 +8,7 @@
     --neo-dialog-footer-button-margin-left           : var(--neo-control-gap);
     --neo-dialog-footer-padding                      : var(--neo-space-2) var(--neo-space-4);
     --neo-dialog-header-button-background-color-hover: var(--neo-color-background-neutral-hover);
+    --neo-dialog-header-button-height                : initial;
     --neo-dialog-header-color                        : var(--neo-color-text-default);
     --neo-dialog-icon-color                          : var(--neo-color-text-muted);
     --neo-dialog-icon-color-hover                    : var(--neo-color-text-default);
