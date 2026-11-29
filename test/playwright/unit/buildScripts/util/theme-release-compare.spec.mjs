@@ -12,6 +12,7 @@ import {
     formatReport,
     nearSameColor,
     rankCandidates,
+    runReleaseCompare,
     sideOutcome
 } from '../../../../../buildScripts/util/theme-release-compare.mjs';
 
@@ -161,6 +162,16 @@ test.describe('theme-release-compare — surfaces, pairing, differences and the 
         expect(sideOutcome(light, ok('neo-theme-neo-dark'), ok(light))).toBe('scheme-unverified')
     });
 
+    test('compares a shared child redirect and flags different or unrelated destinations', () => {
+        const scheme = 'neo-theme-neo-light',
+              side   = route => ({status: 'ok', observed: scheme, route});
+
+        expect(sideOutcome(scheme, side('/news/releases/14.0.0'), side('/news/releases/14.0.0'), '/news')).toBe('compare');
+        expect(sideOutcome(scheme, side('/news/releases/14.0.0'), side('/news/releases/14.1.0'), '/news')).toBe('route-unverified');
+        expect(sideOutcome(scheme, side('/home'), side('/home'), '/news')).toBe('route-unverified');
+        expect(sideOutcome(scheme, side('/home'), side('/'), '/')).toBe('route-unverified')
+    });
+
     test('ranks roles, then the component, then palette grades', () => {
         expect(rankCandidates(['--neo-green-100', '--neo-palette-neutral-50', '--neo-dialog-header-color', '--neo-color-text-default'], 'dialog-header'))
             .toEqual(['--neo-color-text-default', '--neo-dialog-header-color', '--neo-palette-neutral-50', '--neo-green-100'])
@@ -186,5 +197,48 @@ test.describe('theme-release-compare — surfaces, pairing, differences and the 
         expect(report).toContain('- **examples/menu/context** · neo-theme-neo-light: scheme-unverified (released: neo-theme-neo-dark; `dev`: neo-theme-neo-light (via its theme switcher))');
         expect(report).toContain('Sampled (released/`dev`): button 6/6');
         expect(report).toContain('| `button#0 Save` | border-top-color | `a` | `b` | `--neo-button-border-color` = `var(--neo-color-border-default)` | `--neo-color-border-default` |')
+    });
+
+    test('labels each explicit route and links its own frames, including when it is equal', () => {
+        const scheme = 'neo-theme-neo-light',
+              sides  = {released: {status: 'ok', observed: scheme}, dev: {status: 'ok', observed: scheme}},
+              report = formatReport({released: 'https://neomjs.com', tree: '/tmp/dev', runs: [
+                  {surface: 'apps/portal', route: '/learn', scheme, outcome: 'equal', sides,
+                   frames: {released: 'frames/learn-released.png', dev: 'frames/learn-dev.png'}},
+                  {surface: 'apps/portal', route: '/news', scheme, outcome: 'differs', sides,
+                   frames: {released: 'frames/news-released.png', dev: 'frames/news-dev.png'}, rows: []}
+              ]});
+
+        expect(report).toContain('2 runs (surface × route × scheme)');
+        expect(report).toContain('**apps/portal · `/learn`** · neo-theme-neo-light: equal');
+        expect(report).toContain('[released frame](frames/learn-released.png) · [dev frame](frames/learn-dev.png)');
+        expect(report).toContain('## apps/portal · `/news` · neo-light')
+    });
+
+    test('rejects unscoped, non-pathname, and off-origin route requests before starting a server', async () => {
+        const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'release-compare-routes-'));
+
+        try {
+            for (const [surface, routerMode] of [['apps/portal', 'pathname'], ['examples/hash', 'hash']]) {
+                const directory = path.join(tree, surface);
+
+                fs.mkdirSync(directory, {recursive: true});
+                fs.writeFileSync(path.join(directory, 'neo-config.json'), JSON.stringify({
+                    routerMode, themes: ['neo-theme-neo-light'], routerIgnorePaths: ['^/apps/']
+                }))
+            }
+
+            const options = {tree, out: path.join(tree, 'out'), routes: ['/learn']};
+
+            await expect(runReleaseCompare(options)).rejects.toThrow(/exactly one selected surface/);
+            await expect(runReleaseCompare({...options, surfaces: ['examples/hash']})).rejects.toThrow(/requires pathname routing/);
+
+            for (const route of ['//outside.example/news', '/learn?query=1', '/apps/portal/index.html']) {
+                await expect(runReleaseCompare({...options, surfaces: ['apps/portal'], routes: [route]}))
+                    .rejects.toThrow(/managed root-relative pathname/)
+            }
+        } finally {
+            fs.rmSync(tree, {recursive: true, force: true})
+        }
     })
 });
