@@ -1,5 +1,6 @@
-import Base       from '../../../../src/list/Base.mjs';
-import Collection from '../../../../src/collection/Base.mjs';
+import Base                    from '../../../../src/list/Base.mjs';
+import Collection              from '../../../../src/collection/Base.mjs';
+import {loadThemeHookManifest} from '../../../../src/util/Theme.mjs';
 
 /**
  * @summary Displays selected class and mixin members with their source and composition precedence.
@@ -59,6 +60,9 @@ class MembersList extends Base {
             {cn: []}
     }
 
+    /** @member {Object|null} themeHookManifest=null */
+    themeHookManifest = null;
+
     /**
      *
      */
@@ -79,7 +83,106 @@ class MembersList extends Base {
             sourceId  : mainStore.id
         });
 
-        me.onRefreshClassMembers()
+        me.onRefreshClassMembers();
+        me.loadThemeHooks(hierarchyView.structureData.className)
+    }
+
+    /**
+     * @summary Adds the generated CSS reference when the current build supplies it.
+     * @param {String} className Open Docs class.
+     */
+    async loadThemeHooks(className) {
+        if (!className.startsWith('Neo.')) return;
+
+        const manifest = await loadThemeHookManifest(Neo.config);
+
+        if (this.isDestroyed || !manifest) return;
+
+        this.themeHookManifest = manifest;
+        this.createItems()
+    }
+
+    /**
+     * @summary Collects hooks from the class and its ancestors, preferring the nearest sheet for a name.
+     * @returns {Object[]} Manifest entries with their owning class and reader path.
+     */
+    getThemeHooks() {
+        const me        = this,
+              hierarchy = me.up('classdetails-maincontainer').down('classhierarchy-treelist'),
+              classes   = new Set(hierarchy.store.items.filter(source => !source.isMixin).map(source => source.sourceClassName)),
+              hooks     = new Map();
+
+        classes.add(hierarchy.structureData.className);
+
+        for (const className of [...classes].reverse()) {
+            if (!className.startsWith('Neo.')) continue;
+
+            const file = className.slice(4).replaceAll('.', '/') + '.css';
+
+            for (const hook of me.themeHookManifest.components?.[file] || []) {
+                if (!hooks.has(hook.name)) hooks.set(hook.name, {...hook, className, file});
+            }
+        }
+
+        return [...hooks.values()].sort((a, b) => a.name.localeCompare(b.name))
+    }
+
+    /**
+     * @summary Appends CSS variables after the standard members and uses the existing member query.
+     * @param {Object} vdom Member list virtual DOM.
+     */
+    appendThemeHooks(vdom) {
+        const me = this;
+
+        if (!me.themeHookManifest) return;
+
+        const hooks = me.getThemeHooks(),
+              terms = (me.filterMembersQuery || '').trim().toLowerCase().split(/\s+/u).filter(Boolean),
+              rows  = hooks.filter(hook => {
+                  const searchable = [hook.name, ...hook.roles].join(' ').toLowerCase();
+
+                  return terms.every(term => searchable.includes(term))
+              });
+
+        me.fire('themeHooksChange', {count: rows.length, total: hooks.length});
+
+        if (rows.length) {
+            vdom.cn.push({}, {
+                cls               : ['neo-docs-memberlist-group-header'],
+                text              : 'CSS variables',
+                'data-list-header': 'CSS variables'
+            }, ...rows.map(hook => me.createThemeHook(hook)))
+        }
+    }
+
+    /**
+     * @summary Creates an API reference row with roles, declarations and structural reads.
+     * @param {Object} hook Indexed hook.
+     * @returns {Object} Row virtual DOM.
+     */
+    createThemeHook(hook) {
+        const groups = [
+            ['Roles', hook.roles],
+            ['Declarations', hook.declaredIn.map(file => `resources/css/${file}`)],
+            ['Readers', hook.readers.map(({property, selector, line}) =>
+                [property, selector, `resources/css/src/${hook.file}:${line}`].filter(Boolean).join(' · ')
+            )]
+        ];
+
+        return {
+            tag: 'details',
+            cls: ['neo-docs-css-variable'],
+            cn : [{
+                tag: 'summary',
+                cn : [{tag: 'code', text: hook.name}, {tag: 'span', text: hook.className}]
+            }, {
+                tag: 'dl',
+                cn : groups.filter(([, values]) => values.length).flatMap(([label, values]) => [
+                    {tag: 'dt', text: label},
+                    {tag: 'dd', cn: values.map(text => ({tag: 'div', cn: [{tag: 'code', text}]}))}
+                ])
+            }]
+        }
     }
 
     /**
@@ -333,6 +436,7 @@ class MembersList extends Base {
             vdom.cn.push(itemConfig)
         });
 
+        me.appendThemeHooks(vdom);
         me.update();
 
         me.timeout(100).then(() => {

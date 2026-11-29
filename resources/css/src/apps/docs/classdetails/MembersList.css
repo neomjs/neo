@@ -46,7 +46,8 @@
         top             : 0;
     }
 
-    .neo-list-item {
+    .neo-list-item,
+    .neo-docs-css-variable {
         background-color: var(--neo-docs-param-table-list-item-background-color);
         background-image: var(--neo-docs-param-table-list-item-background-image);
         font-size       : 14px;
@@ -81,6 +82,29 @@
 
         .neo-docs-view-source-link-container {
             margin-bottom: 10px;
+        }
+    }
+
+    .neo-docs-css-variable {
+        summary {
+            cursor: pointer;
+            overflow-wrap: anywhere;
+
+            span {
+                margin-inline-start: 0.75rem;
+                color: var(--neo-docs-param-table-list-item-header-color);
+            }
+        }
+
+        dl {
+            display: grid;
+            gap: 0.35rem 1rem;
+            grid-template-columns: max-content minmax(0, 1fr);
+            overflow-wrap: anywhere;
+
+            dd {
+                margin: 0;
+            }
         }
     }
 }

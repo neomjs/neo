@@ -54,7 +54,6 @@
  "Docs.app.view.classdetails.MainContainerController": "Neo.controller.Component",
  "Docs.app.view.classdetails.MembersList": "Neo.list.Base",
  "Docs.app.view.classdetails.SourceViewComponent": "Neo.component.Base",
- "Docs.app.view.classdetails.ThemeHooksPanel": "Neo.container.Base",
  "Docs.app.view.classdetails.TutorialComponent": "Neo.component.Base",
  "Email.model.Email": "Neo.data.Model",
  "Email.store.Emails": "Neo.data.Store",

@@ -19,7 +19,7 @@ const tabHeader = (page, route) => page.locator(`.neo-tab-header-button[href="#$
 test.describe('Docs app class and source routes', () => {
     test.beforeAll(ensureDocsOutput);
 
-    test('theme hooks have a searchable reference pane beside the API members', async ({page}) => {
+    test('CSS variables share member search and carry into a subclass reference', async ({page}) => {
         await page.route('**/resources/theme-hooks.json', route => route.fulfill({json: {
             schemaVersion: 1,
             components   : {
@@ -36,25 +36,29 @@ test.describe('Docs app class and source routes', () => {
                 }]
             }
         }}));
-        await page.goto(DOCS + '#/viewClass/Neo.button.Base');
+        const index = page.waitForResponse(response => response.url().endsWith('/docs/output/all.json') && response.ok());
+        await page.goto(DOCS);
+        await (await index).finished();
+        await page.evaluate(() => {location.hash = '/viewClass/Neo.button.Base'});
 
         const doc     = page.locator('[id="Neo.button.Base"]'),
               header  = doc.locator('.neo-docs-classdetails-headercomponent'),
-              api     = doc.getByRole('tab', {name: 'API members', exact: true}),
-              hooks   = doc.getByRole('tab', {name: 'Theme hooks', exact: true}),
-              results = doc.locator('.neo-docs-theme-hooks-results');
+              results = doc.locator('.neo-docs-css-variable');
 
-        await expect(api).toHaveAttribute('aria-selected', 'true');
-        await hooks.click();
-        await doc.getByPlaceholder('Filter theme hooks').fill('primary hover');
-        await expect(results.locator('summary')).toHaveCount(1);
+        await expect(doc.getByRole('button', {name: 'CSS variables 2'})).toBeVisible();
+        await doc.getByPlaceholder('Filter Members').fill('primary hover');
+        await doc.getByRole('button', {name: 'CSS variables 1'}).click();
+        await expect(results).toHaveCount(1);
         await results.locator('summary').press('Enter');
         await expect(results.getByText('resources/css/theme-base/button/Base.css')).toBeVisible();
         await expect(results).toContainText('resources/css/src/button/Base.css:248');
         await expect(header).toHaveText('Neo.button.Base');
-        await api.click();
-        await expect(doc.getByPlaceholder('Filter Members')).toBeVisible();
-        await expect(page).toHaveURL(/#\/viewClass\/Neo\.button\.Base$/)
+        await expect(page).toHaveURL(/#\/viewClass\/Neo\.button\.Base$/);
+
+        await page.evaluate(() => {location.hash = '/viewClass/Neo.button.Split'});
+        const child = page.locator('[id="Neo.button.Split"]');
+        await child.getByRole('button', {name: 'CSS variables 2'}).click();
+        await expect(child.locator('.neo-docs-css-variable').first()).toContainText('Neo.button.Base')
     });
 
     test('a class tree click moves the URL to the class route, and a reload restores the active tab', async ({page}) => {
