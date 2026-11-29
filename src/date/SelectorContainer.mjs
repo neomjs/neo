@@ -1,4 +1,5 @@
 import ClassSystemUtil                from '../util/ClassSystem.mjs';
+import {isDescriptor, mergeFrom}      from '../core/ConfigSymbols.mjs';
 import Container                      from '../container/Base.mjs';
 import DateSelectorModel              from '../selection/DateSelectorModel.mjs';
 import DayViewComponent               from './DayViewComponent.mjs';
@@ -7,9 +8,11 @@ import NeoArray                       from '../util/Array.mjs';
 import SelectorContainerStateProvider from './SelectorContainerStateProvider.mjs';
 import Toolbar                        from '../toolbar/Base.mjs';
 
-const todayDate = new Date();
+const defaultToday = Symbol('SelectorContainer default day');
 
 /**
+ * @summary Composite calendar container pairing a month/year header toolbar with a state-bound `Neo.date.DayViewComponent`.
+ *
  * @class Neo.date.SelectorContainer
  * @extends Neo.container.Base
  */
@@ -30,13 +33,6 @@ class SelectorContainer extends Container {
          */
         baseCls: ['neo-dateselector', 'neo-container'],
         /**
-         * @member {Object} bind
-         */
-        bind: {
-            intlFormatDay: {key: 'intlFormatDay', twoWay: true},
-            weekStartDay : {key: 'weekStartDay',  twoWay: true}
-        },
-        /**
          * Date object created on the value config
          * @member {Date|null} currentDate_=null
          * @protected
@@ -55,6 +51,26 @@ class SelectorContainer extends Container {
          */
         dayNameFormat_: 'short',
         /**
+         * Child configuration merged into the primary `DayViewComponent` item.
+         * @member {Object|null} dayViewConfig_=null
+         * @reactive
+         */
+        dayViewConfig_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : null
+        },
+        /**
+         * Child configuration merged into the header `Toolbar` item.
+         * @member {Object|null} headerToolbarConfig_=null
+         * @reactive
+         */
+        headerToolbarConfig_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : null
+        },
+        /**
          * @member {Intl.DateTimeFormat|null} intlFormatDay_=null
          * @protected
          * @reactive
@@ -68,39 +84,54 @@ class SelectorContainer extends Container {
          */
         isUpdating_: false,
         /**
-         * @member {Object[]} items
+         * @member {Object} items
          */
-        items: [{
-            module: Toolbar,
-            cls   : ['neo-header-toolbar'],
-            flex  : 'none',
+        items: {
+            [isDescriptor]: true,
+            clone         : 'deep',
+            merge         : 'deep',
+            value         : {
+                'header-toolbar': {
+                    module     : Toolbar,
+                    [mergeFrom]: 'headerToolbarConfig',
+                    cls        : ['neo-header-toolbar'],
+                    flex       : 'none',
 
-            itemDefaults: {
-                ntype: 'button',
-                ui   : 'tertiary' // todo: should be ghost
-            },
+                    itemDefaults: {
+                        ntype: 'button',
+                        ui   : 'tertiary'
+                    },
 
-            items : [{
-                handler: 'up.onPrevButtonClick',
-                iconCls: 'fas fa-circle-chevron-left'
-            }, {
-                flex: 1,
-                text: '2024'
-            }, {
-                handler: 'up.onNextButtonClick',
-                iconCls: 'fas fa-circle-chevron-right'
-            }]
-        }, {
-            module: Container,
-            layout: 'card',
-            items : [{
-                module   : DayViewComponent,
-                reference: 'day-view'
-            }, {
-                module   : DayViewComponent,
-                reference: 'day-view-next'
-            }]
-        }],
+                    items: {
+                        'prev-button': {
+                            handler: 'up.onPrevButtonClick',
+                            iconCls: 'fas fa-circle-chevron-left'
+                        },
+                        'header-button': {
+                            bind: {text: data => data.headerText},
+                            flex: 1
+                        },
+                        'next-button': {
+                            handler: 'up.onNextButtonClick',
+                            iconCls: 'fas fa-circle-chevron-right'
+                        }
+                    }
+                },
+                'body-container': {
+                    module: Container,
+                    layout: 'card',
+                    items : {
+                        'day-view': {
+                            module     : DayViewComponent,
+                            [mergeFrom]: 'dayViewConfig'
+                        },
+                        'day-view-next': {
+                            module: DayViewComponent
+                        }
+                    }
+                }
+            }
+        },
         /**
          * Additional used keys for the selection model
          * @member {Object} keys
@@ -123,8 +154,6 @@ class SelectorContainer extends Container {
         minValue_: null,
         /**
          * Used for wheel events. min value = 1.
-         * A higher value means lesser sensitivity for wheel events
-         * => you need to scroll "more" to trigger a month / year change
          * @member {Number} mouseWheelDelta=1
          */
         mouseWheelDelta: 1,
@@ -141,7 +170,7 @@ class SelectorContainer extends Container {
         selectionModel_: null,
         /**
          * True to show inner cell & header cell borders
-         * @member {Boolean} showCellBorders_=true
+         * @member {Boolean} showCellBorders_=false
          * @reactive
          */
         showCellBorders_: false,
@@ -167,10 +196,10 @@ class SelectorContainer extends Container {
          */
         useAnimations: true,
         /**
-         * @member {String} value_=DateUtil.convertToyyyymmdd(new Date())
+         * @member {String} value_
          * @reactive
          */
-        value_: DateUtil.convertToyyyymmdd(todayDate),
+        value_: defaultToday,
         /**
          * 0-6 => Sun-Sat
          * @member {Number} weekStartDay_=0
@@ -188,27 +217,49 @@ class SelectorContainer extends Container {
 
     /**
      * Convenience shortcut
-     * @returns {Object|Neo.component.Base|null}
+     * @returns {Neo.date.DayViewComponent|null}
      */
     get dayView() {
-        return this.getItem('day-view')
+        return this.getReference('day-view')
+    }
+
+    /**
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+
+        let me = this;
+
+        me.addDomListeners({
+            click: me.onComponentClick,
+            scope: me
+        })
     }
 
     /**
      * Triggered after the currentDate config got changed
-     * @param {Date} value
-     * @param {Date} oldValue
+     * @param {Date|null} value
+     * @param {Date|null} oldValue
      * @protected
      */
     afterSetCurrentDate(value, oldValue) {
-        let me = this;
+        if (value) {
+            let me = this;
 
-        if (me.mounted) {
-            // todo
-        } else if (value) {
-            // me.updateHeaderMonth(0, 0, true);
-            // me.updateHeaderYear(0, true);
-            me.dayView.currentDate = value
+            if (me.dayView) {
+                me.dayView.currentDate = value
+            }
+
+            me.syncStateProvider();
+
+            if (oldValue !== undefined) {
+                me.fire('dateChange', {
+                    component: me,
+                    oldValue,
+                    value
+                })
+            }
         }
     }
 
@@ -220,6 +271,57 @@ class SelectorContainer extends Container {
      */
     afterSetDayNameFormat(value, oldValue) {
         this.updateHeaderDays(value, oldValue)
+    }
+
+    /**
+     * Triggered after the locale config got changed
+     * @param {String} value
+     * @param {String} oldValue
+     * @protected
+     */
+    afterSetLocale(value, oldValue) {
+        if (oldValue !== undefined) {
+            let me = this;
+
+            me.intlFormatDay = new Intl.DateTimeFormat(value, {weekday: me.dayNameFormat});
+            me.syncStateProvider()
+        }
+    }
+
+    /**
+     * Triggered after the maxValue config got changed
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetMaxValue(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.syncStateProvider();
+            this.syncSelectionModel()
+        }
+    }
+
+    /**
+     * Triggered after the minValue config got changed
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetMinValue(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.syncStateProvider();
+            this.syncSelectionModel()
+        }
+    }
+
+    /**
+     * Triggered after the selectionModel config got changed
+     * @param {Neo.selection.Model} value
+     * @param {Neo.selection.Model} oldValue
+     * @protected
+     */
+    afterSetSelectionModel(value, oldValue) {
+        oldValue !== undefined && value?.register(this)
     }
 
     /**
@@ -237,17 +339,41 @@ class SelectorContainer extends Container {
     }
 
     /**
+     * Triggered after the showDisabledDays config got changed
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetShowDisabledDays(value, oldValue) {
+        oldValue !== undefined && this.syncStateProvider()
+    }
+
+    /**
+     * Triggered after the showWeekends config got changed
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetShowWeekends(value, oldValue) {
+        oldValue !== undefined && this.syncStateProvider()
+    }
+
+    /**
      * Triggered after the value config got changed
-     * @param {String} value
-     * @param {String} oldValue
+     * @param {String|null} value
+     * @param {String|null} oldValue
      * @protected
      */
     afterSetValue(value, oldValue) {
         let me = this;
 
+        me.selectionModel?.clearNavigation?.();
+
         if (value) {
             if (!me.isUpdating) {
-                me.currentDate = new Date(`${value}T12:00:00.000Z`);
+                me.currentDate = me.dateFromValue(value);
+                me.syncStateProvider();
+                me.syncSelectionModel();
 
                 me.fire('change', {
                     component: me,
@@ -257,7 +383,20 @@ class SelectorContainer extends Container {
             } else {
                 me.cacheUpdate()
             }
+        } else {
+            me.syncStateProvider();
+            me.syncSelectionModel()
         }
+    }
+
+    /**
+     * Triggered after the weekStartDay config got changed
+     * @param {Number} value
+     * @param {Number} oldValue
+     * @protected
+     */
+    afterSetWeekStartDay(value, oldValue) {
+        oldValue !== undefined && this.syncStateProvider()
     }
 
     /**
@@ -283,9 +422,28 @@ class SelectorContainer extends Container {
     }
 
     /**
+     * @summary Resolves the initial local-day default and normalizes explicit `Date` values.
+     * @param {Date|String|Symbol|null} value
+     * @param {String|null} oldValue
+     * @returns {String|null}
+     * @protected
+     */
+    beforeSetValue(value, oldValue) {
+        if (value === defaultToday) {
+            return DateUtil.convertToyyyymmdd(new Date())
+        }
+
+        if (Object.prototype.toString.call(value) === '[object Date]') {
+            return DateUtil.convertToyyyymmdd(value)
+        }
+
+        return value
+    }
+
+    /**
      * Triggered before the weekStartDay config gets changed
-     * @param {String} value
-     * @param {String} oldValue
+     * @param {Number} value
+     * @param {Number} oldValue
      * @protected
      */
     beforeSetWeekStartDay(value, oldValue) {
@@ -302,12 +460,146 @@ class SelectorContainer extends Container {
     }
 
     /**
+     * @summary Advances or rewinds the selected month while clamping to the target month's length and `[minValue, maxValue]`.
      * @param {Number} increment
      */
     changeMonth(increment) {
-        let date = this.currentDate; // cloned
-        date.setMonth(date.getMonth() + increment);
-        this.value = DateUtil.convertToyyyymmdd(date)
+        let me    = this,
+            date  = new Date(2000, 0, 1, 12),
+            month = me.currentDate.getMonth() + increment,
+            year  = me.currentDate.getFullYear();
+
+        date.setFullYear(year, month, Math.min(me.currentDate.getDate(), DateUtil.getDaysInMonth(new Date(year, month, 1))));
+        me.value = DateUtil.convertToyyyymmdd(me.clampDateToBounds(date))
+    }
+
+    /**
+     * @summary Clamps a `Date` instance into `[minValue, maxValue]` when either bound is configured.
+     * @param {Date} date
+     * @returns {Date}
+     * @protected
+     */
+    clampDateToBounds(date) {
+        let me      = this,
+            maxDate = me.maxValue && me.dateFromValue(me.maxValue),
+            minDate = me.minValue && me.dateFromValue(me.minValue);
+
+        if (minDate && date < minDate) {
+            return minDate
+        }
+
+        if (maxDate && date > maxDate) {
+            return maxDate
+        }
+
+        return date
+    }
+
+    /**
+     * @summary Reads a date-only string or `Date` at local noon so calendar-day bounds compare without UTC rollover.
+     * @param {Date|String} value
+     * @returns {Date}
+     * @protected
+     */
+    dateFromValue(value) {
+        return DayViewComponent.prototype.dateFromValue(value)
+    }
+
+    /**
+     * @summary Formats the displayed month and year for the header toolbar button.
+     * @returns {String}
+     * @protected
+     */
+    formatHeaderText() {
+        return this.currentDate
+            ? new Intl.DateTimeFormat(this.locale, {month: 'long', year: 'numeric'}).format(this.currentDate)
+            : ''
+    }
+
+    /**
+     * @summary Delegates cell DOM id construction to the active `DayViewComponent` for `DateSelectorModel` navigation.
+     * @param {Number|String} year
+     * @param {Number|String} month
+     * @param {Number|String} day
+     * @returns {String}
+     */
+    getCellId(year, month, day) {
+        return this.dayView.getCellId(year, month, day)
+    }
+
+    /**
+     * @summary Resolves day-cell VDOM nodes inside the active `DayViewComponent` before falling back to container VDOM.
+     * @param {String} id
+     * @returns {Object|null}
+     */
+    getVdomChild(id) {
+        return this.dayView?.getVdomChild(id) || super.getVdomChild(id)
+    }
+
+    /**
+     * @summary Reports whether a date falls outside `minValue` or `maxValue`.
+     * @param {Date|String|null} value
+     * @returns {Boolean}
+     */
+    isDateDisabled(value) {
+        if (!value) {
+            return true
+        }
+
+        let me   = this,
+            date = me.dateFromValue(value),
+            maxDate, minDate;
+
+        if (Number.isNaN(date.getTime())) {
+            return true
+        }
+
+        maxDate = me.maxValue && me.dateFromValue(me.maxValue);
+        minDate = me.minValue && me.dateFromValue(me.minValue);
+
+        return Boolean(maxDate && date > maxDate || minDate && date < minDate)
+    }
+
+    /**
+     * @summary Updates the displayed month when `DateSelectorModel` previews an uncommitted keyboard destination.
+     * @param {Date} date
+     */
+    navigateToDate(date) {
+        if (!this.isDateDisabled(date)) {
+            this.currentDate = date
+        }
+    }
+
+    /**
+     * @summary Commits an enabled day cell clicked inside the `DayViewComponent`.
+     * @param {Object} data
+     * @protected
+     */
+    onComponentClick(data) {
+        let cellNode = data.path?.find(node => node.cls?.includes('neo-cell') && !node.cls.includes('neo-disabled'));
+
+        if (cellNode?.id?.includes('__')) {
+            this.selectDate(cellNode.id.split('__')[1])
+        }
+    }
+
+    /**
+     * @summary Initializes weekday formatting, registers the selection model, and pushes initial state to child views.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me = this;
+
+        me.intlFormatDay = new Intl.DateTimeFormat(me.locale, {weekday: me.dayNameFormat});
+        me.selectionModel?.register(me);
+        me.syncStateProvider(true);
+
+        if (me.dayView && me.currentDate) {
+            me.dayView.currentDate = me.currentDate
+        }
+
+        me.syncSelectionModel()
     }
 
     /**
@@ -325,6 +617,71 @@ class SelectorContainer extends Container {
     }
 
     /**
+     * @param {String[]} items
+     */
+    onSelect(items) {
+        let value = items[0]?.split('__')[1];
+
+        if (value && !this.isDateDisabled(value)) {
+            this.value = value
+        }
+    }
+
+    /**
+     * @summary Commits an enabled `yyyy-mm-dd` date string and notifies listeners even when re-confirming on Enter.
+     * @param {String} value
+     */
+    selectDate(value) {
+        let me = this;
+
+        if (me.isDateDisabled(value)) {
+            return
+        }
+
+        if (me.value === value) {
+            me.afterSetValue(value, null)
+        } else {
+            me.value = value
+        }
+    }
+
+    /**
+     * @summary Synchronizes the selection model's tracked cell ID with the active `DayViewComponent` and `value`.
+     * @protected
+     */
+    syncSelectionModel() {
+        let me = this;
+
+        if (me.selectionModel && me.dayView) {
+            me.selectionModel.items = me.value && !me.isDateDisabled(me.value)
+                ? [`${me.dayView.id}__${me.value}`]
+                : []
+        }
+    }
+
+    /**
+     * @summary Publishes container configs and formatted header text into `SelectorContainerStateProvider`.
+     * @param {Boolean} [force=false] True during `onConstructed` before `isConstructed` flips.
+     * @protected
+     */
+    syncStateProvider(force=false) {
+        let me = this;
+
+        if (force || me.isConstructed) {
+            me.setState({
+                headerText      : me.formatHeaderText(),
+                intlFormatDay   : me.intlFormatDay,
+                maxValue        : me.maxValue,
+                minValue        : me.minValue,
+                showDisabledDays: me.showDisabledDays,
+                showWeekends    : me.showWeekends,
+                value           : me.value,
+                weekStartDay    : me.weekStartDay
+            })
+        }
+    }
+
+    /**
      * @param {String} value
      * @param {String} oldValue
      * @param {Boolean} [silent=false]
@@ -332,33 +689,10 @@ class SelectorContainer extends Container {
     updateHeaderDays(value, oldValue, silent=false) {
         let me = this;
 
-        let foo = me.intlFormatDay; // todo
         me.intlFormatDay = new Intl.DateTimeFormat(me.locale, {weekday: value});
 
         if (oldValue !== undefined) {
-            let centerEl = me.dayView.vdom.cn[0],
-                date     = me.currentDate, // cloned
-                i        = 0,
-                day, node;
-
-            date.setDate(me.currentDate.getDate() - me.currentDate.getDay() + me.weekStartDay);
-
-            for (; i < 7; i++) {
-                node = centerEl.cn[i];
-
-                node.cn[0].text = me.intlFormatDay.format(date);
-
-                day = date.getDay();
-
-                if (!me.showWeekends && (day === 0 || day === 6)) {
-                    node.removeDom = true
-                } else {
-                    delete node.removeDom
-                }
-
-                date.setDate(date.getDate() + 1)
-            }
-
+            me.syncStateProvider();
             !silent && me.update()
         }
     }

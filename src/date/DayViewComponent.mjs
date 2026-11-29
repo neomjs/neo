@@ -2,18 +2,9 @@ import Base     from '../component/Base.mjs';
 import DateUtil from '../util/Date.mjs';
 import NeoArray from '../util/Array.mjs';
 
-const todayDate = new Date();
-
-const today = {
-    day  : todayDate.getDate(),
-    month: todayDate.getMonth(),
-    year : todayDate.getFullYear()
-};
-
 /**
- * @summary Renders a month once its date and bound weekday formatter are available.
- *
- * Defers its initial grid until both inputs arrive, then reacts to their changes.
+ * @summary Renders a month grid once its date and bound weekday formatter are available, marking the committed value,
+ * disabled range bounds, and roving keyboard focus target.
  *
  * @class Neo.date.DayViewComponent
  * @extends Neo.component.Base
@@ -26,7 +17,7 @@ class DayViewComponent extends Base {
          */
         className: 'Neo.date.DayViewComponent',
         /**
-         * @member {String} className='day-view-component'
+         * @member {String} ntype='day-view-component'
          * @protected
          */
         ntype: 'day-view-component',
@@ -39,8 +30,13 @@ class DayViewComponent extends Base {
          * @member {Object} bind
          */
         bind: {
-            intlFormatDay: data => data.intlFormatDay,
-            weekStartDay : data => data.weekStartDay
+            intlFormatDay   : data => data.intlFormatDay,
+            maxValue        : data => data.maxValue ?? null,
+            minValue        : data => data.minValue ?? null,
+            showDisabledDays: data => data.showDisabledDays ?? true,
+            showWeekends    : data => data.showWeekends ?? true,
+            value           : data => data.value ?? null,
+            weekStartDay    : data => data.weekStartDay
         },
         /**
          * @member {Date|null} currentDate_=null
@@ -54,6 +50,32 @@ class DayViewComponent extends Base {
          * @reactive
          */
         intlFormatDay_: null,
+        /**
+         * @member {String|null} maxValue_=null
+         * @reactive
+         */
+        maxValue_: null,
+        /**
+         * @member {String|null} minValue_=null
+         * @reactive
+         */
+        minValue_: null,
+        /**
+         * True shows day numbers for adjacent-month overflow cells.
+         * @member {Boolean} showDisabledDays_=true
+         * @reactive
+         */
+        showDisabledDays_: true,
+        /**
+         * @member {Boolean} showWeekends_=true
+         * @reactive
+         */
+        showWeekends_: true,
+        /**
+         * @member {String|null} value_=null
+         * @reactive
+         */
+        value_: null,
         /**
          * 0-6 => Sun-Sat
          * @member {Number} weekStartDay_=0
@@ -77,8 +99,8 @@ class DayViewComponent extends Base {
 
     /**
      * Triggered after the currentDate config got changed
-     * @param {Date} value
-     * @param {Date} oldValue
+     * @param {Date|null} value
+     * @param {Date|null} oldValue
      * @protected
      */
     afterSetCurrentDate(value, oldValue) {
@@ -96,6 +118,56 @@ class DayViewComponent extends Base {
     }
 
     /**
+     * Triggered after the maxValue config got changed
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetMaxValue(value, oldValue) {
+        this.isConstructed && this.recreateContent(false)
+    }
+
+    /**
+     * Triggered after the minValue config got changed
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetMinValue(value, oldValue) {
+        this.isConstructed && this.recreateContent(false)
+    }
+
+    /**
+     * Triggered after the showDisabledDays config got changed
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetShowDisabledDays(value, oldValue) {
+        this.isConstructed && this.recreateContent(false)
+    }
+
+    /**
+     * Triggered after the showWeekends config got changed
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetShowWeekends(value, oldValue) {
+        this.isConstructed && this.recreateContent(false)
+    }
+
+    /**
+     * Triggered after the value config got changed
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetValue(value, oldValue) {
+        this.isConstructed && this.recreateContent(false)
+    }
+
+    /**
      * Triggered after the weekStartDay config got changed
      * @param {Number} value
      * @param {Number} oldValue
@@ -106,6 +178,116 @@ class DayViewComponent extends Base {
     }
 
     /**
+     * @summary Builds the month grid only after both rendering inputs are available.
+     * @param {Boolean} silent=false  True to update the vdom silently.
+     * @param {Object}  [containerEl] The target VDOM node, defaulting to this component's VDOM.
+     */
+    createContent(silent=false, containerEl) {
+        let me            = this,
+            {currentDate} = me;
+
+        if (!currentDate || !me.intlFormatDay) {
+            return
+        }
+
+        let currentMonth    = currentDate.getMonth(),
+            currentYear     = currentDate.getFullYear(),
+            date            = DateUtil.clone(currentDate),
+            today           = new Date(),
+            todayDay        = today.getDate(),
+            isCurrentMonth  = today.getFullYear() === currentYear && today.getMonth() === currentMonth,
+            maxDate         = me.maxValue && me.dateFromValue(me.maxValue),
+            minDate         = me.minValue && me.dateFromValue(me.minValue),
+            valueDate       = me.value ? me.dateFromValue(me.value) : null,
+            valueDay        = valueDate?.getDate(),
+            valueMonth      = valueDate?.getMonth(),
+            valueYear       = valueDate?.getFullYear(),
+            daysInMonth     = DateUtil.getDaysInMonth(currentDate),
+            firstDayInMonth = DateUtil.getFirstDayOfMonth(currentDate),
+            firstDayOffset  = firstDayInMonth - me.weekStartDay,
+            centerEl        = containerEl || me.vdom,
+            columns         = 7,
+            i               = 0,
+            activeCellConfig, cellId, config, dateDay, day, firstEnabledCellConfig, hasContent, j, row, rows;
+
+        firstDayOffset = firstDayOffset < 0 ? firstDayOffset + 7 : firstDayOffset;
+        rows           = (daysInMonth + firstDayOffset) / 7 > 5 ? 6 : 5;
+        day            = 1 - firstDayOffset;
+
+        date.setHours(12, 0, 0, 0);
+        date.setDate(day);
+
+        centerEl.cn.push(me.createDayNamesRow());
+
+        for (; i < rows; i++) {
+            row = {cls: ['neo-row'], role: 'row', cn: []};
+
+            for (j = 0; j < columns; j++) {
+                hasContent = day > 0 && day <= daysInMonth;
+                cellId     = me.getCellId(currentYear, currentMonth + 1, day);
+
+                dateDay = date.getDay();
+
+                config = {
+                    id      : cellId,
+                    cls     : hasContent ? ['neo-cell'] : ['neo-cell', 'neo-disabled'],
+                    role    : 'gridcell',
+                    tabIndex: hasContent ? -1 : null,
+                    cn      : [{
+                        cls : ['neo-cell-content'],
+                        text: hasContent ? day : me.showDisabledDays ? date.getDate() : ''
+                    }]
+                };
+
+                if (dateDay === 0 || dateDay === 6) {
+                    if (!me.showWeekends) {
+                        config.removeDom = true
+                    }
+
+                    config.cls.push('neo-weekend')
+                }
+
+                if (maxDate && date > maxDate || minDate && date < minDate) {
+                    NeoArray.add(config.cls, 'neo-disabled')
+                }
+
+                if (config.cls.includes('neo-disabled')) {
+                    config['aria-disabled'] = true
+                } else if (hasContent && !firstEnabledCellConfig) {
+                    firstEnabledCellConfig = config
+                }
+
+                if (isCurrentMonth && day === todayDay) {
+                    config['aria-current'] = 'date';
+                    config.cn[0].cls.push('neo-today')
+                }
+
+                if (valueYear === currentYear && valueMonth === currentMonth && day === valueDay && !config.cls.includes('neo-disabled')) {
+                    config['aria-selected'] = true;
+                    config.cls.push('neo-selected');
+                    activeCellConfig = config
+                }
+
+                row.cn.push(config);
+
+                date.setDate(date.getDate() + 1);
+
+                day++
+            }
+
+            centerEl.cn.push(row)
+        }
+
+        activeCellConfig = activeCellConfig || firstEnabledCellConfig;
+
+        if (activeCellConfig) {
+            activeCellConfig.tabIndex = 0
+        }
+
+        !silent && me.update()
+    }
+
+    /**
      * @returns {Object}
      */
     createDayNamesRow() {
@@ -113,15 +295,15 @@ class DayViewComponent extends Base {
             date = DateUtil.clone(me.currentDate),
             i    = 0,
             len  = 7,
-            row  = {cls: ['neo-row', 'neo-header-row'], cn: []},
+            row  = {cls: ['neo-row', 'neo-header-row'], role: 'row', cn: []},
             config, day;
 
         date.setDate(me.currentDate.getDate() - me.currentDate.getDay() + me.weekStartDay);
 
         for (; i < len; i++) {
             config =
-            {cls: ['neo-cell'], cn: [
-                {cls : ['neo-cell-content'], text: me.intlFormatDay.format(date)}
+            {cls: ['neo-cell'], role: 'columnheader', cn: [
+                {cls: ['neo-cell-content'], text: me.intlFormatDay.format(date)}
             ]};
 
             day = date.getDay();
@@ -139,94 +321,27 @@ class DayViewComponent extends Base {
     }
 
     /**
-     * @summary Builds the month grid only after both rendering inputs are available.
-     * @param {Boolean} silent=false  True to update the vdom silently.
-     * @param {Object}  [containerEl] The target VDOM node, defaulting to this component's VDOM.
+     * @summary Reads a date-only string or `Date` at local noon so calendar-day comparisons avoid UTC rollover.
+     * @param {Date|String} value
+     * @returns {Date}
+     * @protected
      */
-    createContent(silent=false, containerEl) {
-        let me            = this,
-            {currentDate} = me;
+    dateFromValue(value) {
+        if (Object.prototype.toString.call(value) === '[object Date]') {
+            let year = value.getFullYear(),
+                date = new Date(year, value.getMonth(), value.getDate(), 12);
 
-        if (!currentDate || !me.intlFormatDay) {
-            return
+            date.setFullYear(year);
+
+            return date
         }
 
-        let currentDay      = currentDate.getDate(),
-            currentMonth    = currentDate.getMonth(),
-            currentYear     = currentDate.getFullYear(),
-            date            = me.currentDate, // cloned
-            maxDate         = me.maxValue && new Date(`${me.maxValue}T12:00:00.000Z`),
-            minDate         = me.minValue && new Date(`${me.minValue}T12:00:00.000Z`),
-            valueDate       = new Date(`${me.value}T12:00:00.000Z`),
-            valueMonth      = valueDate.getMonth(),
-            valueYear       = valueDate.getFullYear(),
-            daysInMonth     = DateUtil.getDaysInMonth(currentDate),
-            firstDayInMonth = DateUtil.getFirstDayOfMonth(currentDate),
-            firstDayOffset  = firstDayInMonth - me.weekStartDay,
-            centerEl        = containerEl || me.vdom,
-            columns         = 7,
-            i               = 0,
-            cellId, config, dateDay, day, hasContent, j, row, rows;
+        let [year, month, day] = String(value).split('-').map(Number),
+            date               = new Date(year, month - 1, day, 12);
 
-        firstDayOffset = firstDayOffset < 0 ? firstDayOffset + 7 : firstDayOffset;
-        rows           = (daysInMonth + firstDayOffset) / 7 > 5 ? 6 : 5;
-        day            = 1 - firstDayOffset;
+        date.setFullYear(year);
 
-        date.setDate(day);
-
-        centerEl.cn.push(me.createDayNamesRow());
-
-        for (; i < rows; i++) {
-            row = {cls: ['neo-row'], cn: []};
-
-            for (j=0; j < columns; j++) {
-                hasContent = day > 0 && day <= daysInMonth;
-                cellId     = me.getCellId(currentYear, currentMonth + 1, day);
-
-                dateDay = date.getDay();
-
-                config ={
-                    id      : cellId,
-                    cls     : hasContent ? ['neo-cell'] : ['neo-cell', 'neo-disabled'],
-                    tabIndex: hasContent ? -1 : null,
-                    cn      : [{
-                        cls : ['neo-cell-content'],
-                        text: hasContent ? day : me.showDisabledDays ? date.getDate() : ''
-                    }]
-                };
-
-                if (dateDay === 0 || dateDay === 6) {
-                    if (!me.showWeekends) {
-                        config.removeDom = true
-                    }
-
-                    config.cls.push('neo-weekend');
-                }
-
-                if (maxDate && date > maxDate || minDate && date < minDate) {
-                    NeoArray.add(config.cls, 'neo-disabled')
-                }
-
-                if (today.year === currentYear && today.month === currentMonth && today.day === day) {
-                    config.cn[0].cls.push('neo-today')
-                }
-
-                if (valueYear === currentYear && valueMonth === currentMonth && day === currentDay) {
-                    config.cls.push('neo-selected');
-                    me.selectionModel.items = [cellId] // silent update
-                }
-
-                row.cn.push(config);
-
-                date.setDate(date.getDate() + 1);
-
-                day++
-            }
-
-            centerEl.cn.push(row)
-        }
-
-        !silent && me.update()
+        return date
     }
 
     /**

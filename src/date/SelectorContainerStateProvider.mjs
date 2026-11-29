@@ -1,6 +1,9 @@
-import StateProvider from '../state/Provider.mjs';
+import {isDescriptor} from '../core/ConfigSymbols.mjs';
+import StateProvider  from '../state/Provider.mjs';
 
 /**
+ * @summary Holds shared display and range state for `Neo.date.SelectorContainer` and its `DayViewComponent` items.
+ *
  * @class Neo.date.SelectorContainerStateProvider
  * @extends Neo.state.Provider
  */
@@ -13,17 +16,21 @@ class SelectorContainerStateProvider extends StateProvider {
         className: 'Neo.date.SelectorContainerStateProvider',
         /**
          * @member {Object} data
+         * @reactive
          */
         data: {
-            /**
-             * @member {Intl.DateTimeFormat|null} data.intlFormatDay=null
-             */
-            intlFormatDay: null,
-            /**
-             * 0-6 => Sun-Sat
-             * @member {Number} data.weekStartDay=0
-             */
-            weekStartDay: 0
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : {
+                headerText      : '',
+                intlFormatDay   : null,
+                maxValue        : null,
+                minValue        : null,
+                showDisabledDays: true,
+                showWeekends    : true,
+                value           : null,
+                weekStartDay    : 0
+            }
         }
     }
 }
