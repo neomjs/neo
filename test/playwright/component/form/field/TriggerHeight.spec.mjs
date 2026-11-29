@@ -340,13 +340,14 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
     for (const [geometry, style] of [
         ['Neo', {margin: '12px'}],
         ['Material', {
-            margin                               : '12px',
-            '--neo-chipfield-flow-padding-block' : '12px',
-            '--neo-chipfield-flow-padding-inline': '12px',
-            '--neo-chipfield-input-min-height'   : '30px',
-            '--neo-textfield-border-bottom-width': '1px',
-            '--neo-textfield-border-top-width'   : '0px',
-            '--neo-textfield-input-height'       : '56px'
+            margin                                      : '12px',
+            '--neo-chipfield-flow-padding-block'        : '12px',
+            '--neo-chipfield-flow-padding-inline'       : '12px',
+            '--neo-chipfield-input-min-height'          : '30px',
+            '--neo-textfield-border-bottom-width'       : '1px',
+            '--neo-textfield-border-bottom-width-active': '2px',
+            '--neo-textfield-border-top-width'          : '0px',
+            '--neo-textfield-input-height'              : '56px'
         }]
     ]) {
         test(`docks the ChipField trigger strip in its first row: the whole field at one row, closed below once chips wrap (${geometry})`, async ({page}) => {
@@ -398,7 +399,16 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
             });
 
             expect(Math.abs(strip[0].x + strip[0].width - strip[1].x)).toBeLessThan(1);
-            expect(Math.abs(strip[1].x + strip[1].width - inner(wrap).right)).toBeLessThan(1)
+            expect(Math.abs(strip[1].x + strip[1].width - inner(wrap).right)).toBeLessThan(1);
+
+            // Focus may thicken the field's bottom border; the strip and its glyphs stay where they are
+            await page.locator(`#${wrapId} input`).focus();
+            await expect(page.locator(`#${wrapId}`)).toHaveClass(/neo-focus/);
+
+            shown(await readFieldGeometry(page, wrapId)).forEach((t, i) => {
+                expect(t.y).toBeCloseTo(strip[i].y, 0);
+                expect(t.height).toBeCloseTo(strip[i].height, 0)
+            })
         });
     }
 
