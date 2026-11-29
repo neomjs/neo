@@ -1,0 +1,11 @@
+:where(.neo-theme-neo-light) {
+    --data-pipeline-accent-text-color       : #3E63DD;
+    --data-pipeline-border-color            : #D3D7D2;
+    --data-pipeline-surface-background-color: #fafafa;
+}
+
+:where(.neo-theme-neo-dark) {
+    --data-pipeline-accent-text-color       : #5472E4;
+    --data-pipeline-border-color            : #43495C;
+    --data-pipeline-surface-background-color: #0D0F12;
+}

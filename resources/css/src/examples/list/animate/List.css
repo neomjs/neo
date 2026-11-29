@@ -8,15 +8,15 @@
     }
 
     .neo-lastname {
-        color      : var(--neo-sem-color-text-primary-default);
+        color      : var(--animated-list-accent-text-color);
         font-weight: bold;
     }
 
     .neo-list-item {
-        background-color: var(--neo-sem-color-surface-neutral-default);
-        border          : 1px solid var(--neo-sem-color-border-default);
+        background-color: var(--animated-list-surface-background-color);
+        border          : 1px solid var(--animated-list-border-color);
         border-radius   : 6px;
-        color           : var(--neo-sem-color-text-neutral-default);
+        color           : var(--animated-list-text-color);
     }
 
     .neo-list-item-content {
