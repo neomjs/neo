@@ -1,5 +1,5 @@
 /*
- * Theme Workstation: Workstation's light and dark looks as a theme of their own, light and dark in one file.
+ * Theme Blue Slate: Workstation's light and dark looks as a theme of their own, light and dark in one file.
  *
  * Each class carries its own palette. Workstation's colours need eleven lightness values in dark and ten in light, so
  * one ladder for both schemes cannot hold them; one ladder per class can, and each colour a role paints sits on a grade
@@ -14,10 +14,10 @@
  * ink-dim the text, signal the accent and the focus ring, state-ok the success text. Every other role reads the grade,
  * in theme Neo's slot for it, nearest the colour Workstation painted for it before this theme.
  */
-.neo-theme-workstation-light {--neo-color-scheme: light}
-.neo-theme-workstation-dark  {--neo-color-scheme: dark}
+.neo-theme-blue-slate-light {--neo-color-scheme: light}
+.neo-theme-blue-slate-dark  {--neo-color-scheme: dark}
 
-.neo-theme-workstation-light {
+.neo-theme-blue-slate-light {
     /* ── Palette, light ─────────────────────────────────────────────────────────────────────────────────── */
     /* neutral: surfaces, text, lines */
     --neo-palette-neutral-50          : #f7f9fc;
@@ -111,7 +111,7 @@
     --neo-palette-info-950            : oklch(0.2000 0.046 240.0);
 }
 
-.neo-theme-workstation-dark {
+.neo-theme-blue-slate-dark {
     /* ── Palette, dark ──────────────────────────────────────────────────────────────────────────────────── */
     /* neutral: surfaces, text, lines */
     --neo-palette-neutral-50          : #d6dce6;
@@ -205,7 +205,7 @@
     --neo-palette-info-950            : oklch(0.1629 0.038 240.0);
 }
 
-.neo-theme-workstation-light, .neo-theme-workstation-dark {
+.neo-theme-blue-slate-light, .neo-theme-blue-slate-dark {
     --neo-palette-white               : #fff;
     --neo-palette-black               : #000;
     /* shade darkens what is under it, tint lightens it */
