@@ -82,7 +82,9 @@ export const BASE_COLOURS_ALLOWED = Object.freeze({
     'theme-base/component/Clock.css|--neo-clock-hand-background-color':
         "The Clock's released crimson hand: brand would change its hue (#22653, rule 26)",
     'theme-base/component/wrapper/MonacoEditor.css|--neo-monaco-editor-background-color':
-        "Monaco's own vs and vs-dark canvas: a role would draw a seam at the editor's edge (#22295 rule 26)"
+        "Monaco's own vs and vs-dark canvas: a role would draw a seam at the editor's edge (#22295 rule 26)",
+    'theme-base/grid/Container.css|--neo-grid-container-cell-background-color-even':
+        "The released row stripe as one opaque colour and no new role: surface with 3% text (design seat, #22716)"
 });
 
 const

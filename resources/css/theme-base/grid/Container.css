@@ -2,7 +2,7 @@
 [class*="neo-theme-"] {
     --neo-grid-container-border-color              : var(--neo-color-border-default);
     --neo-grid-container-cell-background-color     : var(--neo-color-background-surface);
-    --neo-grid-container-cell-background-color-even: var(--neo-color-background-surface);
+    --neo-grid-container-cell-background-color-even: color-mix(in oklab, var(--neo-color-background-surface) 97%, var(--neo-color-text-default));
     --neo-grid-cell-value-band-1-background-color  : var(--neo-color-background-info-subtle);
     --neo-grid-cell-value-band-2-background-color  : var(--neo-color-background-surface);
     --neo-grid-container-color                     : var(--neo-color-text-default);
