@@ -33,7 +33,7 @@ const
     // constant is also what separates the two fallback keywords.
     UA_H1_SIZE    = '32px',
     // neo-dark binds `--neo-global-mark-background-color` to `--neo-color-background-brand-subtle` (`--neo-palette-brand-900`).
-    NEO_MARK_BG   = 'oklch(0.28 0.06 161)',
+    NEO_MARK_BG   = 'oklch(0.28 0.095 267)',
     UA_MARK_BG    = 'rgb(255, 255, 0)',
     // From the composed `resources/css/src/util/HighlightJs.css` — an AUTHOR rule, not the UA's.
     // The user agent's own `code` font is bare `monospace`; landing there means the author origin was

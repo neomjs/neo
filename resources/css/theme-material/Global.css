@@ -138,6 +138,8 @@
     /* Selection sits one grade beyond hover. The darker pair keeps text legible across several selected rows. */
     --neo-color-background-selected         : light-dark(var(--neo-palette-accent-300), var(--neo-palette-accent-600));
     --neo-color-background-selected-strong  : light-dark(var(--neo-palette-accent-400), var(--neo-palette-accent-500));
+    /* background: a solid brand fill, one grade: its readers are dark islands, which keep light text on it */
+    --neo-color-background-brand            : var(--neo-palette-brand-500);
     --neo-color-background-brand-subtle     : light-dark(var(--neo-palette-brand-200), var(--neo-palette-brand-600));
     --neo-color-background-danger-subtle    : light-dark(var(--neo-palette-danger-200), var(--neo-palette-danger-600));
     --neo-color-background-warning-subtle   : light-dark(var(--neo-palette-warning-200), var(--neo-palette-warning-600));
@@ -166,7 +168,8 @@
     --neo-color-border-strong-hover         : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-300));
     --neo-color-border-accent               : light-dark(var(--neo-palette-accent-500), var(--neo-palette-accent-300));
     --neo-color-border-accent-hover         : light-dark(var(--neo-palette-accent-600), var(--neo-palette-accent-200));
-    --neo-color-border-danger              : light-dark(var(--neo-palette-danger-500), var(--neo-palette-danger-400));
+    --neo-color-border-brand                : light-dark(var(--neo-palette-brand-500), var(--neo-palette-brand-400));
+    --neo-color-border-danger               : light-dark(var(--neo-palette-danger-500), var(--neo-palette-danger-400));
     --neo-color-border-warning              : light-dark(var(--neo-palette-warning-500), var(--neo-palette-warning-400));
     --neo-color-border-success              : light-dark(var(--neo-palette-success-500), var(--neo-palette-success-400));
     --neo-color-border-info                 : light-dark(var(--neo-palette-info-500), var(--neo-palette-info-400));
