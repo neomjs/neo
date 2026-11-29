@@ -1,0 +1,8 @@
+[class*="neo-theme-"] { /* .neo-kitchen-sink */
+    --neo-kitchen-sink-background-color     : var(--neo-color-background-canvas);
+    --neo-kitchen-sink-card-background-color: var(--neo-color-background-surface);
+    --neo-kitchen-sink-card-border-color    : var(--neo-color-border-default);
+    --neo-kitchen-sink-card-border-radius   : var(--neo-radius-large);
+    --neo-kitchen-sink-muted-text-color     : var(--neo-color-text-muted);
+    --neo-kitchen-sink-text-color           : var(--neo-color-text-default);
+}
