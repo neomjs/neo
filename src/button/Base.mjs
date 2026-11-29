@@ -528,7 +528,8 @@ class Button extends Component {
                 'press:cancel': me.onRepeatPressEnd,
                 'press:end'   : me.onRepeatPressEnd,
                 'press:start' : {fn: me.onRepeatPressStart, holdMs: value.delay},
-                scope         : me
+                scope         : me,
+                tap           : me.onRepeatTap
             };
 
             me.addDomListeners(me.#repeatListeners)
@@ -879,6 +880,16 @@ class Button extends Component {
                 me.#repeatController = null
             }
         }
+    }
+
+    /**
+     * @summary A tap comes from a fresh contact, never from the release of a held press, so its click is a step again.
+     * Main cancels the tap of a contact whose press started.
+     * @param {Object} data The `tap` event data
+     * @protected
+     */
+    onRepeatTap(data) {
+        this.#swallowClickUntil = 0
     }
 
     /**

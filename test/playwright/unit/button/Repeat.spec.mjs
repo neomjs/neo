@@ -102,6 +102,16 @@ test.describe('Neo.button.Base#repeat (#22852)', () => {
         expect(steps).toBe(4)
     });
 
+    test('a fresh tap right after a cancelled hold is a step at once', () => {
+        button.onRepeatPressStart({});
+        button.onRepeatPressEnd({type: 'press:cancel'});
+        button.onRepeatTap({});
+        button.onClick({});
+
+        expect(steps).toBe(2);
+        expect(pressListeners(button)[0].tap).toBe(button.onRepeatTap)
+    });
+
     test('a press cancelled before its hold leaves the next click a step', () => {
         button.onRepeatPressEnd({});
         button.onClick({});
