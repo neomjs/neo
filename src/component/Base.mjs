@@ -142,6 +142,11 @@ class Component extends Abstract {
          */
         focusOnMount: true,
         /**
+         * @summary Preserves the scroll position when a departing component returns focus.
+         * @member {Boolean} focusReturnPreventScroll=false
+         */
+        focusReturnPreventScroll: false,
+        /**
          * Internal flag which will get set to true on mount
          * @member {Boolean} hasBeenMounted=false
          * @protected
@@ -2074,7 +2079,7 @@ class Component extends Abstract {
     revertFocusOnDeparture() {
         let me = this;
 
-        me.containsFocus && me.getFocusReturnTarget()?.focus(undefined, false, undefined, undefined, me.id)
+        me.containsFocus && me.getFocusReturnTarget()?.focus(undefined, false, me.focusReturnPreventScroll, undefined, me.id)
     }
 
     /**

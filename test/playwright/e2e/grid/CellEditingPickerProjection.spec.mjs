@@ -78,6 +78,14 @@ test.describe('Grid cell editing: a picker editor across projection loss', () =>
     for (const [name, {field, original, draft, open}] of Object.entries(EDITORS)) {
         for (const [axis, away] of [['vertical', 4000], ['horizontal', 1500]]) {
             test(`${name}, ${axis}: the open picker goes with its field, and the same editor returns with the draft`, async ({page}) => {
+                const dateScroll = name === 'date' && axis === 'vertical';
+
+                if (dateScroll) {
+                    const client = await page.context().newCDPSession(page);
+
+                    await client.send('Emulation.setCPUThrottlingRate', {rate: 4})
+                }
+
                 const recordId = await page.locator(`${GRID} .neo-grid-cell[data-field="c0"]`).getByText('r3c0', {exact: true})
                     .getAttribute('data-record-id');
 
@@ -91,6 +99,13 @@ test.describe('Grid cell editing: a picker editor across projection loss', () =>
                 await scroll(page, axis, away);
                 await expect.poll(() => embodiment(page), {message: 'the cell left the pool'}).toEqual({count: 0, field: null, recordId: null});
                 await expect(page.locator(PICKER), 'no picker floats over the vanished field').toHaveCount(0);
+
+                if (dateScroll) {
+                    const view = page.locator(`${GRID} .neo-grid-view`);
+
+                    await expect(view, 'focus returns to the grid after the editor leaves').toBeFocused();
+                    expect(await view.evaluate(node => node.scrollTop), 'closing the picker preserves the scroll position').toBe(away)
+                }
 
                 await scroll(page, axis, 0);
                 await expect.poll(() => embodiment(page), {message: 'the editor is reprojected'}).toEqual({count: 1, field, recordId});
