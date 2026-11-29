@@ -1,8 +1,5 @@
 import Base from '../../core/Base.mjs';
 
-// Android VelocityTracker clears its fit when movement stops for more than 40 ms.
-const swipeStopGap = 40;
-
 /**
  * @summary Recognizes continuous pan and terminal swipe from the Main contact owner's normalized frames.
  * @class Neo.main.gesture.Translation
@@ -143,11 +140,12 @@ class Translation extends Base {
      * Times are normalized before a quadratic least-squares fit. With only two distinct times,
      * or a degenerate quadratic basis, the fit is linear.
      * @param {Object[]} samples Bounded movement history with distinct increasing sample times.
+     * @param {Boolean} [fitQuadratic=true] Allows the quadratic term in the fit.
      * @returns {Object|null}
      * @see https://android.googlesource.com/platform/frameworks/native/+/4f463a6b1de9198963dc6aff74154a504ba3f8f6/libs/input/VelocityTracker.cpp
      * @protected
      */
-    getSwipeVelocity(samples) {
+    getSwipeVelocity(samples, fitQuadratic=true) {
         const newest   = samples.at(-1),
               duration = newest.elapsed - samples[0].elapsed,
               times    = samples.map(sample => (sample.elapsed - newest.elapsed) / duration),
@@ -165,7 +163,7 @@ class Translation extends Base {
         const projection      = squared.reduce((sum, time, index) => sum + time * linear[index], 0) / energy,
               curvature       = squared.map((time, index) => time - projection * linear[index]),
               curvatureEnergy = curvature.reduce((sum, time) => sum + time * time, 0),
-              useQuadratic    = count > 2 && curvatureEnergy > Number.EPSILON;
+              useQuadratic    = fitQuadratic && count > 2 && curvatureEnergy > Number.EPSILON;
 
         let velocityX = 0,
             velocityY = 0;
@@ -188,7 +186,8 @@ class Translation extends Base {
      * @param {Object} frame
      */
     trackSwipe({claim, kind, contacts, elapsed, lifted=[]}) {
-        const {swipeDirectionRatio, swipeDistance, swipeReleaseWindow, swipeRestMs, swipeSampleLimit, swipeVelocity} = this.settings;
+        const {swipeDirectionRatio, swipeDistance, swipeReleaseWindow, swipeRestMs, swipeSampleGapMs, swipeSampleLimit,
+               swipeVelocity} = this.settings;
 
         let state = this.#claims.get(claim);
 
@@ -207,7 +206,7 @@ class Translation extends Base {
             if (!state.single) return;
 
             const newest  = state.samples.at(-1),
-                  samples = newest && elapsed - newest.elapsed > swipeStopGap
+                  samples = newest && elapsed - newest.elapsed > swipeSampleGapMs
                       ? []
                       : state.samples.filter(sample => elapsed > sample.elapsed && elapsed - sample.elapsed <= swipeReleaseWindow);
 
@@ -224,25 +223,16 @@ class Translation extends Base {
 
         const {samples} = state;
 
-        if (samples.length < 2 || elapsed - samples.at(-1).elapsed > swipeStopGap) return;
+        if (samples.length < 2 || elapsed - samples.at(-1).elapsed > swipeRestMs) return;
 
-        const velocity = this.getSwipeVelocity(samples);
+        const dx         = point.x - state.origin.x,
+              dy         = point.y - state.origin.y,
+              horizontal = Math.abs(dx) >= Math.abs(dy),
+              main       = horizontal ? dx : dy,
+              cross      = horizontal ? dy : dx,
+              sign       = Math.sign(main);
 
-        if (!velocity) return;
-
-        const {velocityX, velocityY} = velocity,
-              dx                     = point.x - state.origin.x,
-              dy                     = point.y - state.origin.y,
-              horizontal             = Math.abs(dx) >= Math.abs(dy),
-              main                   = horizontal ? dx : dy,
-              cross                  = horizontal ? dy : dx,
-              speed                  = horizontal ? velocityX : velocityY,
-              sign                   = Math.sign(main);
-
-        if (!Number.isFinite(velocityX) || !Number.isFinite(velocityY) || Math.abs(main) < swipeDistance ||
-            Math.abs(main) < swipeDirectionRatio * Math.abs(cross) || speed * sign < swipeVelocity) {
-            return
-        }
+        if (Math.abs(main) < swipeDistance || Math.abs(main) < swipeDirectionRatio * Math.abs(cross)) return;
 
         const axis     = horizontal ? 'x' : 'y';
         let   advanced = sign * samples[0][axis],
@@ -259,6 +249,22 @@ class Translation extends Base {
         }
 
         if (elapsed - lastMotion > swipeRestMs) return;
+
+        const velocityAxis = horizontal ? 'velocityX' : 'velocityY';
+        let   velocity     = this.getSwipeVelocity(samples);
+
+        if (!velocity) return;
+
+        const projectedSpeed = sign * velocity[velocityAxis];
+
+        // A nearly flat forward endpoint can understate movement across the window.
+        if (projectedSpeed > 0 && projectedSpeed < swipeVelocity) {
+            velocity = this.getSwipeVelocity(samples, false)
+        }
+
+        const {velocityX, velocityY} = velocity;
+
+        if (!Number.isFinite(velocityX) || !Number.isFinite(velocityY) || sign * velocity[velocityAxis] < swipeVelocity) return;
 
         const direction = horizontal ? (main > 0 ? 'right' : 'left') : (main > 0 ? 'down' : 'up');
 

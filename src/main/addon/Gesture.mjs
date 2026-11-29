@@ -58,8 +58,10 @@ class Gesture extends Base {
         swipeDistance: 30,
         /** @member {Number} swipeReleaseWindow=100 Movement history in ms relative to the latest sample. */
         swipeReleaseWindow: 100,
-        /** @member {Number} swipeRestMs=50 Maximum elapsed ms since meaningful advance towards the lift. */
+        /** @member {Number} swipeRestMs=50 Maximum ms from the latest sample and from meaningful forward movement to lift. */
         swipeRestMs: 50,
+        /** @member {Number} swipeSampleGapMs=40 Movement-sample gap in ms above which the swipe fit starts a new history. */
+        swipeSampleGapMs: 40,
         /** @member {Number} swipeSampleLimit=32 Total contact samples retained for release qualification. */
         swipeSampleLimit: 32,
         /**

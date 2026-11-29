@@ -183,15 +183,16 @@ test('translation accumulates coalesced steps, rebases the centroid, and qualifi
             swipe([[30, 120], [55, 120], [80, 120]], [100, 120]);
             swipe([[30, 120], [55, 120.75], [80, 119.5]], [110, 121]);
             swipe([[15, 20, -24], [30, 20, -64], [42, 20, -63], [55, 20, -84]], [60, 20, -84]);
-            // A release at the stop gap still qualifies. An additional millisecond clears it.
-            swipe([[30, 120]], [70, 120]);
-            swipe([[30, 120]], [71, 120]);
+            swipe([[30, 120]], [80, 120]);
+            swipe([[30, 120]], [81, 120]);
             // A resumed move needs a second distinct sample. It cannot inherit the old velocity.
             swipe([[20, 50], [80, 82]], [95, 82]);
             swipe([[20, 50], [80, 82], [95, 92]], [100, 92]);
             swipe([[20, 38], [40, 60], [55, 57], [75, 85]], [90, 99]);
             swipe([[20, 24], [40, 36], [60, 56]], [69, 56]);
             swipe([[0, 21], [20, 50]], [30, 51]);
+            // Recent forward movement can qualify even when the quadratic endpoint slope undershoots.
+            swipe([[20, 50], [40, 72], [60, 79]], [65, 79]);
             translation.destroy();
             return records
         });
@@ -206,33 +207,38 @@ test('translation accumulates coalesced steps, rebases the centroid, and qualifi
 
         const swipes = frames.filter(event => event.type === 'swipe');
         expect(swipes.map(({direction, elapsed}) => [direction, elapsed])).toEqual([
-            ['right', 60], ['up', 60], ['right', 70], ['right', 100], ['right', 90], ['right', 69], ['right', 30]
+            ['right', 60], ['up', 60], ['right', 80], ['right', 100], ['right', 90], ['right', 69], ['right', 30], ['right', 65]
         ]);
         expect(swipes[0]).toMatchObject({contacts: [], changed: [0], direction: 'right', elapsed: 60, x: 100, y: 15});
         expect(swipes[0].phase).toBeUndefined();
         expect(swipes[0].velocityX).toBeCloseTo(45 / 30);
         expect(swipes[3].velocityX).toBeCloseTo(10 / 15);
         expect(swipes[5].velocityX).toBeCloseTo(1.2);
-        expect(swipes[6].velocityX).toBeCloseTo(29 / 20)
+        expect(swipes[6].velocityX).toBeCloseTo(29 / 20);
+        expect(swipes[7].velocityX).toBeCloseTo(0.995)
     } finally {
         await cdp.detach()
     }
 });
 
-test('Translation uses the Main addon policy to cap swipe history', async ({page}) => {
+test('Translation uses the Main addon policy for swipe history and release timing', async ({page}) => {
     const {cdp} = await bootMotion(page, 'none');
 
     try {
-        const {defaultLimit, directions} = await page.evaluate(() => {
-            const Translation  = Neo.main.gesture.Translation,
-                  settings     = Neo.main.addon.Gesture,
-                  defaultLimit = settings.swipeSampleLimit,
-                  claim        = {family: 'swipe'},
-                  start        = {id: 0, x: 0, y: 10},
-                  lift         = {id: 0, x: 80, y: 10};
+        const {defaults, directions} = await page.evaluate(() => {
+            const Translation = Neo.main.gesture.Translation,
+                  settings    = Neo.main.addon.Gesture,
+                  claim       = {family: 'swipe'},
+                  start       = {id: 0, x: 0, y: 10},
+                  lift        = {id: 0, x: 80, y: 10},
+                  defaults    = {
+                      swipeRestMs     : settings.swipeRestMs,
+                      swipeSampleGapMs: settings.swipeSampleGapMs,
+                      swipeSampleLimit: settings.swipeSampleLimit
+                  };
 
-            const directions = [defaultLimit, 1].map(swipeSampleLimit => {
-                settings.swipeSampleLimit = swipeSampleLimit;
+            const swipe = (moveAt, rest, config) => {
+                Object.assign(settings, defaults, config);
 
                 const events     = [],
                       recognizer = Neo.create(Translation, {
@@ -242,17 +248,28 @@ test('Translation uses the Main addon policy to cap swipe history', async ({page
                       });
 
                 recognizer.track({claim, kind: 'start', elapsed: 0, contacts: [start]});
-                recognizer.track({claim, kind: 'move', elapsed: 30, contacts: [lift]});
-                recognizer.track({claim, kind: 'end', elapsed: 70, contacts: [], lifted: [lift]});
+                recognizer.track({claim, kind: 'move', elapsed: moveAt, contacts: [lift]});
+                recognizer.track({claim, kind: 'end', elapsed: moveAt + rest, contacts: [], lifted: [lift]});
                 recognizer.destroy();
                 return events
-            });
+            };
 
-            return {defaultLimit, directions}
+            const directions = [
+                swipe(30, 41),
+                swipe(30, 41, {swipeRestMs: 40}),
+                swipe(30, 51),
+                swipe(30, 51, {swipeRestMs: 51}),
+                swipe(30, 10, {swipeSampleLimit: 1}),
+                swipe(40, 10),
+                swipe(41, 10),
+                swipe(41, 10, {swipeSampleGapMs: 41})
+            ];
+
+            return {defaults, directions}
         });
 
-        expect(defaultLimit).toBe(32);
-        expect(directions).toEqual([['right'], []])
+        expect(defaults).toEqual({swipeRestMs: 50, swipeSampleGapMs: 40, swipeSampleLimit: 32});
+        expect(directions).toEqual([['right'], [], [], ['right'], [], ['right'], [], ['right']])
     } finally {
         await cdp.detach()
     }
