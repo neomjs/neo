@@ -18,6 +18,9 @@ import {isDescriptor} from '../core/ConfigSymbols.mjs';
  * The clock shows the time and the date in the app's locale (`Neo.config.locale`) and moves on every full minute.
  *
  * A click on a task calls `onTaskItemClick()` up the component chain, which `Neo.desktop.Container` implements.
+ *
+ * `.neo-desktop-taskbar` paints its own translucent glass band (`--neo-desktop-taskbar-background-color` over
+ * `backdrop-filter`) instead of `--neo-toolbar-background-color`.
  * @class Neo.desktop.Taskbar
  * @extends Neo.toolbar.Base
  */
