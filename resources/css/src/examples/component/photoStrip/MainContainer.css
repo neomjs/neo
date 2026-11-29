@@ -1,0 +1,60 @@
+.neo-phone-photo-strip {
+    background: var(--neo-photo-strip-background-color);
+    color     : var(--neo-photo-strip-text-color);
+    gap       : 16px;
+    overflow-y: auto;
+    padding   : max(16px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+
+    .neo-photo-strip-header,
+    .neo-photo-strip-controls,
+    .neo-photo-strip-stage,
+    .neo-photo-strip-progress {
+        max-width: 560px;
+        min-width: 0;
+        width    : 100%;
+    }
+
+    .neo-photo-strip-controls,
+    .neo-photo-strip-header {
+        gap      : 8px;
+        flex-wrap: wrap;
+    }
+
+    h1 {
+        font-size: 1.35rem;
+        margin   : 0;
+    }
+
+    .neo-button {
+        min-height: 44px;
+    }
+
+    .neo-photo-strip-stage {
+        touch-action: pan-y pinch-zoom;
+
+        .neo-carousel-btn {
+            display: none;
+        }
+
+        img {
+            height    : 100%;
+            object-fit: cover;
+            width     : 100%;
+        }
+    }
+
+    .neo-photo-strip-caption {
+        background: var(--neo-photo-strip-caption-background-color);
+        bottom    : 0;
+        color     : var(--neo-photo-strip-text-color);
+        left      : 0;
+        padding   : 10px 14px;
+        position  : absolute;
+        right     : 0;
+    }
+}
+
+.neo-photo-upload-toast .neo-toast-action {
+    min-height: 44px;
+    min-width : 44px;
+}

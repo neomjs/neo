@@ -1549,6 +1549,12 @@
         "schemaType": "WebPage",
         "lastmod": "2024-11-18"
     },
+    "/examples/component/photoStrip/index.html": {
+        "title": "Photo Strip — Web Worker JavaScript UI Demo | Neo.mjs",
+        "description": "Page through a phone-sized photo carousel, add a sample with simulated upload progress, and dismiss the completion toast.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-11-28"
+    },
     "/examples/component/process/index.html": {
         "title": "Process Component — Web Worker JavaScript UI Demo | Neo.mjs",
         "description": "A process component connects ordered steps with configurable orientation, arrows and icons. Toggle horizontal and change the arrow or icon color; the trip's...",
