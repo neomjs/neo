@@ -164,7 +164,7 @@ test.describe('Grid: locked bodies and header toolbars', () => {
         })
     });
 
-    test('the grid\'s stripedRows reaches every body, existing or created by a later lock', async () => {
+    test('the View\'s stripedRows reaches every body, existing or created by a later lock', async () => {
         grid = await createGrid(store);
 
         let bodies = () => [grid.bodyStart, grid.body, grid.bodyEnd];
@@ -176,7 +176,7 @@ test.describe('Grid: locked bodies and header toolbars', () => {
         await grid.timeout(50);
         expect(grid.bodyEnd).toBeNull();
 
-        grid.stripedRows = false;
+        grid.view.stripedRows = false;
         await grid.timeout(50);
 
         grid.columns.get('state').locked = 'end';
@@ -185,8 +185,8 @@ test.describe('Grid: locked bodies and header toolbars', () => {
         bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false))
     });
 
-    test('a grid created with stripedRows false keeps every body unstriped across a relock', async () => {
-        grid = await createGrid(store, {}, {}, {stripedRows: false});
+    test('a grid created with view {stripedRows: false} keeps every body unstriped across a relock', async () => {
+        grid = await createGrid(store, {}, {}, {view: {stripedRows: false}});
 
         let bodies = () => [grid.bodyStart, grid.body, grid.bodyEnd];
 
@@ -200,12 +200,12 @@ test.describe('Grid: locked bodies and header toolbars', () => {
         bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false))
     });
 
-    test('a 14.0 body-level stripedRows seeds the grid, and every body follows it across a relock', async () => {
+    test('a 14.0 body-level stripedRows seeds the View, and every body follows it across a relock', async () => {
         grid = await createGrid(store, {stripedRows: false});
 
         let bodies = () => [grid.bodyStart, grid.body, grid.bodyEnd];
 
-        expect(grid.stripedRows).toBe(false);
+        expect(grid.view.stripedRows).toBe(false);
         bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false));
 
         grid.columns.get('state').locked = null;
@@ -215,17 +215,17 @@ test.describe('Grid: locked bodies and header toolbars', () => {
 
         bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false));
 
-        // The grid stays the only writer: a later set reaches every body
-        grid.stripedRows = true;
+        // The View stays the only writer: a later set reaches every body
+        grid.view.stripedRows = true;
         await grid.timeout(50);
 
         bodies().forEach(body => expect(body.stripedRows, body.id).toBe(true))
     });
 
-    test('a stripedRows the grid is created with wins over a body config\'s', async () => {
-        grid = await createGrid(store, {stripedRows: false}, {}, {stripedRows: true});
+    test('a view stripedRows wins over a body config\'s', async () => {
+        grid = await createGrid(store, {stripedRows: false}, {}, {view: {stripedRows: true}});
 
-        expect(grid.stripedRows).toBe(true);
+        expect(grid.view.stripedRows).toBe(true);
         [grid.bodyStart, grid.body, grid.bodyEnd].forEach(body => expect(body.stripedRows, body.id).toBe(true))
     });
 

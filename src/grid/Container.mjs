@@ -99,19 +99,6 @@ class GridContainer extends BaseContainer {
             value         : null
         },
         /**
-         * @member {Neo.grid.View|null} view=null
-         * @protected
-         */
-        view: null,
-        /**
-         * Extra configs for the grid.View this container creates — the seam for what the View owns,
-         * first of all the selection model: `viewConfig: {selectionModel: null}` selects nothing,
-         * `{selectionModel: {module: CellModel}}` names the model; omitted, the View instantiates its
-         * default `RowModel`. Applied once, at creation; runtime changes go to `grid.view` directly.
-         * @member {Object|null} viewConfig=null
-         */
-        viewConfig: null,
-        /**
          * true uses grid.plugin.CellEditing
          * @member {Boolean} cellEditing_=false
          * @reactive
@@ -235,14 +222,6 @@ class GridContainer extends BaseContainer {
          */
         store_: null,
         /**
-         * True paints every second row with the even-row fill. The grid owns it: a set reaches the start, center and
-         * end bodies, and a body a later lock creates follows it. A body config's value, the 14.0 shape, seeds it
-         * ({@link #seedStripedRows}).
-         * @member {Boolean} stripedRows_=true
-         * @reactive
-         */
-        stripedRows_: true,
-        /**
          * @member {Boolean} useInternalId_=true
          * @reactive
          */
@@ -263,7 +242,19 @@ class GridContainer extends BaseContainer {
          * @member {Neo.grid.VerticalScrollbar|null} verticalScrollbar=null
          * @protected
          */
-        verticalScrollbar: null
+        verticalScrollbar: null,
+        /**
+         * The grid.View that holds the bodies, and the place for what the View owns: `{selectionModel: null}` selects
+         * nothing, `{selectionModel: {module: CellModel}}` names the model, `{stripedRows: false}` stripes no body.
+         * A subclass's value and an instance's merge deep. On a live grid, an object merges into the existing View.
+         * @member {Object|Neo.grid.View|null} [view_={[isDescriptor]:true,merge:'deep',value:null}]
+         * @reactive
+         */
+        view_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : null
+        }
     }
 
     /**
@@ -297,6 +288,12 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     responsiveLockPolicyActiveMaxWidth = null
+    /**
+     * The merged view config while the configs are applied, see {@link #beforeSetView}
+     * @member {Object|Function|null} #pendingView=null
+     * @private
+     */
+    #pendingView = null
 
     /**
      * Convenience accessor delegating to {@link Neo.grid.View#bodyEnd}, which owns the locked-end body lifecycle.
@@ -351,6 +348,15 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * The View's configs moved to {@link #view}. The setter is the migration guard: a leftover `viewConfig` fails
+     * loudly here.
+     * @param {*} value
+     */
+    set viewConfig(value) {
+        throw new Error('grid.Container has no viewConfig: configure the View through view — {view: {selectionModel}}, or grid.view = {…} on a live grid')
+    }
+
+    /**
      * @summary The id of a region's part of the header group row. It is stable for the grid's lifetime, so the
      * horizontal scroll sync can follow the centre part while group rows come and go.
      * @param {String} region 'start', 'center' or 'end'
@@ -379,17 +385,9 @@ class GridContainer extends BaseContainer {
             items        : [me.headerToolbar]
         });
 
-        me.view = Neo.create(View, {
-            ...me.viewConfig,
-            appName,
-            contentSizedRows: me.contentSizedRows,
-            flex            : 1,
-            gridContainer   : me,
-            isLoading       : me.isLoading,
-            theme           : me.theme,
-            windowId,
-            items           : [me.body]
-        });
+        // The View holds the bodies, so it is created here, from the config it was given
+        me.view         = me.#pendingView;
+        me.#pendingView = null;
 
         me.view.addDomListeners({resize: {fn: me.onViewResize, scope: me}});
 
@@ -813,19 +811,6 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * Triggered after the stripedRows config got changed. The bodies took the first value as a seed, so only a
-     * change reaches them here.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
-     */
-    afterSetStripedRows(value, oldValue) {
-        if (oldValue !== undefined) {
-            (this.view?.bodies || (this.body ? [this.body] : [])).forEach(body => {body.stripedRows = value})
-        }
-    }
-
-    /**
      * Triggered after the useInternalId config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -905,12 +890,11 @@ class GridContainer extends BaseContainer {
     beforeSetBody(value, oldValue) {
         const me = this;
 
-        return ClassSystemUtil.beforeSetInstance(me.seedStripedRows(value), GridBody, {
+        return ClassSystemUtil.beforeSetInstance(value, GridBody, {
             flex         : 1,
             gridContainer: me,
             parentId     : me.id,
             store        : me.store,
-            stripedRows  : me.stripedRows,
             theme        : me.theme,
             useInternalId: me.useInternalId
         })
@@ -998,21 +982,35 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary Takes a body config's `stripedRows`, the 14.0 shape, as the grid's value. The grid owns it and sets
-     * every body's, so the returned config drops it: the center body cannot split from the locked bodies a lock
-     * creates. A `stripedRows` the grid itself was created with wins.
-     * @param {Object|Neo.grid.Body|null} value The incoming body config
-     * @returns {Object|Neo.grid.Body|null} The body config without `stripedRows`
+     * Triggered before the view config gets changed. The View holds the bodies, so {@link #construct} creates it once
+     * the configs are applied, and `view` stays `null` until then. The container's own keys win over the configured
+     * ones, and a 14.0 body config's `stripedRows` seeds the View's. On a live grid, an object merges into the
+     * existing View, which keeps its identity.
+     * @param {Object|Function|null} value    A config object or a View class
+     * @param {Neo.grid.View|null}   oldValue The live View, or null before it exists
+     * @returns {Neo.grid.View|null}
      * @protected
      */
-    seedStripedRows(value) {
-        if (Neo.typeOf(value) !== 'Object' || !Object.hasOwn(value, 'stripedRows')) return value;
+    beforeSetView(value, oldValue) {
+        let me = this;
 
-        let {stripedRows, ...body} = value;
+        if (!me.configsApplied) {
+            me.#pendingView = value;
+            return null
+        }
 
-        if (!Object.hasOwn(this.originalConfig || {}, 'stripedRows')) this.stripedRows = stripedRows;
+        if (oldValue) {
+            // The setter parks the incoming object in the backing field, and the bodies the merge renders read the View
+            me._view = oldValue;
+            Neo.typeOf(value) === 'Object' && oldValue.set(value);
+            return oldValue
+        }
 
-        return body
+        return ClassSystemUtil.beforeSetInstance({
+            stripedRows: me.body.stripedRows, ...(Neo.typeOf(value) === 'NeoClass' ? {module: value} : value),
+            appName    : me.appName, contentSizedRows: me.contentSizedRows, flex: 1, gridContainer: me,
+            isLoading  : me.isLoading, items: [me.body], theme: me.theme, windowId: me.windowId
+        }, View)
     }
 
     /**

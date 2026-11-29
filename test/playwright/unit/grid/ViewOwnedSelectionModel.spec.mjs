@@ -189,16 +189,16 @@ test.describe('Grid selection: the View owns it — default, explicit, none', ()
         expect(paintedRows(grid), 'every body paints the View\'s selection').toEqual([[3], [3], [3]])
     });
 
-    test('explicit: viewConfig names the one model, and no RowModel is created beside it', async () => {
-        grid = await createGrid(store, {viewConfig: {selectionModel: {module: CellModel}}});
+    test('explicit: view names the one model, and no RowModel is created beside it', async () => {
+        grid = await createGrid(store, {view: {selectionModel: {module: CellModel}}});
 
         expect(grid.view.selectionModel?.ntype).toBe('selection-grid-cellmodel');
         expect(grid.view.selectionModel.view).toBe(grid.view);
         expect(created).toHaveLength(0)
     });
 
-    test('none: viewConfig {selectionModel: null} leaves the grid without a model — nothing instantiated, no handler, no row marked', async () => {
-        grid = await createGrid(store, {viewConfig: {selectionModel: null}});
+    test('none: view {selectionModel: null} leaves the grid without a model — nothing instantiated, no handler, no row marked', async () => {
+        grid = await createGrid(store, {view: {selectionModel: null}});
 
         expect(grid.view.selectionModel).toBeNull();
         expect(created).toHaveLength(0);
@@ -251,7 +251,7 @@ test.describe('Grid selection: the View follows the store and owns the lifecycle
 
     test('a record flag change reaches the one model exactly once, however many bodies render the record', async () => {
         store = createStore();
-        grid  = await createGrid(store, {viewConfig: {selectedRecordField: 'flag'}});
+        grid  = await createGrid(store, {view: {selectedRecordField: 'flag'}});
 
         await renderRows(grid);
 
@@ -278,7 +278,7 @@ test.describe('Grid selection: the View follows the store and owns the lifecycle
     test('every row-selecting model follows the flag — RowModel, CellRowModel, CellColumnRowModel — and a cell or column model leaves it alone', async () => {
         for (const module of [RowModel, CellRowModel, CellColumnRowModel]) {
             store = createStore([1]);
-            grid  = await createGrid(store, {viewConfig: {selectedRecordField: 'flag', selectionModel: {module}}});
+            grid  = await createGrid(store, {view: {selectedRecordField: 'flag', selectionModel: {module}}});
 
             expect(grid.view.selectedRows, `${module.name} adopts a pre-flagged record at bind`).toEqual([1]);
             await renderRows(grid);
@@ -296,7 +296,7 @@ test.describe('Grid selection: the View follows the store and owns the lifecycle
 
         for (const module of [CellModel, ColumnModel]) {
             store = createStore([1]);
-            grid  = await createGrid(store, {viewConfig: {selectedRecordField: 'flag', selectionModel: {module}}});
+            grid  = await createGrid(store, {view: {selectedRecordField: 'flag', selectionModel: {module}}});
 
             await renderRows(grid);
 
@@ -315,7 +315,7 @@ test.describe('Grid selection: the View follows the store and owns the lifecycle
 
     test('records flagged before the grid exists are adopted once by the one model, under its own policy — and never under selectionModel null', async () => {
         store = createStore([2, 4]);
-        grid  = await createGrid(store, {viewConfig: {selectedRecordField: 'flag', selectionModel: {module: RowModel, singleSelect: false}}});
+        grid  = await createGrid(store, {view: {selectedRecordField: 'flag', selectionModel: {module: RowModel, singleSelect: false}}});
 
         expect(grid.view.selectedRows, 'adopted at bind time').toEqual([2, 4]);
         await renderRows(grid);
@@ -325,7 +325,7 @@ test.describe('Grid selection: the View follows the store and owns the lifecycle
         store.destroy();
 
         store = createStore([2, 4]);
-        grid  = await createGrid(store, {viewConfig: {selectedRecordField: 'flag', selectionModel: null}});
+        grid  = await createGrid(store, {view: {selectedRecordField: 'flag', selectionModel: null}});
 
         expect(grid.view.selectedRows).toEqual([]);
         await renderRows(grid);
@@ -334,9 +334,9 @@ test.describe('Grid selection: the View follows the store and owns the lifecycle
 
     test('two grids never share a selection, and a destroyed grid leaves nothing behind for the next', async () => {
         const storeA = createStore(),
-              gridA  = await createGrid(storeA, {viewConfig: {selectedRecordField: 'flag'}}),
+              gridA  = await createGrid(storeA, {view: {selectedRecordField: 'flag'}}),
               storeB = createStore(),
-              gridB  = await createGrid(storeB, {viewConfig: {selectedRecordField: 'flag'}}),
+              gridB  = await createGrid(storeB, {view: {selectedRecordField: 'flag'}}),
               modelA = gridA.view.selectionModel,
               modelB = gridB.view.selectionModel;
 
@@ -355,7 +355,7 @@ test.describe('Grid selection: the View follows the store and owns the lifecycle
         storeA.destroy();
 
         store = createStore();
-        grid  = await createGrid(store, {viewConfig: {selectedRecordField: 'flag'}});
+        grid  = await createGrid(store, {view: {selectedRecordField: 'flag'}});
 
         expect(grid.view.selectedRows, 'a grid created after another was destroyed starts empty').toEqual([]);
 
@@ -463,7 +463,7 @@ test.describe('Grid selection: a cell click as the DOM delivers it', () => {
     test('a cell model resolves an integer key from the string dataset id: the click selects the cell, a second click clears it', async () => {
         for (const module of [CellModel, CellRowModel]) {
             store = createStore();
-            grid  = await createGrid(store, {viewConfig: {selectionModel: {module}}});
+            grid  = await createGrid(store, {view: {selectionModel: {module}}});
 
             await renderRows(grid);
 
@@ -486,7 +486,7 @@ test.describe('Grid selection: a cell click as the DOM delivers it', () => {
 
     test('the combined model renders the clicked record\'s row in every body, and moves it with the next click', async () => {
         store = createStore([], i => `r${i}`);
-        grid  = await createGrid(store, {viewConfig: {selectionModel: {module: CellColumnRowModel}}});
+        grid  = await createGrid(store, {view: {selectionModel: {module: CellColumnRowModel}}});
 
         await renderRows(grid);
 
@@ -502,7 +502,7 @@ test.describe('Grid selection: a cell click as the DOM delivers it', () => {
     test('a combined row model under a selected-record field writes the flag its cell click intends: select, move within the row, clear', async () => {
         for (const module of [CellRowModel, CellColumnRowModel]) {
             store = createStore();
-            grid  = await createGrid(store, {viewConfig: {selectedRecordField: 'flag', selectionModel: {module}}});
+            grid  = await createGrid(store, {view: {selectedRecordField: 'flag', selectionModel: {module}}});
 
             await renderRows(grid);
 
@@ -539,7 +539,7 @@ test.describe('Grid selection: a cell click as the DOM delivers it', () => {
 
     test('RowModel under a selected-record field keeps toggling the flag by row', async () => {
         store = createStore();
-        grid  = await createGrid(store, {viewConfig: {selectedRecordField: 'flag'}});
+        grid  = await createGrid(store, {view: {selectedRecordField: 'flag'}});
 
         await renderRows(grid);
 
@@ -580,7 +580,7 @@ test.describe('Grid selection: a cell click as the DOM delivers it', () => {
     test('arrow navigation starts from the selected cell\'s record, keyed by business id or by internal id', async () => {
         for (const useInternalId of [false, true]) {
             store = createStore();
-            grid  = await createGrid(store, {useInternalId, viewConfig: {selectionModel: {module: CellModel}}});
+            grid  = await createGrid(store, {useInternalId, view: {selectionModel: {module: CellModel}}});
 
             await renderRows(grid);
 
@@ -658,7 +658,7 @@ test.describe('Grid selection: the View reads the selected rows as records (#211
 
     test('an id that resolves to no record is left out, and the other records keep their order', async () => {
         store = createStore();
-        grid  = await createGrid(store, {viewConfig: {selectionModel: {module: RowModel, singleSelect: false}}});
+        grid  = await createGrid(store, {view: {selectionModel: {module: RowModel, singleSelect: false}}});
 
         await renderRows(grid);
 
@@ -676,7 +676,7 @@ test.describe('Grid selection: the View reads the selected rows as records (#211
     test('a cell model, a column model and no model read as []', async () => {
         for (const selectionModel of [{module: CellModel}, {module: ColumnModel}, null]) {
             store = createStore();
-            grid  = await createGrid(store, {viewConfig: {selectionModel}});
+            grid  = await createGrid(store, {view: {selectionModel}});
 
             await renderRows(grid);
 
@@ -726,7 +726,7 @@ test.describe('Grid selection: a record keyed 0 is a record, not no record (#211
 
     test('RowModel: ArrowDown moves off the row keyed 0, and ArrowUp lands back on it', async () => {
         store = createStore([], zeroKey);
-        grid  = await createGrid(store, {viewConfig: {selectionModel: {module: RowModel}}});
+        grid  = await createGrid(store, {view: {selectionModel: {module: RowModel}}});
 
         await renderRows(grid);
 
@@ -748,7 +748,7 @@ test.describe('Grid selection: a record keyed 0 is a record, not no record (#211
 
     test('CellRowModel: ArrowDown moves off the row keyed 0, and ArrowUp lands back on it', async () => {
         store = createStore([], zeroKey);
-        grid  = await createGrid(store, {viewConfig: {selectionModel: {module: CellRowModel}}});
+        grid  = await createGrid(store, {view: {selectionModel: {module: CellRowModel}}});
 
         await renderRows(grid);
 
