@@ -1,0 +1,434 @@
+{
+  "base": "0b10471bd4e77d7d18a0fc5bd74270d706bdb69b",
+  "receipts": [
+    {
+      "arm": "current",
+      "theme": "neo-light",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "current-neo-light.png",
+      "width": 390,
+      "scrollWidth": 390,
+      "viewportHeight": 844,
+      "stageHeight": 280,
+      "photoWidth": 298,
+      "visiblePhotoHeight": 197,
+      "controlBottom": 431,
+      "targets": [
+        {
+          "label": "Previous",
+          "width": 62.578125,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        },
+        {
+          "label": "Next",
+          "width": 38.734375,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        },
+        {
+          "label": "Add sample photo",
+          "width": 114.796875,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        }
+      ]
+    },
+    {
+      "arm": "proposed",
+      "theme": "neo-light",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "proposed-neo-light.png",
+      "width": 390,
+      "scrollWidth": 390,
+      "viewportHeight": 844,
+      "stageHeight": 480,
+      "photoWidth": 358,
+      "visiblePhotoHeight": 442,
+      "controlBottom": 623,
+      "targets": [
+        {
+          "label": "Previous",
+          "width": 62.578125,
+          "height": 44,
+          "top": 579,
+          "bottom": 623
+        },
+        {
+          "label": "Next",
+          "width": 44,
+          "height": 44,
+          "top": 579,
+          "bottom": 623
+        },
+        {
+          "label": "Add sample photo",
+          "width": 114.796875,
+          "height": 44,
+          "top": 579,
+          "bottom": 623
+        }
+      ]
+    },
+    {
+      "arm": "current",
+      "theme": "neo-dark",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "current-neo-dark.png",
+      "width": 390,
+      "scrollWidth": 390,
+      "viewportHeight": 844,
+      "stageHeight": 280,
+      "photoWidth": 298,
+      "visiblePhotoHeight": 197,
+      "controlBottom": 431,
+      "targets": [
+        {
+          "label": "Previous",
+          "width": 62.578125,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        },
+        {
+          "label": "Next",
+          "width": 38.734375,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        },
+        {
+          "label": "Add sample photo",
+          "width": 114.796875,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        }
+      ]
+    },
+    {
+      "arm": "proposed",
+      "theme": "neo-dark",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "proposed-neo-dark.png",
+      "width": 390,
+      "scrollWidth": 390,
+      "viewportHeight": 844,
+      "stageHeight": 480,
+      "photoWidth": 358,
+      "visiblePhotoHeight": 442,
+      "controlBottom": 623,
+      "targets": [
+        {
+          "label": "Previous",
+          "width": 62.578125,
+          "height": 44,
+          "top": 579,
+          "bottom": 623
+        },
+        {
+          "label": "Next",
+          "width": 44,
+          "height": 44,
+          "top": 579,
+          "bottom": 623
+        },
+        {
+          "label": "Add sample photo",
+          "width": 114.796875,
+          "height": 44,
+          "top": 579,
+          "bottom": 623
+        }
+      ]
+    },
+    {
+      "arm": "current",
+      "theme": "material-light",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "current-material-light.png",
+      "width": 390,
+      "scrollWidth": 390,
+      "viewportHeight": 844,
+      "stageHeight": 280,
+      "photoWidth": 298,
+      "visiblePhotoHeight": 197,
+      "controlBottom": 431,
+      "targets": [
+        {
+          "label": "Previous",
+          "width": 62.578125,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        },
+        {
+          "label": "Next",
+          "width": 40,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        },
+        {
+          "label": "Add sample photo",
+          "width": 114.796875,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        }
+      ]
+    },
+    {
+      "arm": "proposed",
+      "theme": "material-light",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "proposed-material-light.png",
+      "width": 390,
+      "scrollWidth": 390,
+      "viewportHeight": 844,
+      "stageHeight": 480,
+      "photoWidth": 358,
+      "visiblePhotoHeight": 442,
+      "controlBottom": 623,
+      "targets": [
+        {
+          "label": "Previous",
+          "width": 62.578125,
+          "height": 44,
+          "top": 579,
+          "bottom": 623
+        },
+        {
+          "label": "Next",
+          "width": 44,
+          "height": 44,
+          "top": 579,
+          "bottom": 623
+        },
+        {
+          "label": "Add sample photo",
+          "width": 114.796875,
+          "height": 44,
+          "top": 579,
+          "bottom": 623
+        }
+      ]
+    },
+    {
+      "arm": "current",
+      "theme": "material-dark",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "current-material-dark.png",
+      "width": 390,
+      "scrollWidth": 390,
+      "viewportHeight": 844,
+      "stageHeight": 280,
+      "photoWidth": 298,
+      "visiblePhotoHeight": 197,
+      "controlBottom": 431,
+      "targets": [
+        {
+          "label": "Previous",
+          "width": 62.578125,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        },
+        {
+          "label": "Next",
+          "width": 40,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        },
+        {
+          "label": "Add sample photo",
+          "width": 114.796875,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        }
+      ]
+    },
+    {
+      "arm": "proposed",
+      "theme": "material-dark",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "proposed-material-dark.png",
+      "width": 390,
+      "scrollWidth": 390,
+      "viewportHeight": 844,
+      "stageHeight": 480,
+      "photoWidth": 358,
+      "visiblePhotoHeight": 442,
+      "controlBottom": 623,
+      "targets": [
+        {
+          "label": "Previous",
+          "width": 62.578125,
+          "height": 44,
+          "top": 579,
+          "bottom": 623
+        },
+        {
+          "label": "Next",
+          "width": 44,
+          "height": 44,
+          "top": 579,
+          "bottom": 623
+        },
+        {
+          "label": "Add sample photo",
+          "width": 114.796875,
+          "height": 44,
+          "top": 579,
+          "bottom": 623
+        }
+      ]
+    },
+    {
+      "arm": "proposed",
+      "theme": "neo-dark",
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "file": "proposed-short-neo-dark.png",
+      "width": 320,
+      "scrollWidth": 320,
+      "viewportHeight": 568,
+      "stageHeight": 304,
+      "photoWidth": 288,
+      "visiblePhotoHeight": 266,
+      "controlBottom": 447,
+      "targets": [
+        {
+          "label": "Previous",
+          "width": 62.578125,
+          "height": 44,
+          "top": 403,
+          "bottom": 447
+        },
+        {
+          "label": "Next",
+          "width": 44,
+          "height": 44,
+          "top": 403,
+          "bottom": 447
+        },
+        {
+          "label": "Add sample photo",
+          "width": 114.796875,
+          "height": 44,
+          "top": 403,
+          "bottom": 447
+        }
+      ]
+    },
+    {
+      "arm": "current",
+      "theme": "neo-dark",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "file": null,
+      "width": 1280,
+      "scrollWidth": 1280,
+      "viewportHeight": 720,
+      "stageHeight": 280,
+      "photoWidth": 500,
+      "visiblePhotoHeight": 197,
+      "controlBottom": 431,
+      "targets": [
+        {
+          "label": "Previous",
+          "width": 80.46875,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        },
+        {
+          "label": "Next",
+          "width": 54.796875,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        },
+        {
+          "label": "Add sample photo",
+          "width": 136.859375,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        }
+      ]
+    },
+    {
+      "arm": "proposed",
+      "theme": "neo-dark",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "file": null,
+      "width": 1280,
+      "scrollWidth": 1280,
+      "viewportHeight": 720,
+      "stageHeight": 280,
+      "photoWidth": 500,
+      "visiblePhotoHeight": 197,
+      "controlBottom": 431,
+      "targets": [
+        {
+          "label": "Previous",
+          "width": 80.46875,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        },
+        {
+          "label": "Next",
+          "width": 54.796875,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        },
+        {
+          "label": "Add sample photo",
+          "width": 136.859375,
+          "height": 44,
+          "top": 387,
+          "bottom": 431
+        }
+      ]
+    }
+  ]
+}
