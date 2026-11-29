@@ -244,7 +244,7 @@
     --neo-border-width-thin           : 1px;
     --neo-border-width-thick          : 2px;
     --neo-focus-ring-width            : 2px;
-    --neo-focus-ring-offset           : 2px;
+    --neo-focus-ring-offset           : -2px; /* its readers are list and menu rows, which clip an outer ring */
     --neo-opacity-disabled            : 0.5;
 
     /* ── Elevation: a hairline first. Only a floating layer adds a shadow ─────────────────────────────── */
