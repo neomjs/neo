@@ -58,6 +58,66 @@
         "hiddenIn": []
     },
     {
+        "id": "adaptive-navigation",
+        "family": "buttons",
+        "order": 536,
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
+        "feature": "A phone navigation bar becomes a desktop rail without losing your draft",
+        "lookFor": "Open Schedule, type a draft, then narrow the window. The draft stays while navigation moves.",
+        "keywords": [
+            "bottom navigation",
+            "route",
+            "toolbar",
+            "responsive",
+            "rail"
+        ],
+        "featured": false,
+        "image": "devmode/adaptive-navigation-14.jpg",
+        "hasLightCover": true,
+        "name": "Adaptive Navigation",
+        "sourceUrl": "examples/toolbar/navigation",
+        "urls": {
+            "devmode": "examples/toolbar/navigation/index.html",
+            "dist_dev": "dist/development/examples/toolbar/navigation/index.html",
+            "dist_esm": "dist/esm/examples/toolbar/navigation/index.html",
+            "dist_prod": "dist/production/examples/toolbar/navigation/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "floating-action-button",
+        "family": "buttons",
+        "order": 537,
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
+        "feature": "Two floating actions respond differently as a task list scrolls",
+        "lookFor": "Scroll down until New task collapses and the filter hides. Scroll back up, then add a task or switch to open tasks.",
+        "keywords": [
+            "fab",
+            "scroll",
+            "filter",
+            "tasks",
+            "mobile"
+        ],
+        "featured": false,
+        "image": "devmode/floating-action-button-14.jpg",
+        "hasLightCover": true,
+        "name": "Floating Action Button",
+        "sourceUrl": "examples/button/floatingAction",
+        "urls": {
+            "devmode": "examples/button/floatingAction/index.html",
+            "dist_dev": "dist/development/examples/button/floatingAction/index.html",
+            "dist_esm": "dist/esm/examples/button/floatingAction/index.html",
+            "dist_prod": "dist/production/examples/button/floatingAction/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "button-base",
         "kind": "component",
         "image": "devmode/tiles/button-base-14.jpg",

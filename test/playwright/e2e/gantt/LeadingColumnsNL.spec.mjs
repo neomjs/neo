@@ -139,6 +139,46 @@ test('links stay on their bars with a column scrolling before the timeline', asy
     await expect.poll(() => measureLinks(page)).toBe('on bars')
 });
 
+test('locked Task labels fit at their default width and ellipsize when resized', async ({page}) => {
+    for (const scheme of ['light', 'dark']) {
+        await page.goto(`/examples/gantt/dependencies/index.html?theme=neo-theme-neo-${scheme}`);
+        await expect(page.locator(`.neo-theme-neo-${scheme}`).first()).toBeAttached();
+
+        const label = page.locator('.neo-grid-cell.neo-locked-start .neo-tree-content')
+            .filter({hasText: /^Keep the beta open$/});
+
+        await expect(label).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+
+        const measure = () => label.evaluate(node => {
+            const cell            = node.closest('.neo-grid-cell'),
+                  {height, width} = cell.getBoundingClientRect();
+
+            return {
+                height,
+                width,
+                left            : node.getBoundingClientRect().left,
+                overflows       : node.scrollWidth > node.clientWidth,
+                paddingInlineEnd: getComputedStyle(cell).paddingInlineEnd
+            }
+        });
+
+        await expect.poll(measure).toMatchObject({width: 188, overflows: false, paddingInlineEnd: '10px'});
+        const {height, left} = await measure();
+
+        await dragTaskColumnEdge(page, -39);
+
+        try {
+            await expect.poll(async () => (await measure()).width).toBeLessThan(188);
+            await expect.poll(measure).toMatchObject({height, left, overflows: true, paddingInlineEnd: '10px'});
+            await expect(label).toHaveCSS('display', 'block');
+            await expect(label).toHaveCSS('text-overflow', 'ellipsis')
+        } finally {
+            await page.mouse.up()
+        }
+    }
+});
+
 test('links stay on their bars while the column before the timeline is being resized', async ({page}) => {
     await unlockTaskColumn(page);
     await expect.poll(() => measureLinks(page, LINKS)).toBe('on bars');

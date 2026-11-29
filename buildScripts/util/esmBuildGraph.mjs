@@ -1,6 +1,6 @@
 import fs                                                                 from 'node:fs';
 import path                                                               from 'node:path';
-import {isDistAppAsset, isExcludedDistResource}                           from './distAppAssets.mjs';
+import {DIST_EXAMPLE_FAVICON, isDistAppAsset, isExcludedDistResource}     from './distAppAssets.mjs';
 import {esmDestination, literalDynamicSpecifiers, staticModuleSpecifiers} from './esmDistTransforms.mjs';
 
 /** @summary Whether a logical filename belongs to a directory. @param {String} root @param {String} file @returns {Boolean} */
@@ -68,8 +68,28 @@ export function createEsmBuildPlan({workspaceRoot, engineRoot, sourceRoots, pack
             else if (isDistAppAsset(entry.name) || normalized.includes('/resources/')) add(sourcePath, 'asset')
         }
     }
+    if (workspaceRoot === engineRoot) {
+        const favicon = path.join(engineRoot, DIST_EXAMPLE_FAVICON);
+
+        if (fs.existsSync(favicon)) add(favicon, 'asset')
+    }
+
     const serviceWorker = path.join(workspaceRoot, 'ServiceWorker.mjs');
     if (fs.existsSync(serviceWorker)) add(serviceWorker, 'module');
+
+    // The built-in Circle URLs resolve from the flattened App Worker. A workspace asset
+    // already admitted at the same destination keeps that destination.
+    const circleDataPath = 'resources/examples/data/circles',
+          circleDataRoot = path.join(engineRoot, circleDataPath);
+
+    if (fs.existsSync(circleDataRoot)) {
+        for (const entry of fs.readdirSync(circleDataRoot, {withFileTypes: true})) {
+            if (entry.isFile() && entry.name.endsWith('.json') && !files.has(path.join(workspaceRoot, circleDataPath, entry.name))) {
+                add(path.join(circleDataRoot, entry.name), 'asset')
+            }
+        }
+    }
+
     const initialFiles = new Set(files.keys());
 
     /** @summary Records reverse reachability for package admission or individual module identity. */

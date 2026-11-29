@@ -6,6 +6,7 @@ import path            from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {
+    getAppsAndExamplesMapPaths,
     loadRenameMap,
     parseCliArgs,
     runThemeVariableRename,
@@ -74,7 +75,141 @@ test.describe('rename-theme-variables — canonical map validation, fail-closed 
         read(path.join(repoRoot, 'src'), '.mjs');
 
         expect([...entries].flatMap(([oldName, {split, to}]) =>
+            (split ?? (to ? [to] : [])).filter(name => !names.has(name)).map(name => `${oldName} -> ${name}`))).toEqual([]);
+
+        // Also validate the Step-6 apps-and-examples map + any per-group fragment directory files in CI.
+        const
+            appsMapPaths                      = getAppsAndExamplesMapPaths(),
+            {entries: appsEntries, rules: aR} = loadRenameMap(appsMapPaths),
+            appsCheckSummary                  = runThemeVariableRename({check: true, mapPath: appsMapPaths});
+
+        expect(Object.keys(aR).length).toBeGreaterThan(0);
+        expect(appsEntries.size).toBeGreaterThan(0);
+        expect(appsCheckSummary.modifiedFiles).toEqual([]);
+        expect(appsCheckSummary.remainingOldCount).toBe(0);
+
+        read(path.join(repoRoot, 'apps'), '.mjs');
+        read(path.join(repoRoot, 'examples'), '.mjs');
+
+        expect([...appsEntries].flatMap(([oldName, {split, to}]) =>
             (split ?? (to ? [to] : [])).filter(name => !names.has(name)).map(name => `${oldName} -> ${name}`))).toEqual([])
+    });
+
+    test('LOADS per-group fragment directories and repeatable --map inputs, and fails closed on cross-fragment collisions or empty map directories', () => {
+        const
+            root         = fs.mkdtempSync(path.join(tmpRoot, 'fragments-')),
+            baseMapPath  = path.join(root, 'theme-variable-renames-apps-and-examples.json'),
+            fragmentsDir = path.join(root, 'theme-variable-renames-apps-and-examples'),
+            emptyDir     = path.join(root, 'empty-fragments');
+
+        fs.mkdirSync(fragmentsDir, {recursive: true});
+        fs.mkdirSync(emptyDir,     {recursive: true});
+        fs.mkdirSync(path.join(root, 'resources/css/src'), {recursive: true});
+
+        fs.writeFileSync(baseMapPath, JSON.stringify({
+            rules: {
+                'css-property-suffix': 'Suffix names CSS property',
+                'dropped'            : 'Unread removed',
+                'neo-prefix'         : 'App and example variables gain --neo-'
+            },
+            entries: {'--legacy-app-ink': {to: '--neo-legacy-app-color', rule: 'neo-prefix'}}
+        }, null, 2));
+
+        fs.writeFileSync(path.join(fragmentsDir, '01-alpha.json'), JSON.stringify({
+            rules  : {'neo-prefix': 'App and example variables gain --neo-'},
+            entries: {'--alpha-bg': {to: '--neo-alpha-background-color', rule: 'neo-prefix'}}
+        }, null, 2));
+
+        fs.writeFileSync(path.join(fragmentsDir, '02-beta.json'), JSON.stringify({
+            rules  : {'dropped': 'Unread removed', 'split-by-reader': 'Splits by reader'},
+            entries: {
+                '--beta-ink'  : {to: '--neo-beta-color', rule: 'neo-prefix'},
+                '--beta-split': {split: ['--neo-beta-border-color', '--neo-beta-background-color'], rule: 'split-by-reader', reason: 'split fixture'},
+                '--beta-gone' : {dropped: true, rule: 'dropped', reason: 'dropped fixture'}
+            }
+        }, null, 2));
+
+        // Fragment omitting `"rules"` entirely while referencing `css-property-suffix` defined only in `baseMapPath`:
+        // must load identically in both `[baseMapPath, fragmentsDir]` and `[fragmentsDir, baseMapPath]` orders.
+        fs.writeFileSync(path.join(fragmentsDir, '03-gamma.json'), JSON.stringify({
+            entries: {'--gamma-border': {to: '--neo-gamma-border-color', rule: 'neo-prefix+css-property-suffix'}}
+        }, null, 2));
+
+        const
+            autoPaths     = getAppsAndExamplesMapPaths(root),
+            fileFirst     = loadRenameMap([baseMapPath, fragmentsDir]),
+            dirFirst      = loadRenameMap([fragmentsDir, baseMapPath]),
+            standaloneDir = path.join(root, 'standalone-fragments');
+
+        fs.mkdirSync(standaloneDir, {recursive: true});
+        fs.writeFileSync(path.join(standaloneDir, '01-solo.json'), JSON.stringify({
+            rules  : {'neo-prefix': 'App and example variables gain --neo-'},
+            entries: {'--solo-bg': {to: '--neo-solo-background-color', rule: 'neo-prefix'}}
+        }, null, 2));
+
+        expect(loadRenameMap(standaloneDir).entries.size).toBe(1);
+        expect(autoPaths).toEqual([baseMapPath, fragmentsDir]);
+        expect(fileFirst.entries.size).toBe(6);
+        expect(dirFirst.entries).toEqual(fileFirst.entries);
+        expect(dirFirst.rules).toEqual(fileFirst.rules);
+
+        // Repeatable `--map <file> --map <dir>` CLI + API rewrite and `--check`
+        fs.writeFileSync(
+            path.join(root, 'resources/css/src/Demo.css'),
+            '.d { color: var(--legacy-app-ink); background: var(--alpha-bg); border-color: var(--beta-ink); }\n'
+        );
+
+        const parsedMulti = parseCliArgs(['--root', root, '--map', baseMapPath, '--map', fragmentsDir, '--check']);
+        expect(parsedMulti.mapPath).toEqual([baseMapPath, fragmentsDir]);
+
+        const cliRewrite = spawnSync(
+            process.execPath,
+            [cliPath, '--root', root, '--map', baseMapPath, '--map', fragmentsDir],
+            {cwd: repoRoot, encoding: 'utf8'}
+        );
+        expect(cliRewrite.status).toBe(0);
+        expect(fs.readFileSync(path.join(root, 'resources/css/src/Demo.css'), 'utf8')).toBe(
+            '.d { color: var(--neo-legacy-app-color); background: var(--neo-alpha-background-color); border-color: var(--neo-beta-color); }\n'
+        );
+
+        const cliCheck = spawnSync(
+            process.execPath,
+            [cliPath, '--root', root, '--map', baseMapPath, '--map', fragmentsDir, '--check'],
+            {cwd: repoRoot, encoding: 'utf8'}
+        );
+        expect(cliCheck.status).toBe(0);
+
+        // Fail-closed: empty fragment directory
+        expect(() => loadRenameMap(emptyDir)).toThrow(/contains no \.json fragment files/);
+        expect(() => parseCliArgs(['--root', root, '--map', emptyDir])).toThrow(/contains no \.json fragment files/);
+
+        // Fail-closed: duplicate `oldName` source key across fragments
+        const dupSrcDir = path.join(root, 'dup-src');
+        fs.mkdirSync(dupSrcDir, {recursive: true});
+        fs.writeFileSync(path.join(dupSrcDir, 'a.json'), JSON.stringify({rules: {r: 'rule'}, entries: {'--dup-old': {to: '--neo-dup-a', rule: 'r'}}}));
+        fs.writeFileSync(path.join(dupSrcDir, 'b.json'), JSON.stringify({rules: {r: 'rule'}, entries: {'--dup-old': {to: '--neo-dup-b', rule: 'r'}}}));
+        expect(() => loadRenameMap(dupSrcDir)).toThrow(/Duplicate rename source "--dup-old"/);
+
+        // Fail-closed: duplicate target across fragments
+        const dupTargetDir = path.join(root, 'dup-target');
+        fs.mkdirSync(dupTargetDir, {recursive: true});
+        fs.writeFileSync(path.join(dupTargetDir, 'a.json'), JSON.stringify({rules: {r: 'rule'}, entries: {'--old-a': {to: '--neo-shared-color', rule: 'r'}}}));
+        fs.writeFileSync(path.join(dupTargetDir, 'b.json'), JSON.stringify({rules: {r: 'rule'}, entries: {'--old-b': {to: '--neo-shared-color', rule: 'r'}}}));
+        expect(() => loadRenameMap(dupTargetDir)).toThrow(/Duplicate rename target "--neo-shared-color"/);
+
+        // Fail-closed: conflicting rule definition across fragments
+        const conflictRuleDir = path.join(root, 'conflict-rule');
+        fs.mkdirSync(conflictRuleDir, {recursive: true});
+        fs.writeFileSync(path.join(conflictRuleDir, 'a.json'), JSON.stringify({rules: {r: 'rule one'}, entries: {'--old-a': {to: '--neo-a-color', rule: 'r'}}}));
+        fs.writeFileSync(path.join(conflictRuleDir, 'b.json'), JSON.stringify({rules: {r: 'rule two'}, entries: {'--old-b': {to: '--neo-b-color', rule: 'r'}}}));
+        expect(() => loadRenameMap(conflictRuleDir)).toThrow(/Conflicting rule definition for "r"/);
+
+        // Fail-closed: cross-fragment chained rename (`--a -> --b` in fragment 1, `--b -> --neo-c` in fragment 2)
+        const crossChainDir = path.join(root, 'cross-chain');
+        fs.mkdirSync(crossChainDir, {recursive: true});
+        fs.writeFileSync(path.join(crossChainDir, 'a.json'), JSON.stringify({rules: {r: 'rule'}, entries: {'--chain-a': {to: '--chain-b', rule: 'r'}}}));
+        fs.writeFileSync(path.join(crossChainDir, 'b.json'), JSON.stringify({rules: {r: 'rule'}, entries: {'--chain-b': {to: '--neo-chain-c', rule: 'r'}}}));
+        expect(() => loadRenameMap(crossChainDir)).toThrow(/Chained rename "--chain-a" -> "--chain-b"/)
     });
 
     test('RECORDS a split or dropped name: never rewritten, reported with what it became, and every CLI run exits 1', () => {

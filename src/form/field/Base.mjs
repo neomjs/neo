@@ -117,12 +117,15 @@ class Field extends Component {
      */
     formGroupString = null
     /**
-     * Base implementation to check if the fields value has changed.
-     * Can get overridden in superclasses.
+     * @summary Compares the current submit value against the baseline stored in `originalConfig.value`.
+     * Can get overridden in subclasses.
      * @returns {Boolean}
      */
     get isDirty() {
-        return !Neo.isEqual(this.getSubmitValue(), this.originalConfig.value)
+        let me       = this,
+            baseline = me.originalConfig.value === undefined ? null : me.originalConfig.value;
+
+        return !Neo.isEqual(me.getSubmitValue(), baseline)
     }
     /**
      * An internal cache for formGroup(s) and the field name
@@ -139,6 +142,10 @@ class Field extends Component {
         me.applyFieldDefaults(config);
 
         super.construct(config);
+
+        if (me.originalConfig.value === undefined) {
+            me.originalConfig.value = me.getSubmitValue()
+        }
 
         createSequence(me, 'afterSetValue', (value, oldValue) => {
             oldValue !== undefined && me.fireChangeEvent(value, oldValue)
@@ -705,12 +712,16 @@ class Field extends Component {
     }
 
     /**
-     * Resets the field to a new value or null
-     * @param {*} value=null
+     * @summary Resets the field and its dirty baseline to `value` (or `null`), normalizing the stored baseline
+     * to the resulting submit value.
+     * @param {*} [value=null]
      */
     reset(value=null) {
-        this.originalConfig.value = value;
-        this.value = value
+        let me = this;
+
+        me.originalConfig.value = value;
+        me.value                = value;
+        me.originalConfig.value = me.getSubmitValue()
     }
 
     /**
