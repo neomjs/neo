@@ -95,7 +95,7 @@ void CubeLayout;
  */
 export const onStart = () => {
     const [theme] = Neo.config.themes;
-    const app     = Neo.app({
+    const config  = {
         name    : 'Test.Playwright.ThemeEquality',
         mainView: {
             module: Viewport,
@@ -104,102 +104,6 @@ export const onStart = () => {
             theme,
             layout: {ntype: 'base'},
             items : [
-                // calendar
-                cell('calendar', {
-                    module: Calendar,
-                    width : '100%',
-                    height: 310,
-                    // The comparator exercises a date cell in the sidebar. The gallery gives the week its full width.
-                    sideBarExpanded    : !theme,
-                    calendarStoreConfig: {
-                        autoLoad: false,
-                        data    : [{id: 1, active: true, color: 'blue', name: 'Editorial'}]
-                    },
-                    eventStoreConfig   : {
-                        autoLoad: false,
-                        data    : [
-                            {id: 1, calendarId: 1, title: 'Cover brief', allDay: true, startDate: new Date(2024, 6, 22), endDate: new Date(2024, 6, 22, 23, 59)},
-                            {id: 2, calendarId: 1, title: 'Layout review', startDate: new Date(2024, 6, 23, 9), endDate: new Date(2024, 6, 23, 10, 30)},
-                            {id: 3, calendarId: 1, title: 'Color proof', startDate: new Date(2024, 6, 25, 10), endDate: new Date(2024, 6, 25, 11, 30)}
-                        ]
-                    },
-                    modelData          : {
-                        currentDate: new Date(2024, 6, 22, 12),
-                        startTime  : '08:00',
-                        endTime    : '13:00'
-                    }
-                }, 'Calendar'),
-
-                // gantt
-                cell('gantt', {
-                    module     : Gantt,
-                    width      : '100%',
-                    height     : 240,
-                    taskColumns: [{type: 'tree', dataField: 'title', text: 'Task', width: 140, locked: 'start'}],
-                    timeAxis   : {start: '2024-07-22', end: '2024-07-27', now: '2024-07-23T12:00:00Z', timeZone: 'UTC', tickUnit: 'day', pxPerMinute: .06},
-                    store      : {
-                        data: [
-                            {id: 't1', parentId: null, isLeaf: true, title: 'Page layout', startDate: '2024-07-22T00:00:00Z', endDate: '2024-07-24T00:00:00Z'},
-                            {id: 't2', parentId: null, isLeaf: true, title: 'Copy edit', startDate: '2024-07-23T00:00:00Z', endDate: '2024-07-25T00:00:00Z'},
-                            {id: 't3', parentId: null, isLeaf: true, title: 'Print proof', startDate: '2024-07-25T00:00:00Z', endDate: '2024-07-26T12:00:00Z'}
-                        ]
-                    }
-                }, 'Gantt'),
-
-                // scheduler
-                cell('scheduler', {
-                    module         : Scheduler,
-                    width          : '100%',
-                    height         : 240,
-                    timeAxis       : {start: '2024-07-22T08:00:00Z', end: '2024-07-22T18:00:00Z', now: '2024-07-22T12:00:00Z', timeZone: 'UTC', tickUnit: 'hour', tickStep: 2, pxPerMinute: .72},
-                    resourceColumns: [{dataField: 'name', text: 'Resource', width: 112, locked: 'start'}],
-                    store          : {
-                        module     : Store,
-                        keyProperty: 'id',
-                        model      : {fields: [{name: 'id'}, {name: 'name'}]},
-                        data       : [{id: 'res-1', name: 'Studio A'}, {id: 'res-2', name: 'Studio B'}, {id: 'res-3', name: 'Proof desk'}]
-                    },
-                    eventStore     : {
-                        data: [
-                            {id: 'ev-1', resourceId: 'res-1', title: 'Cover shoot', startDate: '2024-07-22T08:00:00Z', endDate: '2024-07-22T11:00:00Z'},
-                            {id: 'ev-2', resourceId: 'res-2', title: 'Photo selects', startDate: '2024-07-22T10:00:00Z', endDate: '2024-07-22T13:00:00Z'},
-                            {id: 'ev-3', resourceId: 'res-3', title: 'Proof check', startDate: '2024-07-22T13:00:00Z', endDate: '2024-07-22T16:00:00Z'}
-                        ]
-                    }
-                }, 'Scheduler'),
-
-                // board
-                cell('board', {
-                    module : Board,
-                    width  : '100%',
-                    height : 160,
-                    style  : {'--neo-board-column-width': '150px'},
-                    columns: [{status: 'todo', title: 'To do'}, {status: 'done', title: 'Done'}],
-                    store  : {
-                        module     : Store,
-                        keyProperty: 'id',
-                        model      : CardModel,
-                        data       : [
-                            {id: 'c1', title: 'Print proof', status: 'todo', order: 1000},
-                            {id: 'c2', title: 'Cover brief', status: 'done', order: 1000}
-                        ]
-                    }
-                }, 'Board'),
-
-                cell('form-container', {
-                    module: FormContainer,
-                    width : 260,
-                    items : [{module: TextField, labelPosition: 'top', labelText: 'Form field', value: 'Seed'}]
-                }, 'Form'),
-
-                cell('chip', {
-                    module  : Chip,
-                    text    : 'Tag',
-                    iconCls : 'fa fa-tag',
-                    closable: true,
-                    style   : {alignSelf: 'flex-start'}
-                }, 'Chip'),
-
                 // app
                 cell('app-content', {
                     module       : Container,
@@ -226,6 +130,24 @@ export const onStart = () => {
                     ]
                 }),
 
+                // board
+                cell('board', {
+                    module : Board,
+                    width  : '100%',
+                    height : 160,
+                    style  : {'--neo-board-column-width': '150px'},
+                    columns: [{status: 'todo', title: 'To do'}, {status: 'done', title: 'Done'}],
+                    store  : {
+                        module     : Store,
+                        keyProperty: 'id',
+                        model      : CardModel,
+                        data       : [
+                            {id: 'c1', title: 'Print proof', status: 'todo', order: 1000},
+                            {id: 'c2', title: 'Cover brief', status: 'done', order: 1000}
+                        ]
+                    }
+                }, 'Board'),
+
                 // button
                 cell('button-default',   {module: Button, text: 'Action', iconCls: 'fa fa-bolt', badgeText: '3'}),
                 cell('button-primary',   {module: Button, ui: 'primary', text: 'Primary', iconCls: 'fa fa-check', badgeText: '1'}),
@@ -241,6 +163,32 @@ export const onStart = () => {
                 }),
                 cell('split-button',     {module: SplitButton, text: 'Split'}),
                 cell('theme-switcher',   {module: ThemeSwitcher}),
+
+                // calendar
+                cell('calendar', {
+                    module: Calendar,
+                    width : '100%',
+                    height: 310,
+                    // The comparator exercises a date cell in the sidebar. The gallery gives the week its full width.
+                    sideBarExpanded    : !theme,
+                    calendarStoreConfig: {
+                        autoLoad: false,
+                        data    : [{id: 1, active: true, color: 'blue', name: 'Editorial'}]
+                    },
+                    eventStoreConfig   : {
+                        autoLoad: false,
+                        data    : [
+                            {id: 1, calendarId: 1, title: 'Cover brief', allDay: true, startDate: new Date(2024, 6, 22), endDate: new Date(2024, 6, 22, 23, 59)},
+                            {id: 2, calendarId: 1, title: 'Layout review', startDate: new Date(2024, 6, 23, 9), endDate: new Date(2024, 6, 23, 10, 30)},
+                            {id: 3, calendarId: 1, title: 'Color proof', startDate: new Date(2024, 6, 25, 10), endDate: new Date(2024, 6, 25, 11, 30)}
+                        ]
+                    },
+                    modelData          : {
+                        currentDate: new Date(2024, 6, 22, 12),
+                        startTime  : '08:00',
+                        endTime    : '13:00'
+                    }
+                }, 'Calendar'),
 
                 // code (LivePreview container shell + TabContainer without external Monaco worker)
                 cell('live-preview', {
@@ -276,6 +224,13 @@ export const onStart = () => {
                         ]
                     }
                 }),
+                cell('chip', {
+                    module  : Chip,
+                    text    : 'Tag',
+                    iconCls : 'fa fa-tag',
+                    closable: true,
+                    style   : {alignSelf: 'flex-start'}
+                }, 'Chip'),
                 cell('clock',                {module: Clock, showDisc: true, time: '10:10'}),
                 cell('date-selector',        {module: DateSelector, value: '2024-07-21', width: 280, height: 220}),
                 cell('empty-state',          {module: EmptyState, text: 'No results', description: 'Adjust filters', actionText: 'Reset'}),
@@ -368,6 +323,11 @@ export const onStart = () => {
                 cell('filter-number',  {module: NumberContainer, value: 10, width: 240}),
 
                 // form
+                cell('form-container', {
+                    module: FormContainer,
+                    width : 260,
+                    items : [{module: TextField, labelPosition: 'top', labelText: 'Form field', value: 'Seed'}]
+                }, 'Form'),
                 cell('fieldset', {
                     module     : Fieldset,
                     title      : 'Details',
@@ -441,6 +401,22 @@ export const onStart = () => {
                 cell('rangefield',            {module: RangeField, width: 240, labelText: 'Range', value: 40}),
                 cell('fileuploadfield',       {module: FileUpload, width: 260, labelText: 'Upload'}),
                 cell('chipfield',             {module: ChipField, width: 260, labelText: 'Tags'}),
+
+                // gantt
+                cell('gantt', {
+                    module     : Gantt,
+                    width      : '100%',
+                    height     : 240,
+                    taskColumns: [{type: 'tree', dataField: 'title', text: 'Task', width: 140, locked: 'start'}],
+                    timeAxis   : {start: '2024-07-22', end: '2024-07-27', now: '2024-07-23T12:00:00Z', timeZone: 'UTC', tickUnit: 'day', pxPerMinute: .06},
+                    store      : {
+                        data: [
+                            {id: 't1', parentId: null, isLeaf: true, title: 'Page layout', startDate: '2024-07-22T00:00:00Z', endDate: '2024-07-24T00:00:00Z'},
+                            {id: 't2', parentId: null, isLeaf: true, title: 'Copy edit', startDate: '2024-07-23T00:00:00Z', endDate: '2024-07-25T00:00:00Z'},
+                            {id: 't3', parentId: null, isLeaf: true, title: 'Print proof', startDate: '2024-07-25T00:00:00Z', endDate: '2024-07-26T12:00:00Z'}
+                        ]
+                    }
+                }, 'Gantt'),
 
                 // grid
                 cell('grid', {
@@ -533,6 +509,28 @@ export const onStart = () => {
                         ]
                     }
                 }),
+
+                // scheduler
+                cell('scheduler', {
+                    module         : Scheduler,
+                    width          : '100%',
+                    height         : 240,
+                    timeAxis       : {start: '2024-07-22T08:00:00Z', end: '2024-07-22T18:00:00Z', now: '2024-07-22T12:00:00Z', timeZone: 'UTC', tickUnit: 'hour', tickStep: 2, pxPerMinute: .72},
+                    resourceColumns: [{dataField: 'name', text: 'Resource', width: 112, locked: 'start'}],
+                    store          : {
+                        module     : Store,
+                        keyProperty: 'id',
+                        model      : {fields: [{name: 'id'}, {name: 'name'}]},
+                        data       : [{id: 'res-1', name: 'Studio A'}, {id: 'res-2', name: 'Studio B'}, {id: 'res-3', name: 'Proof desk'}]
+                    },
+                    eventStore     : {
+                        data: [
+                            {id: 'ev-1', resourceId: 'res-1', title: 'Cover shoot', startDate: '2024-07-22T08:00:00Z', endDate: '2024-07-22T11:00:00Z'},
+                            {id: 'ev-2', resourceId: 'res-2', title: 'Photo selects', startDate: '2024-07-22T10:00:00Z', endDate: '2024-07-22T13:00:00Z'},
+                            {id: 'ev-3', resourceId: 'res-3', title: 'Proof check', startDate: '2024-07-22T13:00:00Z', endDate: '2024-07-22T16:00:00Z'}
+                        ]
+                    }
+                }, 'Scheduler'),
 
                 // sheet (in flow inside its cell, so the window-fixed sheet covers no sibling stage cells)
                 cell('sheet', {
@@ -711,8 +709,15 @@ export const onStart = () => {
                 })
             ]
         }
-    });
+    };
 
+    if (theme) {
+        const first = ['calendar', 'gantt', 'scheduler', 'board', 'form-container', 'chip'],
+              order = new Map(first.map((name, i) => ['eq-cell-' + name, i]));
+        config.mainView.items.sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size))
+    }
+
+    const app       = Neo.app(config);
     const markReady = () => {
         const vp          = Neo.getComponent('theme-equality-viewport'),
               destination = Neo.getComponent('eq-current-destination');

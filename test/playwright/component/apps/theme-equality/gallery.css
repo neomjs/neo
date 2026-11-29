@@ -27,6 +27,7 @@
     background: var(--neo-color-background-canvas);
     display: grid;
     gap: 16px;
+    grid-auto-rows: max-content;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     min-height: 0;
     overflow: auto;
