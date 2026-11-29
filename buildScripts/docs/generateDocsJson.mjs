@@ -328,10 +328,16 @@ parse(options)
             // Store for later file writing
             fileNamespaces[fullPath] = namespace;
 
-            // Parse markdown descriptions
-            if (item.description) {
-                item.description = marked.parse(item.description);
+            // Parse markdown descriptions. JSDoc gives the prose after a leading `@summary` to `summary`
+            // (CODING_GUIDELINES 18), so the description the Docs app renders starts with it, and the index the
+            // app downloads drops the raw copy.
+            const prose = [item.summary, item.description].filter(Boolean).join('\n\n');
+
+            if (prose) {
+                item.description = marked.parse(prose);
             }
+
+            delete item.summary;
 
             item.params?.forEach(param => {
                 if (param.description) {
