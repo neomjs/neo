@@ -1,0 +1,3 @@
+:where(.neo-theme-workstation-light, .neo-theme-workstation-dark) {
+    --neo-tree-sort-drop-indicator-color: #3E63DD;
+}

@@ -1,0 +1,3 @@
+:where(.neo-theme-workstation-light, .neo-theme-workstation-dark) {
+    --neo-calendar-header-period-color: light-dark(#0E0F0D, #F0F1F4);
+}
