@@ -515,11 +515,12 @@ class ComboBox extends Picker {
     }
 
     /**
+     * @summary Creates the listbox option picker and tags it with `.neo-combobox-list` for floating popup styling.
      * @returns {Neo.list.Base}
      */
     createPickerComponent() {
-        let me         = this,
-            {windowId} = me;
+        let me                     = this,
+            {listConfig, windowId} = me;
 
         me.list = Neo.create({
             module        : List,
@@ -534,9 +535,10 @@ class ComboBox extends Picker {
             selectionModel: {stayInList: false},
             store         : me.listStore,
             windowId,
-            ...me.listConfig,
+            ...listConfig,
             // The field destroys what it owns; the list must not destroy what it only shows
-            autoDestroyStore: false
+            autoDestroyStore: false,
+            cls             : listConfig?.cls ? NeoArray.union(['neo-combobox-list'], listConfig.cls) : ['neo-combobox-list']
         });
 
         me.getInputEl()['aria-controls'] = me.list.id;

@@ -115,6 +115,9 @@ class Picker extends Text {
      */
     outsidePointerListenerOwner = null
 
+    /** @member {Boolean} #applyingInheritedTheme=false Identifies an update sent through applyParentTheme(). */
+    #applyingInheritedTheme = false
+
     /**
      * @param {Object} config
      */
@@ -148,20 +151,49 @@ class Picker extends Text {
     }
 
     /**
-     * Triggered after the theme config got changed
+     * @summary Synchronizes the field's theme class and propagates runtime theme changes to its floating picker.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
      */
     afterSetTheme(value, oldValue) {
+        const inherited = this.#applyingInheritedTheme;
+
+        this.#applyingInheritedTheme = false;
         super.afterSetTheme(value, oldValue);
 
+        if (inherited && this.pickerConfig?.theme) return;
+
+        if (oldValue !== undefined && this.pickerConfig?.theme) {
+            const {theme, ...rest} = this.pickerConfig;
+            this.pickerConfig = rest
+        }
+
         if (this.picker) {
-            this.picker.theme = value
+            this.picker.applyParentTheme(this.resolvePickerTheme())
         }
     }
 
     /**
+     * @summary Preserves an explicit popup theme while the field receives an inherited theme.
+     * @param {String|null} theme
+     * @param {Object} [config]
+     * @protected
+     */
+    applyParentTheme(theme, config) {
+        const previous = this.#applyingInheritedTheme;
+        this.#applyingInheritedTheme = true;
+
+        try {
+            super.applyParentTheme(theme, config)
+        } finally {
+            this.#applyingInheritedTheme = previous
+        }
+    }
+
+    /**
+     * @summary Creates the floating picker container on `document.body` carrying the field's effective component-tree theme.
+     *
      * The picker floats on the document body, and belongs to this field: `parentComponent` puts it into the field's
      * component tree, which is the tree {@link Neo.manager.Focus} reads. Focus moving between the input and the
      * picker is then a move inside the field — the field and every ancestor keep `containsFocus`, and none of them
@@ -192,8 +224,9 @@ class Picker extends Text {
             id                      : me.getPickerId(),
             items                   : pickerComponent ? [pickerComponent] : [],
             maxHeight               : me.pickerMaxHeight,
+            ownsTheme               : Boolean(me.pickerConfig?.theme),
             parentComponent         : me,
-            theme                   : me.theme,
+            theme                   : me.resolvePickerTheme(),
             width                   : pickerWidth,
             windowId                : me.windowId,
             ...me.pickerConfig
@@ -368,10 +401,22 @@ class Picker extends Text {
     }
 
     /**
-     *
+     * @summary Resolves this field's effective component-tree theme for its floating picker via {@link #getTheme}.
+     * @returns {String|null}
+     * @protected
+     */
+    resolvePickerTheme() {
+        return this.getTheme() ?? null
+    }
+
+    /**
+     * @summary Synchronizes the floating picker's theme and mounts it visibly.
      */
     showPicker() {
-        this.getPicker().hidden = false
+        let picker = this.getPicker();
+
+        this.syncPickerTheme();
+        picker.hidden = false
     }
 
     /**
@@ -398,10 +443,31 @@ class Picker extends Text {
     }
 
     /**
-     *
+     * @summary Keeps an un-owned floating picker aligned with its field's effective component-tree theme on open.
+     * @protected
+     */
+    syncPickerTheme() {
+        let {picker} = this;
+
+        if (picker && !picker.ownsTheme) {
+            const theme = this.resolvePickerTheme();
+
+            if (picker.theme !== theme) {
+                picker.applyParentTheme(theme)
+            }
+        }
+    }
+
+    /**
+     * @summary Toggles floating picker visibility, syncing its effective theme before opening.
      */
     togglePicker() {
         let picker = this.getPicker();
+
+        if (picker.hidden) {
+            this.syncPickerTheme()
+        }
+
         picker.hidden = !picker.hidden
     }
 

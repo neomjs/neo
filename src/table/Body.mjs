@@ -175,7 +175,13 @@ class TableBody extends Component {
      */
     afterSetTheme(value, oldValue) {
         super.afterSetTheme(value, oldValue);
-        this.createdCellComponents?.forEach(component => component.theme = value)
+        this.createdCellComponents?.forEach(component => {
+            if (component.applyParentTheme) {
+                component.applyParentTheme(value)
+            } else {
+                component.theme = value
+            }
+        })
     }
 
     /**
