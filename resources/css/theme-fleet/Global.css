@@ -139,7 +139,7 @@
     --neo-color-background-accent           : #3e63dd;
     --neo-color-background-accent-hover     : var(--neo-palette-accent-700);
     --neo-color-background-accent-active    : var(--neo-palette-accent-800);
-    --neo-color-background-accent-subtle    : light-dark(#ecf4f3, #1a2b31);
+    --neo-color-background-accent-subtle    : light-dark(#ecf4f3, #182930);
     /* background: the selected row, the pressed button; selected-strong marks the active cell inside a selected row or column. Default text stays on both */
     --neo-color-background-selected         : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-800));
     --neo-color-background-selected-strong  : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-accent-700));
@@ -158,7 +158,7 @@
     --neo-color-text-subtle                 : light-dark(#5b6a80, #778498);
     --neo-color-text-disabled               : light-dark(var(--neo-palette-neutral-300), var(--neo-palette-neutral-600));
     --neo-color-text-inverse                : light-dark(var(--neo-palette-white),       var(--neo-palette-black));
-    --neo-color-text-accent                 : light-dark(#16796e, #4ad3c2);
+    --neo-color-text-accent                 : light-dark(oklch(0.52 0.087 183), oklch(0.79 0.12 183));
     --neo-color-text-on-accent              : var(--neo-palette-white);
     --neo-color-text-brand                  : light-dark(var(--neo-palette-brand-700),   var(--neo-palette-brand-200));
     --neo-color-text-danger                 : light-dark(#be123c, #f4718b);
@@ -168,7 +168,7 @@
 
     /* border */
     --neo-color-border-default              : light-dark(#cfd6e1, #262f3d);
-    --neo-color-border-subtle               : light-dark(#e5e9ef, #1d242f);
+    --neo-color-border-subtle               : light-dark(#e5e9ef, rgb(28.52 36.14 47.37));
     /* border: an edge that has to be seen by itself, as on an outlined field. 3:1 on canvas and on field */
     --neo-color-border-strong               : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-600));
     --neo-color-border-strong-hover         : light-dark(#5a6b80, #8b97a8);

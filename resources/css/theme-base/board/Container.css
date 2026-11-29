@@ -8,6 +8,7 @@
     --neo-board-border-radius             : var(--neo-radius-large);
     --neo-board-accent-color              : var(--neo-color-background-accent);
     --neo-board-outline-color-focus       : var(--neo-color-focus-ring);
+    --neo-board-card-outline-pointer-focus: initial;
     --neo-board-column-width              : 280px;
     --neo-board-column-collapsed-width    : 44px;
     --neo-board-column-background         : var(--neo-color-background-surface);

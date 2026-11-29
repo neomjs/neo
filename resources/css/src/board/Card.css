@@ -70,10 +70,13 @@
         visibility   : visible;
     }
 
-    &:focus,
-    &:focus-visible {
-        outline       : 2px solid var(--neo-board-outline-color-focus);
+    &:focus {
+        outline       : var(--neo-board-card-outline-pointer-focus, 2px solid var(--neo-board-outline-color-focus));
         outline-offset: 1px;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--neo-board-outline-color-focus);
     }
 
     .neo-board-card-title {
