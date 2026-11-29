@@ -904,6 +904,8 @@ class GridContainer extends BaseContainer {
     beforeSetBody(value, oldValue) {
         const me = this;
 
+        me.assertBodyConfig(value);
+
         return ClassSystemUtil.beforeSetInstance(value, GridBody, {
             flex         : 1,
             gridContainer: me,
@@ -994,6 +996,18 @@ class GridContainer extends BaseContainer {
         }
 
         return value
+    }
+
+    /**
+     * @summary Refuses a body config that carries `stripedRows`. The grid owns it and sets every body's, so a
+     * body-level value would set the center body apart from the locked bodies a lock creates.
+     * @param {Object|Neo.grid.Body|null} value The incoming body config
+     * @protected
+     */
+    assertBodyConfig(value) {
+        if (Neo.typeOf(value) === 'Object' && Object.hasOwn(value, 'stripedRows')) {
+            throw new Error(`${this.className}: stripedRows is the grid's config. Set it on the grid, not in body`)
+        }
     }
 
     /**

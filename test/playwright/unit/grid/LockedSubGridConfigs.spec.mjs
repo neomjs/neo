@@ -57,8 +57,9 @@ Neo.setupClass(CustomBody);
  * @param {Object} [headerToolbar]
  * @returns {Promise<Neo.grid.Container>}
  */
-async function createGrid(store, body = {}, headerToolbar = {}) {
+async function createGrid(store, body = {}, headerToolbar = {}, config = {}) {
     let grid = Neo.create(GridContainer, {
+        ...config,
         appName: 'GridLockedSubGridConfigsTest',
         body,
         columns: [
@@ -182,6 +183,25 @@ test.describe('Grid: locked bodies and header toolbars', () => {
         await grid.timeout(50);
 
         bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false))
+    });
+
+    test('a grid created with stripedRows false keeps every body unstriped across a relock, and a body-level value is refused', async () => {
+        grid = await createGrid(store, {}, {}, {stripedRows: false});
+
+        let bodies = () => [grid.bodyStart, grid.body, grid.bodyEnd];
+
+        bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false));
+
+        grid.columns.get('state').locked = null;
+        await grid.timeout(50);
+        grid.columns.get('state').locked = 'end';
+        await grid.timeout(50);
+
+        bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false));
+
+        // The 14.0 shape would set the center body apart from the locked ones, so it fails loud
+        expect(() => Neo.create(GridContainer, {appName: 'GridLockedSubGridConfigsTest', body: {stripedRows: false}, store}))
+            .toThrow('stripedRows is the grid\'s config')
     });
 
     test('a locked instance keeps its own identity and placement', async () => {
