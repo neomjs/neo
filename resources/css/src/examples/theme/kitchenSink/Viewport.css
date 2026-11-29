@@ -81,3 +81,8 @@
         }
     }
 }
+
+/* The dialog mounts on the document body, outside the page's scope */
+.neo-kitchen-sink-dialog-body {
+    padding: 16px;
+}

@@ -77,15 +77,16 @@ class ViewportController extends ComponentController {
             {appName, windowId} = me.component;
 
         me.dialog ??= Neo.create({
-            module      : Dialog,
+            module         : Dialog,
             appName,
-            listeners   : {close: me.onDialogClose, scope: me},
-            modal       : false,
-            theme       : me.component.getTheme(),
-            title       : 'Rename project',
+            containerConfig: {cls: ['neo-kitchen-sink-dialog-body']},
+            listeners      : {close: me.onDialogClose, scope: me},
+            modal          : false,
+            theme          : me.component.getTheme(),
+            title          : 'Rename project',
             windowId,
-            wrapperStyle: {height: '240px', width: '380px'},
-            headers     : [{
+            wrapperStyle   : {height: '240px', width: '380px'},
+            headers        : [{
                 cls  : ['neo-footer-toolbar', 'neo-toolbar'],
                 dock : 'bottom',
                 items: ['->', {

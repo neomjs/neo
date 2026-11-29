@@ -33,22 +33,20 @@ class TableCard extends Card {
                     cellEditing   : true,
                     columnDefaults: {editable: true},
                     columns       : [
-                        {dataField: 'part', text: 'Part', width: 140},
-                        {dataField: 'stock', text: 'Stock', width: 100},
-                        {dataField: 'site', text: 'Site', width: 140}
+                        {dataField: 'part', text: 'Part'},
+                        {dataField: 'stock', text: 'Stock'}
                     ],
                     store: {
                         model: {fields: [
                             {name: 'id', type: 'String'},
                             {name: 'part', type: 'String'},
-                            {name: 'site', type: 'String'},
                             {name: 'stock', type: 'Integer'}
                         ]},
                         data: [
-                            {id: 'p1', part: 'Bracket', site: 'Hamburg', stock: 120},
-                            {id: 'p2', part: 'Hinge', site: 'Lyon', stock: 48},
-                            {id: 'p3', part: 'Spring', site: 'Turin', stock: 310},
-                            {id: 'p4', part: 'Washer', site: 'Ghent', stock: 2600}
+                            {id: 'p1', part: 'Bracket', stock: 120},
+                            {id: 'p2', part: 'Hinge', stock: 48},
+                            {id: 'p3', part: 'Spring', stock: 310},
+                            {id: 'p4', part: 'Washer', stock: 2600}
                         ]
                     }
                 }]
