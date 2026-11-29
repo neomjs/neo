@@ -3,6 +3,7 @@
     --neo-calendar-event-focus-outline       : 2px solid currentColor;
     --neo-calendar-event-focus-outline-offset: -3px;
     --neo-calendar-event-label-color         : var(--neo-color-text-default);
+    --neo-calendar-header-period-color       : var(--neo-color-text-default);
     --neo-event-border-radius                : 3px;
 
     /* Six stored calendar identities use the released light and dark colors. */
