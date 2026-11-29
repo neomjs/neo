@@ -92,7 +92,7 @@ class DateSelectorModel extends Model {
             idArray = data.path[0].id.split('__')
         }
 
-        return this.view.dateFromValue(idArray[1])
+        return DateUtil.toLocalNoon(idArray[1])
     }
 
     /**
@@ -251,7 +251,7 @@ class DateSelectorModel extends Model {
             this.select(id)
         } else {
             this.navigationId = id;
-            this.view.navigateToDate(this.view.dateFromValue(id.split('__')[1]))
+            this.view.navigateToDate(DateUtil.toLocalNoon(id.split('__')[1]))
         }
     }
 
