@@ -54,14 +54,16 @@ class MembersList extends Base {
          */
         targetClassName: null,
         /**
+         * @member {Object|null} themeHookManifest_=null
+         * @reactive
+         */
+        themeHookManifest_: null,
+        /**
          * @member {Object} _vdom={cn: []}
          */
         _vdom:
             {cn: []}
     }
-
-    /** @member {Object|null} themeHookManifest=null */
-    themeHookManifest = null;
 
     /**
      *
@@ -98,8 +100,16 @@ class MembersList extends Base {
 
         if (this.isDestroyed || !manifest) return;
 
-        this.themeHookManifest = manifest;
-        this.createItems()
+        this.themeHookManifest = manifest
+    }
+
+    /**
+     * @summary Refreshes the member reference when its CSS hook data changes.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
+     */
+    afterSetThemeHookManifest(value, oldValue) {
+        oldValue !== undefined && this.onRefreshClassMembers()
     }
 
     /**
@@ -130,38 +140,38 @@ class MembersList extends Base {
     /**
      * @summary Appends CSS variables after the standard members and uses the existing member query.
      * @param {Object} vdom Member list virtual DOM.
+     * @param {RegExp|null} filter Members name filter.
      */
-    appendThemeHooks(vdom) {
+    appendThemeHooks(vdom, filter) {
         const me = this;
 
         if (!me.themeHookManifest) return;
 
         const hooks = me.getThemeHooks(),
-              terms = (me.filterMembersQuery || '').trim().toLowerCase().split(/\s+/u).filter(Boolean),
-              rows  = hooks.filter(hook => {
-                  const searchable = [hook.name, ...hook.roles].join(' ').toLowerCase();
-
-                  return terms.every(term => searchable.includes(term))
-              });
+              rows  = filter ? hooks.filter(hook => hook.name.search(filter) !== -1) : hooks;
 
         me.fire('themeHooksChange', {count: rows.length, total: hooks.length});
 
         if (rows.length) {
-            vdom.cn.push({}, {
+            vdom.cn.push({
+                // Scrolling placeholder for the sticky section header.
+            }, {
                 cls               : ['neo-docs-memberlist-group-header'],
                 text              : 'CSS variables',
                 'data-list-header': 'CSS variables'
-            }, ...rows.map(hook => me.createThemeHook(hook)))
+            }, ...rows.map(hook => me.createThemeHook(hook, filter)))
         }
     }
 
     /**
      * @summary Creates an API reference row with roles, declarations and structural reads.
      * @param {Object} hook Indexed hook.
+     * @param {RegExp|null} filter Members name filter.
      * @returns {Object} Row virtual DOM.
      */
-    createThemeHook(hook) {
-        const groups = [
+    createThemeHook(hook, filter) {
+        const name   = MembersList.escapeHtml(hook.name),
+              groups = [
             ['Roles', hook.roles],
             ['Declarations', hook.declaredIn.map(file => `resources/css/${file}`)],
             ['Readers', hook.readers.map(({property, selector, line}) =>
@@ -174,7 +184,10 @@ class MembersList extends Base {
             cls: ['neo-docs-css-variable'],
             cn : [{
                 tag: 'summary',
-                cn : [{tag: 'code', text: hook.name}, {tag: 'span', text: hook.className}]
+                cn : [{
+                    tag : 'code',
+                    html: filter ? name.replace(filter, match => `<span class="neo-highlight-search">${match}</span>`) : name
+                }, {tag: 'span', text: hook.className}]
             }, {
                 tag: 'dl',
                 cn : groups.filter(([, values]) => values.length).flatMap(([label, values]) => [
@@ -436,7 +449,7 @@ class MembersList extends Base {
             vdom.cn.push(itemConfig)
         });
 
-        me.appendThemeHooks(vdom);
+        me.appendThemeHooks(vdom, me.filterMembersQuery ? filterMembersRegEx : null);
         me.update();
 
         me.timeout(100).then(() => {
@@ -695,9 +708,11 @@ class MembersList extends Base {
     onStoreFilter() {}
 
     /**
-     *
+     * @summary Paints the current filters once the member projection exists.
      */
     onRefreshClassMembers() {
+        if (!this.store) return;
+
         this.filterAndSortItems();
         this.createItems()
     }

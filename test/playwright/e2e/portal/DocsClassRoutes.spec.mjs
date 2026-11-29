@@ -43,9 +43,10 @@ test.describe('Docs app class and source routes', () => {
               results = doc.locator('.neo-docs-css-variable');
 
         await expect(doc.getByRole('button', {name: 'CSS variables 2'})).toBeVisible();
-        await doc.getByPlaceholder('Filter Members').fill('primary hover');
+        await doc.getByPlaceholder('Filter Members').fill('primary-background-color-hover');
         await doc.getByRole('button', {name: 'CSS variables 1'}).click();
         await expect(results).toHaveCount(1);
+        await expect(results.locator('.neo-highlight-search')).toHaveText('primary-background-color-hover');
         await results.locator('summary').press('Enter');
         await expect(results.getByText('resources/css/theme-base/button/Base.css')).toBeVisible();
         await expect(results).toContainText('resources/css/src/button/Base.css:248');
