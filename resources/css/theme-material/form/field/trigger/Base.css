@@ -1,0 +1,4 @@
+/* Material 3: a trailing icon button's touch target is 48 dp, which also keeps a segment of the 56 px row near square */
+:where(.neo-theme-material-light, .neo-theme-material-dark) {
+    --neo-trigger-width: var(--neo-space-12);
+}

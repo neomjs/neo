@@ -9,7 +9,7 @@
     justify-content: center;
     line-height    : 26px;
     text-align     : center;
-    width          : 22px;
+    width          : var(--neo-trigger-width);
 
     &.neo-align-start {
         border-left : 0;

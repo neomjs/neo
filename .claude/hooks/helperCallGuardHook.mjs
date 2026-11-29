@@ -12,7 +12,7 @@ import {fileURLToPath}              from 'node:url';
 
 export const HELPER_CALL_GUARD_MESSAGE =
     'Automatic helpers require subagent_type "Explore" and an explicit model "haiku" or "sonnet". ' +
-    'Other helper calls require operator confirmation; one helper at a time remains the loaded policy.';
+    'Other helper calls require operator confirmation.';
 
 /**
  * @summary Leaves eligible helper calls undecided and asks before every other helper call.

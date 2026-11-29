@@ -1,6 +1,6 @@
 .neo-phone-settings {
-    background: var(--neo-color-background-canvas, transparent);
-    color     : var(--neo-color-text-default, inherit);
+    background: var(--neo-phone-settings-background-color);
+    color     : var(--neo-phone-settings-text-color);
     overflow-y: auto;
     padding   : max(16px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
 
@@ -12,8 +12,9 @@
     }
 
     .neo-phone-settings-toolbar {
-        flex-wrap: wrap;
-        gap      : 8px;
+        background-color: var(--neo-phone-settings-toolbar-background-color);
+        flex-wrap       : wrap;
+        gap             : 8px;
     }
 
     h1, h2, p {
@@ -30,9 +31,9 @@
     }
 
     .neo-phone-settings-section {
-        background   : var(--neo-color-background-surface-raised, transparent);
-        border       : 1px solid var(--neo-color-border-default, currentColor);
-        border-radius: var(--neo-radius-large, 0);
+        background   : var(--neo-phone-settings-section-background-color);
+        border       : 1px solid var(--neo-phone-settings-section-border-color);
+        border-radius: var(--neo-phone-settings-section-border-radius);
         gap          : 10px;
         padding      : 14px;
     }
