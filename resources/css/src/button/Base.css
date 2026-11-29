@@ -41,10 +41,9 @@
         position: fixed;
     }
 
-    /* A held repeating button shows iOS neither the callout nor the text loupe */
+    /* A held repeating button shows iOS no callout: `user-select` above, prefixed by the build, keeps the loupe away */
     &.neo-repeat {
         -webkit-touch-callout: none;
-        -webkit-user-select  : none;
     }
 
     /* A phone's text size, as a variable on the button itself, so a size class re-values it */
