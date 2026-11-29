@@ -8,7 +8,7 @@ Start with the part and state you want to change. In `resources/css/src/button/B
 
 ### One primary button
 
-Search for **primary** to find the Button variant. In the theme palette, roles named **accent** supply its action colors. Set the variant's component variable on the button itself to change a single state.
+Search for **primary** to find the Button variant. The **accent** roles supply its action colors. Set the variant's component variable on the button itself to change a single state.
 
 ```javascript readonly
 {
@@ -16,12 +16,12 @@ Search for **primary** to find the Button variant. In the theme palette, roles n
     text : 'Publish',
     ui   : 'primary',
     style: {
-        '--neo-button-primary-background-color-hover': 'var(--neo-color-background-accent)'
+        '--neo-button-primary-background-color-hover': 'var(--neo-color-background-accent-active)'
     }
 }
 ```
 
-Hover Publish. Its hover fill now uses the current scheme's accent fill. The same config uses each scheme's accent in Neo and Material.
+Hover Publish. Its fill changes from the resting accent to the active accent for the current scheme. In Neo, you’ll see the color normally used when pressing the button. Material uses the same color for hover and active.
 
 ### A group of controls
 
