@@ -594,8 +594,8 @@ class Container extends SchedulerContainer {
     beforeSetBody(value) {
         const me = this;
 
-        return ClassSystemUtil.beforeSetInstance(me.seedStripedRows(value), GanttBody, {
-            flex : 1, gridContainer: me, parentId: me.id, store: me.store, stripedRows: me.stripedRows,
+        return ClassSystemUtil.beforeSetInstance(value, GanttBody, {
+            flex : 1, gridContainer: me, parentId: me.id, store: me.store,
             theme: me.theme, useInternalId: me.useInternalId
         })
     }

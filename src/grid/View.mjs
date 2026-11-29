@@ -125,7 +125,7 @@ class View extends Base {
          * class (the default, instantiated once, here), a model config or instance (the explicit
          * model), and `null`: no selection at all, nothing instantiated, no row ever marked, no
          * selection handler installed. Selection state is keyed by recordId and spans all bodies.
-         * Consumers set it through `grid.Container#viewConfig` and write `grid.view.selectionModel`.
+         * Consumers set it through `grid.Container#view` and write `grid.view.selectionModel`.
          * @member {Neo.selection.grid.BaseModel|null} selectionModel_=RowModel
          * @reactive
          */
@@ -137,7 +137,15 @@ class View extends Base {
          * owner, never inside a body's render.
          * @member {String} selectedRecordField='annotations.selected'
          */
-        selectedRecordField: 'annotations.selected'
+        selectedRecordField: 'annotations.selected',
+        /**
+         * True paints every second row with the even-row fill. The View owns it: a set reaches the start, center and
+         * end bodies, and a body a later lock creates follows it. `grid.Container#view` configures it, and a 14.0
+         * `body: {stripedRows}` seeds it.
+         * @member {Boolean} stripedRows_=true
+         * @reactive
+         */
+        stripedRows_: true
     }
 
     /**
@@ -568,17 +576,31 @@ class View extends Base {
     }
 
     /**
+     * Triggered after the stripedRows config got changed. The initial value is applied in {@link #onConstructed},
+     * once the bodies exist.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetStripedRows(value, oldValue) {
+        this.isConstructed && this.bodies.forEach(body => {body.stripedRows = value})
+    }
+
+    /**
      * Registers the model the View's own configs created, once every config — `keys` and the
      * bodies included — is in place, and starts following the store for the selection field.
-     * Creates the {@link #scrollPages}.
+     * Creates the {@link #scrollPages} and gives the bodies the View's {@link #stripedRows}.
      */
     onConstructed() {
+        let me = this;
+
         super.onConstructed();
-        this.scrollPages = Neo.create(ScrollPages);
-        this.selectionModel?.register(this);
-        this.bindStore(this.store, null);
-        Neo.currentWorker.on('fontChange', this.onFontChange, this);
-        this.contentSizedRows && this.updateRowGeometry()
+        me.scrollPages = Neo.create(ScrollPages);
+        me.selectionModel?.register(me);
+        me.bindStore(me.store, null);
+        Neo.currentWorker.on('fontChange', me.onFontChange, me);
+        me.bodies.forEach(body => {body.stripedRows = me.stripedRows});
+        me.contentSizedRows && me.updateRowGeometry()
     }
 
     /**
@@ -1812,9 +1834,9 @@ class View extends Base {
      * horizontal-scrollbar scrollport inset (`startWidth` / `endWidth`) is reset.
      */
     updateBodies() {
-        let me                                                                                                                               = this,
-            {gridContainer}                                                                                                                  = me,
-            {body, horizontalScrollbar, lockedEndColumns, lockedStartColumns, rowHeight, store, stripedRows, theme, useInternalId, windowId} = gridContainer,
+        let me                                                                                                                  = this,
+            {gridContainer, stripedRows}                                                                                        = me,
+            {body, horizontalScrollbar, lockedEndColumns, lockedStartColumns, rowHeight, store, theme, useInternalId, windowId} = gridContainer,
             // A locked body is the center body's class with its configs, placed in this view
             lockedBody      = () => Neo.cloneNeoInstance(body, {
                 flex     : 'none',

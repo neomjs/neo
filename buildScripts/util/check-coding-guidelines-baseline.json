@@ -1975,7 +1975,7 @@
   },
   "src/grid/Container.mjs": {
     "compact-jsdoc-loss": ["GridContainer.body_","GridContainer.layout","GridContainer.syncSearchToolbar"],
-    "static-config-order": ["GridContainer.cellEditing_","GridContainer.headerToolbar_","GridContainer.responsiveLockPolicy_"]
+    "static-config-order": ["GridContainer.headerToolbar_","GridContainer.responsiveLockPolicy_"]
   },
   "src/grid/HorizontalScrollbar.mjs": {
     "local-reactive-tag": ["HorizontalScrollbar.centerWidth_","HorizontalScrollbar.endWidth_","HorizontalScrollbar.startWidth_"]

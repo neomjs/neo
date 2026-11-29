@@ -230,8 +230,9 @@ class GridBody extends Component {
          */
         store_: null,
         /**
-         * Gives even rows a different background-color. The grid container owns it and sets every body's: a value
-         * set on one body is lost when a lock change re-creates the bodies, and a body config's value seeds the grid's.
+         * Gives even rows a different background-color. {@link Neo.grid.View#stripedRows} owns it and sets every
+         * body's: a value set on one body is lost when a lock change re-creates the bodies, and a body config's value
+         * seeds the View's.
          * @member {Boolean} stripedRows_=true
          * @reactive
          */
@@ -726,7 +727,7 @@ class GridBody extends Component {
      * @param {*} value
      */
     set selectionModel(value) {
-        throw new Error('grid.Body carries no selection model: configure it on the View — grid.Container#viewConfig.selectionModel, or grid.view.selectionModel at runtime')
+        throw new Error('grid.Body carries no selection model: configure it on the View — grid.Container#view.selectionModel, or grid.view.selectionModel at runtime')
     }
 
     /**

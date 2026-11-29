@@ -192,6 +192,7 @@ class Store extends Collection {
          */
         isGrouped: false,
         /**
+         * True once the store has loaded or adopted a loaded source snapshot.
          * @member {Boolean} isLoaded=false
          */
         isLoaded: false,
@@ -498,6 +499,30 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Mirrors readiness when this Store borrows another Store's records.
+     * @param {Number|String|null} value
+     * @param {Number|String|null} oldValue
+     * @protected
+     */
+    afterSetSourceId(value, oldValue) {
+        const me = this;
+
+        oldValue && Neo.get(oldValue)?.un('load', me.onSourceLoad, me);
+        super.afterSetSourceId(value, oldValue);
+
+        const source = me.getSource();
+
+        if (source instanceof Store) {
+            me.isLoaded = source.isLoaded;
+            source.on('load', me.onSourceLoad, me, undefined, source);
+
+            if (me.isConstructed && me.isLoaded) {
+                me.fire('load', {items: me.items})
+            }
+        }
+    }
+
+    /**
      * @summary Runs synchronous mutations as a continuation of the current data view.
      *
      * Every `load` that `fn`'s mutations fire carries `postChunkLoad: true`, which a bound grid reads as "keep the
@@ -677,6 +702,7 @@ class Store extends Collection {
         let me    = this,
             model = me.#ownsModel ? me.model : null;
 
+        me.getSource()?.un('load', me.onSourceLoad, me);
         me.allItems?.un('recordChange', me.onAllItemsRecordChange, me);
         me.allItems?.un('recordBaselineChange', me.onRecordBaselineChange, me);
         me.#resolvedModel = null;
@@ -1484,6 +1510,26 @@ class Store extends Collection {
         if (me.isConstructed) {
             me.fire('load', {items: me.items, isSort: true})
         }
+    }
+
+    /**
+     * @summary Publishes the first ready snapshot after its source's rows and load state settle.
+     * @param {...*} args The load event arguments, followed by the Store supplied at registration.
+     * @protected
+     */
+    onSourceLoad(...args) {
+        const me     = this,
+              source = args.at(-1);
+
+        if (me.isLoaded || source !== me.getSource()) return;
+
+        // A source add can emit load before setting isLoaded and before its view mirrors the rows.
+        queueMicrotask(() => {
+            if (!me.isDestroying && !me.isDestroyed && source === me.getSource() && source.isLoaded && !me.isLoaded) {
+                me.isLoaded = true;
+                me.fire('load', {items: me.items})
+            }
+        })
     }
 
     /**

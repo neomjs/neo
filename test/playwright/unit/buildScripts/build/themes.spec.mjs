@@ -120,6 +120,34 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         expect(mapKeys(readMap(root))).toContain('apps.demo.Widget')
     });
 
+    test('a workspace build copies each engine font family folder into every mode it builds, never a loose file', () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-fonts-'));
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+            bugs   : {url: 'https://example.invalid'},
+            name   : 'demo-workspace',
+            version: '1.0.0'
+        }));
+        writeSource(root, 'apps/demo/Widget.css');
+
+        // `src/Global.css` reads the faces from `dist/<mode>/resources/fonts`; the engine ships them in its package
+        const engineFonts = path.join(root, 'node_modules/neo.mjs/resources/fonts');
+
+        fs.mkdirSync(path.join(engineFonts, 'source-sans-3'), {recursive: true});
+        fs.writeFileSync(path.join(engineFonts, 'source-sans-3/Face.woff2'), 'face', 'utf8');
+        fs.writeFileSync(path.join(engineFonts, 'source-sans-3/LICENSE.md'), 'license', 'utf8');
+        fs.writeFileSync(path.join(engineFonts, 'AppOnly.otf'), 'app', 'utf8');
+
+        runBuild(root, 'all');
+
+        for (const mode of ['development', 'esm', 'production']) {
+            const fonts = path.join(root, 'dist', mode, 'resources/fonts');
+
+            expect(fs.readFileSync(path.join(fonts, 'source-sans-3/Face.woff2'), 'utf8')).toBe('face');
+            expect(fs.readFileSync(path.join(fonts, 'source-sans-3/LICENSE.md'), 'utf8')).toBe('license');
+            expect(fs.existsSync(path.join(fonts, 'AppOnly.otf'))).toBe(false)
+        }
+    });
+
     test('publishes the same effective hook manifest in source and all build modes', () => {
         root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-hooks-'));
         fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({name: 'demo-workspace', version: '1.0.0'}));

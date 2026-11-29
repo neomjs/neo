@@ -646,7 +646,8 @@ const myGrid = Neo.create(GridContainer, {
 ## Selection Models
 
 The grid's selection behavior is controlled by one selection model, owned by the grid's view: configure it through
-`viewConfig` (a `RowModel` is the default; `null` selects nothing), and write `grid.view.selectionModel` at runtime.
+`view` (a `RowModel` is the default; `null` selects nothing), and write `grid.view.selectionModel` at runtime. The same
+`view` object takes the View's other configs, such as `stripedRows`.
 
 Available selection models in `Neo.selection.grid`:
 - `RowModel`: Selects entire rows.
@@ -659,7 +660,7 @@ import {RowModel} from '../../../src/selection/grid/_export.mjs';
 
 const myGrid = Neo.create(GridContainer, {
     // ...
-    viewConfig: {
+    view: {
         selectionModel: RowModel
     }
 });
@@ -729,7 +730,7 @@ class MainView extends Viewport {
             columnDefaults: {editable: true},
 
             // Enter and F2 edit the selected cell, so keyboard editing needs a model that selects cells
-            viewConfig: {selectionModel: CellModel},
+            view: {selectionModel: CellModel},
 
             store: {
                 keyProperty: 'githubId',

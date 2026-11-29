@@ -42,13 +42,11 @@ class DateTrigger extends Picker {
     }
 
     /**
-     * @summary Links the trigger into the owning field's logical component hierarchy so focus movement between input and trigger stays inside the field.
+     * @summary Keeps the calendar button in the field's focus hierarchy with its own activation target.
      * @param {Neo.form.field.Base|null} value
-     * @param {Neo.form.field.Base|null} oldValue
      * @protected
      */
-    afterSetField(value, oldValue) {
-        super.afterSetField(value, oldValue);
+    afterSetField(value) {
         this.parentComponent = value
     }
 

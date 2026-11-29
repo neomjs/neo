@@ -66,14 +66,20 @@ class MembersList extends Base {
     }
 
     /**
-     *
+     * @summary Connects the hierarchy and builds class members after the shared doclet index loads.
      */
-    onConstructed() {
-        super.onConstructed();
+    async initAsync() {
+        await super.initAsync();
 
-        let me            = this,
-            hierarchyView = me.up('classdetails-maincontainer').down('classhierarchy-treelist'),
-            mainStore     = me.up('main-container').store;
+        let me = this;
+
+        if (me.isDestroyed) return;
+
+        let hierarchyView = me.up('classdetails-maincontainer').down('classhierarchy-treelist');
+
+        await hierarchyView.ready();
+
+        if (me.isDestroyed) return;
 
         hierarchyView.on({
             refreshClassMembers: me.onRefreshClassMembers,
@@ -82,7 +88,7 @@ class MembersList extends Base {
 
         me.store = Neo.create(Collection, {
             filterMode: 'advanced',
-            sourceId  : mainStore.id
+            sourceId  : me.up('main-container').store.id
         });
 
         me.onRefreshClassMembers();
@@ -129,18 +135,17 @@ class MembersList extends Base {
     }
 
     /**
-     * @summary Collects hooks from the class and its ancestors, preferring the nearest sheet for a name.
+     * @summary Collects hooks from checked classes and their additional sheets, preferring the nearest sheet for a name.
      * @returns {Object[]} Manifest entries with their owning class and reader path.
      */
     getThemeHooks() {
         const me        = this,
               hierarchy = me.up('classdetails-maincontainer').down('classhierarchy-treelist'),
-              classes   = new Set(hierarchy.store.items.filter(source => !source.isMixin).map(source => source.sourceClassName)),
-              hooks     = new Map();
+              hooks     = new Map(),
+              classes   = hierarchy.store.items.filter(source => source.checked && !source.isMixin)
+                  .map(source => source.sourceClassName);
 
-        classes.add(hierarchy.structureData.className);
-
-        const sheetClasses = new Set([...classes].reverse().flatMap(className => [className, ...me.getAdditionalThemeFiles(className)]));
+        const sheetClasses = new Set(classes.reverse().flatMap(className => [className, ...me.getAdditionalThemeFiles(className)]));
 
         for (const className of sheetClasses) {
             const file = getThemeSheetPath(getThemeNamespace(className));
@@ -729,8 +734,10 @@ class MembersList extends Base {
     onRefreshClassMembers() {
         if (!this.store) return;
 
-        this.filterAndSortItems();
-        this.createItems()
+        let me = this;
+
+        me.filterAndSortItems();
+        me.createItems()
     }
 }
 

@@ -147,6 +147,25 @@ if (programOpts.info) {
         }
 
         /**
+         * @summary Copies each font family folder of the engine's `resources/fonts` (the faces a shipped theme names)
+         * to `dist/<mode>/resources/fonts`, where the `@font-face` rules of `src/Global.css` resolve them from
+         * `dist/<mode>/css/src`, in the engine and in a workspace alike. A loose file there belongs to one app (the
+         * Portal hero's face) and stays in the source tree.
+         * @param {String} mode development, esm or production
+         */
+        function copyFontFaces(mode) {
+            const source = path.join(neoPath, 'resources/fonts');
+
+            if (fs.existsSync(source)) {
+                for (const entry of fs.readdirSync(source, {withFileTypes: true})) {
+                    if (entry.isDirectory()) {
+                        fs.copySync(path.join(source, entry.name), path.join(cwd, 'dist', mode, 'resources/fonts', entry.name))
+                    }
+                }
+            }
+        }
+
+        /**
          * @param {String} mode development or production
          */
         async function buildEnv(mode) {
@@ -158,6 +177,7 @@ if (programOpts.info) {
             themeMap.schemes = schemes;
 
             await buildFiles(getAllCssFiles('src'), mode, 'src');
+            copyFontFaces(mode);
 
             for (const themeFolder of themeFolders) {
                 const hasOutput = fs.existsSync(path.join(cwd, 'dist', mode, 'css', themeFolder));
@@ -367,6 +387,7 @@ if (programOpts.info) {
 
             fs.copySync(path.join(cwd, '/dist/esm/css'), cssPath);
             fs.copySync(path.join(cwd, '/dist/esm/resources/theme-map.json'), path.join(cwd, '/dist/production/resources/theme-map.json'));
+            copyFontFaces('production');
             publishThemeHookManifest(path.join(cwd, 'dist/production', THEME_HOOK_MANIFEST_PATH), hookManifest);
         }
 

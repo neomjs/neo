@@ -1,3 +1,38 @@
+/* The faces a shipped theme names (theme Neo's sans and mono roles): Adobe's variable fonts, unmodified under the SIL
+   OFL (`resources/fonts/<family>/LICENSE.md`). The theme build copies each family folder beside the built CSS, so the
+   url resolves from `dist/<env>/css/src` in the engine and in a workspace. A face downloads only once text uses it. */
+@font-face {
+    font-display: swap;
+    font-family : 'Source Sans 3';
+    font-style  : normal;
+    font-weight : 200 900;
+    src         : url('../../resources/fonts/source-sans-3/SourceSans3VF-Upright.ttf.woff2') format('woff2');
+}
+
+@font-face {
+    font-display: swap;
+    font-family : 'Source Sans 3';
+    font-style  : italic;
+    font-weight : 200 900;
+    src         : url('../../resources/fonts/source-sans-3/SourceSans3VF-Italic.ttf.woff2') format('woff2');
+}
+
+@font-face {
+    font-display: swap;
+    font-family : 'Source Code Pro';
+    font-style  : normal;
+    font-weight : 200 900;
+    src         : url('../../resources/fonts/source-code-pro/SourceCodeVF-Upright.ttf.woff2') format('woff2');
+}
+
+@font-face {
+    font-display: swap;
+    font-family : 'Source Code Pro';
+    font-style  : italic;
+    font-weight : 200 900;
+    src         : url('../../resources/fonts/source-code-pro/SourceCodeVF-Italic.ttf.woff2') format('woff2');
+}
+
 .neo-cursor-e-resize, .neo-cursor-e-resize * {
     cursor: e-resize !important;
 }
