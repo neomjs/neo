@@ -11,7 +11,8 @@
         "text-to-color": "text-color and text used for a text colour become color (ADR 0044 §2.4)",
         "state-last": "state word moves to the last position from the closed list hover, active, focus, selected, pressed, disabled, invalid, readonly (ADR 0044 §2.4)",
         "css-property-suffix": "variable ends with the CSS property that reads it, hyphenated as in CSS (ADR 0044 §2.4)",
-        "part-follows-class": "part word follows the component DOM class (ADR 0044 §2.4)"
+        "part-follows-class": "part word follows the component DOM class (ADR 0044 §2.4)",
+        "legacy-global-retirement": "legacy Neo global retires at ADR 0044 step 8; rewrite only verified equivalent values"
     },
     "entries": {
         "--accordion-item-arrow-bg-color": {
@@ -139,8 +140,8 @@
             "reason": "DOM class is .neo-layout-cube"
         },
         "--black": {
-            "to": "--neo-black",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-palette-black",
+            "rule": "legacy-global-retirement"
         },
         "--blockquote-border-color": {
             "to": "--neo-markdown-blockquote-border-color",
@@ -148,28 +149,33 @@
             "reason": "Read in resources/css/src/component/markdown/Component.css"
         },
         "--blue-100": {
-            "to": "--neo-blue-100",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--blue-500": {
-            "to": "--neo-blue-500",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--blue-800": {
-            "to": "--neo-blue-800",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--borderradius-0": {
-            "to": "--neo-borderradius-0",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Use 0px where length arithmetic needs a unit, or --neo-radius-none for a theme-selected radius."
         },
         "--borderradius-4": {
-            "to": "--neo-borderradius-4",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-radius-small",
+            "rule": "legacy-global-retirement"
         },
         "--borderradius-8": {
-            "to": "--neo-borderradius-8",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a radius role for the widget, or keep 8px for fixed geometry."
         },
         "--boxlabel-background-color": {
             "to": "--neo-boxlabel-background-color",
@@ -1232,16 +1238,18 @@
             "rule": "neo-prefix"
         },
         "--core-fontfamily-mono": {
-            "to": "--neo-core-fontfamily-mono",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose --neo-font-family-mono for the theme’s monospace family, or keep an explicit local stack."
         },
         "--core-fontfamily-sans": {
             "to": "--neo-core-fontfamily-sans",
             "rule": "old-skeleton-prefix"
         },
         "--core-fontfamily-serif": {
-            "to": "--neo-core-fontfamily-serif",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Declare the serif stack in your app theme."
         },
         "--core-fontsize-body": {
             "to": "--neo-core-fontsize-body",
@@ -1260,20 +1268,21 @@
             "rule": "old-skeleton-prefix"
         },
         "--core-fontsize-label": {
-            "to": "--neo-core-fontsize-label",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a type or control font-size role for the label, or keep the previous 1rem in the component."
         },
         "--core-fontsize-small": {
-            "to": "--neo-core-fontsize-small",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-font-size-caption",
+            "rule": "legacy-global-retirement"
         },
         "--core-fontweight-bold": {
-            "to": "--neo-core-fontweight-bold",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-font-weight-bold",
+            "rule": "legacy-global-retirement"
         },
         "--core-fontweight-medium": {
-            "to": "--neo-core-fontweight-medium",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-font-weight-medium",
+            "rule": "legacy-global-retirement"
         },
         "--core-fontweight-regular": {
             "to": "--neo-core-fontweight-regular",
@@ -1292,8 +1301,9 @@
             "rule": "old-skeleton-prefix"
         },
         "--core-textdecoration-underline": {
-            "to": "--neo-core-textdecoration-underline",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Use underline in the text-decoration rule that needs it."
         },
         "--cyber-bg": {
             "to": "--neo-color-background-canvas",
@@ -2279,84 +2289,104 @@
             "rule": "neo-prefix"
         },
         "--gray-100": {
-            "to": "--neo-gray-100",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--gray-200": {
-            "to": "--neo-gray-200",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--gray-300": {
-            "to": "--neo-gray-300",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--gray-400": {
-            "to": "--neo-gray-400",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--gray-50": {
-            "to": "--neo-gray-50",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--gray-500": {
-            "to": "--neo-gray-500",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--gray-600": {
-            "to": "--neo-gray-600",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--gray-700": {
-            "to": "--neo-gray-700",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--gray-800": {
-            "to": "--neo-gray-800",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--gray-900": {
-            "to": "--neo-gray-900",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--green-100": {
-            "to": "--neo-green-100",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--green-200": {
-            "to": "--neo-green-200",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--green-300": {
-            "to": "--neo-green-300",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--green-400": {
-            "to": "--neo-green-400",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--green-50": {
-            "to": "--neo-green-50",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--green-500": {
-            "to": "--neo-green-500",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--green-600": {
-            "to": "--neo-green-600",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--green-700": {
-            "to": "--neo-green-700",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--green-800": {
-            "to": "--neo-green-800",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--green-900": {
-            "to": "--neo-green-900",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--grid-border-color": {
             "to": "--neo-grid-border-color",
@@ -2617,36 +2647,44 @@
             "rule": "neo-prefix+state-last"
         },
         "--height-16": {
-            "to": "--neo-height-16",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a control-height role for a control, or keep an explicit length for other geometry."
         },
         "--height-2": {
-            "to": "--neo-height-2",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a control-height role for a control, or keep an explicit length for other geometry."
         },
         "--height-24": {
-            "to": "--neo-height-24",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a control-height role for a control, or keep an explicit length for other geometry."
         },
         "--height-32": {
-            "to": "--neo-height-32",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a control-height role for a control, or keep an explicit length for other geometry."
         },
         "--height-4": {
-            "to": "--neo-height-4",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a control-height role for a control, or keep an explicit length for other geometry."
         },
         "--height-48": {
-            "to": "--neo-height-48",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a control-height role for a control, or keep an explicit length for other geometry."
         },
         "--height-56": {
-            "to": "--neo-height-56",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a control-height role for a control, or keep an explicit length for other geometry."
         },
         "--height-8": {
-            "to": "--neo-height-8",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a control-height role for a control, or keep an explicit length for other geometry."
         },
         "--helix-background-color": {
             "to": "--neo-helix-background-color",
@@ -3288,12 +3326,14 @@
             "reason": "Set by Neo.tree.List per item alongside --tree-list-indent-base and --tree-list-indent-step"
         },
         "--orange-500": {
-            "to": "--neo-orange-500",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--orange-700": {
-            "to": "--neo-orange-700",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--panel-border-color": {
             "to": "--neo-panel-border-color",
@@ -3361,44 +3401,54 @@
             "rule": "neo-prefix"
         },
         "--purple-100": {
-            "to": "--neo-purple-100",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--purple-200": {
-            "to": "--neo-purple-200",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--purple-300": {
-            "to": "--neo-purple-300",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--purple-400": {
-            "to": "--neo-purple-400",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--purple-500": {
-            "to": "--neo-purple-500",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--purple-600": {
-            "to": "--neo-purple-600",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--purple-700": {
-            "to": "--neo-purple-700",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--purple-800": {
-            "to": "--neo-purple-800",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--purple-900": {
-            "to": "--neo-purple-900",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--purple-950": {
-            "to": "--neo-purple-950",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--rangefield-thumb-background": {
             "to": "--neo-rangefield-thumb-background",
@@ -3417,20 +3467,24 @@
             "rule": "neo-prefix"
         },
         "--red-100": {
-            "to": "--neo-red-100",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--red-500": {
-            "to": "--neo-red-500",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--red-800": {
-            "to": "--neo-red-800",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--red-900": {
-            "to": "--neo-red-900",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--resizable-color": {
             "to": "--neo-resizable-color",
@@ -3597,364 +3651,450 @@
             "rule": "neo-prefix"
         },
         "--sem-borderradius-large": {
-            "to": "--neo-sem-borderradius-large",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a radius role for the component and check its value in each scheme."
         },
         "--sem-borderradius-medium": {
-            "to": "--neo-sem-borderradius-medium",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a radius role for the component and check its value in each scheme."
         },
         "--sem-borderradius-none": {
-            "to": "--neo-sem-borderradius-none",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Use 0px where length arithmetic needs a unit, or --neo-radius-none for a theme-selected radius."
         },
         "--sem-borderwidth-focus": {
-            "to": "--neo-sem-borderwidth-focus",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Use --neo-focus-ring-width for a theme-selected focus cue, or keep 3px for a fixed width."
         },
         "--sem-color-bg-neutral-active": {
-            "to": "--neo-sem-color-bg-neutral-active",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-bg-neutral-contrast": {
-            "to": "--neo-sem-color-bg-neutral-contrast",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-bg-neutral-default": {
-            "to": "--neo-sem-color-bg-neutral-default",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-bg-neutral-disabled": {
-            "to": "--neo-sem-color-bg-neutral-disabled",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-bg-neutral-highlighted": {
-            "to": "--neo-sem-color-bg-neutral-highlighted",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-bg-neutral-hover": {
-            "to": "--neo-sem-color-bg-neutral-hover",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-bg-primary-active": {
-            "to": "--neo-sem-color-bg-primary-active",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-bg-primary-background": {
-            "to": "--neo-sem-color-bg-primary-background",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-bg-primary-default": {
-            "to": "--neo-sem-color-bg-primary-default",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-bg-primary-disabled": {
-            "to": "--neo-sem-color-bg-primary-disabled",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-bg-primary-hover": {
-            "to": "--neo-sem-color-bg-primary-hover",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-border-contrast": {
-            "to": "--neo-sem-color-border-contrast",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a border role for the actual state and bind the component’s border color."
         },
         "--sem-color-border-default": {
-            "to": "--neo-sem-color-border-default",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a border role for the actual state and bind the component’s border color."
         },
         "--sem-color-border-focus": {
-            "to": "--neo-sem-color-border-focus",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Use --neo-color-focus-ring for a focus cue, or keep the exact color in the owning theme."
         },
         "--sem-color-border-subtle": {
-            "to": "--neo-sem-color-border-subtle",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a border role for the actual state and bind the component’s border color."
         },
         "--sem-color-fg-neutral-contrast": {
             "to": "--neo-sem-color-fg-neutral-contrast",
             "rule": "old-skeleton-prefix"
         },
         "--sem-color-fg-neutral-default": {
-            "to": "--neo-sem-color-fg-neutral-default",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-fg-neutral-disabled": {
-            "to": "--neo-sem-color-fg-neutral-disabled",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-fg-neutral-inverted": {
-            "to": "--neo-sem-color-fg-neutral-inverted",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-fg-neutral-subdued": {
-            "to": "--neo-sem-color-fg-neutral-subdued",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-fg-primary-base": {
-            "to": "--neo-sem-color-fg-primary-base",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-fg-primary-faded": {
-            "to": "--neo-sem-color-fg-primary-faded",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-fg-primary-highlighted": {
-            "to": "--neo-sem-color-fg-primary-highlighted",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-icon-neutral-contrast": {
-            "to": "--neo-sem-color-icon-neutral-contrast",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-icon-neutral-default": {
-            "to": "--neo-sem-color-icon-neutral-default",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-icon-neutral-reversed": {
-            "to": "--neo-sem-color-icon-neutral-reversed",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-icon-neutral-subdued": {
-            "to": "--neo-sem-color-icon-neutral-subdued",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-icon-primary-default": {
-            "to": "--neo-sem-color-icon-primary-default",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-surface-disabled": {
-            "to": "--neo-sem-color-surface-disabled",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-surface-neutral-active": {
-            "to": "--neo-sem-color-surface-neutral-active",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-surface-neutral-default": {
-            "to": "--neo-sem-color-surface-neutral-default",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-surface-neutral-highlighted": {
-            "to": "--neo-sem-color-surface-neutral-highlighted",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-surface-neutral-hover": {
-            "to": "--neo-sem-color-surface-neutral-hover",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-surface-primary-active": {
-            "to": "--neo-sem-color-surface-primary-active",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-surface-primary-background": {
-            "to": "--neo-sem-color-surface-primary-background",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-surface-primary-default": {
-            "to": "--neo-sem-color-surface-primary-default",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-surface-primary-hover": {
-            "to": "--neo-sem-color-surface-primary-hover",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the background role for the surface, or set the owning component’s background color."
         },
         "--sem-color-text-disabled": {
-            "to": "--neo-sem-color-text-disabled",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-text-neutral-contrast": {
-            "to": "--neo-sem-color-text-neutral-contrast",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-text-neutral-default": {
-            "to": "--neo-sem-color-text-neutral-default",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-text-neutral-reversed": {
-            "to": "--neo-sem-color-text-neutral-reversed",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-text-neutral-subdued": {
-            "to": "--neo-sem-color-text-neutral-subdued",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-text-primary-default": {
-            "to": "--neo-sem-color-text-primary-default",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-height-large": {
-            "to": "--neo-sem-height-large",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a control-height role for a control, or keep an explicit length for other geometry."
         },
         "--sem-height-medium": {
-            "to": "--neo-sem-height-medium",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a control-height role for a control, or keep an explicit length for other geometry."
         },
         "--sem-height-small": {
-            "to": "--neo-sem-height-small",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a control-height role for a control, or keep an explicit length for other geometry."
         },
         "--sem-height-xlarge": {
-            "to": "--neo-sem-height-xlarge",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a control-height role for a control, or keep an explicit length for other geometry."
         },
         "--sem-height-xsmall": {
-            "to": "--neo-sem-height-xsmall",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a control-height role for a control, or keep an explicit length for other geometry."
         },
         "--sem-height-xxlarge": {
-            "to": "--neo-sem-height-xxlarge",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a control-height role for a control, or keep an explicit length for other geometry."
         },
         "--sem-height-xxsmall": {
-            "to": "--neo-sem-height-xxsmall",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a control-height role for a control, or keep an explicit length for other geometry."
         },
         "--sem-spacing-large": {
-            "to": "--neo-sem-spacing-large",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the --neo-space step for this spacing and bind it at the component."
         },
         "--sem-spacing-medium": {
-            "to": "--neo-sem-spacing-medium",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the --neo-space step for this spacing and bind it at the component."
         },
         "--sem-spacing-small": {
-            "to": "--neo-sem-spacing-small",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the --neo-space step for this spacing and bind it at the component."
         },
         "--sem-spacing-xlarge": {
-            "to": "--neo-sem-spacing-xlarge",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the --neo-space step for this spacing and bind it at the component."
         },
         "--sem-spacing-xsmall": {
-            "to": "--neo-sem-spacing-xsmall",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the --neo-space step for this spacing and bind it at the component."
         },
         "--sem-spacing-xxlarge": {
-            "to": "--neo-sem-spacing-xxlarge",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the --neo-space step for this spacing and bind it at the component."
         },
         "--sem-spacing-xxsmall": {
-            "to": "--neo-sem-spacing-xxsmall",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the --neo-space step for this spacing and bind it at the component."
         },
         "--sem-spacing-xxxlarge": {
-            "to": "--neo-sem-spacing-xxxlarge",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the --neo-space step for this spacing and bind it at the component."
         },
         "--sem-spacing-xxxsmall": {
-            "to": "--neo-sem-spacing-xxxsmall",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose the --neo-space step for this spacing and bind it at the component."
         },
         "--sem-typo-body-fontFamily": {
-            "to": "--neo-sem-typo-body-fontFamily",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-family role for this reader, or retain the exact local stack."
         },
         "--sem-typo-body-fontSize": {
-            "to": "--neo-sem-typo-body-fontSize",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-size role for this text, or retain its explicit size."
         },
         "--sem-typo-body-fontWeight": {
-            "to": "--neo-sem-typo-body-fontWeight",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-font-weight-regular",
+            "rule": "legacy-global-retirement"
         },
         "--sem-typo-body-letterSpacing": {
-            "to": "--neo-sem-typo-body-letterSpacing",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a letter-spacing role for this text, or retain the explicit tracking."
         },
         "--sem-typo-body-lineHeight": {
-            "to": "--neo-sem-typo-body-lineHeight",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-line-height-normal",
+            "rule": "legacy-global-retirement"
         },
         "--sem-typo-body-paragraphIndent": {
-            "to": "--neo-sem-typo-body-paragraphIndent",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Set paragraph indentation or spacing in the app layout."
         },
         "--sem-typo-body-paragraphSpacing": {
-            "to": "--neo-sem-typo-body-paragraphSpacing",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Set paragraph indentation or spacing in the app layout."
         },
         "--sem-typo-body-textDecoration": {
-            "to": "--neo-sem-typo-body-textDecoration",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Set text decoration in the rule for this reader."
         },
         "--sem-typo-h1-fontFamily": {
-            "to": "--neo-sem-typo-h1-fontFamily",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-family role for this reader, or retain the exact local stack."
         },
         "--sem-typo-h1-fontSize": {
-            "to": "--neo-sem-typo-h1-fontSize",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-size role for this text, or retain its explicit size."
         },
         "--sem-typo-h1-fontWeight": {
-            "to": "--neo-sem-typo-h1-fontWeight",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-weight role for this text and check it in the selected theme."
         },
         "--sem-typo-h1-letterSpacing": {
-            "to": "--neo-sem-typo-h1-letterSpacing",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a letter-spacing role for this text, or retain the explicit tracking."
         },
         "--sem-typo-h1-lineHeight": {
-            "to": "--neo-sem-typo-h1-lineHeight",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a line-height role for this text, or keep the explicit line height."
         },
         "--sem-typo-h1-textDecoration": {
-            "to": "--neo-sem-typo-h1-textDecoration",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Set text decoration in the rule for this reader."
         },
         "--sem-typo-h2-fontFamily": {
-            "to": "--neo-sem-typo-h2-fontFamily",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-family role for this reader, or retain the exact local stack."
         },
         "--sem-typo-h2-fontSize": {
-            "to": "--neo-sem-typo-h2-fontSize",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-font-size-heading-2",
+            "rule": "legacy-global-retirement"
         },
         "--sem-typo-h2-fontWeight": {
-            "to": "--neo-sem-typo-h2-fontWeight",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-weight role for this text and check it in the selected theme."
         },
         "--sem-typo-h2-lineHeight": {
-            "to": "--neo-sem-typo-h2-lineHeight",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a line-height role for this text, or keep the explicit line height."
         },
         "--sem-typo-label-medium-fontFamily": {
-            "to": "--neo-sem-typo-label-medium-fontFamily",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-family role for this reader, or retain the exact local stack."
         },
         "--sem-typo-label-medium-fontSize": {
-            "to": "--neo-sem-typo-label-medium-fontSize",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-size role for this text, or retain its explicit size."
         },
         "--sem-typo-label-medium-fontWeight": {
-            "to": "--neo-sem-typo-label-medium-fontWeight",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-weight role for this text and check it in the selected theme."
         },
         "--sem-typo-label-regular-fontFamily": {
-            "to": "--neo-sem-typo-label-regular-fontFamily",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-family role for this reader, or retain the exact local stack."
         },
         "--sem-typo-label-regular-fontSize": {
-            "to": "--neo-sem-typo-label-regular-fontSize",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-size role for this text, or retain its explicit size."
         },
         "--sem-typo-label-regular-fontWeight": {
-            "to": "--neo-sem-typo-label-regular-fontWeight",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-weight role for this text and check it in the selected theme."
         },
         "--sem-typo-label-small-fontFamily": {
-            "to": "--neo-sem-typo-label-small-fontFamily",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-family role for this reader, or retain the exact local stack."
         },
         "--sem-typo-label-small-fontSize": {
-            "to": "--neo-sem-typo-label-small-fontSize",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-size role for this text, or retain its explicit size."
         },
         "--sem-typo-label-small-fontWeight": {
-            "to": "--neo-sem-typo-label-small-fontWeight",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a font-weight role for this text and check it in the selected theme."
         },
         "--side-x": {
             "to": "--neo-layout-cube-side-x",
@@ -3972,56 +4112,56 @@
             "reason": "DOM class is .neo-layout-cube"
         },
         "--spacing-12": {
-            "to": "--neo-spacing-12",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-space-3",
+            "rule": "legacy-global-retirement"
         },
         "--spacing-16": {
-            "to": "--neo-spacing-16",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-space-4",
+            "rule": "legacy-global-retirement"
         },
         "--spacing-2": {
-            "to": "--neo-spacing-2",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-space-0-5",
+            "rule": "legacy-global-retirement"
         },
         "--spacing-20": {
-            "to": "--neo-spacing-20",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-space-5",
+            "rule": "legacy-global-retirement"
         },
         "--spacing-24": {
-            "to": "--neo-spacing-24",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-space-6",
+            "rule": "legacy-global-retirement"
         },
         "--spacing-32": {
-            "to": "--neo-spacing-32",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-space-8",
+            "rule": "legacy-global-retirement"
         },
         "--spacing-4": {
-            "to": "--neo-spacing-4",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-space-1",
+            "rule": "legacy-global-retirement"
         },
         "--spacing-40": {
-            "to": "--neo-spacing-40",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-space-10",
+            "rule": "legacy-global-retirement"
         },
         "--spacing-48": {
-            "to": "--neo-spacing-48",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-space-12",
+            "rule": "legacy-global-retirement"
         },
         "--spacing-64": {
-            "to": "--neo-spacing-64",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-space-16",
+            "rule": "legacy-global-retirement"
         },
         "--spacing-8": {
-            "to": "--neo-spacing-8",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-space-2",
+            "rule": "legacy-global-retirement"
         },
         "--spacing-80": {
-            "to": "--neo-spacing-80",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-space-20",
+            "rule": "legacy-global-retirement"
         },
         "--spacing-96": {
-            "to": "--neo-spacing-96",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-space-24",
+            "rule": "legacy-global-retirement"
         },
         "--splitter-background-color": {
             "to": "--neo-splitter-background-color",
@@ -4785,8 +4925,9 @@
             "rule": "neo-prefix"
         },
         "--Transparent": {
-            "to": "--neo-Transparent",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose transparent for a transparent fill, or retain rgba(255, 255, 255, 0) where the underlying channels matter."
         },
         "--tree-depth": {
             "to": "--neo-tree-depth",
@@ -4887,24 +5028,28 @@
             "rule": "neo-prefix"
         },
         "--white": {
-            "to": "--neo-white",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-palette-white",
+            "rule": "legacy-global-retirement"
         },
         "--white-off": {
-            "to": "--neo-white-off",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--yellow-500": {
-            "to": "--neo-yellow-500",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--yellow-600": {
-            "to": "--neo-yellow-600",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         },
         "--yellow-700": {
-            "to": "--neo-yellow-700",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a grade from the functional palette or retain the explicit color in your app theme."
         }
     }
 }
