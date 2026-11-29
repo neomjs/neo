@@ -1,4 +1,0 @@
-:where(.neo-theme-neo-dark) { /* .neo-calendar-settingscontainer */
-    --neo-calendar-settings-header-background-color: var(--neo-sem-color-bg-neutral-highlighted);
-    --neo-calendar-settings-header-color           : inherit;
-}

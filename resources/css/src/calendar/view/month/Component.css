@@ -65,7 +65,8 @@
 
             &.neo-focus {
                 color  : var(--neo-calendar-month-event-color-focus);
-                outline: 0;
+                outline: var(--neo-calendar-event-focus-outline, 0);
+                outline-offset: var(--neo-calendar-event-focus-outline-offset, 0);
 
                 .neo-event-time,
                 .neo-event-title {
@@ -101,7 +102,7 @@
         }
 
         .neo-month-header-content {
-            background-color: var(--neo-calendar-month-background-color);
+            background-color: var(--neo-calendar-month-header-background-color, var(--neo-calendar-month-background-color));
             color           : var(--neo-calendar-month-year-color);
             min-width       : fit-content;
             opacity         : 0;
@@ -124,7 +125,7 @@
 
     .neo-days-header {
         align-items     : stretch;
-        background-color: var(--neo-calendar-month-background-color);
+        background-color: var(--neo-calendar-month-header-background-color, var(--neo-calendar-month-background-color));
         border-bottom   : 1px solid var(--neo-calendar-month-border-color);
         display         : flex;
         height          : 3.75em;

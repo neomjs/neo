@@ -112,7 +112,7 @@
     &.neo-blue {
         background-color: var(--neo-event-blue-background-color);
         border-left     : 2px solid var(--neo-event-blue-color);
-        color           : var(--neo-event-blue-color);
+        color           : var(--neo-calendar-event-label-color, var(--neo-event-blue-color));
 
         &.neo-focus {
             background-color: var(--neo-event-blue-background-color-focus);
@@ -126,7 +126,7 @@
     &.neo-green {
         background-color: var(--neo-event-green-background-color);
         border-left     : 2px solid var(--neo-event-green-color);
-        color           : var(--neo-event-green-color);
+        color           : var(--neo-calendar-event-label-color, var(--neo-event-green-color));
 
         &.neo-focus {
             background-color: var(--neo-event-green-background-color-focus);
@@ -140,7 +140,7 @@
     &.neo-orange {
         background-color: var(--neo-event-orange-background-color);
         border-left     : 2px solid var(--neo-event-orange-color);
-        color           : var(--neo-event-orange-color);
+        color           : var(--neo-calendar-event-label-color, var(--neo-event-orange-color));
 
         &.neo-focus {
             background-color: var(--neo-event-orange-background-color-focus);
@@ -154,7 +154,7 @@
     &.neo-pink {
         background-color: var(--neo-event-pink-background-color);
         border-left     : 2px solid var(--neo-event-pink-color);
-        color           : var(--neo-event-pink-color);
+        color           : var(--neo-calendar-event-label-color, var(--neo-event-pink-color));
 
         &.neo-focus {
             background-color: var(--neo-event-pink-background-color-focus);
@@ -168,7 +168,7 @@
     &.neo-red {
         background-color: var(--neo-event-red-background-color);
         border-left     : 2px solid var(--neo-event-red-color);
-        color           : var(--neo-event-red-color);
+        color           : var(--neo-calendar-event-label-color, var(--neo-event-red-color));
 
         &.neo-focus {
             background-color: var(--neo-event-red-background-color-focus);
@@ -182,7 +182,7 @@
     &.neo-yellow {
         background-color: var(--neo-event-yellow-background-color);
         border-left     : 2px solid var(--neo-event-yellow-border-color);
-        color           : var(--neo-event-yellow-color);
+        color           : var(--neo-calendar-event-label-color, var(--neo-event-yellow-color));
 
         &.neo-focus {
             background-color: var(--neo-event-yellow-background-color-focus);

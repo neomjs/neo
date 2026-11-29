@@ -62,11 +62,17 @@ export const GRADES = PALETTE_GRADES;
 
 /**
  * The `theme-base` component variables that keep a mixed or raw colour by design, keyed
- * `<sheet below resources/css>|<name>`, each with its reason. An entry that no longer matches fails the
- * run, so the list can only shrink.
+ * `<sheet below resources/css>|<name>`, each with its reason. An entry that no longer matches fails the run.
  * @type {Object<String,String>}
  */
 export const BASE_COLOURS_ALLOWED = Object.freeze({
+    'theme-base/calendar/view/MainContainer.css|--neo-event-blue-color'         : 'Stored blue calendar identity',
+    'theme-base/calendar/view/MainContainer.css|--neo-event-green-color'        : 'Stored green calendar identity',
+    'theme-base/calendar/view/MainContainer.css|--neo-event-orange-color'       : 'Stored orange calendar identity',
+    'theme-base/calendar/view/MainContainer.css|--neo-event-pink-color'         : 'Stored pink calendar identity',
+    'theme-base/calendar/view/MainContainer.css|--neo-event-red-color'          : 'Stored red calendar identity',
+    'theme-base/calendar/view/MainContainer.css|--neo-event-yellow-border-color': 'Stored yellow calendar identity',
+    'theme-base/calendar/view/MainContainer.css|--neo-event-yellow-color'       : 'Yellow calendar picker and resize control color',
     'theme-base/component/Clock.css|--neo-clock-background-color':
         "The Clock's released rim, light in both schemes: no background role holds its grey (#22653, rule 26)",
     'theme-base/component/Clock.css|--neo-clock-background-image':

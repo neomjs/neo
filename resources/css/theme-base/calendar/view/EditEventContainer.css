@@ -1,0 +1,5 @@
+[class*="neo-theme-"] {
+    --neo-calendar-edit-event-background-color: var(--neo-color-background-surface-raised);
+    --neo-calendar-edit-event-border-color    : var(--neo-color-border-default);
+    --neo-calendar-edit-event-box-shadow      : 0 5px 10px var(--neo-color-shadow);
+}
