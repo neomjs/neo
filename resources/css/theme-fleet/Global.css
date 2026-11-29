@@ -168,7 +168,7 @@
 
     /* border */
     --neo-color-border-default              : light-dark(#cfd6e1, #262f3d);
-    --neo-color-border-subtle               : light-dark(#e5e9ef, rgb(28.52 36.14 47.37));
+    --neo-color-border-subtle               : light-dark(#e5e9ef, oklch(0.258675 0.0239235 258));
     /* border: an edge that has to be seen by itself, as on an outlined field. 3:1 on canvas and on field */
     --neo-color-border-strong               : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-600));
     --neo-color-border-strong-hover         : light-dark(#5a6b80, #8b97a8);
