@@ -1,0 +1,350 @@
+[
+  {
+    "capture": "original",
+    "revision": "57636c82d5297bdea35b8cb9ea622d2e6c77b566",
+    "browser": "158.0.8127.38",
+    "timezone": "Europe/Berlin",
+    "body": "neo-mouse neo-body neo-body-viewport",
+    "week": [],
+    "gantt": [],
+    "scheduler": [],
+    "paint": {
+      "calendar": null,
+      "gantt": null,
+      "scheduler": null
+    }
+  },
+  {
+    "capture": "neo-theme-material-light",
+    "revision": "bc83776b34cbecbb24db991bcb59418a59bad252",
+    "browser": "158.0.8127.38",
+    "timezone": "Europe/Berlin",
+    "body": "neo-mouse neo-body neo-theme-material-light neo-body-viewport",
+    "week": [
+      {
+        "label": "Cover brief",
+        "rect": [
+          281,
+          245,
+          63,
+          15
+        ]
+      },
+      {
+        "label": "Layout review",
+        "rect": [
+          468,
+          338,
+          176,
+          15
+        ]
+      },
+      {
+        "label": "Color proof",
+        "rect": [
+          844,
+          380,
+          176,
+          15
+        ]
+      }
+    ],
+    "gantt": [
+      {
+        "label": "Page layout",
+        "rect": [
+          178,
+          569,
+          173,
+          35
+        ]
+      },
+      {
+        "label": "Copy edit",
+        "rect": [
+          264,
+          617,
+          173,
+          35
+        ]
+      },
+      {
+        "label": "Print proof",
+        "rect": [
+          437,
+          665,
+          130,
+          35
+        ]
+      }
+    ],
+    "scheduler": [
+      {
+        "label": "Cover shoot",
+        "rect": [
+          854,
+          566,
+          130,
+          40
+        ]
+      },
+      {
+        "label": "Photo selects",
+        "rect": [
+          940,
+          614,
+          130,
+          40
+        ]
+      },
+      {
+        "label": "Proof check",
+        "rect": [
+          1070,
+          662,
+          130,
+          40
+        ]
+      }
+    ],
+    "paint": {
+      "calendar": {
+        "background": "rgba(0, 0, 0, 0)",
+        "border": "oklch(0.187 0.012 300.4)",
+        "width": "0px"
+      },
+      "gantt": {
+        "background": "rgba(0, 0, 0, 0)",
+        "border": "oklch(0.187 0.012 300.4)",
+        "width": "0px"
+      },
+      "scheduler": {
+        "background": "rgba(0, 0, 0, 0)",
+        "border": "oklch(0.187 0.012 300.4)",
+        "width": "0px"
+      }
+    }
+  },
+  {
+    "capture": "neo-theme-material-dark",
+    "revision": "bc83776b34cbecbb24db991bcb59418a59bad252",
+    "browser": "158.0.8127.38",
+    "timezone": "Europe/Berlin",
+    "body": "neo-mouse neo-body neo-theme-material-dark neo-body-viewport",
+    "week": [
+      {
+        "label": "Cover brief",
+        "rect": [
+          281,
+          245,
+          63,
+          15
+        ]
+      },
+      {
+        "label": "Layout review",
+        "rect": [
+          468,
+          338,
+          176,
+          15
+        ]
+      },
+      {
+        "label": "Color proof",
+        "rect": [
+          844,
+          380,
+          176,
+          15
+        ]
+      }
+    ],
+    "gantt": [
+      {
+        "label": "Page layout",
+        "rect": [
+          178,
+          569,
+          173,
+          35
+        ]
+      },
+      {
+        "label": "Copy edit",
+        "rect": [
+          264,
+          617,
+          173,
+          35
+        ]
+      },
+      {
+        "label": "Print proof",
+        "rect": [
+          437,
+          665,
+          130,
+          35
+        ]
+      }
+    ],
+    "scheduler": [
+      {
+        "label": "Cover shoot",
+        "rect": [
+          854,
+          566,
+          130,
+          40
+        ]
+      },
+      {
+        "label": "Photo selects",
+        "rect": [
+          940,
+          614,
+          130,
+          40
+        ]
+      },
+      {
+        "label": "Proof check",
+        "rect": [
+          1070,
+          662,
+          130,
+          40
+        ]
+      }
+    ],
+    "paint": {
+      "calendar": {
+        "background": "rgba(0, 0, 0, 0)",
+        "border": "oklch(0.916 0.014 314.5)",
+        "width": "0px"
+      },
+      "gantt": {
+        "background": "rgba(0, 0, 0, 0)",
+        "border": "oklch(0.916 0.014 314.5)",
+        "width": "0px"
+      },
+      "scheduler": {
+        "background": "rgba(0, 0, 0, 0)",
+        "border": "oklch(0.916 0.014 314.5)",
+        "width": "0px"
+      }
+    }
+  },
+  {
+    "capture": "neo-theme-neo-light",
+    "revision": "bc83776b34cbecbb24db991bcb59418a59bad252",
+    "browser": "158.0.8127.38",
+    "timezone": "Europe/Berlin",
+    "body": "neo-mouse neo-body neo-theme-neo-light neo-body-viewport",
+    "week": [
+      {
+        "label": "Cover brief",
+        "rect": [
+          283,
+          238,
+          68,
+          15
+        ]
+      },
+      {
+        "label": "Layout review",
+        "rect": [
+          470,
+          332,
+          173,
+          15
+        ]
+      },
+      {
+        "label": "Color proof",
+        "rect": [
+          846,
+          374,
+          173,
+          15
+        ]
+      }
+    ],
+    "gantt": [
+      {
+        "label": "Page layout",
+        "rect": [
+          178,
+          569,
+          173,
+          35
+        ]
+      },
+      {
+        "label": "Copy edit",
+        "rect": [
+          264,
+          617,
+          173,
+          35
+        ]
+      },
+      {
+        "label": "Print proof",
+        "rect": [
+          437,
+          665,
+          130,
+          35
+        ]
+      }
+    ],
+    "scheduler": [
+      {
+        "label": "Cover shoot",
+        "rect": [
+          854,
+          566,
+          130,
+          40
+        ]
+      },
+      {
+        "label": "Photo selects",
+        "rect": [
+          940,
+          614,
+          130,
+          40
+        ]
+      },
+      {
+        "label": "Proof check",
+        "rect": [
+          1070,
+          662,
+          130,
+          40
+        ]
+      }
+    ],
+    "paint": {
+      "calendar": {
+        "background": "rgba(0, 80, 181, 0.1)",
+        "border": "rgb(0, 80, 181)",
+        "width": "2px"
+      },
+      "gantt": {
+        "background": "rgb(224, 242, 254)",
+        "border": "rgb(2, 132, 199)",
+        "width": "1px"
+      },
+      "scheduler": {
+        "background": "rgb(224, 242, 254)",
+        "border": "rgb(2, 132, 199)",
+        "width": "4px"
+      }
+    }
+  }
+]
