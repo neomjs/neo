@@ -1,6 +1,7 @@
 .neo-helix {
     background-color: var(--neo-helix-background-color);
     border          : 1px solid var(--neo-helix-border-color);
+    color-scheme    : var(--neo-helix-color-scheme);
     display         : flex;
     font-family     : var(--neo-global-font-family);
     margin          : 0;

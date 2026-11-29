@@ -159,5 +159,32 @@ test.describe('Neo.util.Date', () => {
         expect(DateUtil.matchDate(new Date(2024, 6, 4), new Date(2024, 6, 5))).toBe(false);
         expect(DateUtil.matchDate(new Date(2024, 6, 4), new Date(2024, 7, 4))).toBe(false);
         expect(DateUtil.matchDate(new Date(2024, 6, 4), new Date(2025, 6, 4))).toBe(false)
+    });
+
+    test('toLocalNoon normalizes Date instances, ISO date strings, signed/early years, and timestamps without mutating inputs', () => {
+        const input = new Date(2026, 9, 21, 23, 45),
+              noon  = DateUtil.toLocalNoon(input);
+
+        expect(noon).not.toBe(input);
+        expect(input.getHours()).toBe(23);
+        expect([noon.getFullYear(), noon.getMonth(), noon.getDate(), noon.getHours()]).toEqual([2026, 9, 21, 12]);
+
+        const fromIso = DateUtil.toLocalNoon('2026-10-21');
+        expect([fromIso.getFullYear(), fromIso.getMonth(), fromIso.getDate(), fromIso.getHours()]).toEqual([2026, 9, 21, 12]);
+
+        const fromUnpadded = DateUtil.toLocalNoon('2026-9-5');
+        expect([fromUnpadded.getFullYear(), fromUnpadded.getMonth(), fromUnpadded.getDate(), fromUnpadded.getHours()]).toEqual([2026, 8, 5, 12]);
+
+        for (const year of [-1, 0, 99, 10000]) {
+            const seed = new Date(2000, 0, 2, 12);
+            seed.setFullYear(year);
+
+            const str    = DateUtil.convertToyyyymmdd(seed),
+                  parsed = DateUtil.toLocalNoon(str);
+
+            expect([parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), parsed.getHours()]).toEqual([year, 0, 2, 12])
+        }
+
+        expect(Number.isNaN(DateUtil.toLocalNoon('not-a-date').getTime())).toBe(true)
     })
 });

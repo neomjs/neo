@@ -93,7 +93,7 @@ test.describe('Global.css role bindings in neo.roles', () => {
         expect(outerH1.fontSize).toBe('40px');
         expect(outerH1.fontWeight).toBe('600');
         expect(outerH1.letterSpacing).toBe('-0.8px');
-        expect(outerMark.backgroundColor).toBe('oklch(0.96 0.06 161)');
+        expect(outerMark.backgroundColor).toBe('oklch(0.96 0.019 267)');
 
         // Nested classic scope declines via `--neo-global-*: initial` -> `revert` and keeps its own body font/surface.
         const
@@ -147,7 +147,7 @@ test.describe('Global.css role bindings in neo.roles', () => {
         expect(code.backgroundColor).toBe('oklch(0.96 0.019 267)');
         expect(code.color).toBe('oklch(0.168 0.008 270)');
         expect(code.fontFamily).toContain('Source Code Pro');
-        expect(mark.backgroundColor).toBe('oklch(0.96 0.06 161)');
+        expect(mark.backgroundColor).toBe('oklch(0.96 0.019 267)');
         expect(mark.color).toBe('rgb(0, 0, 0)')
     });
 
@@ -181,7 +181,7 @@ test.describe('Global.css role bindings in neo.roles', () => {
             expect(h1.fontSize).toBe('44px');
             // Un-overridden variables still take theme-base/Global.css's role bindings.
             expect(body.backgroundColor).toBe('oklch(0.985 0.002 270)');
-            expect(mark.backgroundColor).toBe('oklch(0.96 0.06 161)')
+            expect(mark.backgroundColor).toBe('oklch(0.96 0.019 267)')
         }
     })
 });

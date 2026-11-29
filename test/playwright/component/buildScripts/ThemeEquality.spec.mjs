@@ -15,6 +15,86 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url)),
       DIST_CSS  = path.join(REPO_ROOT, 'dist/development/css'),
       CLI_PATH  = path.join(REPO_ROOT, 'buildScripts/util/theme-equality.mjs');
 
+const stagePath = '/test/playwright/component/apps/theme-equality/index.html';
+
+test.describe('comparison gallery', () => {
+    test.use({viewport: {width: 1440, height: 1100}});
+
+    for (const theme of ['neo-theme-material-light', 'neo-theme-material-dark', 'neo-theme-neo-light']) {
+        test(`opens ${theme} with readable planning records and form samples`, async ({page}) => {
+            await page.goto(stagePath + '?theme=' + theme);
+            const viewport = page.locator('#theme-equality-viewport'),
+                  calendar = page.locator('#eq-cell-calendar'),
+                  headers  = calendar.locator('.neo-header-row-item'),
+                  chip     = page.locator('#eq-cell-chip .neo-chip'),
+                  input    = page.locator('#eq-cell-form-container input');
+
+            await expect(viewport).toHaveAttribute('data-ready', 'true');
+            await expect(viewport).toContainClass(theme);
+            await expect(page.locator('body')).toContainClass(theme);
+
+            let right = 0;
+            for (let date = 21; date <= 27; date++) {
+                const day = headers.locator('.neo-date').getByText(String(date), {exact: true});
+                await expect(day).toBeInViewport({ratio: 1});
+                const range = await day.evaluate(node => {
+                    const text = document.createRange();
+                    text.selectNodeContents(node);
+                    return text.getBoundingClientRect().toJSON()
+                });
+                expect(range.width).toBeGreaterThan(0);
+                expect(range.left).toBeGreaterThan(right);
+                right = range.right
+            }
+
+            for (const [title, date] of [['Cover brief', 22], ['Layout review', 23], ['Color proof', 25]]) {
+                const event  = calendar.locator('.neo-event-title').getByText(title, {exact: true}),
+                      column = headers.filter({has: page.getByText(String(date), {exact: true})});
+                await expect(event).toBeInViewport({ratio: 1});
+                const a = await column.boundingBox(), b = await event.boundingBox();
+                expect(b.x).toBeGreaterThanOrEqual(a.x - 1);
+                expect(b.x + b.width).toBeLessThanOrEqual(a.x + a.width + 1)
+            }
+
+            for (const [cell, label, title] of [
+                ['gantt', 'Page layout', 'Page layout'], ['gantt', 'Copy edit', 'Copy edit'], ['gantt', 'Print proof', 'Print proof'],
+                ['scheduler', 'Studio A', 'Cover shoot'], ['scheduler', 'Studio B', 'Photo selects'], ['scheduler', 'Proof desk', 'Proof check']
+            ]) {
+                const sample = page.locator('#eq-cell-' + cell),
+                      row    = sample.locator('.neo-grid-cell.neo-locked-start').filter({hasText: label}),
+                      bar    = sample.locator('.neo-timeline-bar').filter({hasText: title});
+                // A locked cell can sit a border pixel under the center region.
+                await expect(row).toBeInViewport({ratio: .98});
+                await expect(bar).toBeInViewport({ratio: 1});
+                const a = await row.boundingBox(), b = await bar.boundingBox();
+                expect(b.x).toBeGreaterThanOrEqual(a.x + a.width - 1);
+                expect(b.y + b.height / 2).toBeGreaterThan(a.y);
+                expect(b.y + b.height / 2).toBeLessThan(a.y + a.height);
+                expect(await bar.locator('.neo-timeline-bar-label').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+            }
+
+            await expect(page.locator('#eq-cell-board .neo-board-card').filter({hasText: 'Cover brief'})).toBeInViewport({ratio: 1});
+            await expect(input).toHaveValue('Seed');
+            expect(await input.evaluate(el => {
+                const ctx = document.createElement('canvas').getContext('2d'), css = getComputedStyle(el);
+                ctx.font = css.font;
+                return el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) >= ctx.measureText(el.value).width
+            })).toBe(true);
+            await expect(chip.locator('.neo-chip-close-button')).toBeInViewport({ratio: 1});
+            const label = await chip.locator('.neo-chip-text').boundingBox(),
+                  close = await chip.locator('.neo-chip-close-button').boundingBox();
+            expect(close.x).toBeGreaterThanOrEqual(label.x + label.width);
+            expect((await chip.boundingBox()).width).toBeLessThan((await page.locator('#eq-cell-chip').boundingBox()).width / 2)
+        })
+    }
+
+    test('reports an unknown theme before mounting any sample', async ({page}) => {
+        await page.goto(stagePath + '?theme=missing');
+        await expect(page.getByRole('alert')).toHaveText('Unknown comparison theme: missing');
+        await expect(page.locator('#theme-equality-viewport')).toHaveCount(0)
+    })
+});
+
 /**
  * @summary End-to-end headless Chromium and CLI verification of `runThemeEquality`:
  * 1. Compares two independently produced theme builds across all registered matrix themes and both scopes (`0` differences).

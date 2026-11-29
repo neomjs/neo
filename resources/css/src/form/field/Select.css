@@ -89,7 +89,7 @@
                 );
                 background-position: right top;
                 background-repeat  : no-repeat;
-                background-size    : 22px 100%;
+                background-size    : var(--neo-selectfield-trigger-width) 100%;
                 display            : flex;
                 gap                : 6px;
                 line-height        : var(--neo-selectfield-input-line-height);
@@ -106,7 +106,8 @@
                     display      : block;
                     flex-shrink  : 0;
                     height       : 6px;
-                    margin       : 0 7.5px 0 auto;
+                    /* The 6 px box centres in the segment right of its divider */
+                    margin       : 0 calc((var(--neo-selectfield-trigger-width) - var(--neo-selectfield-trigger-border-width)) / 2 - 3px) 0 auto;
                     transform    : translateY(-1.5px) rotate(45deg);
                     transition   : transform 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1);
                     width        : 6px;

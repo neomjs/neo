@@ -1,9 +1,0 @@
-:where(.neo-theme-neo-dark) {
-    --neo-process-arrow-color     : var(--neo-yellow-700);
-    --neo-process-background-color: var(--neo-sem-color-surface-neutral-default);
-    --neo-process-icon-color      : var(--neo-yellow-600);
-    --neo-process-icon-size       : 2rem;
-    --neo-process-shadow-color    : rgba(0, 0, 0, .5);
-    --neo-process-color      : var(--neo-sem-color-text-neutral-subdued);
-    --neo-process-title-color     : var(--neo-sem-color-text-neutral-default);
-}

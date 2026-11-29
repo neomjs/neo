@@ -7,10 +7,12 @@
  * agent (neomjs.com answers other agents with a scriptless prerender), and from a built tree served on
  * loopback. It does so in every theme Neo scheme the surface lists, and saves both whole-viewport frames.
  *
- * The report's contract, per run (surface × scheme):
+ * The report's contract, per run (surface × scheme, plus the route when selected):
+ * - `route` and `frames`: for an explicit pathname, the requested path and its two frame paths.
  * - `outcome`: `differs` or `equal` when both sides loaded in the requested scheme; `new` when only `dev`
  *   loads, `dev-failed` when only the released site loads, `failed` when neither does, and
- *   `scheme-unverified` when a side painted another theme than the one requested. Only the first two carry rows.
+ *   `scheme-unverified` when a side painted another theme than requested, or `route-unverified` when the
+ *   final pathnames do not agree within the requested route. Only the first two carry rows.
  * - `sides.released` and `sides.dev`: `status` (`ok` or `error`), the theme class the main view `observed`, and
  *   `via`: `load` when the page loaded in that theme, `switcher` when its own theme switcher had to set it
  *   (a page that ignores `?theme=`), `null` when neither did.
@@ -34,14 +36,17 @@
  *
  *     npm run theme-release-compare -- --tree <built-export> --out <dir>
  *     npm run theme-release-compare -- --tree <built-export> --out <dir> --surfaces examples/dialog,examples/tooltip
+ *     npm run theme-release-compare -- --tree <built-export> --out <dir> --surfaces apps/portal --routes /learn,/news,/examples,/services
  */
-import {chromium}    from '@playwright/test';
-import {Command}     from 'commander';
-import fs            from 'node:fs';
-import http          from 'node:http';
-import path          from 'node:path';
-import process       from 'node:process';
-import isEntryModule from './isEntryModule.mjs';
+import {chromium}                                   from '@playwright/test';
+import {Command}                                    from 'commander';
+import fs                                           from 'node:fs';
+import http                                         from 'node:http';
+import path                                         from 'node:path';
+import process                                      from 'node:process';
+import {isManagedRoutePath, normalizeRoutePathname} from '../../src/util/Route.mjs';
+import {createFileServer}                           from './fileServer.mjs';
+import isEntryModule                                from './isEntryModule.mjs';
 
 /**
  * The released site's agent filter serves a scriptless prerender to headless and unknown agents.
@@ -333,12 +338,12 @@ export function diffSnapshots(released, dev, perGroup = Infinity) {
 /**
  * @summary Derives a run's outcome from its two sides.
  * @param {String} scheme The requested theme.
- * @param {Object} released `{status, observed}`
- * @param {Object} dev `{status, observed}`
- * @returns {String} `equal`, `differs`, `new`, `dev-failed`, `failed` or `scheme-unverified`; the first two
- * only after rows are known, so this returns `compare` for them.
+ * @param {Object} released `{status, observed, route}`
+ * @param {Object} dev `{status, observed, route}`
+ * @param {String|null} [route=null] Requested pathname for an explicit route run.
+ * @returns {String} `compare`, `new`, `dev-failed`, `failed`, `scheme-unverified` or `route-unverified`.
  */
-export function sideOutcome(scheme, released, dev) {
+export function sideOutcome(scheme, released, dev, route=null) {
     const releasedOk = released.status === 'ok',
           devOk      = dev.status === 'ok';
 
@@ -346,6 +351,10 @@ export function sideOutcome(scheme, released, dev) {
     if (!releasedOk)           return 'new';
     if (!devOk)                return 'dev-failed';
     if (released.observed !== scheme || dev.observed !== scheme) return 'scheme-unverified';
+
+    if (route && (released.route !== dev.route ||
+        (released.route !== route && !released.route?.startsWith(`${route}/`)))) return 'route-unverified';
+
     return 'compare'
 }
 
@@ -353,32 +362,40 @@ export function sideOutcome(scheme, released, dev) {
  * @summary Renders the run as Markdown for the release gate: totals first, the runs that could not be
  * compared, then one table per differing run.
  * @param {Object} result `{released, tree, runs}`, each run `{surface, scheme, outcome, sides, coverage, rows}`.
+ * Explicit route runs also have `route` and `frames`.
  * @returns {String}
  */
 export function formatReport(result) {
     const {runs} = result,
           count  = outcome => runs.filter(run => run.outcome === outcome).length,
-          side   = s => s ? (s.status === 'ok' ? `${s.observed ?? 'no theme'}${s.via === 'switcher' ? ' (via its theme switcher)' : ''}` : `error: ${s.error}`) : '?',
+          routed = runs.some(run => run.route),
+          label  = run => run.route ? `${run.surface} · \`${run.route}\`` : run.surface,
+          side   = s => s ? (s.status === 'ok' ? `${s.observed ?? 'no theme'}${s.via === 'switcher' ? ' (via its theme switcher)' : ''}${s.route ? ` at \`${s.route}\`` : ''}` : `error: ${s.error}`) : '?',
           lines  = [
               `# Released vs \`dev\``,
               '',
               `Released: ${result.released} · \`dev\` tree: \`${result.tree}\``,
               '',
-              `${runs.length} runs (surface × scheme): ${count('differs')} differ, ${count('equal')} equal, ${count('new')} new on \`dev\`, ` +
-              `${count('dev-failed')} fail on \`dev\` only, ${count('failed')} fail on both, ${count('scheme-unverified')} scheme unverified.`,
+              `${runs.length} runs (${routed ? 'surface × route × scheme' : 'surface × scheme'}): ${count('differs')} differ, ${count('equal')} equal, ${count('new')} new on \`dev\`, ` +
+              `${count('dev-failed')} fail on \`dev\` only, ${count('failed')} fail on both, ${count('scheme-unverified')} scheme unverified` +
+              (routed ? `, ${count('route-unverified')} route unverified.` : '.'),
               '',
               'Elements that only appear after an interaction (a tooltip\'s bubble, a menu, a drag proxy) are never sampled. ' +
               '"Owner" is measured: overriding it changed the `dev` value. "Equal value" only shares the value.'
           ];
 
-    for (const run of runs.filter(run => !['differs', 'equal'].includes(run.outcome))) {
-        lines.push(`- **${run.surface}** · ${run.scheme}: ${run.outcome} (released: ${side(run.sides?.released)}; \`dev\`: ${side(run.sides?.dev)})`)
+    for (const run of runs.filter(run => run.route || !['differs', 'equal'].includes(run.outcome))) {
+        const frameLinks = Object.entries(run.frames || {}).filter(([kind]) => run.sides?.[kind]?.status === 'ok')
+            .map(([kind, file]) => `[${kind} frame](${file})`);
+
+        lines.push(`- **${label(run)}** · ${run.scheme}: ${run.outcome} (released: ${side(run.sides?.released)}; \`dev\`: ${side(run.sides?.dev)})` +
+            (frameLinks.length ? ` · ${frameLinks.join(' · ')}` : ''))
     }
 
     for (const run of runs.filter(run => run.outcome === 'differs')) {
         const sampled = Object.entries(run.coverage || {}).map(([group, [a, b]]) => `${group} ${a}/${b}`).join(', ');
 
-        lines.push('', `## ${run.surface} · ${run.scheme.replace('neo-theme-', '')}`, '',
+        lines.push('', `## ${label(run)} · ${run.scheme.replace('neo-theme-', '')}`, '',
             `Sampled (released/\`dev\`): ${sampled || 'nothing'}`, '',
             '| Element | Property | Released | `dev` | Owner | Equal value |',
             '| :--- | :--- | :--- | :--- | :--- | :--- |');
@@ -396,15 +413,16 @@ export function formatReport(result) {
 /**
  * @summary Serves one built tree read-only on loopback.
  * @param {String} root
+ * @param {String} [spaRoot] The selected pathname app for explicit route comparisons.
  * @returns {Promise<{server: http.Server, port: Number}>}
  */
-function serveTree(root) {
+function serveTree(root, spaRoot) {
     const types = {
         '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json',
         '.mjs': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2'
     };
 
-    const server = http.createServer((request, response) => {
+    const server = spaRoot ? createFileServer({root, spaRoot}) : http.createServer((request, response) => {
         const pathname = decodeURIComponent(new URL(request.url, 'http://x').pathname),
               file     = path.resolve(root, '.' + (pathname.endsWith('/') ? pathname + 'index.html' : pathname));
 
@@ -476,13 +494,13 @@ export function readElements({elementSet, properties, perGroup}) {
                   values = {},
                   vars   = [];
 
-            // The color a reader sees is the one its text paints in. A button's label child can override the
-            // button's own `color`, so `color` is read where the first text node paints.
-            const walker   = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {acceptNode: node => node.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP}),
-                  textHost = walker.nextNode()?.parentElement || el;
+            // A label child can override the control's typography. Read the first text node's paint host.
+            const walker    = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {acceptNode: node => node.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP}),
+                  textHost  = walker.nextNode()?.parentElement || el,
+                  textStyle = textHost === el ? style : getComputedStyle(textHost);
 
             for (const property of properties) {
-                const value = (property === 'color' ? getComputedStyle(textHost) : style).getPropertyValue(property);
+                const value = (['color', 'font-size', 'font-weight'].includes(property) ? textStyle : style).getPropertyValue(property);
                 values[property] = isColor(property) ? toSrgb(value) : value
             }
 
@@ -607,7 +625,7 @@ export function resolveOwners(queries) {
 
         let host = el;
 
-        if (property === 'color') {
+        if (inherited.has(property)) {
             const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {acceptNode: node => node.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP});
             host = walker.nextNode()?.parentElement || el
         }
@@ -726,7 +744,7 @@ export async function enforceScheme(page, scheme, timeoutMs) {
  * @param {String} scheme
  * @param {String} framePath
  * @param {Object} options `{perGroup, settleMs, timeoutMs}`
- * @returns {Promise<Object>} `{status, error, observed, via, elements, page, context}`; the caller closes `context`.
+ * @returns {Promise<Object>} `{status, error, observed, via, route, elements, page, context}`; the caller closes `context`.
  */
 async function captureSide(browser, url, scheme, framePath, {perGroup, settleMs, timeoutMs}) {
     const context = await browser.newContext({userAgent: RELEASED_USER_AGENT, viewport: {width: 1280, height: 800}, colorScheme: scheme.endsWith('dark') ? 'dark' : 'light'}),
@@ -740,10 +758,13 @@ async function captureSide(browser, url, scheme, framePath, {perGroup, settleMs,
         const {observed, via} = await enforceScheme(page, scheme, timeoutMs);
 
         via === 'switcher' && await page.waitForTimeout(settleMs);
+
         await page.screenshot({path: framePath});
 
-        const elements = await page.evaluate(readElements, {elementSet: ELEMENT_SET, properties: PROPERTIES, perGroup: perGroup + PAIRING_SLACK});
-        return {status: 'ok', observed, via, elements, page, context}
+        const elements = await page.evaluate(readElements, {elementSet: ELEMENT_SET, properties: PROPERTIES, perGroup: perGroup + PAIRING_SLACK}),
+              route    = normalizeRoutePathname(new URL(page.url()).pathname);
+
+        return {status: 'ok', observed, via, route, elements, page, context}
     } catch (error) {
         return {status: 'error', error: error.message.split('\n')[0], context}
     }
@@ -769,56 +790,94 @@ function coverageOf(released = [], dev = [], perGroup) {
 }
 
 /**
+ * @summary Validates explicit pathnames for one selected application and keeps the entry-page default.
+ * @param {String} tree
+ * @param {Object[]} surfaces The selected surfaces present in the built tree.
+ * @param {Object} options `{surfaces, routes}` from the command or programmatic caller.
+ * @returns {Array<String|null>} Canonical pathnames, or `[null]` for the entry-page run.
+ */
+function comparisonRoutes(tree, surfaces, options) {
+    if (options.routes === undefined) return [null];
+
+    if (options.surfaces?.length !== 1 || surfaces.length !== 1 || !Array.isArray(options.routes) || !options.routes.length) {
+        throw new Error('--routes requires a nonempty route list and exactly one selected surface')
+    }
+
+    const {surface} = surfaces[0],
+          config    = JSON.parse(fs.readFileSync(path.join(tree, surface, 'neo-config.json'), 'utf8')),
+          origin    = 'http://localhost';
+
+    if (config.routerMode !== 'pathname') throw new Error(`--routes requires pathname routing in ${surface}`);
+
+    return [...new Set(options.routes.map(route => {
+        const url = new URL(route, origin);
+
+        if (!route.startsWith('/') || url.origin !== origin || url.search || url.hash ||
+            !isManagedRoutePath(url.pathname, config.routerIgnorePaths)) {
+            throw new Error(`Expected a managed root-relative pathname in ${surface}: ${route}`)
+        }
+
+        return normalizeRoutePathname(url.pathname)
+    }))]
+}
+
+/**
  * @summary Runs the comparison and writes `report.json`, `report.md` and the frames under `out`.
- * @param {Object} options `{tree, out, released, surfaces, perGroup, settleMs, timeoutMs}`
+ * @param {Object} options `{tree, out, released, surfaces, routes, perGroup, settleMs, timeoutMs}`
  * @returns {Promise<Object>} The result `formatReport()` renders.
  */
 export async function runReleaseCompare(options) {
-    const tree           = path.resolve(options.tree),
-          out            = path.resolve(options.out),
-          frames         = path.join(out, 'frames'),
-          wanted         = options.surfaces ? new Set(options.surfaces) : null,
-          surfaces       = discoverSurfaces(tree).filter(entry => !wanted || wanted.has(entry.surface)),
-          {server, port} = await serveTree(tree),
-          browser        = await chromium.launch({headless: true}),
+    const tree     = path.resolve(options.tree),
+          out      = path.resolve(options.out),
+          frames   = path.join(out, 'frames'),
+          wanted   = options.surfaces ? new Set(options.surfaces) : null,
+          surfaces = discoverSurfaces(tree).filter(entry => !wanted || wanted.has(entry.surface)),
+          routes   = comparisonRoutes(tree, surfaces, options),
+          pages    = surfaces.flatMap(({surface, schemes}) => routes.flatMap((route, routeIndex) =>
+              schemes.map(scheme => ({surface, scheme, route, routeIndex})))),
+          {server, port} = await serveTree(tree, routes[0] === null ? undefined : surfaces[0].surface),
           result         = {released: options.released, tree, runs: []};
 
-    fs.mkdirSync(frames, {recursive: true});
+    let browser;
 
     try {
-        for (const {surface, schemes} of surfaces) {
-            for (const scheme of schemes) {
-                const slug     = `${surface.replaceAll('/', '-')}-${scheme.replace('neo-theme-neo-', '')}`,
-                      page     = `/${surface}/index.html?theme=${scheme}`,
-                      released = await captureSide(browser, options.released + page, scheme, path.join(frames, `${slug}-released.png`), options),
-                      dev      = await captureSide(browser, `http://127.0.0.1:${port}${page}`, scheme, path.join(frames, `${slug}-dev.png`), options),
-                      summary  = side => ({status: side.status, ...(side.error && {error: side.error}), observed: side.observed ?? null, via: side.via ?? null}),
-                      run      = {surface, scheme, sides: {released: summary(released), dev: summary(dev)}};
+        browser = await chromium.launch({headless: true});
+        fs.mkdirSync(frames, {recursive: true});
 
-                try {
-                    run.coverage = coverageOf(released.elements, dev.elements, options.perGroup);
-                    run.outcome  = sideOutcome(scheme, run.sides.released, run.sides.dev);
+        for (const {surface, scheme, route, routeIndex} of pages) {
+            const suffix     = route ? `-route-${routeIndex + 1}` : '',
+                  slug       = `${surface.replaceAll('/', '-')}-${scheme.replace('neo-theme-neo-', '')}${suffix}`,
+                  page       = `${route ?? `/${surface}/index.html`}?theme=${scheme}`,
+                  framePaths = {released: `frames/${slug}-released.png`, dev: `frames/${slug}-dev.png`},
+                  summary    = side => ({status: side.status, ...(side.error && {error: side.error}), observed: side.observed ?? null,
+                      via: side.via ?? null, ...(route && {route: side.route ?? null})}),
+                  released   = await captureSide(browser, options.released + page, scheme, path.join(out, framePaths.released), options),
+                  dev        = await captureSide(browser, `http://127.0.0.1:${port}${page}`, scheme, path.join(out, framePaths.dev), options),
+                  run        = {surface, scheme, ...(route && {route, frames: framePaths}), sides: {released: summary(released), dev: summary(dev)}};
 
-                    if (run.outcome === 'compare') {
-                        run.rows    = diffSnapshots(released.elements, dev.elements, options.perGroup);
-                        run.outcome = run.rows.length ? 'differs' : 'equal';
+            try {
+                run.coverage = coverageOf(released.elements, dev.elements, options.perGroup);
+                run.outcome  = sideOutcome(scheme, run.sides.released, run.sides.dev, route);
 
-                        const queries = run.rows.filter(row => row.property !== '(element)').map(row => ({group: row.group, index: row.devIndex, property: row.property})),
-                              owners  = queries.length ? await dev.page.evaluate(resolveOwners, queries) : [];
+                if (run.outcome === 'compare') {
+                    run.rows    = diffSnapshots(released.elements, dev.elements, options.perGroup);
+                    run.outcome = run.rows.length ? 'differs' : 'equal';
 
-                        run.rows.filter(row => row.property !== '(element)').forEach((row, i) => {row.owner = owners[i]})
-                    }
-                } finally {
-                    await released.context.close();
-                    await dev.context.close()
+                    const queries = run.rows.filter(row => row.property !== '(element)').map(row => ({group: row.group, index: row.devIndex, property: row.property})),
+                          owners  = queries.length ? await dev.page.evaluate(resolveOwners, queries) : [];
+
+                    run.rows.filter(row => row.property !== '(element)').forEach((row, i) => {row.owner = owners[i]})
                 }
-
-                result.runs.push(run);
-                console.log(`${surface} · ${scheme}: ${run.outcome}${run.rows ? ` (${run.rows.length} rows)` : ''}`)
+            } finally {
+                await released.context.close();
+                await dev.context.close()
             }
+
+            result.runs.push(run);
+            console.log(`${surface}${route ? ` · ${route}` : ''} · ${scheme}: ${run.outcome}${run.rows ? ` (${run.rows.length} rows)` : ''}`)
         }
     } finally {
-        await browser.close();
+        await browser?.close();
         server.close()
     }
 
@@ -842,6 +901,7 @@ export async function main(argv = process.argv) {
         .requiredOption('--out <dir>', 'where frames and the report are written')
         .option('--released <url>', 'the released site', 'https://neomjs.com')
         .option('--surfaces <list>', 'comma-separated surfaces, e.g. examples/dialog (default: every theme-Neo surface)')
+        .option('--routes <list>', 'comma-separated pathnames for one selected surface, e.g. /learn,/news')
         .option('--per-group <n>', 'elements compared per group', '6')
         .option('--settle-ms <n>', 'wait after the first render before reading', '1500')
         .option('--timeout-ms <n>', 'per-page load timeout', '30000')
@@ -854,6 +914,7 @@ export async function main(argv = process.argv) {
         out      : opts.out,
         released : opts.released.replace(/\/$/, ''),
         surfaces : opts.surfaces?.split(',').map(entry => entry.trim()).filter(Boolean),
+        routes   : opts.routes?.split(',').map(entry => entry.trim()).filter(Boolean),
         perGroup : Number(opts.perGroup),
         settleMs : Number(opts.settleMs),
         timeoutMs: Number(opts.timeoutMs)

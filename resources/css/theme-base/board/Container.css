@@ -13,7 +13,7 @@
     --neo-board-column-background         : var(--neo-color-background-surface);
     --neo-board-column-border-color       : var(--neo-color-border-default);
     --neo-board-column-color              : var(--neo-color-text-default);
-    --neo-board-badge-background          : var(--neo-color-background-neutral-active);
+    --neo-board-badge-background          : var(--neo-color-background-neutral-hover);
     --neo-board-badge-color               : var(--neo-color-text-muted);
     --neo-board-overdue-background        : var(--neo-color-background-danger-subtle);
     --neo-board-overdue-border-color      : var(--neo-color-border-danger);

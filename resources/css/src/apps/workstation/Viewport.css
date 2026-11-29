@@ -625,6 +625,7 @@ body:has(.workstation-viewport) .neo-grid-container.neo-dragproxy .neo-grid-head
 }
 
 /* ScalePane's grid CELL classes — they ride the pane's own grid, so they travel with it. */
+.workstation-heat   {color: var(--workstation-ink)}
 .workstation-heat-0 {background: color-mix(in srgb, var(--workstation-panel-2) 92%, var(--workstation-signal))}
 .workstation-heat-1 {background: color-mix(in srgb, var(--workstation-panel-2) 84%, var(--workstation-signal))}
 .workstation-heat-2 {background: color-mix(in srgb, var(--workstation-panel-2) 76%, var(--workstation-signal))}

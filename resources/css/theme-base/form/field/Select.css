@@ -44,4 +44,5 @@
     --neo-selectfield-trigger-border-width           : var(--neo-border-width-thin);
     --neo-selectfield-trigger-color                  : var(--neo-color-text-muted);
     --neo-selectfield-trigger-color-hover            : var(--neo-color-text-accent);
+    --neo-selectfield-trigger-width                  : var(--neo-trigger-width);
 }

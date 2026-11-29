@@ -1,0 +1,5 @@
+[class*="neo-theme-"] { /* .neo-phone-photo-strip */
+    --neo-photo-strip-background-color        : var(--neo-color-background-canvas);
+    --neo-photo-strip-caption-background-color: var(--neo-color-background-surface-raised);
+    --neo-photo-strip-text-color              : var(--neo-color-text-default);
+}

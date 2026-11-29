@@ -1,0 +1,32 @@
+[class*="neo-theme-"] {
+    --neo-mobile-search-badge-color               : var(--neo-color-text-muted);
+    --neo-mobile-search-badge-font-size           : var(--neo-font-size-caption);
+    --neo-mobile-search-border                    : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-mobile-search-chip-gap                  : var(--neo-space-2);
+    --neo-mobile-search-controls-background-color : var(--neo-color-background-surface);
+    --neo-mobile-search-controls-gap              : var(--neo-space-3);
+    --neo-mobile-search-controls-padding          : var(--neo-space-3) var(--neo-space-4);
+    --neo-mobile-search-empty-padding             : var(--neo-space-6) var(--neo-space-4);
+    --neo-mobile-search-muted-color               : var(--neo-color-text-muted);
+    --neo-mobile-search-padding                   : var(--neo-space-4);
+    --neo-mobile-search-row-gap                   : var(--neo-space-1);
+    --neo-mobile-search-row-header-gap            : var(--neo-space-2);
+    --neo-mobile-search-row-min-height            : var(--neo-control-height-large);
+    --neo-mobile-search-row-padding               : var(--neo-space-3) var(--neo-space-4);
+    --neo-mobile-search-row-title-font-size       : var(--neo-font-size-body);
+    --neo-mobile-search-row-title-font-weight     : var(--neo-font-weight-semibold);
+    --neo-mobile-search-status-font-size          : var(--neo-font-size-small);
+    --neo-mobile-search-status-font-weight        : var(--neo-font-weight-medium);
+    --neo-mobile-search-subtitle-color            : var(--neo-color-text-accent);
+    --neo-mobile-search-subtitle-font-size        : var(--neo-font-size-caption);
+    --neo-mobile-search-subtitle-font-weight      : var(--neo-font-weight-medium);
+    --neo-mobile-search-summary-font-size         : var(--neo-font-size-small);
+    --neo-mobile-search-summary-line-height       : var(--neo-line-height-normal);
+    --neo-mobile-search-surface-background-color  : var(--neo-color-background-surface);
+    --neo-mobile-search-title-color               : var(--neo-color-text-default);
+    --neo-mobile-search-title-font-size           : var(--neo-font-size-heading-3);
+    --neo-mobile-search-title-font-weight         : var(--neo-font-weight-bold);
+    --neo-mobile-search-toolbar-gap               : var(--neo-space-2);
+    --neo-mobile-search-toolbar-height            : var(--neo-control-height-large);
+    --neo-mobile-search-touch-min                 : var(--neo-control-height-small);
+}

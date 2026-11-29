@@ -870,9 +870,9 @@
             "reason": "DOM class is .neo-calendar-weekcomponent"
         },
         "--c-w-event-resizable-color": {
-            "to": "--neo-calendar-week-event-resizable-color",
+            "dropped": true,
             "rule": "neo-prefix+component-stem",
-            "reason": "DOM class is .neo-calendar-weekcomponent"
+            "reason": "No Calendar CSS rule or runtime consumer reads this obsolete resize color."
         },
         "--c-w-header-background-color": {
             "to": "--neo-calendar-week-header-background-color",
