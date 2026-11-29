@@ -522,6 +522,23 @@ export function isCssTargetFolder(cssRootsOrRoot, folderName) {
 }
 
 /**
+ * @summary Lists the direct child directories of the CSS roots that no theme build reads, by the rule of
+ * {@link isCssTargetFolder}: not `src`, not `theme-base`, and no theme class maps to them. Their sheets are never
+ * built, so a workspace that keeps a folder after its theme moved elsewhere would lose them without a word;
+ * the theme builder names each one instead.
+ * @param {String[]} cssRoots Ordered CSS source roots (Engine, declared packages, workspace).
+ * @returns {Object[]} `{folder, root}` per skipped directory, in root order, folders sorted by name.
+ */
+export function skippedCssFolders(cssRoots) {
+    const targets = new Set(['src', 'theme-base', ...resolveThemeFolders({cssRoots, includeWorkspaceMap: false})]);
+
+    return cssRoots.flatMap(root => !fs.existsSync(root) ? [] : fs.readdirSync(root, {withFileTypes: true})
+        .filter(entry => entry.isDirectory() && !entry.isSymbolicLink() && !targets.has(entry.name))
+        .map(entry => ({folder: entry.name, root}))
+        .sort((a, b) => a.folder.localeCompare(b.folder)))
+}
+
+/**
  * @summary Builds the `class → folders` map for `resources/theme-map.json` from the effective `Global.css`
  * of each non-`src`, non-`theme-base` directory across `cssRoots` (later roots override same-folder sheets).
  * @param {String[]} cssRoots Ordered CSS source roots (Engine, declared packages, workspace).

@@ -46,7 +46,7 @@ const
  * declare resolved to nothing before theme-base either. Closed on purpose: a new theme without roles still fails.
  * @type {Set<String>}
  */
-export const PRE_ROLE_THEMES = new Set(['theme-cyberpunk', 'theme-dark', 'theme-light']);
+export const PRE_ROLE_THEMES = new Set(['theme-cyberpunk']);
 
 /**
  * The trees this guard reads, as repo-relative globs (the form a workflow `paths:` filter takes).
