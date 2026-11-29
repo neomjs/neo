@@ -11,7 +11,16 @@ const [devTree, headTree] = process.argv.slice(2),
       require  = createRequire(path.join(headTree, 'package.json')),
       {chromium} = require('playwright'),
       UA       = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
-      surfaces = [
+      surfaces = process.argv[4] === 'segmented' ? [
+          {name: 'board-carddesigns-segmented', url: 'examples/board/cardDesigns/index.html', inner: '.editorial-segmented', bar: null}
+      ] : process.argv[4] === 'groups' ? [
+          {name: 'gantt-basic-zoom',        url: 'examples/gantt/basic/index.html',             inner: '.project-zoom-group',   bar: null},
+          {name: 'gantt-bigdata-zoom',      url: 'examples/gantt/bigData/index.html',           inner: '.programme-zoom-group', bar: null},
+          {name: 'scheduler-basic-zoom',    url: 'examples/scheduler/basic/index.html',         inner: '.studio-zoom-group',    bar: null},
+          {name: 'scheduler-dragresize-snap', url: 'examples/scheduler/dragAndResize/index.html', inner: '.depot-snap-group',   bar: null},
+          {name: 'scheduler-timezones-track', url: 'examples/scheduler/timeZones/index.html',   inner: '.tz-zones',             bar: null},
+          {name: 'scheduler-zoom-track',    url: 'examples/scheduler/zoom/index.html',          inner: '.venue-levels',         bar: null}
+      ] : [
           {name: 'portal-header', url: 'apps/portal/index.html',                 inner: '.portal-header-actions',         bar: '.portal-header-toolbar', switcher: true},
           {name: 'sidebyside',    url: 'examples/layout/sideBySide/index.html',  inner: '.examples-layouts-group',        bar: null},
           {name: 'breadcrumb',    url: 'examples/toolbar/breadcrumb/index.html', inner: '.neo-breadcrumb-folders-header', bar: '.neo-breadcrumb-toolbar', region: true}
@@ -79,7 +88,7 @@ for (const s of surfaces) {
     }
 }
 
-fs.writeFileSync(path.join(out, 'frames.json'), JSON.stringify(report, null, 1));
+fs.writeFileSync(path.join(out, process.argv[4] === 'groups' ? 'frames-groups.json' : 'frames.json'), JSON.stringify(report, null, 1));
 await browser.close();
 dev.server.close();
 head.server.close();

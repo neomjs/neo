@@ -1,0 +1,102 @@
+{
+ "board-carddesigns-segmented-dark": {
+  "size": "1280x85",
+  "differing": 0,
+  "box": null
+ },
+ "board-carddesigns-segmented-light": {
+  "size": "1280x85",
+  "differing": 0,
+  "box": null
+ },
+ "breadcrumb-dark": {
+  "size": "1248x75",
+  "differing": 14830,
+  "box": "8,8 → 1239,57"
+ },
+ "breadcrumb-light": {
+  "size": "1248x75",
+  "differing": 0,
+  "box": null
+ },
+ "gantt-basic-zoom-dark": {
+  "size": "1280x88",
+  "differing": 252,
+  "box": "1015,15 → 1133,48"
+ },
+ "gantt-basic-zoom-light": {
+  "size": "1280x88",
+  "differing": 0,
+  "box": null
+ },
+ "gantt-bigdata-zoom-dark": {
+  "size": "1280x88",
+  "differing": 24,
+  "box": "1012,16 → 1133,47"
+ },
+ "gantt-bigdata-zoom-light": {
+  "size": "1280x88",
+  "differing": 0,
+  "box": null
+ },
+ "portal-header-dark": {
+  "size": "1280x82",
+  "differing": 16515,
+  "box": "0,0 → 1279,57"
+ },
+ "portal-header-light": {
+  "size": "1280x82",
+  "differing": 3515,
+  "box": "27,0 → 432,57"
+ },
+ "scheduler-basic-zoom-dark": {
+  "size": "1280x100",
+  "differing": 24,
+  "box": "1021,21 → 1129,54"
+ },
+ "scheduler-basic-zoom-light": {
+  "size": "1280x100",
+  "differing": 0,
+  "box": null
+ },
+ "scheduler-dragresize-snap-dark": {
+  "size": "1280x80",
+  "differing": 1781,
+  "box": "869,12 → 1133,43"
+ },
+ "scheduler-dragresize-snap-light": {
+  "size": "1280x80",
+  "differing": 0,
+  "box": null
+ },
+ "scheduler-timezones-track-dark": {
+  "size": "1280x80",
+  "differing": 0,
+  "box": null
+ },
+ "scheduler-timezones-track-light": {
+  "size": "1280x80",
+  "differing": 0,
+  "box": null
+ },
+ "scheduler-zoom-track-dark": {
+  "size": "1280x80",
+  "differing": 0,
+  "box": null
+ },
+ "scheduler-zoom-track-light": {
+  "size": "1280x80",
+  "differing": 0,
+  "box": null
+ },
+ "sidebyside-dark": {
+  "size": "1280x80",
+  "differing": 10441,
+  "box": "20,20 → 548,51"
+ },
+ "sidebyside-light": {
+  "size": "1280x80",
+  "differing": 0,
+  "box": null
+ }
+}

@@ -1,0 +1,73 @@
+{
+ "examples/board/cardDesigns": {
+  "head": [
+   "editorial-issue-pill.neo-label 162x22 rgb(23, 35, 52) on rgb(16, 23, 34)"
+  ],
+  "released": [
+   "editorial-issue-pill.neo-label 162x22 rgb(23, 35, 52) on rgb(16, 23, 34)",
+   "editorial-segmented.neo-container 273x40 rgb(11, 16, 23) on rgb(16, 23, 34)"
+  ]
+ },
+ "examples/gantt/basic": {
+  "head": [
+   "neo-timeline-header.neo-grid-header-button.neo-draggable 1872x56 rgb(22, 28, 38) on oklch(0.28 0.022 270)",
+   "neo-timeline-non-working 288x28 rgba(255, 255, 255, 0.03) on oklch(0.28 0.022 270)"
+  ],
+  "released": [
+   "project-zoom-group.neo-container 120x34 rgb(13, 15, 18) on rgb(23, 30, 44)",
+   "neo-timeline-header.neo-grid-header-button.neo-draggable 1872x56 rgb(22, 28, 38) on rgb(13, 15, 18)",
+   "neo-timeline-non-working 288x28 rgba(255, 255, 255, 0.03) on rgb(13, 15, 18)"
+  ]
+ },
+ "examples/gantt/bigData": {
+  "head": [
+   "programme-counts.neo-label 157x22 rgb(31, 43, 64) on rgb(23, 30, 44)",
+   "neo-timeline-header.neo-grid-header-button.neo-draggable 9979x56 rgb(22, 28, 38) on oklch(0.28 0.022 270)"
+  ],
+  "released": [
+   "programme-counts.neo-label 157x22 rgb(31, 43, 64) on rgb(23, 30, 44)",
+   "programme-zoom-group.neo-container 125x32 rgb(13, 15, 18) on rgb(23, 30, 44)",
+   "neo-timeline-header.neo-grid-header-button.neo-draggable 9979x56 rgb(22, 28, 38) on rgb(13, 15, 18)"
+  ]
+ },
+ "examples/scheduler/basic": {
+  "head": [
+   "neo-timeline-header.neo-grid-header-button.neo-draggable 1440x56 rgb(22, 28, 38) on oklch(0.28 0.022 270)"
+  ],
+  "released": [
+   "studio-zoom-group.neo-container 112x34 rgb(13, 15, 18) on rgb(23, 30, 44)",
+   "neo-timeline-header.neo-grid-header-button.neo-draggable 1440x56 rgb(22, 28, 38) on rgb(13, 15, 18)"
+  ]
+ },
+ "examples/scheduler/dragAndResize": {
+  "head": [
+   "depot-badge.neo-label 231x22 rgb(31, 43, 64) on rgb(23, 30, 44)",
+   "neo-timeline-header.neo-grid-header-button.neo-draggable 1584x56 rgb(22, 28, 38) on oklch(0.28 0.022 270)"
+  ],
+  "released": [
+   "depot-badge.neo-label 231x22 rgb(31, 43, 64) on rgb(23, 30, 44)",
+   "depot-snap-group.neo-container 268x32 rgb(13, 15, 18) on rgb(23, 30, 44)",
+   "neo-timeline-header.neo-grid-header-button.neo-draggable 1584x56 rgb(22, 28, 38) on rgb(13, 15, 18)"
+  ]
+ },
+ "examples/scheduler/timeZones": {
+  "head": [
+   "tz-zones.neo-container 304x32 oklch(0.168 0.008 270) on rgb(22, 28, 38)",
+   "neo-timeline-header.neo-grid-header-button.neo-draggable 4320x56 rgb(22, 28, 38) on oklch(0.28 0.022 270)"
+  ],
+  "released": [
+   "tz-zones.neo-container 321x32 rgb(13, 15, 18) on rgb(22, 28, 38)",
+   "neo-timeline-header.neo-grid-header-button.neo-draggable 4320x56 rgb(22, 28, 38) on rgb(13, 15, 18)"
+  ]
+ },
+ "examples/scheduler/zoom": {
+  "head": [
+   "venue-levels.neo-container 214x32 oklch(0.168 0.008 270) on rgb(22, 28, 38)",
+   "neo-timeline-header.neo-grid-header-button.neo-draggable 5040x56 rgb(22, 28, 38) on oklch(0.28 0.022 270)"
+  ],
+  "released": [
+   "venue-levels.neo-container 214x32 rgb(13, 15, 18) on rgb(22, 28, 38)",
+   "neo-timeline-header.neo-grid-header-button.neo-draggable 5040x56 rgb(22, 28, 38) on rgb(13, 15, 18)"
+  ]
+ }
+}

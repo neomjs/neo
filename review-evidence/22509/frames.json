@@ -1,164 +1,56 @@
 [
  {
-  "surface": "portal-header",
+  "surface": "board-carddesigns-segmented",
   "scheme": "light",
   "side": "released",
-  "inner": "rgb(255, 255, 255)",
+  "inner": "rgb(241, 245, 249)",
   "bar": "rgb(255, 255, 255)",
   "observed": "neo-theme-neo-light",
-  "file": "portal-header-light-released.png"
+  "file": "board-carddesigns-segmented-light-released.png"
  },
  {
-  "surface": "portal-header",
+  "surface": "board-carddesigns-segmented",
   "scheme": "light",
   "side": "dev",
-  "inner": "oklch(0.985 0.002 270)",
-  "bar": "rgb(255, 255, 255)",
+  "inner": "rgb(241, 245, 249)",
+  "bar": "rgb(241, 245, 249)",
   "observed": "neo-theme-neo-light",
-  "file": "portal-header-light-dev.png"
+  "file": "board-carddesigns-segmented-light-dev.png"
  },
  {
-  "surface": "portal-header",
+  "surface": "board-carddesigns-segmented",
   "scheme": "light",
   "side": "head",
-  "inner": "rgba(0, 0, 0, 0)",
-  "bar": "rgb(255, 255, 255)",
+  "inner": "rgb(241, 245, 249)",
+  "bar": "rgb(241, 245, 249)",
   "observed": "neo-theme-neo-light",
-  "file": "portal-header-light-head.png"
+  "file": "board-carddesigns-segmented-light-head.png"
  },
  {
-  "surface": "portal-header",
+  "surface": "board-carddesigns-segmented",
   "scheme": "dark",
   "side": "released",
-  "inner": "rgb(13, 15, 18)",
-  "bar": "rgb(13, 15, 18)",
+  "inner": "rgb(11, 16, 23)",
+  "bar": "rgb(16, 23, 34)",
   "observed": "neo-theme-neo-dark",
-  "file": "portal-header-dark-released.png"
+  "file": "board-carddesigns-segmented-dark-released.png"
  },
  {
-  "surface": "portal-header",
+  "surface": "board-carddesigns-segmented",
   "scheme": "dark",
   "side": "dev",
-  "inner": "oklch(0.168 0.008 270)",
-  "bar": "oklch(0.28 0.022 270)",
+  "inner": "rgb(11, 16, 23)",
+  "bar": "rgb(11, 16, 23)",
   "observed": "neo-theme-neo-dark",
-  "file": "portal-header-dark-dev.png"
+  "file": "board-carddesigns-segmented-dark-dev.png"
  },
  {
-  "surface": "portal-header",
+  "surface": "board-carddesigns-segmented",
   "scheme": "dark",
   "side": "head",
-  "inner": "rgba(0, 0, 0, 0)",
-  "bar": "oklch(0.28 0.022 270)",
+  "inner": "rgb(11, 16, 23)",
+  "bar": "rgb(11, 16, 23)",
   "observed": "neo-theme-neo-dark",
-  "file": "portal-header-dark-head.png"
- },
- {
-  "surface": "sidebyside",
-  "scheme": "light",
-  "side": "released",
-  "inner": "rgb(255, 255, 255)",
-  "bar": "rgb(255, 255, 255)",
-  "observed": "neo-theme-neo-light",
-  "file": "sidebyside-light-released.png"
- },
- {
-  "surface": "sidebyside",
-  "scheme": "light",
-  "side": "dev",
-  "inner": "oklch(0.985 0.002 270)",
-  "bar": "rgb(255, 255, 255)",
-  "observed": "neo-theme-neo-light",
-  "file": "sidebyside-light-dev.png"
- },
- {
-  "surface": "sidebyside",
-  "scheme": "light",
-  "side": "head",
-  "inner": "rgba(0, 0, 0, 0)",
-  "bar": "rgb(255, 255, 255)",
-  "observed": "neo-theme-neo-light",
-  "file": "sidebyside-light-head.png"
- },
- {
-  "surface": "sidebyside",
-  "scheme": "dark",
-  "side": "released",
-  "inner": "rgb(13, 15, 18)",
-  "bar": "rgb(13, 15, 18)",
-  "observed": "neo-theme-neo-dark",
-  "file": "sidebyside-dark-released.png"
- },
- {
-  "surface": "sidebyside",
-  "scheme": "dark",
-  "side": "dev",
-  "inner": "oklch(0.168 0.008 270)",
-  "bar": "oklch(0.28 0.022 270)",
-  "observed": "neo-theme-neo-dark",
-  "file": "sidebyside-dark-dev.png"
- },
- {
-  "surface": "sidebyside",
-  "scheme": "dark",
-  "side": "head",
-  "inner": "rgba(0, 0, 0, 0)",
-  "bar": "oklch(0.28 0.022 270)",
-  "observed": "neo-theme-neo-dark",
-  "file": "sidebyside-dark-head.png"
- },
- {
-  "surface": "breadcrumb",
-  "scheme": "light",
-  "side": "released",
-  "inner": "rgb(255, 255, 255)",
-  "bar": "rgb(255, 255, 255)",
-  "observed": "neo-theme-neo-light",
-  "file": "breadcrumb-light-released.png"
- },
- {
-  "surface": "breadcrumb",
-  "scheme": "light",
-  "side": "dev",
-  "inner": "oklch(0.985 0.002 270)",
-  "bar": "rgb(255, 255, 255)",
-  "observed": "neo-theme-neo-light",
-  "file": "breadcrumb-light-dev.png"
- },
- {
-  "surface": "breadcrumb",
-  "scheme": "light",
-  "side": "head",
-  "inner": "rgb(255, 255, 255)",
-  "bar": "rgb(255, 255, 255)",
-  "observed": "neo-theme-neo-light",
-  "file": "breadcrumb-light-head.png"
- },
- {
-  "surface": "breadcrumb",
-  "scheme": "dark",
-  "side": "released",
-  "inner": "rgb(13, 15, 18)",
-  "bar": "rgb(13, 15, 18)",
-  "observed": "neo-theme-neo-dark",
-  "file": "breadcrumb-dark-released.png"
- },
- {
-  "surface": "breadcrumb",
-  "scheme": "dark",
-  "side": "dev",
-  "inner": "oklch(0.168 0.008 270)",
-  "bar": "oklch(0.28 0.022 270)",
-  "observed": "neo-theme-neo-dark",
-  "file": "breadcrumb-dark-dev.png"
- },
- {
-  "surface": "breadcrumb",
-  "scheme": "dark",
-  "side": "head",
-  "inner": "oklch(0.28 0.022 270)",
-  "bar": "oklch(0.28 0.022 270)",
-  "observed": "neo-theme-neo-dark",
-  "file": "breadcrumb-dark-head.png"
+  "file": "board-carddesigns-segmented-dark-head.png"
  }
 ]
