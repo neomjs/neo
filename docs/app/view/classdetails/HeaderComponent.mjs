@@ -45,27 +45,39 @@ class HeaderComponent extends Component {
     }
 
     /**
-     *
+     * @summary Sets the class title before the member index arrives.
      */
     onConstructed() {
         super.onConstructed();
 
-        let me         = this,
+        this.vdom.cn[0].html = this.record.className;
+        this.update()
+    }
+
+    /**
+     * @summary Adds the class description and singleton label when the doclets arrive.
+     */
+    async initAsync() {
+        await super.initAsync();
+
+        if (this.isDestroyed) return;
+
+        let me        = this,
             className = me.record.className,
-            store     = me.up('main-container').store,
-            record    = store.find({$kind: className === 'Neo' ? 'module' : 'class', neoClassName: className})[0],
-            i         = 0,
-            len       = record?.tags?.length || 0,
-            singleton = false;
+            mainView  = me.up('main-container');
 
-        for (; i < len; i++) {
-            if (record.tags[i].title === 'singleton') {
-                singleton = true;
-                break
-            }
+        await mainView.loadMemberDoclets();
+
+        if (me.isDestroyed) return;
+
+        let record    = mainView.store.find({$kind: className === 'Neo' ? 'module' : 'class', neoClassName: className})[0],
+            singleton = record?.tags?.some(tag => tag.title === 'singleton');
+
+        if (!singleton && !record?.description) return;
+
+        if (singleton) {
+            me.vdom.cn[0].html = className + ' → Singleton'
         }
-
-        me.vdom.cn[0].html = singleton ? (className + ' → Singleton') : className;
 
         if (record?.description) {
             me.vdom.cn.push({

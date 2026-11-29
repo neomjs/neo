@@ -66,14 +66,20 @@ class MembersList extends Base {
     }
 
     /**
-     *
+     * @summary Connects the hierarchy and builds class members after the shared doclet index loads.
      */
-    onConstructed() {
-        super.onConstructed();
+    async initAsync() {
+        await super.initAsync();
 
-        let me            = this,
-            hierarchyView = me.up('classdetails-maincontainer').down('classhierarchy-treelist'),
-            mainStore     = me.up('main-container').store;
+        let me = this;
+
+        if (me.isDestroyed) return;
+
+        let hierarchyView = me.up('classdetails-maincontainer').down('classhierarchy-treelist');
+
+        await hierarchyView.ready();
+
+        if (me.isDestroyed) return;
 
         hierarchyView.on({
             refreshClassMembers: me.onRefreshClassMembers,
@@ -82,7 +88,7 @@ class MembersList extends Base {
 
         me.store = Neo.create(Collection, {
             filterMode: 'advanced',
-            sourceId  : mainStore.id
+            sourceId  : me.up('main-container').store.id
         });
 
         me.onRefreshClassMembers();

@@ -149,14 +149,33 @@ class MainContainer extends Viewport {
         }
     }
 
+    /** @member {Promise|null} memberDocletsPromise=null */
+    memberDocletsPromise = null;
+
     /**
-     * @summary Loads the shared structure index once and the separate member-doclet collection.
+     * @summary Loads the member doclets once for every class tab in this Docs view.
+     * @returns {Promise}
+     */
+    loadMemberDoclets() {
+        let me  = this,
+            url = '../../docs/output/all.json';
+
+        return me.memberDocletsPromise ??= Neo.Xhr.promiseJson({url}).then(data => {
+            if (data && !me.isDestroyed) {
+                me.store.items = data.json
+            }
+        }).catch(error => {
+            console.error('Error loading Docs member doclets', {error, url})
+        })
+    }
+
+    /**
+     * @summary Starts loading the structure and member indexes independently.
      */
     onConstructed() {
         super.onConstructed();
 
-        let me  = this,
-            url = '../../docs/output/all.json';
+        let me = this;
 
         // Dist builds cannot serve the examples yet.
         me.controller.getReference('examples-tab-button').disabled = Neo.config.environment !== 'development';
@@ -170,13 +189,7 @@ class MainContainer extends Viewport {
             }
         });
 
-        Neo.Xhr.promiseJson({url}).catch(err => {
-            console.error('Error for Neo.Xhr.request', {id: me.store.id, error: err, url})
-        }).then(data => {
-            if (data) {
-                me.store.items = data.json
-            }
-        })
+        me.loadMemberDoclets()
     }
 }
 
