@@ -75,6 +75,7 @@ export const ADAPTER_ELIGIBLE_SPECS = new Set([
     'gantt/BasicNL.spec.mjs',
     'gantt/BigDataNL.spec.mjs',
     'gantt/CascadeNL.spec.mjs',
+    'gantt/StripedRowsNL.spec.mjs',
     'gantt/TaskTreeNL.spec.mjs',
     'gantt/CascadeTransitionNL.spec.mjs',
     'grid/AnimateRowsRecordChangeNL.spec.mjs',

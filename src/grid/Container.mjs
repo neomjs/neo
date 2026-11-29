@@ -235,6 +235,14 @@ class GridContainer extends BaseContainer {
          */
         store_: null,
         /**
+         * True paints every second row with the even-row fill. The grid owns it: a set reaches the start, center and
+         * end bodies, and a body a later lock creates follows it. A body config's value, the 14.0 shape, seeds it
+         * ({@link #seedStripedRows}).
+         * @member {Boolean} stripedRows_=true
+         * @reactive
+         */
+        stripedRows_: true,
+        /**
          * @member {Boolean} useInternalId_=true
          * @reactive
          */
@@ -805,6 +813,19 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * Triggered after the stripedRows config got changed. The bodies took the first value as a seed, so only a
+     * change reaches them here.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetStripedRows(value, oldValue) {
+        if (oldValue !== undefined) {
+            (this.view?.bodies || (this.body ? [this.body] : [])).forEach(body => {body.stripedRows = value})
+        }
+    }
+
+    /**
      * Triggered after the useInternalId config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -884,11 +905,12 @@ class GridContainer extends BaseContainer {
     beforeSetBody(value, oldValue) {
         const me = this;
 
-        return ClassSystemUtil.beforeSetInstance(value, GridBody, {
+        return ClassSystemUtil.beforeSetInstance(me.seedStripedRows(value), GridBody, {
             flex         : 1,
             gridContainer: me,
             parentId     : me.id,
             store        : me.store,
+            stripedRows  : me.stripedRows,
             theme        : me.theme,
             useInternalId: me.useInternalId
         })
@@ -973,6 +995,24 @@ class GridContainer extends BaseContainer {
         }
 
         return value
+    }
+
+    /**
+     * @summary Takes a body config's `stripedRows`, the 14.0 shape, as the grid's value. The grid owns it and sets
+     * every body's, so the returned config drops it: the center body cannot split from the locked bodies a lock
+     * creates. A `stripedRows` the grid itself was created with wins.
+     * @param {Object|Neo.grid.Body|null} value The incoming body config
+     * @returns {Object|Neo.grid.Body|null} The body config without `stripedRows`
+     * @protected
+     */
+    seedStripedRows(value) {
+        if (Neo.typeOf(value) !== 'Object' || !Object.hasOwn(value, 'stripedRows')) return value;
+
+        let {stripedRows, ...body} = value;
+
+        if (!Object.hasOwn(this.originalConfig || {}, 'stripedRows')) this.stripedRows = stripedRows;
+
+        return body
     }
 
     /**

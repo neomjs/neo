@@ -57,8 +57,9 @@ Neo.setupClass(CustomBody);
  * @param {Object} [headerToolbar]
  * @returns {Promise<Neo.grid.Container>}
  */
-async function createGrid(store, body = {}, headerToolbar = {}) {
+async function createGrid(store, body = {}, headerToolbar = {}, config = {}) {
     let grid = Neo.create(GridContainer, {
+        ...config,
         appName: 'GridLockedSubGridConfigsTest',
         body,
         columns: [
@@ -161,6 +162,71 @@ test.describe('Grid: locked bodies and header toolbars', () => {
                 expect(button.useTriStateSorting, button.dataField).toBe(true)
             })
         })
+    });
+
+    test('the grid\'s stripedRows reaches every body, existing or created by a later lock', async () => {
+        grid = await createGrid(store);
+
+        let bodies = () => [grid.bodyStart, grid.body, grid.bodyEnd];
+
+        bodies().forEach(body => expect(body.stripedRows, body.id).toBe(true));
+
+        // The end region goes, the stripes go off, and the end region returns as a fresh clone of the center body
+        grid.columns.get('state').locked = null;
+        await grid.timeout(50);
+        expect(grid.bodyEnd).toBeNull();
+
+        grid.stripedRows = false;
+        await grid.timeout(50);
+
+        grid.columns.get('state').locked = 'end';
+        await grid.timeout(50);
+
+        bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false))
+    });
+
+    test('a grid created with stripedRows false keeps every body unstriped across a relock', async () => {
+        grid = await createGrid(store, {}, {}, {stripedRows: false});
+
+        let bodies = () => [grid.bodyStart, grid.body, grid.bodyEnd];
+
+        bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false));
+
+        grid.columns.get('state').locked = null;
+        await grid.timeout(50);
+        grid.columns.get('state').locked = 'end';
+        await grid.timeout(50);
+
+        bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false))
+    });
+
+    test('a 14.0 body-level stripedRows seeds the grid, and every body follows it across a relock', async () => {
+        grid = await createGrid(store, {stripedRows: false});
+
+        let bodies = () => [grid.bodyStart, grid.body, grid.bodyEnd];
+
+        expect(grid.stripedRows).toBe(false);
+        bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false));
+
+        grid.columns.get('state').locked = null;
+        await grid.timeout(50);
+        grid.columns.get('state').locked = 'end';
+        await grid.timeout(50);
+
+        bodies().forEach(body => expect(body.stripedRows, body.id).toBe(false));
+
+        // The grid stays the only writer: a later set reaches every body
+        grid.stripedRows = true;
+        await grid.timeout(50);
+
+        bodies().forEach(body => expect(body.stripedRows, body.id).toBe(true))
+    });
+
+    test('a stripedRows the grid is created with wins over a body config\'s', async () => {
+        grid = await createGrid(store, {stripedRows: false}, {}, {stripedRows: true});
+
+        expect(grid.stripedRows).toBe(true);
+        [grid.bodyStart, grid.body, grid.bodyEnd].forEach(body => expect(body.stripedRows, body.id).toBe(true))
     });
 
     test('a locked instance keeps its own identity and placement', async () => {
