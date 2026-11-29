@@ -18,7 +18,7 @@
     --neo-global-heading-code-margin    : 0 0.15em;
     --neo-global-heading-code-padding   : 0 0.3em;
     --neo-global-heading-color          : var(--neo-color-text-strong);
-    --neo-global-heading-font-family    : var(--neo-font-family-sans);
+    --neo-global-heading-font-family    : var(--neo-font-family-display);
     --neo-global-heading-font-weight    : var(--neo-font-weight-semibold);
     --neo-global-heading-letter-spacing : var(--neo-letter-spacing-heading);
     --neo-global-heading-line-height    : var(--neo-line-height-tight);

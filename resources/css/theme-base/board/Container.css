@@ -2,6 +2,7 @@
     --neo-board-background                : var(--neo-color-background-canvas);
     --neo-board-color                     : var(--neo-color-text-default);
     --neo-board-font-family               : var(--neo-font-family-sans);
+    --neo-board-column-summary-font-family: var(--neo-font-family-display);
     --neo-board-font-size                 : var(--neo-font-size-small);
     --neo-board-gap                       : var(--neo-space-3);
     --neo-board-padding                   : var(--neo-space-3);
