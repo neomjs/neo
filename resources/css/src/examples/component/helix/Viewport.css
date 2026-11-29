@@ -20,7 +20,7 @@
     }
 
     .neo-helix:focus-visible {
-        outline       : 2px solid var(--neo-sem-color-border-focus, CanvasText);
+        outline       : 2px solid var(--helix-showcase-outline-color-focus, CanvasText);
         outline-offset: -2px;
     }
 

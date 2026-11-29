@@ -1,0 +1,17 @@
+:where(.neo-theme-neo-light) {
+    --worker-task-border-color            : #D3D7D2;
+    --worker-task-muted-text-color        : #454B42;
+    --worker-task-primary-background-color: #3E63DD;
+    --worker-task-raised-background-color : #FFFFFF;
+    --worker-task-surface-background-color: #fafafa;
+    --worker-task-text-color              : #0E0F0D;
+}
+
+:where(.neo-theme-neo-dark) {
+    --worker-task-border-color            : #43495C;
+    --worker-task-muted-text-color        : #989FB4;
+    --worker-task-primary-background-color: #3E63DD;
+    --worker-task-raised-background-color : #282C37;
+    --worker-task-surface-background-color: #0D0F12;
+    --worker-task-text-color              : #F0F1F4;
+}
