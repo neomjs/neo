@@ -120,19 +120,46 @@ async function tabTo(page, target) {
 }
 
 /**
- * @summary Checks the rendered touch target against the 24 CSS pixel floor.
+ * @summary Checks the rendered touch target against the required CSS pixel floor.
  * @param {import('@playwright/test').Locator} target
+ * @param {Number} minSize
  */
-async function expectTarget(target) {
+async function expectTarget(target, minSize=24) {
     await expect(target).toBeVisible();
     const {height, width} = await target.boundingBox();
 
-    expect(width).toBeGreaterThanOrEqual(24);
-    expect(height).toBeGreaterThanOrEqual(24)
+    expect(width).toBeGreaterThanOrEqual(minSize);
+    expect(height).toBeGreaterThanOrEqual(minSize)
 }
 
 test.describe('Phone Photo Strip touch', () => {
     test.use({viewport: PHONE, hasTouch: true, isMobile: true, reducedMotion: 'reduce'});
+
+    test('short phone fits upload controls and a wide viewport retains the desktop stage', async ({page}) => {
+        await page.setViewportSize({width: 320, height: 568});
+        const strip = await openStrip(page, 'neo-theme-neo-dark');
+
+        await expect(strip.stage).toHaveCSS('height', '304px');
+        await expect(strip.view.locator('.neo-carousel-translate-x-0 .neo-photo-strip-caption')).toBeInViewport({ratio: 1});
+        for (const button of [strip.previous, strip.next, strip.add]) {
+            await expectTarget(button, 44);
+            await expect(button).toBeInViewport({ratio: 1})
+        }
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+
+        await strip.add.tap();
+        await expect(strip.progress).toBeVisible();
+        await expect(strip.progress).toBeInViewport({ratio: 1});
+        await expect(strip.progress).toHaveAttribute('value', '100');
+        await expect(strip.done).toBeInViewport({ratio: 1});
+        await strip.done.tap();
+        await expect(strip.toast).toHaveCount(0);
+        await expect(strip.progress).toBeHidden();
+        await expect(strip.next).toBeFocused();
+
+        await page.setViewportSize({width: 1280, height: 720});
+        await expect(strip.stage).toHaveCSS('height', '280px')
+    });
 
     for (const theme of THEMES) {
         test(`${theme}: swipe, upload, page in both directions and dismiss with touch`, async ({page}) => {
@@ -142,6 +169,7 @@ test.describe('Phone Photo Strip touch', () => {
                   right = left.slice().reverse();
 
             try {
+                await expect(strip.stage).toHaveCSS('height', '480px');
                 for (const button of [strip.previous, strip.next, strip.add]) await expectTarget(button);
 
                 await expect(strip.progress).toBeHidden();
