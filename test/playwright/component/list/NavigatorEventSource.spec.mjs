@@ -17,17 +17,18 @@ const MISSING = 'navigator-event-source-missing',
  * @param {Object} page
  * @param {String} id
  * @param {String} eventSource
+ * @param {Boolean} [itemsFocusable=true]
  */
-async function createList(page, id, eventSource) {
-    const result = await page.evaluate(([id, eventSource, parentId]) => Neo.worker.App.createNeoInstance({
-        id, importPath: '../list/Base.mjs', ntype: 'list', parentId, height: 100, width: 200,
+async function createList(page, id, eventSource, itemsFocusable = true) {
+    const result = await page.evaluate(([id, eventSource, parentId, itemsFocusable]) => Neo.worker.App.createNeoInstance({
+        id, importPath: '../list/Base.mjs', ntype: 'list', parentId, height: 100, width: 200, itemsFocusable,
         navigator: {eventSource},
         store    : {
             ntype: 'store', keyProperty: 'id',
             model: {fields: [{name: 'id', type: 'String'}, {name: 'name', type: 'String'}]},
             data : [{id: 'a', name: 'Alpha'}, {id: 'b', name: 'Beta'}]
         }
-    }), [id, eventSource, SOURCE]);
+    }), [id, eventSource, SOURCE, itemsFocusable]);
 
     expect(result.success).toBe(true);
     await expect(page.locator(`#${id} .neo-list-item`)).toHaveCount(2)
@@ -197,12 +198,12 @@ test('omitted clickSelector preserves native form submit when pressing Enter in 
 });
 
 /** @summary Mounts an input-backed list and activates its first option from the keyboard. */
-async function activateExternalOption(page) {
-    await page.evaluate(() => {
+async function activateExternalOption(page, keepFocusIndex = true) {
+    await page.evaluate(keepFocusIndex => {
         const host = document.createElement('div');
         host.innerHTML = [
             '<input id="nav-query" role="combobox" aria-controls="nav-results">',
-            '<ul id="nav-results" role="listbox"><li id="nav-first" role="option">Alpha</li></ul>',
+            '<ul id="nav-results" role="listbox"><li id="nav-first" role="option">Alpha</li><li id="nav-second" role="option">Beta</li></ul>',
             '<ul id="nav-other-results" role="listbox"><li id="nav-other" role="option">Other result</li></ul>'
         ].join('');
         document.body.appendChild(host);
@@ -210,12 +211,12 @@ async function activateExternalOption(page) {
         Neo.main.addon.Navigator.subscribe({
             id            : 'nav-results',
             eventSource   : 'nav-query',
-            keepFocusIndex: true,
+            keepFocusIndex,
             nextKey       : 'ArrowDown',
             previousKey   : 'ArrowUp',
             selector      : 'li'
         })
-    });
+    }, keepFocusIndex);
 
     const input = page.locator('#nav-query');
     await input.press('ArrowDown');
@@ -237,6 +238,65 @@ test('clears the active descendant on empty and resumes navigation when options 
     await list.evaluate(el => {el.innerHTML = '<li id="nav-returned" role="option">Beta</li>'});
     await input.press('ArrowDown');
     await expect(input).toHaveAttribute('aria-activedescendant', 'nav-returned');
+    await expect(input).toBeFocused()
+});
+
+test('clears a removed active option when another remains and index preservation is disabled', async ({page}) => {
+    const input = await activateExternalOption(page, false),
+          first = await page.locator('#nav-first').elementHandle();
+
+    await first.evaluate(option => {
+        option.addEventListener('click', () => {option.dataset.clicked = 'true'});
+        option.remove()
+    });
+
+    await expect(page.locator('#nav-second')).toBeVisible();
+    await expect(input).not.toHaveAttribute('aria-activedescendant', /.+/);
+    await input.press('Enter');
+    expect(await first.getAttribute('data-clicked')).toBeNull();
+
+    await input.press('ArrowDown');
+    await expect(input).toHaveAttribute('aria-activedescendant', 'nav-second');
+    await expect(input).toBeFocused()
+});
+
+test('a hidden List releases its external keyboard source after losing its DOM and can subscribe again', async ({page}) => {
+    const id = 'navigator-unmounted-list', sourceId = 'navigator-persistent-input';
+
+    await page.evaluate(sourceId => {
+        const input = document.createElement('input');
+        input.id = sourceId;
+        document.body.appendChild(input)
+    }, sourceId);
+
+    await createList(page, id, sourceId, false);
+    await expect.poll(() => hasNavigator(page, id)).toBe(true);
+
+    const input = page.locator(`#${sourceId}`), list = page.locator(`#${id}`),
+          first = await list.locator('.neo-list-item').first().elementHandle();
+
+    await first.evaluate(option => option.addEventListener('click', () => {option.dataset.clicked = 'true'}));
+    await input.press('ArrowDown');
+    await expect(input).toHaveAttribute('aria-activedescendant', await first.getAttribute('id'));
+
+    await page.evaluate(id => Neo.worker.App.setConfigs({id, hidden: true}), id);
+    await expect(list).toHaveCount(0);
+    await expect(input).not.toHaveAttribute('aria-activedescendant', /.+/);
+    await input.press('Enter');
+    expect(await first.getAttribute('data-clicked')).toBeNull();
+
+    await page.evaluate(id => Neo.worker.App.setConfigs({id, hidden: false}), id);
+    await expect(list.locator('.neo-list-item')).toHaveCount(2);
+    await expect.poll(() => hasNavigator(page, id)).toBe(true);
+
+    const remounted = list.locator('.neo-list-item').first();
+
+    await remounted.evaluate(option => option.addEventListener('click', () => {option.dataset.clicked = 'true'}));
+    await input.press('ArrowDown');
+    await expect(input).toHaveAttribute('aria-activedescendant', await remounted.getAttribute('id'));
+    await input.press('Enter');
+    await expect(remounted).toHaveAttribute('data-clicked', 'true');
+    expect(await first.getAttribute('data-clicked')).toBeNull();
     await expect(input).toBeFocused()
 });
 
