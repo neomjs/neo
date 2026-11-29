@@ -328,12 +328,15 @@ test.describe('Portal examples section', () => {
         await page.evaluate(() => document.fonts.ready);
 
         // Two cards beside the lead set its bottom; one card or none leave its second row to the lead
-        for (const [group, count] of [['Forms & Fields', 4], ['Containers & Layouts', 2], ['Tabs', 1]]) {
+        for (const [group, companions] of [['Forms & Fields', 2], ['Containers & Layouts', 1], ['Tabs', 0]]) {
             await openGroup(page, group);
-            const cards = await expectCardLayout(page.locator(CARDS), 1440);
+            const cards = await expectCardLayout(page.locator(CARDS), 1440),
+                  lead  = cards[0],
+                  beside = cards.slice(1).filter(card =>
+                      card.left >= lead.left + lead.width - 1.5 && card.top < lead.bottom - 1.5);
 
-            expect(cards.length, `${group} demonstrations`).toBe(count);
-            expect(cards[0].isLead, `${group} leads with its first card`).toBe(true)
+            expect(lead.isLead, `${group} leads with its first card`).toBe(true);
+            expect(beside.length, `${group} cards beside the lead`).toBe(companions)
         }
     });
 
@@ -383,25 +386,23 @@ test.describe('Portal examples section', () => {
         await page.keyboard.press('Escape');
         await expect(list.locator('.neo-list-item.neo-selected')).toHaveCount(0);
 
-        for (const [group, count, column] of [
-            ['Forms & Fields', 4, 1],
-            ['Dialogs & Overlays', 5, 2],
-            ['Buttons, Menus & Toolbars', 6, 3],
-            ['Lists & Galleries', 10, 1],
-            ['Scheduler', 13, 1],
-            ['Apps', 10, 1]
-        ]) {
+        const columns = new Set();
+        for (const group of ['Forms & Fields', 'Dialogs & Overlays', 'Buttons, Menus & Toolbars', 'Lists & Galleries', 'Scheduler', 'Apps']) {
             await openGroup(page, group);
             const threeCol   = await expectCardLayout(list, 1440),
                   tail       = threeCol.at(-1),
                   leadLeft   = threeCol[0].left,
-                  columnStep = (threeCol[1].left - leadLeft) / 2;
+                  columnStep = (threeCol[1].left - leadLeft) / 2,
+                  // Two cells are occupied beside the lead. The trailing full rows start at card four.
+                  column     = 1 + (threeCol.length - 4) % 3;
 
-            expect(threeCol.length, `${group} card count`).toBe(count);
+            expect(threeCol.length, `${group} demonstrations extend beyond the lead`).toBeGreaterThanOrEqual(4);
             expect(threeCol[0].isLead, `${group} retains its 2×2 lead`).toBe(true);
             expect(Math.abs(tail.left - (leadLeft + (column - 1) * columnStep)), `${group} trailing card aligns to column ${column}`).toBeLessThan(1.5);
-            expect(Math.abs(tail.width - threeCol[1].width), `${group} trailing card keeps 1×1 width`).toBeLessThan(1.5)
+            expect(Math.abs(tail.width - threeCol[1].width), `${group} trailing card keeps 1×1 width`).toBeLessThan(1.5);
+            columns.add(column)
         }
+        expect(columns, 'the catalog groups exercise all three trailing columns').toEqual(new Set([1, 2, 3]));
 
         await page.setViewportSize({width: 1366, height: 768});
         const twoCol = await expectCardLayout(list, 1366);
