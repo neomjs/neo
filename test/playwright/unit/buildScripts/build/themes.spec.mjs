@@ -1,9 +1,10 @@
-import {test, expect}  from '@playwright/test';
-import {execFileSync}  from 'node:child_process';
-import fs              from 'node:fs';
-import os              from 'node:os';
-import path            from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {test, expect}             from '@playwright/test';
+import {execFileSync}             from 'node:child_process';
+import fs                         from 'node:fs';
+import os                         from 'node:os';
+import path                       from 'node:path';
+import {fileURLToPath}            from 'node:url';
+import {compileThemeHookManifest} from '../../../../../buildScripts/util/themeHookManifest.mjs';
 
 const
     __filename = fileURLToPath(import.meta.url),
@@ -99,10 +100,12 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({name: 'demo-workspace', version: '1.0.0'}));
 
         const engine = path.join(root, 'node_modules/neo.mjs'),
+              sheets = new Map(),
               write  = (base, file, css) => {
                   const target = path.join(base, 'resources/css', file);
                   fs.mkdirSync(path.dirname(target), {recursive: true});
-                  fs.writeFileSync(target, css)
+                  fs.writeFileSync(target, css);
+                  sheets.set(file, css)
               };
 
         write(engine, 'theme-neo/Global.css', '.neo-theme-neo-dark {--neo-color-focus-ring: blue; --neo-palette-accent-200: blue}');
@@ -122,6 +125,11 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         for (const mode of ['development', 'esm', 'production']) {
             expect(fs.readFileSync(path.join(root, 'dist', mode, resource), 'utf8')).toBe(bytes)
         }
+
+        // A revision-bound reader supplies effective paths and text, without an output directory.
+        sheets.set('apps/Global.css', '.app {--neo-color-text-danger: red}');
+        sheets.set('examples/Global.css', '.example {--neo-color-text-success: green}');
+        expect(JSON.stringify(compileThemeHookManifest([...sheets].reverse()))).toBe(bytes);
 
         expect(JSON.parse(bytes)).toEqual({
             schemaVersion: 1,
