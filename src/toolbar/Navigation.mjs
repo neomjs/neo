@@ -7,7 +7,8 @@ import Toolbar                  from './Base.mjs';
  *
  * Button routes and badges belong to the items. This toolbar follows its window's history and marks the matching
  * link with `aria-current="page"`. An app places it after its content at compact widths and beside it at wide
- * widths. The app owns the destination views and their state.
+ * widths. The app owns the destination views and their state. `.neo-toolbar-navigation` paints its own destination
+ * band from `--neo-navigation-toolbar-background-color` instead of `--neo-toolbar-background-color`.
  * @class Neo.toolbar.Navigation
  * @extends Neo.toolbar.Base
  */

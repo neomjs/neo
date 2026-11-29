@@ -12,6 +12,12 @@ import {isDescriptor} from '../core/ConfigSymbols.mjs';
 const byWeight = ({ weight : lhs = 0 }, { weight : rhs = 0 }) => lhs - rhs;
 
 /**
+ * @summary Base container primitive managing child component lifecycles, layouts, theme inheritance, and region elevation.
+ *
+ * `Neo.container.Base` is the foundational region class for panels, toolbars, viewports, dialogs, and composite views.
+ * Setting {@link #raised} adds `neo-raised` so the region paints `--neo-container-raised-background-color` and
+ * `--neo-container-raised-box-shadow` one step above its ground without re-valuing inherited surface roles.
+ *
  * @class Neo.container.Base
  * @extends Neo.component.Base
  */
@@ -114,6 +120,13 @@ class Container extends Component {
             ntype: 'vbox',
             align: 'stretch'
         },
+        /**
+         * True paints this container's region one step above its ground (`neo-raised`), reading
+         * `--neo-container-raised-background-color` and `--neo-container-raised-box-shadow`.
+         * @member {Boolean} raised_=false
+         * @reactive
+         */
+        raised_: false,
         /**
          * @member {Neo.draggable.container.SortZone|null} sortZone=null
          */
@@ -293,6 +306,18 @@ class Container extends Component {
                 owner              : me,
                 windowId           : me.windowId
             }, me.sortZoneConfig))
+        }
+    }
+
+    /**
+     * Triggered after the raised config got changed
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetRaised(value, oldValue) {
+        if (value || oldValue !== undefined) {
+            this.toggleCls('neo-raised', value)
         }
     }
 
@@ -600,6 +625,20 @@ class Container extends Component {
         });
 
         super.destroy(updateParentVdom, silent)
+    }
+
+    /**
+     * Preserves dynamic container state classes across `cls` assignments.
+     * @returns {String[]}
+     */
+    getBaseClass() {
+        const result = super.getBaseClass();
+
+        if (this.raised) {
+            result.push('neo-raised')
+        }
+
+        return result
     }
 
     /**
@@ -1092,7 +1131,8 @@ class Container extends Component {
 
                 return me.serializeConfig(item)
             }),
-            layout: me.layout?.toJSON()
+            layout: me.layout?.toJSON(),
+            raised: me.raised
         }
     }
 }

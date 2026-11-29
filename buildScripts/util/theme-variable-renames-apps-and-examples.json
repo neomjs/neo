@@ -261,8 +261,9 @@
             "rule": "neo-prefix+css-property-suffix"
         },
         "--examples-layouts-panel": {
-            "to": "--neo-examples-layouts-panel-background-color",
-            "rule": "neo-prefix+css-property-suffix"
+            "dropped": true,
+            "rule": "dropped",
+            "reason": "Retired in #22732: .examples-layouts-frame sets raised: true on Neo.container.Base, reading --neo-container-raised-background-color and --neo-container-raised-box-shadow."
         },
         "--examples-layouts-stage": {
             "to": "--neo-examples-layouts-stage-background-color",
