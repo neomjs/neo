@@ -51,6 +51,46 @@ test('a link to the second of two successors starting on its end date never cros
     }
 });
 
+test('all link types route outside both endpoint bars in both horizontal orders', () => {
+    const layer = Neo.create(DependencyLayer, {appName, rowHeight: 40});
+
+    try {
+        const source = {left: 100, right: 160, top: 4, bottom: 36};
+
+        for (const type of ['FS', 'SS', 'FF', 'SF']) {
+            const x1 = type[0] === 'S' ? source.left : source.right;
+
+            for (const delta of [60, -10]) {
+                const x2     = x1 + delta,
+                      target = type[1] === 'S'
+                          ? {left: x2, right: x2 + 60, top: 44, bottom: 76}
+                          : {left: x2 - 60, right: x2, top: 44, bottom: 76},
+                      path   = layer.buildPathD(x1, 20, x2, 60, type, false, type === 'SF' ? 8 : 0),
+                      points = Array.from(path.matchAll(/[ML] (\S+) (\S+)/g), ([, x, y]) => [Number(x), Number(y)]);
+
+                expect(points.length).toBeGreaterThan(1);
+
+                for (let i = 1; i < points.length; i++) {
+                    const [ax, ay] = points[i - 1],
+                          [bx, by] = points[i];
+
+                    expect(ax === bx || ay === by, path).toBe(true);
+
+                    for (const {left, right, top, bottom} of [source, target]) {
+                        const crosses = ax === bx
+                            ? ax > left && ax < right && Math.min(ay, by) < bottom && Math.max(ay, by) > top
+                            : ay > top && ay < bottom && Math.min(ax, bx) < right && Math.max(ax, bx) > left;
+
+                        expect(crosses, `${type}, anchor delta ${delta}: ${path}`).toBe(false)
+                    }
+                }
+            }
+        }
+    } finally {
+        layer.destroy()
+    }
+});
+
 test('the buffered horizontal window intersects the rounded SVG route, including turns outside its anchors', () => {
     const date = x => new Date(epoch + x * 60_000);
     const task = (id, x, extra) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null,
@@ -77,8 +117,8 @@ test('the buffered horizontal window intersects the rounded SVG route, including
         expect([...byId.keys()]).toEqual(['return-sf','left','forward','right','return-fs','child-link']);
         expect(byId.get('left')).toEqual(['left', layer.id + '__dep__left', 'M 100 12 L 88 12 L 88 36 L 100 36']);
         expect(byId.get('right')[2]).toBe('M 208.01 60 L 220.01 60 L 220.01 84 L 208.01 84');
-        // A return turns on the boundary between rows c and b (y 48), never through b's bar at its centre (y 36)
-        expect(byId.get('return-sf')[2]).toBe('M 200.01 60 L 188.01 60 L 188.01 48 L 120 48 L 120 12 L 108 12');
+        // The SF return leaves above the arrival into c (y 60) and turns on the boundary to row b (y 48).
+        expect(byId.get('return-sf')[2]).toBe('M 200.01 55.68 L 188.01 55.68 L 188.01 48 L 120 48 L 120 12 L 108 12');
         expect(byId.get('return-fs')[2]).toBe('M 208.01 60 L 220.01 60 L 220.01 48 L 88 48 L 88 12 L 100 12');
         expect(byId.get('forward')[2]).toBe('M 108 12 L 154.01 12 L 154.01 60 L 200.01 60');
         // The left edge needs overscan to touch x=88. The right edge rounds out to 220.01.

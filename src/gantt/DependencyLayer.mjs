@@ -46,6 +46,12 @@ class DependencyLayer extends Component {
          */
         axisLeft_: 0,
         /**
+         * Default task bar's vertical margin on each side, as a percentage of its row height.
+         * @member {Number} barMarginPct_=14
+         * @reactive
+         */
+        barMarginPct_: 14,
+        /**
          * @member {String[]} baseCls=['neo-gantt-dependency-layer']
          * @protected
          */
@@ -207,6 +213,16 @@ class DependencyLayer extends Component {
      * @protected
      */
     afterSetAxisLeft(value, oldValue) {
+        this.onInputChange(oldValue)
+    }
+
+    /**
+     * @summary Re-projects offset departures within the new task bar height.
+     * @param {Number} value
+     * @param {Number} oldValue
+     * @protected
+     */
+    afterSetBarMarginPct(value, oldValue) {
         this.onInputChange(oldValue)
     }
 
@@ -381,9 +397,10 @@ class DependencyLayer extends Component {
      * @param {Number}  y2                    The link's end y in pixels
      * @param {String}  [type='FS']           `'FS' | 'SS' | 'FF' | 'SF'`
      * @param {Boolean} [fromMilestone=false] True when the source is a milestone, whose label stands right of its diamond
+     * @param {Number}  [startOffsetY=0]      Vertical offset from the source row center for an SF departure
      * @returns {String}
      */
-    buildPathD(x1, y1, x2, y2, type='FS', fromMilestone=false) {
+    buildPathD(x1, y1, x2, y2, type='FS', fromMilestone=false, startOffsetY=0) {
         let normType  = String(type || 'FS').toUpperCase(),
             direction = normType === 'SF' ? -1 : 1,
             r1        = Math.round(x1 * 100) / 100,
@@ -406,12 +423,13 @@ class DependencyLayer extends Component {
             return `M ${r1} ${ry1} L ${midX} ${ry1} L ${midX} ${ry2} L ${r2} ${ry2}`
         }
 
-        let half  = Math.max(1, this.rowHeight || 48) / 2,
-            outX  = r1 + direction * ARROW_STUB_PX,
-            inX   = r2 - direction * ARROW_STUB_PX,
-            turnY = Math.round((ry2 < ry1 ? ry1 - half : ry1 + half) * 100) / 100;
+        let half   = Math.max(1, this.rowHeight || 48) / 2,
+            outX   = r1 + direction * ARROW_STUB_PX,
+            inX    = r2 - direction * ARROW_STUB_PX,
+            startY = direction < 0 ? Math.round((y1 + startOffsetY) * 100) / 100 : ry1,
+            turnY  = Math.round((ry2 < ry1 ? ry1 - half : ry1 + half) * 100) / 100;
 
-        return `M ${r1} ${ry1} L ${outX} ${ry1} L ${outX} ${turnY} L ${inX} ${turnY} L ${inX} ${ry2} L ${r2} ${ry2}`
+        return `M ${r1} ${startY} L ${outX} ${startY} L ${outX} ${turnY} L ${inX} ${turnY} L ${inX} ${ry2} L ${r2} ${ry2}`
     }
 
     /**
@@ -521,6 +539,8 @@ class DependencyLayer extends Component {
             indexById  = new Map(),
             paths      = [];
 
+        const startArrivals = new Set();
+
         me.#hasProjectedWindow = true;
         me.#projectedMinPx     = minPx;
         me.#projectedMaxPx     = maxPx;
@@ -579,6 +599,9 @@ class DependencyLayer extends Component {
                 spanMin = Math.round(Math.min(x1, x2) * 100) / 100 - ARROW_STUB_PX,
                 spanMax = Math.round(Math.max(x1, x2) * 100) / 100 + ARROW_STUB_PX;
 
+            // Count arrivals before horizontal culling so a departure does not jump as the window scrolls.
+            if (type !== 'FF' && type !== 'SF') startArrivals.add(toId);
+
             if (spanMax < minPx || spanMin > maxPx) {
                 continue
             }
@@ -588,6 +611,16 @@ class DependencyLayer extends Component {
                 y1: fromIndex * rowHeight + rowHeight / 2,
                 y2: toIndex   * rowHeight + rowHeight / 2
             })
+        }
+
+        let marginPct = Math.min(45, Math.max(0, Number(me.barMarginPct) || 0)),
+            // At most a quarter of the bar's height, with enough room for the center arrowhead on ordinary rows.
+            startOffset = Math.min(8, rowHeight * (50 - marginPct) / 200);
+
+        for (let path of paths) {
+            if (path.type === 'SF' && !path.fromMilestone && startArrivals.has(path.fromId)) {
+                path.startOffsetY = path.y2 < path.y1 ? -startOffset : startOffset
+            }
         }
 
         me.#routes = paths;
@@ -637,7 +670,7 @@ class DependencyLayer extends Component {
             markerId          = `${me.id}__arrowhead`,
             highlightMarkerId = `${me.id}__arrowhead-highlighted`,
             esc               = val => StringUtil.escapeHtml(String(val)),
-            paths             = me.#routes.map(({fromMilestone, key, fromId, toId, type, x1, y1, x2, y2}) => {
+            paths             = me.#routes.map(({fromMilestone, key, fromId, toId, type, x1, y1, x2, y2, startOffsetY}) => {
                 let highlighted = me.#highlightedDependencySet.has(key),
                     cls         = ['neo-gantt-dependency-arrow', `neo-type-${type.toLowerCase()}`];
 
@@ -647,7 +680,7 @@ class DependencyLayer extends Component {
                     tag         : 'path',
                     id          : `${me.id}__dep__${key}`,
                     cls,
-                    d           : me.buildPathD(x1, y1 - me.#pageOffset, x2, y2 - me.#pageOffset, type, fromMilestone),
+                    d           : me.buildPathD(x1, y1 - me.#pageOffset, x2, y2 - me.#pageOffset, type, fromMilestone, startOffsetY),
                     'marker-end': `url(#${highlighted ? highlightMarkerId : markerId})`,
                     data        : {dependencyId: key, fromId, toId, type, ...(highlighted ? {highlighted: 'true'} : {})}
                 }

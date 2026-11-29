@@ -180,7 +180,7 @@ test('locked Task labels fit at their default width and ellipsize when resized',
 });
 
 test('the Launch day connector clears the label and keeps its anchors through resize and scroll', async ({page}) => {
-    const expected = {anchored: true, leavesStartOutward: true, entersFinishFromOutside: true};
+    const expected = {anchored: true, separateDeparture: true, leavesStartOutward: true, entersFinishFromOutside: true};
 
     const measure = () => page.evaluate(() => {
         const paths = ['golive-beta', 'submit-golive', 'landing-golive'].map(id =>
@@ -189,6 +189,7 @@ test('the Launch day connector clears the label and keeps its anchors through re
         if (paths.some(path => !path)) return null;
 
         let anchored                = true,
+            separateDeparture       = false,
             leavesStartOutward      = false,
             entersFinishFromOutside = false;
 
@@ -204,20 +205,23 @@ test('the Launch day connector clears the label and keeps its anchors through re
             const startToFinish = type === 'SF',
                   point         = distance => path.getPointAtLength(distance).matrixTransform(matrix),
                   first         = point(0),
-                  last          = point(length);
+                  last          = point(length),
+                  sourceCenter  = source.top + source.height / 2,
+                  targetCenter  = target.top + target.height / 2;
 
             anchored &&= Math.abs(first.x - (startToFinish ? source.left : source.right)) < 2
                 && Math.abs(last.x - (startToFinish ? target.right : target.left)) < 2
-                && Math.abs(first.y - (source.top + source.height / 2)) < 1
-                && Math.abs(last.y - (target.top + target.height / 2)) < 1;
+                && (startToFinish ? first.y > source.top && first.y < source.bottom : Math.abs(first.y - sourceCenter) < 1)
+                && Math.abs(last.y - targetCenter) < 1;
 
             if (startToFinish) {
-                leavesStartOutward     = point(4).x < first.x;
+                separateDeparture       = (first.y - sourceCenter) * Math.sign(targetCenter - sourceCenter) >= 7;
+                leavesStartOutward      = point(4).x < first.x;
                 entersFinishFromOutside = point(length - 4).x > last.x
             }
         }
 
-        return {anchored, leavesStartOutward, entersFinishFromOutside}
+        return {anchored, separateDeparture, leavesStartOutward, entersFinishFromOutside}
     });
 
     for (const scheme of ['light', 'dark']) {

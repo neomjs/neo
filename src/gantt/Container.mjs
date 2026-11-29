@@ -36,6 +36,7 @@ class Container extends SchedulerContainer {
      */
     static timelineRelays = Neo.merge(Neo.clone(SchedulerContainer.timelineRelays, true), {
         appName        : {layer: 'appName'},
+        barMarginPct   : {layer: 'barMarginPct'},
         bufferPx       : {layer: 'bufferPx'},
         dependencyStore: {layer: 'dependencyStore'},
         endDateField   : {layer: 'endDateField'},
