@@ -84,12 +84,33 @@ test.describe('Docs app class and source routes', () => {
         await expect(tabHeader(page, route), 'the reload reopens the class tab').toHaveClass(/pressed/)
     });
 
-    test('a class or source deep link opens its tab on a fresh load', async ({page}) => {
-        for (const route of ['/viewClass/Neo.component.DateSelector', '/viewSource/Neo.component.DateSelector']) {
-            await page.goto('about:blank');
-            await page.goto(`${DOCS}#${route}`);
-            await expect(tabHeader(page, route), route).toHaveClass(/pressed/)
+    test('a class deep link shows its members after the index arrives and a source link opens its tab', async ({page}) => {
+        const className   = 'Neo.button.Base',
+              classRoute  = `/viewClass/${className}`,
+              sourceRoute = `/viewSource/${className}`,
+              pending     = Promise.withResolvers();
+
+        await page.route('**/docs/output/all.json', async route => {
+            await pending.promise;
+            await route.continue()
+        });
+
+        const doc = page.locator(`[id="${className}"]`);
+
+        try {
+            await page.goto(`${DOCS}#${classRoute}`);
+            await expect(tabHeader(page, classRoute)).toHaveClass(/pressed/);
+            await expect(doc.locator('.neo-docs-header-text')).toHaveText(className)
+        } finally {
+            pending.resolve()
         }
+
+        await expect(doc.getByRole('button', {name: /^Configs [1-9]/})).toBeVisible();
+        await expect(doc.getByRole('button', {name: /^Methods [1-9]/})).toBeVisible();
+
+        await page.goto('about:blank');
+        await page.goto(`${DOCS}#${sourceRoute}`);
+        await expect(tabHeader(page, sourceRoute)).toHaveClass(/pressed/)
     });
 
     test('a closed class tab reopens from the tree although its route is still the URL', async ({page}) => {
