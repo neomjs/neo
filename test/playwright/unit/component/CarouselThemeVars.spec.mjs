@@ -1,10 +1,11 @@
-import {test, expect}       from '@playwright/test';
-import fs                   from 'node:fs';
-import path                 from 'node:path';
-import postcss              from 'postcss';
-import {fileURLToPath}      from 'node:url';
-import {findSelectorBlocks} from '../../../../buildScripts/util/check-theme-value-files.mjs';
-import flattenCss           from '../../util/flattenCss.mjs';
+import {test, expect}          from '@playwright/test';
+import fs                      from 'node:fs';
+import path                    from 'node:path';
+import postcss                 from 'postcss';
+import {fileURLToPath}         from 'node:url';
+import {readThemeDeclarations} from '../../../../buildScripts/util/check-theme-palette.mjs';
+import {findSelectorBlocks}    from '../../../../buildScripts/util/check-theme-value-files.mjs';
+import flattenCss              from '../../util/flattenCss.mjs';
 
 const
     __dirname = path.dirname(fileURLToPath(import.meta.url)),
@@ -93,9 +94,9 @@ test.describe('Neo.component.Carousel theme variable files', () => {
             return map
         };
 
-        const resolveTheme = (themeCss, selector) => {
+        const resolveTheme = (themeCss, selector, globals = []) => {
             const
-                vars        = {...(parseDeclarations(cyberGlobal).get(selector) || {}), ...(parseDeclarations(themeCss).get(selector) || {})},
+                vars        = {...Object.fromEntries(globals), ...parseDeclarations(themeCss).get(selector)},
                 structRules = parseDeclarations(structural),
                 innerRule   = structRules.get('.neo-carousel .neo-carousel-inner') || {},
                 itemRule    = structRules.get('.neo-carousel .neo-carousel-inner .neo-carousel-item') || {},
@@ -121,7 +122,9 @@ test.describe('Neo.component.Carousel theme variable files', () => {
             }
         };
 
-        expect(resolveTheme(cyberTheme, ':root .neo-theme-cyberpunk')).toEqual({
+        const cyberpunkRoles = readThemeDeclarations(cyberGlobal).get('neo-theme-cyberpunk');
+
+        expect(resolveTheme(cyberTheme, ':root .neo-theme-cyberpunk', cyberpunkRoles)).toEqual({
             duration : '.7s',
             innerBg  : '#00d2ff',
             transform: 'translate(100%, 0)'

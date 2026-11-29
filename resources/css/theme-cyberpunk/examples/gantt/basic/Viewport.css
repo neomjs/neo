@@ -1,11 +1,11 @@
 :where(.neo-theme-cyberpunk) {
-    --project-header-bg    : var(--neo-cyber-background-color);
-    --project-border       : var(--neo-cyber-border);
-    --project-title        : var(--neo-cyber-cyan);
-    --project-muted        : var(--neo-cyber-color);
-    --project-control      : var(--neo-cyber-alt-background-color);
-    --project-hover        : color-mix(in srgb, var(--neo-cyber-cyan) 14%, transparent);
-    --project-selected     : var(--neo-cyber-cyan);
-    --project-selected-text: var(--neo-cyber-background-color);
-    --project-focus        : var(--neo-cyber-gold);
+    --project-header-bg    : var(--neo-color-background-canvas);
+    --project-border       : var(--neo-color-border-default);
+    --project-title        : var(--neo-color-text-accent);
+    --project-muted        : var(--neo-color-text-default);
+    --project-control      : var(--neo-color-background-surface-raised);
+    --project-hover        : color-mix(in srgb, var(--neo-color-text-accent) 14%, transparent);
+    --project-selected     : var(--neo-color-background-accent);
+    --project-selected-text: var(--neo-color-background-canvas);
+    --project-focus        : var(--neo-color-border-brand);
 }

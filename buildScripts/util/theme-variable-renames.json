@@ -2,6 +2,7 @@
     "rules": {
         "neo-prefix": "engine custom property gains the --neo- library isolation prefix (ADR 0044 §2.1, I4)",
         "old-skeleton-prefix": "legacy theme Global.css token gains --neo- as the fourth temporary kind until steps 8 and 10 retire it (#22295)",
+        "legacy-cyberpunk-retirement": "Cyberpunk Global.css values move to shared roles or widget overrides in ADR 0044 step 10",
         "motion-role": "src/Global.css motion variable takes its step-5 --neo-duration-* or --neo-ease-* role name (ADR 0044 §2.3)",
         "component-stem": "abbreviated, unprefixed, or role-shaped engine variable takes its component class stem behind --neo- (ADR 0044 §2.1, §2.4)",
         "bg-to-background-color": "bg feeding background-color becomes background-color (ADR 0044 §2.4)",
@@ -1295,39 +1296,51 @@
             "rule": "old-skeleton-prefix"
         },
         "--cyber-bg": {
-            "to": "--neo-cyber-background-color",
-            "rule": "old-skeleton-prefix+bg-to-background-color",
-            "reason": "Cyberpunk base background colour literal in theme-cyberpunk/Global.css"
+            "to": "--neo-color-background-canvas",
+            "rule": "legacy-cyberpunk-retirement",
+            "reason": "The Cyberpunk ground now reads the shared canvas role."
         },
         "--cyber-bg-alt": {
-            "to": "--neo-cyber-alt-background-color",
-            "rule": "old-skeleton-prefix+bg-to-background-color",
-            "reason": "Cyberpunk secondary surface colour literal in theme-cyberpunk/Global.css"
+            "to": "--neo-color-background-surface-raised",
+            "rule": "legacy-cyberpunk-retirement",
+            "reason": "The Cyberpunk secondary surface now reads the shared raised-surface role."
         },
         "--cyber-border": {
-            "to": "--neo-cyber-border",
-            "rule": "old-skeleton-prefix"
+            "to": "--neo-color-border-default",
+            "rule": "legacy-cyberpunk-retirement"
         },
         "--cyber-cyan": {
-            "to": "--neo-cyber-cyan",
-            "rule": "old-skeleton-prefix"
+            "split": [
+                "--neo-color-background-accent",
+                "--neo-color-border-accent",
+                "--neo-color-focus-ring",
+                "--neo-color-text-accent"
+            ],
+            "reason": "Choose the role for the active fill, edge, keyboard focus, or foreground that the value painted."
         },
         "--cyber-glow": {
-            "to": "--neo-cyber-glow",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-cyberpunk-retirement",
+            "reason": "Set the target widget's box-shadow variable. The Cyberpunk glow has the value 0 0 10px var(--neo-color-border-accent)."
         },
         "--cyber-gold": {
-            "to": "--neo-cyber-gold",
-            "rule": "old-skeleton-prefix"
+            "split": [
+                "--neo-color-border-brand",
+                "--neo-color-text-brand"
+            ],
+            "reason": "Choose the brand edge or foreground according to where the gold appears."
         },
         "--cyber-red": {
-            "to": "--neo-cyber-red",
-            "rule": "old-skeleton-prefix"
+            "split": [
+                "--neo-color-background-danger-subtle",
+                "--neo-color-border-danger",
+                "--neo-color-text-danger"
+            ],
+            "reason": "Badge fills now use the danger surface. Outline and text keep their own danger roles."
         },
         "--cyber-text": {
-            "to": "--neo-cyber-color",
-            "rule": "old-skeleton-prefix+text-to-color",
-            "reason": "Cyberpunk foreground text colour literal in theme-cyberpunk/Global.css"
+            "to": "--neo-color-text-default",
+            "rule": "legacy-cyberpunk-retirement"
         },
         "--dashboard-dock-drop-chip-box-shadow": {
             "to": "--neo-dashboard-dock-drop-chip-box-shadow",

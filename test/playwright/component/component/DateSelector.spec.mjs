@@ -66,10 +66,10 @@ test.describe('Neo.component.DateSelector', () => {
         await expect(dateSelector).toBeVisible()
     });
 
-    test('a selected day other than today keeps the classic border and reads the accent border in theme Neo', async ({page}) => {
+    test('a selected day keeps the classic border and reads the accent in role-based themes', async ({page}) => {
         const hrefs = [
             '/dist/development/css/src/component/DateSelector.css',
-            ...themeSheetHrefs(['neo-theme-dark', 'neo-theme-neo-light', 'neo-theme-neo-dark'], ['component.DateSelector'])
+            ...themeSheetHrefs(['neo-theme-dark', 'neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-cyberpunk'], ['component.DateSelector'])
         ];
 
         for (const url of hrefs) {
@@ -112,6 +112,11 @@ test.describe('Neo.component.DateSelector', () => {
 
             expect(neo.border, theme).toBe(neo.accent)
         }
+
+        const cyberpunk = await paint('neo-theme-cyberpunk');
+
+        expect(cyberpunk.fill).toBe('rgb(0, 210, 255)');
+        expect(cyberpunk.border).toBe(cyberpunk.accent)
     });
 
     test('focuses the destination day cell after animated cross-month and cross-year keyboard navigation and preserves same-month continuation', async ({page}) => {
