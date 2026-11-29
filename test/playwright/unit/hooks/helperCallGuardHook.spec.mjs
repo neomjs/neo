@@ -75,6 +75,10 @@ test.describe('helperCallGuardHook — Claude PreToolUse helper eligibility', ()
         }
     });
 
+    test('leaves the helper count to the loaded rule, since the hook holds no concurrency state', () => {
+        expect(HELPER_CALL_GUARD_MESSAGE).not.toMatch(/at a time/)
+    });
+
     test('leaves unrelated tools alone even when their input resembles an eligible or ineligible helper', () => {
         for (const tool_name of ['Read', 'Bash', 'Write', 'Workflow', 'AgentOther', 'TaskOther']) {
             for (const tool_input of [undefined, {}, {subagent_type: 'Explore', model: 'haiku'}, {model: 'opus'}]) {
