@@ -1006,19 +1006,13 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     seedStripedRows(value) {
-        let me = this;
+        if (Neo.typeOf(value) !== 'Object' || !Object.hasOwn(value, 'stripedRows')) return value;
 
-        if (Neo.typeOf(value) === 'Object' && Object.hasOwn(value, 'stripedRows')) {
-            let {stripedRows, ...body} = value;
+        let {stripedRows, ...body} = value;
 
-            if (!Object.hasOwn(me.originalConfig || {}, 'stripedRows')) {
-                me.stripedRows = stripedRows
-            }
+        if (!Object.hasOwn(this.originalConfig || {}, 'stripedRows')) this.stripedRows = stripedRows;
 
-            return body
-        }
-
-        return value
+        return body
     }
 
     /**
