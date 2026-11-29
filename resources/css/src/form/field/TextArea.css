@@ -8,11 +8,12 @@
         flex: 1 0 auto;
 
         /* Taller than one row, a textarea docks its trigger strip in the first row as a chip field does: one row's
-           box, closed below by an edge in the dividers' colour and width, which the wrapper's clip hides at one row */
+           box at the resting bottom border, closed below by an edge in the dividers' colour and width, which the
+           wrapper's clip hides at one row */
         > .neo-field-trigger {
             align-self   : flex-start;
             border-bottom: var(--neo-trigger-border-width) solid var(--neo-textfield-border-color);
-            height       : calc(var(--neo-textfield-input-height) - var(--neo-textfield-top-edge) - var(--neo-textfield-bottom-edge) + var(--neo-trigger-border-width));
+            height       : calc(var(--neo-textfield-input-height) - var(--neo-textfield-top-edge) - var(--neo-textfield-border-bottom-width, var(--neo-textfield-border-width)) + var(--neo-trigger-border-width));
             margin-bottom: calc(-1 * var(--neo-trigger-border-width));
 
             &.neo-is-hidden {

@@ -24,12 +24,13 @@
 
     /* With chips, the trigger strip keeps the box of the first row as chips wrap below it: flush with the field's top
        and end, closed below by an edge in the dividers' colour and width. At one row that edge lies under the
-       field's own border, where the wrapper's clip hides it. */
+       field's own border, where the wrapper's clip hides it. The row is measured at the resting bottom border, so a
+       thicker focus border falls under the clip instead of moving the strip. */
     &:has(.neo-chip-field-values > *) > .neo-input-wrapper > .neo-field-trigger {
         align-self   : flex-start;
         border-bottom: var(--neo-trigger-border-width) solid var(--neo-textfield-border-color);
         height       : calc(max(
-            var(--neo-textfield-input-height) - var(--neo-textfield-top-edge) - var(--neo-textfield-bottom-edge),
+            var(--neo-textfield-input-height) - var(--neo-textfield-top-edge) - var(--neo-textfield-border-bottom-width, var(--neo-textfield-border-width)),
             2 * var(--neo-chipfield-flow-padding-block) + max(var(--neo-chipfield-input-min-height), var(--neo-chip-height, 0px))
         ) + var(--neo-trigger-border-width));
         margin-bottom: calc(-1 * var(--neo-trigger-border-width));
