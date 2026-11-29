@@ -133,6 +133,9 @@ class MainContainer extends Viewport {
         }]
     }
 
+    /** @member {Promise<void>|null} memberDocletsPromise=null The shared load of the class member collection. */
+    memberDocletsPromise = null;
+
     /**
      * @summary Creates the member-doclet collection.
      * @param {Object} config
@@ -148,9 +151,6 @@ class MainContainer extends Viewport {
             })
         }
     }
-
-    /** @member {Promise<void>|null} memberDocletsPromise=null The shared load of the class member collection. */
-    memberDocletsPromise = null;
 
     /**
      * @summary Starts loading the structure and member indexes independently.

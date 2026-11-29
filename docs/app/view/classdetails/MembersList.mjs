@@ -735,8 +735,10 @@ class MembersList extends Base {
     onRefreshClassMembers() {
         if (!this.store) return;
 
-        this.filterAndSortItems();
-        this.createItems()
+        let me = this;
+
+        me.filterAndSortItems();
+        me.createItems()
     }
 }
 

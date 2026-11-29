@@ -50,8 +50,10 @@ class HeaderComponent extends Component {
     onConstructed() {
         super.onConstructed();
 
-        this.vdom.cn[0].html = this.record.className;
-        this.update()
+        let me = this;
+
+        me.vdom.cn[0].html = me.record.className;
+        me.update()
     }
 
     /**
