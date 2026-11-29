@@ -41,6 +41,12 @@
         position: fixed;
     }
 
+    /* A held repeating button shows iOS neither the callout nor the text loupe */
+    &.neo-repeat {
+        -webkit-touch-callout: none;
+        -webkit-user-select  : none;
+    }
+
     /* A phone's text size, as a variable on the button itself, so a size class re-values it */
     @media (max-width: 600px) {
         --neo-button-text-font-size: 13px;

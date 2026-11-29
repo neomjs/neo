@@ -3,6 +3,9 @@ import NeoArray       from '../util/Array.mjs';
 import StringUtil     from '../util/String.mjs';
 import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
+// How long after a held press ends the click its release dispatches still belongs to it: iOS can dispatch it late
+const releaseClickMs = 400;
+
 /**
  * @summary The default button component for the Neo.mjs framework.
  *
@@ -156,6 +159,14 @@ class Button extends Component {
          */
         pressed_: null,
         /**
+         * Holding the button repeats its handler, like a held arrow key. `true` uses the defaults. An object sets
+         * `delay`, the hold in ms before the first repeat (the Gesture addon's `pressHoldMs` when omitted), and
+         * `interval`, the ms between repeats (100 when omitted). `null` keeps one activation per tap or click.
+         * @member {Boolean|Object|null} repeat_=null
+         * @reactive
+         */
+        repeat_: null,
+        /**
          * Change the browser hash value on click.
          * Use route for internal navigation and url for external links. Do not use both on the same instance.
          * Transforms the button tag into an a tag [optional]
@@ -241,6 +252,18 @@ class Button extends Component {
      */
     menuListReady = null
     /**
+     * Aborts the repeat of the press being held, `null` while none runs.
+     * @member {AbortController|null} #repeatController=null
+     * @private
+     */
+    #repeatController = null
+    /**
+     * The press listeners the `repeat` config registered, kept to remove exactly them.
+     * @member {Object|null} #repeatListeners=null
+     * @private
+     */
+    #repeatListeners = null
+    /**
      * Time in ms for the ripple effect when clicking on the button.
      * Only active if useRippleEffect is set to true.
      * @member {Number} rippleEffectDuration=400
@@ -258,6 +281,12 @@ class Button extends Component {
     get rippleWrapper() {
         return this.getVdomRoot().cn[3]
     }
+    /**
+     * Until this `performance.now()` time, a click ends a held press instead of running the handler.
+     * @member {Number} #swallowClickUntil=0
+     * @private
+     */
+    #swallowClickUntil = 0
     /**
      * @member {Object} textNode
      */
@@ -347,13 +376,14 @@ class Button extends Component {
      * render-equivalence component spec witnesses that the attribute contributes no paint.
      * The DOM-event manager remains defense in depth. URL and non-editing route configs turn the
      * root into an anchor, where the native `disabled` attribute has no semantics and must not
-     * be projected.
+     * be projected. Disabling also ends a running repeat.
      * @param {Boolean} value    The new value of the disabled config.
      * @param {Boolean} oldValue The old value of the disabled config.
      * @protected
      */
     afterSetDisabled(value, oldValue) {
         super.afterSetDisabled(value, oldValue);
+        value && this.stopRepeat();
         this.syncNativeDisabledState();
         this.update()
     }
@@ -477,6 +507,34 @@ class Button extends Component {
     afterSetPressed(value, oldValue) {
         this.syncAriaPressedState();
         this.updatePressedCls(value === true)
+    }
+
+    /**
+     * @summary Registers the press lifecycle that drives the repeat, replacing the one an older value registered.
+     * @param {Object|null} value    The new value of the repeat config.
+     * @param {Object|null} oldValue The old value of the repeat config.
+     * @protected
+     */
+    afterSetRepeat(value, oldValue) {
+        let me = this;
+
+        if (oldValue) {
+            me.stopRepeat();
+            me.removeDomListeners(me.#repeatListeners)
+        }
+
+        if (value) {
+            me.#repeatListeners = {
+                'press:cancel': me.onRepeatPressEnd,
+                'press:end'   : me.onRepeatPressEnd,
+                'press:start' : {fn: me.onRepeatPressStart, holdMs: value.delay},
+                scope         : me
+            };
+
+            me.addDomListeners(me.#repeatListeners)
+        }
+
+        me.toggleCls('neo-repeat', Boolean(value))
     }
 
     /**
@@ -700,6 +758,17 @@ class Button extends Component {
     }
 
     /**
+     * Triggered before the repeat config gets changed. Resolves `true` and a missing `interval` to their defaults.
+     * @param {Boolean|Object|null} value    The new value of the repeat config.
+     * @param {Object|null}         oldValue The old value of the repeat config.
+     * @returns {Object|null}
+     * @protected
+     */
+    beforeSetRepeat(value, oldValue) {
+        return value ? {interval: 100, ...(value === true ? {} : value)} : null
+    }
+
+    /**
      * Triggered before the size config gets changed
      * @param {String|null} value    The new value of the size config.
      * @param {String|null} oldValue The old value of the size config.
@@ -708,6 +777,18 @@ class Button extends Component {
      */
     beforeSetSize(value, oldValue) {
         return this.beforeSetEnumValue(value, oldValue, 'size')
+    }
+
+    /**
+     * Runs the configured handler, scoped to `handlerScope` or the button.
+     * @param {Object} data The event data the handler receives
+     * @protected
+     */
+    callHandler(data) {
+        let me = this;
+
+        me.bindCallback(me.handler, 'handler', me.handlerScope || me);
+        me.handler?.(data)
     }
 
     /**
@@ -730,18 +811,74 @@ class Button extends Component {
     /**
      * Handles the click event on the button.
      * Triggers the configured handler, toggles the menu this button built, updates the route, and shows the ripple
-     * effect if applicable.
+     * effect if applicable. The click that releases a held, repeating press runs none of it.
      * @param {Object} data The click event data object.
      */
     onClick(data) {
         let me = this;
 
-        me.bindCallback(me.handler, 'handler', me.handlerScope || me);
-        me.handler?.(data);
+        // The release can dispatch its click before or after press:end arrives
+        if (me.#repeatController || performance.now() < me.#swallowClickUntil) {
+            me.stopRepeat();
+            me.#swallowClickUntil = 0;
+            return
+        }
+
+        me.callHandler(data);
 
         me.menu            && me.menuListReady && me.toggleMenu();
         me.route           && me.changeRoute(); // only relevant for editRoute=true
         me.useRippleEffect && me.showRipple(data)
+    }
+
+    /**
+     * @summary Ends a running repeat with its press, and keeps the click its release still dispatches from adding a step.
+     * @param {Object} data The `press:end` or `press:cancel` event data
+     * @protected
+     */
+    onRepeatPressEnd(data) {
+        let me = this;
+
+        if (me.#repeatController) {
+            me.stopRepeat();
+            me.#swallowClickUntil = performance.now() + releaseClickMs
+        }
+    }
+
+    /**
+     * @summary Repeats the handler while the press is held: once now, then once per `repeat.interval`.
+     * The repeat ends with the press, when the button gets disabled or destroyed, or when `repeat` changes.
+     * @param {Object} data The `press:start` event data, passed to the handler
+     * @protected
+     */
+    async onRepeatPressStart(data) {
+        let me         = this,
+            {repeat}   = me,
+            controller = new AbortController(),
+            {signal}   = controller;
+
+        if (!repeat) {
+            return
+        }
+
+        me.stopRepeat();
+        me.#repeatController = controller;
+
+        try {
+            while (!signal.aborted && !me.disabled) {
+                me.callHandler(data);
+                await me.timeout(repeat.interval, {signal})
+            }
+        } catch (error) {
+            // An abort or destroy ends the repeat, a handler error propagates
+            if (!signal.aborted && error !== Neo.isDestroyed) {
+                throw error
+            }
+        } finally {
+            if (me.#repeatController === controller) {
+                me.#repeatController = null
+            }
+        }
     }
 
     /**
@@ -783,6 +920,17 @@ class Button extends Component {
                 me.update()
             }
         }, rippleEffectDuration)
+    }
+
+    /**
+     * Ends a running repeat: a press that is still held repeats nothing more.
+     * @protected
+     */
+    stopRepeat() {
+        let me = this;
+
+        me.#repeatController?.abort();
+        me.#repeatController = null
     }
 
     /**
@@ -833,6 +981,7 @@ class Button extends Component {
             iconColor    : me.iconColor,
             iconPosition : me.iconPosition,
             pressed      : me.pressed,
+            repeat       : me.repeat,
             route        : me.route,
             text         : me.text,
             url          : me.url,
