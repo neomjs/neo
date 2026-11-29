@@ -136,9 +136,9 @@
     --neo-color-background-track-hover      : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
     --neo-color-background-handle           : var(--neo-palette-white);
     /* background: accent. Solid fills are the same in both schemes; hover and active are the next grades */
-    --neo-color-background-accent           : #3e63dd;
-    --neo-color-background-accent-hover     : var(--neo-palette-accent-700);
-    --neo-color-background-accent-active    : var(--neo-palette-accent-800);
+    --neo-color-background-accent           : oklch(0.52 0.087 183);
+    --neo-color-background-accent-hover     : oklch(0.47 0.06 183);
+    --neo-color-background-accent-active    : oklch(0.303 0.06 183);
     --neo-color-background-accent-subtle    : light-dark(#ecf4f3, #182930);
     /* background: the selected row, the pressed button; selected-strong marks the active cell inside a selected row or column. Default text stays on both */
     --neo-color-background-selected         : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-800));
@@ -172,7 +172,7 @@
     /* border: an edge that has to be seen by itself, as on an outlined field. 3:1 on canvas and on field */
     --neo-color-border-strong               : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-600));
     --neo-color-border-strong-hover         : light-dark(#5a6b80, #8b97a8);
-    --neo-color-border-accent               : var(--neo-palette-accent-600);
+    --neo-color-border-accent               : var(--neo-color-background-accent);
     --neo-color-border-accent-hover         : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-500));
     --neo-color-border-brand                : light-dark(var(--neo-palette-brand-600),   var(--neo-palette-brand-400));
     --neo-color-border-danger               : light-dark(var(--neo-palette-danger-600),  var(--neo-palette-danger-400));
@@ -182,7 +182,7 @@
 
     /* focus and shadow. The ring keeps a raised surface's edge visible on a dark canvas */
     --neo-color-focus-ring                  : light-dark(#16796e, #4ad3c2);
-    --neo-color-shadow                      : light-dark(rgb(15 23 35 / .18), rgb(0 0 0 / .55));
+    --neo-color-shadow                      : light-dark(var(--neo-palette-shade-3), var(--neo-palette-shade-5));
     --neo-color-shadow-ring                 : light-dark(transparent,                    var(--neo-palette-tint-2));
     --neo-color-shadow-strong               : light-dark(var(--neo-palette-shade-4),     var(--neo-palette-shade-5)); /* a floating layer's contact edge */
 
