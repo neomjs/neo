@@ -18,7 +18,7 @@
     }
 
     .neo-calendar-header-period {
-        color        : var(--neo-sem-color-text-neutral-default, var(--neo-button-color));
+        color        : var(--neo-calendar-header-period-color, var(--neo-button-color));
         font-size    : 14px;
         font-weight  : 600;
         margin       : 0 8px 0 6px;
