@@ -71,7 +71,7 @@
         }
 
         .neo-board-column-title {
-            font-size  : 15px;
+            font-size  : var(--neo-board-column-title-font-size, 15px);
             grid-area  : 1 / 1;
             line-height: 1.3;
         }
@@ -175,7 +175,7 @@
                 padding: 10px 8px;
             }
             .neo-board-column-title {
-                font-size: 13px;
+                font-size: var(--neo-board-column-title-font-size, 13px);
             }
         }
 
