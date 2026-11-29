@@ -13,11 +13,14 @@
 
     /* Declared on the header itself, so they win over the theme's dialog values inherited from the window */
     .neo-header-toolbar {
-        --neo-dialog-header-color     : var(--neo-desktop-app-window-color);
-        --neo-dialog-icon-color       : var(--neo-desktop-app-window-icon-color);
-        --neo-toolbar-background-color: transparent;
+        --neo-dialog-header-color: var(--neo-desktop-app-window-color);
+        --neo-dialog-icon-color  : var(--neo-desktop-app-window-icon-color);
 
         border-bottom: 1px solid var(--neo-desktop-app-window-border-color);
+    }
+
+    .neo-header-toolbar:where(:not(.neo-raised)) {
+        --neo-toolbar-background-color: transparent;
     }
 
     /* Maximized fills the workspace, the area above the 60px taskbar (`Taskbar.css`), not the dialog's 98% of the

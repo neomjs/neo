@@ -1,0 +1,11 @@
+:root .neo-theme-light { /* .neo-panel */
+    --neo-panel-border-color       : #ddd;
+    --neo-panel-header-border-color: #ddd;
+    --neo-panel-header-color  : #666;
+}
+
+:root .neo-theme-dark { /* .neo-panel */
+    --neo-panel-border-color       : #3c3f41;
+    --neo-panel-header-border-color: #3c3f41;
+    --neo-panel-header-color  : #bbb;
+}

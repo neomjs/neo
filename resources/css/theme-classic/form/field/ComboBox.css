@@ -1,0 +1,19 @@
+:root .neo-theme-light { /* .neo-combobox */
+    --neo-combobox-input-hint-color              : #333;
+    --neo-combobox-input-hint-opacity            : 0.6;
+    --neo-combobox-list-search-background-color  : inherit;
+    --neo-combobox-list-search-color             : red;
+    --neo-combobox-list-search-color-selected    : red;
+    --neo-combobox-picker-container-border       : 1px solid #1c60a0;
+    --neo-combobox-picker-container-border-radius: 3px;
+}
+
+:root .neo-theme-dark { /* .neo-combobox */
+    --neo-combobox-input-hint-color              : #bbb;
+    --neo-combobox-input-hint-opacity            : 0.6;
+    --neo-combobox-list-search-background-color  : inherit;
+    --neo-combobox-list-search-color             : #fff;
+    --neo-combobox-list-search-color-selected    : #000;
+    --neo-combobox-picker-container-border       : 1px solid #bbb;
+    --neo-combobox-picker-container-border-radius: 0;
+}

@@ -2,6 +2,46 @@
 
 This guide provides a comprehensive overview of how to style your Neo.mjs applications, from basic component styling to creating entirely new themes.
 
+## Find a theme hook
+
+Start with the part and state you want to change. In `resources/css/src/button/Base.css`, the hover rule reads a button variable. The `.neo-button-primary` variant gives that variable its primary value. The shared bindings in `resources/css/theme-base/button/Base.css` show the roles behind the component defaults.
+
+### One primary button
+
+Search for **primary** to find the Button variant. The **accent** roles supply its action colors. Set the variant's component variable on the button itself to change a single state.
+
+```javascript readonly
+{
+    ntype: 'button',
+    text : 'Publish',
+    ui   : 'primary',
+    style: {
+        '--neo-button-primary-background-color-hover': 'var(--neo-color-background-accent-active)'
+    }
+}
+```
+
+Hover Publish. Its fill changes from the resting accent to the active accent for the current scheme. In Neo, you’ll see the color normally used when pressing the button. Material uses the same color for hover and active.
+
+### A group of controls
+
+If you look for **focus-color**, the shared role is `--neo-color-focus-ring`. Set it on the container when related controls should share a focus color. The inline role gives that container a local CSS scope in its current theme.
+
+```javascript readonly
+{
+    ntype: 'container',
+    style: {'--neo-color-focus-ring': 'var(--neo-color-border-warning)'},
+    items: [
+        {ntype: 'button', text: 'Publish', ui: 'primary'},
+        {ntype: 'button', text: 'Preview'}
+    ]
+}
+```
+
+Tab through the two buttons to see the warning-colored outline. Set the role to `null` in the container's `style` config to restore its inherited value. A descendant with an explicitly assigned theme starts its own theme boundary.
+
+For defaults that apply throughout a theme, set roles in that theme's `Global.css`. Set widget-specific values in its component file, using its declared theme class.
+
 ## The Core Concepts
 
 Styling in Neo.mjs is a layered system designed for both performance and flexibility. It combines component-level styles, a plain-CSS theme engine, and a lazy-loading mechanism to ensure that only the necessary CSS is loaded at any given time.
@@ -167,14 +207,14 @@ Neo.mjs's theme sources are plain CSS, using native nesting. The source files ar
 The structure is typically:
 
 -   `resources/css/src/`: Contains the base structural styles for all components. These are the un-themed, core styles.
--   `resources/css/theme-light/`: Contains the styles for the light theme.
--   `resources/css/theme-dark/`: Contains the styles for the dark theme.
+-   `resources/css/theme-base/` contains the shared component variables and their role bindings.
+-   `resources/css/theme-classic/` contains the Classic Light and Dark palette, roles, and widget overrides. The theme classes are `neo-theme-light` and `neo-theme-dark`.
 
 Within each of these folders, the CSS files are organized to mirror the component's namespace in the `src` directory. For example, the styles for `Neo.button.Base` would be located at:
 
 -   `resources/css/src/button/Base.css`
--   `resources/css/theme-light/button/Base.css`
--   `resources/css/theme-dark/button/Base.css`
+-   `resources/css/theme-base/button/Base.css`
+-   `resources/css/theme-classic/button/Base.css`
 
 ### The Browser Reads a Build, Not Your Sources
 
@@ -251,7 +291,7 @@ This approach has two major benefits:
 A theme file can therefore be very clean and focused:
 
 ```css readonly
-/* resources/css/theme-dark/button/Base.css */
+/* Dark section of resources/css/theme-classic/button/Base.css */
 
 /* No @import needed! */
 
@@ -292,16 +332,14 @@ This principle is clearly demonstrated in the styling for `Neo.list.Base`.
 ```
 This file sets up the rules. It says that a `.neo-list-wrapper` *can* have a `border`, and its value is determined by the `--neo-list-container-border` variable.
 
-**Skin (`theme-dark/list/Base.css`):**
+The dark section of `theme-classic/list/Base.css` gives the list its border.
 ```css readonly
 :root .neo-theme-dark {
     --neo-list-container-border: 1px solid #282829;
     /* ... other dark theme variables */
 }
 ```
-The dark theme provides a value for the border variable.
-
-**Skin & Nullification (`theme-light/list/Base.css`):**
+The light section resets that value.
 ```css readonly
 :root .neo-theme-light {
     --neo-list-container-border: 0;
@@ -414,7 +452,7 @@ The workspace's files act as an overlay, giving you fine-grained control.
 
 This enables several powerful workflows:
 
-1.  **Override an Existing Theme File:** A workspace file such as `my-workspace/resources/css/theme-dark/button/Base.css` replaces the Engine file at that path. Preserve the complete value family when doing this. For a few variable changes, an application theme-root projection, as described in section 6, avoids replacing the component's whole value sheet.
+1.  **Override an Existing Theme File.** A workspace file such as `my-workspace/resources/css/theme-classic/button/Base.css` replaces the Engine file at that path. If you are moving a Classic override from `theme-light` or `theme-dark`, start with the paired file, keep both selectors, and edit the declarations under the intended scheme. For a few variable changes, an application theme-root projection, as described in section 6, avoids replacing the component's whole value sheet.
 
 2.  **Create an Entirely New Theme:** You can create a brand new theme folder (e.g., `my-workspace/resources/css/theme-corporate`) inside your workspace. By creating CSS files that match the paths of the engine components, you can provide a complete set of CSS variable definitions for your theme. The build script will discover and copy your new theme, allowing you to build a unique look and feel from the ground up without ever touching the engine's source code.
 
