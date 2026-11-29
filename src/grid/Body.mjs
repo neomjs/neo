@@ -657,13 +657,14 @@ class GridBody extends Component {
     }
 
     /**
-     * Triggered after the stripedRows config got changed
+     * Refreshes rows after a stripe change. The View can set the initial value before the Grid has
+     * normalized its columns, so the first layout handles rendering in that case.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetStripedRows(value, oldValue) {
-        if (oldValue !== undefined) {
+        if (oldValue !== undefined && this.gridContainer?.isConstructed !== false) {
             this.createViewData(false, true)
         }
     }

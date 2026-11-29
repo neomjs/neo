@@ -29,6 +29,7 @@ import Neo                from '../../../../src/Neo.mjs';
 import * as core          from '../../../../src/core/_export.mjs';
 import InstanceManager    from '../../../../src/manager/Instance.mjs';
 import CellModel          from '../../../../src/selection/grid/CellModel.mjs';
+import GridBody           from '../../../../src/grid/Body.mjs';
 import GridContainer      from '../../../../src/grid/Container.mjs';
 import GridView           from '../../../../src/grid/View.mjs';
 import Store              from '../../../../src/data/Store.mjs';
@@ -63,6 +64,25 @@ class StripelessView extends GridView {
 }
 
 Neo.setupClass(StripelessView);
+
+class RenderTracingBody extends GridBody {
+    static config = {
+        className: 'Test.Unit.Grid.ViewConfig.RenderTracingBody'
+    }
+
+    forcedRenderStates = []
+
+    /** @summary Records the Grid's construction state when a row refresh is forced. */
+    createViewData(silent, force) {
+        if (force) {
+            this.forcedRenderStates.push(this.gridContainer.isConstructed)
+        }
+
+        return super.createViewData(silent, force)
+    }
+}
+
+Neo.setupClass(RenderTracingBody);
 
 class ClassViewGrid extends GridContainer {
     static config = {
@@ -147,6 +167,22 @@ test.describe('grid.Container#view', () => {
 
         expect(bodySeed.view.stripedRows, 'a 14.0 body config seeds the View').toBe(true);
         expect(bodySeed.body.stripedRows).toBe(true)
+    });
+
+    test('initial View stripes do not force a render before the Grid finishes constructing', () => {
+        let grid         = create(GridContainer, {body: {module: RenderTracingBody}, view: {stripedRows: false}}),
+            {body, view} = grid;
+
+        expect(view.stripedRows).toBe(false);
+        expect(body.stripedRows).toBe(false);
+        expect(body.forcedRenderStates).not.toContain(false);
+
+        let renderCount = body.forcedRenderStates.length;
+
+        view.stripedRows = true;
+
+        expect(body.stripedRows).toBe(true);
+        expect(body.forcedRenderStates.slice(renderCount)).toEqual([true])
     });
 
     test('on a live grid, an object merges into the existing View, which keeps its identity', async () => {
