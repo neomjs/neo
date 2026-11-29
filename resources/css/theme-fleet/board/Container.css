@@ -1,5 +1,8 @@
 :where(.neo-theme-fleet-light, .neo-theme-fleet-dark) {
-    --neo-board-card-background  : var(--neo-color-background-surface);
-    --neo-board-card-border-color: var(--neo-color-border-subtle);
-    --neo-board-card-box-shadow  : none;
+    --neo-board-card-background           : var(--neo-color-background-surface);
+    --neo-board-card-background-selected  : color-mix(in srgb, var(--neo-color-text-accent) 8%, var(--neo-color-background-surface));
+    --neo-board-card-border-color         : var(--neo-color-border-subtle);
+    --neo-board-card-border-color-selected: color-mix(in srgb, var(--neo-color-text-accent) 24%, var(--neo-color-border-subtle));
+    --neo-board-card-box-shadow           : none;
+    --neo-board-card-box-shadow-selected  : 0 6px 16px light-dark(rgb(15 23 35 / .12), rgb(0 0 0 / .34));
 }

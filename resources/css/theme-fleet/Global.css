@@ -50,18 +50,18 @@
     --neo-palette-accent-900          : oklch(0.280 0.095 267.0); /* #142457 */
     --neo-palette-accent-950          : oklch(0.168 0.050 267.0); /* #060d24 */
 
-    /* brand: identity marks; a theme without one repeats accent */
-    --neo-palette-brand-50            : oklch(0.985 0.022 161.0); /* #eefff5 */
-    --neo-palette-brand-100           : oklch(0.960 0.060 161.0); /* #d0ffe5 */
-    --neo-palette-brand-200           : oklch(0.875 0.170 161.0); /* #51f8b1 */
-    --neo-palette-brand-300           : oklch(0.790 0.170 161.0); /* #22db96 */
-    --neo-palette-brand-400           : oklch(0.700 0.156 161.0); /* #00bb7e */
-    --neo-palette-brand-500           : oklch(0.610 0.136 161.0); /* #009b68 */
-    --neo-palette-brand-600           : oklch(0.544 0.121 161.0); /* #008558 */
-    --neo-palette-brand-700           : oklch(0.470 0.105 161.0); /* #006c47 */
-    --neo-palette-brand-800           : oklch(0.390 0.087 161.0); /* #005335 */
-    --neo-palette-brand-900           : oklch(0.280 0.060 161.0); /* #03321f */
-    --neo-palette-brand-950           : oklch(0.168 0.035 161.0); /* #01140a */
+    /* brand: identity marks use the same blue scale as primary controls */
+    --neo-palette-brand-50            : oklch(0.985 0.007 267.0); /* #f8faff */
+    --neo-palette-brand-100           : oklch(0.960 0.019 267.0); /* #ecf2ff */
+    --neo-palette-brand-200           : oklch(0.875 0.061 267.0); /* #c4d6ff */
+    --neo-palette-brand-300           : oklch(0.790 0.105 267.0); /* #9cb9ff */
+    --neo-palette-brand-400           : oklch(0.700 0.150 267.0); /* #7499fb */
+    --neo-palette-brand-500           : oklch(0.610 0.180 267.0); /* #537aee */
+    --neo-palette-brand-600           : oklch(0.544 0.191 267.0); /* #3e63dd */
+    --neo-palette-brand-700           : oklch(0.470 0.170 267.0); /* #304fb8 */
+    --neo-palette-brand-800           : oklch(0.390 0.140 267.0); /* #233c8f */
+    --neo-palette-brand-900           : oklch(0.280 0.095 267.0); /* #142457 */
+    --neo-palette-brand-950           : oklch(0.168 0.050 267.0); /* #060d24 */
 
     /* danger: errors, destructive actions */
     --neo-palette-danger-50           : oklch(0.985 0.007 26.0); /* #fff8f7 */
@@ -144,6 +144,7 @@
     --neo-color-background-selected         : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-800));
     --neo-color-background-selected-strong  : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-accent-700));
     /* background: tinted regions for identity marks and the four statuses */
+    --neo-color-background-brand            : var(--neo-palette-brand-600);
     --neo-color-background-brand-subtle     : light-dark(var(--neo-palette-brand-100),   var(--neo-palette-brand-900));
     --neo-color-background-danger-subtle    : light-dark(var(--neo-palette-danger-100),  var(--neo-palette-danger-900));
     --neo-color-background-warning-subtle   : var(--neo-color-background-surface);
@@ -172,6 +173,8 @@
     --neo-color-border-strong               : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-600));
     --neo-color-border-strong-hover         : light-dark(#5a6b80, #8b97a8);
     --neo-color-border-accent               : var(--neo-palette-accent-600);
+    --neo-color-border-accent-hover         : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-500));
+    --neo-color-border-brand                : light-dark(var(--neo-palette-brand-600),   var(--neo-palette-brand-400));
     --neo-color-border-danger               : light-dark(var(--neo-palette-danger-600),  var(--neo-palette-danger-400));
     --neo-color-border-warning              : light-dark(var(--neo-palette-warning-600), var(--neo-palette-warning-400));
     --neo-color-border-success              : light-dark(var(--neo-palette-success-600), var(--neo-palette-success-400));
