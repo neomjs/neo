@@ -140,8 +140,9 @@
             "reason": "DOM class is .neo-layout-cube"
         },
         "--black": {
-            "to": "--neo-palette-black",
-            "rule": "legacy-global-retirement"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Use black for the literal color, or choose the surface or text role that fits the reader."
         },
         "--blockquote-border-color": {
             "to": "--neo-markdown-blockquote-border-color",
@@ -1243,8 +1244,9 @@
             "reason": "Choose --neo-font-family-mono for the theme’s monospace family, or keep an explicit local stack."
         },
         "--core-fontfamily-sans": {
-            "to": "--neo-core-fontfamily-sans",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Use --neo-font-family-sans for a theme-selected sans family, or declare an explicit local stack."
         },
         "--core-fontfamily-serif": {
             "dropped": true,
@@ -1252,20 +1254,24 @@
             "reason": "Declare the serif stack in your app theme."
         },
         "--core-fontsize-body": {
-            "to": "--neo-core-fontsize-body",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Use --neo-font-size-body for a relative body size, or keep 16px where the size is fixed."
         },
         "--core-fontsize-h1": {
-            "to": "--neo-core-fontsize-h1",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose --neo-font-size-heading-1 for a theme-selected heading, or keep the explicit local size."
         },
         "--core-fontsize-h2": {
-            "to": "--neo-core-fontsize-h2",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose --neo-font-size-heading-2 for a theme-selected heading, or keep the explicit local size."
         },
         "--core-fontsize-h3": {
-            "to": "--neo-core-fontsize-h3",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose --neo-font-size-heading-3 for a theme-selected heading, or keep the explicit local size."
         },
         "--core-fontsize-label": {
             "dropped": true,
@@ -1285,20 +1291,24 @@
             "rule": "legacy-global-retirement"
         },
         "--core-fontweight-regular": {
-            "to": "--neo-core-fontweight-regular",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose --neo-font-weight-regular for a theme-selected weight, or keep the explicit local weight."
         },
         "--core-fontweight-semibold": {
-            "to": "--neo-core-fontweight-semibold",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose --neo-font-weight-semibold for a theme-selected weight, or keep the explicit local weight."
         },
         "--core-lineheight-headline": {
-            "to": "--neo-core-lineheight-headline",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose --neo-line-height-tight for a theme-selected heading, or keep the explicit local line height."
         },
         "--core-lineheight-paragraph": {
-            "to": "--neo-core-lineheight-paragraph",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Use --neo-line-height-normal for paragraph text, or keep the explicit local line height."
         },
         "--core-textdecoration-underline": {
             "dropped": true,
@@ -3746,8 +3756,9 @@
             "reason": "Choose a border role for the actual state and bind the component’s border color."
         },
         "--sem-color-fg-neutral-contrast": {
-            "to": "--neo-sem-color-fg-neutral-contrast",
-            "rule": "old-skeleton-prefix"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Choose a text role for this reader, or set the owning component’s glyph or text color."
         },
         "--sem-color-fg-neutral-default": {
             "dropped": true,
@@ -5028,8 +5039,9 @@
             "rule": "neo-prefix"
         },
         "--white": {
-            "to": "--neo-palette-white",
-            "rule": "legacy-global-retirement"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "Use white for the literal color, or choose the surface or text role that fits the reader."
         },
         "--white-off": {
             "dropped": true,
