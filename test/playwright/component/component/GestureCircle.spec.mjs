@@ -217,6 +217,78 @@ test('touch keeps the chosen presentation and mouse hover still expands Circle',
     }
 });
 
+test('a long press on the disc toggles the presentation on touch (#22806)', async ({page}) => {
+    await page.setViewportSize({width: 402, height: 714});
+
+    const {cdp, circle, errors, readApp, send} = await bootCircle(page),
+          collapsed                            = () => expect.poll(async () => (await readApp()).collapsed),
+          disc                                 = circle.locator('.neo-circle-front .neo-circle'),
+          collapse                             = page.locator('.neo-circle-stage-actions').getByRole('button', {name: 'Collapse', exact: true});
+
+    // The press fires while the finger is still down, after the hold, so the state is polled during the contact
+    const longPress = async expected => {
+        const box   = await disc.boundingBox(),
+              point = {x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1};
+
+        await send('touchStart', point);
+        await collapsed().toBe(expected);
+        await send('touchEnd')
+    };
+
+    try {
+        await collapse.tap();
+        await collapsed().toBe(true);
+
+        await longPress(false);
+        await longPress(true);
+        expect(errors).toEqual([])
+    } finally {
+        await cdp.detach()
+    }
+});
+
+test('a long press on an outer item of a non-draggable Circle leaves the presentation alone (#22806)', async ({page}) => {
+    await page.setViewportSize({width: 402, height: 714});
+
+    const {cdp, circle, errors, send} = await bootCircle(page),
+          worker                      = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs')),
+          sourceId                    = await circle.getAttribute('id');
+
+    // A non-draggable Circle from the example's own configs, in the original's place: no item drag claims the hold
+    const id = await worker.evaluate(sourceId => {
+        const original = Neo.get(sourceId),
+              parent   = Neo.getComponent(original.parentId),
+              index    = parent.indexOf(sourceId),
+              clone    = Neo.cloneNeoInstance(original, {draggable: false, parentId: parent.id});
+
+        parent.removeAt(index);
+        parent.insert(index, clone);
+        return clone.id
+    }, sourceId);
+
+    const readCollapsed = () => worker.evaluate(id => Neo.get(id).collapsed, id),
+          item          = page.locator(`#${id} .neo-circle-item`).first();
+
+    try {
+        await expect(page.locator(`#${id} .neo-circle-item`)).toHaveCount(12);
+        await worker.evaluate(id => Neo.get(id).expand(), id);
+        await expect.poll(async () => Number(await item.evaluate(node => getComputedStyle(node).opacity))).toBe(1);
+        expect(await readCollapsed()).toBe(false);
+
+        const box = await item.boundingBox();
+
+        await send('touchStart', {x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1});
+        // Out-waits the Gesture addon's 500 ms press hold (`pressHoldMs`), then releases
+        await page.waitForTimeout(700);
+        await send('touchEnd');
+
+        expect(await readCollapsed()).toBe(false);
+        expect(errors).toEqual([])
+    } finally {
+        await cdp.detach()
+    }
+});
+
 test('real Circle applies signed two-contact turns from its wheel angle and clamps both limits', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
 

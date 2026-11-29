@@ -10,8 +10,8 @@ let DragZone;
 /**
  * @summary A highly interactive circular component for displaying and arranging items in a radial layout.
  *
- * This component renders a central circle that can be expanded or collapsed on mouse interaction. When expanded,
- * it reveals a series of items arranged in an outer circle. The component is flippable, showing a backside
+ * This component renders a central circle that expands on mouse hover, or toggles with a long press on touch.
+ * When expanded, it reveals a series of items arranged in an outer circle. The component is flippable, showing a backside
  * with additional actions. Items within the circle are draggable.
  *
  * This class is a sophisticated example of leveraging the framework's VDOM manipulation for complex animations
@@ -214,6 +214,10 @@ class Circle extends Component {
                 local  : true,
                 passive: false
             }
+        }, {
+            'press:start': me.onGesturePress,
+            delegate     : 'neo-circle',
+            scope        : me
         }, {
             'rotate:start' : me.onGestureRotate,
             'rotate:move'  : me.onGestureRotate,
@@ -791,6 +795,18 @@ class Circle extends Component {
         rotateZ   = Math.max(0, Math.min(maxAngle, angle));
 
         me.set({rotationIndex: Math.floor(rotateZ / itemAngle), rotateZ})
+    }
+
+    /**
+     * @summary Toggles the presentation on a long press of the disc. Touch has no hover, so this is its gesture;
+     * a tap leaves the presentation alone, so a stray touch never flips it.
+     * @param {Object} data Gesture data from the owning Main window.
+     * @protected
+     */
+    onGesturePress(data) {
+        if (data.pointerType !== 'mouse') {
+            this.collapsed ? this.expand() : this.collapse()
+        }
     }
 
     /**
