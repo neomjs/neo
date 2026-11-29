@@ -8,6 +8,7 @@ import Translation from '../gesture/Translation.mjs';
 
 const pointerEvents           = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture'],
       touchEvents             = ['touchstart', 'touchmove', 'touchend', 'touchcancel'],
+      webKitGestureEvents     = ['gesturestart', 'gesturechange', 'gestureend'],
       passive                 = {capture: true, passive: true},
       panScrollStartAttribute = 'data-neo-pan-at-scroll-start',
       releaseMenuMs           = 250;
@@ -294,6 +295,13 @@ class Gesture extends Base {
 
         pointerEvents.forEach(name => doc.addEventListener(name, onPointer, options));
         touchEvents.forEach(name => doc.addEventListener(name, onTouch, options));
+
+        if (doc.defaultView.GestureEvent) {
+            const onWebKitGesture = this.onWebKitGesture.bind(this);
+
+            webKitGestureEvents.forEach(name => doc.addEventListener(name, onWebKitGesture, {capture: true, signal}))
+        }
+
         doc.defaultView.addEventListener('drag:start', this.onDragStart.bind(this), options);
         doc.addEventListener('contextmenu', this.onContextMenu.bind(this), {capture: true, signal});
         doc.addEventListener('visibilitychange', this.onVisibility.bind(this), {signal});
@@ -411,6 +419,21 @@ class Gesture extends Base {
     refreshPanScrollNodes() {
         for (const id of this.#panScrollNodes.keys()) {
             this.updatePanScrollNode(id, DomAccess.getElement(id, this.#document))
+        }
+    }
+
+    /**
+     * @summary Hands WebKit's two-finger recognition to `Transform` for the touch sequence of the same trust, and
+     * keeps the native zoom off a pinch or rotation that a claim owns. Page pinch-zoom elsewhere stays native.
+     * @param {GestureEvent} event
+     * @protected
+     */
+    onWebKitGesture(event) {
+        const sequence = this.#touchSequences.get(event.isTrusted);
+
+        if (sequence && ['pinch', 'rotate'].some(family => sequence.claims.get(family)?.live)) {
+            event.cancelable && event.type !== 'gestureend' && event.preventDefault();
+            this.#transform.trackWebKit(sequence, event)
         }
     }
 
