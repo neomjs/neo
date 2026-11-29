@@ -6,7 +6,10 @@ import {expect, test} from '../../fixtures.mjs';
  * read screen pixels at the timeline's end in one header row and one body row.
  */
 const
-    URL    = '/examples/gantt/basic/index.html',
+    CASES  = [
+        {family: 'Gantt chart', url: '/examples/gantt/basic/index.html'},
+        {family: 'scheduler',   url: '/examples/scheduler/basic/index.html'}
+    ],
     THEMES = ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-dark', 'neo-theme-cyberpunk'];
 
 // Wide enough that the example's timeline ends inside its region
@@ -36,9 +39,9 @@ const pixels = async (page, points) => {
 };
 
 test.describe('timeline trailing edge across unused width', () => {
-    for (const theme of THEMES) {
-        test(`the header and the body close the Gantt timeline with one edge (${theme})`, async ({page}) => {
-            await page.goto(`${URL}?theme=${theme}`);
+    for (const {family, url} of CASES) for (const theme of THEMES) {
+        test(`the header and the body close the ${family} timeline with one edge (${theme})`, async ({page}) => {
+            await page.goto(`${url}?theme=${theme}`);
             await page.locator('.neo-grid-row .neo-timeline-cell.neo-last-column').first().waitFor();
 
             const geo = await page.evaluate(() => {
