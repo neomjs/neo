@@ -238,7 +238,7 @@
     --neo-border-width-thin             : 1px;
     --neo-border-width-thick            : 2px;
     --neo-focus-ring-width              : 3px;
-    --neo-focus-ring-offset             : 2px;
+    --neo-focus-ring-offset             : calc(-1 * var(--neo-focus-ring-width));
     --neo-opacity-disabled              : 0.38;
 
     /* Elevation: one shadow colour; the geometry approximates Material's levels 1 to 4 */
