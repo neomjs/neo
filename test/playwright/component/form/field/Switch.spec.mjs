@@ -104,6 +104,55 @@ test('Material omits stock state marks and keeps the thumb centered as the track
     }
 });
 
+test('Cyberpunk draws a 40 × 24 track, centered 20 px thumb, and opaque fills in both positions', async ({page}) => {
+    await page.route('**/empty-viewport/neo-config.json', async route => {
+        const response = await route.fetch();
+        await route.fulfill({json: {...await response.json(), themes: ['neo-theme-cyberpunk', 'neo-theme-neo-light']}})
+    });
+    await page.goto('/test/playwright/component/apps/empty-viewport/index.html');
+    await expect(page.locator('#component-test-viewport')).toBeAttached();
+
+    const id    = await createSwitch(page, {checked: false, theme: 'neo-theme-cyberpunk'}),
+          input = page.locator(`#${id} input.neo-switchfield-input`),
+          read  = () => input.evaluate(el => {
+              const track = el.getBoundingClientRect(),
+                    style = getComputedStyle(el),
+                    thumb = getComputedStyle(el, '::before'),
+                    width = parseFloat(thumb.width),
+                    x     = parseFloat(thumb.left) + new DOMMatrix(thumb.transform === 'none' ? undefined : thumb.transform).m41;
+
+              return {
+                  diameter : width,
+                  edge     : Math.round(el.checked ? track.width - x - width : x),
+                  height   : track.height,
+                  thumb    : parseFloat(thumb.top) + parseFloat(thumb.marginTop) + parseFloat(thumb.height) / 2,
+                  thumbFill: thumb.backgroundColor,
+                  trackFill: style.backgroundColor,
+                  width    : track.width
+              }
+          });
+
+    await expect(input).toHaveCSS('width', '40px');
+    await expect(input).toHaveCSS('height', '24px');
+    await page.keyboard.press('Tab');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveCSS('outline-style', 'solid');
+
+    const offState = await read();
+    expect(offState).toMatchObject({diameter: 20, edge: 2, height: 24, thumb: 12, width: 40});
+    expect(offState.trackFill).not.toBe('rgba(0, 0, 0, 0)');
+    expect(offState.thumbFill).not.toBe('rgba(0, 0, 0, 0)');
+
+    await page.keyboard.press('Space');
+    await expect.poll(() => configChecked(page, id)).toBe(true);
+    await expect.poll(read).toMatchObject({diameter: 20, edge: 2, height: 24, thumb: 12, width: 40});
+
+    const onState = await read();
+    expect(onState.trackFill).not.toBe('rgba(0, 0, 0, 0)');
+    expect(onState.trackFill).not.toBe(offState.trackFill);
+    expect(onState.thumbFill).toBe(offState.thumbFill)
+});
+
 test.describe('Neo.form.field.Switch', () => {
     test.beforeEach(async ({page}) => {
         await page.goto('/test/playwright/component/apps/empty-viewport/index.html');
