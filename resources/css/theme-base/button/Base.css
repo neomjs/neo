@@ -45,8 +45,10 @@
     --neo-button-glyph-margin                       : 1px 6px 0 0;
 
     --neo-button-background-image                   : none;
+    --neo-button-box-shadow-color-focus             : var(--neo-color-background-surface);
     --neo-button-opacity-disabled                   : inherit;
     --neo-button-outline-active                     : none;
+    --neo-button-outline-color-focus                : var(--neo-color-focus-ring);
     --neo-button-ripple-background-color            : var(--neo-color-background-neutral-active);
 
     /* {module: Button; ui: --primary} –––––––––––––––––––––––––––––––––––––––––––––––––––––
