@@ -306,6 +306,9 @@ class Store extends Collection {
     /**
      * Overrides collection.Base: add() to convert items into records if needed.
      *
+     * The store reports `isLoaded` before it publishes the `load` an add causes, so a listener inside that `load`
+     * reads the rows as loaded. A chunked add reports it before its final `load`, once every chunk is in.
+     *
      * **1. Eager Mode (`init=true` - Default):**
      * Immediately converts raw data into `Neo.data.Model` instances.
      * Returns an `Array` of the created records.
@@ -346,9 +349,8 @@ class Store extends Collection {
         if (init) {
             const prepared = me.prepareAddedItems(items);
 
-            super.add(prepared);
-
             me.isLoaded = true;
+            super.add(prepared);
 
             // the VISIBLE instance per key: the existing record for a duplicate, null for a row an
             // active filter hides
@@ -375,6 +377,7 @@ class Store extends Collection {
             me.suspendEvents = false;
 
             // 5. Manually fire a final 'load' event to update the grid's scrollbar and notify other listeners.
+            me.isLoaded = true;
             me.fire('load', {items: me.items, postChunkLoad: true, total: me.chunkingTotal});
 
             delete me.chunkingTotal;
@@ -382,12 +385,9 @@ class Store extends Collection {
             return me.count
         }
 
-        const returnValue = super.add(items);
-
-        // If we use add() initially instead of setting `data`, we need to set the loaded flag here.
         me.isLoaded = true;
 
-        return returnValue // Pass raw item directly
+        return super.add(items) // Pass raw item directly
     }
 
     /**
@@ -1523,7 +1523,8 @@ class Store extends Collection {
 
         if (me.isLoaded || source !== me.getSource()) return;
 
-        // A source add can emit load before setting isLoaded and before its view mirrors the rows.
+        // The view mirrors a source's rows after the source's own load listeners run, and a streamed chunk loads
+        // before its source is loaded.
         queueMicrotask(() => {
             if (!me.isDestroying && !me.isDestroyed && source === me.getSource() && source.isLoaded && !me.isLoaded) {
                 me.isLoaded = true;

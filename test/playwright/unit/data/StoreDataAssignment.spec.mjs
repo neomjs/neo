@@ -246,3 +246,44 @@ test.describe('Neo.data.Store source readiness', () => {
         expect(view.count).toBe(0);
     });
 });
+
+test.describe('Neo.data.Store publishes a fill as loaded (#22844)', () => {
+    const stores = [];
+
+    function createStore(config={}) {
+        const store = Neo.create(Store, {model, ...config});
+        stores.push(store);
+        return store
+    }
+
+    test.afterEach(() => stores.splice(0).forEach(store => store.destroy()));
+
+    for (const fill of ['data', 'add']) {
+        test(`a load listener sees isLoaded inside a ${fill} fill`, async () => {
+            const store = createStore(),
+                  seen  = [];
+
+            await store.ready();
+            store.on('load', () => seen.push(store.isLoaded));
+
+            if (fill === 'data') {
+                store.data = saved
+            } else {
+                store.add(saved)
+            }
+
+            expect(seen).toEqual([true])
+        })
+    }
+
+    test('a chunked add publishes its final load as loaded', async () => {
+        const store = createStore({initialChunkSize: 1}),
+              seen  = [];
+
+        await store.ready();
+        store.on('load', ({postChunkLoad}) => seen.push({loaded: store.isLoaded, postChunkLoad: !!postChunkLoad}));
+        store.add(saved, false);
+
+        expect(seen.at(-1)).toEqual({loaded: true, postChunkLoad: true})
+    })
+});

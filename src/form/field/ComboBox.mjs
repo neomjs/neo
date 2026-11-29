@@ -829,7 +829,8 @@ class ComboBox extends Picker {
     }
 
     /**
-     * Selecting a record, if required
+     * Applies a key parked before the store held its records. A key that resolves to a record is dropped, so a later
+     * load never writes it over the user's choice; a key the store cannot resolve yet stays parked.
      * @param {Object[]} items
      */
     onStoreLoad(items) {
@@ -838,7 +839,11 @@ class ComboBox extends Picker {
 
         if (value !== null) {
             me._value = undefined; // silent update
-            me.value  = value
+            me.value  = value;
+
+            if (Neo.isRecord(me.value)) {
+                me.preStoreLoadValue = null
+            }
         }
     }
 
