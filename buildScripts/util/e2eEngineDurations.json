@@ -116,6 +116,7 @@
     "test/playwright/e2e/gantt/TaskColumnsReassignNL.spec.mjs": 2,
     "test/playwright/e2e/gantt/TaskEditorNL.spec.mjs": 35.6,
     "test/playwright/e2e/gantt/TaskTreeNL.spec.mjs": 11.1,
+    "test/playwright/e2e/gantt/TrailingEdge.spec.mjs": 11.3,
     "test/playwright/e2e/gantt/WorkingTime.spec.mjs": 12.9,
     "test/playwright/e2e/gantt/ZoomNL.spec.mjs": 17.5,
     "test/playwright/e2e/grid/AnchorCorrection.spec.mjs": 14.1,
