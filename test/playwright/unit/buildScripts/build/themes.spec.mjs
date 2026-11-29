@@ -127,6 +127,8 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         }
 
         // A revision-bound reader supplies effective paths and text, without an output directory.
+        sheets.set('apps/Global.css', '.app {--neo-color-text-danger: red}');
+        sheets.set('examples/Global.css', '.example {--neo-color-text-success: green}');
         expect(JSON.stringify(compileThemeHookManifest([...sheets].reverse()))).toBe(bytes);
 
         expect(JSON.parse(bytes)).toEqual({

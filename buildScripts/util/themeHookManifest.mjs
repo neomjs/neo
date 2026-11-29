@@ -11,7 +11,8 @@ import {randomUUID}                      from 'node:crypto';
  */
 export const THEME_HOOK_MANIFEST_PATH = 'resources/theme-hooks.json';
 
-const variable = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\bvar\(\s*(--[\w-]+)/gi;
+const appOrExampleSheet = /^(?:(?:src|theme-base)\/)?(?:apps|examples)\//u,
+      variable          = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\bvar\(\s*(--[\w-]+)/gi;
 
 /**
  * @summary Reads variable references from a CSS value, including fallbacks and excluding quoted text.
@@ -64,9 +65,11 @@ export function createThemeHookManifest(cssRoots) {
         sources.set(layer + '/Global.css', source)
     }
 
-    return compileThemeHookManifest(Array.from(sources, ([filename, source]) => [
-        filename, fs.readFileSync(source, 'utf8')
-    ]))
+    const entries = [...sources]
+        .filter(([filename]) => !appOrExampleSheet.test(filename))
+        .map(([filename, source]) => [filename, fs.readFileSync(source, 'utf8')]);
+
+    return compileThemeHookManifest(entries)
 }
 
 /**
@@ -87,7 +90,7 @@ export function compileThemeHookManifest(entries) {
               layer     = filename.slice(0, separator),
               component = filename.slice(separator + 1);
 
-        if (separator < 0 || !filename.endsWith('.css')) continue;
+        if (separator < 0 || !filename.endsWith('.css') || appOrExampleSheet.test(filename)) continue;
 
         if (layer !== 'src' && layer !== 'theme-base') {
             if (component === 'Global.css') {
@@ -97,8 +100,6 @@ export function compileThemeHookManifest(entries) {
             }
             continue
         }
-
-        if (component.startsWith('apps/') || component.startsWith('examples/')) continue;
 
         const hooks = components.get(component) ?? new Map();
 
