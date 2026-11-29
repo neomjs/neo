@@ -29,6 +29,20 @@ export function getThemeNamespace(className, appThemeFolder) {
 }
 
 /**
+ * @summary Locates a theme resource relative to the App worker in the current build.
+ * @param {String} filename Resource filename.
+ * @param {Object} config Worker configuration.
+ * @returns {String} Worker-relative resource path.
+ */
+export function getThemeResourcePath(filename, {environment, workerBasePath}) {
+    let prefix = environment === 'development' || environment === 'dist/esm' ? '../../' : '';
+
+    if (workerBasePath?.includes('node_modules')) prefix += '../../';
+
+    return (prefix || './') + 'resources/' + filename
+}
+
+/**
  * @summary The classic theme of the same scheme, for a requested Neo theme an app does not configure.
  * @type {Object<String, String>}
  */
@@ -100,4 +114,24 @@ export function reapplyOnThemeMap(component, reapply = () => {
     !Neo?.cssMap?.fileInfo && Neo?.currentWorker?.on?.('themeMapLoaded', () => {
         component.isDestroyed || reapply()
     }, component, {once: true})
+}
+
+const themeHookRequests = new Map();
+
+/**
+ * @summary Loads the current build's CSS hook manifest once per resource path.
+ * @param {Object} config App worker configuration.
+ * @returns {Promise<Object|null>} Version 1 manifest, or null when the build has none.
+ */
+export function loadThemeHookManifest(config) {
+    const path = getThemeResourcePath('theme-hooks.json', config);
+
+    if (!themeHookRequests.has(path)) {
+        themeHookRequests.set(path, fetch(path)
+            .then(response => response.ok ? response.json() : null)
+            .then(manifest => manifest?.schemaVersion === 1 ? manifest : null)
+            .catch(() => null))
+    }
+
+    return themeHookRequests.get(path)
 }
