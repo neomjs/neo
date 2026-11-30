@@ -296,7 +296,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             '\n.neo-theme-neo-light { @media print { --button-color: red; } }');
 
         expect(failures).toEqual([]);
-        expect(names).toBe(205)
+        expect(names).toBe(202)
     });
 
     test('a measured name with a second value fails across companion Global.css sheets, and any role or palette name outside Global.css fails as [scope]', () => {
@@ -521,7 +521,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             });
 
         expect(failures).toEqual([]);
-        expect(names).toBe(205)
+        expect(names).toBe(202)
     });
 
     test('the four planted role/condition escapes fail with sheet and name, and src/Global.css refuses every selector arm that reaches a bare theme', () => {
@@ -743,13 +743,13 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         )))
     });
 
-    test('CONTROL: a second theme with the same names passes, and the live file declares 205', () => {
+    test('CONTROL: a second theme with the same names passes, and the live file declares 202', () => {
         const {failures, names, palettes} = plantSecond();
 
         expect(failures).toEqual([]);
         expect(palettes).toHaveLength(4);
-        expect(names).toBe(205);
-        expect(inspectThemePalettes().names).toBe(205)
+        expect(names).toBe(202);
+        expect(inspectThemePalettes().names).toBe(202)
     });
 
     test('a name a second theme lacks fails once, with both sides named', () => {
@@ -790,7 +790,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         const {failures, names} = added('font-Demo', '1px');
 
         expect(failures).toEqual([]);
-        expect(names).toBe(205)
+        expect(names).toBe(202)
     });
 
     // A product palette: an app's Global.css that re-values theme Neo's names on its classes.

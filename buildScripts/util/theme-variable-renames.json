@@ -3126,8 +3126,9 @@
             "rule": "motion-role"
         },
         "--motion-stagger": {
-            "to": "--neo-duration-stagger",
-            "rule": "motion-role"
+            "dropped": true,
+            "rule": "motion-role",
+            "reason": "No engine animation staggers its items; keep the duration as a literal in the app that staggers."
         },
         "--neo-app-content-sections-bg": {
             "to": "--neo-app-content-sections-background-color",
@@ -4135,8 +4136,9 @@
             "rule": "legacy-global-retirement"
         },
         "--spacing-20": {
-            "to": "--neo-space-5",
-            "rule": "legacy-global-retirement"
+            "dropped": true,
+            "rule": "legacy-global-retirement",
+            "reason": "The spacing scale has no 20px step; choose --neo-space-4 (16px) or --neo-space-6 (24px), or keep 20px as a literal."
         },
         "--spacing-24": {
             "to": "--neo-space-6",
