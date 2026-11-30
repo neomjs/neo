@@ -369,3 +369,58 @@ test('pinch zoom keeps the selected item fixed and a fresh tap and drag work aft
         await cdp.detach()
     }
 });
+
+test('after a pinch that dispatched no click, the first mouse click selects', async ({page}) => {
+    const {box, cdp, errors, gallery, read, seed, send, y} = await bootGallery(page);
+
+    try {
+        const {columns} = await read(),
+              start     = Math.floor(columns / 2),
+              left      = Math.round(box.x),
+              touch     = (id, x) => ({id, x: left + x, y});
+
+        await seed(start);
+        await expect.poll(async () => (await read()).column).toBe(start);
+
+        const initial = await read();
+
+        await send('touchStart', touch(1, 80), touch(2, 122));
+        await send('touchMove', touch(1, 222), touch(2, 306));
+        await expect.poll(async () => (await read()).depth).toBeGreaterThan(initial.depth + 380);
+        await send('touchMove', touch(1, 225), touch(2, 246));
+        await expect.poll(async () => (await read()).depth).toBeLessThan(initial.depth - 380);
+        await send('touchEnd', touch(1, 225));
+        await send('touchMove', touch(2, 130));
+        await send('touchEnd');
+
+        // A person moves from the touchscreen to the mouse; the pinch's lift marked only its own click
+        // out-waits: `catchClickMs` (1000 ms) in src/component/Gallery.mjs, the window a pinch's lift marks
+        await page.waitForTimeout(1100);
+
+        // The depth change settles before an item is picked, so the click lands where it was aimed
+        await gallery.evaluate(node => Promise.allSettled(node.getAnimations({subtree: true})
+            .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+            .map(animation => animation.finished)));
+
+        const target = await gallery.evaluate(node => {
+            const rect = node.getBoundingClientRect();
+
+            for (let y = Math.round(rect.top + 30); y < Math.min(innerHeight, rect.bottom) - 10; y += 8) {
+                for (let x = Math.round(rect.left + 25); x < Math.min(innerWidth, rect.right) - 10; x += 8) {
+                    const item = document.elementFromPoint(x, y)?.closest('.neo-gallery-item');
+
+                    if (item && node.contains(item) && !item.classList.contains('neo-selected')) return {id: item.id, x, y}
+                }
+            }
+
+            return null
+        });
+
+        expect(target, 'a hittable unselected item').toBeTruthy();
+        await page.mouse.click(target.x, target.y);
+        await expect(gallery.locator('.neo-gallery-item.neo-selected')).toHaveAttribute('id', target.id);
+        expect(errors).toEqual([])
+    } finally {
+        await cdp.detach()
+    }
+});

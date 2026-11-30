@@ -227,11 +227,12 @@ class Gallery extends Component {
     }
 
     /**
-     * When the current contact stopped a running momentum (`Date.now()`), 0 otherwise: its click selects nothing.
-     * @member {Number} #caughtMomentum=0
+     * When the current contact's own click is to select nothing (`Date.now()`), 0 otherwise. Set when the contact stops
+     * a running momentum, and at each lift of a pinch's contacts.
+     * @member {Number} #catchClickAt=0
      * @private
      */
-    #caughtMomentum = 0
+    #catchClickAt = 0
     /**
      * The columns the current drag has moved the selection by.
      * @member {Number} #dragColumns=0
@@ -257,8 +258,7 @@ class Gallery extends Component {
      */
     #pinch = null
     /**
-     * Whether the current contact sequence included a Gallery pinch: its pans and swipe move no column, and the first
-     * pointer click after it selects nothing.
+     * Whether the current contact sequence included a Gallery pinch: its pans and swipe move no column.
      * @member {Boolean} #pinchContact=false
      * @private
      */
@@ -300,7 +300,8 @@ class Gallery extends Component {
                 'pinch:start' : {bubble: false, fn: me.onPinch, local: true},
                 'pinch:move'  : {bubble: false, fn: me.onPinch, local: true},
                 'pinch:end'   : {bubble: false, fn: me.onPinch, local: true},
-                'pinch:cancel': {bubble: false, fn: me.onPinch, local: true}
+                'pinch:cancel': {bubble: false, fn: me.onPinch, local: true},
+                touchend      : me.onContactEnd
             }),
             wheel: {
                 bubble : false,
@@ -826,19 +827,17 @@ class Gallery extends Component {
      * Only that touch's own click is swallowed, the one that follows its lift within a second. WebKit reports a tap's
      * click with `pointerType: 'mouse'`, so time tells it apart, not the pointer. A cancel or a drag clears the mark,
      * since neither dispatches a click, and a keyboard click (`detail` 0) always selects.
-     * A pinch selects nothing either: the first pointer click after its contact sequence is swallowed, whatever
-     * pointer WebKit reports for it.
+     * A pinch's lifts mark the same way, so a click they dispatch selects nothing while a later, independent click
+     * selects ({@link Neo.component.Gallery#onContactEnd}).
      * @param {Object} data The click event data
      */
     onClick(data) {
         let me       = this,
-            caughtAt = me.#caughtMomentum,
-            pinched  = me.#pinchContact;
+            caughtAt = me.#catchClickAt;
 
-        me.#caughtMomentum = 0;
-        me.#pinchContact   = false;
+        me.#catchClickAt = 0;
 
-        if (data.detail > 0 && (pinched || (caughtAt && Date.now() - caughtAt < catchClickMs))) {
+        if (caughtAt && data.detail > 0 && Date.now() - caughtAt < catchClickMs) {
             return
         }
 
@@ -859,7 +858,21 @@ class Gallery extends Component {
      * @protected
      */
     onContactCancel(data) {
-        this.#caughtMomentum = 0
+        this.#catchClickAt = 0
+    }
+
+    /**
+     * @summary Each lift of a pinch's contacts marks the click it may dispatch, so the click after the last lift
+     * selects nothing. The mark expires after `catchClickMs`, and the next contact clears it.
+     * @param {Object} data The `touchend` event data
+     * @protected
+     */
+    onContactEnd(data) {
+        let me = this;
+
+        if (me.#pinchContact) {
+            me.#catchClickAt = Date.now()
+        }
     }
 
     /**
@@ -875,7 +888,7 @@ class Gallery extends Component {
             me.#pinchContact = false
         }
 
-        me.#caughtMomentum = me.#momentum ? Date.now() : 0;
+        me.#catchClickAt = me.#momentum ? Date.now() : 0;
         me.stopMomentum()
     }
 
@@ -914,7 +927,7 @@ class Gallery extends Component {
 
         if (phase === 'start') {
             me.stopMomentum();
-            me.#caughtMomentum = 0; // A drag dispatches no click
+            me.#catchClickAt = 0; // A drag dispatches no click
             me.#dragColumns    = 0;
             me.#dragPair       = false
         }
