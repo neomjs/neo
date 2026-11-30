@@ -33,7 +33,7 @@ import VdomHelper         from '../../../../src/vdom/Helper.mjs';
  *
  * Each spec holds one `VdomHelper.updateBatch` call at a gate, as a slow or lost reply would, and records every batch.
  * S2 and S7 state what waits behind a healthy flight, and until when. S3, S5, S6 and S9 hold under any scheduling
- * option. S8, S11 and S14 hold a reply past a shortened watchdog.
+ * option. S8, S11, S14 and S15 hold a reply past a shortened watchdog.
  */
 test.describe('VDOM update scheduling: the strict upward yield and the wedge release', () => {
     const originalError       = console.error,
@@ -475,5 +475,55 @@ test.describe('VDOM update scheduling: the strict upward yield and the wedge rel
         expect(row.vnode.className).toContain('row-after');
         // Only the editor's own flight writes its node
         expect(batches.flatMap(batch => batch.deltas || []).filter(delta => delta.id === editor.id)).toHaveLength(1)
+    });
+
+    test('S15: a branch the watchdog kept for its own slow flight leaves once that flight lands, before the wedged reply', async () => {
+        shortenWatchdog(100);
+
+        const root = await mount({id: id('root'), items: [
+                  leaf('wedge', 'w0'),
+                  {module: Container, id: id('branch'), layout: null, items: [leaf('slow', 's0')]}
+              ]}),
+              [wedge, branch] = root.items,
+              slow            = branch.items[0],
+              settles         = {};
+
+        record(2);
+        wedge.vdom.text = 'w1';
+        count(settles, 'wedge', wedge.promiseUpdate());
+        await gates[0].entered;
+
+        // A slow flight, not a wedged one: its watchdog never reports
+        VDomUpdate.watchdogThreshold = 60000;
+        slow.vdom.text = 's1';
+        count(settles, 'slow', slow.promiseUpdate());
+        await gates[1].entered;
+
+        root.vdom.cls = ['neo-container', 'root-after'];
+        count(settles, 'root', root.promiseUpdate());
+        branch.vdom.cls = ['neo-container', 'branch-after'];
+        count(settles, 'branch', branch.promiseUpdate());
+
+        await sleep(400);
+        expect(reports).toHaveLength(1);
+        expect(reports[0]).toContain(wedge.id);
+        expect(VDomUpdate.mergedCallbackMap.get(root.id)?.children.has(branch.id)).toBe(true);
+        expect(settles).toEqual({wedge: 0, slow: 0, root: 0, branch: 0});
+
+        gates[1].release();
+        await sleep(100);
+
+        expect(settles).toEqual({wedge: 0, slow: 1, root: 0, branch: 1});
+        expect(branch.vnode.className).toContain('branch-after');
+        expect(flown(branch)).toBe(1);
+        expect(flown(root)).toBe(0);
+
+        gates[0].release();
+        await settle();
+
+        expect(settles).toEqual({wedge: 1, slow: 1, root: 1, branch: 1});
+        expect(shows(wedge, 'w1')).toBe(true);
+        expect(root.vnode.className).toContain('root-after');
+        expect(flown(branch)).toBe(1)
     });
 });

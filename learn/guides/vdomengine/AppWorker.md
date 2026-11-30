@@ -64,7 +64,8 @@ that moved while in flight releases its former ancestors too ([register][vdu-reg
 A flight older than five seconds is reported as wedged ([watchdog][vdu-watchdog]). Its ancestors, and every update
 that reaches its scope, keep waiting for the reply. A queued update outside that scope leaves the ancestor it joined
 and flies on its own, keeping its dirty state and promises, and no waiting ancestor takes it back until the reply lands
-([ADR 0043](../../agentos/decisions/0043-vdom-diff-placement.md) I6).
+([ADR 0043](../../agentos/decisions/0043-vdom-diff-placement.md) I6). One still held by an in-flight descendant of its
+own leaves as soon as that flight lands ([unregister][vdu-unregister]).
 
 A silent change joins only an ancestor that is already pending. In a transaction, change the ancestor first: a child
 changed before its ancestor became pending keeps its own `needsVdomUpdate`, and a depth-1 ancestor payload does not

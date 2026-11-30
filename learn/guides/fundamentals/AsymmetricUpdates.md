@@ -76,7 +76,7 @@ A child update can merge into any ancestor's update, regardless of distance, as 
 
 An ancestor never starts its update while one of its descendants has an update in flight, whatever their depths. It waits, and its update stays pending while it does, so every later update below it boards that pending update: a sibling of the busy child, a cousin in another branch, that branch itself. They land together, in the batch the ancestor sends once the flight lands. Isolation below that ancestor ends there until the flight departs. That wait is what keeps any batch away from a scope that is still in the air.
 
-A reply that never comes would make the wait endless. After five seconds the engine reports the flight as wedged, and the updates that boarded the ancestor without reaching the wedged scope leave it and land on their own. The ancestor, and every update that does reach that scope, keep waiting for the reply.
+A reply that never comes would make the wait endless. After five seconds the engine reports the flight as wedged, and the updates that boarded the ancestor without reaching the wedged scope leave it and land on their own. An update still waiting on a busy descendant of its own leaves when that descendant lands. The ancestor, and every update that does reach that scope, keep waiting for the reply.
 
 ### The Benefit
 

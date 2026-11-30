@@ -692,11 +692,7 @@ class VDomUpdate extends Collection {
                 'queued updates outside it now fly on their own. See https://github.com/neomjs/neo/issues/12946'
             );
 
-            try {
-                me.detachDisjointMerges(ownerId)
-            } catch (error) {
-                console.error('vdom wedge release failed', ownerId, error)
-            }
+            me.releaseWedgedMerges()
         }, me.watchdogThreshold))
     }
 
@@ -739,6 +735,22 @@ class VDomUpdate extends Collection {
         }
 
         if (failure) throw failure.error
+    }
+
+    /**
+     * @summary Detaches, for every flight still reported as wedged, the queued scopes it doesn't reach.
+     * Runs when the watchdog reports a flight, and after every later settlement while a wedge remains: a scope that
+     * failed the strict upward gate at the report passes it once its last in-flight descendant lands.
+     * @protected
+     */
+    releaseWedgedMerges() {
+        for (const flightId of [...this.wedgedFlightSet]) {
+            try {
+                this.detachDisjointMerges(flightId)
+            } catch (error) {
+                console.error('vdom wedge release failed', flightId, error)
+            }
+        }
     }
 
     /**
@@ -880,6 +892,10 @@ class VDomUpdate extends Collection {
                 }
             }
         }
+
+        // This flight may have been the last one holding a queued scope on a wedged owner. The release waits until
+        // the settlement, its callbacks and post-updates included, has finished.
+        this.wedgedFlightSet.size > 0 && queueMicrotask(() => this.releaseWedgedMerges())
     }
 }
 
