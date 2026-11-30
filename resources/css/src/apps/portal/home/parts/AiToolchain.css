@@ -17,7 +17,7 @@
     }
 
     .neo-h1 {
-        color      : var(--portal-headline-primary) !important;
+        color      : var(--neo-portal-headline-primary-color) !important;
         font-family: "GT-Planar", sans-serif;
         font-size  : 4rem;
         line-height: 1.1;
@@ -54,7 +54,7 @@
         width     : 100%;
 
         h2 {
-            color      : var(--portal-headline-primary);
+            color      : var(--neo-portal-headline-primary-color);
             font-family: "GT-Planar", sans-serif;
             font-size  : 2rem;
             line-height: 1.2;

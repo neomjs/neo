@@ -43,7 +43,7 @@
 
 .portal-examples-list.neo-list {
     /* Muted text derives from the opaque footer surface so glyph color never carries alpha. */
-    --portal-examples-list-text-muted: color-mix(in srgb, var(--portal-examples-list-text) 78%, var(--portal-examples-list-surface));
+    --portal-examples-list-text-muted: color-mix(in srgb, var(--neo-portal-examples-list-color) 78%, var(--neo-portal-examples-list-surface-background-color));
 
     align-content        : start;
     display              : grid;
@@ -52,7 +52,7 @@
     /* 340 px minimum fits two columns from 704 px of list content width and three once the stage crosses 1100 px. */
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
     padding              : 16px;
-    transition           : padding var(--portal-transition-duration) var(--neo-ease-out);
+    transition           : padding var(--neo-portal-transition-duration) var(--neo-ease-out);
 
     &:not(.portal-examples-tiles) {
         container: examples-list / inline-size;
@@ -75,9 +75,9 @@
         --portal-examples-list-light-hover : rgba(0, 0, 0, 0);
         --portal-examples-list-light-select: rgba(0, 0, 0, 0);
 
-        background    : var(--portal-examples-list-surface);
+        background    : var(--neo-portal-examples-list-surface-background-color);
         border-radius : 16px;
-        box-shadow    : 0 0 0 1px var(--portal-examples-list-edge), var(--portal-examples-list-shadow), var(--portal-examples-list-glow);
+        box-shadow    : 0 0 0 1px var(--neo-portal-examples-list-edge-box-shadow-color), var(--neo-portal-examples-list-box-shadow), var(--portal-examples-list-glow);
         cursor        : pointer;
         display       : block;
         margin        : 0;
@@ -103,22 +103,22 @@
 
         /* The pointer's edge fades in and out */
         &::after {
-            border    : 1.5px solid var(--portal-examples-list-hover);
+            border    : 1.5px solid var(--neo-portal-examples-list-border-color-hover);
             opacity   : 0;
             transition: opacity var(--neo-duration-fast) var(--neo-ease-out);
             z-index   : 3;
         }
 
         &.neo-selected {
-            --portal-examples-list-glow        : var(--portal-examples-list-selected-glow);
-            --portal-examples-list-light-select: var(--portal-examples-list-selected-light);
+            --portal-examples-list-glow        : var(--neo-portal-examples-list-glow-box-shadow-selected);
+            --portal-examples-list-light-select: var(--neo-portal-examples-list-light-background-color-selected);
         }
 
         @media (hover: hover) {
             &:hover {
-                --portal-examples-list-light-hover: var(--portal-examples-list-hover-light);
+                --portal-examples-list-light-hover: var(--neo-portal-examples-list-light-background-color-hover);
 
-                box-shadow: 0 0 0 1px var(--portal-examples-list-edge), var(--portal-examples-list-hover-shadow), var(--portal-examples-list-glow);
+                box-shadow: 0 0 0 1px var(--neo-portal-examples-list-edge-box-shadow-color), var(--neo-portal-examples-list-box-shadow-hover), var(--portal-examples-list-glow);
 
                 &::after {
                     opacity: 1;
@@ -129,9 +129,9 @@
         /* Keyboard focus is a neutral ring, selected or not: blue belongs to the pointer, green to the selection */
         &:focus-visible,
         &.neo-navigator-active-item:has(:focus-visible) {
-            box-shadow: 0 0 0 2px var(--portal-examples-bg, var(--portal-examples-list-surface)),
-                        0 0 0 4px var(--portal-examples-list-focus),
-                        var(--portal-examples-list-shadow),
+            box-shadow: 0 0 0 2px var(--neo-portal-examples-box-shadow-color-focus, var(--neo-portal-examples-list-surface-background-color)),
+                        0 0 0 4px var(--neo-portal-examples-list-box-shadow-color-focus),
+                        var(--neo-portal-examples-list-box-shadow),
                         var(--portal-examples-list-glow);
         }
     }
@@ -141,9 +141,9 @@
     }
 
     :where(.neo-theme-neo-light, .neo-theme-light) & .neo-list-item.portal-example-paired-cover {
-        --portal-examples-list-pill-bg    : var(--neo-sem-color-surface-neutral-highlighted);
-        --portal-examples-list-pill-border: var(--neo-sem-color-border-default);
-        --portal-examples-list-pill-text  : var(--neo-sem-color-text-neutral-default);
+        --neo-portal-examples-list-pill-background-color    : var(--neo-sem-color-surface-neutral-highlighted);
+        --neo-portal-examples-list-pill-border-color: var(--neo-sem-color-border-default);
+        --neo-portal-examples-list-pill-color  : var(--neo-sem-color-text-neutral-default);
 
         .preview-image {
             background-image: var(--portal-example-cover-light, var(--portal-example-cover, none));
@@ -152,7 +152,7 @@
 
     /* The selection's ring. Where masks cannot be composited it is a plain border that fades in. */
     .neo-list-item::before {
-        border    : 2px solid var(--portal-examples-list-selected);
+        border    : 2px solid var(--neo-portal-examples-list-border-color-selected);
         opacity   : 0;
         transition: opacity var(--neo-duration-fast) var(--neo-ease-out);
         z-index   : 4;
@@ -166,10 +166,10 @@
        sides, closing at the lower left. Deselecting opens it again. */
     @supports (mask-composite: intersect) {
         .neo-list-item::before {
-            --portal-examples-list-ring-lead    : var(--portal-examples-list-selected);
+            --portal-examples-list-ring-lead    : var(--neo-portal-examples-list-background-color-selected);
             --portal-examples-list-ring-progress: 0%;
 
-            background: linear-gradient(225deg, var(--portal-examples-list-ring-lead), var(--portal-examples-list-selected) 55%);
+            background: linear-gradient(225deg, var(--portal-examples-list-ring-lead), var(--neo-portal-examples-list-background-color-selected) 55%);
             border    : 0;
             mask      : linear-gradient(225deg, #000 calc(var(--portal-examples-list-ring-progress) - 8%), transparent var(--portal-examples-list-ring-progress)) intersect,
                         linear-gradient(#000 0 0) content-box exclude,
@@ -193,7 +193,7 @@
         /* Both cursors on one card: the ring leads in the pointer's blue and closes in the selection's green */
         @media (hover: hover) {
             .neo-list-item.neo-selected:hover::before {
-                --portal-examples-list-ring-lead: var(--portal-examples-list-hover);
+                --portal-examples-list-ring-lead: var(--neo-portal-examples-list-background-color-hover);
             }
         }
     }
@@ -220,7 +220,7 @@
 
         /* The glint: one pass across the glass on entry, as on the Portal's glass cards */
         &::after {
-            background: linear-gradient(115deg, transparent 38%, var(--portal-examples-list-glint-edge) 45%, var(--portal-examples-list-glint-core) 50%, var(--portal-examples-list-glint-edge) 55%, transparent 62%) 120% 0 / 250% 100% no-repeat;
+            background: linear-gradient(115deg, transparent 38%, var(--neo-portal-examples-list-glint-edge-background-color) 45%, var(--neo-portal-examples-list-glint-core-background-color) 50%, var(--neo-portal-examples-list-glint-edge-background-color) 55%, transparent 62%) 120% 0 / 250% 100% no-repeat;
             opacity   : 0;
             transition: opacity var(--neo-duration-fast) var(--neo-ease-out);
             z-index   : 2;
@@ -248,7 +248,7 @@
 
         .preview-image-wrap {
             aspect-ratio : var(--portal-example-cover-aspect, 16 / 9);
-            border-bottom: 1px solid var(--portal-examples-list-edge);
+            border-bottom: 1px solid var(--neo-portal-examples-list-edge-border-color);
             grid-column  : 1;
             grid-row     : 1;
             height       : var(--portal-example-cover-height, auto);
@@ -268,9 +268,9 @@
         }
 
         .portal-example-footer {
-            background     : var(--portal-examples-list-surface);
+            background     : var(--neo-portal-examples-list-surface-background-color);
             box-sizing     : border-box;
-            color          : var(--portal-examples-list-text);
+            color          : var(--neo-portal-examples-list-color);
             display        : flex;
             flex-direction : column;
             grid-column    : 1;
@@ -309,9 +309,9 @@
             .portal-example-more {
                 align-self     : end;
                 backdrop-filter: blur(24px) saturate(1.4);
-                background     : var(--portal-examples-list-band-bg);
+                background     : var(--neo-portal-examples-list-band-background-color);
                 border-top     : 0 solid transparent;
-                color          : var(--portal-examples-list-band-text);
+                color          : var(--neo-portal-examples-list-band-color);
                 grid-column    : 1 / 2;
                 grid-row       : 1 / 2;
                 max-height     : 22.5cqi;
@@ -327,12 +327,12 @@
 
                 .portal-example-look-for,
                 .portal-example-scope {
-                    color: var(--portal-examples-list-band-text-muted);
+                    color: var(--neo-portal-examples-list-band-muted-color);
                 }
 
                 .portal-example-look-for {
                     -webkit-line-clamp: 2;
-                    color             : var(--portal-examples-list-band-text);
+                    color             : var(--neo-portal-examples-list-band-color);
                     font-size         : 12.5px;
                     grid-column       : 1 / -1;
                     line-height       : 1.34;
@@ -360,7 +360,7 @@
             }
 
             .neo-list-item.neo-selected .portal-example-more {
-                border-top        : 1px solid var(--portal-examples-list-band-border);
+                border-top        : 1px solid var(--neo-portal-examples-list-band-border-color);
                 grid-template-rows: 1fr;
                 opacity           : 1;
                 padding           : 8px 14px 9px;
@@ -382,9 +382,9 @@
             }
 
             .portal-example-more {
-                background : var(--portal-examples-list-surface);
+                background : var(--neo-portal-examples-list-surface-background-color);
                 border-top : 0 solid transparent;
-                color      : var(--portal-examples-list-text);
+                color      : var(--neo-portal-examples-list-color);
                 grid-column: 1;
                 grid-row   : 3;
                 padding    : 0 14px;
@@ -414,7 +414,7 @@
             }
 
             .neo-list-item.neo-selected .portal-example-more {
-                border-top        : 1px solid var(--portal-examples-list-edge);
+                border-top        : 1px solid var(--neo-portal-examples-list-edge-border-color);
                 grid-template-rows: 1fr;
                 padding           : 10px 14px 12px;
             }
@@ -447,9 +447,9 @@
                     .portal-example-more {
                         align-self        : stretch;
                         backdrop-filter   : none;
-                        background        : var(--portal-examples-list-surface);
-                        border-top        : 1px solid var(--portal-examples-list-edge);
-                        color             : var(--portal-examples-list-text);
+                        background        : var(--neo-portal-examples-list-surface-background-color);
+                        border-top        : 1px solid var(--neo-portal-examples-list-edge-border-color);
+                        color             : var(--neo-portal-examples-list-color);
                         grid-column       : 1;
                         grid-row          : 3;
                         grid-template-rows: 1fr;
@@ -460,7 +460,7 @@
 
                         .portal-example-look-for {
                             -webkit-line-clamp: 3;
-                            color             : var(--portal-examples-list-text);
+                            color             : var(--neo-portal-examples-list-color);
                             font-size         : 13.5px;
                             line-height       : 1.45;
                         }
@@ -542,8 +542,8 @@
     }
 
     .neo-list-item.neo-selected .portal-example-open-cue {
-        border-color: var(--portal-examples-list-selected);
-        color       : var(--portal-examples-list-selected-text);
+        border-color: var(--neo-portal-examples-list-border-color-selected);
+        color       : var(--neo-portal-examples-list-color-selected);
     }
 
     .portal-example-feature,
@@ -585,14 +585,14 @@
 
     @media (hover: hover) {
         .neo-list-item:hover .portal-example-open-cue {
-            --portal-examples-list-cue-from: var(--portal-examples-list-hover);
-            --portal-examples-list-cue-to  : var(--portal-examples-list-hover);
+            --portal-examples-list-cue-from: var(--neo-portal-examples-list-background-color-hover);
+            --portal-examples-list-cue-to  : var(--neo-portal-examples-list-background-color-hover);
 
-            color: var(--portal-examples-list-cue-text);
+            color: var(--neo-portal-examples-list-cue-color);
         }
 
         .neo-list-item.neo-selected:hover .portal-example-open-cue {
-            --portal-examples-list-cue-to: var(--portal-examples-list-selected-deep);
+            --portal-examples-list-cue-to: var(--neo-portal-examples-list-deep-background-color-selected);
 
             border-color: transparent;
         }
@@ -618,7 +618,7 @@
     .neo-github-image {
         &:hover,
         &:focus-visible {
-            color: var(--portal-examples-list-link-hover);
+            color: var(--neo-portal-examples-list-link-color-hover);
         }
     }
 
@@ -635,11 +635,11 @@
 
     .neo-multi-window {
         align-items  : center;
-        background   : var(--portal-examples-list-pill-bg);
-        border       : 1px solid var(--portal-examples-list-pill-border);
+        background   : var(--neo-portal-examples-list-pill-background-color);
+        border       : 1px solid var(--neo-portal-examples-list-pill-border-color);
         border-radius: 999px;
         box-shadow   : 0 5px 10px rgba(0, 0, 0, 0.3);
-        color        : var(--portal-examples-list-pill-text);
+        color        : var(--neo-portal-examples-list-pill-color);
         display      : inline-flex;
         font-size    : 11.5px;
         font-weight  : 600;
@@ -701,7 +701,7 @@
 
         /* The item carries the caption's surface, so a row stretched by a two-line name shows no seam */
         .neo-list-item {
-            background   : var(--portal-examples-list-surface);
+            background   : var(--neo-portal-examples-list-surface-background-color);
             border-radius: 12px;
             cursor       : default;
 
@@ -727,7 +727,7 @@
         }
 
         .neo-title {
-            color      : var(--portal-examples-list-text);
+            color      : var(--neo-portal-examples-list-color);
             font-size  : 14px;
             line-height: 1.3;
         }

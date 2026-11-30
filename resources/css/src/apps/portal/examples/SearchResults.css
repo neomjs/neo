@@ -11,7 +11,7 @@
         min-width: 240px;
 
         .portal-examples-search-eyebrow {
-            color         : var(--portal-examples-accent);
+            color         : var(--neo-portal-examples-accent-color);
             font-size     : 12px;
             font-weight   : 600;
             letter-spacing: 0.08em;
@@ -27,7 +27,7 @@
         }
 
         .portal-examples-search-summary {
-            color      : var(--portal-examples-text-muted);
+            color      : var(--neo-portal-examples-muted-color);
             font-size  : 15px;
             line-height: 1.5;
             margin     : 0;
@@ -45,7 +45,7 @@
     }
 
     .portal-examples-search-share-status {
-        color : var(--portal-examples-text-muted);
+        color : var(--neo-portal-examples-muted-color);
         margin: 0;
     }
 
@@ -64,7 +64,7 @@
 
     .portal-examples-search-group-heading {
         align-items   : center;
-        border-bottom : 1px solid var(--portal-examples-border);
+        border-bottom : 1px solid var(--neo-portal-examples-border-color);
         display       : flex;
         flex-wrap     : wrap;
         font-size     : 18px;
@@ -82,16 +82,16 @@
 
             &:hover,
             &:focus-visible {
-                color: var(--portal-examples-accent);
+                color: var(--neo-portal-examples-accent-color);
             }
         }
 
         .portal-examples-search-group-icon {
-            color: var(--portal-examples-accent);
+            color: var(--neo-portal-examples-accent-color);
         }
 
         .portal-examples-search-group-count {
-            color               : var(--portal-examples-text-muted);
+            color               : var(--neo-portal-examples-muted-color);
             font-size           : 13px;
             font-variant-numeric: tabular-nums;
             font-weight         : 500;

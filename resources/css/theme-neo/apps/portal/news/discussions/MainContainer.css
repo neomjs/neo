@@ -1,13 +1,13 @@
 :where(.neo-theme-neo-light) {
-    --portal-discussion-tree-state-answered-bg: #8250df;
-    --portal-discussion-tree-state-closed-bg  : #8250df;
-    --portal-discussion-tree-state-icon-color : #ffffff;
-    --portal-discussion-tree-state-open-bg    : #2da44e;
+    --neo-portal-discussion-tree-state-answered-background-color: #8250df;
+    --neo-portal-discussion-tree-state-closed-background-color  : #8250df;
+    --neo-portal-discussion-tree-state-icon-color               : #ffffff;
+    --neo-portal-discussion-tree-state-open-background-color    : #2da44e;
 }
 
 :where(.neo-theme-neo-dark) {
-    --portal-discussion-tree-state-answered-bg: #a371f7;
-    --portal-discussion-tree-state-closed-bg  : #a371f7;
-    --portal-discussion-tree-state-icon-color : #ffffff;
-    --portal-discussion-tree-state-open-bg    : #3fb950;
+    --neo-portal-discussion-tree-state-answered-background-color: #a371f7;
+    --neo-portal-discussion-tree-state-closed-background-color  : #a371f7;
+    --neo-portal-discussion-tree-state-icon-color               : #ffffff;
+    --neo-portal-discussion-tree-state-open-background-color    : #3fb950;
 }

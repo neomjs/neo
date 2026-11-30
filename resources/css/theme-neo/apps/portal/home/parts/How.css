@@ -1,7 +1,7 @@
 :where(.neo-theme-neo-light) {
-    --portal-home-how-border: #e6e6e6;
+    --neo-portal-home-how-border-color: #e6e6e6;
 }
 
 :where(.neo-theme-neo-dark) {
-    --portal-home-how-border: #282C37;
+    --neo-portal-home-how-border-color: #282C37;
 }

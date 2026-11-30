@@ -1,13 +1,13 @@
 :where(.neo-theme-neo-light) {
-    --portal-tab-indicator-bg      : #3E63DD;
-    --portal-tab-text-color        : #fff;
-    --portal-tab-text-color-pressed: #3E63DD;
-    --portal-tab-toolbar-bg        : #8BA6FF;
+    --neo-portal-tab-indicator-background-color: #3E63DD;
+    --neo-portal-tab-color                     : #fff;
+    --neo-portal-tab-color-pressed             : #3E63DD;
+    --neo-portal-tab-toolbar-background-color  : #8BA6FF;
 }
 
 :where(.neo-theme-neo-dark) {
-    --portal-tab-indicator-bg      : #3E63DD;
-    --portal-tab-text-color        : var(--neo-white);
-    --portal-tab-text-color-pressed: #5472E4;
-    --portal-tab-toolbar-bg        : #182449;
+    --neo-portal-tab-indicator-background-color: #3E63DD;
+    --neo-portal-tab-color                     : var(--neo-white);
+    --neo-portal-tab-color-pressed             : #5472E4;
+    --neo-portal-tab-toolbar-background-color  : #182449;
 }

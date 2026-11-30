@@ -1,6 +1,6 @@
 .portal-home-parts-how {
     .portal-content-container {
-        border          : 1px solid var(--portal-home-how-border);
+        border          : 1px solid var(--neo-portal-home-how-border-color);
         border-radius   : 8px;
     }
 

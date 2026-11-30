@@ -1,7 +1,7 @@
 :where(.neo-theme-neo-light) {
-    --portal-home-base-bg: lightgray;
+    --neo-portal-home-base-background-color: lightgray;
 }
 
 :where(.neo-theme-neo-dark) {
-    --portal-home-base-bg: #182449;
+    --neo-portal-home-base-background-color: #182449;
 }

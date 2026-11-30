@@ -7,7 +7,7 @@
     max-width            : 1200px;
     padding              : 1.5em;
     place-content        : start;
-    scrollbar-color      : var(--portal-scrollbar-thumb) var(--portal-scrollbar-track);
+    scrollbar-color      : var(--neo-portal-scrollbar-thumb-background-color) var(--neo-portal-scrollbar-track-background-color);
     scrollbar-width      : thin;
 
     &::-webkit-scrollbar {
@@ -15,12 +15,12 @@
     }
 
     &::-webkit-scrollbar-track {
-        background   : var(--portal-scrollbar-track);
+        background   : var(--neo-portal-scrollbar-track-background-color);
         border-radius: 10px;
     }
 
     &::-webkit-scrollbar-thumb {
-        background-color: var(--portal-scrollbar-thumb);
+        background-color: var(--neo-portal-scrollbar-thumb-background-color);
         border-radius   : 10px;
     }
 
