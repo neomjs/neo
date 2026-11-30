@@ -315,6 +315,7 @@
  "Neo.desktop.store.Apps": "Neo.data.TreeStore",
  "Neo.desktop.store.Tasks": "Neo.data.Store",
  "Neo.dialog.Base": "Neo.container.Panel",
+ "Neo.dialog.CommandPalette": "Neo.dialog.Base",
  "Neo.dialog.header.Toolbar": "Neo.toolbar.Base",
  "Neo.draggable.DragProxyComponent": "Neo.component.Base",
  "Neo.draggable.DragProxyContainer": "Neo.container.Base",
