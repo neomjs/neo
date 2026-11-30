@@ -50,6 +50,18 @@ Every component works the way the button does. Its stylesheet path mirrors its c
 node -e "const {components} = require('./resources/theme-hooks.json'); console.log(components['component/Chip.css'].map(hook => hook.name))"
 ```
 
+The index exists after a theme build (`npm run build-themes`). To change a hook for a whole theme, set it in that theme's sheet at the path the class mirrors, under the theme's classes. For a theme generated as `theme-acme` (see [Creating a New Theme](#7-creating-a-new-theme)):
+
+```css readonly
+/* resources/css/theme-acme/component/Chip.css */
+.neo-theme-acme-light,
+.neo-theme-acme-dark {
+    --neo-chip-background-color: var(--neo-color-background-accent-subtle);
+}
+```
+
+A role keeps the chip legible in both schemes; a literal color works too, if the text still reads on it.
+
 ## The Core Concepts
 
 Styling in Neo.mjs is a layered system designed for both performance and flexibility. It combines component-level styles, a plain-CSS theme engine, and a lazy-loading mechanism to ensure that only the necessary CSS is loaded at any given time.
