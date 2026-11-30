@@ -128,6 +128,22 @@ class Container extends SchedulerContainer {
          */
         keyboardLinkSource_: null,
         /**
+         * User-facing texts, merged shallowly so an app can translate or reword single keys.
+         * `keyboardLinkStart` replaces `{title}` with the source task's title.
+         * @member {Object} labels
+         */
+        labels: {
+            [isDescriptor]: true,
+            merge         : 'shallow',
+            value         : {
+                editTask            : 'Edit task',
+                keyboardLinkStart   : 'Link from {title}. Focus the destination and press L, or press Escape to cancel.',
+                linkTerminal        : 'Drag to another task to link finish to start',
+                refusedDerivedPhase : 'This phase takes its dates and progress from its tasks.',
+                refusedStoreMismatch: 'The service does not match the current stores.'
+            }
+        },
+        /**
          * Minimum visible width for a task bar.
          * @member {Number} minBarWidthPx=6
          * @reactive
@@ -401,8 +417,7 @@ class Container extends SchedulerContainer {
 
         let title = value && (value.record[me.titleField] || me.store.getKey(value.record));
 
-        me.#keyboardLinkStatus.text = value
-            ? `Link from ${title}. Focus the destination and press L, or press Escape to cancel.` : '';
+        me.#keyboardLinkStatus.text = value ? me.labels.keyboardLinkStart.replace('{title}', title) : '';
         if (oldValue && oldValue.row?.record === oldValue.record && oldValue.row !== value?.row) oldValue.row.createVdom(false, false);
         value?.row?.createVdom(false, false)
     }
@@ -786,7 +801,7 @@ class Container extends SchedulerContainer {
      */
     canLinkTasks(from, to=null) {
         let allowed = this.dependencyCreation;
-        return Boolean(allowed && from && from !== to && !this.store?.isDerivedParent?.(to) &&
+        return Boolean(allowed && from && from !== to && !this.store?.isDerivedParent(to) &&
             (allowed === true || typeof allowed === 'function' && allowed(from, to)))
     }
 
@@ -1102,7 +1117,7 @@ class Container extends SchedulerContainer {
      */
     getBarDragContext(zone, path, record) {
         let terminal = zone.getLinkTerminal(path);
-        if (terminal ? !this.dependencyCreation : !this.barDraggable || this.store?.isDerivedParent?.(record)) return null;
+        if (terminal ? !this.dependencyCreation : !this.barDraggable || this.store?.isDerivedParent(record)) return null;
         this.keyboardLinkSource = null;
         return {terminal: terminal || null}
     }
@@ -1115,7 +1130,7 @@ class Container extends SchedulerContainer {
     getDefaultEditorConfig() {
         return {
             showResourceField: false,
-            title            : 'Edit task'
+            title            : this.labels.editTask
         }
     }
 
@@ -1231,7 +1246,7 @@ class Container extends SchedulerContainer {
         let edge = {...input, fromId: this.store.getKey(from), toId: this.store.getKey(to)};
         if (this.schedule?.linkTasks) {
             return this.usesService(this.schedule) ? this.schedule.linkTasks(edge) :
-                {status: 'refused', message: 'The service does not match the current stores.'}
+                {status: 'refused', message: this.labels.refusedStoreMismatch}
         }
         return this.dependencyStore.addFinishToStart(edge, this.store)
     }
@@ -1291,15 +1306,15 @@ class Container extends SchedulerContainer {
         }
 
         let axis       = me.timeAxis,
-            endField   = me.endDateField   || 'endDate',
-            startField = me.startDateField || 'startDate',
+            endField   = me.endDateField,
+            startField = me.startDateField,
             edit       = {
                 axis,
                 changes,
                 endField,
                 keyProp   : me.store?.keyProperty || 'id',
                 meta,
-                pctField  : me.percentDoneField || 'percentDone',
+                pctField  : me.percentDoneField,
                 prevSpan  : [new Date(record[startField]).getTime(), new Date(record[endField]).getTime()],
                 record,
                 startField,
@@ -1492,12 +1507,12 @@ class Container extends SchedulerContainer {
     refuseTaskEdit({endField, pctField, record, service, startField, updates}) {
         let me = this;
 
-        if (me.store?.isDerivedParent?.(record) && [startField, endField, pctField, 'duration'].some(key => key in updates)) {
-            return {status: 'refused', message: 'This phase takes its dates and progress from its tasks.'}
+        if (me.store?.isDerivedParent(record) && [startField, endField, pctField, 'duration'].some(key => key in updates)) {
+            return {status: 'refused', message: me.labels.refusedDerivedPhase}
         }
 
         if (service && !me.usesService(service)) {
-            return {status: 'refused', message: 'The service does not match the current stores.'}
+            return {status: 'refused', message: this.labels.refusedStoreMismatch}
         }
 
         return null
@@ -1560,7 +1575,7 @@ class Container extends SchedulerContainer {
             meta          = {action: 'workingTime', source: 'workingTime'};
 
         if (service && !me.usesService(service)) {
-            let result = {status: 'refused', message: 'The service does not match the current stores.'};
+            let result = {status: 'refused', message: this.labels.refusedStoreMismatch};
             me.fire('scheduleResult', {record: null, result});
             return result
         }

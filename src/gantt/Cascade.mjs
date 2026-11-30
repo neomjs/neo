@@ -164,8 +164,8 @@ class Cascade extends Base {
             return null
         }
 
-        let startField    = chart.startDateField || 'startDate',
-            endField      = chart.endDateField   || 'endDate',
+        let startField    = chart.startDateField,
+            endField      = chart.endDateField,
             nextStartDate = new Date(nextStart),
             nextEndDate   = new Date(nextEnd),
             succChanges   = {},
@@ -283,8 +283,8 @@ class Cascade extends Base {
             return entries
         }
 
-        let startField = chart.startDateField || 'startDate',
-            endField   = chart.endDateField   || 'endDate',
+        let startField = chart.startDateField,
+            endField   = chart.endDateField,
             toMs       = val => val instanceof Date ? val.getTime() : new Date(val).getTime(),
             prevById   = new Map(),
             taskOrder  = [];

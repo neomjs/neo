@@ -4,6 +4,7 @@ import Neo            from '../../../../src/Neo.mjs';
 import '../../../../src/core/_export.mjs';
 import '../../../../src/manager/Instance.mjs';
 import Gantt              from '../../../../src/gantt/Container.mjs';
+import DependencyStore    from '../../../../src/gantt/DependencyStore.mjs';
 import GanttEventDragZone from '../../../../src/gantt/EventDragZone.mjs';
 import TaskStore          from '../../../../src/gantt/TaskStore.mjs';
 
@@ -114,6 +115,41 @@ test('link feedback follows the live graph before the pointer is released', asyn
         expect(edges.getCount()).toBe(1);
         expect(edges.getSuccessors('source')).toEqual([])
     } finally {
+        gantt.destroy()
+    }
+});
+
+test('a dependency store swapped mid-gesture stops feeding link feedback', async () => {
+    // An app-owned store outlives the swap, so only the unsubscribe can silence it.
+    const oldEdges  = Neo.create(DependencyStore, {data: []});
+    const gantt     = chart(['source', 'group', 'target'], [0, 6], true, {dependencyStore: oldEdges});
+    const zone      = gantt.eventDragZone;
+    const sourceBar = bar(gantt, 'source'), port = sourceBar.cn.find(node => node.data?.linkFrom);
+    const path      = [{...port, rect: {left: 10, top: 10, width: 10, height: 10}}, sourceBar, root(gantt)];
+    const data      = {clientX: 100, clientY: 80, path, targetPath: [bar(gantt, 'target'), root(gantt)]};
+    try {
+        await gantt.onBarDragStart({clientX: 15, clientY: 15, path});
+        zone.dragMove(data);
+        expect(zone.linkTarget).toBe(gantt.store.get('target'));
+
+        gantt.dependencyStore = {data: []};
+        const newEdges  = gantt.dependencyStore, refresh = zone.refreshLinkFeedback;
+        let   refreshes = 0;
+        expect(newEdges).not.toBe(oldEdges);
+        zone.refreshLinkFeedback = function(...args) {refreshes++; return refresh.apply(this, args)};
+
+        // The replaced store is unsubscribed: a cycle it gains no longer reaches the gesture.
+        oldEdges.add({id: 'stale-reverse', fromId: 'target', toId: 'source', type: 'FS'});
+        expect(refreshes).toBe(0);
+        expect(zone.linkTarget).toBe(gantt.store.get('target'));
+
+        // The current store still is subscribed.
+        newEdges.add({id: 'live-reverse', fromId: 'target', toId: 'source', type: 'FS'});
+        expect(refreshes).toBeGreaterThan(0);
+        expect(zone.linkTarget).toBeNull();
+        zone.dragEnd({...data, cancelled: true})
+    } finally {
+        oldEdges.isDestroyed || oldEdges.destroy();
         gantt.destroy()
     }
 });
