@@ -205,10 +205,6 @@ test.describe('web desktop apps', () => {
         await signIn(page);
         await signIn(independent);
 
-        const popOut = async app => {
-            await page.locator(ICON).filter({hasText: app}).dblclick();
-            return detachWindow(page, windowOf(page, app))
-        };
         const palette = target => target.locator('.neo-viewport').evaluate(view => {
             const content = view.querySelector('.webdesktop-settings, .webdesktop-mail-message, .neo-desktop-taskbar') || view;
             return {
@@ -219,7 +215,28 @@ test.describe('web desktop apps', () => {
         const dark = await palette(independent);
         await page.getByRole('button', {name: 'Switch theme', exact: true}).click();
         await expect(page.locator('body')).toHaveClass(/neo-theme-neo-light/);
-        const mail = await popOut('Mail'), settings = await popOut('Settings');
+        await page.locator(ICON).filter({hasText: 'Mail'}).dblclick();
+        const mail = await detachWindow(page, windowOf(page, 'Mail'));
+
+        // Observe from before launch so a short opening flight cannot pass between Playwright commands.
+        const opening = await page.evaluateHandle(() => ({pointerEvents: new Promise(resolve => {
+            const observer = new MutationObserver(() => {
+                const button = document.querySelector(
+                    '.neo-desktop-app-window.animated-hiding-showing button[aria-label="Pop out window"]');
+
+                if (button) {
+                    observer.disconnect();
+                    resolve(getComputedStyle(button).pointerEvents)
+                }
+            });
+
+            observer.observe(document.body, {attributeFilter: ['class'], attributes: true, childList: true, subtree: true})
+        })}));
+
+        await page.locator(ICON).filter({hasText: 'Settings'}).dblclick();
+        expect(await opening.evaluate(state => state.pointerEvents), 'the moving Settings button accepts no pointer hit').toBe('none');
+        await opening.dispose();
+        const settings = await detachWindow(page, windowOf(page, 'Settings'));
 
         await settings.getByRole('button', {name: 'Dark', exact: true}).click();
         await expect.poll(() => Promise.all([page, mail, settings].map(palette))).toEqual([dark, dark, dark]);
