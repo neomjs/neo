@@ -1,4 +1,5 @@
-import Controller from '../../../src/controller/Component.mjs';
+import Controller     from '../../../src/controller/Component.mjs';
+import CommandPalette from '../../../src/dialog/CommandPalette.mjs';
 
 /**
  * @summary Signs accounts in and out, grants and revokes permissions, and switches the theme. The engine's desktop
@@ -92,6 +93,22 @@ class ViewportController extends Controller {
     onComponentConstructed() {
         super.onComponentConstructed();
         this.setState('theme', this.component.getTheme())
+    }
+
+    /**
+     * @summary Opens commands owned by the desktop's viewport controller.
+     * @returns {Neo.dialog.CommandPalette}
+     */
+    onOpenCommands() {
+        let owner = this.component;
+
+        return Neo.create(CommandPalette, {
+            appName        : owner.appName,
+            commands       : [{id: 'theme', name: 'Switch theme', handler: 'onThemeButtonClick'}],
+            parentComponent: owner,
+            theme          : owner.getTheme(),
+            windowId       : owner.windowId
+        })
     }
 
     /**
