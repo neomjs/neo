@@ -55,6 +55,9 @@ export const PORTAL    = '/apps/portal/index.html',
                  'Multi-Window', 'Workers & Platform', 'State & Data', 'Functional Components', 'Drag & Drop'
              ];
 
+// A Workstation link names the Portal's theme; Workstation's index.html maps that scheme onto Blue Slate before boot
+export const WORKSTATION_LANDING = /\/apps\/workstation\/index\.html\?theme=neo-theme-blue-slate-dark$/;
+
 /**
  * @summary Reads a mounted examples list of the open group page from this page's App Worker.
  * @param {Object} app The bound Neural Link app.

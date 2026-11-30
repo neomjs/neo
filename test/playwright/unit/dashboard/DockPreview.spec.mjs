@@ -119,15 +119,12 @@ test.describe('Neo.dashboard.dock.interaction.Preview', () => {
             expect([...selectors.matchAll(/(?<![\w-])\.neo-dragproxy(?![\w-])/g)]).toEqual([])
         })
 
-        test('the workstation projects every dock-affordance domain alias in both modes', () => {
-            const
-                dark  = fs.readFileSync(path.join(repoRoot, 'resources/css/theme-neo-dark/apps/workstation/Viewport.css'), 'utf8'),
-                light = fs.readFileSync(path.join(repoRoot, 'resources/css/theme-neo-light/apps/workstation/Viewport.css'), 'utf8');
+        test('theme-base declares every dock-affordance domain alias, for every theme in both schemes', () => {
+            const base = fs.readFileSync(path.join(repoRoot, 'resources/css/theme-base/dashboard/Container.css'), 'utf8');
 
-            // The flagship consumes the shared preview family (default AND signal), so BOTH mode
-            // files must project the full preview + proxy contract. With the no-fallback census above,
-            // a deleted or forgotten projection row now fails HERE instead of silently rendering
-            // another app's chroma — the exact miss the cycle-2 review falsified on the proxy.
+            // theme-base builds for every theme and reads light-dark() roles, so it carries the full preview + proxy
+            // contract a theme such as Blue Slate re-values. With the no-fallback census above, a deleted row fails
+            // HERE instead of silently rendering another theme's chroma.
             [
                 '--neo-dock-preview-accept-color',
                 '--neo-dock-preview-accept-background-color',
@@ -141,10 +138,7 @@ test.describe('Neo.dashboard.dock.interaction.Preview', () => {
                 '--neo-dock-proxy-box-shadow',
                 '--neo-dock-proxy-color'
             ].forEach(alias => {
-                const declaration = new RegExp(`${alias}\\s*:`);
-
-                expect(dark, `${alias} projected in dark`).toMatch(declaration);
-                expect(light, `${alias} projected in light`).toMatch(declaration)
+                expect(base, `${alias} declared in theme-base`).toMatch(new RegExp(`${alias}\\s*:`))
             })
         })
     });
