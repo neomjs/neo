@@ -690,9 +690,17 @@ test.describe('fileServer --record-gestures (#22869)', () => {
     });
 
     test('a trace file inside the served root fails at start; the flag reads into gestureTraces', () => {
-        for (const inside of [root, path.join(root, 'traces.ndjson')]) {
-            expect(() => createFileServer({root, freshness: quiet, gestureTraces: inside}), inside).toThrow('outside the served root')
+        const alias = path.join(outside, 'alias');
+
+        // A link that spells the root another way, and the filesystem root, which holds every path.
+        fs.rmSync(alias, {force: true});
+        fs.symlinkSync(root, alias);
+
+        for (const [served, inside] of [[root, root], [root, path.join(root, 'traces.ndjson')], [root, path.join(alias, 'traces.ndjson')], [path.parse(root).root, traceFile]]) {
+            expect(() => createFileServer({root: served, freshness: quiet, gestureTraces: inside}), inside).toThrow('outside the served root')
         }
+
+        expect(() => createFileServer({root, freshness: quiet, gestureTraces: traceFile})).not.toThrow();
 
         expect(parseOptions(['node', SCRIPT, '--record-gestures', traceFile], {})).toMatchObject({gestureTraces: traceFile});
         expect(parseOptions(['node', SCRIPT], {})).not.toHaveProperty('gestureTraces')

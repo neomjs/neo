@@ -230,6 +230,29 @@ async function sendWithScript(request, response, file, script) {
 }
 
 /**
+ * @summary Resolves the gesture trace file through the filesystem and refuses one inside a served directory.
+ * Both sides are canonical, so a symlink, an alias such as macOS's `/tmp`, or a served root of `/` cannot
+ * place it inside unseen. Appends go to the path returned, the one that was checked.
+ * @param {String} file
+ * @param {String[]} servedRoots Existing directories this server serves.
+ * @returns {String}
+ */
+function resolveTraceFile(file, servedRoots) {
+    const target   = path.resolve(file),
+          resolved = fs.existsSync(target) ? fs.realpathSync(target) : path.join(fs.realpathSync(path.dirname(target)), path.basename(target)),
+          inside   = served => {
+              const relative = path.relative(fs.realpathSync(served), resolved);
+              return !(relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
+          };
+
+    if (servedRoots.some(inside)) {
+        throw new Error('--record-gestures needs a file outside the served root, so a recording is never served or committed')
+    }
+
+    return resolved
+}
+
+/**
  * @summary Answers a directory without an `index.html` with a plain listing of links. Dot-entries
  * are left out, as they are never served.
  * @param {http.ServerResponse} response
@@ -263,13 +286,6 @@ async function sendListing(response, directory, pathname) {
  */
 export function createFileServer({root = process.cwd(), freshness = createDevelopmentThemeFreshness({root}), gestureTraces, spaRoot} = {}) {
     root = path.resolve(root);
-    const traceFile = gestureTraces && path.resolve(gestureTraces);
-    if (traceFile && (traceFile === root || traceFile.startsWith(root + path.sep))) {
-        throw new Error('--record-gestures needs a file outside the served root, so a recording is never served or committed')
-    }
-    const recorder = traceFile && `<script>(${recordGestures})(${JSON.stringify({sink: GESTURE_TRACE_PATH})})</script>`,
-          sendPage = (request, response, file, stat) => recorder && path.extname(file).toLowerCase() === '.html'
-              ? sendWithScript(request, response, file, recorder) : sendFile(request, response, file, stat);
     if (spaRoot === undefined) {
         const manifest = path.join(root, 'package.json');
         if (fs.existsSync(manifest)) spaRoot = JSON.parse(fs.readFileSync(manifest, 'utf8')).neo?.spaRoot
@@ -286,7 +302,11 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
         throw new Error('neo.spaRoot must contain index.html')
     }
     const releaseNotesRoot = getEngineReleaseNotesRoot(root),
-          releaseNotesPath = fs.existsSync(releaseNotesRoot) ? '/' + path.relative(root, releaseNotesRoot).split(path.sep).join('/') : null;
+          releaseNotesPath = fs.existsSync(releaseNotesRoot) ? '/' + path.relative(root, releaseNotesRoot).split(path.sep).join('/') : null,
+          traceFile        = gestureTraces && resolveTraceFile(gestureTraces, releaseNotesPath ? [root, releaseNotesRoot] : [root]),
+          recorder         = traceFile && `<script>(${recordGestures})(${JSON.stringify({sink: GESTURE_TRACE_PATH})})</script>`,
+          sendPage         = (request, response, file, stat) => recorder && path.extname(file).toLowerCase() === '.html'
+              ? sendWithScript(request, response, file, recorder) : sendFile(request, response, file, stat);
 
     /**
      * @summary Maps a decoded URL path to a file path, or `null` when the path is not servable: it
