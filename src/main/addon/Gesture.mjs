@@ -239,6 +239,11 @@ class Gesture extends Base {
             return false
         }
 
+        // A held pointercancel freezes its sequence: until the next touch event settles it, only a cancel publishes
+        if (claim.sequence.heldCancel && phase !== 'cancel') {
+            return false
+        }
+
         let gestureId = claim.gestureId;
 
         if (phase === 'start') {
@@ -538,7 +543,8 @@ class Gesture extends Base {
     /**
      * @summary Holds a touch `pointercancel` until the sequence's next touch event decides what it was.
      * WebKit can dispatch a lift's `pointercancel` directly before the final `touchend` that it stamps after:
-     * the contact had already lifted, so the browser took nothing. Without a touch event within
+     * the contact had already lifted, so the browser took nothing. While the cancel is held, the sequence publishes
+     * nothing but a cancel, so a frame queued before it cannot move an owner. Without a touch event within
      * `pointerCancelHoldMs`, the cancel applies.
      * @param {Object} sequence  The trusted touch sequence
      * @param {Number} timeStamp The `pointercancel`'s native time

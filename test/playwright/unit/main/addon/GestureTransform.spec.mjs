@@ -289,6 +289,34 @@ test.describe('a touch pointercancel waits for the next touch event', () => {
         expect(names()).not.toContain('swipe')
     });
 
+    test('a frame queued before the held cancel publishes nothing; the next event decides the release or the takeover', () => {
+        // Takeover: the queued move must not publish while the cancel is held
+        pointer('pointerdown', 0);
+        onTouch('touchstart', 0, 300);
+        onTouch('touchmove', 16, 260);
+        flush();
+        onTouch('touchmove', 32, 205);
+        pointer('pointercancel', 40);
+        flush();
+        onTouch('touchmove', 48, 150);
+        flush();
+        expect(names()).toEqual(['pan:start', 'pan:cancel']);
+
+        // Release: the same queued frame stays frozen, and the lift's end carries its travel
+        messages.length = 0;
+        pointer('pointerdown', 100);
+        onTouch('touchstart', 100, 300);
+        onTouch('touchmove', 116, 260);
+        flush();
+        onTouch('touchmove', 132, 205);
+        pointer('pointercancel', 144);
+        flush();
+        onTouch('touchend', 136, 205, false);
+        flush();
+        expect(names()).toEqual(['pan:start', 'pan:end', 'swipe']);
+        expect(messages[1]).toMatchObject({deltaX: -95, stepX: -55})
+    });
+
     test('a cancel without a following touch event applies after pointerCancelHoldMs', () => {
         flick();
         pointer('pointercancel', 84);
