@@ -1,5 +1,0 @@
-:where(.neo-theme-neo-light) .portal-header-toolbar,
-:where(.neo-theme-neo-light).portal-header-toolbar {
-    --neo-container-raised-background-color: #fff;
-    --neo-container-raised-box-shadow      : 0 5px 10px rgba(0,0,0,.3);
-}

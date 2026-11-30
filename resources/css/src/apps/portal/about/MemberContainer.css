@@ -25,7 +25,7 @@
         }
 
         .portal-profile-location {
-            color       : var(--portal-member-location-color);
+            color       : var(--neo-portal-member-location-color);
             font-family : "Font Awesome 7 Free";
             font-style  : normal;
             font-weight : 600;

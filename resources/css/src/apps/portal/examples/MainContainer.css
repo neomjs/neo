@@ -1,6 +1,6 @@
 .portal-examples-main-container {
-    background-color     : var(--portal-examples-bg);
-    color                : var(--portal-examples-text);
+    background-color     : var(--neo-portal-examples-background-color);
+    color                : var(--neo-portal-examples-color);
     display              : grid;
     flex-shrink          : 1 !important;
     grid-template-columns: 264px minmax(0, 1fr);
@@ -14,7 +14,7 @@
     .portal-examples-build-control.neo-button {
         --neo-button-height          : 36px;
         --neo-button-text-font-size  : 14px;
-        --neo-button-text-font-weight: var(--neo-core-fontweight-regular);
+        --neo-button-text-font-weight: var(--neo-portal-regular-font-weight);
 
         border-radius: 8px;
         white-space  : nowrap;
@@ -22,21 +22,21 @@
 
     /* Synchronized cross-group find field shown in desktop sidebar and mobile crumb header. */
     .portal-examples-find-field.neo-searchfield.neo-textfield {
-        --neo-searchfield-glyph-color            : var(--portal-examples-accent);
-        --neo-textfield-border-color             : var(--portal-examples-border);
-        --neo-textfield-border-color-active      : var(--portal-examples-accent);
-        --neo-textfield-border-color-hover     : var(--portal-examples-accent);
+        --neo-searchfield-glyph-color            : var(--neo-portal-examples-accent-color);
+        --neo-textfield-border-color             : var(--neo-portal-examples-border-color);
+        --neo-textfield-border-color-active      : var(--neo-portal-examples-accent-border-color);
+        --neo-textfield-border-color-hover     : var(--neo-portal-examples-accent-border-color);
         --neo-textfield-border-radius            : 8px;
-        --neo-textfield-input-background-color   : var(--portal-examples-bg-raised);
-        --neo-textfield-input-color              : var(--portal-examples-text);
+        --neo-textfield-input-background-color   : var(--neo-portal-examples-raised-background-color);
+        --neo-textfield-input-color              : var(--neo-portal-examples-color);
         --neo-textfield-input-height             : 34px;
         --neo-textfield-input-padding            : 4px 10px;
-        --neo-textfield-input-placeholder-color  : var(--portal-examples-text-muted);
+        --neo-textfield-input-placeholder-color  : var(--neo-portal-examples-muted-color);
         --neo-textfield-input-placeholder-opacity: 0.9;
         --neo-trigger-background-color-hover     : transparent;
         --neo-trigger-border-width               : 0px;
-        --neo-trigger-color                      : var(--portal-examples-text-muted);
-        --neo-trigger-color-hover                : var(--portal-examples-text);
+        --neo-trigger-color                      : var(--neo-portal-examples-muted-color);
+        --neo-trigger-color-hover                : var(--neo-portal-examples-color);
 
         margin  : 0;
         position: relative;
@@ -63,8 +63,8 @@
 
     /* Hoisted across all examples routes; only displays on phone viewports. */
     .portal-examples-group-crumb {
-        background-color: var(--portal-examples-bg);
-        border-bottom   : 1px solid var(--portal-examples-border);
+        background-color: var(--neo-portal-examples-background-color);
+        border-bottom   : 1px solid var(--neo-portal-examples-border-color);
         display         : none;
         gap             : 8px;
         grid-column     : 1 / -1;
@@ -93,7 +93,7 @@
     }
 
     .portal-examples-group-crumb-separator {
-        color: var(--portal-examples-text-muted);
+        color: var(--neo-portal-examples-muted-color);
     }
 
     .portal-examples-group-button.neo-button {
@@ -109,7 +109,7 @@
 
         /* The caret says the button opens a list */
         &::after {
-            color      : var(--neo-button-secondary-glyph-color, var(--portal-examples-text));
+            color      : var(--neo-button-secondary-glyph-color, var(--neo-portal-examples-color));
             content    : "\f0d7";
             font-family: var(--fa-style-family-classic);
             font-weight: 900;
@@ -118,8 +118,8 @@
     }
 
     .portal-examples-group-index-sheet {
-        background-color: var(--portal-examples-bg-raised);
-        border-bottom   : 1px solid var(--portal-examples-border);
+        background-color: var(--neo-portal-examples-raised-background-color);
+        border-bottom   : 1px solid var(--neo-portal-examples-border-color);
         box-shadow      : 0 18px 36px rgba(0, 0, 0, 0.35);
         left            : 0;
         max-height      : calc(100dvh - 170px);
@@ -132,7 +132,7 @@
 
     /* Persistent desktop group rail beside the card stage. */
     .portal-examples-sidebar {
-        border-right: 1px solid var(--portal-examples-border);
+        border-right: 1px solid var(--neo-portal-examples-border-color);
         box-sizing  : border-box;
         gap         : 10px;
         grid-column : 1;

@@ -29,7 +29,7 @@
         }
 
         p {
-            color      : var(--portal-examples-text-muted);
+            color      : var(--neo-portal-examples-muted-color);
             font-size  : 15px;
             line-height: 1.5;
             margin     : 0;

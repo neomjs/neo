@@ -11,7 +11,7 @@
         .discussion-state-badge {
             align-items    : center;
             border-radius  : 50%;
-            color          : var(--portal-discussion-tree-state-icon-color);
+            color          : var(--neo-portal-discussion-tree-state-icon-color);
             display        : inline-flex;
             flex           : 0 0 auto;
             height         : 16px;
@@ -19,15 +19,15 @@
             width          : 16px;
 
             &.neo-state-answered {
-                background-color: var(--portal-discussion-tree-state-answered-bg);
+                background-color: var(--neo-portal-discussion-tree-state-answered-background-color);
             }
 
             &.neo-state-closed {
-                background-color: var(--portal-discussion-tree-state-closed-bg);
+                background-color: var(--neo-portal-discussion-tree-state-closed-background-color);
             }
 
             &.neo-state-open {
-                background-color: var(--portal-discussion-tree-state-open-bg);
+                background-color: var(--neo-portal-discussion-tree-state-open-background-color);
             }
         }
 

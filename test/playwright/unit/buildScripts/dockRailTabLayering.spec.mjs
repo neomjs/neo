@@ -1,7 +1,7 @@
-import {test, expect}              from '@playwright/test';
-import {readFileSync, readdirSync} from 'node:fs';
-import {join}                      from 'node:path';
-import flattenCss                  from '../../util/flattenCss.mjs';
+import {test, expect}                          from '@playwright/test';
+import {existsSync, readFileSync, readdirSync} from 'node:fs';
+import {join}                                  from 'node:path';
+import flattenCss                              from '../../util/flattenCss.mjs';
 
 /**
  * The layering invariant for the dock rail tab: the ENGINE paints it, apps supply values.
@@ -29,11 +29,9 @@ test.describe('dock rail tab — the engine paints it, apps only set values', ()
     const
         CSS_ROOT    = 'resources/css',
         ENGINE_FILE = 'resources/css/src/dashboard/Container.css',
-        // Every root an application stylesheet can live under. The first version scanned only
-        // `src/apps` and would not have seen a rail tab repainted from `theme-neo-dark/apps`.
-        APP_ROOTS   = ['resources/css/src/apps',      'resources/css/theme-classic/apps',
-                       'resources/css/theme-neo-dark/apps',
-                       'resources/css/theme-neo-light/apps'],
+        // Every root an application stylesheet can live under: `src/apps` and each theme folder's `apps`.
+        // The first version scanned only `src/apps` and would not have seen a rail tab repainted from a theme.
+        APP_ROOTS   = readdirSync(CSS_ROOT).map(dir => join(CSS_ROOT, dir, 'apps')).filter(dir => existsSync(dir)),
         TOKENS      = ['--neo-dock-rail-tab-background', '--neo-dock-rail-tab-background-hover',
                        '--neo-dock-rail-tab-color',      '--neo-dock-rail-tab-color-hover',
                        '--neo-dock-rail-tab-font-family'],

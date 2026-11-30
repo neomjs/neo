@@ -330,7 +330,7 @@ export async function expectCaptionContrast(caption, testInfo, name) {
     // the text region is opaque: inside the bottom padding the caption paints its surface, never the cover
     const surface = await caption.evaluate(node => {
         const probe = document.body.appendChild(document.createElement('i'));
-        probe.style.color = getComputedStyle(node).getPropertyValue('--portal-examples-list-surface');
+        probe.style.color = getComputedStyle(node).getPropertyValue('--neo-portal-examples-list-surface-background-color');
         const color = getComputedStyle(probe).color, values = color.match(/[\d.]+/g).map(Number);
         probe.remove();
         return color.startsWith('color(') ? values.slice(0, 3).map(value => value * 255) : values.slice(0, 3)
