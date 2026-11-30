@@ -166,6 +166,37 @@ test('late two-contact moves do not recognize after native scrolling takes owner
     }
 });
 
+test('a pan-y owner keeps an owned pair from the native pan, and leaves one contact native', async ({page}) => {
+    const {cdp} = await bootTransforms(page, 'pan-y');
+
+    // Untrusted touches, so each dispatch reports whether the addon cancelled it
+    const touches = (type, points) => page.evaluate(({points, type}) => {
+              const target = document.getElementById('transform-target'),
+                    list   = points.map(([identifier, clientX, clientY]) => new Touch({clientX, clientY, identifier, target})),
+                    event  = new TouchEvent(type, {
+                        bubbles: true, cancelable: true, changedTouches: list, targetTouches: type === 'touchend' ? [] : list,
+                        touches: type === 'touchend' ? [] : list
+                    });
+
+              target.dispatchEvent(event);
+              return event.defaultPrevented
+          }, {points, type}),
+          box  = await page.locator('#transform-target').boundingBox(),
+          pair = [[1, box.x + 60, box.y + 80], [2, box.x + 160, box.y + 80]];
+
+    try {
+        await touches('touchstart', pair);
+        expect(await touches('touchmove', [[1, box.x + 50, box.y + 90], [2, box.x + 170, box.y + 70]])).toBe(true);
+        await touches('touchend', pair);
+
+        await touches('touchstart', [[3, box.x + 60, box.y + 80]]);
+        expect(await touches('touchmove', [[3, box.x + 60, box.y + 140]])).toBe(false);
+        await touches('touchend', [[3, box.x + 60, box.y + 140]])
+    } finally {
+        await cdp.detach()
+    }
+});
+
 test.describe('on WebKit, where GestureEvent exists (#22802)', () => {
     // Chromium has no GestureEvent: the stub makes this document WebKit for the addon, which then
     // listens for gesturestart/gesturechange/gestureend. Only untrusted ones can be dispatched here.

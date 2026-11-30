@@ -294,7 +294,8 @@ class Gesture extends Base {
               onTouch   = this.onTouch.bind(this);
 
         pointerEvents.forEach(name => doc.addEventListener(name, onPointer, options));
-        touchEvents.forEach(name => doc.addEventListener(name, onTouch, options));
+        // touchmove can cancel, so an owned pair stays the recognizer's (see onTouch)
+        touchEvents.forEach(name => doc.addEventListener(name, onTouch, name === 'touchmove' ? {...options, passive: false} : options));
 
         if (doc.defaultView.GestureEvent) {
             const onWebKitGesture = this.onWebKitGesture.bind(this);
@@ -432,13 +433,23 @@ class Gesture extends Base {
     onWebKitGesture(event) {
         const sequence = this.#touchSequences.get(event.isTrusted);
 
-        if (sequence && ['pinch', 'rotate'].some(family => {
-            const claim = sequence.claims.get(family);
-            return claim?.live && claim.ids.size >= 2
-        })) {
+        if (this.ownsPair(sequence)) {
             event.cancelable && event.type !== 'gestureend' && event.preventDefault();
             this.#transform.trackWebKit(sequence, event)
         }
+    }
+
+    /**
+     * @summary Whether a live pinch or rotate claim of the touch sequence admitted both contacts of a pair.
+     * @param {Object|undefined} sequence
+     * @returns {Boolean}
+     * @protected
+     */
+    ownsPair(sequence) {
+        return !!sequence && ['pinch', 'rotate'].some(family => {
+            const claim = sequence.claims.get(family);
+            return claim?.live && claim.ids.size >= 2
+        })
     }
 
     /**
@@ -476,6 +487,9 @@ class Gesture extends Base {
         const kind = type.substring(5);
 
         this.sample(sequence, kind, touches, event.changedTouches, event.timeStamp);
+
+        // An owned pair stays the recognizer's. Under `touch-action: pan-y` the browser would take it as a native pan.
+        kind === 'move' && event.cancelable && this.ownsPair(sequence) && event.preventDefault();
 
         if (!touches.length) {
             this.#touchSequences.delete(isTrusted);
