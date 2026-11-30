@@ -72,12 +72,10 @@
     }
 
     .portal-examples-overview-cards {
-        margin-top: 14px;
-        overflow  : visible;
+        overflow: visible;
 
         > .portal-examples-list.neo-list {
             overflow: visible;
-            padding : 0;
         }
     }
 
