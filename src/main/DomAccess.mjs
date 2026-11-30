@@ -576,13 +576,13 @@ class DomAccess extends Base {
     /**
      * @summary Where a `position: fixed` box at `top: 0; left: 0` lies in `getBoundingClientRect()` space.
      * That is 0,0 unless the browser reads rects against a zoomed or panned visual viewport, which a focus zoom or an
-     * on-screen keyboard produces. A subject that isn't fixed keeps 0,0.
+     * on-screen keyboard produces. A subject that isn't fixed, or a document without a visual viewport, keeps 0,0.
      * @param {HTMLElement} subject
      * @returns {{x: Number, y: Number}}
      * @protected
      */
     getFixedOrigin(subject) {
-        if (getComputedStyle(subject).position !== 'fixed') {
+        if (!globalThis.visualViewport || getComputedStyle(subject).position !== 'fixed') {
             return {x: 0, y: 0}
         }
 
