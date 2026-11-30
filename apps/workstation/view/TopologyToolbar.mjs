@@ -58,11 +58,6 @@ class TopologyToolbar extends Toolbar {
             }],
             items: [{
                 ntype  : 'button',
-                handler: 'onOpenCommands',
-                iconCls: 'fa fa-terminal',
-                text   : 'Commands'
-            }, {
-                ntype  : 'button',
                 bind   : {disabled: data => !data.dock.perspective.modified},
                 handler: () => workspace.resetTopology(),
                 iconCls: 'fa fa-rotate-left',

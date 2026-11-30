@@ -140,6 +140,16 @@ class WorkspaceController extends Controller {
     }
 
     /**
+     * @summary Opens commands on Alt+Shift+K release, once per press.
+     * @param {Object} data The workspace's keyboard event
+     */
+    onCommandsShortcut({altKey, code, ctrlKey, metaKey, shiftKey}) {
+        if (altKey && shiftKey && !ctrlKey && !metaKey && code === 'KeyK') {
+            this.onOpenCommands()
+        }
+    }
+
+    /**
      * @summary Opens the workspace's arrangement commands in its owning window.
      * @returns {Neo.dialog.CommandPalette}
      */

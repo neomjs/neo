@@ -217,6 +217,7 @@ export default Neo.setupClass(MainView);
 
 When an action already lives in a controller, the command palette gives users a place to find it by name. Use the
 Engine dialog to handle search, selection, and focus while the controller continues to own each action.
+Try it with **Alt+Shift+K** from a focused Workstation control or **Commands** in the Web Desktop taskbar.
 
 In a [generated workspace](../../gettingstarted/CreatingYourFirstApp.md), create
 `apps/paletteproof/view/ViewportController.mjs` with two commands.

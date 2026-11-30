@@ -98,6 +98,8 @@ class Workspace extends VesselWorkspace {
          * @member {String|null} dockHostReference='dock-host'
          */
         dockHostReference: 'dock-host',
+        /** @member {Object} domListeners */
+        domListeners: {keyup: 'onCommandsShortcut'},
         /**
          * @member {String} flipMarkerPrefix='workstation-pane-'
          */
@@ -153,7 +155,9 @@ class Workspace extends VesselWorkspace {
          * the workspace config object: `statusModule: MyStatusComponent`.
          * @member {Class} statusModule=StatusComponent
          */
-        statusModule: StatusComponent
+        statusModule: StatusComponent,
+        /** @member {Object} vdom */
+        vdom: {'aria-keyshortcuts': 'Alt+Shift+K'}
     }
 
     /**

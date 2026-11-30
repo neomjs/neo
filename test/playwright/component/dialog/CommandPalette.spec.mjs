@@ -8,11 +8,12 @@ test.describe('Neo.dialog.CommandPalette', () => {
     test('Workstation filters and runs commands, and keeps search focused for unavailable results', async ({page}) => {
         await page.goto('/apps/workstation/index.html');
 
-        const opener  = page.getByRole('button', {name: 'Commands', exact: true}),
+        const opener  = page.getByRole('button', {name: 'Start tour', exact: true}),
               palette = page.locator('.neo-command-palette'),
               search  = palette.getByRole('combobox', {name: 'Search commands'});
 
-        await opener.click();
+        await opener.focus();
+        await opener.press('Alt+Shift+K');
         await expect(search).toBeFocused();
         await expect(search).toHaveAttribute('aria-controls', await palette.getByRole('listbox').getAttribute('id'));
         await search.fill('planning');
@@ -20,7 +21,7 @@ test.describe('Neo.dialog.CommandPalette', () => {
         await expect(page.locator('.workstation-pane-board')).toBeVisible();
         await expect(opener).toBeFocused();
 
-        await opener.click();
+        await opener.press('Alt+Shift+K');
         const paletteId = await palette.getAttribute('id');
 
         await page.evaluate(id => Neo.worker.App.setConfigs({id, query: 'operations'}), paletteId);
@@ -33,7 +34,7 @@ test.describe('Neo.dialog.CommandPalette', () => {
         await expect(page.getByRole('tab', {name: '100k Matrix'})).toBeVisible();
         await expect(opener).toBeFocused();
 
-        await opener.click();
+        await opener.press('Alt+Shift+K');
         await search.press('ArrowDown');
         await expect(search).toHaveAttribute('aria-activedescendant', /neo-/);
         await search.fill('no matching palette action');
