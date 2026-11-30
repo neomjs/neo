@@ -21,7 +21,7 @@ async function bootHelix(page, neuralLink) {
     await expect.poll(() => page.evaluate(() => Boolean(Neo.main?.addon?.Gesture))).toBe(true);
 
     // Align Helix with the Controls panel RangeField center (`rotationAngle: 0`, `translateZ: -1500`)
-    // so ViewportController's slider sync (`[-720, 720]` and `[-4500, 4500]`) never clamps single-step deltas.
+    // so ViewportController's slider sync (`[-720, 720]` and `[-20000, 10000]`) never clamps single-step deltas.
     await appWorker.evaluate(async id => {
         const helix = Neo.getComponent(id);
 
@@ -150,7 +150,8 @@ test.describe('Helix semantic pan and pinch', () => {
                   lift                                            = moved[firstLift],
                   keep                                            = moved[1 - firstLift],
                   shift                                           = {...keep, x: keep.x + 16},
-                  depth                                           = initial.translateZ + Math.log(spread / 30) * initial.perspective,
+                  distance                                        = Math.max(initial.perspective - initial.translateZ, initial.perspective),
+                  depth                                           = initial.translateZ + distance * (1 - 30 / spread),
                   angle                                           = initial.rotationAngle + 16 * 1.5 * initial.mouseWheelDeltaX;
 
             await observeTouchInput(page);
@@ -189,7 +190,8 @@ test.describe('Helix semantic pan and pinch', () => {
                 pairFrame(0, 'down', fresh), pairFrame(20, 'move', zoom), pairFrame(20, 'up', zoom)
             ])).resolves.toMatchObject({provider: 'engine', terminal: 'end', success: true});
             await expect.poll(async () => (await readHelixGeometry(app, appWorker, helixId)).worker).toMatchObject({
-                finite: true, rotationAngle: angle, translateZ: expect.closeTo(depth + Math.log(1.5) * initial.perspective, 6)
+                finite    : true, rotationAngle: angle,
+                translateZ: expect.closeTo(depth + Math.max(initial.perspective - depth, initial.perspective) * (1 - 1 / 1.5), 6)
             })
         })
     }

@@ -344,11 +344,20 @@ class DomEvent extends Base {
               entry                             = state?.desired.get(id),
               {gestureId, phase}                = data;
 
-        if (!gestureEvents.has(eventName) || !entry || entry.registrationId !== registrationId) {
+        if (!entry || entry.registrationId !== registrationId) {
             return
         }
 
         const {active, component} = state;
+
+        // Native overscroll is an observation on the registered component. It does not start a gesture delivery.
+        if (eventName === 'nativeScrollPull' && entry.events.has('pan:start') && !component.isDestroyed) {
+            component.fire(eventName, {distance: data.distance, phase});
+            return
+        }
+
+        if (!gestureEvents.has(eventName)) return;
+
         let   delivery            = active.get(gestureId),
             isLive;
 
