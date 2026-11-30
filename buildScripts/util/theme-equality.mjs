@@ -60,7 +60,7 @@ function hasBuiltStructuralCss(dir) {
 
 /**
  * @summary Lists all engine `.css` relative paths inside a folder (`Global.css` first, excluding `apps/` and `examples/`).
- * @param {String} folderDir Absolute directory path (e.g. `<cssRoot>/src` or `<cssRoot>/theme-neo-light`).
+ * @param {String} folderDir Absolute directory path (e.g. `<cssRoot>/src` or `<cssRoot>/theme-neo`).
  * @returns {String[]} Sorted relative paths inside `folderDir`.
  */
 function listEngineCssFiles(folderDir) {
@@ -103,7 +103,7 @@ function listEngineCssFiles(folderDir) {
  * `Neo`. A built file no leaf names, such as the leftover of a deleted source, is never listed.
  * @param {Object} classTree The map's `Neo` section.
  * @param {String} cssRoot Built CSS root, against which every listed sheet must exist.
- * @param {String} folder Built folder name (e.g. `'src'`, `'theme-neo-light'`).
+ * @param {String} folder Built folder name (e.g. `'src'`, `'theme-neo'`).
  * @returns {String[]} Sorted relative paths inside the folder.
  */
 function listMappedCssFiles(classTree, cssRoot, folder) {

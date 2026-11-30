@@ -267,17 +267,6 @@
     --neo-global-opacity-disabled: var(--neo-opacity-disabled);
     --neo-global-font-family     : var(--neo-font-family-sans);
 
-    /* Keep user-agent element typography when Cyberpunk is nested in another theme. */
-    --neo-core-fontfamily-sans         : initial;
-    --neo-core-fontsize-body           : initial;
-    --neo-core-fontsize-h1             : initial;
-    --neo-core-fontsize-h2             : initial;
-    --neo-core-fontsize-h3             : initial;
-    --neo-core-fontweight-regular      : initial;
-    --neo-core-fontweight-semibold     : initial;
-    --neo-core-lineheight-headline     : initial;
-    --neo-core-lineheight-paragraph    : initial;
-    --neo-sem-color-fg-neutral-contrast: initial;
 
     --neo-global-code-background-color  : initial;
     --neo-global-code-border            : initial;

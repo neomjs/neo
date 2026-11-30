@@ -125,9 +125,15 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
         fs.copyFileSync(path.join(repoRoot, 'package.json'), path.join(engineRoot, 'package.json'));
 
         // Physical npm layout: the build must resolve from the consumer's actual package, not a symlink.
-        for (const theme of ['theme-neo', 'theme-neo-dark', 'theme-classic']) {
+        for (const theme of ['theme-neo', 'theme-classic']) {
             fs.cpSync(path.join(repoRoot, 'resources/css', theme), path.join(engineRoot, 'resources/css', theme), {recursive: true});
         }
+
+        // Every shipped theme declares a light and a dark class, so `theme-neo-dark` is planted as a single-class base,
+        // the shape a workspace or package theme may still have
+        write(path.join(engineRoot, 'resources/css/theme-neo-dark/Global.css'),
+            ':where(:root:has(> .neo-theme-neo-dark), .neo-theme-neo-dark) {\n    --neo-color-scheme: dark;\n}\n\n' +
+            ':where(.neo-theme-neo-dark) {\n    --neo-core-fontfamily-sans: \'Source Sans 3\', sans-serif;\n    --neo-duration-fast       : 120ms;\n}\n');
 
         // The base's widget sheet is planted, so the generator's contract does not follow which packages moved to theme-base
         write(path.join(engineRoot, 'resources/css/theme-neo-dark/button/Base.css'), ':where(.neo-theme-neo-dark) {\n    --neo-button-background-color: #000;\n}\n');
@@ -334,7 +340,8 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
                 write(path.join(pkg, 'skin/theme-ignored/Global.css'), ':root .neo-theme-ignored { --fixture: ignored; }');
             }
 
-            expect(listThemes(root)).toEqual([...new Set([...shippedThemes, 'theme-package', 'theme-workspace'])].sort());
+            // `theme-neo-dark` is the single-class base `beforeEach` plants in the installed Engine
+            expect(listThemes(root)).toEqual([...new Set([...shippedThemes, 'theme-neo-dark', 'theme-package', 'theme-workspace'])].sort());
         });
     }
 

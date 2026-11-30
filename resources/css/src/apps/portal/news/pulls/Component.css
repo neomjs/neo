@@ -1,5 +1,5 @@
 /* Structural styles for Portal.view.news.pulls.Component (PR view). Colors live in the
-   theme-neo-light / theme-neo-dark counterparts as FLAT `--portal-pr-*` tokens. The collision the
+   theme-neo counterpart as FLAT `--neo-portal-pr-*` names. The collision the
    old theme-side selector scoping was guarding against — this view's MERGED/CLOSED semantics
    redefining the tickets view's state vars — is now prevented by the token NAMES instead: a
    component-specific name cannot collide the way a shared `--state-*` var could, and unlike a

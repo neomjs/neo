@@ -11,21 +11,13 @@ async function installMonoValueThemes(page) {
             return
         }
 
-        const [rolesCss, lightGlobalCss, darkGlobalCss] = await Promise.all([
-            fetch('/dist/development/css/theme-neo/Global.css').then(r => r.text()),
-            fetch('/dist/development/css/theme-neo-light/Global.css').then(r => r.text()),
-            fetch('/dist/development/css/theme-neo-dark/Global.css').then(r => r.text())
-        ]);
+        const rolesCss = await fetch('/dist/development/css/theme-neo/Global.css').then(r => r.text());
 
         const retarget = css => css
             .replaceAll('neo-theme-neo-light', 'neo-theme-mono-light')
             .replaceAll('neo-theme-neo-dark', 'neo-theme-mono-dark');
 
-        for (const href of [
-            '/dist/development/css/theme-neo/Global.css',
-            '/dist/development/css/theme-neo-light/Global.css',
-            '/dist/development/css/theme-neo-dark/Global.css'
-        ]) {
+        for (const href of ['/dist/development/css/theme-neo/Global.css']) {
             const link = document.createElement('link');
             link.rel   = 'stylesheet';
             link.href  = href;
@@ -40,8 +32,6 @@ async function installMonoValueThemes(page) {
         style.id          = 'value-typeface-test-themes';
         style.textContent = [
             retarget(rolesCss),
-            retarget(lightGlobalCss),
-            retarget(darkGlobalCss),
             `@layer neo.theme {
                 .neo-theme-mono-light,
                 .neo-theme-mono-dark {

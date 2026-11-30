@@ -136,7 +136,7 @@ export function getExpectedThemeClasses(repoRoot = REPO_ROOT) {
  * listed. A fresh CSS file on disk without this entry is a file the runtime never requests.
  * @param {Object} themeMap Parsed `resources/theme-map.json`.
  * @param {String} className Dot-joined class name, e.g. `Neo.button.Base`.
- * @param {String} root Source root directory name, e.g. `src` or `theme-neo-dark`.
+ * @param {String} root Source root directory name, e.g. `src` or `theme-neo`.
  * @returns {Boolean}
  */
 function themeMapHasClass(themeMap, className, root) {
