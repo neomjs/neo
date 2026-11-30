@@ -315,7 +315,7 @@ test.describe('Desktop window tear-out admission and restoration', () => {
         const other = await manager.openApp(apps.get('calc'));
         expect(other.style.zIndex).toBeGreaterThan(owner.style.zIndex);
 
-        // A refused close keeps the body in the popup: nothing returned, so nothing moves
+        // A refused native close may already have restored the body, but the return is unconfirmed: no event, no stack move
         nativeCloseAllowed = false;
         expect(await host.returnToDesktop()).toBe(false);
         expect(returns).toEqual([]);
