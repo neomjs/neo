@@ -117,6 +117,12 @@ class Gallery extends Component {
          */
         mouseWheelEnabled_: true,
         /**
+         * The pending removal of `neo-gallery-moving` after the scene last moved
+         * @member {Number|null} moveTimeout=null
+         * @protected
+         */
+        moveTimeout: null,
+        /**
          * The DOM element offsetHeight of the top level div.
          * Gets fetched after the gallery got mounted.
          * @member {Number|null} offsetHeight=null
@@ -171,12 +177,6 @@ class Gallery extends Component {
          * @member {Boolean} swipeNavigation=false
          */
         swipeNavigation: false,
-        /**
-         * The pending removal of `neo-gallery-moving` after the scene last moved
-         * @member {Number|null} moveTimeout=null
-         * @protected
-         */
-        moveTimeout: null,
         /**
          * The setTimeout() ids for calls which can get cancelled
          * @member {Array} transitionTimeouts=[]
