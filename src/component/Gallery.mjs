@@ -756,6 +756,7 @@ class Gallery extends Component {
     /**
      * @summary Moves the selection with a horizontal drag: one column per column of travel, and back when the finger
      * reverses. A new contact stops a running momentum.
+     * The lift's `end` carries the final position, so its travel counts too; a `cancel` keeps the columns already moved.
      * @param {Object} data A `pan` phase
      * @protected
      */
@@ -767,7 +768,7 @@ class Gallery extends Component {
             me.#dragColumns = 0
         }
 
-        if (phase === 'start' || phase === 'move') {
+        if (phase !== 'cancel') {
             me.#dragColumns += me.scrollColumns(Math.trunc(-deltaX / me.getColumnSpacing()) - me.#dragColumns)
         }
     }

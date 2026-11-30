@@ -49,12 +49,28 @@ async function bootGallery(page, neuralLink) {
             count     : Math.min(view.maxItems, store.getCount()),
             events    : [...view.swipeSelections],
             index     : selection ? store.indexOf(selection) : -1,
-            selected
+            selected,
+            spacing   : view.getColumnSpacing()
         }
     }, GALLERY_ID);
 
+    // Momentum steps on a decelerating schedule; it has settled once two reads 600 ms apart agree.
+    const settle = async () => {
+        let previous = null;
+
+        await expect.poll(async () => {
+            const current = await read(),
+                  same    = current.index === previous?.index && current.events.length === previous?.events.length;
+
+            previous = current;
+            return same
+        }, {intervals: [600], timeout: 8000}).toBe(true);
+
+        return previous
+    };
+
     return {
-        appWorker, gallery, read, selectedItem,
+        appWorker, gallery, read, selectedItem, settle,
         replay: (provider, frames) => app.driveGesture({
             frames, provider, target: GALLERY_ID, windowId: String(target.properties.windowId)
         }),
@@ -75,11 +91,14 @@ async function bootGallery(page, neuralLink) {
 
 /**
  * @summary Builds the same one-contact stroke for Engine and browser replay, in target-relative CSS pixels.
+ * The finger rests for the last quarter of `duration` before its terminal, so the lift releases without velocity.
+ * With `rest: false` it lifts while it still moves, sampled every `step` ms. At 32 ms, inside the swipe fit's
+ * 40 ms sample gap, it is a flick; wider steps leave the fit without samples, so the stroke only drags.
  * @param {Object} box
  * @param {Object} options
  * @returns {Object[]}
  */
-function stroke(box, {compact=false, direction='left', duration=64, terminal='up'}={}) {
+function stroke(box, {compact=false, direction='left', duration=64, rest=true, step=32, terminal='up'}={}) {
     const vertical = direction === 'up',
           fromX    = vertical ? 0.5 : direction === 'left' ? 0.8 : 0.2,
           toX      = vertical ? 0.5 : 1 - fromX,
@@ -87,7 +106,9 @@ function stroke(box, {compact=false, direction='left', duration=64, terminal='up
           toY      = vertical ? 0.24 : fromY,
           samples  = compact
               ? [[0, 0], [16, 1], [16, 1]]
-              : [[0, 0], [duration / 4, 0.33], [duration / 2, 0.67], [duration * 3 / 4, 1], [duration, 1]];
+              : rest
+                  ? [[0, 0], [duration / 4, 0.33], [duration / 2, 0.67], [duration * 3 / 4, 1], [duration, 1]]
+                  : [...Array.from({length: duration / step + 1}, (_, i) => [i * step, i * step / duration]), [duration, 1]];
 
     return samples.map(([t, progress], index) => ({
         t,
@@ -135,23 +156,36 @@ async function expectSelection({read, selectedItem}, index, eventCount) {
 }
 
 for (const provider of ['engine', 'browser']) {
-    test(`${provider} horizontal swipes select one spatial neighbor and preserve keyboard wrapping`, async ({page, neuralLink}) => {
-        const fixture                       = await bootGallery(page, neuralLink),
-              {gallery, read, replay, seed} = fixture,
-              {amountRows, count}           = await read(),
-              middle                        = Math.floor(count / 2),
-              box                           = await gallery.boundingBox(),
-              sweep                         = async direction => {
-                  const frames = stroke(box, {compact: true, direction});
+    test(`${provider} flicks scroll past the drag with momentum, and stop at the ends where keys wrap`, async ({page, neuralLink}) => {
+        const fixture                               = await bootGallery(page, neuralLink),
+              {gallery, read, replay, seed, settle} = fixture,
+              {amountRows, count, spacing}          = await read(),
+              middle                                = Math.floor(count / 2),
+              box                                   = await gallery.boundingBox(),
+              flick                                 = async direction => {
+                  // The browser replay reads each move right after CDP's ack, and Chromium delivers a second,
+                  // non-blocking touchmove after that read: its flick is the one-move stroke it can observe.
+                  const frames = stroke(box, provider === 'browser' ? {compact: true, direction} : {direction, duration: 160, rest: false});
 
-                  expectReplay(await replay(provider, frames), provider, frames.length)
+                  expectReplay(await replay(provider, frames), provider, frames.length);
+                  return Math.trunc(Math.abs(frames.at(-1).contacts[0].x - frames[0].contacts[0].x) / spacing)
               };
 
         await seed(middle);
-        await sweep('left');
-        await expectSelection(fixture, middle + amountRows, 1);
-        await sweep('right');
-        await expectSelection(fixture, middle, 2);
+        const dragged = await flick('left'),
+              ahead   = await settle(),
+              forward = (ahead.index - middle) / amountRows;
+
+        // One selection per column: the drag's columns, then the momentum's on top
+        expect(forward).toBeGreaterThan(dragged);
+        await expectSelection(fixture, ahead.index, forward);
+
+        await flick('right');
+        const back     = await settle(),
+              backward = (ahead.index - back.index) / amountRows;
+
+        expect(backward).toBeGreaterThan(dragged);
+        await expectSelection(fixture, back.index, forward + backward);
 
         for (const [index, key, direction] of [[0, 'ArrowLeft', 'right'], [count - 1, 'ArrowRight', 'left']]) {
             const original = await seed(index),
@@ -164,30 +198,42 @@ for (const provider of ['engine', 'browser']) {
 
             const reference = await read();
 
+            // Keys keep wrapping; a gesture stops at the end like a list
             expect(reference.selected).not.toBe(original);
             expect(index === 0 ? reference.index > middle : reference.index < middle).toBe(true);
 
             await seed(index);
-            await sweep(direction);
-            const actual = await expectSelection(fixture, reference.index, before + 2);
+            await flick(direction);
 
-            expect(actual.selected).toBe(reference.selected)
+            const stopped = await settle();
+
+            expect(stopped.index).toBe(index);
+            expect(stopped.events).toHaveLength(before + 1)
         }
     })
 }
 
-test('slow, vertical, and canceled Engine gestures leave Gallery selection intact', async ({page, neuralLink}) => {
-    const {gallery, read, replay, selectedItem} = await bootGallery(page, neuralLink),
-          before                                = await read(),
+test('a drag without a flick moves as far as the finger went, lift included; vertical and canceled strokes add no momentum', async ({page, neuralLink}) => {
+    const {gallery, read, replay, seed, settle} = await bootGallery(page, neuralLink),
+          {amountRows, count, spacing}          = await read(),
+          start                                 = Math.floor(count / 2),
           box                                   = await gallery.boundingBox();
 
-    for (const options of [{duration: 1200}, {direction: 'up'}, {terminal: 'cancel'}]) {
-        const frames  = stroke(box, options),
+    // The last case is too sparse for the swipe fit, and its final move reaches the Gallery with the lift's `pan:end`
+    for (const options of [{duration: 1200}, {direction: 'up'}, {terminal: 'cancel'}, {duration: 200, rest: false, step: 100}]) {
+        await seed(start);
+
+        const before  = (await read()).events.length,
+              frames  = stroke(box, options),
+              columns = Math.trunc(Math.abs(frames.at(-1).contacts[0].x - frames[0].contacts[0].x) / spacing),
               receipt = await replay('engine', frames);
 
         expectReplay(receipt, 'engine', frames.length, options.terminal === 'cancel' ? 'cancel' : 'end');
-        expect(await read()).toEqual(before);
-        await expect(selectedItem).toHaveAttribute('id', `${GALLERY_ID}__${before.selected}`)
+
+        const after = await settle();
+
+        expect(after.index, JSON.stringify(options)).toBe(start + columns * amountRows);
+        expect(after.events, JSON.stringify(options)).toHaveLength(before + columns)
     }
 });
 
