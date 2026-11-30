@@ -9,6 +9,7 @@ import {getEngineReleaseNotesRoot}                                           fro
 import {createDevelopmentThemeFreshness}                                     from './developmentThemeFreshness.mjs';
 import isEntryModule                                                         from './isEntryModule.mjs';
 import {isManagedRoutePath, normalizeRoutePathname, STATIC_ASSET_EXTENSIONS} from '../../src/util/Route.mjs';
+import {recordGestures}                                                      from '../../test/playwright/gestureRecorder.mjs';
 
 /**
  * @module buildScripts/util/fileServer
@@ -22,17 +23,27 @@ import {isManagedRoutePath, normalizeRoutePathname, STATIC_ASSET_EXTENSIONS} fro
  * Pathname apps opt into shell fallback through their on-disk neo-config.json. An optional
  * package.json neo.spaRoot mounts an app at '/' in either router mode (deep paths stay pathname-only),
  * with --spa-root and --no-spa-root overriding it and a startup warning when its index.html lacks <base href>.
- * Static files and missing asset requests keep their normal file-server behavior; HTML is never rewritten.
+ * Static files and missing asset requests keep their normal file-server behavior; HTML is never rewritten
+ * unless gestures are recorded.
  *
  * It listens on every interface, so a phone on the LAN reaches it by IP, and answers only a `Host`
  * that is an IP literal, `localhost` or a `*.localhost` name, as the webpack dev server's
  * `allowedHosts: 'auto'` did: a page on any other name could rebind that name to this machine.
+ *
+ * `--record-gestures <file>` serves a phone session: every HTML page gets `recordGestures` inlined
+ * first, and each trace a page finishes is appended to `<file>` as one JSON line, a replay fixture
+ * candidate. The file must lie outside the served root, so a raw recording is never served or committed.
  *
  * Port: `--port`, else `PORT` (how an agent seat's launcher tells the server its port), and a taken
  * one fails loudly. With neither, 8080 and up, as the webpack dev server did.
  */
 
 export const DEFAULT_PORT = 8080;
+
+// Where a recording page POSTs its traces, and the largest trace accepted:
+// a 30 s two-contact gesture at 120 Hz is about 0.4 MB.
+const GESTURE_TRACE_PATH  = '/__gesture-traces',
+      GESTURE_TRACE_BYTES = 1024 * 1024;
 
 const MIME_TYPES = {
     '.css'  : 'text/css; charset=utf-8',
@@ -200,6 +211,48 @@ function sendFile(request, response, file, stat) {
 }
 
 /**
+ * @summary Sends an HTML page with a script inlined right after its doctype, so the script runs before any of the
+ * page's own. The page differs from its file, so it is never cached, revalidated or ranged.
+ * @param {http.IncomingMessage} request
+ * @param {http.ServerResponse} response
+ * @param {String} file Absolute path.
+ * @param {String} script A complete `<script>` element.
+ */
+async function sendWithScript(request, response, file, script) {
+    const html    = await fs.promises.readFile(file, 'utf8'),
+          doctype = /^\s*<!doctype[^>]*>/i.exec(html)?.[0].length ?? 0,
+          body    = html.slice(0, doctype) + script + html.slice(doctype);
+
+    response.setHeader('Cache-Control', 'no-store');
+    response.setHeader('Content-Length', Buffer.byteLength(body));
+    response.setHeader('Content-Type', contentType(file));
+    response.end(request.method === 'HEAD' ? undefined : body)
+}
+
+/**
+ * @summary Resolves the gesture trace file through the filesystem and refuses one inside a served directory.
+ * Both sides are canonical, so a symlink, an alias such as macOS's `/tmp`, or a served root of `/` cannot
+ * place it inside unseen. Appends go to the path returned, the one that was checked.
+ * @param {String} file
+ * @param {String[]} servedRoots Existing directories this server serves.
+ * @returns {String}
+ */
+function resolveTraceFile(file, servedRoots) {
+    const target   = path.resolve(file),
+          resolved = fs.existsSync(target) ? fs.realpathSync(target) : path.join(fs.realpathSync(path.dirname(target)), path.basename(target)),
+          inside   = served => {
+              const relative = path.relative(fs.realpathSync(served), resolved);
+              return !(relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
+          };
+
+    if (servedRoots.some(inside)) {
+        throw new Error('--record-gestures needs a file outside the served root, so a recording is never served or committed')
+    }
+
+    return resolved
+}
+
+/**
  * @summary Answers a directory without an `index.html` with a plain listing of links. Dot-entries
  * are left out, as they are never served.
  * @param {http.ServerResponse} response
@@ -228,9 +281,10 @@ async function sendListing(response, directory, pathname) {
  * @param {String} [options.root] The served directory.
  * @param {String|Boolean} [options.spaRoot] Overrides package.json neo.spaRoot; false disables the root mount.
  * @param {Object} [options.freshness] The development-theme check, `{onListening, onRequest}`.
+ * @param {String} [options.gestureTraces] Records gestures: the file outside `root` that each served page's traces append to.
  * @returns {http.Server}
  */
-export function createFileServer({root = process.cwd(), freshness = createDevelopmentThemeFreshness({root}), spaRoot} = {}) {
+export function createFileServer({root = process.cwd(), freshness = createDevelopmentThemeFreshness({root}), gestureTraces, spaRoot} = {}) {
     root = path.resolve(root);
     if (spaRoot === undefined) {
         const manifest = path.join(root, 'package.json');
@@ -248,7 +302,11 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
         throw new Error('neo.spaRoot must contain index.html')
     }
     const releaseNotesRoot = getEngineReleaseNotesRoot(root),
-          releaseNotesPath = fs.existsSync(releaseNotesRoot) ? '/' + path.relative(root, releaseNotesRoot).split(path.sep).join('/') : null;
+          releaseNotesPath = fs.existsSync(releaseNotesRoot) ? '/' + path.relative(root, releaseNotesRoot).split(path.sep).join('/') : null,
+          traceFile        = gestureTraces && resolveTraceFile(gestureTraces, releaseNotesPath ? [root, releaseNotesRoot] : [root]),
+          recorder         = traceFile && `<script>(${recordGestures})(${JSON.stringify({sink: GESTURE_TRACE_PATH})})</script>`,
+          sendPage         = (request, response, file, stat) => recorder && path.extname(file).toLowerCase() === '.html'
+              ? sendWithScript(request, response, file, recorder) : sendFile(request, response, file, stat);
 
     /**
      * @summary Maps a decoded URL path to a file path, or `null` when the path is not servable: it
@@ -310,11 +368,45 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
     }
 
     /**
+     * @summary Appends one trace a page of this server POSTed as a line of the trace file. `Origin` must name
+     * the request's own host: a page of another origin cannot forge it.
+     * @param {http.IncomingMessage} request
+     * @param {http.ServerResponse} response
+     */
+    async function receiveTrace(request, response) {
+        if (request.headers.origin !== `http://${request.headers.host}`) {
+            return send(response, 403, 'Forbidden: a trace comes from a page of this server')
+        }
+
+        const chunks = [];
+        let   size   = 0, trace;
+
+        for await (const chunk of request) {
+            size += chunk.length;
+            if (size > GESTURE_TRACE_BYTES) return send(response, 413, 'Payload Too Large');
+            chunks.push(chunk)
+        }
+
+        try {trace = JSON.parse(Buffer.concat(chunks).toString('utf8'))} catch {}
+
+        if (typeof trace?.target !== 'string' || !Array.isArray(trace.frames)) {
+            return send(response, 400, 'Bad Request: a trace has a target and frames')
+        }
+
+        await fs.promises.appendFile(traceFile, JSON.stringify(trace) + '\n');
+        console.log(`[file-server] gesture trace on ${trace.target}, ${trace.frames.length} frames: ${traceFile}`);
+        response.statusCode = 204;
+        response.end()
+    }
+
+    /**
      * @param {http.IncomingMessage} request
      * @param {http.ServerResponse} response
      */
     async function serve(request, response) {
-        if (request.method !== 'GET' && request.method !== 'HEAD') {
+        const tracing = traceFile && request.method === 'POST' && request.url === GESTURE_TRACE_PATH;
+
+        if (!tracing && request.method !== 'GET' && request.method !== 'HEAD') {
             response.setHeader('Allow', 'GET, HEAD');
             return send(response, 405, 'Method Not Allowed')
         }
@@ -322,6 +414,8 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
         if (!isAllowedHost(request.headers.host)) {
             return send(response, 403, 'Forbidden: this server answers an IP, localhost or *.localhost')
         }
+
+        if (tracing) return receiveTrace(request, response);
 
         const url = new URL(request.url, 'http://localhost');
 
@@ -345,7 +439,7 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
               };
 
         // Physical files win, except the root app's own shell alias, which must canonicalize to '/'.
-        if (!rootAlias && stat?.isFile()) return sendFile(request, response, file, stat);
+        if (!rootAlias && stat?.isFile()) return sendPage(request, response, file, stat);
         if (!rootAlias && STATIC_ASSET_EXTENSIONS.has(path.posix.extname(decoded).slice(1).toLowerCase())) {
             return send(response, 404, 'Not Found')
         }
@@ -363,11 +457,11 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
             const route = normalizeRoutePathname(url.pathname, app.mount), canonical = app.mount + (route === '/' && app.mount ? '' : route);
             if (canonical !== url.pathname) return redirect(canonical);
             const index = path.join(app.directory, 'index.html'), indexStat = await fs.promises.stat(index).catch(() => null);
-            return indexStat?.isFile() ? sendFile(request, response, index, indexStat) : send(response, 404, 'Not Found')
+            return indexStat?.isFile() ? sendPage(request, response, index, indexStat) : send(response, 404, 'Not Found')
         }
         if (rootDirectory && decoded === '/' && rootConfig?.routerMode !== 'pathname') {
             const index = path.join(rootDirectory, 'index.html'), indexStat = await fs.promises.stat(index).catch(() => null);
-            return indexStat?.isFile() ? sendFile(request, response, index, indexStat) : send(response, 404, 'Not Found')
+            return indexStat?.isFile() ? sendPage(request, response, index, indexStat) : send(response, 404, 'Not Found')
         }
 
         if (stat?.isDirectory()) {
@@ -379,10 +473,10 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
             const index     = path.join(file, 'index.html'),
                   indexStat = await fs.promises.stat(index).catch(() => null);
 
-            return indexStat?.isFile() ? sendFile(request, response, index, indexStat) : sendListing(response, file, url.pathname)
+            return indexStat?.isFile() ? sendPage(request, response, index, indexStat) : sendListing(response, file, url.pathname)
         }
 
-        return stat?.isFile() ? sendFile(request, response, file, stat) : send(response, 404, 'Not Found')
+        return stat?.isFile() ? sendPage(request, response, file, stat) : send(response, 404, 'Not Found')
     }
 
     const server = http.createServer((request, response) => {
@@ -467,7 +561,7 @@ export function openBrowser(url, {platform = process.platform, run = spawn} = {}
  * winning, so `npm run server-start -- --no-open` overrides the script's own `--open`.
  * @param {String[]} [argv]
  * @param {Object} [env]
- * @returns {{open: (Boolean|String|undefined), port: Number, strict: Boolean, spaRoot?: String|Boolean}}
+ * @returns {{open: (Boolean|String|undefined), port: Number, strict: Boolean, spaRoot?: String|Boolean, gestureTraces?: String}}
  */
 export function parseOptions(argv = process.argv, env = process.env) {
     const options = new Command()
@@ -476,6 +570,7 @@ export function parseOptions(argv = process.argv, env = process.env) {
               .option('--no-open', 'do not open the browser')
               .option('--spa-root <dir>', 'mount an app directory at / instead of listing the root')
               .option('--no-spa-root', 'disable the package.json root app mount')
+              .option('--record-gestures <file>', 'record each served page\'s touch gestures into <file>, outside the served root')
               .parse(argv)
               .opts(),
           explicit = options.port ?? (env.PORT || undefined),
@@ -486,7 +581,8 @@ export function parseOptions(argv = process.argv, env = process.env) {
     }
 
     return {open: options.open, port, strict: explicit !== undefined,
-        ...(options.spaRoot === undefined ? {} : {spaRoot: options.spaRoot})}
+        ...(options.spaRoot === undefined ? {} : {spaRoot: options.spaRoot}),
+        ...(options.recordGestures === undefined ? {} : {gestureTraces: options.recordGestures})}
 }
 
 /**
@@ -499,11 +595,12 @@ export function parseOptions(argv = process.argv, env = process.env) {
  * @returns {Promise<http.Server>} The listening server.
  */
 export async function main({argv = process.argv, env = process.env, root = process.cwd(), opener = openBrowser} = {}) {
-    const {open, port, strict, spaRoot} = parseOptions(argv, env),
-          server                        = createFileServer({root, spaRoot}),
-          url                           = `http://localhost:${await listen(server, {port, strict})}/`;
+    const {gestureTraces, open, port, strict, spaRoot} = parseOptions(argv, env),
+          server                                       = createFileServer({gestureTraces, root, spaRoot}),
+          url                                          = `http://localhost:${await listen(server, {port, strict})}/`;
 
     console.log(`[file-server] serving ${root} at ${url}`);
+    if (gestureTraces) console.log(`[file-server] recording the gestures of every served page into ${path.resolve(gestureTraces)}`);
 
     if (open) opener(new URL(typeof open === 'string' ? open.replace(/^\.?\/+/, '') : '', url).href);
 
