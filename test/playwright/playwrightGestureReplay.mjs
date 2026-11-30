@@ -3,7 +3,9 @@ import {gestureLimits, normalizeGestureRequest} from '../../src/ai/client/gestur
 
 const busyPages        = new WeakSet(),
       deliveryClockKey = 'neo.playwright.gestureDeliveryTime',
-      eventType        = {touchcancel: 'touchCancel', touchend: 'touchEnd', touchmove: 'touchMove', touchstart: 'touchStart'};
+      eventType        = {touchcancel: 'touchCancel', touchend: 'touchEnd', touchmove: 'touchMove', touchstart: 'touchStart'},
+      // How long a dispatched step may take to reach the page: a few frames on a loaded runner.
+      stepDeliveryMs   = 250;
 
 /**
  * @summary Records trusted delivery in each fixture window before app listeners can delay observation.
@@ -245,8 +247,21 @@ export async function driveBrowserGesture(request, {pages, workerId}) {
                     touchPoints: points.map(({identifier, x, y}) => ({id: identifier, x: origin.left + x, y: origin.top + y}))
                 });
 
-                const events  = await observer.evaluate(state => state.events.splice(0)),
-                      samples = readStep(events, step, labels, origin);
+                const events   = [],
+                      settleBy = Math.min(performance.now() + stepDeliveryMs, deadline);
+
+                let samples = null;
+
+                // Chromium acknowledges a non-blocking touchmove before Main dispatches it on its next frame,
+                // so a step's events can arrive after its command resolved: read until they complete the step.
+                while (true) {
+                    events.push(...await observer.evaluate(state => state.events.splice(0)));
+                    samples = readStep(events, step, labels, origin);
+
+                    if (samples || performance.now() >= settleBy) break;
+
+                    await delay(4)
+                }
 
                 if (!samples) {
                     return fail('interrupted', 'GESTURE_OBSERVATION_MISMATCH', `the browser did not deliver the planned ${step.type} transition`)

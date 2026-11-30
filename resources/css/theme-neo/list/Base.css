@@ -1,0 +1,4 @@
+/* The selected item keeps theme Neo's accent hue in light, at the brand step that reads on the selected fill; dark keeps legible text on its fill. */
+:where(.neo-theme-neo-light, .neo-theme-neo-dark) {
+    --neo-list-item-color-selected: light-dark(var(--neo-color-text-brand), var(--neo-color-text-default));
+}
