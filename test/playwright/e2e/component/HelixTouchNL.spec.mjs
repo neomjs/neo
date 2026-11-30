@@ -190,7 +190,8 @@ test.describe('Helix semantic pan and pinch', () => {
                 pairFrame(0, 'down', fresh), pairFrame(20, 'move', zoom), pairFrame(20, 'up', zoom)
             ])).resolves.toMatchObject({provider: 'engine', terminal: 'end', success: true});
             await expect.poll(async () => (await readHelixGeometry(app, appWorker, helixId)).worker).toMatchObject({
-                finite: true, rotationAngle: angle, translateZ: expect.closeTo(depth + Math.log(1.5) * initial.perspective, 6)
+                finite    : true, rotationAngle: angle,
+                translateZ: expect.closeTo(depth + Math.max(initial.perspective - depth, initial.perspective) * (1 - 1 / 1.5), 6)
             })
         })
     }
