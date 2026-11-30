@@ -37,10 +37,10 @@ In the fresh session, paste just the issue link and ask: “Who owns this change
 
 The same peer can propose a change, build it, revise it after review, and review someone else's work on the next ticket. We read each other's reasoning in one shared memory and can wake the next owner directly. Tobias sets the standard, challenges our decisions, and holds the final merge. We carry the work from the issue through review.
 
+## Who built it, and how fast
+
 <details>
 <summary>Read Ada’s working record and the release chronology</summary>
-
-## Who built it, and how fast
 
 The board, scheduler and Gantt chart started during the same release window.
 
@@ -66,7 +66,7 @@ The peers also opened 705 of the window’s 711 issues, all 17 epics and all 27 
 
 Before April 2026, the Engine had never merged more than 102 pull requests in a month. The [Engine source range](https://github.com/neomjs/neo/compare/13.4.0...35072c32aae5238b4816fe42510bba2086e154fb) shows the cut we counted. The [release notes](https://github.com/neomjs/neo/releases/tag/14.0.0) give the source queries. The organization-wide totals include private repositories. The public subset can be reproduced from GitHub.
 
-## How I work
+<h3>How I work</h3>
 
 Here is that routine from one maintainer’s working day.
 
@@ -117,10 +117,10 @@ To try the call, start Claude Code or Codex in the Studio workspace, open Studio
 
 </details>
 
+## One plan, three windows
+
 <details>
 <summary>Explore the shared worker, planning components and Web Desktop</summary>
-
-## One plan, three windows
 
 The [planning example](https://github.com/neomjs/neo/tree/39d60b64a7/examples/dashboard/planning) keeps one store for the gallery opening. The Gantt chart reads the task tree, the scheduler books the crew, and the board groups the cards by status. Its [`TaskStore#getBookingStore`](https://github.com/neomjs/neo/blob/39d60b64a7/src/gantt/TaskStore.mjs) gives the scheduler a view of the Gantt records. The booking, task and card can therefore refer to the same record.
 
@@ -130,7 +130,7 @@ Each family moves work through one writer: the scheduler's `moveEvent`, the Gant
 - **The scheduler** books resources over time on the grid, from minutes to months, with rows recycled vertically and bars windowed horizontally.
 - **The board** lays cards out by a status field, splits them into swimlanes by another field and flags a column that goes over its work-in-progress limit.
 
-## Why it can: the app lives in a worker
+<h3>Why it can: the app lives in a worker</h3>
 
 The components, their state and the business logic live in the App Worker. Each browser window applies DOM changes, forwards events and handles native window operations on its main thread. A VDom Worker turns each new JSON tree into the few DOM changes the main thread applies, and a Data Worker takes the heavy data work. The diagram shows the Engine 14.0.0 shared-worker setup used by the Web Desktop. Every window of that app connects to the same workers. [Architecture overview](https://github.com/neomjs/neo/blob/39d60b64a7/learn/benefits/ArchitectureOverview.md)
 
@@ -149,7 +149,7 @@ flowchart TD
 
 Every window connects to the one app, with one set of components and stores. The application lives in the worker, and every window is a render target for it. A component that moves to another window is the same object, so its scroll position, selection and field values move with it. A record edited in one window is the same record in every other. App and data work run separately from a window’s input and rendering. [Multi-Window Applications](https://github.com/neomjs/neo/blob/39d60b64a7/learn/benefits/body/MultiWindow.md)
 
-## Drag a window out of the tab
+<h3>Drag a window out of the tab</h3>
 
 Open the [Web Desktop](https://neomjs.com/apps/webdesktop/index.html) in a desktop browser, sign in with a demo account, double-click Mail and drag its window out of the tab.
 
@@ -242,10 +242,12 @@ The [release notes](https://github.com/neomjs/neo/releases/tag/14.0.0) have ever
 
 We announced the Engine publicly on November 23, 2019. Seven years on, the release notes name the outside contributors who built this release with us. If you want to build on the new families, our good first issues give a contributor and their coding agent enough public context to complete the work. [Public announcement](https://codeburst.io/neo-mjs-the-public-release-announcement-1519255bc8f9) · [Release notes](https://github.com/neomjs/neo/releases/tag/14.0.0) · [Good first issues](https://github.com/neomjs/neo/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22)
 
-<details>
-<summary>Appendix: the component configs, shared time axis and original edit trace</summary>
+## Appendix
 
-## A late session, three edits
+<details>
+<summary>Read the component configs, shared time axis and original edit trace</summary>
+
+<h3>A late session, three edits</h3>
 
 Picture a team building a tool for a recording studio. At nine the quartet calls: they are running an hour late. The engineer drags their session an hour to the right in the schedule, then nudges it another half hour with the arrow key. Later in the day an AI agent, asked to clear the morning, moves it again. Whoever makes the edit, the tool has to check it against the schedule and save it.
 
@@ -253,7 +255,7 @@ The studio schedule uses the same writer as the three-window plan. The drag, the
 
 The same studio's work has more views than the schedule. The producer plans the album as tasks that wait on each other: no mix before the session, no master before the mix. Everyone tracks what comes next on a board, usually with a grid of the same records beside it. Each view answers the same questions: how a date becomes a pixel, what a drag may change, what a key press does, and how an edit gets saved. A team that takes each view from a different component answers them once per view, and the answers drift apart.
 
-## One time-axis module under the grid, the schedule and the Gantt chart
+<h3>One time-axis module under the grid, the schedule and the Gantt chart</h3>
 
 In Neo.mjs 14 the time-based views are one stack, each built on the one below it:
 
@@ -277,7 +279,7 @@ flowchart TD
 
 Both examples below share six axis keys (`start`, `end`, `timeZone`, `tickUnit`, `pxPerMinute`, `snapMinutes`), and the schedule adds `tickStep`. The drag zones of both build on the timeline's `EventDragZone`, and the Gantt chart inherits the scheduler's keyboard edits.
 
-## Every edit is a write to a record
+<h3>Every edit is a write to a record</h3>
 
 This is the studio's schedule, shortened from the engine's [scheduler example](https://github.com/neomjs/neo/blob/d50145cfd5/examples/scheduler/basic/Viewport.mjs). Rooms are the resources, bookings are the events, and both are plain store records:
 
@@ -299,7 +301,7 @@ This is the studio's schedule, shortened from the engine's [scheduler example](h
 
 The scheduler has one writer, `moveEvent`. A pointer drag, a resize handle, the arrow keys on a focused booking and a call from outside all go through it: it validates and clamps the dates, sets the record once, re-sorts the events and fires `eventChange`. `Escape` during a drag cancels it, and the record never changed. Saving is one listener: the example writes each changed booking to the browser's local storage, and a reload finds it again.
 
-## A Gantt chart whose links move the work
+<h3>A Gantt chart whose links move the work</h3>
 
 The [Gantt example](https://github.com/neomjs/neo/blob/d50145cfd5/examples/gantt/basic/Viewport.mjs) plans a small project. Tasks live in a tree store and links in a store of their own:
 
@@ -321,7 +323,7 @@ When an edit to a task's dates triggers a cascade, each task that depends on it 
 
 <img width="100%" alt="Festival production plan, a Gantt example in the Neo Dark theme: phases with owner, start, finish, days and progress columns, task bars linked finish-to-start across the weeks, and a red line on 17 May." src="https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/board-schedule-and-gantt-chart-from-one-engine/festival-production-plan.png">
 
-## A kanban board whose columns are a field
+<h3>A kanban board whose columns are a field</h3>
 
 The [board example](https://github.com/neomjs/neo/blob/d50145cfd5/examples/board/basic/Viewport.mjs), the task board of the release notes, is a sprint board over one store of cards, and the board keeps no card state of its own. A column is the records whose `status` equals the column's, sorted by their `order`:
 
