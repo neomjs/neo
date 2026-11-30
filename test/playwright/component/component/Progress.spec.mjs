@@ -64,4 +64,23 @@ test.describe('Neo.component.Progress', () => {
             expect(schemes.used, 'the track uses the declared scheme').toBe(scheme)
         })
     }
+
+    test('the fill takes the theme accent role', async ({page}) => {
+        const fill = await page.evaluate(id => {
+            const progress = document.getElementById(id),
+                  probe    = document.createElement('div');
+
+            probe.style.accentColor = 'var(--neo-color-background-accent)';
+            progress.parentNode.appendChild(probe);
+
+            const result = {accent: getComputedStyle(probe).accentColor, used: getComputedStyle(progress).accentColor};
+
+            probe.remove();
+            return result
+        }, componentId);
+
+        // Non-vacuity: a theme without the role, or a missing binding, leaves the browser's `auto`
+        expect(fill.accent, 'Neo Light declares an accent role').not.toBe('auto');
+        expect(fill.used, 'the fill uses the accent role').toBe(fill.accent)
+    })
 });
