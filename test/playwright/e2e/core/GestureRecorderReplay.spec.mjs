@@ -104,6 +104,8 @@ test('--record-gestures appends a served page\'s gesture to its trace file (#228
         const lines = read().trim().split('\n').map(line => JSON.parse(line));
 
         expect(lines).toEqual(await traces(page));
+        // A trace names its page, target and target size, and nothing of the device or its screen.
+        expect(Object.keys(lines[0]).sort()).toEqual(['frames', 'page', 'size', 'target']);
         expect(lines[0]).toMatchObject({page: '/', target: 'stage', size: {width: 240, height: 200}});
         expect(lines[0].frames.map(({contacts}) => contacts)).toEqual([
             [{id: 'A', state: 'down', x: 40,  y: 60}],
