@@ -242,6 +242,7 @@ async function runNativeWindowRouteProbe(scenario) {
         const windowListeners = new Map(), nativeTimeout = globalThis.setTimeout;
 
         globalThis.document = {
+            baseURI            : 'https://owner.example.test/apps/demo/index.html',
             readyState         : 'loading',
             hidden             : false,
             visibilityState    : 'visible',

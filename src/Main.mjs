@@ -1479,7 +1479,7 @@ class Main extends core.Base {
      * @param {Boolean} [data.renewNativeRouteOnReload=false] Renew the exact same-origin popup's route after reload.
      * @param {'dark'|'light'} [data.stagedColorScheme] Admitted scheme for the temporary same-origin document.
      * Omitted callers inherit the opener's own theme through {@link Neo.Main#resolveThemeColorScheme}.
-     * @param {String}  data.url
+     * @param {String}  data.url A relative URL resolves against the document's base URL, as `window.open()` resolves it.
      * @param {Boolean} [data.useTotalHeight=true] Using this flag will set outerHeight to innerHeight, ignoring header tools
      * @param {String}  data.windowFeatures
      * @param {String}  data.windowName
@@ -1496,7 +1496,7 @@ class Main extends core.Base {
         stagedColorScheme ??= this.resolveThemeColorScheme();
 
         try {
-            const resolved = typeof url === 'string' && new URL(url, window.location.href);
+            const resolved = typeof url === 'string' && new URL(url, document.baseURI);
 
             if (resolved?.origin === window.location.origin) {
                 stagedUrl = resolved.href
