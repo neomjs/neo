@@ -2,7 +2,7 @@
 
 This tutorial takes you from an empty folder to a running Neo.mjs app you have changed yourself. It takes one terminal command and two small files.
 
-The result is a typical starting point for a business app. A tabbed view loads in the browser, and you add your own component beside it. The architecture underneath stays the same as you grow it into a dashboard, a data grid with 100,000 rows or a multi-window workspace. Your components and their logic live in an App Worker, off the browser's main thread. The main thread only applies the DOM changes the engine sends it, so the page stays responsive however much your app computes.
+The result is a typical starting point for a business app. A tabbed view loads in the browser, and you add your own component beside it. The architecture underneath stays the same as you grow it into a dashboard, a data grid with 100,000 rows or a multi-window workspace. Your components, their state and their logic run in an App Worker, off the browser's main thread. The main thread keeps the DOM, events and browser work, so your application code does not compete with them for the same thread.
 
 ## Workspace vs. App
 
@@ -28,17 +28,18 @@ npx neo-app
 
 You’ll be asked to enter a name for the **workspace**, for example **ecommerce**. Next, you’ll be asked to name your first **app**. Let’s call it **dashboard**. For the remaining questions, you can accept the default values.
 
-When the setup is complete, Neo starts the development server and opens the workspace in your browser at `http://localhost:8080`. From there, navigate into the `apps/` folder and open your application. You’ll find a sample tab container.
+When the setup is complete, the generator creates an `ecommerce/` folder, starts the development server and opens your new app in the browser at `http://localhost:8080/apps/dashboard/` (or the next free port). You’ll find a sample tab container.
 
-If you ever want to start the server again later, run:
+The workspace scripts run from inside the workspace folder. If you ever want to start the server again later, run:
 
 ```bash readonly
+cd ecommerce
 npm run server-start
 ```
 
 For `'pathname'` routing and `spaRoot` / `--no-spa-root` options on `npm run server-start`, see [Local Serving in the Routing tutorial](../tutorials/Routing.md#local-serving-fileservermjs-and-hosting-boundary).
 
-**Note:** you can create additional apps inside the same workspace later by running
+**Note:** you can create additional apps inside the same workspace later by running, again from the `ecommerce/` folder,
 
 ```bash readonly
 npm run create-app
