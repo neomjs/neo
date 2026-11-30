@@ -4,7 +4,7 @@
     font-size        : var(--neo-trigger-clear-font-size, 14px);
     overflow         : hidden;
     transition       : 250ms width cubic-bezier(0.4, 0, 0.2, 1);
-    width            : var(--neo-trigger-clear-width, 22px);
+    width            : var(--neo-trigger-clear-width, var(--neo-trigger-width));
 
     &.neo-align-start {
         border-left : 0;
