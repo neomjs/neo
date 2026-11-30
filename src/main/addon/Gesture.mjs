@@ -335,6 +335,7 @@ class Gesture extends Base {
      */
     onPageHide() {
         for (const sequence of this.getSequences()) {
+            this.finishNativeScrollPull(sequence);
             this.cancelSequence(sequence)
         }
 
@@ -367,7 +368,8 @@ class Gesture extends Base {
                           key  = DomAccess.getNodeId(node);
 
                     if (this.#panScrollNodes.has(key)) {
-                        this.updatePanScrollNode(key, node)
+                        this.updatePanScrollNode(key, node);
+                        this.observeNativeScrollPull(this.#touchSequences.get(true), node)
                     }
                 }, {...passive, signal});
                 this.#document.defaultView.addEventListener('pageshow', () => this.refreshPanScrollNodes(), {signal})
@@ -423,6 +425,12 @@ class Gesture extends Base {
      * @protected
      */
     releasePanScrollNode(entry) {
+        const sequence = this.#touchSequences.get(true);
+
+        if (entry?.node && sequence?.nativeScrollPull?.node === entry.node) {
+            this.finishNativeScrollPull(sequence)
+        }
+
         entry?.node?.removeAttribute(panScrollStartAttribute);
         entry?.listener?.abort()
     }
@@ -457,7 +465,7 @@ class Gesture extends Base {
         if (!pull || claim.node !== event.currentTarget) return;
 
         if (event.touches.length !== 1 || point.identifier !== pull.id || !event.cancelable ||
-            (!pull.owned && claim.node.scrollTop > 0)) {
+            (!pull.owned && (claim.node.scrollTop > 0 || sequence.nativeScrollPull?.distance > 0))) {
             me.cancelClaim(claim, undefined, event.timeStamp);
             return
         }
@@ -478,6 +486,7 @@ class Gesture extends Base {
 
         if (event.defaultPrevented) {
             pull.owned = true;
+            me.finishNativeScrollPull(sequence);
             me.sample(sequence, 'move', event.touches, event.changedTouches, event.timeStamp, claim)
         } else {
             me.cancelClaim(claim, undefined, event.timeStamp)
@@ -495,31 +504,79 @@ class Gesture extends Base {
     }
 
     /**
+     * @summary Reports the deepest native overscroll observed during this contact. This leaves browser motion native.
+     * @param {Object} [sequence]
+     * @param {HTMLElement} node The scroller whose offset changed.
+     * @protected
+     */
+    observeNativeScrollPull(sequence, node) {
+        const pull = sequence?.nativeScrollPull;
+
+        if (pull && pull.node === node) {
+            const distance = -node.scrollTop;
+
+            if (distance > pull.distance) {
+                const phase = pull.distance ? 'move' : 'start';
+
+                pull.distance = distance;
+                this.publishNativeScrollPull(pull, phase)
+            }
+        }
+    }
+
+    /**
+     * @summary Ends a native observation once and drops it before the post-release bounce can report again.
+     * @param {Object} sequence
+     * @param {String} [phase='cancel']
+     * @protected
+     */
+    finishNativeScrollPull(sequence, phase='cancel') {
+        const pull = sequence.nativeScrollPull;
+
+        sequence.nativeScrollPull = null;
+        pull?.distance > 0 && this.publishNativeScrollPull(pull, phase)
+    }
+
+    /**
+     * @summary Sends native geometry to the same registered scroll host without emitting a Pan phase.
+     * @param {Object} pull
+     * @param {String} phase
+     * @protected
+     */
+    publishNativeScrollPull({owner, distance}, phase) {
+        const {componentId, id, registrationId} = owner;
+
+        DomEvents.sendMessageToApp({type: 'nativeScrollPull', gestureOwner: {componentId, id, registrationId}, phase, distance})
+    }
+
+    /**
      * @summary Tracks physical touch membership independently of native pointer cancellation.
      * @param {TouchEvent} event
      * @protected
      */
     onTouch(event) {
-        const {isTrusted, touches, type} = event;
-        let   sequence                   = this.#touchSequences.get(isTrusted);
+        const me                                         = this,
+              {changedTouches, isTrusted, touches, type} = event;
+        let sequence = me.#touchSequences.get(isTrusted);
 
         // On a fresh start all active contacts are new. A detached start target can keep its
         // terminal event off the document path, leaving an empty cohort here until the next start.
         if (type === 'touchstart' && touches.length > 0 && touches.length === event.changedTouches.length && !this.#document.hidden) {
             if (sequence) {
-                this.cancelSequence(sequence)
+                me.finishNativeScrollPull(sequence);
+                me.cancelSequence(sequence)
             }
 
-            sequence = this.createSequence(event, 'touch');
+            sequence = me.createSequence(event, 'touch');
 
             if (sequence.claims.has('press') || sequence.claims.has('tap')) {
                 const first = event.changedTouches[0];
 
-                sequence.sourcePointer = [...this.#touchPointers.values()].find(pointer => pointer.target === first.target &&
+                sequence.sourcePointer = [...me.#touchPointers.values()].find(pointer => pointer.target === first.target &&
                     Math.abs(pointer.clientX - first.clientX) <= 1 && Math.abs(pointer.clientY - first.clientY) <= 1)
             }
 
-            this.#touchSequences.set(isTrusted, sequence)
+            me.#touchSequences.set(isTrusted, sequence)
         }
 
         if (!sequence) {
@@ -527,24 +584,36 @@ class Gesture extends Base {
         }
 
         const kind = type.substring(5),
-              pan  = sequence.claims.get('pan');
+              pan  = sequence.claims.get('pan'),
+              pull = sequence.nativeScrollPull;
 
         if (kind === 'start' && pan?.scrollPull && touches.length > 1) {
-            this.cancelClaim(pan, undefined, event.timeStamp)
+            me.cancelClaim(pan, undefined, event.timeStamp)
         }
 
-        this.sample(sequence, kind, touches, event.changedTouches, event.timeStamp);
+        if (pull) {
+            if (touches.length > 1 || kind === 'cancel') {
+                me.finishNativeScrollPull(sequence)
+            } else if (kind === 'move') {
+                me.observeNativeScrollPull(sequence, pull.node)
+            } else if (!touches.length) {
+                const released = kind === 'end' && [...changedTouches].some(contact => contact.identifier === pull.identifier);
+                me.finishNativeScrollPull(sequence, released ? 'end' : 'cancel')
+            }
+        }
+
+        me.sample(sequence, kind, touches, changedTouches, event.timeStamp);
 
         if (!touches.length) {
-            this.#touchSequences.delete(isTrusted);
+            me.#touchSequences.delete(isTrusted);
 
             if (isTrusted) {
-                this.#touchPointers.clear()
+                me.#touchPointers.clear()
             }
         }
 
         if (kind === 'end' || kind === 'cancel') {
-            this.syncObserver()
+            me.syncObserver()
         }
     }
 
@@ -714,10 +783,14 @@ class Gesture extends Base {
                 for (const family of owner.families) {
                     const atScrollStart = family === 'pan' && owner.gestureOptions?.pan?.atScrollStart,
                           fallback      = atScrollStart && me.#panScrollNodes.get(id)?.listener,
+                          fallbackTouch = fallback && pointerType === 'touch' && event.touches.length === 1 &&
+                              !me.hasNestedScrollHost(path, node),
                           eligible      = !atScrollStart || (pointerType === 'touch' && node.scrollTop <= 0 &&
-                              (fallback
-                                  ? event.touches.length === 1 && !me.hasNestedScrollHost(path, node)
-                                  : node.hasAttribute(panScrollStartAttribute)));
+                              (fallback ? fallbackTouch : node.hasAttribute(panScrollStartAttribute)));
+
+                    if (fallbackTouch && event.isTrusted && node.scrollTop >= 0 && !sequence.nativeScrollPull && !sequence.claims.has('pan')) {
+                        sequence.nativeScrollPull = {node, owner, identifier: event.changedTouches[0].identifier, distance: 0}
+                    }
 
                     if (!sequence.claims.has(family) && eligible) {
                         const claim = {family, gestureId: null, ids: new Map(), live: true, nextId: 0, node, owner, sequence};
@@ -870,6 +943,10 @@ class Gesture extends Base {
      */
     revoke(owner) {
         for (const sequence of this.getSequences()) {
+            if (sequence.nativeScrollPull?.owner === owner) {
+                this.finishNativeScrollPull(sequence)
+            }
+
             for (const claim of sequence.claims.values()) {
                 if (claim.owner === owner) {
                     this.cancelClaim(claim)

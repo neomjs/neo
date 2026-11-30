@@ -182,7 +182,8 @@ test('a trusted pull refreshes once from the native list boundary', async ({cont
     await verifyBoundaryPull({context, page}, testInfo, true)
 });
 
-test('a trusted pull works when the browser lacks directional touch-action', async ({context, page}, testInfo) => {
+/** @summary Runs the fallback in Chromium while leaving its native touch arbitration active. */
+async function useFallbackPolicy(page) {
     await page.addInitScript(() => {
         const supports = CSS.supports.bind(CSS),
               add      = EventTarget.prototype.addEventListener;
@@ -196,6 +197,10 @@ test('a trusted pull works when the browser lacks directional touch-action', asy
             return add.call(this, type, listener, options)
         }
     });
+}
+
+test('a trusted pull works when the browser lacks directional touch-action', async ({context, page}, testInfo) => {
+    await useFallbackPolicy(page);
 
     // Each native-scroll control starts in a fresh document so the previous touch's fling cannot take its contact.
     for (const [start, offsets, nested] of [[0, [-24, -55, -90]], [180, [24, 54, 86, 120]], [180, [24, 54, 86, 120], true]]) {
@@ -232,6 +237,53 @@ test('a trusted pull works when the browser lacks directional touch-action', asy
     }
 
     await verifyBoundaryPull({context, page}, testInfo, false)
+});
+
+test('native overscroll refreshes on release of the original contact', async ({context, page}) => {
+    await useFallbackPolicy(page);
+
+    let requests = 0;
+
+    await context.route(notesRoute, route => route.fulfill({
+        json: [{id: 'native-note', title: `Field note after native overscroll ${++requests}`}]
+    }));
+
+    for (const [distance, cancelled] of [[40, false], [89, true], [89, false]]) {
+        const {count, feed, indicator} = await openFeed(page, false),
+              touch                    = await openTouch(page, feed),
+              release                  = cancelled ? touch.cancel : touch.end,
+              commits                  = !cancelled && distance >= 64;
+
+        try {
+            await feed.evaluate(node => {node.scrollTop = 180});
+            await expect.poll(() => feed.evaluate(node => node.scrollTop)).toBe(180);
+            await touch.start(24, 54, 86);
+            await expect.poll(() => touch.events()).toContain('pointercancel');
+            await expect.poll(() => feed.evaluate(node => node.scrollTop)).toBeLessThan(180);
+            await expect(indicator).toBeHidden();
+
+            // Chromium clamps rubber-band offsets. Supply the iPhone's observed scroll reading after native ownership.
+            await feed.evaluate((node, depth) => {
+                Object.defineProperty(node, 'scrollTop', {configurable: true, get: () => -depth});
+                node.dispatchEvent(new Event('scroll'))
+            }, distance);
+
+            await expect(indicator).toHaveText(distance >= 64 ? 'Release to refresh' : 'Pull to refresh');
+            expect(requests).toBe(0);
+
+            await feed.evaluate(node => {delete node.scrollTop});
+            await release();
+            await expect(count).toHaveText(commits ? 'Refreshed 1 time' : 'Refreshed 0 times');
+            await expect(indicator).toBeHidden();
+            expect(requests).toBe(Number(commits));
+
+            if (commits) {
+                await expect(feed.getByText('Field note after native overscroll 1', {exact: true})).toBeVisible()
+            }
+        } finally {
+            await touch.close()
+        }
+    }
 });
 
 test('keyboard and button activation load the same feed', async ({context, page}) => {
