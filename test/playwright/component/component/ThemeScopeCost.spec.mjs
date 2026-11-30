@@ -102,12 +102,13 @@ test.describe('The cost of many theme scopes', () => {
     });
 
     // More custom properties per scope cost Blink almost nothing, even 3,000 registered ones, because it resolves their
-    // `var()` chains lazily. A heavier scope selector does cost, so the red control matches the scope through `:has()`.
+    // `var()` chains lazily. A heavier scope selector does cost, so the red control matches the scope through `:has()`:
+    // six pairs with differing arguments, because one pair costs only about 2× on a hosted runner, under the bound.
     test('red control: a heavier scope selector breaks the bound', async ({page}) => {
-        const {scoped, unscoped} = await measure(page,
-            '.neo-theme-scope:has(> .badge:not(:empty)) {color: var(--neo-color-text-accent)} ' +
-            '.neo-theme-scope:has(~ .row .badge) {outline-color: var(--neo-color-text-default)}'
-        );
+        const {scoped, unscoped} = await measure(page, Array.from({length: 6}, (_, i) =>
+            `.neo-theme-scope:has(> .badge:nth-child(${i + 1}):not(:empty)) {color: var(--neo-color-text-accent)} ` +
+            `.neo-theme-scope:has(~ .row:nth-child(${i + 2}n) .badge) {outline-color: var(--neo-color-text-default)}`
+        ).join(' '));
 
         test.info().annotations.push({type: 'scope-cost', description: JSON.stringify({scoped, unscoped})});
 
