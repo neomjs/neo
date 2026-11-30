@@ -51,11 +51,12 @@
  * a tree that has a `lint-staged` population to mirror.
  */
 
-import fs            from 'fs';
-import path          from 'path';
-import url           from 'url';
-import * as yaml     from 'js-yaml';
-import isEntryModule from './isEntryModule.mjs';
+import fs                  from 'fs';
+import path                from 'path';
+import url                 from 'url';
+import * as yaml           from 'js-yaml';
+import isEntryModule       from './isEntryModule.mjs';
+import {parseGuardEntries} from './sharedBaselineGuards.mjs';
 
 const
     __filename = url.fileURLToPath(import.meta.url),
@@ -406,28 +407,7 @@ function workflowExecutions() {
  * @returns {String[]}
  */
 function guardsListRuns(guards) {
-    let entries;
-
-    try {
-        entries = JSON.parse(guards)
-    } catch {
-        return []
-    }
-
-    const
-        names    = new Set(),
-        accepted = Array.isArray(entries) && entries.length > 0 && entries.every(entry => {
-            const valid = entry !== null && typeof entry === 'object' && !Array.isArray(entry) &&
-                Object.keys(entry).sort().join() === 'name,run' &&
-                typeof entry.name === 'string' && /^[A-Za-z0-9][\w .\/-]*$/.test(entry.name) && !names.has(entry.name) &&
-                typeof entry.run === 'string' && entry.run.trim() !== '';
-
-            names.add(entry?.name);
-
-            return valid
-        });
-
-    return accepted ? entries.map(entry => entry.run) : []
+    return parseGuardEntries(guards).map(entry => entry.run)
 }
 
 /**

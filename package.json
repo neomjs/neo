@@ -29,6 +29,7 @@
         "bundle-monaco"                        : "node ./buildScripts/build/monaco.mjs",
         "bundle-parse5"                        : "node ./buildScripts/build/parse5.mjs",
         "capture-examples"                     : "node ./buildScripts/docs/captureExamples.mjs",
+        "pr-baseline"                          : "node ./buildScripts/util/pr-baseline.mjs",
         "check-theme-class-prefix"             : "node ./buildScripts/util/check-theme-class-prefix.mjs",
         "check-theme-completeness"             : "node ./buildScripts/util/theme-census.mjs --require-complete",
         "check-theme-palette"                  : "node ./buildScripts/util/check-theme-palette.mjs",
