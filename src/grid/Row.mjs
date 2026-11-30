@@ -144,7 +144,13 @@ class Row extends Component {
 
         if (components) {
             for (const cellKey in components) {
-                components[cellKey][key] = value
+                const component = components[cellKey];
+
+                if (key === 'theme' && component.applyParentTheme) {
+                    component.applyParentTheme(value)
+                } else {
+                    component[key] = value
+                }
             }
         }
     }

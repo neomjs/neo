@@ -52,9 +52,9 @@ const CASES = {
 let doclets;
 
 /**
- * @summary What `generateDocsJson.mjs:357-359` publishes as the description.
+ * @summary What `generateDocsJson.mjs` publishes as the description.
  *
- * `item.description = marked.parse(item.description)` runs over EVERY item, and it runs **before** the
+ * The generator runs `marked.parse()` over EVERY item's `summary` and `description`, joined, **before** the
  * member-default block. So the shipped description is rendered markdown wrapped in a paragraph, with
  * every apostrophe replaced by its numeric HTML entity — not the raw doclet string. Asserting the raw
  * string certifies a value the build then transforms, which is the same layer error as asserting the
@@ -63,7 +63,11 @@ let doclets;
  * @param {Object} member
  * @returns {String|null}
  */
-const generatedDescription = member => member.description ? marked.parse(member.description) : null;
+const generatedDescription = member => {
+    const prose = [member.summary, member.description].filter(Boolean).join('\n\n');
+
+    return prose ? marked.parse(prose) : null
+};
 
 /**
  * @param {String} name The documented member's name.

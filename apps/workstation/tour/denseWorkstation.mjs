@@ -164,12 +164,12 @@ export const workstationTourScript = Object.freeze({
         steps  : [{
             type   : 'pause',
             ms     : 1600,
-            cue    : {type: 'theme', theme: 'neo-theme-neo-light'},
+            cue    : {type: 'theme', theme: 'neo-theme-blue-slate-light'},
             caption: 'light mode: workstation density stays legible'
         }, {
             type   : 'pause',
             ms     : 1600,
-            cue    : {type: 'theme', theme: 'neo-theme-neo-dark'},
+            cue    : {type: 'theme', theme: 'neo-theme-blue-slate-dark'},
             caption: 'dark mode: the signature signal layer returns'
         }, {
             type   : 'topology-assert',

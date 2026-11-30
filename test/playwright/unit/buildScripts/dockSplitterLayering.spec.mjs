@@ -183,7 +183,7 @@ test.describe('dock splitter — the engine ships the affordance, apps set ident
                 --neo-dock-splitter-background-color: red;
 
                 &:active::after {
-                    background: var(--workstation-signal);
+                    background: var(--neo-color-background-accent);
                 }
             }`), 'nested active paint is app-layer paint')
             .toEqual(['background on .neo-dashboard-dock-splitter &:active::after']);

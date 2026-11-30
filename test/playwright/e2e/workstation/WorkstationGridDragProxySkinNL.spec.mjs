@@ -91,7 +91,7 @@ test.describe('Workstation — the grid column-drag proxy keeps the instrument s
             if (skin === 'light') {
                 await page.locator('.workstation-theme-button').click();
                 await page.waitForFunction(
-                    () => document.querySelector('.workstation-viewport')?.classList.contains('neo-theme-neo-light'),
+                    () => document.querySelector('.workstation-viewport')?.classList.contains('neo-theme-blue-slate-light'),
                     null,
                     {timeout: 30000}
                 )

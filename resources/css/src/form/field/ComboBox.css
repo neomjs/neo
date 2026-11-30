@@ -51,3 +51,10 @@
         font-weight  : 400;
     }
 }
+
+.neo-combobox-list,
+.neo-combobox .neo-list {
+    .neo-list-item {
+        font-family: var(--neo-combobox-option-font-family);
+    }
+}

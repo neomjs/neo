@@ -127,7 +127,7 @@ class Markdown extends Component {
      * **Optimization:**
      * Instead of triggering a full re-render (which would re-parse the markdown and destroy/recreate all components),
      * this method performs a **Targeted Component Update**. It iterates over all active embedded components
-     * (like LivePreviews or Mermaid diagrams) and updates their `theme` config directly.
+     * (like LivePreviews or Mermaid diagrams) and applies the inherited theme.
      *
      * This ensures smooth transitions and maintains the state of components that support dynamic theming.
      *
@@ -137,7 +137,13 @@ class Markdown extends Component {
      */
     afterSetTheme(value, oldValue) {
         super.afterSetTheme(value, oldValue);
-        this.activeComponents.forEach(component => component.theme = value)
+        this.activeComponents.forEach(component => {
+            if (component.applyParentTheme) {
+                component.applyParentTheme(value)
+            } else {
+                component.theme = value
+            }
+        })
     }
 
     /**

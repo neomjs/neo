@@ -142,6 +142,11 @@ class Component extends Abstract {
          */
         focusOnMount: true,
         /**
+         * @summary Preserves the scroll position when a departing component returns focus.
+         * @member {Boolean} focusReturnPreventScroll=false
+         */
+        focusReturnPreventScroll: false,
+        /**
          * Internal flag which will get set to true on mount
          * @member {Boolean} hasBeenMounted=false
          * @protected
@@ -1755,11 +1760,13 @@ class Component extends Abstract {
      * the component chain, then the window's or app's default.
      *
      * The inherited theme travels as a config (`container.Base#afterSetTheme` propagates it), and a
-     * child inside a themed scope carries no theme class of its own by design, so the theme config
-     * is the first thing to read at every level; a class is read as well, for a component that
-     * carries a theme class without the config. The walk follows components, not vdom nodes: a
-     * parent's vdom holds its children as component references whose `cls` says nothing about the
-     * theme, so a vdom walk sees a nested scope as empty and answers the app default instead.
+     * child inside a themed scope carries no theme class of its own by design, so an explicitly
+     * owned `theme` config (`ownsTheme !== false`) is the first thing to read at every level;
+     * inherited `ownsTheme: false` copies are skipped before checking `cls` so a nested
+     * `neo-theme-*` container class beats an outer inherited `theme`, and then the walk continues
+     * up to the owning ancestor. The walk follows components, not vdom nodes: a parent's vdom holds
+     * its children as component references whose `cls` says nothing about the theme, so a vdom walk
+     * sees a nested scope as empty and answers the app default instead.
      * @returns {String}
      */
     getTheme() {
@@ -1767,7 +1774,7 @@ class Component extends Abstract {
             component = me;
 
         while (component) {
-            if (component.theme) {
+            if (component.theme && component.ownsTheme !== false) {
                 return component.theme
             }
 
@@ -2074,7 +2081,9 @@ class Component extends Abstract {
     revertFocusOnDeparture() {
         let me = this;
 
-        me.containsFocus && me.getFocusReturnTarget()?.focus(undefined, false, undefined, undefined, me.id)
+        me.containsFocus && me.getFocusReturnTarget()?.focus(
+            undefined, false, me.focusReturnPreventScroll || undefined, undefined, me.id
+        )
     }
 
     /**

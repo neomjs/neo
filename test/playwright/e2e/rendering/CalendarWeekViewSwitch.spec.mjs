@@ -80,10 +80,12 @@ test.describe('Neo.calendar week view keeps the active week across view switches
 
         const editor         = page.locator('.neo-calendar-edit-event-container'),
               titleInput     = editor.locator('input[name="title"]'),
+              calendarField  = editor.getByRole('combobox', {name: 'Calendar', exact: true}),
               allDayCheckbox = editor.locator('input[type="checkbox"]');
 
         await expect(editor).toBeVisible();
         await expect(titleInput).toHaveValue('Release freeze');
+        await expect(calendarField).toHaveValue('Leo');
         await expect(allDayCheckbox).toBeChecked();
 
         await summitBar.dblclick();
@@ -93,6 +95,7 @@ test.describe('Neo.calendar week view keeps the active week across view switches
 
         await expect(editor).toBeVisible();
         await expect(titleInput).toHaveValue('Architecture summit');
+        await expect(calendarField).toHaveValue('Sofia');
         await expect(allDayCheckbox).toBeChecked();
         await expect(freezeBar).toBeVisible();
         await expect(summitBar).toBeVisible();

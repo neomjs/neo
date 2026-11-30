@@ -5,16 +5,15 @@ import {test, expect}                        from '../../fixtures.mjs';
 import {readThemeDeclarations, resolveValue} from '../../../../buildScripts/util/check-theme-palette.mjs';
 
 /**
- * @summary Whitebox E2E witness for Workstation's product palette: the Close action's tooltip paints the
- * product's colours in the populated pop-out and in the main window, in both schemes, on a fresh hover after each
- * runtime switch.
+ * @summary Whitebox E2E witness that the theme Workstation wears paints a floating component in every window: the
+ * Close action's tooltip paints theme Blue Slate's tooltip values in the populated pop-out and in the main window, in
+ * both schemes, on a fresh hover after each runtime switch.
  *
- * The two windows hold different expectations until the `Workspace.css` tooltip block goes. The pop-out loads no
- * `Workspace.css`, so its tooltip paints what the shared tooltip's roles (`background-accent`, `text-on-accent`)
- * resolve to under the palette. The spec reads those values from theme Neo's `Global.css` with the product palette on
- * top, not from the running page, so a window that never loaded the palette fails. The main window's tooltip still
- * paints the bridge, `--workstation-panel-2` and `--workstation-ink`. Each reading also reports the role on the
- * tooltip element, which tells a missing palette from a missing binding.
+ * The pop-out loads no `Workspace.css`, and the main window has no tooltip rule of its own any more, so both windows
+ * hold one expectation: the tooltip's roles (`background-surface-raised`, `text-default`) as theme Blue Slate's
+ * `Global.css` declares them. The spec reads those values from the file, not from the running page, so a window that
+ * never loaded the theme fails. Each reading also reports the role on the tooltip element, which tells a missing theme
+ * from a missing binding.
  *
  * Runs in Playwright's default headless mode; the pop-out is a real second window either way.
  *
@@ -24,24 +23,18 @@ import {readThemeDeclarations, resolveValue} from '../../../../buildScripts/util
 const
     ITEM    = 'metrics', // the active leaf of the boot document's right-top tabs
     root    = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'),
-    read    = file => readThemeDeclarations(fs.readFileSync(path.join(root, file), 'utf8')),
+    theme   = readThemeDeclarations(fs.readFileSync(path.join(root, 'resources/css/theme-blue-slate/Global.css'), 'utf8')),
     asArray = value => Array.isArray(value) ? value : (value?.instances ?? value?.items ?? []),
     flatten = entries => asArray(entries).map(entry => ({id: entry.id, ...(entry.properties ?? entry)}));
 
 /**
- * @summary What a role resolves to for one theme class and scheme: theme Neo's declarations, the product palette's
- * on top.
+ * @summary What a role resolves to for one theme class and scheme, as theme Blue Slate's `Global.css` declares it.
  * @param {String} themeClass
  * @param {String} role
  * @returns {String}
  */
-function productRole(themeClass, role) {
-    const
-        theme        = read('resources/css/theme-neo/Global.css'),
-        product      = read('resources/css/theme-neo/apps/workstation/Global.css'),
-        declarations = new Map([...theme.get(themeClass), ...(product.get(themeClass) ?? [])]);
-
-    return resolveValue(`var(${role})`, declarations, themeClass.endsWith('dark') ? 'dark' : 'light')
+function themeRole(themeClass, role) {
+    return resolveValue(`var(${role})`, new Map(theme.get(themeClass)), themeClass.endsWith('dark') ? 'dark' : 'light')
 }
 
 /**
@@ -86,17 +79,17 @@ async function readCloseTooltip(page) {
         return {
             background: style.backgroundColor,
             color     : style.color,
-            role      : style.getPropertyValue('--neo-color-background-accent').trim(),
+            role      : style.getPropertyValue('--neo-color-background-surface-raised').trim(),
             theme     : [...element.classList].find(name => name.startsWith('neo-theme-'))
         }
     })
 }
 
-test.describe('Workstation — the product palette paints the tooltip in every window (#22432)', () => {
+test.describe('Workstation — the theme paints the tooltip in every window (#22726)', () => {
     test.setTimeout(180000);
     test.use({viewport: {width: 1600, height: 900}});
 
-    test('the pop-out tooltip paints the palette, the main tooltip the bridge, after each switch', async ({page, neuralLink}) => {
+    test('the main and the pop-out tooltip paint the theme after each switch', async ({page, neuralLink}) => {
         await page.goto('/apps/workstation/index.html');
         await page.waitForSelector('.workstation-dock-host',              {timeout: 60000});
         await page.waitForSelector('.neo-tab-header-button.neo-draggable', {timeout: 60000});
@@ -126,7 +119,7 @@ test.describe('Workstation — the product palette paints the tooltip in every w
 
         const receipts = [];
 
-        for (const theme of ['neo-theme-neo-dark', 'neo-theme-neo-light', 'neo-theme-neo-dark']) {
+        for (const themeClass of ['neo-theme-blue-slate-dark', 'neo-theme-blue-slate-light', 'neo-theme-blue-slate-dark']) {
             if (receipts.length) {
                 await page.locator('.workstation-theme-button').click()
             }
@@ -134,36 +127,30 @@ test.describe('Workstation — the product palette paints the tooltip in every w
             for (const win of [page, popup]) {
                 await expect.poll(() => win.evaluate(() =>
                     [...document.querySelector('.workstation-viewport').classList].find(name => name.startsWith('neo-theme-'))),
-                {message: `the ${win === page ? 'main window' : 'pop-out'} switched to ${theme}`, timeout: 30000}).toBe(theme)
+                {message: `the ${win === page ? 'main window' : 'pop-out'} switched to ${themeClass}`, timeout: 30000}).toBe(themeClass)
             }
 
             const
-                bridge  = await page.locator('.workstation-viewport').evaluate(viewport => {
-                    const style = getComputedStyle(viewport);
-
-                    return {background: style.getPropertyValue('--workstation-panel-2').trim(), color: style.getPropertyValue('--workstation-ink').trim()}
-                }),
-                palette = {background: productRole(theme, '--neo-color-background-accent'), color: productRole(theme, '--neo-color-text-on-accent')},
-                main    = await readCloseTooltip(page),
-                popOut  = await readCloseTooltip(popup),
-                receipt = {theme, bridge, main, palette, popOut};
+                expected = {background: themeRole(themeClass, '--neo-color-background-surface-raised'), color: themeRole(themeClass, '--neo-color-text-default')},
+                main     = await readCloseTooltip(page),
+                popOut   = await readCloseTooltip(popup),
+                receipt  = {expected, main, popOut, theme: themeClass};
 
             receipts.push(receipt);
 
-            expect(main.theme,   `${theme}: the main tooltip carries the live theme`).toBe(theme);
-            expect(popOut.theme, `${theme}: the pop-out tooltip carries the live theme`).toBe(theme);
-
-            expect(main.background, `${theme}: the main tooltip paints the bridge's panel-2`).toBe(await computed(page, bridge.background));
-            expect(main.color,      `${theme}: and its ink`).toBe(await computed(page, bridge.color));
-
-            expect(await computed(popup, popOut.role),
-                `${theme}: the pop-out tooltip's accent role is the product's, so the palette loaded there`).toBe(await computed(popup, palette.background));
-            expect(popOut.background, `${theme}: the pop-out tooltip paints the product's accent`).toBe(await computed(popup, palette.background));
-            expect(popOut.color,      `${theme}: and the product's on-accent text`).toBe(await computed(popup, palette.color))
+            for (const [name, win, reading] of [['main', page, main], ['pop-out', popup, popOut]]) {
+                expect(reading.theme, `${themeClass}: the ${name} tooltip carries the live theme`).toBe(themeClass);
+                expect(await computed(win, reading.role),
+                    `${themeClass}: the ${name} tooltip's raised-surface role is the theme's, so the theme loaded there`)
+                    .toBe(await computed(win, expected.background));
+                expect(reading.background, `${themeClass}: the ${name} tooltip paints the theme's raised surface`)
+                    .toBe(await computed(win, expected.background));
+                expect(reading.color, `${themeClass}: and its default ink`).toBe(await computed(win, expected.color))
+            }
         }
 
-        console.log(`WORKSTATION_PRODUCT_PALETTE ${JSON.stringify(receipts)}`);
-        await test.info().attach('workstation-product-palette', {body: JSON.stringify(receipts, null, 2), contentType: 'application/json'});
+        console.log(`WORKSTATION_THEME_TOOLTIP ${JSON.stringify(receipts)}`);
+        await test.info().attach('workstation-theme-tooltip', {body: JSON.stringify(receipts, null, 2), contentType: 'application/json'});
 
         expect(await app.callMethod(workspaceId, 'closeTearOutVessel', [{itemId: ITEM, windowName: `tearout-${ITEM}`}])).toBe(true)
     })

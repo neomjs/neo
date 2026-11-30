@@ -192,6 +192,7 @@ class Store extends Collection {
          */
         isGrouped: false,
         /**
+         * True once the store has loaded or adopted a loaded source snapshot.
          * @member {Boolean} isLoaded=false
          */
         isLoaded: false,
@@ -305,6 +306,9 @@ class Store extends Collection {
     /**
      * Overrides collection.Base: add() to convert items into records if needed.
      *
+     * The store reports `isLoaded` before it publishes the `load` an add causes, so a listener inside that `load`
+     * reads the rows as loaded. A chunked add reports it before its final `load`, once every chunk is in.
+     *
      * **1. Eager Mode (`init=true` - Default):**
      * Immediately converts raw data into `Neo.data.Model` instances.
      * Returns an `Array` of the created records.
@@ -345,9 +349,8 @@ class Store extends Collection {
         if (init) {
             const prepared = me.prepareAddedItems(items);
 
-            super.add(prepared);
-
             me.isLoaded = true;
+            super.add(prepared);
 
             // the VISIBLE instance per key: the existing record for a duplicate, null for a row an
             // active filter hides
@@ -374,6 +377,7 @@ class Store extends Collection {
             me.suspendEvents = false;
 
             // 5. Manually fire a final 'load' event to update the grid's scrollbar and notify other listeners.
+            me.isLoaded = true;
             me.fire('load', {items: me.items, postChunkLoad: true, total: me.chunkingTotal});
 
             delete me.chunkingTotal;
@@ -381,12 +385,9 @@ class Store extends Collection {
             return me.count
         }
 
-        const returnValue = super.add(items);
-
-        // If we use add() initially instead of setting `data`, we need to set the loaded flag here.
         me.isLoaded = true;
 
-        return returnValue // Pass raw item directly
+        return super.add(items) // Pass raw item directly
     }
 
     /**
@@ -495,6 +496,30 @@ class Store extends Collection {
         me._currentPage = 1; // silent update
 
         oldValue && me.remoteSort && me.load()
+    }
+
+    /**
+     * @summary Mirrors readiness when this Store borrows another Store's records.
+     * @param {Number|String|null} value
+     * @param {Number|String|null} oldValue
+     * @protected
+     */
+    afterSetSourceId(value, oldValue) {
+        const me = this;
+
+        oldValue && Neo.get(oldValue)?.un('load', me.onSourceLoad, me);
+        super.afterSetSourceId(value, oldValue);
+
+        const source = me.getSource();
+
+        if (source instanceof Store) {
+            me.isLoaded = source.isLoaded;
+            source.on('load', me.onSourceLoad, me, undefined, source);
+
+            if (me.isConstructed && me.isLoaded) {
+                me.fire('load', {items: me.items})
+            }
+        }
     }
 
     /**
@@ -677,6 +702,7 @@ class Store extends Collection {
         let me    = this,
             model = me.#ownsModel ? me.model : null;
 
+        me.getSource()?.un('load', me.onSourceLoad, me);
         me.allItems?.un('recordChange', me.onAllItemsRecordChange, me);
         me.allItems?.un('recordBaselineChange', me.onRecordBaselineChange, me);
         me.#resolvedModel = null;
@@ -1484,6 +1510,27 @@ class Store extends Collection {
         if (me.isConstructed) {
             me.fire('load', {items: me.items, isSort: true})
         }
+    }
+
+    /**
+     * @summary Publishes the first ready snapshot after its source's rows and load state settle.
+     * @param {...*} args The load event arguments, followed by the Store supplied at registration.
+     * @protected
+     */
+    onSourceLoad(...args) {
+        const me     = this,
+              source = args.at(-1);
+
+        if (me.isLoaded || source !== me.getSource()) return;
+
+        // The view mirrors a source's rows after the source's own load listeners run, and a streamed chunk loads
+        // before its source is loaded.
+        queueMicrotask(() => {
+            if (!me.isDestroying && !me.isDestroyed && source === me.getSource() && source.isLoaded && !me.isLoaded) {
+                me.isLoaded = true;
+                me.fire('load', {items: me.items})
+            }
+        })
     }
 
     /**

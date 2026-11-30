@@ -59,12 +59,17 @@ class DateUtil extends Base {
     }
 
     /**
-     * Returns the yyyy-mm-dd formatted value of a given Date instance
+     * @summary Formats the Date's local calendar day in ISO date form.
+     * Reading its calendar fields preserves historical offsets that include seconds.
      * @param {Date} date
      * @returns {String} the yyyy-mm-dd formatted date
      */
     static convertToyyyymmdd(date) {
-        return new Date(date.getTime() - (date.getTimezoneOffset() * 60000)).toISOString().split('T')[0]
+        const day = new Date(0);
+
+        day.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+
+        return day.toISOString().split('T')[0]
     }
 
     /**
