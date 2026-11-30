@@ -18,6 +18,7 @@ import * as core      from '../../../../../src/core/_export.mjs';
 import Component      from '../../../../../src/component/Base.mjs';
 import Container      from '../../../../../src/container/Base.mjs';
 import DomEvent       from '../../../../../src/manager/DomEvent.mjs';
+import Logger         from '../../../../../src/util/Logger.mjs';
 import VdomHelper     from '../../../../../src/vdom/Helper.mjs';
 
 test.describe('Neo.manager.DomEvent Delegation Verification', () => {
@@ -564,6 +565,107 @@ test.describe('Neo.manager.DomEvent Delegation Verification', () => {
             expect(verifyMouseEnterLeave(owner, {toElementId: null}, 'multi-window-pill', 'mouseleave')).toBe(true)
         } finally {
             owner.destroy()
+        }
+    });
+
+    test('compound delegate selectors match every part on a single path entry (#22864)', () => {
+        const path = [
+            {id: 'save-btn', tagName: 'button', cls: ['btn', 'neo-button'], data: {ref: 'foo'}, aria: {}, role: 'button', tabIndex: '0'},
+            {id: 'item-1',   tagName: 'li',     cls: ['neo-list-item', 'neo-selected']},
+            {id: 'item-2',   tagName: 'li',     cls: ['neo-list-item', 'neo-disabled']},
+            {id: 'item-3',   tagName: 'li',     cls: ['neo-list-item']},
+            {id: 'a',        tagName: 'div',    cls: ['b', 'other']},
+            {id: 'root',     tagName: 'div',    cls: ['neo-container']}
+        ];
+
+        const componentPath = ['save-btn', 'item-1', 'item-2', 'item-3', 'a', 'root'],
+              verify        = delegate => DomEvent.verifyDelegationPath({delegate, vnodeId: 'root'}, path, componentPath);
+
+        // Class + attribute on the same entry
+        expect(verify('.btn[data-ref=foo]')).toBe('save-btn');
+        // A type selector heading the compound must match the same entry too
+        expect(verify('button.btn')).toBe('save-btn');
+        expect(verify('span.btn')).toBe(false);
+        // Two class parts on the same entry
+        expect(verify('.neo-list-item.neo-selected')).toBe('item-1');
+        // Id + class on the same entry
+        expect(verify('#a.b')).toBe('a');
+        // :not() with a selector list: the first item carrying neither excluded class wins
+        expect(verify('.neo-list-item:not(.neo-disabled,.neo-list-header)')).toBe('item-1');
+
+        // Negative: an entry missing one part does not match — not even when the missing part
+        // exists on a different entry
+        expect(verify('.btn[data-ref=bar]')).toBe(false);
+        expect(verify('.neo-list-item.neo-selected.neo-disabled')).toBe(false);
+        expect(verify('#a.missing')).toBe(false);
+
+        // Negative: an entry matching a :not() argument gets skipped for the next matching entry,
+        // and a path whose only item matches a :not() argument does not match at all
+        expect(DomEvent.verifyDelegationPath({
+            delegate: '.neo-list-item:not(.neo-disabled,.neo-list-header)', vnodeId: 'root'
+        }, [path[2], path[3], path[5]], ['item-2', 'item-3', 'root'])).toBe('item-3');
+
+        expect(DomEvent.verifyDelegationPath({
+            delegate: '.neo-list-item:not(.neo-disabled,.neo-list-header)', vnodeId: 'root'
+        }, [path[2], path[5]], ['item-2', 'root'])).toBe(false);
+
+        // Descendant semantics stay: the ancestor token must match a later entry, and its match
+        // becomes the delegation target, exactly as with simple selectors
+        expect(verify('.neo-container .btn[data-ref=foo]')).toBe('root');
+
+        // An id-only entry fails a class part quietly instead of throwing (#19069)
+        expect(DomEvent.verifyDelegationPath({
+            delegate: '.btn', vnodeId: 'root'
+        }, [{id: 'id-only'}, path[5]], ['id-only', 'root'])).toBe(false);
+
+        expect(DomEvent.verifyDelegationPath({
+            delegate: '.neo-list-item:not(.neo-disabled)', vnodeId: 'root'
+        }, [{id: 'id-only'}, path[5]], ['id-only', 'root'])).toBe(false)
+    });
+
+    test('registering a delegate with a part outside the grammar logs an error naming the listener and the part (#22864)', () => {
+        const errors         = [],
+              originalLogger = Logger.logError,
+              registrations  = [];
+
+        Logger.logError = (...args) => errors.push(args.join(' '));
+
+        const register = (id, delegate) => {
+            const config = {
+                delegate,
+                eventName: 'click',
+                id,
+                opts     : () => {},
+                ownerId  : id,
+                scope    : null,
+                vnodeId  : id
+            };
+
+            registrations.push(config);
+            return DomEvent.register(config)
+        };
+
+        try {
+            // Another pseudo-class: reported with the listener and the part, registration still succeeds
+            expect(register('grammar-owner-1', '.btn:hover')).toBe(true);
+            expect(errors).toHaveLength(1);
+            expect(errors[0]).toContain('click');
+            expect(errors[0]).toContain('grammar-owner-1');
+            expect(errors[0]).toContain(':hover');
+
+            // A child combinator is a token of its own and gets reported the same way
+            errors.length = 0;
+            expect(register('grammar-owner-2', '.a > .b')).toBe(true);
+            expect(errors).toHaveLength(1);
+            expect(errors[0]).toContain('>');
+
+            // A compound delegate inside the grammar registers quietly
+            errors.length = 0;
+            expect(register('grammar-owner-3', '.btn[data-ref=foo]:not(.neo-disabled)')).toBe(true);
+            expect(errors).toHaveLength(0)
+        } finally {
+            Logger.logError = originalLogger;
+            registrations.forEach(config => DomEvent.unregister(config))
         }
     });
 });

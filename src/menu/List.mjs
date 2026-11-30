@@ -217,7 +217,7 @@ class List extends BaseList {
         me.addDomListeners({
             mouseenter: me.onItemMouseEnter,
             mouseleave: me.cancelRest,
-            delegate  : path => me.getInteractiveItemIndex(path),
+            delegate  : me.getNavigableItemSelector(),
             scope     : me
         })
     }
