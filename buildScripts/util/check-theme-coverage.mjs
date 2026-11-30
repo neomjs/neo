@@ -68,7 +68,8 @@ const DEFAULT_DIRS   = resolveCoverageDirs(cssRoot),
       trackedFolders = [...new Set([
           'src',
           ...(fs.existsSync(DEFAULT_DIRS.baseDir) ? ['theme-base'] : []),
-          ...[...DEFAULT_DIRS.darkDirs, ...DEFAULT_DIRS.lightDirs].map(dir => path.basename(dir))
+          // A gitignored theme map built before a folder was deleted still names it; there is nothing in it to read
+          ...[...DEFAULT_DIRS.darkDirs, ...DEFAULT_DIRS.lightDirs].filter(dir => fs.existsSync(dir)).map(dir => path.basename(dir))
       ])];
 
 /**
