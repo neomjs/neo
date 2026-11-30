@@ -89,9 +89,19 @@ test.describe('Booking form example', () => {
             await expect(page.locator(STATUS)).not.toHaveClass(/booking-status-fix/);
 
             // The time list stays open over the field below after a pick: a tap on the heading closes it
+            const timeInput             = page.locator(`${FORM} .neo-timefield input`),
+                  nativeTimeFocusEvents = await timeInput.evaluateHandle(input => {
+                      const events = [];
+
+                      input.addEventListener('focus', event => events.push(event.type), {once: true});
+                      return events
+                  });
+
             await trigger(page, 'neo-timefield').tap();
+            await expect(page.locator(`${PICKER} .neo-list-item`).nth(3)).toBeVisible();
+            expect(await nativeTimeFocusEvents.jsonValue()).toEqual([]);
             await page.locator(`${PICKER} .neo-list-item`).nth(3).tap();
-            await expect(page.locator(`${FORM} .neo-timefield input`)).toHaveValue('10:30');
+            await expect(timeInput).toHaveValue('10:30');
             await page.locator(`${FORM} h1`).tap();
 
             await trigger(page, 'neo-chipfield').tap();

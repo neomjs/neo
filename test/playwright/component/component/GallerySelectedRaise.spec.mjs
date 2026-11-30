@@ -49,10 +49,11 @@ async function bootGallery(page) {
 }
 
 /**
- * @summary Boots the Gallery with transitions on, selects one item, waits for the camera, and returns a depth setter and
- * a sampler of the largest selected ÷ tile width ratio over the next frames.
+ * @summary Boots the Gallery with transitions on, selects one item, waits for the camera, and returns a depth setter,
+ * the current selected ÷ tile width `ratio()`, `sample()`, which starts recording that ratio's peak and returns its
+ * `stop()`, and `settle(change)`, which runs a depth change and waits until its transition has finished.
  * @param {import('@playwright/test').Page} page
- * @returns {Promise<Object>} `{depth, peak}`
+ * @returns {Promise<Object>} `{depth, ratio, sample, settle}`
  */
 async function bootLive(page) {
     await page.goto('/examples/component/gallery/index.html');
@@ -69,19 +70,38 @@ async function bootLive(page) {
         return transform === 'none' || Math.abs(parseFloat(transform.split('(')[1]) - 1) < 1e-4
     }), {message: 'the camera returned to rotateY(0)', timeout: 9000}).toBe(true);
 
-    const peak = ms => page.evaluate(ms => new Promise(resolve => {
-        const end = performance.now() + ms;
-        let max = 0;
-        const step = () => {
-            const selected = document.querySelector('.neo-gallery-item.neo-selected .neo-item-wrapper'),
-                  tile     = document.querySelector('.neo-gallery-item:not(.neo-selected) .neo-item-wrapper');
-            if (selected && tile) max = Math.max(max, selected.getBoundingClientRect().width / tile.getBoundingClientRect().width);
-            performance.now() < end ? requestAnimationFrame(step) : resolve(max)
-        };
-        requestAnimationFrame(step)
-    }), ms);
+    // Samples every frame until stopped, so the window spans the whole return however late it starts
+    const sample = async () => {
+        await page.evaluate(() => {
+            const peak = window.raisePeak = {max: 0, running: true},
+                  step = () => {
+                      const selected = document.querySelector('.neo-gallery-item.neo-selected .neo-item-wrapper'),
+                            tile     = document.querySelector('.neo-gallery-item:not(.neo-selected) .neo-item-wrapper');
+                      if (selected && tile) peak.max = Math.max(peak.max, selected.getBoundingClientRect().width / tile.getBoundingClientRect().width);
+                      peak.running && requestAnimationFrame(step)
+                  };
+            requestAnimationFrame(step)
+        });
+        return () => page.evaluate(() => {window.raisePeak.running = false; return window.raisePeak.max})
+    };
 
-    return {depth, peak}
+    const widths = () => page.evaluate(() => ['.neo-selected', ':not(.neo-selected)'].map(state =>
+        document.querySelector(`.neo-gallery-item${state} .neo-item-wrapper`).getBoundingClientRect().width)),
+          ratio  = async () => {const [selected, tile] = await widths(); return (selected / tile).toFixed(3)};
+
+    // Settled: the neighbour tile has left its old width, and both items read the same twice, 100 ms apart
+    const settle = async change => {
+        const [, before] = await widths();
+        await change();
+        await expect.poll(async () => {
+            const a = await widths();
+            await page.waitForTimeout(100);
+            const b = await widths();
+            return Math.abs(b[1] - before) > 1 && a.every((width, index) => Math.abs(width - b[index]) < 0.01)
+        }, {message: 'the depth transition finished', timeout: 9000}).toBe(true)
+    };
+
+    return {depth, ratio, sample, settle}
 }
 
 for (const [label, raise, use] of [
@@ -105,16 +125,18 @@ for (const [label, raise, use] of [
         })
 
         test(`keeps ${raise}× while the depth returns to zero, with transitions on`, async ({page}) => {
-            const {depth, peak} = await bootLive(page);
+            const {depth, ratio, sample, settle} = await bootLive(page);
 
             for (const from of [-965, -4500]) {
-                await depth(from);
-                await page.waitForTimeout(800);
+                await settle(() => depth(from));
 
-                const sampling = peak(900);
-                await depth(0);
-                expect(await sampling, `the largest selected ÷ tile ratio from ${from} back to 0`).toBeLessThan(raise + 0.1);
-                await page.waitForTimeout(800)
+                const atFrom = await ratio(),
+                      stop   = await sample();
+
+                await settle(() => depth(0));
+                const peak = await stop();
+
+                expect(peak, `the largest selected ÷ tile ratio from ${from} back to 0 (settled: ${atFrom} at ${from}, ${await ratio()} at 0)`).toBeLessThan(raise + 0.1)
             }
         })
     })
