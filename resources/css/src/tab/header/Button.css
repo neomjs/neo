@@ -86,7 +86,7 @@
         }
 
         .neo-button-text {
-            color: var(--neo-tab-button-color-hover, var(--neo-button-color-hover));
+            color: var(--neo-tab-button-color-hover, var(--neo-tab-button-color));
         }
     }
 
