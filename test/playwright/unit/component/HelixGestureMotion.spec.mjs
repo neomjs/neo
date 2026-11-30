@@ -57,7 +57,26 @@ test.describe('Helix gesture motion', () => {
 
         frame.resolve(16);
         await frame.promise;
-        expect(applied).toEqual([[20, 100]])
+        // The pan's release lands inside the pinch, so only its two earlier steps turn the Helix
+        expect(applied).toEqual([[12, 100]])
+    });
+
+    test('a pinch doubles the apparent size and holds the rotation while it lasts', async () => {
+        helix.gestureBounds = {rotationAngle: [-360, 360], translateZ: [-10000, 10000]};
+        helix._translateZ   = -5000;
+
+        helix.onGesturePan({gestureId: 4, phase: 'start', stepX: 1});
+        helix.onGesturePinch({gestureId: 5, phase: 'start', scale: 1});
+        helix.onGesturePan({gestureId: 4, phase: 'move', stepX: 5});
+        helix.onGesturePinch({gestureId: 5, phase: 'move', scale: 2});
+        helix.onGesturePan({gestureId: 4, phase: 'end', stepX: 5});
+        helix.onGesturePinch({gestureId: 5, phase: 'end', scale: 2});
+
+        frame.resolve(16);
+        await frame.promise;
+
+        // 800 px of perspective at -5000 leave 5800 px to the camera: twice the size closes half of it
+        expect(applied).toEqual([[3, -2100]])
     });
 
     test('cancel drops unpainted motion without dropping a prior accepted release', async () => {
