@@ -754,75 +754,8 @@ class Gallery extends Component {
     }
 
     /**
-     * @summary Moves the selection with a horizontal drag: one column per column of travel, and back when the finger
-     * reverses. A new contact stops a running momentum.
-     * The lift's `end` carries the final position, so its travel counts too; a `cancel` keeps the columns already moved.
-     * @param {Object} data A `pan` phase
-     * @protected
-     */
-    onPan({deltaX, phase}) {
-        let me = this;
-
-        if (phase === 'start') {
-            me.stopMomentum();
-            me.#dragColumns = 0
-        }
-
-        if (phase !== 'cancel') {
-            me.#dragColumns += me.scrollColumns(Math.trunc(-deltaX / me.getColumnSpacing()) - me.#dragColumns)
-        }
-    }
-
-    /**
-     * @summary Carries a flick on like a list: the distance a decelerating scroll travels at the release velocity
-     * becomes columns, each stepped when that scroll would pass its middle. A drag that stops before lifting publishes
-     * no swipe, so it moves only as far as the finger went.
-     * @param {Object} data The terminal swipe, with `swipe`'s fitted release velocity
-     * @protected
-     */
-    async onSwipe({direction, velocityX}) {
-        let me         = this,
-            rate       = me.swipeDeceleration,
-            distance   = Math.abs(velocityX) * rate / (1 - rate),
-            spacing    = me.getColumnSpacing(),
-            columns    = Math.round(distance / spacing),
-            step       = direction === 'left' ? 1 : -1,
-            controller = new AbortController(),
-            {signal}   = controller,
-            elapsed    = 0;
-
-        if ((direction !== 'left' && direction !== 'right') || !(columns > 0)) {
-            return
-        }
-
-        me.stopMomentum();
-        me.#momentum = controller;
-
-        try {
-            for (let column = 1; column <= columns && !signal.aborted; column++) {
-                // A scroll decelerating by `rate` per ms has travelled distance * (1 - rate^t) after t ms
-                let at = Math.log(Math.max(1 - (column - 0.5) * spacing / distance, 0.05)) / Math.log(rate);
-
-                await me.timeout(Math.max(at - elapsed, 0), {signal});
-                elapsed = at;
-
-                if (!me.scrollColumns(step)) break
-            }
-        } catch (error) {
-            // An abort or destroy ends the momentum, any other error propagates
-            if (!signal.aborted && error !== Neo.isDestroyed) {
-                throw error
-            }
-        } finally {
-            if (me.#momentum === controller) {
-                me.#momentum = null
-            }
-        }
-    }
-
-    /**
      * A contact that stopped a running momentum selects nothing, as a list does not open a row touched to stop it.
-     * @param {Object} data
+     * @param {Object} data The click event data
      */
     onClick(data) {
         let me = this;
@@ -833,6 +766,14 @@ class Gallery extends Component {
         }
 
         me.fire(data.id === me.id ? 'containerClick' : 'itemClick', data)
+    }
+
+    /**
+     *
+     */
+    onConstructed() {
+        super.onConstructed();
+        this.selectionModel?.register(this);
     }
 
     /**
@@ -849,14 +790,6 @@ class Gallery extends Component {
     }
 
     /**
-     *
-     */
-    onConstructed() {
-        super.onConstructed();
-        this.selectionModel?.register(this);
-    }
-
-    /**
      * @param {Object} data
      */
     onMouseWheel(data) {
@@ -870,6 +803,26 @@ class Gallery extends Component {
 
             me.fire('changeTranslateX', me._translateX);
             me.fire('changeTranslateZ', me._translateZ)
+        }
+    }
+
+    /**
+     * @summary Moves the selection with a horizontal drag: one column per column of travel, and back when the finger
+     * reverses. A new contact stops a running momentum.
+     * The lift's `end` carries the final position, so its travel counts too; a `cancel` keeps the columns already moved.
+     * @param {Object} data A `pan` phase
+     * @protected
+     */
+    onPan({deltaX, phase}) {
+        let me = this;
+
+        if (phase === 'start') {
+            me.stopMomentum();
+            me.#dragColumns = 0
+        }
+
+        if (phase !== 'cancel') {
+            me.#dragColumns += me.scrollColumns(Math.trunc(-deltaX / me.getColumnSpacing()) - me.#dragColumns)
         }
     }
 
@@ -990,6 +943,54 @@ class Gallery extends Component {
     }
 
     /**
+     * @summary Carries a flick on like a list: the distance a decelerating scroll travels at the release velocity
+     * becomes columns, each stepped when that scroll would pass its middle. A drag that stops before lifting publishes
+     * no swipe, so it moves only as far as the finger went.
+     * @param {Object} data The terminal swipe, with `swipe`'s fitted release velocity
+     * @protected
+     */
+    async onSwipe({direction, velocityX}) {
+        let me         = this,
+            rate       = me.swipeDeceleration,
+            distance   = Math.abs(velocityX) * rate / (1 - rate),
+            spacing    = me.getColumnSpacing(),
+            columns    = Math.round(distance / spacing),
+            step       = direction === 'left' ? 1 : -1,
+            controller = new AbortController(),
+            {signal}   = controller,
+            elapsed    = 0,
+            at, column;
+
+        if ((direction !== 'left' && direction !== 'right') || !(columns > 0)) {
+            return
+        }
+
+        me.stopMomentum();
+        me.#momentum = controller;
+
+        try {
+            for (column = 1; column <= columns && !signal.aborted; column++) {
+                // A scroll decelerating by `rate` per ms has travelled distance * (1 - rate^t) after t ms
+                at = Math.log(Math.max(1 - (column - 0.5) * spacing / distance, 0.05)) / Math.log(rate);
+
+                await me.timeout(Math.max(at - elapsed, 0), {signal});
+                elapsed = at;
+
+                if (!me.scrollColumns(step)) break
+            }
+        } catch (error) {
+            // An abort or destroy ends the momentum, any other error propagates
+            if (!signal.aborted && error !== Neo.isDestroyed) {
+                throw error
+            }
+        } finally {
+            if (me.#momentum === controller) {
+                me.#momentum = null
+            }
+        }
+    }
+
+    /**
      *
      */
     refreshImageReflection() {
@@ -1023,9 +1024,10 @@ class Gallery extends Component {
     scrollColumns(columns) {
         let me    = this,
             step  = Math.sign(columns),
-            count = Math.min(Math.abs(columns), me.getColumnRoom(step));
+            count = Math.min(Math.abs(columns), me.getColumnRoom(step)),
+            i     = 0;
 
-        for (let i = 0; i < count; i++) {
+        for (; i < count; i++) {
             me.navigateHorizontal(step)
         }
 
