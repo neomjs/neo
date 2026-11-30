@@ -94,7 +94,7 @@ class Gesture extends Base {
     #listeners = null
     /** @member {MutationObserver|null} #observer */
     #observer = null
-    /** @member {Map<String,HTMLElement|null>} #panScrollNodes */
+    /** @member {Map<String,{node: HTMLElement|null, listener: AbortController|null}>} #panScrollNodes */
     #panScrollNodes = new Map()
     /** @member {AbortController|null} #panScrollListener */
     #panScrollListener = null
@@ -305,8 +305,8 @@ class Gesture extends Base {
      * @protected
      */
     stopListening() {
-        for (const node of this.#panScrollNodes.values()) {
-            node?.removeAttribute(panScrollStartAttribute)
+        for (const entry of this.#panScrollNodes.values()) {
+            this.releasePanScrollNode(entry)
         }
 
         this.#panScrollNodes.clear();
@@ -356,7 +356,7 @@ class Gesture extends Base {
               optedIn = owners && [...owners.values()].some(owner =>
                   owner.families.has('pan') && owner.gestureOptions?.pan?.atScrollStart);
 
-        if (optedIn && this.#document.defaultView.CSS?.supports('touch-action', 'pan-x pan-down pinch-zoom')) {
+        if (optedIn) {
             this.updatePanScrollNode(id, DomAccess.getElement(id, this.#document));
 
             if (!this.#panScrollListener) {
@@ -375,7 +375,7 @@ class Gesture extends Base {
 
             this.observeDetachment()
         } else if (this.#panScrollNodes.has(id)) {
-            this.#panScrollNodes.get(id)?.removeAttribute(panScrollStartAttribute);
+            this.releasePanScrollNode(this.#panScrollNodes.get(id));
             this.#panScrollNodes.delete(id);
 
             if (!this.#panScrollNodes.size) {
@@ -388,20 +388,86 @@ class Gesture extends Base {
     }
 
     /**
-     * @summary Projects the actual scroll offset onto a Main-owned CSS marker and retires a replaced node.
+     * @summary Projects the scroll offset onto the CSS marker or installs a node-local listener where directional
+     * touch-action is unavailable. The fallback is in place before the browser starts a contact sequence.
      * @param {String} id
      * @param {HTMLElement|null} node
      * @protected
      */
     updatePanScrollNode(id, node) {
-        const previous = this.#panScrollNodes.get(id);
+        const me       = this,
+              previous = me.#panScrollNodes.get(id);
 
-        if (previous && previous !== node) {
-            previous.removeAttribute(panScrollStartAttribute)
+        if (previous?.node !== node) {
+            me.releasePanScrollNode(previous);
+
+            const listener = node && !me.#document.defaultView.CSS?.supports('touch-action', 'pan-x pan-down pinch-zoom')
+                ? new AbortController() : null;
+
+            listener && node.addEventListener('touchmove', event => me.onPanScrollTouchMove(event), {
+                capture: true,
+                passive: false,
+                signal : listener.signal
+            });
+            me.#panScrollNodes.set(id, {node, listener})
         }
 
-        this.#panScrollNodes.set(id, node);
-        node?.toggleAttribute(panScrollStartAttribute, node.scrollTop <= 0)
+        if (node && !me.#panScrollNodes.get(id).listener) {
+            node.toggleAttribute(panScrollStartAttribute, node.scrollTop <= 0)
+        }
+    }
+
+    /**
+     * @summary Releases the marker and any non-passive listener when the owning scroll host goes away.
+     * @param {Object} [entry]
+     * @protected
+     */
+    releasePanScrollNode(entry) {
+        entry?.node?.removeAttribute(panScrollStartAttribute);
+        entry?.listener?.abort()
+    }
+
+    /**
+     * @summary Keeps a downward pull at the original scroll boundary before the browser takes it. Only moves whose
+     * native default was canceled enter the fallback Pan recognizer. The usual Pan slop and App threshold still apply.
+     * @param {TouchEvent} event
+     * @protected
+     */
+    onPanScrollTouchMove(event) {
+        const me       = this,
+              sequence = me.#touchSequences.get(event.isTrusted),
+              claim    = sequence?.claims.get('pan'),
+              pull     = claim?.scrollPull,
+              point    = event.touches[0];
+
+        if (!pull || claim.node !== event.currentTarget) return;
+
+        if (event.touches.length !== 1 || point.identifier !== pull.id || !event.cancelable ||
+            (!pull.owned && claim.node.scrollTop > 0)) {
+            me.cancelClaim(claim, undefined, event.timeStamp);
+            return
+        }
+
+        if (!pull.owned) {
+            const dx = point.clientX - pull.x,
+                  dy = point.clientY - pull.y;
+
+            if (!dx && !dy) return;
+
+            if (dy <= Math.abs(dx)) {
+                me.cancelClaim(claim, undefined, event.timeStamp);
+                return
+            }
+        }
+
+        event.preventDefault();
+
+        if (event.defaultPrevented) {
+            pull.owned = true;
+            me.sample(sequence, 'move', event.touches, event.changedTouches, event.timeStamp, claim)
+        } else {
+            me.cancelClaim(claim, undefined, event.timeStamp)
+        }
     }
 
     /**
@@ -446,7 +512,12 @@ class Gesture extends Base {
             return
         }
 
-        const kind = type.substring(5);
+        const kind = type.substring(5),
+              pan  = sequence.claims.get('pan');
+
+        if (kind === 'start' && pan?.scrollPull && touches.length > 1) {
+            this.cancelClaim(pan, undefined, event.timeStamp)
+        }
 
         this.sample(sequence, kind, touches, event.changedTouches, event.timeStamp);
 
@@ -625,11 +696,20 @@ class Gesture extends Base {
 
             for (const owner of this.#nodes.get(id)?.values() ?? []) {
                 for (const family of owner.families) {
-                    const atScrollStart = family === 'pan' && owner.gestureOptions?.pan?.atScrollStart;
+                    const atScrollStart = family === 'pan' && owner.gestureOptions?.pan?.atScrollStart,
+                          fallback      = atScrollStart && this.#panScrollNodes.get(id)?.listener,
+                          eligible      = !atScrollStart || (pointerType === 'touch' && node.scrollTop <= 0 &&
+                              (fallback ? event.touches.length === 1 : node.hasAttribute(panScrollStartAttribute)));
 
-                    if (!sequence.claims.has(family) && (!atScrollStart || (pointerType === 'touch' &&
-                        node.scrollTop <= 0 && node.hasAttribute(panScrollStartAttribute)))) {
-                        sequence.claims.set(family, {family, gestureId: null, ids: new Map(), live: true, nextId: 0, node, owner, sequence})
+                    if (!sequence.claims.has(family) && eligible) {
+                        const claim = {family, gestureId: null, ids: new Map(), live: true, nextId: 0, node, owner, sequence};
+
+                        if (fallback) {
+                            const {identifier, clientX, clientY} = event.changedTouches[0];
+                            claim.scrollPull = {id: identifier, x: clientX, y: clientY, owned: false}
+                        }
+
+                        sequence.claims.set(family, claim)
                     }
                 }
             }
@@ -650,14 +730,17 @@ class Gesture extends Base {
      * @param {TouchList|Object[]} active
      * @param {TouchList|Object[]} changed
      * @param {Number} timeStamp
+     * @param {Object} [onlyClaim] Scroll-host Pan claim whose touchmove default was canceled locally.
      * @protected
      */
-    sample(sequence, kind, active, changed, timeStamp) {
+    sample(sequence, kind, active, changed, timeStamp, onlyClaim) {
         sequence.elapsed = Math.max(sequence.elapsed, timeStamp - sequence.startedAt);
 
         const rects = new Map();
 
-        for (const claim of sequence.claims.values()) {
+        for (const claim of onlyClaim ? [onlyClaim] : sequence.claims.values()) {
+            if (kind === 'move' && claim.scrollPull && !onlyClaim) continue;
+
             const {ids, node} = claim;
 
             if (!node.isConnected) {
@@ -812,7 +895,7 @@ class Gesture extends Base {
 
         if (!this.#observer && doc.defaultView.MutationObserver) {
             this.#observer = new doc.defaultView.MutationObserver(() => {
-                for (const [id, node] of this.#panScrollNodes) {
+                for (const [id, {node}] of this.#panScrollNodes) {
                     if (!node?.isConnected) {
                         this.updatePanScrollNode(id, DomAccess.getElement(id, doc))
                     }
