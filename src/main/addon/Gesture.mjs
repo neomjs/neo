@@ -8,6 +8,7 @@ import Translation from '../gesture/Translation.mjs';
 
 const pointerEvents           = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture'],
       touchEvents             = ['touchstart', 'touchmove', 'touchend', 'touchcancel'],
+      webKitGestureEvents     = ['gesturestart', 'gesturechange', 'gestureend'],
       passive                 = {capture: true, passive: true},
       panScrollStartAttribute = 'data-neo-pan-at-scroll-start',
       releaseMenuMs           = 250;
@@ -293,7 +294,15 @@ class Gesture extends Base {
               onTouch   = this.onTouch.bind(this);
 
         pointerEvents.forEach(name => doc.addEventListener(name, onPointer, options));
-        touchEvents.forEach(name => doc.addEventListener(name, onTouch, options));
+        // touchmove can cancel, so an owned pair stays the recognizer's (see onTouch)
+        touchEvents.forEach(name => doc.addEventListener(name, onTouch, name === 'touchmove' ? {...options, passive: false} : options));
+
+        if (doc.defaultView.GestureEvent) {
+            const onWebKitGesture = this.onWebKitGesture.bind(this);
+
+            webKitGestureEvents.forEach(name => doc.addEventListener(name, onWebKitGesture, {capture: true, signal}))
+        }
+
         doc.defaultView.addEventListener('drag:start', this.onDragStart.bind(this), options);
         doc.addEventListener('contextmenu', this.onContextMenu.bind(this), {capture: true, signal});
         doc.addEventListener('visibilitychange', this.onVisibility.bind(this), {signal});
@@ -525,6 +534,22 @@ class Gesture extends Base {
     }
 
     /**
+     * @summary Hands WebKit's two-finger recognition to `Transform` for the touch sequence of the same trust, and
+     * keeps the native zoom off a pinch or rotation that a claim owns: one that admitted both contacts. A pair with a
+     * contact outside the claim's node, and page pinch-zoom elsewhere, stay native.
+     * @param {GestureEvent} event
+     * @protected
+     */
+    onWebKitGesture(event) {
+        const sequence = this.#touchSequences.get(event.isTrusted);
+
+        if (this.ownsPair(sequence)) {
+            event.cancelable && event.type !== 'gestureend' && event.preventDefault();
+            this.#transform.trackWebKit(sequence, event)
+        }
+    }
+
+    /**
      * @summary Ends a native observation once and drops it before the post-release bounce can report again.
      * @param {Object} sequence
      * @param {String} [phase='cancel']
@@ -547,6 +572,19 @@ class Gesture extends Base {
         const {componentId, id, registrationId} = owner;
 
         DomEvents.sendMessageToApp({type: 'nativeScrollPull', gestureOwner: {componentId, id, registrationId}, phase, distance})
+    }
+
+    /**
+     * @summary Whether a live pinch or rotate claim of the touch sequence admitted both contacts of a pair.
+     * @param {Object|undefined} sequence
+     * @returns {Boolean}
+     * @protected
+     */
+    ownsPair(sequence) {
+        return !!sequence && ['pinch', 'rotate'].some(family => {
+            const claim = sequence.claims.get(family);
+            return claim?.live && claim.ids.size >= 2
+        })
     }
 
     /**
@@ -603,6 +641,9 @@ class Gesture extends Base {
         }
 
         me.sample(sequence, kind, touches, changedTouches, event.timeStamp);
+
+        // An owned pair stays the recognizer's. Under `touch-action: pan-y` the browser would take it as a native pan.
+        kind === 'move' && event.cancelable && this.ownsPair(sequence) && event.preventDefault();
 
         if (!touches.length) {
             me.#touchSequences.delete(isTrusted);
