@@ -1,0 +1,3 @@
+:where(.neo-theme-teal-alloy-light, .neo-theme-teal-alloy-dark) {
+    --neo-dialog-header-button-height: auto;
+}

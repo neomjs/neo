@@ -1,0 +1,8 @@
+:where(.neo-theme-teal-alloy-light, .neo-theme-teal-alloy-dark) {
+    --neo-tab-header-inline-background-color       : var(--neo-color-background-surface);
+    --neo-tab-inline-button-text-font-size         : var(--neo-font-size-small);
+    --neo-tab-inline-top-button-gap                : var(--neo-space-2);
+    --neo-tab-inline-top-button-height             : 30px;
+    --neo-tab-inline-top-button-height-pressed     : var(--neo-tab-inline-top-button-height);
+    --neo-tab-inline-top-button-padding            : 0 var(--neo-space-3);
+}

@@ -220,6 +220,23 @@
         color      : var(--neo-button-color);
     }
 
+    &:where(.neo-button-ghost) {
+        border-radius: var(--neo-button-ghost-border-radius, var(--neo-button-border-radius));
+        height       : var(--neo-button-ghost-height, var(--neo-button-height));
+        min-width    : var(--neo-button-ghost-min-width, var(--neo-button-min-width));
+        padding      : var(--neo-button-ghost-padding, var(--neo-button-padding));
+
+        .neo-button-ripple-wrapper {
+            border-radius: var(--neo-button-ghost-border-radius, var(--neo-button-border-radius));
+        }
+
+        .neo-button-text {
+            font-family: var(--neo-button-ghost-text-font-family, var(--neo-button-text-font-family));
+            font-weight: var(--neo-button-ghost-text-font-weight, var(--neo-button-text-font-weight));
+            line-height: var(--neo-button-ghost-text-line-height, var(--neo-button-text-line-height));
+        }
+    }
+
     /* A variant re-values the generic variables on its own element and the generic rules paint it. So a generic
        variable set inline or on the element takes effect on every variant, and a variant's own variable set on an
        ancestor reaches that variant. A ghost re-values no disabled variable: it is disabled the generic way. */

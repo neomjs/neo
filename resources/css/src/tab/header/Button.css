@@ -35,6 +35,10 @@
            keeps the button family's weight, because an undefined token would otherwise make this
            declaration invalid and hand the title the document's inherited weight instead. */
         font-weight: var(--neo-tab-button-text-font-weight, var(--neo-button-text-font-weight));
+        font-family   : var(--neo-tab-button-text-font-family, var(--neo-button-text-font-family));
+        letter-spacing: var(--neo-tab-button-text-letter-spacing, revert-layer);
+        line-height   : var(--neo-tab-button-text-line-height, var(--neo-button-text-line-height));
+        text-transform: var(--neo-tab-button-label-text-transform, var(--neo-button-text-transform));
     }
 
     .neo-tab-close {
@@ -80,6 +84,10 @@
         .neo-button-glyph {
             color: var(--neo-tab-button-glyph-color-hover);
         }
+
+        .neo-button-text {
+            color: var(--neo-tab-button-color-hover, var(--neo-tab-button-color));
+        }
     }
 
     &.pressed {
@@ -94,7 +102,8 @@
         }
 
         .neo-button-text {
-            color: var(--neo-tab-button-color-pressed, var(--neo-tab-button-color));
+            color      : var(--neo-tab-button-color-pressed, var(--neo-tab-button-color));
+            font-weight: var(--neo-tab-button-text-font-weight-pressed, var(--neo-tab-button-text-font-weight, var(--neo-button-text-font-weight)));
         }
 
         .neo-tab-button-indicator {

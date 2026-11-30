@@ -37,6 +37,7 @@
         background       : var(--neo-board-card-background-selected, var(--neo-board-card-background));
         border-color     : var(--neo-board-card-border-color-selected, var(--neo-board-accent-color));
         border-left-color: var(--neo-board-card-accent-color, var(--neo-board-card-border-color-selected, var(--neo-board-accent-color)));
+        box-shadow       : var(--neo-board-card-box-shadow-selected, var(--neo-board-card-box-shadow));
 
         .neo-board-card-menu-button,
         .neo-board-card-text {
@@ -45,7 +46,9 @@
 
         @media (hover: hover) {
             &:hover {
-                box-shadow: 0 0 0 1px var(--neo-board-card-border-color-selected, var(--neo-board-accent-color)), var(--neo-board-card-box-shadow);
+                box-shadow:
+                    0 0 0 1px var(--neo-board-card-border-color-selected, var(--neo-board-accent-color)),
+                    var(--neo-board-card-box-shadow-selected, var(--neo-board-card-box-shadow));
             }
         }
     }
@@ -67,10 +70,13 @@
         visibility   : visible;
     }
 
-    &:focus,
-    &:focus-visible {
-        outline       : 2px solid var(--neo-board-outline-color-focus);
+    &:focus {
+        outline       : var(--neo-board-card-outline-pointer-focus, 2px solid var(--neo-board-outline-color-focus));
         outline-offset: 1px;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--neo-board-outline-color-focus);
     }
 
     .neo-board-card-title {
