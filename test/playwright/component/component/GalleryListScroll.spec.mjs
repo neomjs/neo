@@ -49,17 +49,21 @@ async function bootGallery(page) {
           cdp  = await page.context().newCDPSession(page),
           send = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints});
 
-    // A stroke of `points` x positions, `stepMs` apart, then `restMs` still before the lift
+    // A stroke of `points` x positions, `stepMs` apart, then `restMs` still before the lift. Each event carries its
+    // planned time, as the replay harness does, so a slow runner cannot stretch the speed the recognizer fits
     const stroke = async (points, {restMs=0, stepMs=16}={}) => {
-        await send('touchStart', {id: 1, x: points[0], y});
+        const start = Date.now() / 1000,
+              touch = (type, ms, touchPoints) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints, timestamp: start + ms / 1000});
 
-        for (const x of points.slice(1)) {
+        await touch('touchStart', 0, [{id: 1, x: points[0], y}]);
+
+        for (const [index, x] of points.slice(1).entries()) {
             await page.waitForTimeout(stepMs);
-            await send('touchMove', {id: 1, x, y})
+            await touch('touchMove', (index + 1) * stepMs, [{id: 1, x, y}])
         }
 
         restMs && await page.waitForTimeout(restMs);
-        await send('touchEnd')
+        await touch('touchEnd', (points.length - 1) * stepMs + restMs, [])
     };
 
     // Settled once two reads 400 ms apart agree
