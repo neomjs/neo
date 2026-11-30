@@ -396,5 +396,51 @@ test.describe('Neo.form.field.Chip', () => {
         expect(before.flowChildren).toEqual(['neo-chip-field-values', 'neo-textfield-input']);
         expect((await grouping()).flowChildren).toEqual(before.flowChildren);
         await expect(field.locator('.neo-chip')).toHaveCount(1)
+    });
+
+    // Rects read against a visual viewport that a focus zoom or the on-screen keyboard panned
+    test('the picker meets its field while rects are read against a panned visual viewport', async ({page}) => {
+        // Its own height, and low enough to stay inside the panned view, as the field iOS pans to does
+        await page.evaluate(id => Neo.worker.App.setConfigs({
+            id,
+            flex : 'none',
+            style: {left: '40px', position: 'relative', top: '300px'}
+        }), componentId);
+
+        await page.evaluate(() => {
+            const original = Element.prototype.getBoundingClientRect;
+
+            globalThis.visualPan = {x: 30, y: 120};
+
+            Element.prototype.getBoundingClientRect = function() {
+                const {x, y, width, height} = original.call(this);
+                return new DOMRect(x - globalThis.visualPan.x, y - globalThis.visualPan.y, width, height)
+            }
+        });
+
+        const field  = page.locator(`#${componentId}`),
+              picker = page.locator('.neo-picker-container'),
+              gap    = () => page.evaluate(id => {
+                  const wrapper = document.getElementById(id).querySelector('.neo-input-wrapper').getBoundingClientRect(),
+                        list    = document.querySelector('.neo-picker-container').getBoundingClientRect();
+
+                  // The picker opens below the field, or above it when the view has no room below
+                  return {
+                      x: Math.round(list.left - wrapper.left),
+                      y: Math.round(Math.min(Math.abs(list.top - wrapper.bottom), Math.abs(list.bottom - wrapper.top)))
+                  }
+              }, componentId);
+
+        await field.locator('input.neo-textfield-input').focus();
+        await page.keyboard.press('ArrowDown');
+        await expect(picker).toBeVisible();
+        await expect.poll(gap).toEqual({x: 0, y: 0});
+
+        // A pan without a document scroll, as the keyboard makes: the visual viewport's own event re-aligns
+        await page.evaluate(() => {
+            globalThis.visualPan = {x: 0, y: 200};
+            globalThis.visualViewport.dispatchEvent(new Event('scroll'))
+        });
+        await expect.poll(gap).toEqual({x: 0, y: 0})
     })
 });

@@ -195,6 +195,10 @@ class DomAccess extends Base {
                 passive: true
             });
 
+            // A zoom, or a pan under the on-screen keyboard, moves the visual viewport without a document scroll
+            globalThis.visualViewport?.addEventListener('resize', me.syncAligns, {passive: true});
+            globalThis.visualViewport?.addEventListener('scroll', me.syncAligns, {passive: true});
+
             me.hasDocumentScrollListener = true
         }
 
@@ -304,12 +308,13 @@ class DomAccess extends Base {
         const
             myRect           = me.getBoundingClientRect(data),
             previousPosition = lastAlign?.result?.position, // syncAligns can pass the saved record itself
-            result           = data.result = myRect.alignTo(align);
+            result           = data.result = myRect.alignTo(align),
+            origin           = me.getFixedOrigin(subject);
 
         Object.assign(style, {
             top      : 0,
             left     : 0,
-            transform: `translate(${result.x}px,${result.y}px)`
+            transform: `translate(${result.x - origin.x}px,${result.y - origin.y}px)`
         });
 
         if (result.width !== myRect.width) {
@@ -566,6 +571,32 @@ class DomAccess extends Base {
         }
 
         return returnData
+    }
+
+    /**
+     * @summary Where a `position: fixed` box at `top: 0; left: 0` lies in `getBoundingClientRect()` space.
+     * That is 0,0 unless the browser reads rects against a zoomed or panned visual viewport, which a focus zoom or an
+     * on-screen keyboard produces. A subject that isn't fixed, or a document without a visual viewport, keeps 0,0.
+     * @param {HTMLElement} subject
+     * @returns {{x: Number, y: Number}}
+     * @protected
+     */
+    getFixedOrigin(subject) {
+        if (!globalThis.visualViewport || getComputedStyle(subject).position !== 'fixed') {
+            return {x: 0, y: 0}
+        }
+
+        let probe = this._fixedOriginProbe;
+
+        if (!probe?.isConnected) {
+            probe = this._fixedOriginProbe = document.createElement('div');
+            probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none';
+            document.body.appendChild(probe)
+        }
+
+        const {x, y} = probe.getBoundingClientRect();
+
+        return {x, y}
     }
 
     /**
@@ -1674,8 +1705,8 @@ class DomAccess extends Base {
             {_aligns} = me,
             isScroll  = arg1?.type === 'scroll',
             evtTarget = isScroll ? arg1.target : null,
-            // Document scroll (window) target is document.
-            isDocScroll = isScroll && (evtTarget === document || evtTarget === document.documentElement);
+            // Document scroll (window) target is document. A visual viewport pan moves every target alike.
+            isDocScroll = isScroll && (evtTarget === document || evtTarget === document.documentElement || evtTarget === globalThis.visualViewport);
 
         // Keep all registered aligns aligned on any detected change
         _aligns?.forEach(align => {
