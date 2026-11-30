@@ -48,6 +48,42 @@ async function bootGallery(page) {
     }
 }
 
+/**
+ * @summary Boots the Gallery with transitions on, selects one item, waits for the camera, and returns a depth setter and
+ * a sampler of the largest selected ÷ tile width ratio over the next frames.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<Object>} `{depth, peak}`
+ */
+async function bootLive(page) {
+    await page.goto('/examples/component/gallery/index.html');
+    await expect(page.locator('.neo-gallery-item.neo-selected')).toHaveCount(1);
+
+    const id     = await page.locator('.neo-gallery').first().getAttribute('id'),
+          worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs')),
+          camera = page.locator('.neo-gallery .camera').first(),
+          depth  = value => worker.evaluate(({id, value}) => {Neo.get(id).translateZ = value}, {id, value});
+
+    await worker.evaluate(id => {const view = Neo.get(id); view.selectionModel.select(view.getRecordId(view.store.getAt(4)))}, id);
+    await expect.poll(() => camera.evaluate(node => {
+        const transform = getComputedStyle(node).transform;
+        return transform === 'none' || Math.abs(parseFloat(transform.split('(')[1]) - 1) < 1e-4
+    }), {message: 'the camera returned to rotateY(0)', timeout: 9000}).toBe(true);
+
+    const peak = ms => page.evaluate(ms => new Promise(resolve => {
+        const end = performance.now() + ms;
+        let max = 0;
+        const step = () => {
+            const selected = document.querySelector('.neo-gallery-item.neo-selected .neo-item-wrapper'),
+                  tile     = document.querySelector('.neo-gallery-item:not(.neo-selected) .neo-item-wrapper');
+            if (selected && tile) max = Math.max(max, selected.getBoundingClientRect().width / tile.getBoundingClientRect().width);
+            performance.now() < end ? requestAnimationFrame(step) : resolve(max)
+        };
+        requestAnimationFrame(step)
+    }), ms);
+
+    return {depth, peak}
+}
+
 for (const [label, raise, use] of [
     ['a phone, upright',   1.5, {hasTouch: true, isMobile: true, viewport: {width: 390, height: 844}}],
     ['a phone, landscape', 1.5, {hasTouch: true, isMobile: true, viewport: {width: 844, height: 390}}],
@@ -65,6 +101,20 @@ for (const [label, raise, use] of [
                 expect(ratio, `selected ÷ tile width at depth ${depth}`).toBeGreaterThan(raise - 0.1);
                 expect(ratio, `selected ÷ tile width at depth ${depth}`).toBeLessThan(raise + 0.1);
                 expect(offset, `centre offset at depth ${depth}, against 10 % of the tile width`).toBeLessThanOrEqual(slotWidth * 0.1)
+            }
+        })
+
+        test(`keeps ${raise}× while the depth returns to zero, with transitions on`, async ({page}) => {
+            const {depth, peak} = await bootLive(page);
+
+            for (const from of [-965, -4500]) {
+                await depth(from);
+                await page.waitForTimeout(800);
+
+                const sampling = peak(900);
+                await depth(0);
+                expect(await sampling, `the largest selected ÷ tile ratio from ${from} back to 0`).toBeLessThan(raise + 0.1);
+                await page.waitForTimeout(800)
             }
         })
     })

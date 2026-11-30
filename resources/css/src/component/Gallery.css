@@ -76,6 +76,10 @@
         transition-duration: 550ms;
     }
 
+    .neo-gallery-moving .neo-item-wrapper {
+        transition: none; /* a depth change moves the lift at once, so the raise keeps its size */
+    }
+
     .neo-selected {
         .neo-item-wrapper {
             opacity  : .95;

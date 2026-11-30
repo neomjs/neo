@@ -172,6 +172,12 @@ class Gallery extends Component {
          */
         swipeNavigation: false,
         /**
+         * The pending removal of `neo-gallery-moving` after the scene last moved
+         * @member {Number|null} moveTimeout=null
+         * @protected
+         */
+        moveTimeout: null,
+        /**
          * The setTimeout() ids for calls which can get cancelled
          * @member {Array} transitionTimeouts=[]
          * @protected
@@ -751,13 +757,27 @@ class Gallery extends Component {
      * @summary Moves the scene to `translateX`, `translateY` and `translateZ`, and publishes the depth as
      * `--neo-gallery-depth`, which the selected item's lift reads to keep its raise the same size at any depth.
      * The variable sits on the origin node, which no `style` change of the component replaces, and the items inherit it.
+     * While the scene moves, `neo-gallery-moving` on the origin keeps the selected item's lift from animating behind it.
      */
     moveOrigin() {
-        let me    = this,
-            style = me.vdom.cn[0].style;
+        let me     = this,
+            origin = me.vdom.cn[0],
+            {style} = origin;
 
         style.transform             = me.translate3d(me.translateX, me.translateY, me.translateZ);
         style['--neo-gallery-depth'] = me.translateZ + 'px';
+
+        // While the scene moves, the selected item's lift follows at once: its transition belongs to selection changes
+        NeoArray.add(origin.cls, 'neo-gallery-moving');
+        clearTimeout(me.moveTimeout);
+
+        me.moveTimeout = setTimeout(() => {
+            if (!me.isDestroyed) {
+                NeoArray.remove(origin.cls, 'neo-gallery-moving');
+                me.update()
+            }
+        }, 150);
+
         me.update()
     }
 
