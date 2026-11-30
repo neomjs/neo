@@ -1,0 +1,30 @@
+/* Portal examples/List, every theme: role defaults. Theme Neo keeps its released values in theme-neo (#22873) */
+[class*="neo-theme-"] {
+    --neo-portal-examples-list-band-background-color          : color-mix(in srgb, var(--neo-color-background-surface-raised) 93%, transparent);
+    --neo-portal-examples-list-band-border-color              : color-mix(in srgb, var(--neo-color-border-accent) 62%, transparent);
+    --neo-portal-examples-list-band-color                     : var(--neo-color-text-default);
+    --neo-portal-examples-list-band-muted-color               : var(--neo-color-text-muted);
+    --neo-portal-examples-list-cue-color                      : var(--neo-color-text-on-accent);
+    --neo-portal-examples-list-edge-border-color              : var(--neo-color-border-default);
+    --neo-portal-examples-list-edge-box-shadow-color          : var(--neo-color-shadow-ring);
+    --neo-portal-examples-list-box-shadow-color-focus         : var(--neo-color-focus-ring);
+    --neo-portal-examples-list-glint-core-background-color    : color-mix(in srgb, var(--neo-color-text-on-accent) 55%, transparent);
+    --neo-portal-examples-list-glint-edge-background-color    : color-mix(in srgb, var(--neo-color-background-accent) 30%, transparent);
+    --neo-portal-examples-list-background-color-hover         : var(--neo-color-background-accent);
+    --neo-portal-examples-list-border-color-hover             : var(--neo-color-border-accent);
+    --neo-portal-examples-list-light-background-color-hover   : color-mix(in srgb, var(--neo-color-background-accent) 48%, transparent);
+    --neo-portal-examples-list-box-shadow-hover               : var(--neo-elevation-3);
+    --neo-portal-examples-list-link-color-hover               : var(--neo-color-text-accent);
+    --neo-portal-examples-list-pill-background-color          : color-mix(in srgb, var(--neo-color-background-inverse) 88%, transparent);
+    --neo-portal-examples-list-pill-border-color              : color-mix(in srgb, var(--neo-color-border-subtle) 16%, transparent);
+    --neo-portal-examples-list-pill-color                     : var(--neo-color-text-inverse);
+    --neo-portal-examples-list-background-color-selected      : var(--neo-color-background-accent);
+    --neo-portal-examples-list-border-color-selected          : var(--neo-color-border-accent);
+    --neo-portal-examples-list-deep-background-color-selected : var(--neo-color-background-accent-hover);
+    --neo-portal-examples-list-glow-box-shadow-selected       : 0 0 22px -8px color-mix(in srgb, var(--neo-color-focus-ring) 46%, transparent);
+    --neo-portal-examples-list-light-background-color-selected: color-mix(in srgb, var(--neo-color-background-accent) 26%, transparent);
+    --neo-portal-examples-list-color-selected                 : var(--neo-color-text-accent);
+    --neo-portal-examples-list-box-shadow                     : var(--neo-elevation-2);
+    --neo-portal-examples-list-surface-background-color       : var(--neo-color-background-surface-raised);
+    --neo-portal-examples-list-color                          : var(--neo-color-text-default);
+}
