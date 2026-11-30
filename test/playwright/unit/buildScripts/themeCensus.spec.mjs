@@ -85,7 +85,7 @@ const
  * Pairs written on the roles alone. Until the last shared package binds its variables in theme-base, each
  * inherits the same recorded reads; a pair with a Neo or classic folder of its own gets no allowance.
  */
-const DEVELOPMENT_PAIRS = ['neo-theme-material', 'neo-theme-mnemosyne'];
+const DEVELOPMENT_PAIRS = ['neo-theme-blue-slate', 'neo-theme-material', 'neo-theme-mnemosyne'];
 
 /**
  * @summary The shared-package reads allowed to a development pair on 14.0.0.
@@ -129,10 +129,11 @@ test.describe('theme-census — the shape of the theme tree, as counts anyone ca
             known                = new Set(Object.entries(inventory).flatMap(([prefix, endings]) => endings.map(end => `--neo-${prefix}-${end}`)));
 
         expect(census.pairs.map(({dark, light}) => [dark, light])).toEqual([
-            ['neo-theme-material-dark',  'neo-theme-material-light'],
-            ['neo-theme-mnemosyne-dark', 'neo-theme-mnemosyne-light'],
-            ['neo-theme-neo-dark',       'neo-theme-neo-light'],
-            ['theme-dark',              'theme-light']
+            ['neo-theme-blue-slate-dark',  'neo-theme-blue-slate-light'],
+            ['neo-theme-dark',             'neo-theme-light'],
+            ['neo-theme-material-dark',    'neo-theme-material-light'],
+            ['neo-theme-mnemosyne-dark',   'neo-theme-mnemosyne-light'],
+            ['neo-theme-neo-dark',         'neo-theme-neo-light']
         ]);
         expect(Object.values(census.themes).flatMap(theme => Object.values(theme.unresolved).flat()).filter(name => name in RUNTIME_PROPERTIES)).toEqual([]);
 

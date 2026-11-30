@@ -56,10 +56,9 @@
 }
 
 .examples-layouts-frame {
-    background-color: var(--neo-examples-layouts-panel-background-color);
-    border          : 1px solid var(--neo-examples-layouts-border-color);
-    border-radius   : 8px;
-    padding         : 10px 12px 12px;
+    border       : 1px solid var(--neo-examples-layouts-border-color);
+    border-radius: 8px;
+    padding      : 10px 12px 12px;
 }
 
 .examples-layouts-frame-title {

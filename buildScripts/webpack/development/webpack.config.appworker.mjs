@@ -1,5 +1,6 @@
 import fs                                                                from 'fs-extra';
 import path                                                              from 'path';
+import webpack                                                           from 'webpack';
 import {spawnSync}                                                       from 'child_process';
 import {copyDistAppAssets, copyDistExampleFavicon, excludedResourcesFor} from '../../util/distAppAssets.mjs';
 import workerContextRebasePlugin                                         from '../workerContextRebasePlugin.mjs';
@@ -172,6 +173,7 @@ export default env => {
         },
 
         plugins: [
+            new webpack.DefinePlugin({NEO_DEVELOPMENT_ENGINE_SOURCE: JSON.stringify(path.posix.join(neoPath, 'src'))}),
             workerContextRebasePlugin(insideNeo, cwd),
             ...plugins
         ],

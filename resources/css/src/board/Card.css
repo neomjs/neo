@@ -3,7 +3,7 @@
 .neo-board-card {
     background   : var(--neo-board-card-background);
     border       : 1px solid var(--neo-board-card-border-color);
-    border-left  : 3px solid var(--neo-board-card-accent-color, var(--neo-board-card-border-color));
+    border-left  : var(--neo-board-card-accent-width) solid var(--neo-board-card-accent-color, var(--neo-board-card-border-color));
     border-radius: var(--neo-board-border-radius);
     box-shadow   : var(--neo-board-card-box-shadow);
     box-sizing   : border-box;
@@ -62,7 +62,7 @@
         border-radius: var(--neo-board-border-radius);
         box-sizing   : border-box;
         content      : '';
-        inset        : -1px -1px -1px -3px;
+        inset        : -1px -1px -1px calc(-1 * var(--neo-board-card-accent-width));
         position     : absolute;
         visibility   : visible;
     }

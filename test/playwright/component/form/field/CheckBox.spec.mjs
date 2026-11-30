@@ -57,6 +57,32 @@ function configChecked(page, id) {
     return page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'checked'}), id)
 }
 
+for (const [type, ntype, emptyGlyph] of [['CheckBox', 'checkboxfield', '\uf0c8'], ['Radio', 'radiofield', '\uf111']]) {
+    test('Cyberpunk draws the ' + type + ' state glyphs in the icon font', async ({page}) => {
+        const theme = 'neo-theme-cyberpunk';
+
+        await page.route('**/empty-viewport/neo-config.json', async route => {
+            const response = await route.fetch();
+            await route.fulfill({json: {...await response.json(), themes: [theme]}})
+        });
+        await page.goto('/test/playwright/component/apps/empty-viewport/index.html');
+        await expect(page.locator('#component-test-viewport')).toBeAttached();
+
+        const id    = await createCheckBox(page, {importPath: '../form/field/' + type + '.mjs', ntype, checked: false, theme}),
+              icon  = page.locator('#' + id + ' .neo-checkbox-icon'),
+              paint = () => icon.evaluate(node => {
+                  const style = getComputedStyle(node, '::before');
+                  return [style.fontFamily, style.content]
+              }),
+              iconFont = expect.stringContaining('Font Awesome');
+
+        await expect.poll(paint).toEqual([iconFont, expect.stringContaining(emptyGlyph)]);
+        await clickTarget(page, id).click();
+        await expect(page.locator('#' + id + ' input')).toBeChecked();
+        await expect.poll(paint).toEqual([iconFont, expect.stringContaining('\uf00c')])
+    })
+}
+
 /**
  * @summary A checkbox's checked state, in both directions and under a burst.
  *

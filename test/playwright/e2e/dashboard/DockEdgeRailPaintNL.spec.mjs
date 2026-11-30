@@ -30,8 +30,10 @@ import {test, expect} from '../../fixtures.mjs';
 // The workstation's pre-promotion reading, captured on `dev` before the engine rule existed.
 // Pinned as literals on purpose: a value re-derived from the same tokens the change introduced
 // would agree with itself no matter what the promotion did to it.
+// The background is Blue Slate's: its rail mix reads the canvas (`neutral-950`), ΔE_ok 0.016 from the shipped colour on
+// `neutral-900`, which no role reads.
 const WORKSTATION_BASELINE = {
-    background: 'color(srgb 0.111373 0.226275 0.233255)',
+    background: 'color(srgb 0.101725 0.210196 0.210745)',
     border    : '1px solid color(srgb 0.263216 0.565647 0.547137)',
     radius    : '7px',
     shadow    : 'color(srgb 0.368627 0.917647 0.831373 / 0.12) 0px 0px 22px 0px',

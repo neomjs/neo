@@ -31,7 +31,6 @@
     }
 
     .neo-phone-settings-section {
-        background   : var(--neo-phone-settings-section-background-color);
         border       : 1px solid var(--neo-phone-settings-section-border-color);
         border-radius: var(--neo-phone-settings-section-border-radius);
         gap          : 10px;

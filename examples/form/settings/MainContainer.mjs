@@ -36,6 +36,7 @@ class MainContainer extends Viewport {
                 module: Container,
                 cls   : ['neo-phone-settings-section'],
                 layout: {ntype: 'vbox', align: 'stretch'},
+                raised: true,
                 items : {
                     heading: {module: Component, tag: 'h2', text: 'Audio'},
                     volume : {
@@ -165,6 +166,7 @@ class MainContainer extends Viewport {
                 module: Container,
                 cls   : ['neo-phone-settings-section'],
                 layout: {ntype: 'vbox', align: 'stretch'},
+                raised: true,
                 items : {
                     heading : {module: Component, tag: 'h2', text: 'Video'},
                     autoplay: {

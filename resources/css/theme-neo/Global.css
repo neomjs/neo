@@ -226,6 +226,7 @@
 
     /* ── Type: one variable per property, never a font shorthand ──────────────────────────────────────── */
     --neo-font-family-sans            : 'Source Sans 3', sans-serif;
+    --neo-font-family-display         : var(--neo-font-family-sans);
     --neo-font-family-mono            : 'Source Code Pro', monospace;
     --neo-font-smoothing              : antialiased;
     --neo-font-weight-regular         : 400;

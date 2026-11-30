@@ -501,6 +501,53 @@ test.describe('Board, basic example: one store, two views', () => {
         await testInfo.attach('board-basic-390', {body: await page.screenshot(), contentType: 'image/png'})
     });
 
+    test('phone landscape keeps a full card row and the table on screen', async ({page, neuralLink}, testInfo) => {
+        await page.setViewportSize({width: 402, height: 714});
+        await open(page, neuralLink);
+
+        const panels  = page.locator('.board-example-body'),
+              measure = () => panels.evaluate(node => {
+                  const board     = node.querySelector('.neo-board'),
+                        boardRect = board.getBoundingClientRect(),
+                        table     = node.querySelector('.board-example-list'),
+                        row       = table.querySelector('.neo-grid-row')?.getBoundingClientRect(),
+                        cards     = [...board.querySelectorAll('.neo-board-column-body')].filter(column => {
+                            const body = column.getBoundingClientRect(),
+                                  card = column.querySelector('.neo-board-card')?.getBoundingClientRect();
+
+                            return card?.height > 0 && card.top >= Math.max(body.top, boardRect.top) &&
+                                card.bottom <= Math.min(body.bottom, boardRect.bottom, innerHeight)
+                        }).length;
+
+                  return {
+                      cards,
+                      horizontalScroll: board.scrollWidth > board.clientWidth,
+                      tableHeight     : table.offsetHeight,
+                      tableRowVisible : row?.height > 0 && row.bottom <= Math.min(table.getBoundingClientRect().bottom, innerHeight)
+                  }
+              });
+
+        await expect.poll(async () => (await measure()).tableHeight).toBe(260);
+
+        for (const [width, height] of [[714, 402], [844, 390]]) {
+            await page.setViewportSize({width, height});
+            await expect.poll(measure, `${width} × ${height}`).toMatchObject({
+                cards: 5, horizontalScroll: true, tableRowVisible: true
+            });
+            await testInfo.attach(`board-basic-${width}x${height}`, {body: await page.screenshot(), contentType: 'image/png'})
+        }
+
+        await page.setViewportSize({width: 640, height: 320});
+        await panels.evaluate(node => {node.scrollTop = node.scrollHeight});
+        await expect.poll(async () => (await measure()).tableRowVisible, 'the table can scroll into view with short browser chrome').toBe(true);
+        await panels.evaluate(node => {node.scrollTop = 0});
+
+        for (const [width, height] of [[402, 714], [1440, 900]]) {
+            await page.setViewportSize({width, height});
+            await expect.poll(async () => (await measure()).tableHeight, `${width} × ${height}`).toBe(260)
+        }
+    });
+
     test('with swimlanes, every lane header reads toggle, title and count from its start and keeps them in view, also on a board narrower than its columns', async ({page, neuralLink}) => {
         const {app, boardId, storeId} = await open(page, neuralLink),
               lanes                   = ['Alpha', 'Beta', 'Gamma'],
@@ -859,5 +906,219 @@ test.describe('Board, basic example: one store, two views', () => {
         expect((await records('backlog')).some(record => record.id === 1)).toBe(false);
         expect((await records('ready')).filter(record => record.id === 1)).toHaveLength(1);
         await expect(row).toContainText('Ready')
+    })
+});
+
+/**
+ * @summary On a phone the board shows one column and a sliver of the next: a card held near the board's edge scrolls
+ * the board, and held near a column's top or bottom edge it scrolls that column, while the pointer stays still.
+ */
+test.describe('Board, basic example at 402 × 714: a held card scrolls the board and its columns', () => {
+    test.setTimeout(120000);
+    test.use({viewport: {height: 714, width: 402}});
+
+    const
+        scrollOf = locator => locator.evaluate(el => ({
+            left   : Math.round(el.scrollLeft),
+            maxLeft: el.scrollWidth - el.clientWidth,
+            maxTop : el.scrollHeight - el.clientHeight,
+            top    : Math.round(el.scrollTop)
+        })),
+        // Touch input through CDP, armed before the page loads, as the hold-to-drag test above does
+        armTouch = async page => {
+            const cdp = await page.context().newCDPSession(page);
+
+            await cdp.send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 1});
+            await page.addInitScript(() => {
+                Object.defineProperty(navigator, 'maxTouchPoints', {configurable: true, get: () => 1})
+            });
+
+            return (type, points) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints: points})
+        };
+
+    test('a card held at the board\'s right edge scrolls it until the last column, drops there, and held at the left edge scrolls back', async ({page, neuralLink}) => {
+        const {boardId, records} = await open(page, neuralLink),
+              board              = page.locator(`[id="${boardId}"]`),
+              boardBox           = await board.boundingBox(),
+              cardId             = `${boardId}__card__1`,
+              start              = await scrollOf(board);
+
+        expect(start.left, 'the board opens at its first column').toBe(0);
+        expect(start.maxLeft, 'the board is wider than the phone').toBeGreaterThan(200);
+
+        let from = await page.locator(`[id="${cardId}"]`).boundingBox(),
+            y    = Math.round(from.y + from.height / 2);
+
+        await page.mouse.move(from.x + from.width / 2, y);
+        await page.mouse.down();
+        await page.mouse.move(from.x + from.width / 2 + 20, y, {steps: 4});
+        await expect(page.locator('.neo-dragproxy')).toHaveCount(1);
+
+        // Held still, 8px inside the board's right edge: only the zone can move the board now
+        await page.mouse.move(boardBox.x + boardBox.width - 8, y, {steps: 8});
+        await expect.poll(async () => start.maxLeft - (await scrollOf(board)).left, {message: 'the held card scrolls the board to its end', timeout: 15000})
+            .toBeLessThanOrEqual(1);
+
+        const done = await page.locator(`[id="${boardId}__col__done"]`).boundingBox();
+
+        expect(done.x + done.width, 'the last column is reachable').toBeLessThanOrEqual(boardBox.x + boardBox.width + 1);
+
+        await page.mouse.move(done.x + done.width / 2, y, {steps: 8});
+        await expect(page.locator(`[id="${boardId}__col__done"] .neo-board-card-slot`), 'the card enters Done').toHaveCount(1);
+        await page.mouse.up();
+
+        await expect.poll(async () => (await records('done')).some(record => record.id === 1), {message: 'card 1 is a Done record'}).toBe(true);
+        await expect(page.locator('.neo-dragproxy')).toHaveCount(0);
+
+        from = await page.locator(`[id="${cardId}"]`).boundingBox();
+        y    = Math.round(from.y + from.height / 2);
+
+        await page.mouse.move(from.x + from.width / 2, y);
+        await page.mouse.down();
+        await page.mouse.move(from.x + from.width / 2 - 20, y, {steps: 4});
+        await expect(page.locator('.neo-dragproxy')).toHaveCount(1);
+
+        await page.mouse.move(boardBox.x + 8, y, {steps: 8});
+        await expect.poll(async () => (await scrollOf(board)).left, {message: 'held at the left edge, the board scrolls back', timeout: 15000})
+            .toBe(0);
+
+        const backlog = await page.locator(`[id="${boardId}__col__backlog"]`).boundingBox();
+
+        await page.mouse.move(backlog.x + backlog.width / 2, y, {steps: 8});
+        await expect(page.locator(`[id="${boardId}__col__backlog"] .neo-board-card-slot`), 'the card enters Backlog').toHaveCount(1);
+        await page.mouse.up();
+
+        await expect.poll(async () => (await records('backlog')).some(record => record.id === 1), {message: 'card 1 is a Backlog record again'}).toBe(true)
+    });
+
+    test('a touch hold-to-drag held at the board\'s right edge scrolls it until the last column and drops there', async ({page, neuralLink}) => {
+        const touch              = await armTouch(page),
+              {boardId, records} = await open(page, neuralLink),
+              board              = page.locator(`[id="${boardId}"]`),
+              boardBox           = await board.boundingBox(),
+              from               = await page.locator(`[id="${boardId}__card__1"]`).boundingBox(),
+              start              = await scrollOf(board),
+              x                  = Math.round(from.x + from.width / 2),
+              y                  = Math.round(from.y + from.height / 2),
+              edge               = Math.round(boardBox.x + boardBox.width - 8);
+
+        await touch('touchStart', [{x, y}]);
+        await expect(page.locator('.neo-dragproxy'), 'the long press arms the drag').toHaveCount(1);
+
+        for (let step = 1; step <= 8; step++) {
+            await touch('touchMove', [{x: Math.round(x + (edge - x) * step / 8), y}])
+        }
+
+        await expect.poll(async () => start.maxLeft - (await scrollOf(board)).left, {message: 'the held finger scrolls the board to its end', timeout: 15000})
+            .toBeLessThanOrEqual(1);
+
+        const done  = await page.locator(`[id="${boardId}__col__done"]`).boundingBox(),
+              dropX = Math.round(done.x + done.width / 2);
+
+        for (let step = 1; step <= 4; step++) {
+            await touch('touchMove', [{x: Math.round(edge + (dropX - edge) * step / 4), y}])
+        }
+
+        await expect(page.locator(`[id="${boardId}__col__done"] .neo-board-card-slot`), 'the card enters Done').toHaveCount(1);
+        await touch('touchEnd', []);
+
+        await expect.poll(async () => (await records('done')).some(record => record.id === 1), {message: 'card 1 is a Done record'}).toBe(true);
+        await expect(page.locator('.neo-dragproxy')).toHaveCount(0)
+    });
+
+    test('a card held near a long column\'s bottom edge scrolls the column and lands there; the column keeps its position, and its top edge scrolls back', async ({page, neuralLink}) => {
+        const board                                    = await open(page, neuralLink),
+              {app, boardId, column, records, storeId} = board,
+              body                                     = column('backlog').locator('.neo-board-column-body');
+
+        // 30 cards a column, every one rendered: a long column that does not window
+        await seedSliced(app, boardId, storeId, 30, null);
+        await expect.poll(async () => (await board.domOrder('backlog')).length, {message: 'Backlog renders its 30 cards'}).toBe(30);
+
+        const start = await scrollOf(body);
+
+        expect(start.maxTop, 'Backlog is taller than its viewport').toBeGreaterThan(400);
+
+        const bodyBox = await body.boundingBox(),
+              from    = await page.locator(`[id="${boardId}__card__backlog-0"]`).boundingBox(),
+              x       = Math.round(from.x + from.width / 2),
+              y       = Math.round(from.y + from.height / 2);
+
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y + 10, {steps: 4});
+        await expect(page.locator('.neo-dragproxy')).toHaveCount(1);
+
+        // Held still, 8px inside the column body's bottom edge
+        await page.mouse.move(x, Math.round(bodyBox.y + bodyBox.height - 8), {steps: 8});
+        await expect.poll(async () => (await scrollOf(body)).top, {message: 'the held card scrolls Backlog to its end', timeout: 15000})
+            .toBeGreaterThanOrEqual(start.maxTop - 1);
+        await expect(page.locator(`[id="${boardId}__card__backlog-0"]`), 'the held card stays rendered').toHaveCount(1);
+
+        const end = (await scrollOf(body)).top;
+
+        await page.mouse.up();
+
+        await expect.poll(async () => (await records('backlog')).findIndex(record => record.id === 'backlog-0'), {message: 'backlog-0 lands among the last cards'})
+            .toBeGreaterThan(20);
+        expect((await scrollOf(body)).top, 'the drop keeps the column where the drag scrolled it').toBeGreaterThanOrEqual(end - 1);
+
+        const moved = await page.locator(`[id="${boardId}__card__backlog-0"]`).boundingBox();
+
+        await page.mouse.move(x, Math.round(moved.y + moved.height / 2));
+        await page.mouse.down();
+        await page.mouse.move(x, Math.round(moved.y + moved.height / 2) - 10, {steps: 4});
+        await expect(page.locator('.neo-dragproxy')).toHaveCount(1);
+
+        await page.mouse.move(x, Math.round(bodyBox.y + 8), {steps: 8});
+        await expect.poll(async () => (await scrollOf(body)).top, {message: 'held at the top edge, Backlog scrolls back to its start', timeout: 15000})
+            .toBe(0);
+
+        await page.keyboard.press('Escape');
+        await page.mouse.up();
+        await expect(page.locator('.neo-dragproxy')).toHaveCount(0)
+    });
+
+    test('a card held near a windowed column\'s bottom edge scrolls it while the held card stays rendered, and the cancel keeps the position', async ({page, neuralLink}) => {
+        const board                           = await open(page, neuralLink),
+              {app, boardId, column, storeId} = board,
+              body                            = column('backlog').locator('.neo-board-column-body'),
+              cardId                          = `${boardId}__card__backlog-1`;
+
+        // 60 cards a column, 20 rendered at a time
+        await seedSliced(app, boardId, storeId, 60, 20);
+        await expect.poll(async () => (await board.domOrder('backlog')).length, {message: 'Backlog windows its 60 cards'}).toBeLessThan(60);
+
+        const bodyBox = await body.boundingBox(),
+              from    = await page.locator(`[id="${cardId}"]`).boundingBox(),
+              x       = Math.round(from.x + from.width / 2),
+              y       = Math.round(from.y + from.height / 2);
+
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y + 10, {steps: 4});
+        await expect(page.locator('.neo-dragproxy')).toHaveCount(1);
+
+        await page.mouse.move(x, Math.round(bodyBox.y + bodyBox.height - 8), {steps: 8});
+        await expect.poll(async () => (await scrollOf(body)).top, {message: 'the held card scrolls Backlog', timeout: 15000})
+            .toBeGreaterThan(300);
+        await expect(page.locator(`[id="${cardId}"]`), 'the held card stays rendered').toHaveCount(1);
+
+        // The scroll settles once the window's rendered cards end
+        await expect.poll(async () => {
+            const before = (await scrollOf(body)).top;
+            await page.waitForTimeout(250);
+            return before === (await scrollOf(body)).top
+        }, {message: 'Backlog holds still', timeout: 15000}).toBe(true);
+
+        const held = (await scrollOf(body)).top;
+
+        await page.keyboard.press('Escape');
+        await page.mouse.up();
+        await expect(page.locator('.neo-dragproxy')).toHaveCount(0);
+
+        await expect.poll(async () => Math.abs((await scrollOf(body)).top - held), {message: 'the cancel keeps Backlog where the drag scrolled it'})
+            .toBeLessThanOrEqual(1);
+        await expect(page.locator(`[id="${boardId}__card__backlog-1"]`), 'and its window follows the scroll again').toHaveCount(0)
     })
 });

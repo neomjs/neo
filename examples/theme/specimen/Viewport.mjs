@@ -59,7 +59,7 @@ class SpecimenViewport extends Viewport {
                     cellEditing: true,
                     height     : 230,
                     id         : 'specimen-grid',
-                    viewConfig : {selectionModel: CellRow},
+                    view       : {selectionModel: CellRow},
                     columns    : [{
                         dataField: 'id',
                         text     : 'Record',

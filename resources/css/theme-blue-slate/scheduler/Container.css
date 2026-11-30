@@ -1,0 +1,10 @@
+/* Scheduler paint from the released Neo pair. */
+:where(.neo-theme-blue-slate-light, .neo-theme-blue-slate-dark) {
+    --neo-scheduler-bar-amber-background     : light-dark(#fef3c7, #3f2b14);
+    --neo-scheduler-bar-amber-border-color   : light-dark(#d97706, #fbbf24);
+    --neo-scheduler-bar-emerald-background   : light-dark(#d1fae5, #13392e);
+    --neo-scheduler-bar-emerald-border-color : light-dark(#059669, #34d399);
+    --neo-scheduler-bar-violet-background    : light-dark(#ede9fe, #2d1f47);
+    --neo-scheduler-bar-violet-border-color  : light-dark(#7c3aed, #a78bfa);
+    --neo-scheduler-drag-preview-box-shadow  : 0 5px 18px rgb(0 0 0 / .28);
+}

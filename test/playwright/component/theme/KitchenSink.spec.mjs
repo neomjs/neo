@@ -1,0 +1,143 @@
+import {expect, test} from '@playwright/test';
+
+const APP   = '/examples/theme/kitchenSink/index.html',
+      DARK  = 'neo-theme-neo-dark',
+      LIGHT = 'neo-theme-neo-light';
+
+/**
+ * @summary Opens the kitchen sink on a theme and collects every console error and page error it raises.
+ * @param {import('@playwright/test').Page} page
+ * @param {String} theme
+ * @returns {Promise<Object>}
+ */
+async function openKitchenSink(page, theme) {
+    const errors = [];
+
+    page.on('console', message => message.type() === 'error' && errors.push(message.text()));
+    page.on('pageerror', error => errors.push(error.message));
+
+    await page.goto(`${APP}?theme=${theme}`);
+
+    const view = page.locator('.neo-kitchen-sink');
+
+    await expect(view.locator('.neo-kitchen-sink-card')).toHaveCount(22);
+
+    return {errors, view}
+}
+
+/**
+ * @summary Sets the viewport's theme inside the App worker, the one write the switcher makes, without moving focus.
+ * @param {import('@playwright/test').Page} page
+ * @param {String} theme
+ */
+async function switchTheme(page, theme) {
+    const worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs')),
+          id     = await page.locator('.neo-kitchen-sink').getAttribute('id');
+
+    expect(worker, 'the example runs its own App worker').toBeDefined();
+    await worker.evaluate(([viewportId, value]) => {Neo.getComponent(viewportId).theme = value}, [id, theme])
+}
+
+test.describe('Theme kitchen sink', () => {
+    test('status badges have a compact default and keep trailing icons opt-in', async ({page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+
+        const {errors, view} = await openKitchenSink(page, 'neo-theme-dark'),
+              badges         = view.locator('.neo-status-badge'),
+              selectors      = {
+                  alert  : 'sideIconAlert',
+                  error  : 'sideIconError',
+                  info   : 'sideIconInfo',
+                  neutral: 'sideIconNeutral',
+                  success: 'sideIconSuccess'
+              },
+              worker         = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
+
+        await expect(badges).toHaveCount(5);
+        await expect(badges.locator('.neo-state-glyph')).toHaveCount(5);
+        await expect(badges.locator('.fa-registered')).toHaveCount(0);
+
+        const info   = view.locator('.neo-status-badge.neo-state-info'),
+              row    = view.locator('.neo-kitchen-sink-row').filter({has: page.locator('.neo-status-badge')}),
+              infoId = await info.getAttribute('id');
+
+        await expect(info).toHaveCSS('gap', '4px');
+        await expect(info).toHaveCSS('padding', '2px 8px');
+        await expect(info.locator('.neo-state-text')).toHaveCSS('font-size', '12px');
+        await expect.poll(() => row.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+
+        const instances = await badges.evaluateAll(nodes => nodes.map(node => ({
+            id: node.id, state: [...node.classList].find(cls => cls.startsWith('neo-state-')).slice(10)
+        })));
+
+        for (const {id, state} of instances) {
+            await worker.evaluate(([id, config]) => {Neo.getComponent(id)[config] = 'fa fa-arrow-right'}, [id, selectors[state]])
+        }
+
+        await expect(badges.locator('.fa-arrow-right')).toHaveCount(5);
+
+        const badge = view.locator(`[id="${infoId}"]`),
+              set   = config => worker.evaluate(([id, values]) => Neo.getComponent(id).set(values), [infoId, config]);
+
+        await set({state: 'neutral'});
+        await expect(badge.locator('.neo-state-text')).toHaveText('Neutral');
+        await expect(badge.locator('.neo-state-glyph')).toHaveCount(1);
+        await set({state: 'info'});
+        await expect(badge.locator('.fa-arrow-right')).toHaveCount(1);
+
+        await set({deactivateSideIcons: true});
+        await expect(badge.locator('.neo-state-glyph')).toHaveCount(1);
+        await set({deactivateSideIcons: false});
+        await expect(badge.locator('.fa-arrow-right')).toHaveCount(1);
+        await set({sideIconInfo: ['fa', 'fa-arrow-left']});
+        await expect(badge.locator('.fa-arrow-left')).toHaveCount(1);
+        await expect(badge.locator('.fa-arrow-right')).toHaveCount(0);
+        await set({sideIconInfo: null});
+        await expect(badge.locator('.neo-state-glyph')).toHaveCount(1);
+        await expect(badge.locator('.fa-info')).toHaveCount(1);
+        expect(errors).toEqual([])
+    });
+
+    test('a switch repaints the cards and keeps a selection, an edit and an open picker', async ({page}) => {
+        const {errors, view} = await openKitchenSink(page, LIGHT),
+              blair          = view.locator('.neo-list-item', {hasText: 'Blair'}),
+              project        = view.getByLabel('Project', {exact: true}),
+              status         = view.getByLabel('Status', {exact: true}),
+              picker         = page.locator('.neo-picker-container'),
+              ink            = () => project.evaluate(input => getComputedStyle(input).color);
+
+        await expect(view).toHaveClass(new RegExp(`\\b${LIGHT}\\b`));
+
+        const lightInk = await ink();
+
+        await blair.click();
+        await expect(blair).toHaveClass(/\bneo-selected\b/);
+        await project.fill('Atlas 2');
+        await status.click();
+        await status.press('ArrowDown');
+        await expect(picker).toBeVisible();
+
+        await switchTheme(page, DARK);
+
+        await expect(view).toHaveClass(new RegExp(`\\b${DARK}\\b`));
+        await expect.poll(ink, {message: 'the field reads the dark text role'}).not.toBe(lightInk);
+        await expect(blair).toHaveClass(/\bneo-selected\b/);
+        await expect(project).toHaveValue('Atlas 2');
+        await expect(picker).toBeVisible();
+        await expect(picker).toHaveClass(new RegExp(`\\b${DARK}\\b`));
+        expect(errors).toEqual([])
+    });
+
+    test('the filter narrows the cards by family or purpose', async ({page}) => {
+        const {errors, view} = await openKitchenSink(page, DARK),
+              filter         = view.getByPlaceholder('Filter by family or purpose'),
+              visible        = view.locator('.neo-kitchen-sink-card:visible h2');
+
+        await filter.fill('time');
+        await expect(visible).toHaveText(['Calendar', 'Gantt', 'Scheduler', 'Timeline'], {useInnerText: true});
+
+        await filter.fill('');
+        await expect(visible).toHaveCount(22);
+        expect(errors).toEqual([])
+    })
+});

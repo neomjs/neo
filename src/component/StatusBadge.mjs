@@ -2,6 +2,8 @@ import Base     from '../component/Base.mjs';
 import NeoArray from '../util/Array.mjs';
 
 /**
+ * @summary Shows a status label with its leading state icon and an optional trailing icon.
+ * Configure a `sideIcon*` for any state that needs a trailing icon. The icon toggles can hide either slot.
  * @class Neo.component.StatusBadge
  * @extends Neo.component.Base
  */
@@ -35,17 +37,15 @@ class StatusBadge extends Base {
          */
         currentStateIcon: null,
         /**
-         * @member {String[]} currentSideIcon=null
+         * @member {String[]|null} currentSideIcon=null
          */
         currentSideIcon: null,
         /**
-         * false calls Neo.Main.setRoute()
-         * @member {Boolean} deactivateStateIcons=false
+         * @member {Boolean} deactivateStateIcons_=false Hides the leading state icon.
          */
         deactivateStateIcons_: false,
         /**
-         * false calls Neo.Main.setRoute()
-         * @member {Boolean} deactivateSideIcons=false
+         * @member {Boolean} deactivateSideIcons_=false Hides the configured trailing icon.
          */
         deactivateSideIcons_: false,
         /**
@@ -94,25 +94,25 @@ class StatusBadge extends Base {
          */
         labelSuccess_: 'Success',
         /**
-         * @member {String} sideIconAlert='fa fa-registered'
+         * @member {String|String[]|null} sideIconAlert_=null Trailing icon classes for the alert state.
          */
-        sideIconAlert_: 'fa fa-registered',
+        sideIconAlert_: null,
         /**
-         * @member {String} sideIconError='fa fa-registered'
+         * @member {String|String[]|null} sideIconError_=null Trailing icon classes for the error state.
          */
-        sideIconError_: 'fa fa-registered',
+        sideIconError_: null,
         /**
-         * @member {String} sideIconInfo='fa fa-registered'
+         * @member {String|String[]|null} sideIconInfo_=null Trailing icon classes for the info state.
          */
-        sideIconInfo_: 'fa fa-registered',
+        sideIconInfo_: null,
         /**
-         * @member {String} sideIconNeutral='fa fa-registered'
+         * @member {String|String[]|null} sideIconNeutral_=null Trailing icon classes for the neutral state.
          */
-        sideIconNeutral_: 'fa fa-registered',
+        sideIconNeutral_: null,
         /**
-         * @member {String} sideIconSuccess='fa fa-registered'
+         * @member {String|String[]|null} sideIconSuccess_=null Trailing icon classes for the success state.
          */
-        sideIconSuccess_: 'fa fa-registered',
+        sideIconSuccess_: null,
         /**
          * @member {String} state_='neutral'
          * @reactive
@@ -142,12 +142,10 @@ class StatusBadge extends Base {
     }
 
     /**
-     * Triggered after the deactivateSideIcons config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
+     * @summary Refreshes the trailing slot without clearing its configured icon.
      * @protected
      */
-    afterSetDeactivateSideIcons(value, oldValue) {
+    afterSetDeactivateSideIcons() {
         this.updateSideIconNode(this.currentSideIcon)
     }
 
@@ -210,12 +208,55 @@ class StatusBadge extends Base {
     }
 
     /**
-     * Triggered after the sideIconSuccess config got changed
-     * @param {String|null} value
-     * @param {String|null} oldValue
+     * @summary Refreshes the trailing icon when alert is the active state.
+     * @param {String|String[]|null} value
      * @protected
      */
-    afterSetSideIconSuccess(value, oldValue) {
+    afterSetSideIconAlert(value) {
+        if (this.state === 'alert') {
+            this.updateSideIconNode(value)
+        }
+    }
+
+    /**
+     * @summary Refreshes the trailing icon when error is the active state.
+     * @param {String|String[]|null} value
+     * @protected
+     */
+    afterSetSideIconError(value) {
+        if (this.state === 'error') {
+            this.updateSideIconNode(value)
+        }
+    }
+
+    /**
+     * @summary Refreshes the trailing icon when info is the active state.
+     * @param {String|String[]|null} value
+     * @protected
+     */
+    afterSetSideIconInfo(value) {
+        if (this.state === 'info') {
+            this.updateSideIconNode(value)
+        }
+    }
+
+    /**
+     * @summary Refreshes the trailing icon when neutral is the active state.
+     * @param {String|String[]|null} value
+     * @protected
+     */
+    afterSetSideIconNeutral(value) {
+        if (this.state === 'neutral') {
+            this.updateSideIconNode(value)
+        }
+    }
+
+    /**
+     * @summary Refreshes the trailing icon when success is the active state.
+     * @param {String|String[]|null} value
+     * @protected
+     */
+    afterSetSideIconSuccess(value) {
         if (this.state === 'success') {
             this.updateSideIconNode(value)
         }
@@ -391,8 +432,8 @@ class StatusBadge extends Base {
     }
 
     /**
-     * Convenience shortcut
-     * @returns {Object}
+     * @summary Updates the trailing icon classes and removes the node when the slot is empty or hidden.
+     * @param {String|String[]|null} value
      */
     updateSideIconNode(value) {
         let me           = this,
@@ -404,13 +445,13 @@ class StatusBadge extends Base {
         }
 
         if (currentValue && !Array.isArray(currentValue)) {
-            currentValue = value.split(' ').filter(Boolean)
+            currentValue = currentValue.split(' ').filter(Boolean)
         }
 
         NeoArray.remove(iconNode.cls, currentValue);
         NeoArray.add(iconNode.cls, value);
 
-        iconNode.removeDom = !value || value === '' || me.deactivateSideIcons;
+        iconNode.removeDom = !value?.length || me.deactivateSideIcons;
 
         me.currentSideIcon = value;
         me.update()

@@ -2,9 +2,9 @@
    and the collapsed state are classes the column toggles; the accent is the column's own color when it has one. */
 .neo-board-column {
     background   : var(--neo-board-column-background);
-    border       : 1px solid var(--neo-board-column-border-color);
-    border-radius: var(--neo-board-border-radius);
-    border-top   : 3px solid var(--neo-board-column-accent-color, var(--neo-board-column-border-color));
+    border       : var(--neo-board-column-border-width) solid var(--neo-board-column-border-color);
+    border-radius: var(--neo-board-column-border-radius, var(--neo-board-border-radius));
+    border-top   : var(--neo-board-column-accent-width) solid var(--neo-board-column-accent-color, var(--neo-board-column-border-color));
     box-sizing   : border-box;
     min-height   : 0;
     min-width    : var(--neo-board-column-width);
@@ -64,15 +64,20 @@
     }
 
     .neo-board-column-title {
-        flex         : 1;
-        order        : -2;
-        min-width    : 0;
-        overflow     : hidden;
-        text-overflow: ellipsis;
-        white-space  : nowrap;
+        color         : var(--neo-board-column-title-color, inherit);
+        flex          : 1;
+        font-size     : var(--neo-board-column-title-font-size, inherit);
+        letter-spacing: var(--neo-board-column-title-letter-spacing);
+        order         : -2;
+        min-width     : 0;
+        overflow      : hidden;
+        text-overflow : ellipsis;
+        text-transform: var(--neo-board-column-title-text-transform);
+        white-space   : nowrap;
     }
 
     .neo-board-column-summary {
+        font-family         : var(--neo-board-column-summary-font-family);
         font-size           : 0.85em;
         font-variant-numeric: tabular-nums;
         min-width           : 0;
@@ -83,7 +88,7 @@
     }
 
     .neo-board-column-count {
-        background   : var(--neo-board-badge-background);
+        background   : var(--neo-board-column-count-background, var(--neo-board-badge-background));
         border-radius: var(--neo-board-badge-border-radius);
         color        : var(--neo-board-badge-color);
         font-size    : 0.85em;
@@ -135,14 +140,15 @@
 }
 
 .neo-board-column-body {
+    background-color: var(--neo-board-column-body-background, var(--neo-container-background-color));
     /* The body paints a surface, so a square corner would cover the column's arc: it follows the column's inner curve */
-    border-radius: 0 0 calc(var(--neo-board-border-radius) - 1px) calc(var(--neo-board-border-radius) - 1px);
+    border-radius: 0 0 calc(var(--neo-board-column-border-radius, var(--neo-board-border-radius)) - var(--neo-board-column-border-width)) calc(var(--neo-board-column-border-radius, var(--neo-board-border-radius)) - var(--neo-board-column-border-width));
     box-sizing   : border-box;
     flex         : 1 1 auto;
     min-height   : 120px;
     overflow-anchor: none;
     overflow-y   : auto;
-    padding      : 4px 10px 12px;
+    padding      : var(--neo-board-column-body-padding);
 }
 
 .neo-board-column-cards {

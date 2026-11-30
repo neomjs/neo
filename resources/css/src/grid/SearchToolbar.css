@@ -3,6 +3,10 @@
     max-width  : 100%;
     min-width  : 0;
     width      : 100%;
+
+    &.neo-raised .neo-grid-search-controls {
+        --neo-toolbar-background-color: transparent;
+    }
 }
 
 .neo-grid-search-controls,

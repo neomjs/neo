@@ -268,7 +268,7 @@ test.describe('theme-equality headless Chromium integration', () => {
 
         fs.appendFileSync(path.join(base.cssDir, 'src/tooltip/Base.css'), srcTooltipRule);
         fs.appendFileSync(path.join(head.cssDir, 'src/tooltip/Base.css'), srcTooltipRule);
-        fs.appendFileSync(path.join(head.cssDir, 'theme-dark/tooltip/Base.css'), themeTooltipRule);
+        fs.appendFileSync(path.join(head.cssDir, 'theme-classic/tooltip/Base.css'), themeTooltipRule);
 
         const result = await runThemeEquality({
             base      : base.root,

@@ -13,7 +13,7 @@
 
     .form-side-nav-number {
         align-items    : center;
-        border         : 1px solid var(--neo-sem-color-border-default);
+        border         : 1px solid var(--form-showcase-border-color);
         border-radius  : 50%;
         display        : inline-flex;
         flex           : none;

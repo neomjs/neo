@@ -1,6 +1,11 @@
 import BaseToolbar from '../../toolbar/Base.mjs';
 
 /**
+ * @summary Semantic `<thead>` column header toolbar for `Neo.table.Container`.
+ *
+ * Renders a `<thead><tr>` structure without `.neo-toolbar`; its visible header band is painted by its
+ * `Neo.table.header.Button` cells (`--neo-table-header-button-background-color`).
+ *
  * @class Neo.table.header.Toolbar
  * @extends Neo.toolbar.Base
  */

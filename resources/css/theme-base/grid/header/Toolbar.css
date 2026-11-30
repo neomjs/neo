@@ -1,0 +1,4 @@
+/* Grid header toolbar, every theme: the column header band stays raised while default toolbars sit flat (#22729). */
+[class*="neo-theme-"] {
+    --neo-grid-header-toolbar-background-color: var(--neo-color-background-surface-raised);
+}

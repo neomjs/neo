@@ -1,8 +1,0 @@
-:root .neo-theme-light { /* .neo-splitter */
-    --neo-splitter-background-color : #f2f2f2;
-    --neo-splitter-border           : 1px solid #ddd;
-    --neo-splitter-border-radius    : 0;
-    --neo-splitter-background-color-hover      : #5d83a7;
-    --neo-splitter-margin-horizontal: 0;
-    --neo-splitter-margin-vertical  : 0;
-}

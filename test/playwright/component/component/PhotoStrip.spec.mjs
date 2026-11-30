@@ -132,6 +132,27 @@ async function expectTarget(target, minSize=24) {
     expect(height).toBeGreaterThanOrEqual(minSize)
 }
 
+test.describe('Phone Photo Strip motion', () => {
+    test.use({viewport: PHONE, reducedMotion: 'no-preference'});
+
+    for (const theme of THEMES) {
+        test(`${theme}: keeps the normal slide duration and honors reduced motion`, async ({page}) => {
+            const strip = await openStrip(page, theme),
+                  slide = strip.stage.locator('.neo-carousel-item.neo-carousel-translate-x-0');
+
+            await expect(slide).toHaveCSS('transition-duration', '0.7s');
+
+            await page.emulateMedia({reducedMotion: 'reduce'});
+            await expect(slide).toHaveCSS('transition-duration', '0s');
+
+            await strip.next.click();
+            await expect(strip.active).toHaveAttribute('alt', 'Night service');
+            await expect(slide).toHaveCSS('animation-name', 'neo-carousel-enter-right');
+            await expect(slide).toHaveCSS('animation-duration', '0s')
+        })
+    }
+});
+
 test.describe('Phone Photo Strip touch', () => {
     test.use({viewport: PHONE, hasTouch: true, isMobile: true, reducedMotion: 'reduce'});
 
@@ -159,6 +180,36 @@ test.describe('Phone Photo Strip touch', () => {
 
         await page.setViewportSize({width: 1280, height: 720});
         await expect(strip.stage).toHaveCSS('height', '280px')
+    });
+
+    test('a vertical touch on the photo scrolls the overflowing example natively', async ({page}) => {
+        await page.setViewportSize({width: 320, height: 360});
+
+        const strip = await openStrip(page, 'neo-theme-neo-dark'),
+              cdp   = await page.context().newCDPSession(page);
+
+        try {
+            await expectSwipeRegistration(strip.stage);
+            await expect(strip.active).toHaveAttribute('alt', 'Observatory');
+            await expect.poll(() => strip.view.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(0);
+
+            const {x, y, width, height} = await strip.stage.boundingBox(),
+                  point                 = offset => [{id: 1, x: x + width / 2, y: y + height * 0.65 - offset}],
+                  start                 = Date.now() / 1000;
+
+            await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', timestamp: start, touchPoints: point(0)});
+            for (let step = 1; step <= 5; step++) {
+                await cdp.send('Input.dispatchTouchEvent', {
+                    type: 'touchMove', timestamp: start + step / 60, touchPoints: point(step * 24)
+                })
+            }
+            await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', timestamp: start + 6 / 60, touchPoints: []});
+
+            await expect.poll(() => strip.view.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+            await expect(strip.active).toHaveAttribute('alt', 'Observatory')
+        } finally {
+            await cdp.detach()
+        }
     });
 
     for (const theme of THEMES) {

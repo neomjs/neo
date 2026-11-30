@@ -146,7 +146,7 @@ class MainContainer extends ConfigurationViewport {
                 width: 96
             },
 
-            viewConfig: {
+            view: {
                 selectionModel: CellModel
             },
 

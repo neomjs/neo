@@ -211,6 +211,7 @@
 
     /* Type: Material's widget sizes 12, 14, 16, 22, 28, 36 px */
     --neo-font-family-sans              : Roboto, sans-serif;
+    --neo-font-family-display           : var(--neo-font-family-sans);
     --neo-font-family-mono              : 'Roboto Mono', monospace;
     --neo-font-smoothing                : antialiased;
     --neo-font-weight-regular           : 400;
@@ -238,7 +239,7 @@
     --neo-border-width-thin             : 1px;
     --neo-border-width-thick            : 2px;
     --neo-focus-ring-width              : 3px;
-    --neo-focus-ring-offset             : 2px;
+    --neo-focus-ring-offset             : calc(-1 * var(--neo-focus-ring-width));
     --neo-opacity-disabled              : 0.38;
 
     /* Elevation: one shadow colour; the geometry approximates Material's levels 1 to 4 */

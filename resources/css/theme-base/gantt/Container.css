@@ -3,6 +3,8 @@
     --neo-gantt-arrow-color                   : var(--neo-color-text-info);
     --neo-gantt-divider-border-color          : var(--neo-color-border-default);
     --neo-gantt-highlight-color               : var(--neo-color-border-danger);
+    --neo-gantt-label-color                   : var(--neo-color-text-default);
+    --neo-gantt-link-status-background-color  : var(--neo-color-background-surface);
     --neo-gantt-milestone-fill                : var(--neo-color-background-warning-subtle);
     --neo-gantt-milestone-label-border-radius : 3px;
     --neo-gantt-milestone-stroke              : var(--neo-color-border-warning);

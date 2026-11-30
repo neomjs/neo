@@ -1,7 +1,9 @@
 .neo-status-badge {
-    display: flex;
-    padding: var(--neo-status-badge-padding);
-    align-items: var(--neo-status-badge-align-items);
+    align-items  : var(--neo-status-badge-align-items);
+    border-radius: var(--neo-status-badge-border-radius);
+    display      : flex;
+    gap          : var(--neo-status-badge-gap);
+    padding      : var(--neo-status-badge-padding);
 
     &.neo-state-alert {
         background-color: var(--neo-status-badge-state-alert-background-color);
@@ -30,7 +32,9 @@
     }
 
     .neo-state-glyph {
-        font-size: var(--neo-status-badge-font-size);
+        flex          : none;
+        font-size     : var(--neo-status-badge-font-size);
+        line-height   : 1;
         pointer-events: none;
     }
 

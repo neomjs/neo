@@ -1,0 +1,10 @@
+/* Hover and selection are accent washes on the surface: a selected row 22%, the row or column around a selected
+   cell 16%, the selected cell 30%. */
+:where(.neo-theme-blue-slate-light, .neo-theme-blue-slate-dark) {
+    --neo-grid-cell-background-color-hover                    : color-mix(in srgb, var(--neo-color-background-accent) 10%, var(--neo-color-background-surface));
+    --neo-grid-cellmodel-cell-background-color-selected       : color-mix(in srgb, var(--neo-color-background-accent) 30%, var(--neo-color-background-surface));
+    --neo-grid-cellmodel-column-cell-background-color-selected: color-mix(in srgb, var(--neo-color-background-accent) 16%, var(--neo-color-background-surface));
+    --neo-grid-cellrowmodel-cell-background-color-selected    : color-mix(in srgb, var(--neo-color-background-accent) 30%, var(--neo-color-background-surface));
+    --neo-grid-cellrowmodel-row-cell-background-color-selected: color-mix(in srgb, var(--neo-color-background-accent) 16%, var(--neo-color-background-surface));
+    --neo-grid-rowmodel-cell-background-color-selected        : color-mix(in srgb, var(--neo-color-background-accent) 22%, var(--neo-color-background-surface));
+}

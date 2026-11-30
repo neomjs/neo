@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="UTF-8">
+    <title>Neo Theme Kitchen Sink</title>
+</head>
+<body>
+    <p id="theme-kitchen-sink-error" role="alert" hidden></p>
+    <script type="module">
+        const loader = new URL('../../../src/MicroLoader.mjs', document.baseURI),
+              error  = document.getElementById('theme-kitchen-sink-error');
+
+        try {
+            const {default: config} = await import(new URL('./neo-config.json', document.baseURI).href, {with: {type: 'json'}});
+
+            // This is the generated map the App Worker reads in each build mode: every registered theme loads, so the
+            // switcher can repaint the page in any of them.
+            const response = await fetch(new URL('../resources/theme-map.json', loader));
+            if (!response.ok) {
+                throw new Error('Could not load the theme map. Build the themes, then reload this page.');
+            }
+
+            const {themes: registered = {}} = await response.json();
+
+            // Keep the MicroLoader base for config.mainPath, which each build can rewrite.
+            globalThis.Neo = {config: {...config, themes: [...new Set([...config.themes, ...Object.keys(registered)])]}};
+            await import(new URL(config.mainPath, loader).href);
+        } catch (failure) {
+            error.textContent = failure.message;
+            error.hidden = false;
+        }
+    </script>
+</body>
+</html>

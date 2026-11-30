@@ -27,6 +27,16 @@
         font-size: 13px;
     }
 
+    .board-example-body {
+        min-height: 0;
+        overflow-y: auto;
+
+        /* Leave room for a full card beneath each column header. */
+        > .neo-board {
+            min-height: 176px;
+        }
+    }
+
     /* The table takes the board's palette, so both views read as one desk */
     .board-example-list {
         --neo-grid-container-border-color              : var(--neo-board-column-border-color);
@@ -42,6 +52,8 @@
 
         background: var(--neo-board-column-background);
         border-top: 1px solid var(--neo-board-column-border-color);
+        flex      : 0 1 auto;
+        min-height: 128px;
 
         /* One line per record: a long title clips at its cell instead of doubling the row */
         .neo-grid-cell {

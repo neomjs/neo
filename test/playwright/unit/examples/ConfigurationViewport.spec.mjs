@@ -140,14 +140,19 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         try {
             const initialHeight = viewport.exampleComponent.height,
                   store         = viewport.exampleComponent.store,
-                  columns       = viewport.exampleComponent.columns;
+                  columns       = viewport.exampleComponent.columns,
+                  stripes       = viewport.down({name: 'stripedRows'});
 
             viewport.onConfigChange('height', {value: 300});
             expect(viewport.exampleComponent.height).toBe(300);
+            stripes.checked = true;
+            expect(viewport.exampleComponent.view.stripedRows).toBe(true);
 
             viewport.onReset();
 
             expect(viewport.exampleComponent.height).toBe(initialHeight);
+            // The stripes toggle drives the View's stripedRows, so Reset restores it through the control
+            expect(viewport.exampleComponent.view.stripedRows).toBe(false);
             expect(viewport.exampleComponent.store).toBe(store);
             expect(viewport.exampleComponent.columns).toBe(columns);
 

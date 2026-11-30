@@ -21,7 +21,8 @@ import {
     SIDEBAR,
     startLink,
     TILES,
-    walkDownOutOf
+    walkDownOutOf,
+    WORKSTATION_LANDING
 } from '../utils/portalExamplesCatalog.mjs';
 
 /**
@@ -769,7 +770,7 @@ test.describe('Portal examples side nav keys (#22061)', () => {
         await expect(workstationCard.locator('.neo-title')).not.toHaveAttribute('target', /_blank/);
 
         await page.keyboard.press('Enter');
-        await expect(page).toHaveURL(/\/apps\/workstation\/index\.html\?theme=neo-theme-neo-dark$/);
+        await expect(page).toHaveURL(WORKSTATION_LANDING);
         await expect(page.locator('.workstation-viewport')).toBeVisible()
     });
 });

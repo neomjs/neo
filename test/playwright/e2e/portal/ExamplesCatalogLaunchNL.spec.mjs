@@ -16,7 +16,8 @@ import {
     readOverviewList,
     selectBuild,
     SIDEBAR,
-    THEME
+    THEME,
+    WORKSTATION_LANDING
 } from '../utils/portalExamplesCatalog.mjs';
 
 /**
@@ -254,7 +255,7 @@ test.describe('Portal examples builds, card layout and live launch', () => {
         await app.setProperties(devList.id, {baseUrl: `${baseURL}/`});
         await app.callMethod(devList.id, 'createItems');
         await page.locator(CARDS).getByRole('link', {name: 'Workstation', exact: true}).click();
-        await expect(page).toHaveURL(/\/apps\/workstation\/index.html\?theme=neo-theme-neo-dark$/);
+        await expect(page).toHaveURL(WORKSTATION_LANDING);
         await expect(page.locator('.workstation-viewport')).toBeVisible();
         await expect(page.locator('.neo-dock-workspace')).toBeVisible();
 
@@ -315,7 +316,7 @@ test.describe('Portal examples builds, card layout and live launch', () => {
         await expect(devCue).toHaveAttribute('href', `${baseURL}/apps/workstation/index.html${THEME}`);
         await expect(devCue).not.toHaveAttribute('target', /_blank/);
         await devCue.click();
-        await expect(page).toHaveURL(/\/apps\/workstation\/index\.html\?theme=neo-theme-neo-dark$/);
+        await expect(page).toHaveURL(WORKSTATION_LANDING);
         await expect(page.locator('.workstation-viewport')).toBeVisible();
 
         await page.goto(`${PORTAL}#/examples/devmode`);
@@ -330,7 +331,7 @@ test.describe('Portal examples builds, card layout and live launch', () => {
         await enterTitle.focus();
         await expect(enterTitle).toBeFocused();
         await page.keyboard.press('Enter');
-        await expect(page).toHaveURL(/\/apps\/workstation\/index\.html\?theme=neo-theme-neo-dark$/);
+        await expect(page).toHaveURL(WORKSTATION_LANDING);
         await expect(page.locator('.workstation-viewport')).toBeVisible();
 
         // Single-window example keeps target="_blank" when clicking the cue in devmode
@@ -373,6 +374,7 @@ test.describe('Portal examples builds, card layout and live launch', () => {
         const wsCard = touchPage.locator(`${FEATURED} .neo-list-item`, {hasText: 'Workstation'});
         await wsCard.scrollIntoViewIfNeeded();
         await wsCard.locator('.portal-example-open-cue').tap();
+        // The stubbed published page runs no Workstation index.html, so the raw link is the landing
         await expect(touchPage).toHaveURL(/\/apps\/workstation\/index\.html\?theme=neo-theme-neo-dark$/);
         await touchContext.close()
     });

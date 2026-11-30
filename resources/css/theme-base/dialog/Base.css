@@ -10,8 +10,11 @@
     --neo-dialog-header-button-background-color-hover: var(--neo-color-background-neutral-hover);
     --neo-dialog-header-button-height                : initial;
     --neo-dialog-header-color                        : var(--neo-color-text-default);
+    --neo-dialog-header-font-family                  : var(--neo-font-family-display);
     --neo-dialog-icon-color                          : var(--neo-color-text-muted);
     --neo-dialog-icon-color-hover                    : var(--neo-color-text-default);
     --neo-dialog-modal-mask-background-color         : var(--neo-color-background-scrim);
     --neo-dialog-sheet-border-radius                 : var(--neo-radius-extra-large);
+    /* Docked header and footer bars show the dialog's own fill, a fill set on one dialog included */
+    --neo-dialog-toolbar-background-color            : transparent;
 }

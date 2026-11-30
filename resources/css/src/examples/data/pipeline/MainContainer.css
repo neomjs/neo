@@ -55,8 +55,8 @@
     }
 
     .neo-examples-data-pipeline-pulse-track {
-        background   : var(--neo-sem-color-surface-neutral-default);
-        border       : 1px solid var(--neo-sem-color-border-default);
+        background   : var(--data-pipeline-surface-background-color);
+        border       : 1px solid var(--data-pipeline-border-color);
         border-radius: 8px;
         height       : 16px;
         position     : relative;
@@ -64,7 +64,7 @@
     }
 
     .neo-examples-data-pipeline-pulse-dot {
-        background   : var(--neo-sem-color-text-primary-default);
+        background   : var(--data-pipeline-accent-text-color);
         border-radius: 50%;
         height       : 10px;
         margin-left  : -5px;
@@ -111,8 +111,8 @@
     }
 
     .neo-examples-data-pipeline-heartbeat-bar {
-        background   : var(--neo-sem-color-surface-neutral-default);
-        border       : 1px solid var(--neo-sem-color-border-default);
+        background   : var(--data-pipeline-surface-background-color);
+        border       : 1px solid var(--data-pipeline-border-color);
         border-radius: 4px;
         height       : 20px;
         overflow     : hidden;
@@ -128,7 +128,7 @@
     }
 
     .neo-examples-data-pipeline-heartbeat-alive {
-        background: var(--neo-sem-color-text-primary-default);
+        background: var(--data-pipeline-accent-text-color);
         opacity   : .55;
     }
 
@@ -164,8 +164,8 @@
 
         .neo-list-item {
             align-content: start;
-            background   : var(--neo-sem-color-surface-neutral-default);
-            border       : 1px solid var(--neo-sem-color-border-default);
+            background   : var(--data-pipeline-surface-background-color);
+            border       : 1px solid var(--data-pipeline-border-color);
             border-radius: 8px;
             cursor       : default;
             display      : grid;

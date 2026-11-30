@@ -178,7 +178,7 @@ class MainContainer extends Viewport {
                 ]
             },
 
-            viewConfig: {
+            view: {
                 selectionModel: CellModel
             },
 

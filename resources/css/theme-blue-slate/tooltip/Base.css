@@ -1,0 +1,8 @@
+/* A tooltip is the menu's chrome: the raised surface, an accent-tinted edge and a canvas-coloured shadow. */
+:where(.neo-theme-blue-slate-light, .neo-theme-blue-slate-dark) {
+    --neo-tooltip-background-color: var(--neo-color-background-surface-raised);
+    --neo-tooltip-border          : var(--neo-border-width-thin) solid color-mix(in srgb, var(--neo-color-border-accent) 42%, var(--neo-color-border-default));
+    --neo-tooltip-box-shadow      : 0 12px 28px color-mix(in srgb, var(--neo-color-background-canvas) 58%, transparent);
+    --neo-tooltip-color           : var(--neo-color-text-default);
+    --neo-tooltip-font-size       : var(--neo-font-size-caption);
+}

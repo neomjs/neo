@@ -13,7 +13,8 @@ import Toolbar from '../../toolbar/Base.mjs';
  * - `progress`: Triggers `onStoreProgress` (useful for streaming proxies)
  *
  * Subclasses should override these placeholder methods to implement specific logic, such as
- * updating status text, progress bars, or pagination controls.
+ * updating status text, progress bars, or pagination controls. Its band paints
+ * `--neo-grid-footer-toolbar-background-color` rather than `--neo-toolbar-background-color`.
  *
  * @see Neo.grid.Container
  */

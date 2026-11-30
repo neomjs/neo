@@ -1,0 +1,5 @@
+/* A tab's hover and pressed fills are accent washes, so a tab and a header action share one hover language. */
+:where(.neo-theme-blue-slate-light, .neo-theme-blue-slate-dark) {
+    --neo-tab-button-background-color-active: color-mix(in srgb, var(--neo-color-background-accent) 12%, transparent);
+    --neo-tab-button-background-color-hover : color-mix(in srgb, var(--neo-color-background-accent) 8%, transparent);
+}

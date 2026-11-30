@@ -59,12 +59,14 @@ class MainContainer extends Viewport {
 
                 items: [{
                     module : Button,
+                    repeat : true,
                     text   : 'Move left',
                     handler: function() {
                         this.up('viewport').gallery.navigateHorizontal(-1)
                     }
                 }, {
                     module : Button,
+                    repeat : true,
                     text   : 'Move right',
                     handler: function() {
                         this.up('viewport').gallery.navigateHorizontal(1)
