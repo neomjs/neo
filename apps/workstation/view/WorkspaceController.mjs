@@ -1,5 +1,6 @@
 import Controller              from '../../../src/controller/Component.mjs';
 import TransactionManager      from '../../../src/manager/Transaction.mjs';
+import CommandPalette          from '../../../src/dialog/CommandPalette.mjs';
 import NativeVesselTransaction from '../../../src/dashboard/dock/window/NativeVesselTransaction.mjs';
 import {resolveBootIntent}     from '../BootIntent.mjs';
 
@@ -136,6 +137,25 @@ class WorkspaceController extends Controller {
     onContinueTour() {
         const controller = this.getReference('tour-bar')?.controller;
         return controller && !controller.isDestroyed ? controller.continueTour() : false
+    }
+
+    /**
+     * @summary Opens the workspace's arrangement commands in its owning window.
+     * @returns {Neo.dialog.CommandPalette}
+     */
+    onOpenCommands() {
+        let owner = this.component;
+
+        return Neo.create(CommandPalette, {
+            appName : owner.appName,
+            commands: [
+                {id: 'operations', name: 'Show operations', handler: 'onShowOperations'},
+                {id: 'planning',   name: 'Show planning',   handler: 'onShowPlanning'}
+            ],
+            parentComponent: owner,
+            theme          : owner.getTheme(),
+            windowId       : owner.windowId
+        })
     }
 
     /** @summary Keeps the ordinary theme action independent of playback activation. @param {Object} data @returns {Promise<String>} */

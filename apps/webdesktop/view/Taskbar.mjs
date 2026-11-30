@@ -2,8 +2,8 @@ import AccountChip from './AccountChip.mjs';
 import Taskbar     from '../../../src/desktop/Taskbar.mjs';
 
 /**
- * @summary The engine's taskbar with this demo's own items at its right end: the permission panel toggle, the theme,
- * the account and the sign-out. The start button stays disabled while the account holds no permission.
+ * @summary The engine's taskbar with this demo's permission, command, theme, account, and sign-out actions.
+ * The start button stays disabled while the account holds no permission.
  * @class WebDesktop.view.Taskbar
  * @extends Neo.desktop.Taskbar
  */
@@ -28,6 +28,12 @@ class WebDesktopTaskbar extends Taskbar {
                 iconCls: 'fas fa-user-shield',
                 text   : 'Permissions',
                 weight : 40
+            },
+            commands: {
+                handler: 'onOpenCommands',
+                iconCls: 'fa fa-terminal',
+                vdom   : {'aria-label': 'Commands'},
+                weight : 45
             },
             theme: {
                 bind   : {iconCls: data => data.theme === 'neo-theme-neo-light' ? 'fas fa-moon' : 'fas fa-sun'},

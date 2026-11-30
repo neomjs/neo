@@ -213,3 +213,75 @@ class MainView extends Container {
 export default Neo.setupClass(MainView);
 ```
 
+## Open a command palette
+
+When an action already lives in a controller, the command palette gives users a place to find it by name. Use the
+Engine dialog to handle search, selection, and focus while the controller continues to own each action.
+
+In a [generated workspace](../../gettingstarted/CreatingYourFirstApp.md), create
+`apps/paletteproof/view/ViewportController.mjs` with two commands.
+
+```javascript
+import Controller     from '../../../node_modules/neo.mjs/src/controller/Component.mjs';
+import CommandPalette from '../../../node_modules/neo.mjs/src/dialog/CommandPalette.mjs';
+
+class ViewportController extends Controller {
+    static config = {
+        className: 'PaletteProof.view.ViewportController'
+    }
+
+    onMarkDraftReady() {
+        this.getReference('draftStatus').text = 'Draft ready'
+    }
+
+    onOpenCommands() {
+        let owner = this.component;
+
+        return Neo.create(CommandPalette, {
+            appName          : owner.appName,
+            commands         : [
+                {id: 'draft',      name: 'Mark draft ready', handler: 'onMarkDraftReady'},
+                {id: 'navigation', name: 'Show navigation',  handler: 'onShowNavigation'}
+            ],
+            parentComponent  : owner,
+            searchFieldConfig: {placeholderText: 'Find an action'},
+            theme            : owner.getTheme(),
+            windowId         : owner.windowId
+        })
+    }
+
+    onShowNavigation() {
+        this.getReference('navigation').hidden = false
+    }
+}
+
+export default Neo.setupClass(ViewportController);
+```
+
+In `Viewport.mjs`, import `ViewportController` and use it as the view's controller. These items give its two
+commands something to change.
+
+```javascript
+controller: ViewportController,
+items: [{
+    ntype  : 'button',
+    handler: 'onOpenCommands',
+    text   : 'Commands'
+}, {
+    ntype    : 'component',
+    reference: 'draftStatus',
+    text     : 'Draft open'
+}, {
+    ntype    : 'component',
+    hidden   : true,
+    reference: 'navigation',
+    text     : 'Draft navigation',
+    vdom     : {tag: 'nav'}
+}]
+```
+
+Open **Commands**, type **draft**, and press Arrow Down and Enter. The controller marks the draft ready and focus
+returns to **Commands**. Reopen the palette and choose **Show navigation** to reveal the navigation. Escape also
+returns focus to the opener. Passing the owning component and window ID keeps that interaction in the window
+where the user started it.
+
