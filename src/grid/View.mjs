@@ -399,14 +399,14 @@ class View extends Base {
      *
      * Runs for both view-owned updates and structural ancestor updates (`updateDepth: -1`, e.g. `ariaWrapper`
      * after a yielded sort) whose full-tree payload absorbs this view and its bodies without emitting `View`
-     * as a standalone root. Initial mount (`deltas === null`) is skipped.
+     * as a standalone root. Initial mount (`deltas === null`) is skipped, and so is a batch that wrote nothing.
      * @param {Object[]|null} deltas
      * @protected
      */
     afterVnodeSync(deltas) {
         super.afterVnodeSync(deltas);
         this.#inFlightSilentBodies = null;
-        deltas && this.rowGeometry && this.scheduleRowMeasure()
+        deltas?.length > 0 && this.rowGeometry && this.scheduleRowMeasure()
     }
 
     /**

@@ -526,6 +526,11 @@
         transition      : 250ms border-color cubic-bezier(0.4, 0, 0.2, 1);
         width           : 100%;
 
+        /* Mobile Safari zooms the page into a focused input whose text is under 16px */
+        @media (pointer: coarse) {
+            font-size: max(16px, var(--neo-textfield-input-font-size));
+        }
+
         &:focus {
             outline: none;
         }
