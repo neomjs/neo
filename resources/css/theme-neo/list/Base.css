@@ -1,4 +1,4 @@
-/* The selected item keeps theme Neo's released accent; its dark grade reads the accent text role for contrast. */
+/* The selected item keeps theme Neo's released accent in light; dark keeps legible text on the selected fill. */
 :where(.neo-theme-neo-light, .neo-theme-neo-dark) {
-    --neo-list-item-color-selected: var(--neo-color-text-accent);
+    --neo-list-item-color-selected: light-dark(var(--neo-color-text-accent), var(--neo-color-text-default));
 }
