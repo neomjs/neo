@@ -1,8 +1,8 @@
 import {expect, test} from '@playwright/test';
 
 /**
- * @summary The selected item's raise reads the same at every depth and on every viewport (#22865): about 2.1× its
- * tile, centred on its slot. The slot is the same item measured with its selected transform switched off.
+ * @summary The selected item's raise reads the same at every depth (#22865), centred on its slot: 2.1× its tile on a
+ * desktop, 1.5× on a phone held either way. The slot is the same item measured with its selected transform switched off.
  */
 
 const DEPTHS = [0, -965, -4500];
@@ -48,21 +48,22 @@ async function bootGallery(page) {
     }
 }
 
-for (const [label, use] of [
-    ['a phone', {hasTouch: true, isMobile: true, viewport: {width: 390, height: 844}}],
-    ['a desktop', {viewport: {width: 1440, height: 900}}]
+for (const [label, raise, use] of [
+    ['a phone, upright',   1.5, {hasTouch: true, isMobile: true, viewport: {width: 390, height: 844}}],
+    ['a phone, landscape', 1.5, {hasTouch: true, isMobile: true, viewport: {width: 844, height: 390}}],
+    ['a desktop',          2.1, {viewport: {width: 1440, height: 900}}]
 ]) {
     test.describe(`Gallery selected raise on ${label}`, () => {
         test.use(use);
 
-        test('rises 2.1× its tile, centred on its slot, at every depth', async ({page}) => {
+        test(`rises ${raise}× its tile, centred on its slot, at every depth`, async ({page}) => {
             const measure = await bootGallery(page);
 
             for (const depth of DEPTHS) {
                 const {offset, ratio, slotWidth} = await measure(depth);
 
-                expect(ratio, `selected ÷ tile width at depth ${depth}`).toBeGreaterThan(2.0);
-                expect(ratio, `selected ÷ tile width at depth ${depth}`).toBeLessThan(2.2);
+                expect(ratio, `selected ÷ tile width at depth ${depth}`).toBeGreaterThan(raise - 0.1);
+                expect(ratio, `selected ÷ tile width at depth ${depth}`).toBeLessThan(raise + 0.1);
                 expect(offset, `centre offset at depth ${depth}, against 10 % of the tile width`).toBeLessThanOrEqual(slotWidth * 0.1)
             }
         })

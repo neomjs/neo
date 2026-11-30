@@ -1,6 +1,14 @@
 .neo-gallery {
     --neo-gallery-depth      : 0px; /* Gallery writes its translateZ here */
     --neo-gallery-perspective: 600px;
+    --neo-gallery-raise-lift : .3;  /* the selected item rises this share of the camera distance */
+    --neo-gallery-raise-scale: 1.5; /* .3 and 1.5 make the raise 2.14× its tile at any depth */
+
+    /* A phone's stage is small in one direction: the raise is 1.5× its tile there */
+    @media (max-width: 600px), (max-height: 600px) {
+        --neo-gallery-raise-lift : .2;
+        --neo-gallery-raise-scale: 1.2;
+    }
 
     background-color: var(--neo-gallery-background-color);
     color-scheme    : var(--neo-gallery-color-scheme);
@@ -71,8 +79,8 @@
     .neo-selected {
         .neo-item-wrapper {
             opacity  : .95;
-            /* Lifting 30 % of the camera distance keeps the raise 2.14× its tile at any depth */
-            transform: translate3d(0, 0, calc((var(--neo-gallery-perspective) - var(--neo-gallery-depth)) * .3)) scale(1.5);
+            transform: translate3d(0, 0, calc((var(--neo-gallery-perspective) - var(--neo-gallery-depth)) * var(--neo-gallery-raise-lift)))
+                       scale(var(--neo-gallery-raise-scale));
         }
     }
 
