@@ -1,4 +1,4 @@
-:where(.neo-theme-fleet-light, .neo-theme-fleet-dark) {
+:where(.neo-theme-teal-alloy-light, .neo-theme-teal-alloy-dark) {
     --neo-trigger-clear-border-width: 0;
     --neo-trigger-clear-font-size   : var(--neo-font-size-small);
     --neo-trigger-clear-width       : var(--neo-space-5);

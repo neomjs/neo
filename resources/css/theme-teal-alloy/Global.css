@@ -1,15 +1,15 @@
 /*
- * Fleet Light and Dark, defined by the Engine role contract.
+ * Teal Alloy Light and Dark, derived from Fleet Manager's appearance.
  * Shell paint: installed Fleet Manager at bac67124a8e3 with Engine 6e9c031007b2.
  */
-:where(:root:has(> .neo-theme-fleet-light), .neo-theme-fleet-light) {
+:where(:root:has(> .neo-theme-teal-alloy-light), .neo-theme-teal-alloy-light) {
     --neo-color-scheme: light;
 }
-:where(:root:has(> .neo-theme-fleet-dark), .neo-theme-fleet-dark) {
+:where(:root:has(> .neo-theme-teal-alloy-dark), .neo-theme-teal-alloy-dark) {
     --neo-color-scheme: dark;
 }
 
-.neo-theme-fleet-light, .neo-theme-fleet-dark {
+.neo-theme-teal-alloy-light, .neo-theme-teal-alloy-dark {
     /* ── Palette ──────────────────────────────────────────────────────────────────────────────────────────
        grade      50    100   200   300   400   500   600   700   800   900   950
        lightness  0.985 0.960 0.875 0.790 0.700 0.610 0.544 0.470 0.390 0.280 0.168   (OKLCH) */

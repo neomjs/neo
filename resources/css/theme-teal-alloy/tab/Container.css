@@ -1,4 +1,4 @@
-:where(.neo-theme-fleet-light, .neo-theme-fleet-dark) {
+:where(.neo-theme-teal-alloy-light, .neo-theme-teal-alloy-dark) {
     --neo-tab-header-inline-background-color       : var(--neo-color-background-surface);
     --neo-tab-inline-button-text-font-size         : var(--neo-font-size-small);
     --neo-tab-inline-top-button-gap                : var(--neo-space-2);

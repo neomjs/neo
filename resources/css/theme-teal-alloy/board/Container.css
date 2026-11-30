@@ -1,4 +1,4 @@
-:where(.neo-theme-fleet-light, .neo-theme-fleet-dark) {
+:where(.neo-theme-teal-alloy-light, .neo-theme-teal-alloy-dark) {
     --neo-board-card-background           : var(--neo-color-background-surface);
     --neo-board-card-background-selected  : var(--neo-color-background-accent-subtle);
     --neo-board-card-border-color         : var(--neo-color-border-subtle);

@@ -1,4 +1,4 @@
-:where(.neo-theme-fleet-light, .neo-theme-fleet-dark) {
+:where(.neo-theme-teal-alloy-light, .neo-theme-teal-alloy-dark) {
     --neo-selectfield-background-color         : var(--neo-color-background-surface-raised);
     --neo-selectfield-border-color-focus       : var(--neo-color-focus-ring);
     --neo-selectfield-input-font-size          : var(--neo-font-size-body);

@@ -131,10 +131,10 @@ test.describe('theme-census — the shape of the theme tree, as counts anyone ca
         expect(census.pairs.map(({dark, light}) => [dark, light])).toEqual([
             ['neo-theme-blue-slate-dark',  'neo-theme-blue-slate-light'],
             ['neo-theme-dark',             'neo-theme-light'],
-            ['neo-theme-fleet-dark',       'neo-theme-fleet-light'],
             ['neo-theme-material-dark',    'neo-theme-material-light'],
             ['neo-theme-mnemosyne-dark',   'neo-theme-mnemosyne-light'],
-            ['neo-theme-neo-dark',         'neo-theme-neo-light']
+            ['neo-theme-neo-dark',         'neo-theme-neo-light'],
+            ['neo-theme-teal-alloy-dark',  'neo-theme-teal-alloy-light']
         ]);
         expect(Object.values(census.themes).flatMap(theme => Object.values(theme.unresolved).flat()).filter(name => name in RUNTIME_PROPERTIES)).toEqual([]);
 

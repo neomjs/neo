@@ -1,4 +1,4 @@
-:where(.neo-theme-fleet-light, .neo-theme-fleet-dark) {
+:where(.neo-theme-teal-alloy-light, .neo-theme-teal-alloy-dark) {
     --neo-button-ghost-border             : 1px solid transparent;
     --neo-button-ghost-border-active      : var(--neo-button-ghost-border);
     --neo-button-ghost-border-hover       : var(--neo-button-ghost-border);

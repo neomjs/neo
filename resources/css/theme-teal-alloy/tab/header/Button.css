@@ -1,4 +1,4 @@
-:where(.neo-theme-fleet-light, .neo-theme-fleet-dark) {
+:where(.neo-theme-teal-alloy-light, .neo-theme-teal-alloy-dark) {
     --neo-tab-button-background-color-hover   : var(--neo-color-background-surface);
     --neo-tab-button-color-hover              : var(--neo-color-text-default);
     --neo-tab-button-color-pressed            : var(--neo-color-text-default);
