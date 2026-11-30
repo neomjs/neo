@@ -603,3 +603,106 @@ test.describe('buildScripts/util/fileServer (#21215)', () => {
         })
     }
 });
+
+/**
+ * @summary Pins a phone session: served pages carry the gesture recorder, and only a page of this
+ * server appends a trace, to a file outside the served root.
+ */
+test.describe('fileServer --record-gestures (#22869)', () => {
+    const quiet = {onListening() {}, onRequest() {}};
+
+    let base, outside, root, server, traceFile;
+
+    const post = (body, origin = base) => fetch(`${base}/__gesture-traces`, {
+        body, headers: {'Content-Type': 'application/json', ...(origin ? {Origin: origin} : {})}, method: 'POST'
+    });
+
+    test.beforeAll(async () => {
+        root      = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-record-root-'));
+        outside   = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-record-traces-'));
+        traceFile = path.join(outside, 'traces.ndjson');
+
+        fs.writeFileSync(path.join(root, 'index.html'), '<!DOCTYPE html>\n<html><head><title>page</title></head></html>');
+        fs.writeFileSync(path.join(root, 'bare.html'), '<p>bare</p>');
+        fs.writeFileSync(path.join(root, 'plain.txt'), 'plain');
+
+        server = createFileServer({root, freshness: quiet, gestureTraces: traceFile});
+        base   = `http://localhost:${await listen(server, {port: 0, strict: true})}`
+    });
+
+    test.afterAll(() => {
+        server.closeAllConnections();
+        server.close();
+        fs.rmSync(root, {force: true, recursive: true});
+        fs.rmSync(outside, {force: true, recursive: true})
+    });
+
+    test('inlines the recorder right after the doctype of every page, and into no other file', async () => {
+        for (const pathname of ['/', '/index.html']) {
+            const response = await fetch(base + pathname),
+                  html     = await response.text();
+
+            expect(html.startsWith('<!DOCTYPE html><script>(function recordGestures('), pathname).toBe(true);
+            expect(html).toContain('({"sink":"/__gesture-traces"})</script>\n<html><head><title>page</title></head></html>');
+            expect(response.headers.get('cache-control')).toBe('no-store');
+            expect(Number(response.headers.get('content-length'))).toBe(Buffer.byteLength(html))
+        }
+
+        const head = await fetch(`${base}/index.html`, {method: 'HEAD'});
+
+        expect(Number(head.headers.get('content-length'))).toBeGreaterThan(3000);
+        expect(await head.text()).toBe('');
+        expect((await (await fetch(`${base}/bare.html`)).text()).startsWith('<script>(function recordGestures(')).toBe(true);
+        expect(await (await fetch(`${base}/plain.txt`)).text()).toBe('plain')
+    });
+
+    test('appends each trace a page of this server POSTs as one JSON line', async () => {
+        const trace = {page: '/', target: 'stage', size: {width: 9, height: 9}, frames: [{t: 0, contacts: [{id: 'A', state: 'down', x: 1, y: 2}]}]};
+
+        expect((await post(JSON.stringify(trace))).status).toBe(204);
+        expect((await post(JSON.stringify({...trace, target: 'body'}))).status).toBe(204);
+        expect(fs.readFileSync(traceFile, 'utf8').split('\n')).toEqual([JSON.stringify(trace), JSON.stringify({...trace, target: 'body'}), ''])
+    });
+
+    test('refuses another origin, an oversized or malformed trace, and any trace while not recording', async () => {
+        const before = fs.existsSync(traceFile) ? fs.readFileSync(traceFile, 'utf8') : '',
+              frames = JSON.stringify({target: 'stage', frames: []});
+
+        expect((await post(frames, 'http://rebind.example')).status).toBe(403);
+        expect((await post(frames, null)).status).toBe(403);
+        expect((await post(JSON.stringify({target: 'stage', frames: [], pad: 'x'.repeat(1024 * 1024)}))).status).toBe(413);
+        expect((await post('not json')).status).toBe(400);
+        expect((await post(JSON.stringify({frames: []}))).status).toBe(400);
+        expect(fs.existsSync(traceFile) ? fs.readFileSync(traceFile, 'utf8') : '').toBe(before);
+
+        const plain     = createFileServer({root, freshness: quiet}),
+              plainBase = `http://localhost:${await listen(plain, {port: 0, strict: true})}`;
+
+        try {
+            const response = await fetch(`${plainBase}/__gesture-traces`, {body: frames, headers: {Origin: plainBase}, method: 'POST'});
+
+            expect(response.status).toBe(405);
+            expect(await (await fetch(`${plainBase}/index.html`)).text()).not.toContain('recordGestures')
+        } finally {
+            plain.closeAllConnections();
+            plain.close()
+        }
+    });
+
+    test('a trace file inside the served root fails at start; the flag reads into gestureTraces', () => {
+        const alias = path.join(outside, 'alias');
+
+        // A link that spells the root another way, and the filesystem root, which holds every path.
+        fs.rmSync(alias, {force: true});
+        fs.symlinkSync(root, alias);
+
+        for (const [served, inside] of [[root, root], [root, path.join(root, 'traces.ndjson')], [root, path.join(alias, 'traces.ndjson')], [path.parse(root).root, traceFile]]) {
+            expect(() => createFileServer({root: served, freshness: quiet, gestureTraces: inside}), inside).toThrow('outside the served root')
+        }
+
+        expect(() => createFileServer({root, freshness: quiet, gestureTraces: traceFile})).not.toThrow();
+
+        expect(parseOptions(['node', SCRIPT, '--record-gestures', traceFile], {})).toMatchObject({gestureTraces: traceFile});
+        expect(parseOptions(['node', SCRIPT], {})).not.toHaveProperty('gestureTraces')
+    });
+});
