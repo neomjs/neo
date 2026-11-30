@@ -5,7 +5,8 @@ import NeoArray        from '../util/Array.mjs';
 import Store           from '../data/Store.mjs';
 import StoreLoading    from '../mixin/StoreLoading.mjs';
 
-const itemsMounted = Symbol.for('itemsMounted');
+const catchClickMs = 1000, // A catching touch's own click follows its lift within this
+      itemsMounted = Symbol.for('itemsMounted');
 
 /**
  * @summary Displays selectable image records in a projected gallery with automatic Store loading feedback.
@@ -214,11 +215,11 @@ class Gallery extends Component {
     }
 
     /**
-     * True while the current contact is the one that stopped a running momentum: its click selects nothing.
-     * @member {Boolean} #caughtMomentum=false
+     * When the current contact stopped a running momentum (`Date.now()`), 0 otherwise: its click selects nothing.
+     * @member {Number} #caughtMomentum=0
      * @private
      */
-    #caughtMomentum = false
+    #caughtMomentum = 0
     /**
      * The columns the current drag has moved the selection by.
      * @member {Number} #dragColumns=0
@@ -257,6 +258,7 @@ class Gallery extends Component {
             click: me.onClick,
             scope: me,
             ...(swipeNavigation && {
+                touchcancel : me.onContactCancel,
                 touchstart  : me.onContactStart,
                 'pan:cancel': {bubble: false, fn: me.onPan,   local: true},
                 'pan:end'   : {bubble: false, fn: me.onPan,   local: true},
@@ -764,17 +766,18 @@ class Gallery extends Component {
 
     /**
      * A contact that stopped a running momentum selects nothing, as a list does not open a row touched to stop it.
-     * Only that touch's own click is swallowed: a mouse, pen or keyboard click always selects, also after the
-     * catching touch ended without a click.
+     * Only that touch's own click is swallowed, the one that follows its lift within a second. WebKit reports a tap's
+     * click with `pointerType: 'mouse'`, so time tells it apart, not the pointer. A cancel or a drag clears the mark,
+     * since neither dispatches a click, and a keyboard click (`detail` 0) always selects.
      * @param {Object} data The click event data
      */
     onClick(data) {
-        let me     = this,
-            caught = me.#caughtMomentum;
+        let me       = this,
+            caughtAt = me.#caughtMomentum;
 
-        me.#caughtMomentum = false;
+        me.#caughtMomentum = 0;
 
-        if (caught && data.detail > 0 && data.pointerType !== 'mouse' && data.pointerType !== 'pen') {
+        if (caughtAt && data.detail > 0 && Date.now() - caughtAt < catchClickMs) {
             return
         }
 
@@ -790,6 +793,15 @@ class Gallery extends Component {
     }
 
     /**
+     * @summary A cancelled touch dispatches no click, so a momentum it caught leaves no mark for a later click.
+     * @param {Object} data The `touchcancel` event data
+     * @protected
+     */
+    onContactCancel(data) {
+        this.#caughtMomentum = 0
+    }
+
+    /**
      * @summary A new touch stops a running momentum at once, before it moves far enough to pan. Only `touchstart`
      * marks a contact: the compatibility `mousedown` a touch dispatches after its lift would clear the mark.
      * @param {Object} data The `touchstart` event data
@@ -798,7 +810,7 @@ class Gallery extends Component {
     onContactStart(data) {
         let me = this;
 
-        me.#caughtMomentum = Boolean(me.#momentum);
+        me.#caughtMomentum = me.#momentum ? Date.now() : 0;
         me.stopMomentum()
     }
 
@@ -832,8 +844,9 @@ class Gallery extends Component {
 
         if (phase === 'start') {
             me.stopMomentum();
-            me.#dragColumns = 0;
-            me.#dragPair    = false
+            me.#caughtMomentum = 0; // A drag dispatches no click
+            me.#dragColumns    = 0;
+            me.#dragPair       = false
         }
 
         if (contacts?.length > 1) {

@@ -214,6 +214,40 @@ test('a drag at an incomplete edge stays on the current row (AC-3)', async ({pag
     }
 });
 
+test('the catching tap\'s own click stays swallowed when WebKit reports it as a mouse click', async ({page}) => {
+    const {box, cdp, errors, id, read, seed, send, settle, stroke, worker, y} = await bootGallery(page);
+
+    try {
+        const {spacing} = await read(),
+              x0        = Math.round(box.x + box.width * 0.8),
+              flick     = [0, 1, 2, 3, 4].map(step => Math.round(x0 - spacing * 3 * step / 4)),
+              clicks    = () => worker.evaluate(id => Neo.get(id).itemClicks, id);
+
+        await worker.evaluate(id => {
+            const view = Neo.get(id);
+
+            view.itemClicks = 0;
+            view.on('itemClick', () => view.itemClicks++)
+        }, id);
+
+        await seed(1);
+        await expect.poll(async () => (await read()).column).toBe(1);
+        await stroke(flick, {stepMs: 12});
+        await page.waitForTimeout(150);
+        await send('touchStart', {id: 1, x: x0, y});
+        await settle();
+
+        // The tap's click as mobile WebKit dispatches it: `pointerType: 'mouse'`, `detail: 1`
+        await worker.evaluate(id => Neo.get(id).onClick({detail: 1, id: `${id}__item`, pointerType: 'mouse'}), id);
+        expect(await clicks()).toBe(0);
+
+        await send('touchCancel');
+        expect(errors).toEqual([])
+    } finally {
+        await cdp.detach()
+    }
+});
+
 test('after a cancelled touch caught a flick, the next mouse click selects on its first attempt', async ({page}) => {
     const {box, cdp, errors, gallery, read, seed, send, settle, stroke, y} = await bootGallery(page);
 
