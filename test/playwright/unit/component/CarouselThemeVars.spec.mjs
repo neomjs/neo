@@ -11,10 +11,11 @@ const
     __dirname = path.dirname(fileURLToPath(import.meta.url)),
     repoRoot  = path.resolve(__dirname, '../../../..'),
     srcPath   = path.join(repoRoot, 'resources/css/src/component/Carousel.css'),
+    basePath  = path.join(repoRoot, 'resources/css/theme-base/component/Carousel.css'),
     themes    = [
         {name: 'Classic Light',   selector: ':root .neo-theme-light',        path: path.join(repoRoot, 'resources/css/theme-classic/component/Carousel.css')},
         {name: 'Classic Dark',    selector: ':root .neo-theme-dark',         path: path.join(repoRoot, 'resources/css/theme-classic/component/Carousel.css')},
-        {name: 'theme-base',      selector: '[class*="neo-theme-"]',         path: path.join(repoRoot, 'resources/css/theme-base/component/Carousel.css')},
+        {name: 'theme-base',      selector: '[class*="neo-theme-"]',         path: basePath},
         {name: 'theme-cyberpunk', selector: ':root .neo-theme-cyberpunk',    path: path.join(repoRoot, 'resources/css/theme-cyberpunk/component/Carousel.css')}
     ],
     flat      = file => flattenCss(fs.readFileSync(path.join(repoRoot, 'resources/css', file), 'utf8'));
@@ -45,10 +46,11 @@ test.describe('Neo.component.Carousel theme variable files', () => {
         expect(src).not.toContain('--neo-button-');
     });
 
-    test('every theme value sheet declares every consumed --carousel-* token with zero nested selectors', () => {
+    test('theme-base owns the shared duration and value sheets have zero nested selectors', () => {
         const
             src      = fs.readFileSync(srcPath, 'utf8'),
-            consumed = [...extractConsumedTokens(src)].sort();
+            consumed = [...extractConsumedTokens(src)].sort(),
+            variants = consumed.filter(token => token !== '--neo-carousel-duration');
 
         for (const theme of themes) {
             expect(fs.existsSync(theme.path), `${theme.name} Carousel sheet exists`).toBe(true);
@@ -61,12 +63,12 @@ test.describe('Neo.component.Carousel theme variable files', () => {
             const defined = rule.nodes.filter(node => node.type === 'decl' && node.prop.startsWith('--neo-carousel-'))
                 .map(node => node.prop).sort();
 
-            expect(defined, `${theme.name} defines all consumed --neo-carousel-* tokens`).toEqual(consumed);
+            expect(defined, `${theme.name} defines its Carousel variables`).toEqual(theme.path === basePath ? consumed : variants);
             expect(findSelectorBlocks(theme.path), `${theme.name} declares variables only`).toEqual([]);
         }
     });
 
-    test('flattened Cyberpunk and Light theme sheets resolve offscreen slide transform, duration, and inner color intent', () => {
+    test('flattened Cyberpunk and Light theme sheets resolve offscreen slide transform and inner color', () => {
         const
             cyberGlobal = flat('theme-cyberpunk/Global.css'),
             cyberTheme  = flat('theme-cyberpunk/component/Carousel.css'),
@@ -99,7 +101,6 @@ test.describe('Neo.component.Carousel theme variable files', () => {
                 vars        = {...Object.fromEntries(globals), ...parseDeclarations(themeCss).get(selector)},
                 structRules = parseDeclarations(structural),
                 innerRule   = structRules.get('.neo-carousel .neo-carousel-inner') || {},
-                itemRule    = structRules.get('.neo-carousel .neo-carousel-inner .neo-carousel-item') || {},
                 offscreen   = structRules.get('.neo-carousel-translate-x-full') || {},
                 scopeVars   = {...vars, ...offscreen};
 
@@ -116,21 +117,18 @@ test.describe('Neo.component.Carousel theme variable files', () => {
             };
 
             return {
-                duration : resolveExpr(itemRule['transition-duration']),
                 innerBg  : resolveExpr(innerRule['background-color']),
-                transform: resolveExpr(offscreen.transform || itemRule.transform)
+                transform: resolveExpr(offscreen.transform)
             }
         };
 
         const cyberpunkRoles = readThemeDeclarations(cyberGlobal).get('neo-theme-cyberpunk');
 
         expect(resolveTheme(cyberTheme, ':root .neo-theme-cyberpunk', cyberpunkRoles)).toEqual({
-            duration : '.7s',
             innerBg  : '#00d2ff',
             transform: 'translate(100%, 0)'
         });
         expect(resolveTheme(lightTheme, ':root .neo-theme-light')).toEqual({
-            duration : '.7s',
             innerBg  : '#1c60a0',
             transform: 'translate(100%, 0)'
         });

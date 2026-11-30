@@ -132,6 +132,27 @@ async function expectTarget(target, minSize=24) {
     expect(height).toBeGreaterThanOrEqual(minSize)
 }
 
+test.describe('Phone Photo Strip motion', () => {
+    test.use({viewport: PHONE, reducedMotion: 'no-preference'});
+
+    for (const theme of THEMES) {
+        test(`${theme}: keeps the normal slide duration and honors reduced motion`, async ({page}) => {
+            const strip = await openStrip(page, theme),
+                  slide = strip.stage.locator('.neo-carousel-item.neo-carousel-translate-x-0');
+
+            await expect(slide).toHaveCSS('transition-duration', '0.7s');
+
+            await page.emulateMedia({reducedMotion: 'reduce'});
+            await expect(slide).toHaveCSS('transition-duration', '0s');
+
+            await strip.next.click();
+            await expect(strip.active).toHaveAttribute('alt', 'Night service');
+            await expect(slide).toHaveCSS('animation-name', 'neo-carousel-enter-right');
+            await expect(slide).toHaveCSS('animation-duration', '0s')
+        })
+    }
+});
+
 test.describe('Phone Photo Strip touch', () => {
     test.use({viewport: PHONE, hasTouch: true, isMobile: true, reducedMotion: 'reduce'});
 
