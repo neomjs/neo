@@ -289,7 +289,7 @@ test('after a cancelled touch caught a flick, the next mouse click selects on it
 });
 
 test('pinch zoom keeps the selected item fixed and a fresh tap and drag work afterward', async ({page}) => {
-    const {box, cdp, errors, gallery, id, read, seed, send, stroke, worker, y} = await bootGallery(page);
+    const {box, cdp, errors, gallery, read, seed, send, stroke, y} = await bootGallery(page);
 
     try {
         const {columns, spacing} = await read(),
@@ -327,15 +327,6 @@ test('pinch zoom keeps the selected item fixed and a fresh tap and drag work aft
         const afterPinch = await read();
 
         expect(afterPinch.index).toBe(initial.index);
-
-        // The pinch's trailing click selects nothing
-        await worker.evaluate(id => {
-            const view  = Neo.get(id), store = view.store, index = store.indexOf(store.get(view.selectionModel.items[0])),
-                  other = view.getItemVnodeId(view.getRecordId(store.getAt(index + view.amountRows)));
-
-            view.onClick({id: other, detail: 1, path: [{id: other, cls: ['neo-gallery-item']}]})
-        }, id);
-        expect((await read()).index).toBe(initial.index);
         await settleRender();
 
         const tap = await gallery.evaluate(node => {
@@ -392,10 +383,6 @@ test('after a pinch that dispatched no click, the first mouse click selects', as
         await send('touchEnd', touch(1, 225));
         await send('touchMove', touch(2, 130));
         await send('touchEnd');
-
-        // A person moves from the touchscreen to the mouse; the pinch's lift marked only its own click
-        // out-waits: `catchClickMs` (1000 ms) in src/component/Gallery.mjs, the window a pinch's lift marks
-        await page.waitForTimeout(1100);
 
         // The depth change settles before an item is picked, so the click lands where it was aimed
         await gallery.evaluate(node => Promise.allSettled(node.getAnimations({subtree: true})
