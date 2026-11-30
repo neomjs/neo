@@ -1,6 +1,6 @@
 # ADR 0043: VDOM diff placement
 
-> The App worker diffs by default. A separate VDom worker remains a supported opt-in, with its tree reply sent directly to the App worker and DOM writes acknowledged by Main. Scheduling (stages 1, 2 and 5) is out of scope.
+> The App worker diffs by default. A separate VDom worker remains a supported opt-in, with its tree reply sent directly to the App worker and DOM writes acknowledged by Main. For scheduling (stages 1, 2 and 5), I6 fixes the strict upward yield and the wedge release for Engine 14.1. The broader scheduling successor, depth-aware admission and per-root flush checks, remains open.
 
 | Attribute | Value |
 |---|---|
@@ -86,4 +86,4 @@ The benchmark compared the original worker (A), the App-worker diff (B), and the
   - a SharedWorker App worker diffs for every window it serves, as the VDom SharedWorker does today. On three windows of `apps/sharedcovid`, total CPU falls 14 % but Main rises 18 % (92.1 → 108.4 ms; a single run, table 11);
   - the diff's garbage lands in the App heap, and a long session is unmeasured.
 - **Revalidation triggers:** long-session heap pressure, reproducible slow frames in the opt-in worker, and workloads or browser/device combinations outside the measurements above. The production builds and physical Safari run address part of the original evidence gap.
-- **Scheduling is out of scope.** #8825 stays the contract, and the scheduling axis gets its own record from Discussion #22199. A synchronous diff with an ordered delta stream (the Discussion's B4) needs this record first.
+- **Scheduling follows I6.** I6 amends #8825's contract with B1 from Discussion #22199's Record 2. The broader successor, B2 + B3a + B5 (depth-aware admission, per-root flush checks, a zero-delay collection task), stays open as that Discussion's next record. A synchronous diff with an ordered delta stream (the Discussion's B4) needs this record amended first, because it breaks I2.
