@@ -187,3 +187,246 @@ test.describe('Board, big data example: 10,000 tickets in windowed columns', () 
         await testInfo.attach('board-big-data-390', {body: await page.screenshot(), contentType: 'image/png'})
     })
 });
+
+/**
+ * @summary A card held at a scrolled column's top or bottom edge scrolls that column past the cards its window renders,
+ * in the column the card started in and in one it entered: at the rendered cards' end the drag moves the window and
+ * enters the column again. A sampler reads every frame of the hold.
+ */
+test.describe('Board, big data example: a held card scrolls a windowed column past the cards it renders', () => {
+    test.setTimeout(180000);
+    test.use({viewport: {height: 900, width: 1440}});
+
+    const
+        ticket  = id => Number(id.split('__card__t-').pop()),
+        // Binds the Neural Link and triples the edge scroll's step, so a hold crosses windows in seconds
+        connect = async neuralLink => {
+            const app   = await neuralLink.connectToApp('BoardBigData'),
+                  first = async className => [await app.findInstances({className}, ['id'])].flat()[0]?.id;
+
+            await app.setProperties(await first('Neo.board.SortZone'), {edgeScrollSpeed: 48});
+
+            return {app, storeId: await first('Neo.examples.board.bigData.TicketStore')}
+        },
+        // A column's cards in DOM order, those its viewport shows from the top (the landing slot left out), and those it
+        // shows at least 24px of, which a press lands on
+        view = body => body.evaluate(el => {
+            const box     = el.getBoundingClientRect(),
+                  cards   = [...el.querySelectorAll('.neo-board-card')],
+                  visible = cards.filter(card => !card.classList.contains('neo-board-card-slot'))
+                      .map(card => ({id: card.id, rect: card.getBoundingClientRect()}))
+                      .filter(({rect}) => rect.bottom > box.top && rect.top < box.bottom)
+                      .sort((a, b) => a.rect.top - b.rect.top);
+
+            return {
+                pressable: visible.filter(({rect}) => Math.min(rect.bottom, box.bottom) - Math.max(rect.top, box.top) >= 24).map(({id}) => id),
+                rendered : cards.map(card => card.id),
+                visible  : visible.map(({id}) => id)
+            }
+        }),
+        // Rests a column at a fraction of its scroll range once its window has followed the scroll
+        restAt = async (page, body, fraction) => {
+            await body.evaluate((el, f) => { el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) * f) }, fraction);
+            await expect.poll(async () => {
+                const before = await body.evaluate(el => Math.round(el.scrollTop));
+                await page.waitForTimeout(250);
+                return before === await body.evaluate(el => Math.round(el.scrollTop)) && (await view(body)).visible.length > 3
+            }, {message: 'the column rests with its window under its viewport'}).toBe(true)
+        },
+        // Presses a card in the middle of the part its column shows, and moves it far enough to start the drag
+        grab = async (page, body, cardId) => {
+            const box  = await page.locator(`[id="${cardId}"]`).boundingBox(),
+                  port = await body.boundingBox(),
+                  x    = Math.round(box.x + box.width / 2),
+                  y    = Math.round((Math.max(box.y, port.y) + Math.min(box.y + box.height, port.y + port.height)) / 2);
+
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            await page.mouse.move(x + 10, y + 10, {steps: 4});
+            await expect(page.locator('.neo-dragproxy'), 'the drag starts').toHaveCount(1);
+
+            return {x: x + 10, y: y + 10}
+        },
+        // Samples every frame until finished: the longest runs of frames in which two of the body's cards overlap and in
+        // which a stretch of its viewport 60px or taller shows no card, and the frames in which the held card was not in
+        // the DOM. The first overlap names its frame and its two cards, with each card's `position`.
+        watch = (page, body, heldId) => body.evaluateHandle((el, heldId) => {
+            const witness  = {blank: 0, blankAt: null, frames: 0, missing: 0, overlap: 0, overlapAt: null};
+            let   blankRun = 0, frameId, run = 0;
+
+            const sample = () => {
+                const box   = el.getBoundingClientRect(),
+                      cards = [...el.querySelectorAll('.neo-board-card')].map(card => ({card, rect: card.getBoundingClientRect()}))
+                          .filter(({rect}) => rect.height > 0).sort((a, b) => a.rect.top - b.rect.top);
+                let covered = box.top, gap = 0, at = 0, overlaps = null;
+
+                cards.forEach(({rect}, i) => {
+                    if (i && !overlaps && rect.top < cards[i - 1].rect.bottom - 1) overlaps = [cards[i - 1], cards[i]];
+
+                    if (rect.bottom > box.top && rect.top < box.bottom && rect.top - covered > gap) {
+                        gap = rect.top - covered;
+                        at  = covered - box.top
+                    }
+
+                    if (rect.bottom > box.top && rect.top < box.bottom) covered = Math.max(covered, rect.bottom)
+                });
+
+                if (box.bottom - covered > gap) {
+                    gap = box.bottom - covered;
+                    at  = covered - box.top
+                }
+
+                run      = overlaps ? run + 1 : 0;
+                blankRun = gap >= 60 ? blankRun + 1 : 0;
+
+                witness.frames++;
+                // Where the longest blank run stood: its offset below the body's top, height, frame and scroll offset
+                if (blankRun > witness.blank) {
+                    witness.blank   = blankRun;
+                    witness.blankAt = {at: Math.round(at), frame: witness.frames, height: Math.round(gap), scrollTop: Math.round(el.scrollTop)}
+                }
+                witness.overlap = Math.max(witness.overlap, run);
+                if (overlaps && !witness.overlapAt) {
+                    witness.overlapAt = {
+                        cards    : overlaps.map(({card, rect}) => ({
+                            bottom  : Math.round(rect.bottom - box.top),
+                            id      : card.id.split('__card__').pop(),
+                            position: getComputedStyle(card).position,
+                            top     : Math.round(rect.top - box.top)
+                        })),
+                        frame    : witness.frames,
+                        scrollTop: Math.round(el.scrollTop)
+                    }
+                }
+                document.getElementById(heldId)?.isConnected || witness.missing++;
+                frameId = requestAnimationFrame(sample)
+            };
+
+            witness.finish = async () => {
+                await new Promise(resolve => requestAnimationFrame(resolve));
+                cancelAnimationFrame(frameId);
+
+                const {finish, ...result} = witness;
+                return result
+            };
+
+            sample();
+            return witness
+        }, heldId),
+        // Leaves the edge band, ends the sampler, and drops: the card lands between the cards around its slot, the column
+        // stays where the drag scrolled it, and the store holds the card between those two records
+        dropMidway = async ({app, body, heldId, page, storeId, witness, x}) => {
+            const bodyBox = await body.boundingBox();
+
+            await page.mouse.move(x, Math.round(bodyBox.y + bodyBox.height / 2), {steps: 8});
+            await page.waitForTimeout(300);
+
+            const frames = await witness.evaluate(w => w.finish());
+
+            expect(frames.frames, 'the sampler ran through the hold').toBeGreaterThan(30);
+            expect(frames.overlap, `no two cards overlap: ${JSON.stringify(frames.overlapAt)} of ${frames.frames} frames`).toBe(0);
+            expect(frames.blank, `no blank stretch shows in the viewport: ${JSON.stringify(frames.blankAt)} of ${frames.frames} frames`).toBe(0);
+            expect(frames.missing, 'the held card stays in the DOM').toBe(0);
+
+            const [above, below] = await body.evaluate(el => {
+                      const cards = [...el.querySelectorAll('.neo-board-card')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top),
+                            i     = cards.findIndex(card => card.classList.contains('neo-board-card-slot'));
+
+                      return [cards[i - 1]?.id, cards[i + 1]?.id]
+                  }),
+                  // The ticket on top of the viewport: the window's stride correction moves `scrollTop`, not the view
+                  topTicket = async () => ticket((await view(body)).visible.filter(id => id !== heldId)[0]),
+                  shown     = await topTicket();
+
+            expect(above && below, 'the slot sits between two cards').toBeTruthy();
+
+            await page.mouse.up();
+            await expect(page.locator('.neo-dragproxy'), 'the proxy leaves with the drop').toHaveCount(0);
+            await expect.poll(() => body.evaluate((el, id) => {
+                const ids = [...el.querySelectorAll('.neo-board-card')].map(card => card.id), i = ids.indexOf(id);
+                return [ids[i - 1], ids[i + 1]]
+            }, heldId), {message: 'the card lands between the cards it was dropped between'}).toEqual([above, below]);
+
+            const order = async id => (await app.callMethod(storeId, 'get', [id.split('__card__').pop()])).order,
+                  held  = await order(heldId);
+
+            expect(held, 'and the store orders it between them').toBeGreaterThan(await order(above));
+            expect(held).toBeLessThan(await order(below));
+            await expect.poll(async () => Math.abs(await topTicket() - shown), {message: 'the column stays where the drag scrolled it'}).toBeLessThanOrEqual(2)
+        };
+
+    test('a card held at a scrolled column\'s top edge scrolls it up past its window\'s first card, and lands where it was dropped', async ({page, neuralLink}) => {
+        const {body, errors} = await open(page),
+              {app, storeId} = await connect(neuralLink),
+              column         = body('new');
+
+        await restAt(page, column, .5);
+
+        const start   = await view(column),
+              first   = ticket(start.rendered[0]),
+              heldId  = start.pressable[1],
+              bodyBox = await column.boundingBox(),
+              {x}     = await grab(page, column, heldId),
+              witness = await watch(page, column, heldId);
+
+        // Held still, 8px inside the body's top edge
+        await page.mouse.move(x, Math.round(bodyBox.y + 8), {steps: 8});
+        await expect.poll(async () => ticket((await view(column)).visible[0]), {message: 'New scrolls up past its window\'s first card', timeout: 60000})
+            .toBeLessThanOrEqual(first - 70);
+
+        await dropMidway({app, body: column, heldId, page, storeId, witness, x});
+        expect(errors).toEqual([])
+    });
+
+    test('the window\'s first card held at the bottom edge scrolls the column down past the window\'s last card, and lands where it was dropped', async ({page, neuralLink}) => {
+        const {body, errors} = await open(page),
+              {app, storeId} = await connect(neuralLink),
+              column         = body('new');
+
+        await restAt(page, column, .5);
+
+        const start = await view(column),
+              last  = ticket(start.rendered.at(-1)),
+              // A card at the window's start: a window that had to keep its held card could not move down past it
+              heldId  = start.pressable[0],
+              bodyBox = await column.boundingBox(),
+              {x}     = await grab(page, column, heldId),
+              witness = await watch(page, column, heldId);
+
+        await page.mouse.move(x, Math.round(bodyBox.y + bodyBox.height - 8), {steps: 8});
+        await expect.poll(async () => ticket((await view(column)).visible.at(-1)), {message: 'New scrolls down past its window\'s last card', timeout: 60000})
+            .toBeGreaterThanOrEqual(last + 30);
+
+        await dropMidway({app, body: column, heldId, page, storeId, witness, x});
+        expect(errors).toEqual([])
+    });
+
+    test('a card that entered a scrolled column from another scrolls it up past its window\'s first card, and lands where it was dropped', async ({page, neuralLink}) => {
+        const {badge, body, errors} = await open(page),
+              {app, storeId}        = await connect(neuralLink),
+              column                = body('new');
+
+        await restAt(page, column, .5);
+
+        const start   = await view(column),
+              first   = ticket(start.rendered[0]),
+              heldId  = (await view(body('triage'))).pressable[0],
+              bodyBox = await column.boundingBox(),
+              x       = Math.round(bodyBox.x + bodyBox.width / 2);
+
+        await grab(page, body('triage'), heldId);
+        await page.mouse.move(x, Math.round(bodyBox.y + bodyBox.height / 2), {steps: 12});
+        await expect(column.locator('.neo-board-card-slot'), 'the card enters New').toHaveCount(1);
+
+        const witness = await watch(page, column, heldId);
+
+        await page.mouse.move(x, Math.round(bodyBox.y + 8), {steps: 8});
+        await expect.poll(async () => ticket((await view(column)).visible[0]), {message: 'New scrolls up past its window\'s first card', timeout: 60000})
+            .toBeLessThanOrEqual(first - 70);
+
+        await dropMidway({app, body: column, heldId, page, storeId, witness, x});
+        await expect(badge('new'),    'New counts one more').toHaveText('6201');
+        await expect(badge('triage'), 'Triage one less').toHaveText('1499');
+        expect(errors).toEqual([])
+    })
+});
