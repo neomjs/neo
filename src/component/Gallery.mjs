@@ -143,6 +143,12 @@ class Gallery extends Component {
          */
         orderByRow_: false,
         /**
+         * Enables Gallery depth zoom by pinch when constructed. Use `gain` to scale depth changes and optional
+         * `minimumZ` and `maximumZ` to bound them. The default gain matches the Gallery's 600px perspective.
+         * @member {Object|null} pinchZoom=null
+         */
+        pinchZoom: null,
+        /**
          * The name of the CSS rule for selected items
          * @member {String} selectedItemCls='neo-selected'
          */
@@ -173,7 +179,7 @@ class Gallery extends Component {
         /**
          * Scrolls the Gallery like a list, set when the Gallery is created: a horizontal drag moves the selection by
          * its distance, a flick carries it on with the release velocity, and both stop at the first and last column.
-         * The surrounding scroll container keeps vertical scrolling and pinch zoom.
+         * The surrounding scroll container keeps vertical scrolling. Without `pinchZoom`, browser pinch stays native.
          * @member {Boolean} swipeNavigation=false
          */
         swipeNavigation: false,
@@ -233,7 +239,7 @@ class Gallery extends Component {
      */
     #dragColumns = 0
     /**
-     * True once the current pan has had a second contact: a pinch stays native and moves no column.
+     * True once the current pan has had a second contact: without `pinchZoom`, a pinch stays native and moves no column.
      * @member {Boolean} #dragPair=false
      * @private
      */
@@ -244,6 +250,19 @@ class Gallery extends Component {
      * @private
      */
     #momentum = null
+    /**
+     * The active pinch's gesture identity and starting depth.
+     * @member {Object|null} #pinch=null
+     * @private
+     */
+    #pinch = null
+    /**
+     * Whether the current contact sequence included a Gallery pinch: its pans and swipe move no column, and the first
+     * pointer click after it selects nothing.
+     * @member {Boolean} #pinchContact=false
+     * @private
+     */
+    #pinchContact = false
 
     /**
      * @param {Object} config
@@ -259,18 +278,29 @@ class Gallery extends Component {
         if (swipeNavigation) {
             me.addCls('neo-gallery-swipe-navigation')
         }
+        if (me.pinchZoom) {
+            me.addCls('neo-gallery-pinch-zoom')
+        }
 
         me.addDomListeners({
             click: me.onClick,
             scope: me,
+            ...((swipeNavigation || me.pinchZoom) && {
+                touchcancel: me.onContactCancel,
+                touchstart : me.onContactStart
+            }),
             ...(swipeNavigation && {
-                touchcancel : me.onContactCancel,
-                touchstart  : me.onContactStart,
                 'pan:cancel': {bubble: false, fn: me.onPan,   local: true},
                 'pan:end'   : {bubble: false, fn: me.onPan,   local: true},
                 'pan:move'  : {bubble: false, fn: me.onPan,   local: true},
                 'pan:start' : {bubble: false, fn: me.onPan,   local: true},
                 swipe       : {bubble: false, fn: me.onSwipe, local: true}
+            }),
+            ...(me.pinchZoom && {
+                'pinch:start' : {bubble: false, fn: me.onPinch, local: true},
+                'pinch:move'  : {bubble: false, fn: me.onPinch, local: true},
+                'pinch:end'   : {bubble: false, fn: me.onPinch, local: true},
+                'pinch:cancel': {bubble: false, fn: me.onPinch, local: true}
             }),
             wheel: {
                 bubble : false,
@@ -796,15 +826,19 @@ class Gallery extends Component {
      * Only that touch's own click is swallowed, the one that follows its lift within a second. WebKit reports a tap's
      * click with `pointerType: 'mouse'`, so time tells it apart, not the pointer. A cancel or a drag clears the mark,
      * since neither dispatches a click, and a keyboard click (`detail` 0) always selects.
+     * A pinch selects nothing either: the first pointer click after its contact sequence is swallowed, whatever
+     * pointer WebKit reports for it.
      * @param {Object} data The click event data
      */
     onClick(data) {
         let me       = this,
-            caughtAt = me.#caughtMomentum;
+            caughtAt = me.#caughtMomentum,
+            pinched  = me.#pinchContact;
 
         me.#caughtMomentum = 0;
+        me.#pinchContact   = false;
 
-        if (caughtAt && data.detail > 0 && Date.now() - caughtAt < catchClickMs) {
+        if (data.detail > 0 && (pinched || (caughtAt && Date.now() - caughtAt < catchClickMs))) {
             return
         }
 
@@ -837,6 +871,10 @@ class Gallery extends Component {
     onContactStart(data) {
         let me = this;
 
+        if (!me.#pinch) {
+            me.#pinchContact = false
+        }
+
         me.#caughtMomentum = me.#momentum ? Date.now() : 0;
         me.stopMomentum()
     }
@@ -862,12 +900,17 @@ class Gallery extends Component {
      * @summary Moves the selection with a horizontal drag: one column per column of travel, and back when the finger
      * reverses. A new contact stops a running momentum.
      * The lift's `end` carries the final position, so its travel counts too; a `cancel` keeps the columns already moved.
-     * A second contact makes the pan a pinch, which stays native: from then on, through its trailing lift, no column moves.
+     * A second contact makes the pan a pinch, native or, with `pinchZoom`, the Gallery's own: from then on, through its
+     * trailing lift, no column moves.
      * @param {Object} data A `pan` phase
      * @protected
      */
     onPan({contacts, deltaX, phase}) {
         let me = this;
+
+        if (me.pinchZoom && (me.#pinchContact || contacts?.length > 1)) {
+            return
+        }
 
         if (phase === 'start') {
             me.stopMomentum();
@@ -882,6 +925,43 @@ class Gallery extends Component {
 
         if (phase !== 'cancel' && !me.#dragPair) {
             me.#dragColumns += me.scrollColumns(Math.trunc(-deltaX / me.getColumnSpacing()) - me.#dragColumns)
+        }
+    }
+
+    /**
+     * @summary Applies the current pinch's cumulative scale to the Gallery's camera depth, within `pinchZoom`'s
+     * `minimumZ` and `maximumZ`. The Gallery owns the pinch, so the page does not zoom, at either limit too.
+     * @param {Object} data A pinch phase
+     * @protected
+     */
+    onPinch({gestureId, phase, scale}) {
+        let me = this,
+            {gain=600, maximumZ=Infinity, minimumZ=-Infinity} = me.pinchZoom,
+            depth, pinch;
+
+        if (phase === 'start' && gestureId != null) {
+            me.stopMomentum();
+            me.#pinch        = {gestureId, depth: me.translateZ};
+            me.#pinchContact = true
+        }
+
+        pinch = me.#pinch;
+
+        if (!pinch || pinch.gestureId !== gestureId) {
+            return
+        }
+
+        if ((phase === 'move' || phase === 'end') && Number.isFinite(scale) && scale > 0) {
+            depth = Math.max(minimumZ, Math.min(maximumZ, pinch.depth + gain * Math.log(scale)));
+
+            if (Number.isFinite(depth) && depth !== me.translateZ) {
+                me.translateZ = depth;
+                me.fire('changeTranslateZ', depth)
+            }
+        }
+
+        if (phase === 'end' || phase === 'cancel') {
+            me.#pinch = null
         }
     }
 
@@ -1020,7 +1100,7 @@ class Gallery extends Component {
             elapsed    = 0,
             at, column;
 
-        if (me.#dragPair || (direction !== 'left' && direction !== 'right') || !(columns > 0)) {
+        if (me.#dragPair || me.#pinchContact || (direction !== 'left' && direction !== 'right') || !(columns > 0)) {
             return
         }
 

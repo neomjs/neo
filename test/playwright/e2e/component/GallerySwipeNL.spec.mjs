@@ -269,7 +269,7 @@ test('a vertical stroke starting on Gallery scrolls the mobile example natively'
           viewport                = page.locator('.neo-examples-gallery'),
           before                  = await read();
 
-    await expect(gallery).toHaveCSS('touch-action', 'pan-y pinch-zoom');
+    await expect(gallery).toHaveCSS('touch-action', 'pan-y');
     await expect.poll(() => viewport.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(60);
 
     await gallery.evaluate(node => {
