@@ -24,7 +24,7 @@
     --neo-portal-examples-list-light-background-color-selected: color-mix(in srgb, rgb(4.1141456583%, 88.0427170868%, 57.1866246499%) 26%, transparent);
     --neo-portal-examples-list-color-selected                 : color-mix(in srgb, rgb(3.2212885154%, 68.9355742297%, 44.7759103641%) 50%, rgb(1.4355742297%, 30.7212885154%, 19.9544817927%));
     --neo-portal-examples-list-box-shadow                     : 0 8px 22px rgba(15, 23, 42, 0.1);
-    --neo-portal-examples-list-surface-background-color       : var(--neo-white);
+    --neo-portal-examples-list-surface-background-color       : #FFFFFF;
     --neo-portal-examples-list-color                          : #0E0F0D;
 }
 

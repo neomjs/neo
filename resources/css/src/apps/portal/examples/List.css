@@ -141,9 +141,9 @@
     }
 
     :where(.neo-theme-neo-light, .neo-theme-light) & .neo-list-item.portal-example-paired-cover {
-        --neo-portal-examples-list-pill-background-color    : var(--neo-sem-color-surface-neutral-highlighted);
-        --neo-portal-examples-list-pill-border-color: var(--neo-sem-color-border-default);
-        --neo-portal-examples-list-pill-color  : var(--neo-sem-color-text-neutral-default);
+        --neo-portal-examples-list-pill-background-color    : var(--neo-portal-raised-background-color);
+        --neo-portal-examples-list-pill-border-color: var(--neo-portal-border-color);
+        --neo-portal-examples-list-pill-color  : var(--neo-portal-color);
 
         .preview-image {
             background-image: var(--portal-example-cover-light, var(--portal-example-cover, none));

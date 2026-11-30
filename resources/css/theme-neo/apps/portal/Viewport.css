@@ -20,6 +20,19 @@
     --neo-portal-scrollbar-thumb-background-color       : #3e63dd;
     --neo-portal-scrollbar-track-background-color       : #f0f0f0;
     --neo-portal-transition-duration                    : var(--neo-duration-panel);
+    --neo-portal-color                                  : #0E0F0D;
+    --neo-portal-muted-color                            : #454B42;
+    --neo-portal-strong-color                           : #000000;
+    --neo-portal-strong-border-color                    : #000000;
+    --neo-portal-accent-color                           : #3E63DD;
+    --neo-portal-feature-headline-color                 : #3E63DD;
+    --neo-portal-raised-background-color                : #FFFFFF;
+    --neo-portal-accent-subtle-background-color         : #D6E1FF;
+    --neo-portal-border-color                           : #D3D7D2;
+    --neo-portal-subtle-border-color                    : #F0F2F0;
+    --neo-portal-border-color-hover                     : #3E63DD;
+    --neo-portal-regular-font-weight                    : 400;
+    --neo-portal-mono-font-family                       : 'Source Code Pro', monospace;
 }
 
 :where(.neo-theme-neo-dark) {
@@ -44,4 +57,17 @@
     --neo-portal-scrollbar-thumb-background-color       : #3E63DD;
     --neo-portal-scrollbar-track-background-color       : #F0F1F4;
     --neo-portal-transition-duration                    : var(--neo-duration-panel);
+    --neo-portal-color                                  : #F0F1F4;
+    --neo-portal-muted-color                            : #989FB4;
+    --neo-portal-strong-color                           : #FFFFFF;
+    --neo-portal-strong-border-color                    : #FFFFFF;
+    --neo-portal-accent-color                           : #5472E4;
+    --neo-portal-feature-headline-color                 : #3E63DD;
+    --neo-portal-raised-background-color                : #282C37;
+    --neo-portal-accent-subtle-background-color         : #182449;
+    --neo-portal-border-color                           : #43495C;
+    --neo-portal-subtle-border-color                    : #282C37;
+    --neo-portal-border-color-hover                     : #3E63DD;
+    --neo-portal-regular-font-weight                    : 400;
+    --neo-portal-mono-font-family                       : 'Source Code Pro', monospace;
 }

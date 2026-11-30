@@ -14,7 +14,7 @@
     .portal-examples-build-control.neo-button {
         --neo-button-height          : 36px;
         --neo-button-text-font-size  : 14px;
-        --neo-button-text-font-weight: var(--neo-core-fontweight-regular);
+        --neo-button-text-font-weight: var(--neo-portal-regular-font-weight);
 
         border-radius: 8px;
         white-space  : nowrap;

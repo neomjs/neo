@@ -7,7 +7,7 @@
 
 :where(.neo-theme-neo-dark) {
     --neo-portal-tab-indicator-background-color: #3E63DD;
-    --neo-portal-tab-color                     : var(--neo-white);
+    --neo-portal-tab-color                     : #FFFFFF;
     --neo-portal-tab-color-pressed             : #5472E4;
     --neo-portal-tab-toolbar-background-color  : #182449;
 }

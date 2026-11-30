@@ -94,7 +94,7 @@ body {
        lights in place instead of lifting (a lift clipped the top border and moved every target inside the card). */
     .portal-content-box {
         box-sizing     : border-box;
-        color          : var(--neo-sem-color-text-neutral-default);
+        color          : var(--neo-portal-color);
         display        : flex;
         flex-direction : column;
         margin         : 0;
@@ -106,7 +106,7 @@ body {
         text-decoration: none;
 
         .portal-content-box-headline {
-            color         : var(--neo-sem-color-text-primary-default);
+            color         : var(--neo-portal-accent-color);
             margin        : 0 0 1rem 0;
             padding-bottom: 0.5rem;
             text-align    : left;
@@ -129,13 +129,13 @@ body {
             }
 
             li {
-                color        : var(--neo-sem-color-text-neutral-subdued);
+                color        : var(--neo-portal-muted-color);
                 font-size    : 1rem;
                 line-height  : 1.6;
                 margin-bottom: 0.5rem;
 
                 &::marker {
-                    color: var(--neo-sem-color-text-primary-default);
+                    color: var(--neo-portal-accent-color);
                 }
             }
         }

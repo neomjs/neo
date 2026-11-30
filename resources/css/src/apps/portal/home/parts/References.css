@@ -8,8 +8,8 @@
 
     .neo-carousel-inner {
       border-radius: 15px;
-      border: 1px solid var(--neo-sem-color-fg-neutral-contrast);
-      color: var(--neo-sem-color-fg-neutral-contrast);
+      border: 1px solid var(--neo-portal-strong-border-color);
+      color: var(--neo-portal-strong-color);
 
 
       &:before {
