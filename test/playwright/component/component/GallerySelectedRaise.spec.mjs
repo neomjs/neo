@@ -1,7 +1,7 @@
 import {expect, test} from '@playwright/test';
 
 /**
- * @summary The selected item's raise reads the same at every depth (#22865), centred on its slot: 2.1× its tile on a
+ * @summary The selected item's raise reads the same at every depth, centred on its slot: 2.1× its tile on a
  * desktop, 1.5× on a phone held either way. The slot is the same item measured with its selected transform switched off.
  */
 

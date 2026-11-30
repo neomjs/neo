@@ -617,7 +617,7 @@ class Gallery extends Component {
     /**
      * @summary The dolly translation that brings a cell's centre onto the perspective origin.
      * The centre comes from {@link Neo.component.Gallery#getItemTransform}'s layout, so the selected item rises on
-     * its own slot at any gallery height (#22865).
+     * its own slot at any gallery height.
      * @param {Number} index The cell's position in the store
      * @returns {Number[]} `[x, y, z]`
      */
