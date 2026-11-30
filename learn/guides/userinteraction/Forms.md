@@ -173,8 +173,9 @@ await myForm.reset({
 ### Try it: one form owns its state
 
 The form is the state. Field names give the value its shape, and the container prefills, validates and collects it
-without a store, a state provider or a change handler per field. Press **Prefill**, clear the name, press **Submit**,
-then type a name again and submit once more. Each edit reports through one `fieldUserChange` listener on the form.
+without a store, a state provider or a change handler per field. Open **Preview**, then press **Prefill** and **Submit**:
+the payload appears under the buttons. Clear the name and press **Submit** again, then type a name and submit once more.
+Each edit reports through one `fieldUserChange` listener on the form.
 
 ```javascript live-preview
 import Button        from '../button/Base.mjs';
@@ -509,7 +510,8 @@ flowchart TD
 Most surfaces need the saved result, not the draft. Then the smallest addition is one datum in a state provider: it
 has an owner (the view that declares the provider), it changes when the form saves, not on every keystroke, and it
 lives as long as its owner. In the lab below the form still owns the draft; **Save** validates it and publishes only
-`savedMember`, which the card on the right binds to.
+`savedMember`, which the card on the right binds to. Open **Preview** and press **Save** once: the card shows the
+prefilled member.
 
 ```javascript live-preview
 import Button        from '../button/Base.mjs';
