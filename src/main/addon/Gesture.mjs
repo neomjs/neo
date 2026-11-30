@@ -38,6 +38,12 @@ class Gesture extends Base {
          * @see https://android.googlesource.com/platform/frameworks/base/+/1cdfff555f4a21f71ccc978290e2e212e2f8b168/core/java/android/view/ViewConfiguration.java
          */
         panDistance: 8,
+        /**
+         * Wait in ms for the touch sequence's next event after a `pointercancel`. A final `touchend` stamped
+         * first means the contact had lifted; anything else, or no event in time, means the browser took it.
+         * @member {Number} pointerCancelHoldMs=50
+         */
+        pointerCancelHoldMs: 50,
         /** @member {Boolean} preloadFilesDelay=false */
         preloadFilesDelay: false,
         /** @member {Number} pressHoldMs=500 Hold time in milliseconds before a press starts. */
@@ -231,6 +237,11 @@ class Gesture extends Base {
         const [family, phase] = eventName.split(':');
 
         if ((!claim.live && phase !== 'cancel') || family !== claim.family) {
+            return false
+        }
+
+        // A held pointercancel freezes its sequence: until the next touch event settles it, only a cancel publishes
+        if (claim.sequence.heldCancel && phase !== 'cancel') {
             return false
         }
 
@@ -622,8 +633,13 @@ class Gesture extends Base {
             return
         }
 
-        const kind = type.substring(5),
-              pan  = sequence.claims.get('pan'),
+        const kind = type.substring(5);
+
+        if (sequence.heldCancel) {
+            me.resolveHeldCancel(sequence, kind === 'end' && !touches.length && event.timeStamp <= sequence.heldCancel.timeStamp)
+        }
+
+        const pan  = sequence.claims.get('pan'),
               pull = sequence.nativeScrollPull;
 
         if (kind === 'start' && pan?.scrollPull && touches.length > 1) {
@@ -681,11 +697,10 @@ class Gesture extends Base {
             } else if (type === 'pointercancel' && this.#touchPointers.delete(pointerId)) {
                 const sequence = this.#touchSequences.get(true);
 
-                // An uncancelable TouchEvent is also possible on an eligible horizontal stroke.
-                // Pointer cancellation ends the claim; Touch still owns the physical cohort's lifetime.
-                if (sequence) {
-                    this.cancelSequence(sequence, event.timeStamp);
-                    this.syncObserver()
+                // An uncancelable TouchEvent is also possible on an eligible horizontal stroke, so pointer
+                // cancellation decides ownership; Touch still owns the physical cohort's lifetime.
+                if (sequence && !sequence.heldCancel) {
+                    this.holdCancel(sequence, event.timeStamp)
                 }
             } else if (type === 'pointerup') {
                 this.#touchPointers.delete(pointerId)
@@ -719,6 +734,47 @@ class Gesture extends Base {
             this.#pointerSequences.delete(pointerId);
             this.releaseCapture(sequence);
             this.syncObserver()
+        }
+    }
+
+    /**
+     * @summary Holds a touch `pointercancel` until the sequence's next touch event decides what it was.
+     * WebKit can dispatch a lift's `pointercancel` directly before the final `touchend` that it stamps after:
+     * the contact had already lifted, so the browser took nothing. While the cancel is held, the sequence publishes
+     * nothing but a cancel, so a frame queued before it cannot move an owner. Without a touch event within
+     * `pointerCancelHoldMs`, the cancel applies.
+     * @param {Object} sequence  The trusted touch sequence
+     * @param {Number} timeStamp The `pointercancel`'s native time
+     * @protected
+     */
+    holdCancel(sequence, timeStamp) {
+        let me   = this,
+            hold = {timeStamp};
+
+        hold.timer = me.#document.defaultView.setTimeout(() => {
+            sequence.heldCancel === hold && me.resolveHeldCancel(sequence, false)
+        }, me.pointerCancelHoldMs);
+
+        sequence.heldCancel = hold
+    }
+
+    /**
+     * @summary Settles a held `pointercancel`. A lift stamped first ends the sequence as a release; anything
+     * else makes the sequence browser-owned, cancelled at the `pointercancel`'s time.
+     * @param {Object}  sequence The trusted touch sequence
+     * @param {Boolean} lifted   True when the cohort's final `touchend` is stamped at or before the cancel
+     * @protected
+     */
+    resolveHeldCancel(sequence, lifted) {
+        let me                 = this,
+            {timeStamp, timer} = sequence.heldCancel;
+
+        me.#document.defaultView.clearTimeout(timer);
+        sequence.heldCancel = null;
+
+        if (!lifted) {
+            me.cancelSequence(sequence, timeStamp);
+            me.syncObserver()
         }
     }
 
