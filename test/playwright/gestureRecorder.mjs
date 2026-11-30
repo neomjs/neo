@@ -11,8 +11,9 @@
 /**
  * @summary Records every trusted touch sequence in this window, from its first contact until no contact is down.
  *
- * A trace is relative to its target: the innermost element with an app-defined id, else `body`, that holds every
- * contact's start target, measured as the first contact lands, the box a replay measures before its first frame.
+ * A trace is relative to its target: the innermost element with an app-defined id, else `body`, that held each
+ * contact's start target as that contact landed. Its box is measured as the first contact lands, the box a replay
+ * measures before its first frame.
  * `t` counts from the first contact on `event.timeStamp`, the clock the recognizers read. Contacts are
  * labelled `A`, `B`, ... in order of arrival, so a trace carries no device identifier or screen geometry.
  *
@@ -42,7 +43,7 @@ export function recordGestures({sink} = {}) {
 
         for (; node && node !== document.documentElement; node = node.parentElement) {
             if (node === document.body || (node.id && !node.id.startsWith('neo-vnode-'))) {
-                list.push({box: node.getBoundingClientRect(), node})
+                list.push({box: node.getBoundingClientRect(), holds: true, node})
             }
         }
 
@@ -50,9 +51,9 @@ export function recordGestures({sink} = {}) {
     };
 
     const finish = () => {
-        const {events, starts} = trace,
-              {box, node}      = trace.candidates.find(({node}) => starts.every(start => node.contains(start))) ?? trace.candidates.at(-1),
-              result           = {
+        const {candidates, events} = trace,
+              {box, node}          = candidates.find(({holds}) => holds) ?? candidates.at(-1),
+              result               = {
                   page  : location.pathname,
                   target: node === document.body ? 'body' : node.id,
                   size  : {width: round(box.width), height: round(box.height)},
@@ -81,7 +82,7 @@ export function recordGestures({sink} = {}) {
         if (!trace) {
             if (state !== 'down' || event.touches.length !== event.changedTouches.length) return;
 
-            trace = {candidates: candidates(event.changedTouches[0].target), events: [], labels: new Map(), next: 0, start: event.timeStamp, starts: []}
+            trace = {candidates: candidates(event.changedTouches[0].target), events: [], labels: new Map(), next: 0, start: event.timeStamp}
         }
 
         const changed = [];
@@ -89,7 +90,11 @@ export function recordGestures({sink} = {}) {
         for (const touch of event.changedTouches) {
             if (state === 'down') {
                 trace.labels.set(touch.identifier, label(trace.next++));
-                trace.starts.push(touch.target)
+
+                // Membership is decided as the contact lands: a node moved before the lift keeps the target it landed in.
+                for (const candidate of trace.candidates) {
+                    candidate.holds &&= candidate.node.contains(touch.target)
+                }
             }
 
             const id = trace.labels.get(touch.identifier);

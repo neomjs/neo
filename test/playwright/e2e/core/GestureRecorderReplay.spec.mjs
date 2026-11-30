@@ -80,6 +80,39 @@ test('a recorded gesture replays through the Neural Link fixture as it was recor
     expect(await traces(page)).toHaveLength(2)
 });
 
+test('a trace keeps the target its contacts landed in, though a touched node moves before the lift (#22869)', async ({context, page}) => {
+    await context.addInitScript(recordGestures);
+    await page.goto('data:text/html,' + encodeURIComponent('<!doctype html><body style="margin:0">' +
+        `<div id="original" style="${stage}"><div class="item" style="width:100px;height:100px"></div></div>` +
+        '<div id="elsewhere" style="position:fixed;left:300px;top:120px;width:200px;height:200px"></div></body>'));
+
+    const cdp  = await context.newCDPSession(page),
+          send = (type, ...points) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints: points.map(([id, x, y]) => ({id, x, y}))});
+
+    // One contact lands on the item inside #original, and the item moves to #elsewhere before the lift.
+    await send('touchStart', [1, 70, 170]);
+    await send('touchMove',  [1, 80, 170]);
+    await page.evaluate(() => document.getElementById('elsewhere').append(document.querySelector('.item')));
+    await send('touchMove',  [1, 90, 170]);
+    await send('touchEnd',   [1, 90, 170]);
+
+    // Two contacts that land in different containers share no target but body.
+    await send('touchStart', [2, 70, 170]);
+    await send('touchStart', [2, 70, 170], [3, 350, 170]);
+    await send('touchEnd',   [2, 70, 170], [3, 350, 170]);
+
+    await expect.poll(async () => (await traces(page))?.length).toBe(2);
+
+    const [moved, mixed] = await traces(page);
+
+    // Chromium may merge back-to-back moves, so only the ends are exact; every frame keeps #original's origin.
+    expect(moved).toMatchObject({target: 'original', size: {width: 240, height: 200}});
+    expect(moved.frames[0].contacts).toEqual([{id: 'A', state: 'down', x: 40, y: 50}]);
+    expect(moved.frames.at(-1).contacts).toEqual([{id: 'A', state: 'up', x: 60, y: 50}]);
+    expect(moved.frames.every(({contacts}) => contacts.every(({x, y}) => x >= 40 && x <= 60 && y === 50))).toBe(true);
+    expect(mixed.target).toBe('body')
+});
+
 test('--record-gestures appends a served page\'s gesture to its trace file (#22869)', async ({page}) => {
     const root      = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-recorder-root-')),
           outside   = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-recorder-traces-')),
