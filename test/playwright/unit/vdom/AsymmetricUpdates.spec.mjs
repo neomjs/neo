@@ -26,7 +26,7 @@ const createMockComponent = (id, parentId, vdom) => {
         id,
         parentId,
         vdom,
-        isVdomUpdating: false,
+        isVdomUpdating    : false,
         hasUpdateCollision: VdomLifecycle.prototype.hasUpdateCollision,
         isParentUpdating  : VdomLifecycle.prototype.isParentUpdating,
     };
@@ -48,9 +48,14 @@ test.describe('Neo.vdom.VdomAsymmetricUpdates', () => {
         ComponentManager.clear();
     });
 
+    // A mock flight never lands: retire it, so its watchdog doesn't fire on mock components in a later spec
+    test.afterEach(() => {
+        [...VDomUpdate.inFlightUpdateMap.keys()].forEach(id => VDomUpdate.unregisterInFlightUpdate(id))
+    });
+
     test('Should handle asymmetric update with depth 2 using DomApiRenderer', () => {
         const childVdomInitial = { id: 'child-1', cn: [{ tag: 'span', id: 'span-1', text: 'Initial' }] };
-        const parentVdom = {
+        const parentVdom       = {
             id: 'parent-1',
             cn: [{ componentId: 'child-1' }]
         };
@@ -71,14 +76,14 @@ test.describe('Neo.vdom.VdomAsymmetricUpdates', () => {
         expect(newAsymmetricVdom.cn[0].cn[0].text).toBe('Updated');
 
         const oldAsymmetricVnode = TreeBuilder.getVnodeTree(parent.vnode, adjustedDepth);
-        const { deltas } = VdomHelper.update({
+        const { deltas }         = VdomHelper.update({
             vdom : newAsymmetricVdom,
             vnode: oldAsymmetricVnode
         });
 
         expect(deltas.length).toBe(1);
         const spanVnode = oldAsymmetricVnode.childNodes[0].childNodes[0];
-        const delta = deltas[0];
+        const delta     = deltas[0];
 
         expect(delta.id).toBe(spanVnode.id);
         expect(delta.textContent).toBe('Updated');
@@ -87,7 +92,7 @@ test.describe('Neo.vdom.VdomAsymmetricUpdates', () => {
 
     test('Should handle nested asymmetric update (grandchild update)', () => {
         const grandchildVdomInitial = { id: 'grandchild-1', cn: [{ tag: 'span', id: 'gc-span-1', text: 'Initial' }] };
-        const childVdom = {
+        const childVdom             = {
             id: 'child-1',
             cn: [{ componentId: 'grandchild-1' }]
         };
@@ -115,7 +120,7 @@ test.describe('Neo.vdom.VdomAsymmetricUpdates', () => {
         expect(expandedGrandchild.cn[0].text).toBe('Updated');
 
         const oldAsymmetricVnode = TreeBuilder.getVnodeTree(parent.vnode, adjustedDepth);
-        const { deltas } = VdomHelper.update({
+        const { deltas }         = VdomHelper.update({
             vdom : newAsymmetricVdom,
             vnode: oldAsymmetricVnode
         });
@@ -131,7 +136,7 @@ test.describe('Neo.vdom.VdomAsymmetricUpdates', () => {
 
     test('Should handle structural change in a deeply nested component', () => {
         const grandchildVdomInitial = { id: 'grandchild-1', cn: [{ tag: 'span', id: 'gc-span-1', text: 'Initial' }] };
-        const childVdom = {
+        const childVdom             = {
             id: 'child-1',
             cn: [{ componentId: 'grandchild-1' }]
         };
@@ -151,7 +156,7 @@ test.describe('Neo.vdom.VdomAsymmetricUpdates', () => {
         const adjustedDepth = VDomUpdate.getAdjustedUpdateDepth(parent.id);
         expect(adjustedDepth).toBe(3);
 
-        const newAsymmetricVdom = TreeBuilder.getVdomTree(parent.vdom, adjustedDepth);
+        const newAsymmetricVdom  = TreeBuilder.getVdomTree(parent.vdom, adjustedDepth);
         const oldAsymmetricVnode = TreeBuilder.getVnodeTree(parent.vnode, adjustedDepth);
 
         const expandedGrandchildVdom = newAsymmetricVdom.cn[0].cn[0];
@@ -164,7 +169,7 @@ test.describe('Neo.vdom.VdomAsymmetricUpdates', () => {
         });
 
         expect(deltas.length).toBe(1);
-        const delta = deltas[0];
+        const delta       = deltas[0];
         const newNodeVdom = expandedGrandchildVdom.cn[1];
 
         expect(delta.action).toBe('insertNode');
@@ -215,10 +220,10 @@ test.describe('Neo.vdom.VdomAsymmetricUpdates', () => {
 
     test('Should handle merged updates from multiple non-contiguous children', () => {
         const grandchildVdom = { id: 'grandchild-1', cn: [{ tag: 'span', id: 'gc-span-1', text: 'Initial GC' }] };
-        const child1Vdom = { id: 'child-1', cn: [{ componentId: 'grandchild-1' }] };
-        const child2Vdom = { id: 'child-2', text: 'Initial C2' };
-        const child3Vdom = { id: 'child-3', text: 'Initial C3' };
-        const parentVdom = {
+        const child1Vdom     = { id: 'child-1', cn: [{ componentId: 'grandchild-1' }] };
+        const child2Vdom     = { id: 'child-2', text: 'Initial C2' };
+        const child3Vdom     = { id: 'child-3', text: 'Initial C3' };
+        const parentVdom     = {
             id: 'parent-1',
             cn: [
                 { componentId: 'child-1' },
@@ -253,7 +258,7 @@ test.describe('Neo.vdom.VdomAsymmetricUpdates', () => {
         expect(expChild3.text).toBe('Updated C3');
 
         const { deltas } = VdomHelper.update({
-            vdom: newAsymmetricVdom,
+            vdom : newAsymmetricVdom,
             vnode: oldAsymmetricVnode
         });
 

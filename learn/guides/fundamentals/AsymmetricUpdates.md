@@ -72,6 +72,12 @@ With the **Teleportation** architecture, merging does **not** mean expanding the
 
 A child update can merge into any ancestor's update, regardless of distance, as long as that ancestor's update is still pending. The ancestor's update then collects every merged child and sends a batch of disjoint payloads. [VDOM Engine: App Worker](../vdomengine/AppWorker.md) describes the exact rules.
 
+### When an Ancestor Waits
+
+An ancestor never starts its update while one of its descendants has an update in flight, whatever their depths. It waits, and its update stays pending while it does, so every later update below it boards that pending update: a sibling of the busy child, a cousin in another branch, that branch itself. They land together, in the batch the ancestor sends once the flight lands. Isolation below that ancestor ends there until the flight departs. That wait is what keeps any batch away from a scope that is still in the air.
+
+A reply that never comes would make the wait endless. After five seconds the engine reports the flight as wedged, and the updates that boarded the ancestor without reaching the wedged scope leave it and land on their own. The ancestor, and every update that does reach that scope, keep waiting for the reply.
+
 ### The Benefit
 
 1.  **Reduced Traffic**: One message to the VDOM worker instead of N.
@@ -213,7 +219,7 @@ The engine guards disjoint updates for you. It takes the payload snapshot after 
 
 ### When to use Independent Updates (Default)
 *   **Unrelated Interactions**: A user hovering a button while a chart updates in the background.
-*   **Performance Isolation**: When one component is very heavy (e.g., a Data Grid) and you don't want to block the UI of lighter components.
+*   **Performance Isolation**: When one component is very heavy (e.g., a Data Grid) and you don't want to block the UI of lighter components. Its siblings stay independent until a common ancestor asks for an update while the heavy one is in flight (see *When an Ancestor Waits* above).
 
 ### When to use Merged Updates (Transactions)
 *   **Visual Consistency**: When a UI state change affects multiple components that visually belong together (e.g., changing a Theme, disabling a Form).

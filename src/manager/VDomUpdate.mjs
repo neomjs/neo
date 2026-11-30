@@ -142,6 +142,12 @@ class VDomUpdate extends Collection {
      */
     watchdogTimerMap = new Map()
     /**
+     * @summary In-flight component IDs the watchdog reported as wedged. An entry leaves when its flight settles.
+     * @member {Set<String>} wedgedFlightSet
+     * @protected
+     */
+    wedgedFlightSet = new Set()
+    /**
      * A Map that stores Promise `resolve` functions associated with a component's update.
      * When a component's VDOM update is finalized, the callbacks for its ID are executed,
      * resolving the Promise returned by the component's `update()` method.
@@ -475,6 +481,76 @@ class VDomUpdate extends Collection {
     }
 
     /**
+     * @summary Whether a queued scope may leave the owner that waits on a wedged flight.
+     * The scope is the component and every merge entry its flight would collect. It passes two gates when none of
+     * them has an in-flight descendant (the strict upward gate) or reaches the wedged flight (the emitted-scope
+     * overlap check). The component must be live and in the flight's window.
+     * @param {String} componentId
+     * @param {String} flightId The `id` of the wedged component
+     * @returns {Boolean}
+     * @protected
+     */
+    isReleasable(componentId, flightId) {
+        const me        = this,
+              component = Neo.getComponent(componentId),
+              flight    = Neo.getComponent(flightId);
+
+        if (!component || component.isDestroyed || !flight || component.windowId !== flight.windowId) return false;
+
+        const scope = new Set([componentId]);
+
+        for (const id of scope) {
+            if (me.hasInFlightDescendants(id) || me.reachesFlight(id, flightId)) return false;
+
+            for (const childId of me.mergedCallbackMap.get(id)?.children.keys() ?? []) {
+                scope.add(childId)
+            }
+        }
+
+        return true
+    }
+
+    /**
+     * @summary Whether a component's own scope reaches an in-flight scope.
+     * It does when it is that flight, an ancestor of it at any depth (the strict upward rule), or a descendant
+     * within the flight's registered depth.
+     * @param {String} componentId
+     * @param {String} flightId The `id` of the in-flight component
+     * @returns {Boolean}
+     * @protected
+     */
+    reachesFlight(componentId, flightId) {
+        if (componentId === flightId || this.descendantInFlightMap.get(componentId)?.has(flightId)) return true;
+
+        const depth     = this.inFlightUpdateMap.get(flightId);
+        let   component = Neo.getComponent(componentId),
+            distance  = 0;
+
+        while (component && component.id !== flightId) {
+            component = Neo.getComponent(component.parentId);
+            distance++
+        }
+
+        return !!component && (depth === -1 || distance < depth)
+    }
+
+    /**
+     * @summary Whether a pending owner refuses a requester, because the owner waits on a wedged flight that the
+     * requester's scope passes both gates against. The owner stays ineligible for that scope until the reply lands.
+     * @param {String} ownerId     The `id` of the pending ancestor
+     * @param {String} requesterId The `id` of the component asking to merge
+     * @returns {Boolean}
+     * @protected
+     */
+    refusesMerge(ownerId, requesterId) {
+        for (const flightId of this.wedgedFlightSet) {
+            if (this.reachesFlight(ownerId, flightId) && this.isReleasable(requesterId, flightId)) return true
+        }
+
+        return false
+    }
+
+    /**
      * Retrieves the `updateDepth` for a component's update that is currently in-flight.
      * @param {String} ownerId The `id` of the component owning the update.
      * @returns {Number|undefined} The update depth, or `undefined` if no update is in-flight.
@@ -609,12 +685,60 @@ class VDomUpdate extends Collection {
 
         me.watchdogTimerMap.set(ownerId, setTimeout(() => {
             me.watchdogTimerMap.delete(ownerId);
+            me.wedgedFlightSet.add(ownerId);
             console.error(
                 `vdom update wedged: "${ownerId}" has been in-flight for over ${me.watchdogThreshold}ms. ` +
-                'Its reply was likely lost — the component will not update again, and ancestor updates will yield to it. ' +
-                'See https://github.com/neomjs/neo/issues/12946'
-            )
+                'Its reply was likely lost. Updates that reach its scope, its ancestors included, wait for that reply; ' +
+                'queued updates outside it now fly on their own. See https://github.com/neomjs/neo/issues/12946'
+            );
+
+            try {
+                me.detachDisjointMerges(ownerId)
+            } catch (error) {
+                console.error('vdom wedge release failed', ownerId, error)
+            }
         }, me.watchdogThreshold))
+    }
+
+    /**
+     * @summary Detaches the queued scopes a wedged flight does not reach from the owners that wait on it, so each
+     * flies alone.
+     *
+     * Only an exact uncollected merge entry moves: an entry a flight collected keeps its owner. A detached component
+     * keeps its dirty state and unclaimed promise callbacks, which its own flight claims and settles on its own
+     * acknowledgement. The wedged flight keeps its captured work: expiry rejects nothing and adopts nothing, and
+     * colliding scopes keep waiting for the reply.
+     * @param {String} flightId The `id` of the wedged component
+     * @protected
+     */
+    detachDisjointMerges(flightId) {
+        const me       = this,
+              detached = [];
+        let failure;
+
+        for (const item of [...me.mergedCallbackMap.items]) {
+            if (me.reachesFlight(item.ownerId, flightId)) {
+                for (const [childId, entry] of item.children) {
+                    if (!entry.collected && me.isReleasable(childId, flightId)) {
+                        item.children.delete(childId);
+                        detached.push(Neo.getComponent(childId))
+                    }
+                }
+
+                item.children.size === 0 && me.mergedCallbackMap.remove(item.ownerId)
+            }
+        }
+
+        // Each update runs admission again, where the waiting owners refuse it, and checks every other flight
+        for (const component of detached) {
+            try {
+                component.isDestroyed || component.update()
+            } catch (error) {
+                failure ||= {error}
+            }
+        }
+
+        if (failure) throw failure.error
     }
 
     /**
@@ -738,6 +862,7 @@ class VDomUpdate extends Collection {
     unregisterInFlightUpdate(ownerId) {
         this.awaitingCollectionSet.delete(ownerId);
         this.inFlightUpdateMap.delete(ownerId);
+        this.wedgedFlightSet.delete(ownerId);
 
         // Disarm the wedge watchdog — the update settled (resolve OR reject), so it is not wedged.
         clearTimeout(this.watchdogTimerMap.get(ownerId));

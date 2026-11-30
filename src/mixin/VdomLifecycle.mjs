@@ -1142,6 +1142,7 @@ class VdomLifecycle extends Base {
      * if intermediate parents are not updating.
      * A pending full-depth ancestor retains waking full-depth work, including merged child scopes, while earlier
      * replies settle. This keeps a move's two parents in one diff without absorbing independent narrow payloads.
+     * An ancestor that waits on a wedged flight refuses a scope that flight doesn't reach.
      *
      * @param {String} parentId=this.parentId
      * @param {Number} distance=1 Distance inside the component tree
@@ -1164,6 +1165,7 @@ class VdomLifecycle extends Base {
                     )
                     && parent.windowId === me.windowId
                     && me.canMergeUpdate(parent.updateDepth, distance)
+                    && !VDomUpdate.refusesMerge(parent.id, me.id)
                 ) {
                     VDomUpdate.registerMerged(parent.id, me.id, me.updateDepth, distance);
                     return true
