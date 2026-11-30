@@ -249,19 +249,19 @@ test.describe('Board, big data example: a held card scrolls a windowed column pa
         },
         // Samples every frame until finished: the longest runs of frames in which two of the body's cards overlap and in
         // which a stretch of its viewport 60px or taller shows no card, and the frames in which the held card was not in
-        // the DOM. A run of one frame is a render split across two delta batches.
+        // the DOM. The first overlap names its frame and its two cards, with each card's `position`.
         watch = (page, body, heldId) => body.evaluateHandle((el, heldId) => {
-            const witness  = {blank: 0, blankAt: null, frames: 0, missing: 0, overlap: 0};
+            const witness  = {blank: 0, blankAt: null, frames: 0, missing: 0, overlap: 0, overlapAt: null};
             let   blankRun = 0, frameId, run = 0;
 
             const sample = () => {
                 const box   = el.getBoundingClientRect(),
-                      rects = [...el.querySelectorAll('.neo-board-card')].map(card => card.getBoundingClientRect())
-                          .filter(rect => rect.height > 0).sort((a, b) => a.top - b.top);
-                let covered = box.top, gap = 0, at = 0, overlaps = false;
+                      cards = [...el.querySelectorAll('.neo-board-card')].map(card => ({card, rect: card.getBoundingClientRect()}))
+                          .filter(({rect}) => rect.height > 0).sort((a, b) => a.rect.top - b.rect.top);
+                let covered = box.top, gap = 0, at = 0, overlaps = null;
 
-                rects.forEach((rect, i) => {
-                    if (i && rect.top < rects[i - 1].bottom - 1) overlaps = true;
+                cards.forEach(({rect}, i) => {
+                    if (i && !overlaps && rect.top < cards[i - 1].rect.bottom - 1) overlaps = [cards[i - 1], cards[i]];
 
                     if (rect.bottom > box.top && rect.top < box.bottom && rect.top - covered > gap) {
                         gap = rect.top - covered;
@@ -286,6 +286,18 @@ test.describe('Board, big data example: a held card scrolls a windowed column pa
                     witness.blankAt = {at: Math.round(at), frame: witness.frames, height: Math.round(gap), scrollTop: Math.round(el.scrollTop)}
                 }
                 witness.overlap = Math.max(witness.overlap, run);
+                if (overlaps && !witness.overlapAt) {
+                    witness.overlapAt = {
+                        cards    : overlaps.map(({card, rect}) => ({
+                            bottom  : Math.round(rect.bottom - box.top),
+                            id      : card.id.split('__card__').pop(),
+                            position: getComputedStyle(card).position,
+                            top     : Math.round(rect.top - box.top)
+                        })),
+                        frame    : witness.frames,
+                        scrollTop: Math.round(el.scrollTop)
+                    }
+                }
                 document.getElementById(heldId)?.isConnected || witness.missing++;
                 frameId = requestAnimationFrame(sample)
             };
@@ -312,8 +324,8 @@ test.describe('Board, big data example: a held card scrolls a windowed column pa
             const frames = await witness.evaluate(w => w.finish());
 
             expect(frames.frames, 'the sampler ran through the hold').toBeGreaterThan(30);
-            expect(frames.overlap, 'no two cards overlap for longer than a frame').toBeLessThanOrEqual(1);
-            expect(frames.blank, `no blank stretch stays in the viewport for longer than a frame: ${JSON.stringify(frames.blankAt)} of ${frames.frames} frames`).toBeLessThanOrEqual(1);
+            expect(frames.overlap, `no two cards overlap: ${JSON.stringify(frames.overlapAt)} of ${frames.frames} frames`).toBe(0);
+            expect(frames.blank, `no blank stretch shows in the viewport: ${JSON.stringify(frames.blankAt)} of ${frames.frames} frames`).toBe(0);
             expect(frames.missing, 'the held card stays in the DOM').toBe(0);
 
             const [above, below] = await body.evaluate(el => {

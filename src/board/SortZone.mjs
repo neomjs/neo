@@ -182,7 +182,7 @@ class BoardSortZone extends SortZone {
      * the sort reads that offset as `scrollTop`. The cards' root keeps at least the height its cards gave it in the
      * flow, so the body's content, its end padding included, stays as tall as before: the browser has nothing to clamp,
      * and the column stays where its user scrolled it. The root is not a spacer, so a sliced column's projection during
-     * the drag leaves its height alone. The pin rides the body's update, which the cards' updates merge into.
+     * the drag leaves its height alone. The pin and the cards' styles ride one flight ({@link #openCardsUpdate}).
      *
      * The edge scroll keeps to the body's scroll range ({@link #bodyScroll}). A windowed column's window holds still
      * under the drag, so where records lie beyond its rendered cards, the range ends at those cards, and the edge
@@ -211,6 +211,8 @@ class BoardSortZone extends SortZone {
             rect.x -= bodyRect.x;
             rect.y += scrollTop - bodyRect.y
         });
+
+        me.openCardsUpdate(column);
 
         cardsRoot.style = {...cardsRoot.style, minHeight: `${cardsRect.height}px`};
         me.bodyStyle    = {height: body.style?.height, position: body.style?.position};
@@ -1081,12 +1083,29 @@ class BoardSortZone extends SortZone {
     }
 
     /**
-     * @summary Returns the active column's cards and body to the flow, and their root to its own height; the dragged
-     * card keeps its visibility
+     * @summary Starts the update a column's card styles merge into: its body's, or the board's while the held card
+     * belongs to another column's body. Each card in an update of its own is a flight of its own, and a frame between
+     * two of them draws one card over another.
+     * @param {Neo.board.Column} column
+     * @protected
+     */
+    openCardsUpdate(column) {
+        let me     = this,
+            {body} = column,
+            parent = me.dragComponent?.parent;
+
+        (parent && parent !== body ? me.owner : body).update()
+    }
+
+    /**
+     * @summary Returns the active column's cards and body to the flow, and their root to its own height, in one flight
+     * ({@link #openCardsUpdate}); the dragged card keeps its visibility
      */
     restoreColumn() {
         let me                                                 = this,
             {activeColumn, bodyStyle, columnItems, itemStyles} = me;
+
+        columnItems && activeColumn && !activeColumn.isDestroyed && me.openCardsUpdate(activeColumn);
 
         columnItems?.forEach((item, i) => {
             if (!item.isDestroyed) {
@@ -1279,6 +1298,18 @@ class BoardSortZone extends SortZone {
         }
 
         return moved
+    }
+
+    /**
+     * @summary Swaps two cards' places in one flight ({@link #openCardsUpdate})
+     * @param {Number} index1 The first card's index
+     * @param {Number} index2 The second card's index
+     */
+    switchItems(index1, index2) {
+        let me = this;
+
+        me.activeColumn && !me.activeColumn.isDestroyed && me.openCardsUpdate(me.activeColumn);
+        super.switchItems(index1, index2)
     }
 
     /**
