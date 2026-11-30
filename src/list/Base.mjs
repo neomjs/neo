@@ -538,16 +538,17 @@ class List extends Component {
             NeoArray.add(cls, record.cls)
         }
 
-        if (record[me.disabledField]) {
-            cls.push('neo-disabled')
-        }
-
         item = {
             id             : itemId,
             tag            : isHeader ? 'dt' : me.itemTagName,
             'aria-selected': isSelected,
             cls
         };
+
+        if (record[me.disabledField]) {
+            item['aria-disabled'] = true;
+            cls.push('neo-disabled')
+        }
 
         if (me.itemsFocusable) {
             item.tabIndex = -1

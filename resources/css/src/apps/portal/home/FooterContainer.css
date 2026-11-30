@@ -1,6 +1,6 @@
 .portal-home-footer-container {
-    background-color : var(--portal-footer-background-color);
-    color            : var(--portal-footer-text-color);
+    background-color : var(--neo-portal-footer-background-color);
+    color            : var(--neo-portal-footer-color);
     display          : flex;
     flex-direction   : column;
     isolation        : isolate;
@@ -32,7 +32,7 @@
         flex            : 1;
 
         h3.neo-h3 {
-            color         : var(--portal-footer-text-color);
+            color         : var(--neo-portal-footer-color);
             font-size     : 1.1rem;
             font-weight   : 600;
             letter-spacing: 0.5px;
@@ -42,17 +42,17 @@
         }
 
         .neo-button.neo-button-ghost {
-            --neo-button-ghost-glyph-color           : var(--portal-footer-text-color);
-            --neo-button-ghost-glyph-color-hover     : var(--portal-footer-highlight-color);
-            --neo-button-ghost-color            : var(--portal-footer-text-color);
-            --neo-button-ghost-color-hover      : var(--portal-footer-highlight-color);
+            --neo-button-ghost-glyph-color           : var(--neo-portal-footer-color);
+            --neo-button-ghost-glyph-color-hover     : var(--neo-portal-footer-highlight-color);
+            --neo-button-ghost-color            : var(--neo-portal-footer-color);
+            --neo-button-ghost-color-hover      : var(--neo-portal-footer-highlight-color);
 
             justify-content: flex-start;
             margin-bottom  : 0.5em;
             padding-left   : 0;
 
             &:hover {
-                background-color: var(--portal-footer-button-hover-background-color);
+                background-color: var(--neo-portal-footer-button-background-color-hover);
                 border-radius   : 4px;
             }
 
@@ -82,7 +82,7 @@
         padding         : 2em 0;
 
         .neo-version {
-            color     : var(--portal-footer-text-color);
+            color     : var(--neo-portal-footer-color);
             font-size : 0.85rem;
             opacity   : 0.6;
             text-align: center;

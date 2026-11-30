@@ -1,3 +1,7 @@
 .neo-progress-wrapper {
     color: var(--neo-progress-label-color);
+
+    progress {
+        accent-color: var(--neo-progress-fill-color);
+    }
 }

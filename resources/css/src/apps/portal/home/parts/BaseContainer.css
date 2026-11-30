@@ -34,7 +34,7 @@
     }
 
     .portal-content-wrapper {
-        background-color: var(--portal-home-base-bg);
+        background-color: var(--neo-portal-home-base-background-color);
         padding         : 20px;
 
         @media (max-width: 600px) {

@@ -217,3 +217,119 @@ test('three-contact membership changes rebase without changing the active gestur
     expect(messages.at(-1)).toMatchObject({phase: 'move', scale: 4, x: 200});
     expect(new Set(messages.map(({gestureId}) => gestureId)).size).toBe(1)
 });
+
+test.describe('a touch pointercancel waits for the next touch event', () => {
+    const id   = 'pointer-cancel-owner',
+          node = {
+              id, dataset: {neoId: id}, isConnected: true,
+              contains             : target => target === node,
+              getBoundingClientRect: () => ({left: 0, top: 0, width: 400, height: 400})
+          },
+          timers = new Map();
+
+    let lookup, read, timerId;
+
+    const touch   = x => ({identifier: 7, clientX: x, clientY: 200, target: node}),
+          onTouch = (type, timeStamp, x, down=true) => addon.onTouch({
+              type, isTrusted: true, timeStamp, composedPath: () => [node], touches: down ? [touch(x)] : [], changedTouches: [touch(x)]
+          }),
+          pointer = (type, timeStamp) => addon.onPointer({type, isTrusted: true, timeStamp, pointerId: 3, pointerType: 'touch'}),
+          names   = () => messages.map(({type}) => type),
+          // A fast left flick, 40 px per 16 ms sample, still moving when it lifts at 88 ms
+          flick   = () => {
+              pointer('pointerdown', 0);
+              onTouch('touchstart', 0, 300);
+              [260, 220, 180, 140, 100].forEach((x, i) => {onTouch('touchmove', 16 * (i + 1), x); flush()})
+          };
+
+    test.beforeEach(() => {
+        timerId = 0;
+        timers.clear();
+        windowRef.setTimeout   = fn => {timers.set(++timerId, fn); return timerId};
+        windowRef.clearTimeout = key => timers.delete(key);
+        lookup = DomAccess.getElement;
+        read   = DomEvents.getEventData;
+        DomAccess.getElement   = key => key === id ? node : null;
+        DomEvents.getEventData = () => ({path: []});
+        addon.register({componentId: id, id, registrationId: 1, events: ['pan:start', 'pan:move', 'pan:end', 'pan:cancel', 'swipe']})
+    });
+
+    test.afterEach(() => {
+        DomAccess.getElement   = lookup;
+        DomEvents.getEventData = read;
+        delete windowRef.setTimeout;
+        delete windowRef.clearTimeout
+    });
+
+    test('WebKit\'s lift order: a cancel stamped after the final touchend releases the flick', () => {
+        flick();
+        pointer('pointercancel', 96);
+        onTouch('touchend', 88, 100, false);
+        flush();
+
+        expect(names()).toEqual(['pan:start', 'pan:move', 'pan:move', 'pan:move', 'pan:move', 'pan:end', 'swipe']);
+        expect(timers.size).toBe(0)
+    });
+
+    test('a browser takeover keeps decision 7: the next touchmove or a later touchend cancels', () => {
+        flick();
+        pointer('pointercancel', 84);
+        onTouch('touchmove', 90, 96);
+        onTouch('touchend', 100, 96, false);
+        flush();
+        expect(names().at(-1)).toBe('pan:cancel');
+        expect(names()).not.toContain('swipe');
+
+        messages.length = 0;
+        flick();
+        pointer('pointercancel', 84);
+        onTouch('touchend', 92, 100, false);
+        flush();
+        expect(names().at(-1)).toBe('pan:cancel');
+        expect(names()).not.toContain('swipe')
+    });
+
+    test('a frame queued before the held cancel publishes nothing; the next event decides the release or the takeover', () => {
+        // Takeover: the queued move must not publish while the cancel is held
+        pointer('pointerdown', 0);
+        onTouch('touchstart', 0, 300);
+        onTouch('touchmove', 16, 260);
+        flush();
+        onTouch('touchmove', 32, 205);
+        pointer('pointercancel', 40);
+        flush();
+        onTouch('touchmove', 48, 150);
+        flush();
+        expect(names()).toEqual(['pan:start', 'pan:cancel']);
+
+        // Release: the same queued frame stays frozen, and the lift's end carries its travel
+        messages.length = 0;
+        pointer('pointerdown', 100);
+        onTouch('touchstart', 100, 300);
+        onTouch('touchmove', 116, 260);
+        flush();
+        onTouch('touchmove', 132, 205);
+        pointer('pointercancel', 144);
+        flush();
+        onTouch('touchend', 136, 205, false);
+        flush();
+        expect(names()).toEqual(['pan:start', 'pan:end', 'swipe']);
+        expect(messages[1]).toMatchObject({deltaX: -95, stepX: -55})
+    });
+
+    test('a cancel without a following touch event applies after pointerCancelHoldMs', () => {
+        flick();
+        pointer('pointercancel', 84);
+        flush();
+        expect(names()).not.toContain('pan:cancel');
+        expect(timers.size).toBe(1);
+
+        [...timers.values()].forEach(fn => fn());
+        flush();
+        expect(names().at(-1)).toBe('pan:cancel');
+
+        onTouch('touchend', 120, 100, false);
+        flush();
+        expect(names()).not.toContain('swipe')
+    })
+});

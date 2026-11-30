@@ -9,7 +9,7 @@ import ThemeSwitcher      from '../../../src/button/ThemeSwitcher.mjs';
 import ViewportController from './ViewportController.mjs';
 
 const rotationBounds = [-720, 720],
-      depthBounds    = [-4500, 4500];
+      depthBounds    = [-20000, 10000];
 
 /**
  * @summary A 3D helix component example demonstrating advanced component lifecycle and interactivity.

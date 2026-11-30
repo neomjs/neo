@@ -267,6 +267,8 @@ const BARE_CLASS_SAMPLES = Object.freeze([
     'neo-theme-light',
     'neo-theme-dark',
     'neo-theme-cyberpunk',
+    'neo-theme-material-light',
+    'neo-theme-material-dark',
     'neo-theme-custom',
     'neo-body neo-theme-neo-light',
     'neo-body neo-theme-neo-dark',

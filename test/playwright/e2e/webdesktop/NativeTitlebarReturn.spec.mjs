@@ -105,3 +105,57 @@ test('a committed Mail popup returns only after its native window dwells over th
         if (!popup.isClosed()) await popup.close()
     }
 });
+
+test('a dwell return draws Mail above a window raised while it was detached (#22879)', async ({page}) => {
+    const workspace = page.locator('.neo-desktop-workspace'),
+          taskbar   = page.locator('.neo-desktop-taskbar'),
+          dialog    = page.locator('.neo-desktop-app-window'),
+          dwell     = page.locator('.neo-desktop-window-dwelling');
+
+    const sourceSession = await page.context().newCDPSession(page),
+          sourceWindow  = await sourceSession.send('Browser.getWindowForTarget');
+    await sourceSession.send('Browser.setWindowBounds', {windowId: sourceWindow.windowId, bounds: {left: -160, top: -180, windowState: 'normal'}});
+    await sourceSession.detach();
+    await page.goto('/apps/webdesktop/index.html');
+    await page.getByText('Alex Morgan', {exact: true}).click();
+    await page.locator('.neo-desktop-launcher .neo-list-item').filter({hasText: 'Mail'}).dblclick();
+    await expect(dialog.locator('.webdesktop-mail')).toBeVisible();
+
+    const mailWindow = page.locator('#' + await dialog.filter({has: page.locator('.webdesktop-mail')}).getAttribute('id')),
+          origin     = page.evaluate(() => new Promise(resolve => {
+              window.addEventListener('pointerdown', e => resolve({x: e.screenX - e.clientX, y: e.screenY - e.clientY}), {capture: true, once: true})
+          })),
+          [popup, offset] = await Promise.all([
+              page.waitForEvent('popup'), origin, mailWindow.getByRole('button', {name: 'Pop out window'}).click()
+          ]);
+
+    await expect(popup.getByRole('button', {name: 'Back to desktop'})).toBeVisible();
+    await page.locator('.neo-desktop-launcher .neo-list-item').filter({hasText: 'Messages'}).dblclick();
+    const otherWindow = dialog.filter({has: page.locator('.webdesktop-messages')});
+    await expect(otherWindow).toBeVisible();
+    await otherWindow.locator('.neo-header-toolbar').click();
+
+    const cdp = await page.context().newCDPSession(popup);
+    try {
+        const {windowId} = await cdp.send('Browser.getWindowForTarget');
+
+        async function moveFrameOver(box) {
+            const left = Math.round(offset.x + box.x + box.width / 2),
+                  top  = Math.round(offset.y + box.y + box.height / 2);
+
+            await cdp.send('Browser.setWindowBounds', {windowId, bounds: {left, top, windowState: 'normal'}});
+            await expect.poll(() => popup.evaluate(() => [screenX, screenY])).toEqual([left, top])
+        }
+
+        await moveFrameOver(await taskbar.boundingBox());
+        await moveFrameOver(await workspace.boundingBox());
+        await expect(dwell).toBeVisible();
+        await expect.poll(() => popup.isClosed(), {message: 'native dwell retires this popup', timeout: 10000}).toBe(true);
+        await expect(mailWindow.locator('.webdesktop-mail')).toBeVisible();
+
+        const zIndex = locator => locator.evaluate(node => Number(getComputedStyle(node).zIndex));
+        await expect.poll(async () => await zIndex(mailWindow) > await zIndex(otherWindow)).toBe(true)
+    } finally {
+        if (!popup.isClosed()) await popup.close()
+    }
+});

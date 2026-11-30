@@ -12,7 +12,9 @@
  * check), never read off the grade distance: OKLCH lightness is not luminance.
  * light-dark(a, b) picks by the scheme of the element that paints, so a nested dark island needs color-scheme only.
  */
+:root:has(> .neo-theme-neo-light),
 .neo-theme-neo-light {--neo-color-scheme: light}
+:root:has(> .neo-theme-neo-dark),
 .neo-theme-neo-dark  {--neo-color-scheme: dark}
 
 .neo-theme-neo-light, .neo-theme-neo-dark {

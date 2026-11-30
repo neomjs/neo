@@ -2,8 +2,8 @@
 /**
  * @module buildScripts/util/check-theme-coverage
  * @summary Baselined guard for the two-layer theme split: every `resources/css/src/<pkg>/` package
- * that renders user-visible chrome needs values in BOTH primary themes (`theme-neo-dark/<pkg>/` +
- * `theme-neo-light/<pkg>/`). A naive "every package has a theme layer" rule is unimplementable —
+ * that renders user-visible chrome needs values under BOTH Neo classes (`neo-theme-neo-dark` and
+ * `neo-theme-neo-light`, which `theme-neo/<pkg>/` serves). A naive "every package has a theme layer" rule is unimplementable —
  * structure/behavior packages (`layout`, `plugin`, `filter`, …) are legitimately theme-free — so
  * the guard carries an explicit baseline of known zero-coverage packages and fails on any NEW one.
  *
@@ -68,7 +68,8 @@ const DEFAULT_DIRS   = resolveCoverageDirs(cssRoot),
       trackedFolders = [...new Set([
           'src',
           ...(fs.existsSync(DEFAULT_DIRS.baseDir) ? ['theme-base'] : []),
-          ...[...DEFAULT_DIRS.darkDirs, ...DEFAULT_DIRS.lightDirs].map(dir => path.basename(dir))
+          // A gitignored theme map built before a folder was deleted still names it; there is nothing in it to read
+          ...[...DEFAULT_DIRS.darkDirs, ...DEFAULT_DIRS.lightDirs].filter(dir => fs.existsSync(dir)).map(dir => path.basename(dir))
       ])];
 
 /**
@@ -164,9 +165,9 @@ export function collectThemeCoverageFailures({
                 failures.push(`[burn-down] ${pkg} has theme coverage now — remove its baseline row so the recorded gap tracks reality`);
             }
         } else if (dark !== light) {
-            failures.push(`[half-covered] ${pkg} has values in theme-neo-${dark ? 'dark' : 'light'} only — a standalone host under the other theme renders engine fallbacks`);
+            failures.push(`[half-covered] ${pkg} has values in neo-theme-neo-${dark ? 'dark' : 'light'} only — a standalone host under the other theme renders engine fallbacks`);
         } else if (!(pkg in baseline)) {
-            failures.push(`[new-uncovered] ${pkg} is a src/ package with zero theme coverage and no baseline row — either add its theme-neo-dark + theme-neo-light values, or record it in the baseline with a one-line justification`);
+            failures.push(`[new-uncovered] ${pkg} is a src/ package with zero theme coverage and no baseline row — either add its values for both Neo classes, or record it in the baseline with a one-line justification`);
         }
     }
 
@@ -187,7 +188,7 @@ if (isEntryModule(import.meta.url)) {
     if (failures.length) {
         console.error('✗ theme-coverage guard FAILED:\n');
         for (const failure of failures) console.error(`    ${failure}`);
-        console.error('\n  [new-uncovered] a src/ package that renders chrome needs values in theme-neo-dark AND theme-neo-light, or a baselined justification.');
+        console.error('\n  [new-uncovered] a src/ package that renders chrome needs values for neo-theme-neo-dark AND neo-theme-neo-light, or a baselined justification.');
         console.error('  [half-covered]  values in one neo theme only — the other renders engine fallbacks.');
         console.error('  [burn-down]     a baselined gap that closed must leave the baseline in the same commit.');
         console.error('  [stale-row]     the baseline names packages that no longer exist.');

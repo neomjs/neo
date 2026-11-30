@@ -210,6 +210,12 @@ class DragDrop extends Base {
     }
 
     /**
+     * @member {WeakMap} terminalScrollByBatch
+     * @protected
+     */
+    terminalScrollByBatch = new WeakMap();
+
+    /**
      * @summary Subscribes the drop-zone hover events and the sensor events, and constructs the one
      * Pointer sensor for mouse, touch and pen. The device flags stay the gate: a window with neither
      * has no pointer input to sense.
@@ -226,6 +232,7 @@ class DragDrop extends Base {
             scope     : me
         });
 
+        Neo.main.DeltaUpdates.on({update: me.onDeltaUpdate, updated: me.onDeltaUpdated, scope: me});
         me.addGlobalEventListeners();
 
         if (Neo.config.hasMouseEvents || Neo.config.hasTouchEvents) {
@@ -234,6 +241,67 @@ class DragDrop extends Base {
 
                 return me.pointerSensor
             })
+        }
+    }
+
+    /**
+     * @summary Releases this addon's terminal-batch listeners.
+     */
+    destroy() {
+        Neo.main.DeltaUpdates.un({update: this.onDeltaUpdate, updated: this.onDeltaUpdated, scope: this});
+        super.destroy()
+    }
+
+    /**
+     * @summary Prepends a live SortZone's return and cleanup to its covering render batch.
+     * Descriptors remain opaque to the VDom worker. Clone them before Main's normal dispatch
+     * mutates them. Capture offsets only in the live subtree that this terminal returns.
+     * @param {Object} data The delta batch, including owner-keyed metadata.
+     * @protected
+     */
+    onDeltaUpdate(data) {
+        if (!data.meta) return;
+
+        const terminal = [];
+        for (const meta of Object.values(data.meta)) {
+            const prelude = meta?.sortZoneTerminal;
+            if (Array.isArray(prelude)) {
+                terminal.push(...structuredClone(prelude))
+            }
+        }
+        if (!terminal.length) return;
+
+        const offsets = [];
+        for (const {action, id} of terminal) {
+            if (action !== 'moveNode') continue;
+
+            const root = DomAccess.getElement(id);
+            if (!root) continue;
+
+            for (const node of [root, ...root.querySelectorAll('*')]) {
+                const {scrollLeft, scrollTop} = node;
+                if (scrollLeft || scrollTop) offsets.push({node, scrollLeft, scrollTop})
+            }
+        }
+        if (offsets.length) this.terminalScrollByBatch.set(data, offsets);
+        data.deltas.unshift(...terminal)
+    }
+
+    /**
+     * @summary Restores the dragged subtree's offsets after its final placement, before the next paint.
+     * The batch key keeps a failed apply's snapshot from affecting a later update.
+     * @param {Object} data The applied delta batch.
+     * @protected
+     */
+    onDeltaUpdated(data) {
+        const offsets = this.terminalScrollByBatch.get(data);
+        if (!offsets) return;
+
+        this.terminalScrollByBatch.delete(data);
+        for (const {node, scrollLeft, scrollTop} of offsets) {
+            if (!node.isConnected) continue;
+            if (node.scrollLeft !== scrollLeft) node.scrollLeft = scrollLeft;
+            if (node.scrollTop !== scrollTop) node.scrollTop = scrollTop
         }
     }
 

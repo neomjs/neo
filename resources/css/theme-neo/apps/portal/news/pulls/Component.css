@@ -1,0 +1,29 @@
+:where(.neo-theme-neo-light) {
+    --neo-portal-pr-badge-background-color          : #eff1f3;
+    --neo-portal-pr-badge-border                    : 1px solid rgba(0, 0, 0, 0.1);
+    --neo-portal-pr-badge-color                     : #24292f;
+    --neo-portal-pr-state-badge-color               : #ffffff;
+    --neo-portal-pr-state-open-background-color     : #2da44e;
+    --neo-portal-pr-state-merged-background-color   : #8250df;
+    --neo-portal-pr-state-closed-background-color   : #cf222e;
+    --neo-portal-pr-review-state-color              : #ffffff;
+    --neo-portal-pr-review-approved-background-color: #2da44e;
+    --neo-portal-pr-review-changes-background-color : #cf222e;
+    --neo-portal-pr-review-neutral-background-color : #eff1f3;
+    --neo-portal-pr-review-neutral-color            : #24292f;
+}
+
+:where(.neo-theme-neo-dark) {
+    --neo-portal-pr-badge-background-color          : #21262d;
+    --neo-portal-pr-badge-border                    : 1px solid rgba(255, 255, 255, 0.1);
+    --neo-portal-pr-badge-color                     : #c9d1d9;
+    --neo-portal-pr-state-badge-color               : #ffffff;
+    --neo-portal-pr-state-open-background-color     : #3fb950;
+    --neo-portal-pr-state-merged-background-color   : #a371f7;
+    --neo-portal-pr-state-closed-background-color   : #f85149;
+    --neo-portal-pr-review-state-color              : #ffffff;
+    --neo-portal-pr-review-approved-background-color: #3fb950;
+    --neo-portal-pr-review-changes-background-color : #f85149;
+    --neo-portal-pr-review-neutral-background-color : #21262d;
+    --neo-portal-pr-review-neutral-color            : #c9d1d9;
+}

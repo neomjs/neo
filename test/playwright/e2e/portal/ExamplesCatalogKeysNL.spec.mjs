@@ -395,7 +395,7 @@ test.describe('Portal examples search, selection and row navigation', () => {
         await expect.poll(() => card3.evaluate(node => node.contains(document.activeElement))).toBe(true);
         await expect.poll(() => card3.evaluate(node => {
             const probe = document.createElement('span');
-            probe.style.color = 'var(--portal-examples-list-focus)';
+            probe.style.color = 'var(--neo-portal-examples-list-box-shadow-color-focus)';
             node.append(probe);
             const neutral = getComputedStyle(probe).color;
             probe.remove();

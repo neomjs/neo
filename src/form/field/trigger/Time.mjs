@@ -87,6 +87,16 @@ class Time extends Picker {
     }
 
     /**
+     * @summary Keeps the clock button in the field's focus hierarchy with its own activation target.
+     * Focusing the native time input from a tap would open the platform's own picker beside the list.
+     * @param {Neo.form.field.Base|null} value
+     * @protected
+     */
+    afterSetField(value) {
+        this.parentComponent = value
+    }
+
+    /**
      * Triggered after the value config got changed
      * @param {String} value
      * @param {String} oldValue

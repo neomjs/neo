@@ -5,7 +5,8 @@ import NeoArray        from '../util/Array.mjs';
 import Store           from '../data/Store.mjs';
 import StoreLoading    from '../mixin/StoreLoading.mjs';
 
-const itemsMounted = Symbol.for('itemsMounted');
+const catchClickMs = 1000, // A catching touch's own click follows its lift within this
+      itemsMounted = Symbol.for('itemsMounted');
 
 /**
  * @summary Displays selectable image records in a projected gallery with automatic Store loading feedback.
@@ -116,6 +117,12 @@ class Gallery extends Component {
          */
         mouseWheelEnabled_: true,
         /**
+         * The pending removal of `neo-gallery-moving` after the scene last moved
+         * @member {Number|null} moveTimeout=null
+         * @protected
+         */
+        moveTimeout: null,
+        /**
          * The DOM element offsetHeight of the top level div.
          * Gets fetched after the gallery got mounted.
          * @member {Number|null} offsetHeight=null
@@ -158,7 +165,14 @@ class Gallery extends Component {
          */
         store_: null,
         /**
-         * Enables horizontal swipe selection when the Gallery is created.
+         * How fast a flick's momentum decays per millisecond. 0.998 is the normal iOS scroll deceleration:
+         * a release at `v` px/ms travels `v · r / (1 − r)` px before it settles.
+         * @member {Number} swipeDeceleration=0.998
+         */
+        swipeDeceleration: 0.998,
+        /**
+         * Scrolls the Gallery like a list, set when the Gallery is created: a horizontal drag moves the selection by
+         * its distance, a flick carries it on with the release velocity, and both stop at the first and last column.
          * The surrounding scroll container keeps vertical scrolling and pinch zoom.
          * @member {Boolean} swipeNavigation=false
          */
@@ -207,6 +221,31 @@ class Gallery extends Component {
     }
 
     /**
+     * When the current contact stopped a running momentum (`Date.now()`), 0 otherwise: its click selects nothing.
+     * @member {Number} #caughtMomentum=0
+     * @private
+     */
+    #caughtMomentum = 0
+    /**
+     * The columns the current drag has moved the selection by.
+     * @member {Number} #dragColumns=0
+     * @private
+     */
+    #dragColumns = 0
+    /**
+     * True once the current pan has had a second contact: a pinch stays native and moves no column.
+     * @member {Boolean} #dragPair=false
+     * @private
+     */
+    #dragPair = false
+    /**
+     * Aborts the running flick momentum, `null` while none runs.
+     * @member {AbortController|null} #momentum=null
+     * @private
+     */
+    #momentum = null
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -224,7 +263,15 @@ class Gallery extends Component {
         me.addDomListeners({
             click: me.onClick,
             scope: me,
-            ...(swipeNavigation && {swipe: {bubble: false, fn: me.onSwipe, local: true}}),
+            ...(swipeNavigation && {
+                touchcancel : me.onContactCancel,
+                touchstart  : me.onContactStart,
+                'pan:cancel': {bubble: false, fn: me.onPan,   local: true},
+                'pan:end'   : {bubble: false, fn: me.onPan,   local: true},
+                'pan:move'  : {bubble: false, fn: me.onPan,   local: true},
+                'pan:start' : {bubble: false, fn: me.onPan,   local: true},
+                swipe       : {bubble: false, fn: me.onSwipe, local: true}
+            }),
             wheel: {
                 bubble : false,
                 fn     : me.onMouseWheel,
@@ -574,17 +621,17 @@ class Gallery extends Component {
     }
 
     /**
-     * @param {Number} index
-     * @returns {Number[]}
+     * @summary The dolly translation that brings a cell's centre onto the perspective origin.
+     * The centre comes from {@link Neo.component.Gallery#getItemTransform}'s layout, so the selected item rises on
+     * its own slot at any gallery height.
+     * @param {Number} index The cell's position in the store
+     * @returns {Number[]} `[x, y, z]`
      */
     getCameraTransformForCell(index) {
-        let me                      = this,
-            {amountRows, itemWidth} = me,
-            gap                     = 10,
-            height                  = me.offsetHeight / (amountRows + 2),
-            spacing                 = height + gap,
-            x                       = Math.floor(index / amountRows),
-            y                       = index - x * amountRows;
+        let me                                  = this,
+            {amountRows, itemHeight, itemWidth} = me,
+            x                                   = Math.floor(index / amountRows),
+            y                                   = index - x * amountRows;
 
         if (me.orderByRow) {
             let amountColumns = Math.ceil(Math.min(me.maxItems, me.store.getCount()) / amountRows);
@@ -593,10 +640,51 @@ class Gallery extends Component {
             y = Math.floor(index / amountColumns)
         }
 
-        let cx = x * (itemWidth + 10),
-            cy = (y + 0.5) * spacing * 1.1 + 50;
+        return [
+            -x * (itemWidth  + 10),
+            -(y * (itemHeight + 10) + 100 + itemHeight / 2),
+            0
+        ]
+    }
 
-        return [-cx, -cy, 0]
+    /**
+     * @summary How many columns the selection can still move in its row, which may end before the last column.
+     * @param {Number} step -1 for left, 1 for right
+     * @returns {Number}
+     * @protected
+     */
+    getColumnRoom(step) {
+        let me                              = this,
+            {amountRows, orderByRow, store} = me,
+            count                           = Math.min(me.maxItems, store?.getCount() ?? 0),
+            selected                        = me.selectionModel?.items[0],
+            index                           = selected == null || !count ? -1 : store.indexOf(store.get(selected)),
+            columns                         = Math.ceil(count / amountRows),
+            column, roomToEnd;
+
+        if (index < 0 || index >= count || !step) {
+            return 0
+        }
+
+        column    = orderByRow ? index % columns : Math.floor(index / amountRows);
+        roomToEnd = orderByRow
+            ? Math.min(columns - 1 - column, count - 1 - index)
+            : Math.floor((count - 1 - index) / amountRows);
+
+        return step > 0 ? roomToEnd : column
+    }
+
+    /**
+     * @summary The on-screen pitch of one column: the camera's tilt reads it, and a drag of it moves one column.
+     * @returns {Number}
+     * @protected
+     */
+    getColumnSpacing() {
+        let me      = this,
+            height  = me.offsetHeight / (me.amountRows + 2),
+            spacing = Math.round(height * me.itemWidth / me.itemHeight) + 10;
+
+        return spacing > 10 ? spacing : me.itemWidth + 10
     }
 
     /**
@@ -630,8 +718,10 @@ class Gallery extends Component {
     }
 
     /**
-     * @param {Number} index
-     * @returns {String}
+     * @summary Lays item `index` out in its column and row, its horizontal centre on the column's line, so the camera
+     * frames a cell by the column offset alone.
+     * @param {Number} index The item's position in the store
+     * @returns {String} A `translate3d()` value
      */
     getItemTransform(index) {
         let me           = this,
@@ -649,7 +739,7 @@ class Gallery extends Component {
         }
 
         return this.translate3d(
-            x * (me.itemWidth  + 10),
+            x * (me.itemWidth  + 10) - me.itemWidth / 2,
             y * (me.itemHeight + 10) + 100,
             0
         )
@@ -664,12 +754,30 @@ class Gallery extends Component {
     }
 
     /**
-     *
+     * @summary Moves the scene to `translateX`, `translateY` and `translateZ`, and publishes the depth as
+     * `--neo-gallery-depth`, which the selected item's lift reads to keep its raise the same size at any depth.
+     * The variable sits on the origin node, which no `style` change of the component replaces, and the items inherit it.
+     * While the scene moves, `neo-gallery-moving` on the origin keeps the selected item's lift from animating behind it.
      */
     moveOrigin() {
-        let me = this;
+        let me     = this,
+            origin = me.vdom.cn[0],
+            {style} = origin;
 
-        me.vdom.cn[0].style.transform = me.translate3d(me.translateX, me.translateY, me.translateZ);
+        style.transform             = me.translate3d(me.translateX, me.translateY, me.translateZ);
+        style['--neo-gallery-depth'] = me.translateZ + 'px';
+
+        // While the scene moves, the selected item's lift follows at once: its transition belongs to selection changes
+        NeoArray.add(origin.cls, 'neo-gallery-moving');
+        clearTimeout(me.moveTimeout);
+
+        me.moveTimeout = setTimeout(() => {
+            if (!me.isDestroyed) {
+                NeoArray.remove(origin.cls, 'neo-gallery-moving');
+                me.update()
+            }
+        }, 150);
+
         me.update()
     }
 
@@ -684,21 +792,23 @@ class Gallery extends Component {
     }
 
     /**
-     * @summary Follows the content revealed by a horizontal swipe.
-     * @param {Object} data The terminal swipe.
-     * @protected
-     */
-    onSwipe({direction}) {
-        if (direction === 'left' || direction === 'right') {
-            this.navigateHorizontal(direction === 'left' ? 1 : -1)
-        }
-    }
-
-    /**
-     * @param {Object} data
+     * A contact that stopped a running momentum selects nothing, as a list does not open a row touched to stop it.
+     * Only that touch's own click is swallowed, the one that follows its lift within a second. WebKit reports a tap's
+     * click with `pointerType: 'mouse'`, so time tells it apart, not the pointer. A cancel or a drag clears the mark,
+     * since neither dispatches a click, and a keyboard click (`detail` 0) always selects.
+     * @param {Object} data The click event data
      */
     onClick(data) {
-        this.fire(data.id === this.id ? 'containerClick' : 'itemClick', data)
+        let me       = this,
+            caughtAt = me.#caughtMomentum;
+
+        me.#caughtMomentum = 0;
+
+        if (caughtAt && data.detail > 0 && Date.now() - caughtAt < catchClickMs) {
+            return
+        }
+
+        me.fire(data.id === me.id ? 'containerClick' : 'itemClick', data)
     }
 
     /**
@@ -707,6 +817,28 @@ class Gallery extends Component {
     onConstructed() {
         super.onConstructed();
         this.selectionModel?.register(this);
+    }
+
+    /**
+     * @summary A cancelled touch dispatches no click, so a momentum it caught leaves no mark for a later click.
+     * @param {Object} data The `touchcancel` event data
+     * @protected
+     */
+    onContactCancel(data) {
+        this.#caughtMomentum = 0
+    }
+
+    /**
+     * @summary A new touch stops a running momentum at once, before it moves far enough to pan. Only `touchstart`
+     * marks a contact: the compatibility `mousedown` a touch dispatches after its lift would clear the mark.
+     * @param {Object} data The `touchstart` event data
+     * @protected
+     */
+    onContactStart(data) {
+        let me = this;
+
+        me.#caughtMomentum = me.#momentum ? Date.now() : 0;
+        me.stopMomentum()
     }
 
     /**
@@ -727,6 +859,33 @@ class Gallery extends Component {
     }
 
     /**
+     * @summary Moves the selection with a horizontal drag: one column per column of travel, and back when the finger
+     * reverses. A new contact stops a running momentum.
+     * The lift's `end` carries the final position, so its travel counts too; a `cancel` keeps the columns already moved.
+     * A second contact makes the pan a pinch, which stays native: from then on, through its trailing lift, no column moves.
+     * @param {Object} data A `pan` phase
+     * @protected
+     */
+    onPan({contacts, deltaX, phase}) {
+        let me = this;
+
+        if (phase === 'start') {
+            me.stopMomentum();
+            me.#caughtMomentum = 0; // A drag dispatches no click
+            me.#dragColumns    = 0;
+            me.#dragPair       = false
+        }
+
+        if (contacts?.length > 1) {
+            me.#dragPair = true
+        }
+
+        if (phase !== 'cancel' && !me.#dragPair) {
+            me.#dragColumns += me.scrollColumns(Math.trunc(-deltaX / me.getColumnSpacing()) - me.#dragColumns)
+        }
+    }
+
+    /**
      * @param {Array} value
      */
     onSelectionChange(value) {
@@ -739,13 +898,11 @@ class Gallery extends Component {
             index = 0
         }
 
-        let {appName, id, itemHeight, itemWidth, windowId} = me,
-            camera                                         = me.vdom.cn[0].cn[0],
-            cameraStyle                                    = camera.style,
-            dollyTransform                                 = me.getCameraTransformForCell(index),
-            height                                         = me.offsetHeight / (me.amountRows + 2),
-            width                                          = Math.round(height * itemWidth / itemHeight),
-            spacing                                        = width + 10,
+        let {appName, id, windowId} = me,
+            camera                  = me.vdom.cn[0].cn[0],
+            cameraStyle             = camera.style,
+            dollyTransform          = me.getCameraTransformForCell(index),
+            spacing                 = me.getColumnSpacing(),
             timeoutId;
 
         me.transitionTimeouts.forEach(item => {
@@ -845,6 +1002,54 @@ class Gallery extends Component {
     }
 
     /**
+     * @summary Carries a flick on like a list: the distance a decelerating scroll travels at the release velocity
+     * becomes columns, each stepped when that scroll would pass its middle. A drag that stops before lifting publishes
+     * no swipe, so it moves only as far as the finger went.
+     * @param {Object} data The terminal swipe, with `swipe`'s fitted release velocity
+     * @protected
+     */
+    async onSwipe({direction, velocityX}) {
+        let me         = this,
+            rate       = me.swipeDeceleration,
+            distance   = Math.abs(velocityX) * rate / (1 - rate),
+            spacing    = me.getColumnSpacing(),
+            columns    = Math.round(distance / spacing),
+            step       = direction === 'left' ? 1 : -1,
+            controller = new AbortController(),
+            {signal}   = controller,
+            elapsed    = 0,
+            at, column;
+
+        if (me.#dragPair || (direction !== 'left' && direction !== 'right') || !(columns > 0)) {
+            return
+        }
+
+        me.stopMomentum();
+        me.#momentum = controller;
+
+        try {
+            for (column = 1; column <= columns && !signal.aborted; column++) {
+                // A scroll decelerating by `rate` per ms has travelled distance * (1 - rate^t) after t ms
+                at = Math.log(Math.max(1 - (column - 0.5) * spacing / distance, 0.05)) / Math.log(rate);
+
+                await me.timeout(Math.max(at - elapsed, 0), {signal});
+                elapsed = at;
+
+                if (!me.scrollColumns(step)) break
+            }
+        } catch (error) {
+            // An abort or destroy ends the momentum, any other error propagates
+            if (!signal.aborted && error !== Neo.isDestroyed) {
+                throw error
+            }
+        } finally {
+            if (me.#momentum === controller) {
+                me.#momentum = null
+            }
+        }
+    }
+
+    /**
      *
      */
     refreshImageReflection() {
@@ -867,6 +1072,36 @@ class Gallery extends Component {
         });
 
         me.update()
+    }
+
+    /**
+     * @summary Moves the selection by whole columns and stops at the first and last instead of wrapping.
+     * @param {Number} columns Positive moves right
+     * @returns {Number} The signed number of columns moved
+     * @protected
+     */
+    scrollColumns(columns) {
+        let me    = this,
+            step  = Math.sign(columns),
+            count = Math.min(Math.abs(columns), me.getColumnRoom(step)),
+            i     = 0;
+
+        for (; i < count; i++) {
+            me.navigateHorizontal(step)
+        }
+
+        return count * step
+    }
+
+    /**
+     * Stops a running flick momentum.
+     * @protected
+     */
+    stopMomentum() {
+        let me = this;
+
+        me.#momentum?.abort();
+        me.#momentum = null
     }
 
     /**

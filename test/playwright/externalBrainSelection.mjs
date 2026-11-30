@@ -27,6 +27,7 @@ import path from 'node:path';
  */
 export const ADAPTER_ELIGIBLE_SPECS = new Set([
     'board/BasicNL.spec.mjs',
+    'board/BigData.spec.mjs',
     'board/SalesPipelineNL.spec.mjs',
     'board/SwimlanesNL.spec.mjs',
     'code/LivePreviewExample.spec.mjs',
@@ -36,9 +37,11 @@ export const ADAPTER_ELIGIBLE_SPECS = new Set([
     'component/StandaloneThemeSwitcher.spec.mjs',
     'component/VideoTile.spec.mjs',
     'core/DistEsmWorkspaceBoot.spec.mjs',
+    'core/GestureRecorderReplay.spec.mjs',
     'core/GestureReplayMultiWindow.spec.mjs',
     'core/PipelineStageModules.spec.mjs',
     'core/RefreshDomCorpseRepro.spec.mjs',
+    'core/SortZoneLiveProxyTerminalNL.spec.mjs',
     'core/SourceMoveWorkspaceNL.spec.mjs',
     'core/SplitterLiveResizeNL.spec.mjs',
     'core/StateProviderSurfacesNL.spec.mjs',

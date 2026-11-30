@@ -284,7 +284,8 @@ a file in one window moves it into the other.
 
 `windowClass` takes another `Neo.dialog.Base` subclass, or a loader of one. The window manager needs only what every
 dialog has: `show()`, `hide()`, `hidden`, its `hide` and `headerAction` events, and `style.zIndex`. It still adds the
-minimize action to the window's header and keeps the windows' order. Everything `AppWindow` adds is then yours to
+minimize action to the window's header and keeps the windows' order. A window that fires `tearOutReturn`, as
+`AppWindow` does once its body is back from a popup, moves to the front. Everything `AppWindow` adds is then yours to
 supply: a title and an icon from the app record the window's config carries as `record`, a state provider if its
 items bind the app, a `record` config of its own if a replaced apps store should rebind the window, and its own
 phone layout.

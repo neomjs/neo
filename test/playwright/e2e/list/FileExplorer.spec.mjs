@@ -158,8 +158,8 @@ test.describe('File explorer example', () => {
 
         page.on('request', request => request.url().includes('/fileExplorer/logs.json') && requests.push(request.url()));
 
-        // Tall enough to show README, the tree's last row, and logs at once
-        await page.setViewportSize({width: 1440, height: 900});
+        // Tall enough to show README, the tree's last row, and logs at once, with room for the theme's line boxes
+        await page.setViewportSize({width: 1440, height: 1100});
         await page.goto(url);
         await expect(item(page, 'README.md')).toBeVisible();
 

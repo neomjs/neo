@@ -7,10 +7,10 @@
 .portal-news-pulls-component {
     .neo-badge {
         align-items     : center;
-        background-color: var(--gh-badge-bg); /* Default fallback */
-        border          : 1px solid var(--gh-badge-border);
+        background-color: var(--neo-portal-gh-badge-background-color); /* Default fallback */
+        border          : 1px solid var(--neo-portal-gh-badge-border-color);
         border-radius   : 2em;
-        color           : var(--gh-text-primary);
+        color           : var(--neo-portal-gh-primary-color);
         display         : inline-flex;
         font-size       : 12px;
         font-weight     : 500;
@@ -20,16 +20,16 @@
 
         &.neo-state-badge {
             border-radius: 2em;
-            color        : var(--gh-text-inverse);
+            color        : var(--neo-portal-gh-inverse-color);
             gap          : 6px;
             padding      : 2px 10px 2px 8px;
 
             &.neo-state-closed {
-                background-color : var(--gh-state-closed-bg);
+                background-color : var(--neo-portal-gh-state-closed-background-color);
             }
 
             &.neo-state-open {
-                background-color: var(--gh-state-open-bg);
+                background-color: var(--neo-portal-gh-state-open-background-color);
             }
         }
     }
@@ -65,11 +65,11 @@
 
             i {
                 &.fa-circle-check {
-                    color: var(--gh-state-open-bg); /* GitHub success green */
+                    color: var(--neo-portal-gh-state-open-color); /* GitHub success green */
                 }
 
                 &.fa-circle {
-                    color: var(--gh-icon-muted); /* GitHub muted grey */
+                    color: var(--neo-portal-gh-icon-muted-color); /* GitHub muted grey */
                 }
             }
         }
@@ -91,7 +91,7 @@
         /* Vertical Line */
         &::before {
             display: none; /* Hiding it, since we use the canvas animation now */
-            background-color: var(--gh-border-default);
+            background-color: var(--neo-portal-gh-border-default-background-color);
             bottom          : 0;
             content         : '';
             left            : 30px;
@@ -113,8 +113,8 @@
             &.event {
                 .neo-timeline-badge {
                     align-items     : center;
-                    background      : var(--gh-badge-bg);
-                    border          : 2px solid var(--gh-bg-default); /* visual gap from line */
+                    background      : var(--neo-portal-gh-badge-background-color);
+                    border          : 2px solid var(--neo-portal-gh-default-border-color); /* visual gap from line */
                     border-radius   : 50%;
                     display         : flex;
                     height          : 28px;
@@ -128,18 +128,18 @@
                     z-index         : 1;
 
                     i {
-                        color    : var(--gh-text-secondary);
+                        color    : var(--neo-portal-gh-secondary-color);
                         font-size: 14px;
                     }
                 }
 
                 .neo-timeline-body {
-                    color      : var(--gh-event-text-color);
+                    color      : var(--neo-portal-gh-event-color);
                     font-size  : 13px;
                     padding-top: 2px;
 
                     .neo-timeline-user {
-                        color          : var(--gh-text-primary);
+                        color          : var(--neo-portal-gh-primary-color);
                         cursor         : pointer;
                         font-weight    : 600;
                         text-decoration: none;
@@ -150,8 +150,8 @@
                     }
                 }
 
-                &.purple .neo-timeline-badge i { color: var(--gh-state-closed-bg); }
-                &.green  .neo-timeline-badge i { color: var(--gh-state-open-bg); }
+                &.purple .neo-timeline-badge i { color: var(--neo-portal-gh-state-closed-color); }
+                &.green  .neo-timeline-badge i { color: var(--neo-portal-gh-state-open-color); }
             }
 
             &.comment {
@@ -166,7 +166,7 @@
                     z-index : 1;
 
                     img {
-                        border       : 2px solid var(--gh-bg-default);
+                        border       : 2px solid var(--neo-portal-gh-default-border-color);
                         border-radius: 50%;
                         width        : 100%;
                     }
@@ -174,7 +174,7 @@
                     /* No-network fallback marker for bot/app actors whose avatar image 404s. */
                     .neo-timeline-avatar-icon {
                         align-items    : center;
-                        color          : var(--gh-text-secondary);
+                        color          : var(--neo-portal-gh-secondary-color);
                         display        : flex;
                         font-size      : 28px;
                         height         : 100%;
@@ -184,8 +184,8 @@
                 }
 
                 .neo-timeline-content {
-                    background   : var(--gh-bg-default);
-                    border       : 1px solid var(--gh-timeline-border);
+                    background   : var(--neo-portal-gh-default-background-color);
+                    border       : 1px solid var(--neo-portal-gh-timeline-border-color);
                     border-radius: 6px;
                     position     : relative;
 
@@ -203,31 +203,31 @@
 
                     &::after {
                         border-color      : rgba(255, 255, 255, 0);
-                        border-right-color: var(--gh-bg-subtle);
+                        border-right-color: var(--neo-portal-gh-subtle-border-color);
                         border-width      : 7px;
                         margin-top        : -7px;
                     }
 
                     &::before {
                         border-color      : rgba(208, 215, 222, 0);
-                        border-right-color: var(--gh-timeline-border);
+                        border-right-color: var(--neo-portal-gh-timeline-border-color);
                         border-width      : 8px;
                         margin-top        : -8px;
                     }
 
                     .neo-timeline-header {
                         align-items     : center;
-                        background-color: var(--gh-bg-subtle);
-                        border-bottom   : 1px solid var(--gh-timeline-border);
+                        background-color: var(--neo-portal-gh-subtle-background-color);
+                        border-bottom   : 1px solid var(--neo-portal-gh-timeline-border-color);
                         border-radius   : 6px 6px 0 0;
-                        color           : var(--gh-header-text-color);
+                        color           : var(--neo-portal-gh-header-color);
                         display         : flex;
                         font-size       : 13px;
                         justify-content : space-between;
                         padding         : 8px 16px;
 
                         .neo-timeline-user {
-                            color          : var(--gh-text-primary);
+                            color          : var(--neo-portal-gh-primary-color);
                             cursor         : pointer;
                             font-weight    : 600;
                             margin-right   : 8px;
@@ -259,11 +259,11 @@
                         }
 
                         table {
-                            border         : 1px solid var(--gh-timeline-border);
+                            border         : 1px solid var(--neo-portal-gh-timeline-border-color);
                             border-collapse: separate;
                             border-radius  : 4px;
                             border-spacing : 0;
-                            color          : var(--gh-text-primary);
+                            color          : var(--neo-portal-gh-primary-color);
                             margin         : 12px 0;
                             min-width      : 100%;
                             overflow       : hidden;
@@ -272,8 +272,8 @@
 
                         th,
                         td {
-                            border-bottom: 1px solid var(--gh-timeline-border);
-                            border-right : 1px solid var(--gh-timeline-border);
+                            border-bottom: 1px solid var(--neo-portal-gh-timeline-border-color);
+                            border-right : 1px solid var(--neo-portal-gh-timeline-border-color);
                             max-width    : 48ch;
                             overflow-wrap: anywhere;
                             padding      : 8px 12px;
@@ -282,8 +282,8 @@
                         }
 
                         th {
-                            background-color: var(--gh-bg-subtle);
-                            color           : var(--gh-header-text-color);
+                            background-color: var(--neo-portal-gh-subtle-background-color);
+                            color           : var(--neo-portal-gh-header-color);
                             font-weight     : 600;
                         }
 
