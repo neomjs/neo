@@ -237,6 +237,33 @@ test('a drag without a flick moves as far as the finger went, lift included; ver
     }
 });
 
+test('two fingers move no column: neither a spread whose midpoint travels nor its trailing finger', async ({page, neuralLink}) => {
+    const {gallery, read, replay, seed, settle} = await bootGallery(page, neuralLink),
+          {count, spacing}                      = await read(),
+          start                                 = Math.floor(count / 2),
+          box                                   = await gallery.boundingBox(),
+          cx                                    = Math.round(box.width / 2),
+          y                                     = Math.round(box.height * 0.55),
+          at                                    = (step, side) => Math.round(cx - spacing * step / 2 + side * (30 + 10 * step)),
+          pair                                  = (t, step, state) => ({t, contacts: [
+              {id: 'left', state, x: at(step, -1), y}, {id: 'right', state, x: at(step, 1), y}
+          ]}),
+          // The pair spreads while its midpoint travels two columns left; then one finger lifts and the other drags on
+          frames = [
+              pair(0, 0, 'down'), pair(32, 1, 'move'), pair(64, 2, 'move'), pair(96, 3, 'move'), pair(128, 4, 'move'),
+              {t: 160, contacts: [{id: 'left', state: 'move', x: at(5, -1), y}, {id: 'right', state: 'up', x: at(4, 1), y}]},
+              {t: 192, contacts: [{id: 'left', state: 'move', x: at(6, -1), y}]},
+              {t: 224, contacts: [{id: 'left', state: 'up', x: at(6, -1), y}]}
+          ];
+
+    await seed(start);
+
+    const receipt = await replay('engine', frames);
+
+    expect(receipt, JSON.stringify(receipt)).toMatchObject({provider: 'engine', success: true});
+    expect((await settle()).index).toBe(start)
+});
+
 test('a vertical stroke starting on Gallery scrolls the mobile example natively', async ({page, neuralLink}) => {
     const {gallery, read, replay} = await bootGallery(page, neuralLink),
           viewport                = page.locator('.neo-examples-gallery'),

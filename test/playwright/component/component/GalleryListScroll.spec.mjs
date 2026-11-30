@@ -209,3 +209,42 @@ test('a drag at an incomplete edge stays on the current row (AC-3)', async ({pag
         await cdp.detach()
     }
 });
+
+test('after a cancelled touch caught a flick, the next mouse click selects on its first attempt', async ({page}) => {
+    const {box, cdp, errors, gallery, read, seed, send, settle, stroke, y} = await bootGallery(page);
+
+    try {
+        const {spacing} = await read(),
+              x0        = Math.round(box.x + box.width * 0.8),
+              flick     = [0, 1, 2, 3, 4].map(step => Math.round(x0 - spacing * 3 * step / 4));
+
+        await seed(1);
+        await expect.poll(async () => (await read()).column).toBe(1);
+        await stroke(flick, {stepMs: 12});
+        await page.waitForTimeout(150);
+        await send('touchStart', {id: 1, x: x0, y});
+        await settle();
+        await send('touchCancel');
+
+        // An unselected item whose centre hit-tests to itself
+        const target = await gallery.evaluate(node => {
+            for (const item of node.querySelectorAll('.neo-gallery-item:not(.neo-selected)')) {
+                const {height, left, top, width} = item.getBoundingClientRect(),
+                      x                          = left + width / 2, y = top + height / 2;
+
+                if (width > 20 && document.elementFromPoint(x, y)?.closest('.neo-gallery-item') === item) {
+                    return {id: item.id, x, y}
+                }
+            }
+
+            return null
+        });
+
+        expect(target, 'a hittable unselected item').toBeTruthy();
+        await page.mouse.click(target.x, target.y);
+        await expect(gallery.locator('.neo-gallery-item.neo-selected')).toHaveAttribute('id', target.id);
+        expect(errors).toEqual([])
+    } finally {
+        await cdp.detach()
+    }
+});

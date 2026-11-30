@@ -226,6 +226,12 @@ class Gallery extends Component {
      */
     #dragColumns = 0
     /**
+     * True once the current pan has had a second contact: a pinch stays native and moves no column.
+     * @member {Boolean} #dragPair=false
+     * @private
+     */
+    #dragPair = false
+    /**
      * Aborts the running flick momentum, `null` while none runs.
      * @member {AbortController|null} #momentum=null
      * @private
@@ -758,13 +764,17 @@ class Gallery extends Component {
 
     /**
      * A contact that stopped a running momentum selects nothing, as a list does not open a row touched to stop it.
+     * Only that touch's own click is swallowed: a mouse, pen or keyboard click always selects, also after the
+     * catching touch ended without a click.
      * @param {Object} data The click event data
      */
     onClick(data) {
-        let me = this;
+        let me     = this,
+            caught = me.#caughtMomentum;
 
-        if (me.#caughtMomentum) {
-            me.#caughtMomentum = false;
+        me.#caughtMomentum = false;
+
+        if (caught && data.detail > 0 && data.pointerType !== 'mouse' && data.pointerType !== 'pen') {
             return
         }
 
@@ -813,18 +823,24 @@ class Gallery extends Component {
      * @summary Moves the selection with a horizontal drag: one column per column of travel, and back when the finger
      * reverses. A new contact stops a running momentum.
      * The lift's `end` carries the final position, so its travel counts too; a `cancel` keeps the columns already moved.
+     * A second contact makes the pan a pinch, which stays native: from then on, through its trailing lift, no column moves.
      * @param {Object} data A `pan` phase
      * @protected
      */
-    onPan({deltaX, phase}) {
+    onPan({contacts, deltaX, phase}) {
         let me = this;
 
         if (phase === 'start') {
             me.stopMomentum();
-            me.#dragColumns = 0
+            me.#dragColumns = 0;
+            me.#dragPair    = false
         }
 
-        if (phase !== 'cancel') {
+        if (contacts?.length > 1) {
+            me.#dragPair = true
+        }
+
+        if (phase !== 'cancel' && !me.#dragPair) {
             me.#dragColumns += me.scrollColumns(Math.trunc(-deltaX / me.getColumnSpacing()) - me.#dragColumns)
         }
     }
@@ -964,7 +980,7 @@ class Gallery extends Component {
             elapsed    = 0,
             at, column;
 
-        if ((direction !== 'left' && direction !== 'right') || !(columns > 0)) {
+        if (me.#dragPair || (direction !== 'left' && direction !== 'right') || !(columns > 0)) {
             return
         }
 
