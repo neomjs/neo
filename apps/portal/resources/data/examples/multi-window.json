@@ -109,30 +109,6 @@
         "hiddenIn": []
     },
     {
-        "id": "shared-offscreen-canvas",
-        "family": "multi-window",
-        "order": 170,
-        "environments": ["Desktop"],
-        "alsoIn": [
-            "platform"
-        ],
-        "component": "OffscreenCanvas",
-        "feature": "A rendered canvas moves into a second browser window",
-        "lookFor": "Press Move Canvas and find the colored point scene in the popup.",
-        "scope": "External Chromium demo; allow popups. Requires SharedWorker, OffscreenCanvas and WebGL support.",
-        "featured": false,
-        "image": "devmode/sharedOffscreenCanvas.png",
-        "name": "Multi-Window OffscreenCanvas",
-        "sourceUrl": "https://github.com/neomjs/shared-offscreen",
-        "sharedWorkers": true,
-        "urls": {
-            "devmode": "https://neomjs.github.io/pages2/workspace/neo-shared-offscreen-canvas-demo/apps/mainapp/index.html",
-            "dist_dev": "https://neomjs.github.io/pages2/workspace/neo-shared-offscreen-canvas-demo/dist/development/apps/mainapp/index.html",
-            "dist_prod": "https://neomjs.github.io/pages2/workspace/neo-shared-offscreen-canvas-demo/dist/production/apps/mainapp/index.html"
-        },
-        "hiddenIn": []
-    },
-    {
         "id": "colors-dashboard",
         "family": "multi-window",
         "order": 230,

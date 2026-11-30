@@ -1269,7 +1269,7 @@ test.describe('Portal examples canonical catalog', () => {
 
             list.catalogMode = mode;
             expect(store.items.filter(record => !list.isHiddenItem(record)).map(record => record.id)).toEqual(
-                store.items.map(record => record.id).filter(id => mode !== 'dist_esm' || id !== 'shared-offscreen-canvas')
+                store.items.map(record => record.id)
             )
         }
 
@@ -1327,12 +1327,17 @@ test.describe('Portal examples canonical catalog', () => {
     });
 
     test('keeps explicit external destinations, source overrides and per-mode visibility', () => {
-        const {store}         = createList(),
-              devIndex        = store.get('devindex'),
-              offscreen       = store.get('offscreen-canvas'),
-              sharedOffscreen = store.get('shared-offscreen-canvas'),
-              liquidGlass     = store.get('liquid-glass'),
-              devIndexUrls    = {
+        // No catalog record lacks a mode's build any more, so a record without an ESM build keeps that rule covered
+        const {store}      = createList(),
+              devIndex     = store.get('devindex'),
+              offscreen    = store.get('offscreen-canvas'),
+              withoutEsm   = {id: 'without-esm', name: 'Without ESM', image: 'devmode/withoutEsm.png', sourceUrl: 'https://example.com/without-esm', hiddenIn: [], urls: {
+                  devmode  : 'https://example.com/without-esm/',
+                  dist_dev : 'https://example.com/without-esm/development/',
+                  dist_prod: 'https://example.com/without-esm/production/'
+              }},
+              liquidGlass  = store.get('liquid-glass'),
+              devIndexUrls = {
                   devmode  : 'https://neomjs.com/devindex/',
                   dist_dev : 'https://neomjs.com/devindex/dist/development/apps/devindex/',
                   dist_esm : 'https://neomjs.com/devindex/',
@@ -1349,14 +1354,13 @@ test.describe('Portal examples canonical catalog', () => {
             // No catalog record carries a per-mode source any more; the override itself still wins over the common link
             expect(list.createSourceLink({sourceUrl: 'examples/a', sourceUrls: {dist_prod: 'https://example.com/b'}}).href, mode)
                 .toBe(mode === 'dist_prod' ? 'https://example.com/b' : list.sourceBaseUrl + 'examples/a');
-            expect(list.isHiddenItem(sharedOffscreen), mode).toBe(mode === 'dist_esm');
+            expect(list.isHiddenItem(withoutEsm), mode).toBe(mode === 'dist_esm');
             expect(list.isHiddenItem(liquidGlass), mode).toBe(mode === 'devmode')
         });
 
-        expect(sharedOffscreen.urls).not.toHaveProperty('dist_esm');
         expect(liquidGlass.hiddenIn).toEqual(['devmode']);
         list.catalogMode = 'dist_esm';
-        expect(list.createLink(sharedOffscreen).href).toBeNull()
+        expect(list.createLink(withoutEsm).href).toBeNull()
     });
 
     test('formerly overlapping numeric ids retain distinct logical apps across build modes', () => {
