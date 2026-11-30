@@ -1,5 +1,6 @@
-/* Progress, every theme: a strong label and an accent fill (ADR 0044 decision 4). */
+/* Progress, every theme: a strong label and an accent fill (ADR 0044 decision 4). The fill reads the
+   text accent: a darker accent makes Chromium paint a light track, even in a dark scheme. */
 [class*="neo-theme-"] {
-    --neo-progress-fill-color : var(--neo-color-background-accent);
+    --neo-progress-fill-color : var(--neo-color-text-accent);
     --neo-progress-label-color: var(--neo-color-text-strong);
 }

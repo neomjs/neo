@@ -70,7 +70,7 @@ test.describe('Neo.component.Progress', () => {
             const progress = document.getElementById(id),
                   probe    = document.createElement('div');
 
-            probe.style.accentColor = 'var(--neo-color-background-accent)';
+            probe.style.accentColor = 'var(--neo-color-text-accent)';
             progress.parentNode.appendChild(probe);
 
             const result = {accent: getComputedStyle(probe).accentColor, used: getComputedStyle(progress).accentColor};
@@ -83,4 +83,34 @@ test.describe('Neo.component.Progress', () => {
         expect(fill.accent, 'Neo Light declares an accent role').not.toBe('auto');
         expect(fill.used, 'the fill uses the accent role').toBe(fill.accent)
     })
+});
+
+/**
+ * The fixture above loads the default theme sheets only. The kitchen sink loads every built theme
+ * and starts in the one `?theme=` names, as `PhotoStrip.spec.mjs` does with its example.
+ */
+test.describe('Neo.component.Progress fill across theme pairs', () => {
+    for (const theme of ['neo-theme-material-light', 'neo-theme-material-dark', 'neo-theme-neo-light', 'neo-theme-neo-dark']) {
+        test(`${theme}: the fill takes the theme accent role`, async ({page}) => {
+            await page.goto(`/examples/theme/kitchenSink/index.html?theme=${theme}`);
+
+            const progress = page.locator(`.${theme} .neo-progress-wrapper progress`).first();
+            await expect(progress).toBeVisible();
+
+            const fill = await progress.evaluate(node => {
+                const probe = document.createElement('div');
+
+                probe.style.accentColor = 'var(--neo-color-text-accent)';
+                node.parentNode.appendChild(probe);
+
+                const result = {accent: getComputedStyle(probe).accentColor, used: getComputedStyle(node).accentColor};
+
+                probe.remove();
+                return result
+            });
+
+            expect(fill.accent, `${theme} declares an accent role`).not.toBe('auto');
+            expect(fill.used, 'the fill uses the accent role').toBe(fill.accent)
+        })
+    }
 });
