@@ -1545,7 +1545,11 @@ class Board extends Container {
             }
         });
 
-        const rovingKey = me.selectionModel?.getRovingTabKey(recordsFor) ?? null;
+        const rovingKey                = me.selectionModel?.getRovingTabKey(recordsFor) ?? null,
+              {heldIndex, windowStart} = column,
+              // A held card the window leaves renders beside it, before or after its cards
+              held                     = heldIndex > -1 ? records[heldIndex] : null,
+              lead                     = held && heldIndex < windowStart ? 1 : 0;
 
         desired.forEach((record, index) => {
             const key  = me.getKey(record),
@@ -1553,7 +1557,7 @@ class Board extends Container {
 
             me.retainedCards.delete(key);
 
-            card.vdom['aria-posinset'] = column.windowStart + index + 1;
+            card.vdom['aria-posinset'] = (record === held ? heldIndex : windowStart + index - lead) + 1;
             card.vdom['aria-setsize']  = records.length;
             me.selectionModel?.annotateCard(card, rovingKey, true);
 

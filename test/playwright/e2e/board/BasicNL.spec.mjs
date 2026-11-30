@@ -1079,7 +1079,7 @@ test.describe('Board, basic example at 402 × 714: a held card scrolls the board
         await expect(page.locator('.neo-dragproxy')).toHaveCount(0)
     });
 
-    test('a card held near a windowed column\'s bottom edge scrolls it while the held card stays rendered, and the cancel keeps the position', async ({page, neuralLink}) => {
+    test('a card held near a windowed column\'s bottom edge scrolls it past its window to its end while the held card stays rendered, and the cancel keeps the position', async ({page, neuralLink}) => {
         const board                           = await open(page, neuralLink),
               {app, boardId, column, storeId} = board,
               body                            = column('backlog').locator('.neo-board-column-body'),
@@ -1104,12 +1104,14 @@ test.describe('Board, basic example at 402 × 714: a held card scrolls the board
             .toBeGreaterThan(300);
         await expect(page.locator(`[id="${cardId}"]`), 'the held card stays rendered').toHaveCount(1);
 
-        // The scroll settles once the window's rendered cards end
+        // Past its window's cards the window moves under the drag, and the scroll settles at the column's end
         await expect.poll(async () => {
             const before = (await scrollOf(body)).top;
             await page.waitForTimeout(250);
             return before === (await scrollOf(body)).top
-        }, {message: 'Backlog holds still', timeout: 15000}).toBe(true);
+        }, {message: 'Backlog holds still', timeout: 30000}).toBe(true);
+        await expect(page.locator(`[id="${boardId}__card__backlog-59"]`), 'at its last card').toBeVisible();
+        await expect(page.locator(`[id="${cardId}"]`), 'the held card still rendered').toHaveCount(1);
 
         const held = (await scrollOf(body)).top;
 

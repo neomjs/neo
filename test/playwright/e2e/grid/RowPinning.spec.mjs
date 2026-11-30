@@ -9,8 +9,8 @@ test.describe('Desktop (1920x1080): BigData Grid Row Pinning Validation', () => 
         // Wait for the grid to be visible
         await page.waitForSelector('.neo-grid-container', { state: 'visible', timeout: 30000 });
 
-        // Wait for initial data generation
-        await page.waitForTimeout(1000);
+        // Wait for the initial data generation to paint rows
+        await page.waitForSelector('.neo-grid-body [role="row"]', { state: 'visible', timeout: 30000 });
 
         // Open the settings panel
         await page.locator('.controls-container-button').click();
@@ -23,11 +23,34 @@ test.describe('Desktop (1920x1080): BigData Grid Row Pinning Validation', () => 
         // Click to open the dropdown
         await rowsInput.click({ force: true });
 
+        const extentBefore = await page.evaluate(() => document.querySelector('.neo-grid-view')?.scrollHeight ?? 0);
+
         // Wait for the list to appear and click the 100000 option
         await page.locator('.neo-list-item:has-text("100000")').click({ force: true });
 
-        // Wait for the massive data generation to complete
-        await page.waitForTimeout(5000);
+        // Wait for the massive data generation to complete. Generation runs in the App
+        // Worker and takes as long as it takes; while it runs, the main thread still
+        // shows the old dataset's extent — already past 10x the viewport and perfectly
+        // still — so neither depth nor stability alone can tell "generating" from
+        // "done". The completion state is the extent MOVING off the pre-click value to
+        // the new dataset's depth (the same depth the sibling pinning spec asserts of
+        // its own setup as a non-vacuity check) and then holding still across
+        // consecutive samples.
+        let previousExtent = null,
+            stableSamples  = 0;
+
+        await expect.poll(async () => {
+            const view = await page.evaluate(() => {
+                const wrapper = document.querySelector('.neo-grid-view');
+
+                return wrapper ? {depth: wrapper.scrollHeight / wrapper.clientHeight, height: wrapper.scrollHeight} : {depth: 0, height: 0}
+            });
+
+            stableSamples  = view.height === previousExtent ? stableSamples + 1 : 0;
+            previousExtent = view.height;
+
+            return view.height > extentBefore && view.depth > 10 && stableSamples >= 2
+        }, {message: 'the 100k-row generation completed (scroll extent moved to the new dataset and settled)', timeout: 60000, intervals: [500, 1000, 1000]}).toBe(true);
 
         // Close the settings panel
         await page.locator('.controls-container-button').click();
@@ -268,6 +291,9 @@ test.describe('Desktop (1920x1080): BigData Grid Row Pinning Validation', () => 
 
         expect(saturationMetrics?.error).toBeUndefined();
 
+        // wall-clock-under-test: a post-flood settle second inside the telemetry window.
+        // The rAF monitor counts blank frames and bounces over elapsed time, so this
+        // second is observation time the measurement is made of, not a wait for a state.
         await page.waitForTimeout(1000);
 
         const { telemetry, blankFrames, bounces, debugBounces, debugBlanks } = await evaluationPromise;

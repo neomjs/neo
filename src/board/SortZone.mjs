@@ -29,7 +29,8 @@ import {getTitleField} from './CardItems.mjs';
  * A card held near the board's left or right edge scrolls the board, and near the active column body's top or bottom
  * edge it scrolls that body, one step a frame for as long as the pointer stays there ({@link #runEdgeScroll}). A held
  * pointer sends no moves, so the main thread's move-driven scroll cannot carry it, and mouse and touch arrive as the
- * same `drag:move`. A windowed column's window holds still while the drag holds the column ({@link #holdsColumnWindow}).
+ * same `drag:move`. A windowed column's window holds still while the drag holds the column ({@link #holdsColumnWindow}),
+ * and where the edge scroll reaches the cards it renders, the window moves under the drag ({@link #rewindowColumn}).
  * @class Neo.board.SortZone
  * @extends Neo.draggable.container.SortZone
  */
@@ -81,7 +82,7 @@ class BoardSortZone extends SortZone {
     boardScroll = null
     /**
      * The scroll range the active body's edge scroll keeps to, in `scrollTop` pixels: the body's own, or a windowed
-     * column's rendered cards
+     * column's rendered cards, with `before` and `after` true where records lie beyond those cards
      * @member {Object|null} bodyScroll=null
      */
     bodyScroll = null
@@ -90,6 +91,11 @@ class BoardSortZone extends SortZone {
      * @member {Object|null} bodyStyle=null
      */
     bodyStyle = null
+    /**
+     * True while the dragged card's node sits where a column entry moved it, not at its place in the tree
+     * @member {Boolean} cardNodeMoved=false
+     */
+    cardNodeMoved = false
     /** @member {Promise<void>|null} columnEntry=null The current gesture's asynchronous column transition. */
     columnEntry = null
     /**
@@ -176,10 +182,11 @@ class BoardSortZone extends SortZone {
      * the sort reads that offset as `scrollTop`. The cards' root keeps at least the height its cards gave it in the
      * flow, so the body's content, its end padding included, stays as tall as before: the browser has nothing to clamp,
      * and the column stays where its user scrolled it. The root is not a spacer, so a sliced column's projection during
-     * the drag leaves its height alone. The pin rides the body's update, which the cards' updates merge into.
+     * the drag leaves its height alone. The pin and the cards' styles ride one flight ({@link #openCardsUpdate}).
      *
      * The edge scroll keeps to the body's scroll range ({@link #bodyScroll}). A windowed column's window holds still
-     * under the drag, so where it renders no cards beyond the viewport, the range ends at its rendered cards.
+     * under the drag, so where records lie beyond its rendered cards, the range ends at those cards, and the edge
+     * scroll moves the window there ({@link #rewindowColumn}).
      * @param {Neo.board.Column} column
      * @param {Neo.board.Card} card The dragged card
      * @param {Number} index Its index among the column's cards
@@ -189,7 +196,7 @@ class BoardSortZone extends SortZone {
             {body}    = column,
             cardsRoot = body.getVdomItemsRoot(),
             items     = me.getColumnCards(column).filter(item => item !== card),
-            bodyRect, cardsRect, cardsTop, clientHeight, rects, scrollHeight, scrollTop;
+            after, before, bodyRect, cardsRect, cardsTop, clientHeight, rects, scrollHeight, scrollTop;
 
         items.splice(index, 0, card);
 
@@ -205,20 +212,24 @@ class BoardSortZone extends SortZone {
             rect.y += scrollTop - bodyRect.y
         });
 
+        me.openCardsUpdate(column);
+
         cardsRoot.style = {...cardsRoot.style, minHeight: `${cardsRect.height}px`};
         me.bodyStyle    = {height: body.style?.height, position: body.style?.position};
         body.style      = {...body.style, height: `${bodyRect.height}px`, position: 'relative'};
 
         cardsTop = cardsRect.y + scrollTop - bodyRect.y;
+        after    = column.isSliced && column.windowStart + column.windowCapacity < column.windowRecords.length;
+        before   = column.isSliced && column.windowStart > 0;
 
         Object.assign(me, {
             activeColumn           : column,
             // An unmeasured body (no clientHeight) does not scroll
             bodyScroll             : !clientHeight ? {max: scrollTop, min: scrollTop} : {
-                max: column.isSliced && column.windowStart + body.items.length < column.windowRecords.length
-                    ? Math.max(scrollTop, cardsTop + cardsRect.height - clientHeight)
-                    : Math.max(scrollTop, scrollHeight - clientHeight),
-                min: column.isSliced && column.windowStart > 0 ? Math.min(scrollTop, cardsTop) : 0
+                after,
+                before,
+                max: after  ? Math.max(scrollTop, cardsTop + cardsRect.height - clientHeight) : Math.max(scrollTop, scrollHeight - clientHeight),
+                min: before ? Math.min(scrollTop, cardsTop) : 0
             },
             columnItems            : items,
             currentIndex           : index,
@@ -253,10 +264,15 @@ class BoardSortZone extends SortZone {
      * @summary Restores the dragged card to normal flow, moves its node into the target column's body at the
      * pointer's index (the end of a collapsed column, 0 in an empty one), and sorts there from now on. The column it
      * leaves lets its window follow the scroll again, unless it is the start column ({@link #holdsColumnWindow}).
+     * @description With `rewindow`, the card enters the column it sorts in again, and the column's window moves in
+     * between ({@link #rewindowColumn}): the node goes home first, since the re-projection addresses children by index
+     * ({@link #returnCardNode}), and the window centers on the body's viewport and renders and measures before the card
+     * enters at the pointer.
      * @param {Neo.board.Column} column
-     * @param {Object} data The drag-move payload
+     * @param {Object}           data             The drag-move payload
+     * @param {Boolean}          [rewindow=false] True moves the column's window before the card enters it
      */
-    async enterColumn(column, data) {
+    async enterColumn(column, data, rewindow=false) {
         let me       = this,
             card     = me.dragComponent,
             previous = me.activeColumn,
@@ -269,8 +285,19 @@ class BoardSortZone extends SortZone {
 
         try {
             me.restoreColumn();
-            await me.trap(card.promiseUpdate());
+            // The column's cards return to the flow before the node leaves it, or a move overtaking them leaves a hole
+            await me.trap(Promise.all([card.promiseUpdate(), previous?.body?.promiseUpdate()]));
             if (!current()) return;
+
+            if (rewindow) {
+                await me.trap(me.returnCardNode());
+                if (!current()) return;
+
+                column.centerWindow(me.scrollTop, me.sortBoundaryRect.height);
+                await me.trap(column.body.promiseUpdate());
+                await me.trap(column.scheduleWindowMeasurement());
+                if (!current()) return
+            }
 
             index = column.collapsed ? column.body.items.length : await me.trap(me.getIndexAt(column, data.clientY));
             if (!current()) return;
@@ -281,6 +308,7 @@ class BoardSortZone extends SortZone {
                 index,
                 parentId: column.body.getVdomItemsRoot().id
             }]));
+            me.cardNodeMoved = true;
             if (!current()) return;
 
             if (column.collapsed) {
@@ -290,7 +318,7 @@ class BoardSortZone extends SortZone {
             }
 
             if (!current()) return;
-            me.traceEvent({t: 'column', i: index, status: column.status, ...(me.owner?.laneField ? {lane: column.laneValue ?? null} : {})});
+            me.traceEvent({t: rewindow ? 'window' : 'column', i: index, start: column.windowStart, status: column.status, ...(me.owner?.laneField ? {lane: column.laneValue ?? null} : {})});
 
             previous && previous !== column && !previous.isDestroyed && previous.applyBodyScroll()
         } finally {
@@ -366,19 +394,23 @@ class BoardSortZone extends SortZone {
     /**
      * @summary The step a pointer scrolls: the board by `x` near its left or right edge, and the active column body by
      * `y` near its top or bottom edge while the pointer is over that body, each shortened so it stops at its scroll
-     * range's end. A pointer above or below the board scrolls neither.
+     * range's end. A pointer above or below the board scrolls neither. At the end of a windowed column's rendered
+     * cards, with records beyond them, `rewindow` asks for the window to move instead ({@link #rewindowColumn}).
      * @param {Object|null} data A drag-move payload
-     * @returns {{x: Number, y: Number}|null} null when neither scroller moves
+     * @returns {{rewindow: Boolean, x: Number, y: Number}|null} null when neither scroller moves
      */
     getEdgeScrollStep(data) {
         let me                                   = this,
             {boardScroll, bodyScroll, scrollTop} = me,
             body                                 = me.sortBoundaryRect,
-            // A step toward a range's end stops there, and never turns around
-            clamp                                = (step, value, min, max) => step < 0
-                ? Math.min(0, Math.max(step, min - value))
-                : Math.max(0, Math.min(step, max - value)),
-            board, x, y = 0;
+            // A step toward a range's end stops there and never turns around; less than a pixel short of it is there,
+            // since a scroller moves by whole pixels
+            clamp                                = (step, value, min, max) => {
+                const result = step < 0 ? Math.min(0, Math.max(step, min - value)) : Math.max(0, Math.min(step, max - value));
+                return Math.abs(result) < 1 ? 0 : result
+            },
+            rewindow                             = false,
+            board, dy, x, y = 0;
 
         if (!data || !boardScroll) {
             return null
@@ -393,10 +425,12 @@ class BoardSortZone extends SortZone {
         x = clamp(me.getEdgeScrollDelta(data.clientX, board.left, board.right), boardScroll.left, 0, boardScroll.max);
 
         if (me.activeColumn && me.itemRects && bodyScroll && body && data.clientX >= body.left && data.clientX <= body.right) {
-            y = clamp(me.getEdgeScrollDelta(data.clientY, body.top, body.bottom), scrollTop, bodyScroll.min, bodyScroll.max)
+            dy       = me.getEdgeScrollDelta(data.clientY, body.top, body.bottom);
+            y        = clamp(dy, scrollTop, bodyScroll.min, bodyScroll.max);
+            rewindow = !y && (dy < 0 ? !!bodyScroll.before : dy > 0 && !!bodyScroll.after)
         }
 
-        return x || y ? {x, y} : null
+        return x || y || rewindow ? {rewindow, x, y} : null
     }
 
     /**
@@ -691,18 +725,7 @@ class BoardSortZone extends SortZone {
         }
 
         if (column !== me.activeColumn) {
-            const entry = me.columnEntry = me.enterColumn(column, data);
-            try {
-                await entry
-            } finally {
-                if (me.columnEntry === entry) me.columnEntry = null
-            }
-
-            if (me.pendingColumnMove && !me.dragEndActive) {
-                const pending = me.pendingColumnMove;
-                me.pendingColumnMove = null;
-                await me.onDragMove(pending)
-            }
+            await me.runColumnEntry(column, data)
         } else if (me.itemRects) {
             await super.onDragMove(data)
         }
@@ -928,15 +951,7 @@ class BoardSortZone extends SortZone {
         me.clearGhostCards();
 
         // A silent tree sync left the vdom without the moved node, and the next re-projection could not move it
-        if (activeColumn !== startColumn && !card.isDestroyed && !startColumn.isDestroyed) {
-            // The tree never moved: the card's place among the body's items is its home slot
-            await Neo.applyDeltas(me.windowId, [{
-                action  : 'moveNode',
-                id      : card.id,
-                index   : startColumn.body.items.indexOf(card),
-                parentId: startColumn.body.getVdomItemsRoot().id
-            }])
-        }
+        !card.isDestroyed && !startColumn.isDestroyed && await me.returnCardNode();
 
         // After the last await, so the store these checks read is the one the write sees
         commit = activeColumn && activeColumn === releaseColumn && !activeColumn.isDestroyed &&
@@ -953,6 +968,7 @@ class BoardSortZone extends SortZone {
             activeColumn     : null,
             boardScroll      : null,
             bodyScroll       : null,
+            cardNodeMoved    : false,
             columnEntry      : null,
             columnRects      : null,
             currentIndex     : -1,
@@ -1042,8 +1058,8 @@ class BoardSortZone extends SortZone {
 
         me.dragComponent = null;
 
-        // A cancel or a drop that wrote nothing re-projects no column: a window the held card pinned returns here
-        startColumn.windowPinned && !startColumn.isDestroyed && owner.reconcileColumn(startColumn);
+        // A cancel or a drop that wrote nothing re-projects no column: a held card rendered beside its window leaves here
+        startColumn.heldIndex > -1 && !startColumn.isDestroyed && owner.reconcileColumn(startColumn);
 
         // The windows the drag held follow the scroll they waited out
         new Set([startColumn, activeColumn]).forEach(column => column && !column.isDestroyed && column.applyBodyScroll());
@@ -1067,12 +1083,29 @@ class BoardSortZone extends SortZone {
     }
 
     /**
-     * @summary Returns the active column's cards and body to the flow, and their root to its own height; the dragged
-     * card keeps its visibility
+     * @summary Starts the update a column's card styles merge into: its body's, or the board's while the held card
+     * belongs to another column's body. Each card in an update of its own is a flight of its own, and a frame between
+     * two of them draws one card over another.
+     * @param {Neo.board.Column} column
+     * @protected
+     */
+    openCardsUpdate(column) {
+        let me     = this,
+            {body} = column,
+            parent = me.dragComponent?.parent;
+
+        (parent && parent !== body ? me.owner : body).update()
+    }
+
+    /**
+     * @summary Returns the active column's cards and body to the flow, and their root to its own height, in one flight
+     * ({@link #openCardsUpdate}); the dragged card keeps its visibility
      */
     restoreColumn() {
         let me                                                 = this,
             {activeColumn, bodyStyle, columnItems, itemStyles} = me;
+
+        columnItems && activeColumn && !activeColumn.isDestroyed && me.openCardsUpdate(activeColumn);
 
         columnItems?.forEach((item, i) => {
             if (!item.isDestroyed) {
@@ -1099,9 +1132,77 @@ class BoardSortZone extends SortZone {
     }
 
     /**
+     * @summary Moves the dragged card's node back to its place among the start column's cards, where a column entry
+     * moved it away: every body's DOM matches its tree again, as a re-projection's index-addressed deltas need
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async returnCardNode() {
+        let me                                 = this,
+            {dragComponent: card, startColumn} = me;
+
+        if (me.cardNodeMoved) {
+            await Neo.applyDeltas(me.windowId, [{
+                action  : 'moveNode',
+                id      : card.id,
+                index   : startColumn.body.items.indexOf(card),
+                parentId: startColumn.body.getVdomItemsRoot().id
+            }]);
+
+            me.cardNodeMoved = false
+        }
+    }
+
+    /**
+     * @summary Moves the active column's window where its edge scroll reached the cards the window renders and records
+     * lie beyond them: the card enters the column again, the window centered on the body's viewport in between
+     * ({@link #enterColumn}), so the next crossing is half a window away. Between crossings the window holds still.
+     * @param {Object} data The drag-move payload the edge scroll replays
+     * @returns {Promise<Boolean>} true when the window moved
+     * @protected
+     */
+    async rewindowColumn(data) {
+        let me     = this,
+            column = me.activeColumn,
+            start  = column.windowStart;
+
+        await me.runColumnEntry(column, data, true);
+
+        return column.windowStart !== start
+    }
+
+    /**
+     * @summary Runs a column entry as the gesture's one column transition ({@link #columnEntry}): the drop awaits it,
+     * moves arriving meanwhile wait for it, and the latest of them replays once it settles
+     * @param {Neo.board.Column} column
+     * @param {Object}           data             The drag-move payload
+     * @param {Boolean}          [rewindow=false] True moves the column's window first ({@link #enterColumn})
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async runColumnEntry(column, data, rewindow=false) {
+        let me    = this,
+            entry = me.columnEntry = me.enterColumn(column, data, rewindow),
+            pending;
+
+        try {
+            await entry
+        } finally {
+            if (me.columnEntry === entry) me.columnEntry = null
+        }
+
+        if (me.pendingColumnMove && !me.dragEndActive) {
+            pending              = me.pendingColumnMove;
+            me.pendingColumnMove = null;
+            await me.onDragMove(pending)
+        }
+    }
+
+    /**
      * @summary Scrolls the board and the active column body one step a frame while the latest pointer holds one of
      * their edges ({@link #getEdgeScrollStep}), and replays that pointer after each step, so the hit test enters the
-     * columns the board brings in and the sort reads the body's new `scrollTop`. It ends when the pointer leaves the
+     * columns the board brings in and the sort reads the body's new `scrollTop`. At the end of a windowed column's
+     * rendered cards the window moves instead of the body ({@link #rewindowColumn}). It ends when the pointer leaves the
      * edges, the scrollers reach their ends, or the gesture ends.
      * @returns {Promise<void>}
      * @protected
@@ -1124,6 +1225,12 @@ class BoardSortZone extends SortZone {
                 step = me.getEdgeScrollStep(me.edgeScrollMove);
 
                 if (!step) break;
+
+                if (step.rewindow) {
+                    // A window that cannot move leaves nothing to scroll toward
+                    if (!await me.rewindowColumn(me.edgeScrollMove)) break;
+                    continue
+                }
 
                 me.edgeScrollStep = me.scrollEdges(step);
 
@@ -1191,6 +1298,18 @@ class BoardSortZone extends SortZone {
         }
 
         return moved
+    }
+
+    /**
+     * @summary Swaps two cards' places in one flight ({@link #openCardsUpdate})
+     * @param {Number} index1 The first card's index
+     * @param {Number} index2 The second card's index
+     */
+    switchItems(index1, index2) {
+        let me = this;
+
+        me.activeColumn && !me.activeColumn.isDestroyed && me.openCardsUpdate(me.activeColumn);
+        super.switchItems(index1, index2)
     }
 
     /**

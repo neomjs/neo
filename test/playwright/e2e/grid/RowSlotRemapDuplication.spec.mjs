@@ -190,7 +190,13 @@ test.describe('Grid row pooling across a slot remap', () => {
 
         await openControls(page);
         await page.locator('#neo-textfield-1__input').fill('a');
-        await page.waitForTimeout(1200);
+        // Wait for the filtered render to land: the painted record set is non-empty and no
+        // longer the set that was painted before the filter.
+        await expect.poll(async () => {
+            const paintedNow = joinPlanes(await readDomRows(page), await readWorkerRows(app)).painted;
+
+            return paintedNow.length > 0 && idsOf(paintedNow).join() !== beforeIds.join()
+        }, {message: 'the filter render landed (the painted record set changed)', timeout: 30000}).toBe(true);
 
         const afterPlanes = joinPlanes(await readDomRows(page), await readWorkerRows(app)),
               after       = afterPlanes.painted,
@@ -246,7 +252,13 @@ test.describe('Grid row pooling across a slot remap', () => {
         await page.locator('#neo-combobox-1__input').click();
         await page.waitForTimeout(400);
         await page.getByRole('option', {name: '1000', exact: true}).click();
-        await page.waitForTimeout(1600);
+        // Wait for the replacement render to land: the painted record set is non-empty and
+        // no longer the set that was painted before the replacement.
+        await expect.poll(async () => {
+            const paintedNow = joinPlanes(await readDomRows(page), await readWorkerRows(app)).painted;
+
+            return paintedNow.length > 0 && idsOf(paintedNow).join() !== beforeIds.join()
+        }, {message: 'the store replacement render landed (the painted record set changed)', timeout: 30000}).toBe(true);
 
         const afterPlanes = joinPlanes(await readDomRows(page), await readWorkerRows(app)),
               after       = afterPlanes.painted,
@@ -291,7 +303,16 @@ test.describe('Grid row pooling across a slot remap', () => {
         await page.locator('#neo-textfield-1__input').fill('Tobias');
         await page.waitForTimeout(900);
         await page.locator('#neo-textfield-2__input').fill('Uhlig');
-        await page.waitForTimeout(1600);
+        // Wait for the double-filter render to land in the small-set regime: a non-empty
+        // painted set smaller than the pool, with the unused-slot clear genuinely run.
+        await expect.poll(async () => {
+            const domRowsNow = await readDomRows(page),
+                  planesNow  = joinPlanes(domRowsNow, await readWorkerRows(app));
+
+            return planesNow.painted.length > 0
+                && planesNow.painted.length < domRowsNow.length
+                && planesNow.workerClearedCount > 0
+        }, {message: 'the small-set render landed and the unused-slot clear ran', timeout: 30000}).toBe(true);
 
         const domRows = await readDomRows(page),
               planes  = joinPlanes(domRows, await readWorkerRows(app));

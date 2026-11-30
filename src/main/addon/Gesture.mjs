@@ -8,6 +8,7 @@ import Translation from '../gesture/Translation.mjs';
 
 const pointerEvents           = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture'],
       touchEvents             = ['touchstart', 'touchmove', 'touchend', 'touchcancel'],
+      webKitGestureEvents     = ['gesturestart', 'gesturechange', 'gestureend'],
       passive                 = {capture: true, passive: true},
       panScrollStartAttribute = 'data-neo-pan-at-scroll-start',
       releaseMenuMs           = 250;
@@ -37,6 +38,12 @@ class Gesture extends Base {
          * @see https://android.googlesource.com/platform/frameworks/base/+/1cdfff555f4a21f71ccc978290e2e212e2f8b168/core/java/android/view/ViewConfiguration.java
          */
         panDistance: 8,
+        /**
+         * Wait in ms for the touch sequence's next event after a `pointercancel`. A final `touchend` stamped
+         * first means the contact had lifted; anything else, or no event in time, means the browser took it.
+         * @member {Number} pointerCancelHoldMs=50
+         */
+        pointerCancelHoldMs: 50,
         /** @member {Boolean} preloadFilesDelay=false */
         preloadFilesDelay: false,
         /** @member {Number} pressHoldMs=500 Hold time in milliseconds before a press starts. */
@@ -233,6 +240,11 @@ class Gesture extends Base {
             return false
         }
 
+        // A held pointercancel freezes its sequence: until the next touch event settles it, only a cancel publishes
+        if (claim.sequence.heldCancel && phase !== 'cancel') {
+            return false
+        }
+
         let gestureId = claim.gestureId;
 
         if (phase === 'start') {
@@ -293,7 +305,15 @@ class Gesture extends Base {
               onTouch   = this.onTouch.bind(this);
 
         pointerEvents.forEach(name => doc.addEventListener(name, onPointer, options));
-        touchEvents.forEach(name => doc.addEventListener(name, onTouch, options));
+        // touchmove can cancel, so an owned pair stays the recognizer's (see onTouch)
+        touchEvents.forEach(name => doc.addEventListener(name, onTouch, name === 'touchmove' ? {...options, passive: false} : options));
+
+        if (doc.defaultView.GestureEvent) {
+            const onWebKitGesture = this.onWebKitGesture.bind(this);
+
+            webKitGestureEvents.forEach(name => doc.addEventListener(name, onWebKitGesture, {capture: true, signal}))
+        }
+
         doc.defaultView.addEventListener('drag:start', this.onDragStart.bind(this), options);
         doc.addEventListener('contextmenu', this.onContextMenu.bind(this), {capture: true, signal});
         doc.addEventListener('visibilitychange', this.onVisibility.bind(this), {signal});
@@ -335,6 +355,7 @@ class Gesture extends Base {
      */
     onPageHide() {
         for (const sequence of this.getSequences()) {
+            this.finishNativeScrollPull(sequence);
             this.cancelSequence(sequence)
         }
 
@@ -367,7 +388,8 @@ class Gesture extends Base {
                           key  = DomAccess.getNodeId(node);
 
                     if (this.#panScrollNodes.has(key)) {
-                        this.updatePanScrollNode(key, node)
+                        this.updatePanScrollNode(key, node);
+                        this.observeNativeScrollPull(this.#touchSequences.get(true), node)
                     }
                 }, {...passive, signal});
                 this.#document.defaultView.addEventListener('pageshow', () => this.refreshPanScrollNodes(), {signal})
@@ -423,6 +445,12 @@ class Gesture extends Base {
      * @protected
      */
     releasePanScrollNode(entry) {
+        const sequence = this.#touchSequences.get(true);
+
+        if (entry?.node && sequence?.nativeScrollPull?.node === entry.node) {
+            this.finishNativeScrollPull(sequence)
+        }
+
         entry?.node?.removeAttribute(panScrollStartAttribute);
         entry?.listener?.abort()
     }
@@ -457,7 +485,7 @@ class Gesture extends Base {
         if (!pull || claim.node !== event.currentTarget) return;
 
         if (event.touches.length !== 1 || point.identifier !== pull.id || !event.cancelable ||
-            (!pull.owned && claim.node.scrollTop > 0)) {
+            (!pull.owned && (claim.node.scrollTop > 0 || sequence.nativeScrollPull?.started))) {
             me.cancelClaim(claim, undefined, event.timeStamp);
             return
         }
@@ -478,6 +506,7 @@ class Gesture extends Base {
 
         if (event.defaultPrevented) {
             pull.owned = true;
+            me.finishNativeScrollPull(sequence);
             me.sample(sequence, 'move', event.touches, event.changedTouches, event.timeStamp, claim)
         } else {
             me.cancelClaim(claim, undefined, event.timeStamp)
@@ -495,56 +524,154 @@ class Gesture extends Base {
     }
 
     /**
+     * @summary Reports the current native overscroll during this contact, including a return to zero inside the list.
+     * @param {Object} [sequence]
+     * @param {HTMLElement} node The scroller whose offset changed.
+     * @protected
+     */
+    observeNativeScrollPull(sequence, node) {
+        const pull = sequence?.nativeScrollPull;
+
+        if (pull && pull.node === node) {
+            const distance = Math.max(0, -node.scrollTop);
+
+            if (distance !== pull.distance) {
+                const phase = pull.started ? 'move' : 'start';
+
+                pull.started = true;
+                pull.distance = distance;
+                this.publishNativeScrollPull(pull, phase)
+            }
+        }
+    }
+
+    /**
+     * @summary Hands WebKit's two-finger recognition to `Transform` for the touch sequence of the same trust, and
+     * keeps the native zoom off a pinch or rotation that a claim owns: one that admitted both contacts. A pair with a
+     * contact outside the claim's node, and page pinch-zoom elsewhere, stay native.
+     * @param {GestureEvent} event
+     * @protected
+     */
+    onWebKitGesture(event) {
+        const sequence = this.#touchSequences.get(event.isTrusted);
+
+        if (this.ownsPair(sequence)) {
+            event.cancelable && event.type !== 'gestureend' && event.preventDefault();
+            this.#transform.trackWebKit(sequence, event)
+        }
+    }
+
+    /**
+     * @summary Ends a native observation once and drops it before the post-release bounce can report again.
+     * @param {Object} sequence
+     * @param {String} [phase='cancel']
+     * @protected
+     */
+    finishNativeScrollPull(sequence, phase='cancel') {
+        const pull = sequence.nativeScrollPull;
+
+        sequence.nativeScrollPull = null;
+        pull?.started && this.publishNativeScrollPull(pull, phase)
+    }
+
+    /**
+     * @summary Sends native geometry to the same registered scroll host without emitting a Pan phase.
+     * @param {Object} pull
+     * @param {String} phase
+     * @protected
+     */
+    publishNativeScrollPull({owner, distance}, phase) {
+        const {componentId, id, registrationId} = owner;
+
+        DomEvents.sendMessageToApp({type: 'nativeScrollPull', gestureOwner: {componentId, id, registrationId}, phase, distance})
+    }
+
+    /**
+     * @summary Whether a live pinch or rotate claim of the touch sequence admitted both contacts of a pair.
+     * @param {Object|undefined} sequence
+     * @returns {Boolean}
+     * @protected
+     */
+    ownsPair(sequence) {
+        return !!sequence && ['pinch', 'rotate'].some(family => {
+            const claim = sequence.claims.get(family);
+            return claim?.live && claim.ids.size >= 2
+        })
+    }
+
+    /**
      * @summary Tracks physical touch membership independently of native pointer cancellation.
      * @param {TouchEvent} event
      * @protected
      */
     onTouch(event) {
-        const {isTrusted, touches, type} = event;
-        let   sequence                   = this.#touchSequences.get(isTrusted);
+        const me                                         = this,
+              {changedTouches, isTrusted, touches, type} = event;
+        let sequence = me.#touchSequences.get(isTrusted);
 
         // On a fresh start all active contacts are new. A detached start target can keep its
         // terminal event off the document path, leaving an empty cohort here until the next start.
         if (type === 'touchstart' && touches.length > 0 && touches.length === event.changedTouches.length && !this.#document.hidden) {
             if (sequence) {
-                this.cancelSequence(sequence)
+                me.finishNativeScrollPull(sequence);
+                me.cancelSequence(sequence)
             }
 
-            sequence = this.createSequence(event, 'touch');
+            sequence = me.createSequence(event, 'touch');
 
             if (sequence.claims.has('press') || sequence.claims.has('tap')) {
                 const first = event.changedTouches[0];
 
-                sequence.sourcePointer = [...this.#touchPointers.values()].find(pointer => pointer.target === first.target &&
+                sequence.sourcePointer = [...me.#touchPointers.values()].find(pointer => pointer.target === first.target &&
                     Math.abs(pointer.clientX - first.clientX) <= 1 && Math.abs(pointer.clientY - first.clientY) <= 1)
             }
 
-            this.#touchSequences.set(isTrusted, sequence)
+            me.#touchSequences.set(isTrusted, sequence)
         }
 
         if (!sequence) {
             return
         }
 
-        const kind = type.substring(5),
-              pan  = sequence.claims.get('pan');
+        const kind = type.substring(5);
 
-        if (kind === 'start' && pan?.scrollPull && touches.length > 1) {
-            this.cancelClaim(pan, undefined, event.timeStamp)
+        if (sequence.heldCancel) {
+            me.resolveHeldCancel(sequence, kind === 'end' && !touches.length && event.timeStamp <= sequence.heldCancel.timeStamp)
         }
 
-        this.sample(sequence, kind, touches, event.changedTouches, event.timeStamp);
+        const pan  = sequence.claims.get('pan'),
+              pull = sequence.nativeScrollPull;
+
+        if (kind === 'start' && pan?.scrollPull && touches.length > 1) {
+            me.cancelClaim(pan, undefined, event.timeStamp)
+        }
+
+        if (pull) {
+            if (touches.length > 1 || kind === 'cancel') {
+                me.finishNativeScrollPull(sequence)
+            } else if (kind === 'move') {
+                me.observeNativeScrollPull(sequence, pull.node)
+            } else if (!touches.length) {
+                const released = kind === 'end' && [...changedTouches].some(contact => contact.identifier === pull.identifier);
+                me.finishNativeScrollPull(sequence, released ? 'end' : 'cancel')
+            }
+        }
+
+        me.sample(sequence, kind, touches, changedTouches, event.timeStamp);
+
+        // An owned pair stays the recognizer's. Under `touch-action: pan-y` the browser would take it as a native pan.
+        kind === 'move' && event.cancelable && this.ownsPair(sequence) && event.preventDefault();
 
         if (!touches.length) {
-            this.#touchSequences.delete(isTrusted);
+            me.#touchSequences.delete(isTrusted);
 
             if (isTrusted) {
-                this.#touchPointers.clear()
+                me.#touchPointers.clear()
             }
         }
 
         if (kind === 'end' || kind === 'cancel') {
-            this.syncObserver()
+            me.syncObserver()
         }
     }
 
@@ -570,11 +697,10 @@ class Gesture extends Base {
             } else if (type === 'pointercancel' && this.#touchPointers.delete(pointerId)) {
                 const sequence = this.#touchSequences.get(true);
 
-                // An uncancelable TouchEvent is also possible on an eligible horizontal stroke.
-                // Pointer cancellation ends the claim; Touch still owns the physical cohort's lifetime.
-                if (sequence) {
-                    this.cancelSequence(sequence, event.timeStamp);
-                    this.syncObserver()
+                // An uncancelable TouchEvent is also possible on an eligible horizontal stroke, so pointer
+                // cancellation decides ownership; Touch still owns the physical cohort's lifetime.
+                if (sequence && !sequence.heldCancel) {
+                    this.holdCancel(sequence, event.timeStamp)
                 }
             } else if (type === 'pointerup') {
                 this.#touchPointers.delete(pointerId)
@@ -608,6 +734,47 @@ class Gesture extends Base {
             this.#pointerSequences.delete(pointerId);
             this.releaseCapture(sequence);
             this.syncObserver()
+        }
+    }
+
+    /**
+     * @summary Holds a touch `pointercancel` until the sequence's next touch event decides what it was.
+     * WebKit can dispatch a lift's `pointercancel` directly before the final `touchend` that it stamps after:
+     * the contact had already lifted, so the browser took nothing. While the cancel is held, the sequence publishes
+     * nothing but a cancel, so a frame queued before it cannot move an owner. Without a touch event within
+     * `pointerCancelHoldMs`, the cancel applies.
+     * @param {Object} sequence  The trusted touch sequence
+     * @param {Number} timeStamp The `pointercancel`'s native time
+     * @protected
+     */
+    holdCancel(sequence, timeStamp) {
+        let me   = this,
+            hold = {timeStamp};
+
+        hold.timer = me.#document.defaultView.setTimeout(() => {
+            sequence.heldCancel === hold && me.resolveHeldCancel(sequence, false)
+        }, me.pointerCancelHoldMs);
+
+        sequence.heldCancel = hold
+    }
+
+    /**
+     * @summary Settles a held `pointercancel`. A lift stamped first ends the sequence as a release; anything
+     * else makes the sequence browser-owned, cancelled at the `pointercancel`'s time.
+     * @param {Object}  sequence The trusted touch sequence
+     * @param {Boolean} lifted   True when the cohort's final `touchend` is stamped at or before the cancel
+     * @protected
+     */
+    resolveHeldCancel(sequence, lifted) {
+        let me                 = this,
+            {timeStamp, timer} = sequence.heldCancel;
+
+        me.#document.defaultView.clearTimeout(timer);
+        sequence.heldCancel = null;
+
+        if (!lifted) {
+            me.cancelSequence(sequence, timeStamp);
+            me.syncObserver()
         }
     }
 
@@ -714,10 +881,14 @@ class Gesture extends Base {
                 for (const family of owner.families) {
                     const atScrollStart = family === 'pan' && owner.gestureOptions?.pan?.atScrollStart,
                           fallback      = atScrollStart && me.#panScrollNodes.get(id)?.listener,
+                          fallbackTouch = fallback && pointerType === 'touch' && event.touches.length === 1 &&
+                              !me.hasNestedScrollHost(path, node),
                           eligible      = !atScrollStart || (pointerType === 'touch' && node.scrollTop <= 0 &&
-                              (fallback
-                                  ? event.touches.length === 1 && !me.hasNestedScrollHost(path, node)
-                                  : node.hasAttribute(panScrollStartAttribute)));
+                              (fallback ? fallbackTouch : node.hasAttribute(panScrollStartAttribute)));
+
+                    if (fallbackTouch && event.isTrusted && node.scrollTop >= 0 && !sequence.nativeScrollPull && !sequence.claims.has('pan')) {
+                        sequence.nativeScrollPull = {node, owner, identifier: event.changedTouches[0].identifier, distance: 0, started: false}
+                    }
 
                     if (!sequence.claims.has(family) && eligible) {
                         const claim = {family, gestureId: null, ids: new Map(), live: true, nextId: 0, node, owner, sequence};
@@ -870,6 +1041,10 @@ class Gesture extends Base {
      */
     revoke(owner) {
         for (const sequence of this.getSequences()) {
+            if (sequence.nativeScrollPull?.owner === owner) {
+                this.finishNativeScrollPull(sequence)
+            }
+
             for (const claim of sequence.claims.values()) {
                 if (claim.owner === owner) {
                     this.cancelClaim(claim)

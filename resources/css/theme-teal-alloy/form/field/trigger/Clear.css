@@ -1,0 +1,4 @@
+:where(.neo-theme-teal-alloy-light, .neo-theme-teal-alloy-dark) {
+    --neo-trigger-clear-border-width: 0;
+    --neo-trigger-clear-font-size   : var(--neo-font-size-small);
+}

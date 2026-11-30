@@ -28,6 +28,9 @@
 
     .neo-selectfield-input {
         --neo-selectfield-divider-color: var(--neo-selectfield-border-color);
+        appearance                 : var(--neo-selectfield-native-appearance, revert-layer);
+        /* The native decoration supplies the arrow. The state rules own the fill. */
+        background                 : var(--neo-selectfield-native-background, revert-layer);
         background-color           : var(--neo-selectfield-background-color);
         border                     : var(--neo-selectfield-border-width) solid var(--neo-selectfield-border-color);
         border-width               : var(--neo-selectfield-border-top-width) var(--neo-selectfield-border-inline-width) var(--neo-selectfield-border-bottom-width);
@@ -39,11 +42,17 @@
         font-size                  : var(--neo-selectfield-input-font-size);
         font-weight                : var(--neo-selectfield-input-font-weight);
         height                     : calc(var(--neo-selectfield-input-height) + var(--neo-selectfield-border-top-width) + var(--neo-selectfield-border-bottom-width));
-        line-height                : var(--neo-selectfield-input-line-height);
+        line-height                : var(--neo-selectfield-native-input-line-height, var(--neo-selectfield-input-line-height));
         min-height                 : calc(var(--neo-selectfield-input-height) + var(--neo-selectfield-border-top-width) + var(--neo-selectfield-border-bottom-width));
         padding                    : var(--neo-selectfield-input-padding);
         transition                 : 250ms border-color cubic-bezier(0.4, 0, 0.2, 1);
         width                      : 100%;
+
+        &:dir(rtl) {
+            background      : var(--neo-selectfield-native-rtl-background, var(--neo-selectfield-native-background, revert-layer));
+            background-color: var(--neo-selectfield-background-color);
+            padding         : var(--neo-selectfield-native-rtl-input-padding, var(--neo-selectfield-input-padding));
+        }
 
         &:has(> option[value=""]:checked) {
             color: var(--neo-selectfield-placeholder-color);
@@ -83,6 +92,7 @@
                 background-size    : var(--neo-selectfield-trigger-width) 100%;
                 display            : flex;
                 gap                : 6px;
+                line-height        : var(--neo-selectfield-input-line-height);
                 overflow           : hidden;
                 padding            : 0 0 0 6px;
                 white-space        : nowrap;

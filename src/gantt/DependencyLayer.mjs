@@ -423,7 +423,7 @@ class DependencyLayer extends Component {
             return `M ${r1} ${ry1} L ${midX} ${ry1} L ${midX} ${ry2} L ${r2} ${ry2}`
         }
 
-        let half   = Math.max(1, this.rowHeight || 48) / 2,
+        let half   = Math.max(1, this.rowHeight) / 2,
             outX   = r1 + direction * ARROW_STUB_PX,
             inX    = r2 - direction * ARROW_STUB_PX,
             startY = direction < 0 ? Math.round((y1 + startOffsetY) * 100) / 100 : ry1,
@@ -450,7 +450,7 @@ class DependencyLayer extends Component {
      * @returns {Number}
      */
     static milestoneHalfSize(rowHeight=48) {
-        return Math.max(7, Math.round((rowHeight || 48) * 0.28))
+        return Math.max(7, Math.round(rowHeight * 0.28))
     }
 
     /**
@@ -530,7 +530,7 @@ class DependencyLayer extends Component {
 
         let taskCount  = taskStore.getCount(),
             depCount   = depStore.getCount(),
-            rowHeight  = Math.max(1, me.rowHeight || 48),
+            rowHeight  = Math.max(1, me.rowHeight),
             totalWidth = Math.max(1, axis.totalSize || 1),
             // Clamped as the scroll guard clamps it, so both read the same visible axis
             axisScroll = Math.max(0, (me.scrollLeft || 0) - (me.axisLeft || 0)),
@@ -664,7 +664,7 @@ class DependencyLayer extends Component {
     renderRoutes() {
         let me                = this,
             {vdom}            = me,
-            rowHeight         = Math.max(1, me.rowHeight || 48),
+            rowHeight         = Math.max(1, me.rowHeight),
             totalHeight       = Math.min(me.#pageHeight, Math.max(rowHeight, me.taskStore.getCount() * rowHeight)),
             totalWidth        = Math.max(1, me.timeAxis.totalSize || 1),
             markerId          = `${me.id}__arrowhead`,

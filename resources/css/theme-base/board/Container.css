@@ -9,6 +9,7 @@
     --neo-board-border-radius             : var(--neo-radius-large);
     --neo-board-accent-color              : var(--neo-color-background-accent);
     --neo-board-outline-color-focus       : var(--neo-color-focus-ring);
+    --neo-board-card-outline-pointer-focus: initial;
     --neo-board-column-width              : 280px;
     --neo-board-column-collapsed-width    : 44px;
     --neo-board-column-background         : var(--neo-color-background-surface);
@@ -45,6 +46,7 @@
     --neo-board-card-muted-color          : var(--neo-color-text-muted);
     --neo-board-card-muted-color-selected : var(--neo-color-text-default);
     --neo-board-card-box-shadow           : var(--neo-elevation-1);
+    --neo-board-card-box-shadow-selected  : var(--neo-board-card-box-shadow);
     --neo-board-card-drag-border-color    : var(--neo-color-border-accent);
     --neo-board-slot-background           : color-mix(in srgb, var(--neo-color-background-accent) 10%, transparent);
     --neo-board-track-background          : var(--neo-color-background-neutral-active);

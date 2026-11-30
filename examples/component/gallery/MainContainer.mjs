@@ -257,6 +257,7 @@ class MainContainer extends Viewport {
             id             : 'neo-gallery-1',
             store          : ImageStore,
             swipeNavigation: true,
+            pinchZoom      : {minimumZ: -4500, maximumZ: 550},
             ...me.galleryConfig
         });
 

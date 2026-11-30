@@ -37,7 +37,8 @@ async function bootGallery(page) {
                     index = store.indexOf(store.get(view.selectionModel.items[0])),
                     count = Math.min(view.maxItems, store.getCount());
 
-              return {column: Math.floor(index / view.amountRows), columns: Math.ceil(count / view.amountRows), index, spacing: view.getColumnSpacing()}
+              return {column: Math.floor(index / view.amountRows), columns: Math.ceil(count / view.amountRows),
+                  depth: view.translateZ, index, spacing: view.getColumnSpacing()}
           }, id),
           seed = column => worker.evaluate(({column, id}) => {
               const view = Neo.get(id);
@@ -272,6 +273,130 @@ test('after a cancelled touch caught a flick, the next mouse click selects on it
 
                 if (width > 20 && document.elementFromPoint(x, y)?.closest('.neo-gallery-item') === item) {
                     return {id: item.id, x, y}
+                }
+            }
+
+            return null
+        });
+
+        expect(target, 'a hittable unselected item').toBeTruthy();
+        await page.mouse.click(target.x, target.y);
+        await expect(gallery.locator('.neo-gallery-item.neo-selected')).toHaveAttribute('id', target.id);
+        expect(errors).toEqual([])
+    } finally {
+        await cdp.detach()
+    }
+});
+
+test('pinch zoom keeps the selected item fixed and a fresh tap and drag work afterward', async ({page}) => {
+    const {box, cdp, errors, gallery, read, seed, send, stroke, y} = await bootGallery(page);
+
+    try {
+        const {columns, spacing} = await read(),
+              start              = Math.floor(columns / 2),
+              left               = Math.round(box.x),
+              touch              = (id, x) => ({id, x: left + x, y}),
+              settleRender       = () => gallery.evaluate(async node => {
+                  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                  await Promise.allSettled(node.getAnimations({subtree: true})
+                      .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+                      .map(animation => animation.finished))
+              });
+
+        await expect(gallery).toHaveCSS('touch-action', 'pan-y');
+        await seed(start);
+        await expect.poll(async () => (await read()).column).toBe(start);
+        await settleRender();
+
+        const initial = await read();
+
+        // The midpoint moves more than one column pitch during this spread.
+        await send('touchStart', touch(1, 80), touch(2, 122));
+        await send('touchMove', touch(1, 222), touch(2, 306));
+        await expect.poll(async () => (await read()).depth).toBeGreaterThan(initial.depth + 380);
+        expect((await read()).index).toBe(initial.index);
+
+        await send('touchMove', touch(1, 225), touch(2, 246));
+        await expect.poll(async () => (await read()).depth).toBeLessThan(initial.depth - 380);
+        expect((await read()).index).toBe(initial.index);
+
+        await send('touchEnd', touch(1, 225));
+        await send('touchMove', touch(2, 130));
+        await send('touchEnd');
+
+        const afterPinch = await read();
+
+        expect(afterPinch.index).toBe(initial.index);
+        await settleRender();
+
+        const tap = await gallery.evaluate(node => {
+            const rect = node.getBoundingClientRect();
+
+            for (let y = Math.round(rect.top + 30); y < Math.min(innerHeight, rect.bottom) - 10; y += 8) {
+                for (let x = Math.round(rect.left + 25); x < Math.min(innerWidth, rect.right) - 10; x += 8) {
+                    const item = document.elementFromPoint(x, y)?.closest('.neo-gallery-item');
+
+                    if (item && node.contains(item) && !item.classList.contains('neo-selected')) return {x, y}
+                }
+            }
+
+            return null
+        });
+
+        expect(tap).not.toBeNull();
+        await send('touchStart', {id: 3, ...tap});
+        await send('touchEnd');
+        await expect.poll(async () => (await read()).index).not.toBe(initial.index);
+        await settleRender();
+
+        const beforeDrag = await read(),
+              origin     = left + 300;
+
+        await stroke(Array.from({length: 11}, (_, i) => Math.round(origin - spacing * 1.25 * i / 10)), {stepMs: 35, restMs: 120});
+        await expect.poll(async () => (await read()).column).toBe(beforeDrag.column + 1);
+        expect((await read()).depth).toBe(afterPinch.depth);
+        expect(errors).toEqual([])
+    } finally {
+        await cdp.detach()
+    }
+});
+
+test('after a pinch that dispatched no click, the first mouse click selects', async ({page}) => {
+    const {box, cdp, errors, gallery, read, seed, send, y} = await bootGallery(page);
+
+    try {
+        const {columns} = await read(),
+              start     = Math.floor(columns / 2),
+              left      = Math.round(box.x),
+              touch     = (id, x) => ({id, x: left + x, y});
+
+        await seed(start);
+        await expect.poll(async () => (await read()).column).toBe(start);
+
+        const initial = await read();
+
+        await send('touchStart', touch(1, 80), touch(2, 122));
+        await send('touchMove', touch(1, 222), touch(2, 306));
+        await expect.poll(async () => (await read()).depth).toBeGreaterThan(initial.depth + 380);
+        await send('touchMove', touch(1, 225), touch(2, 246));
+        await expect.poll(async () => (await read()).depth).toBeLessThan(initial.depth - 380);
+        await send('touchEnd', touch(1, 225));
+        await send('touchMove', touch(2, 130));
+        await send('touchEnd');
+
+        // The depth change settles before an item is picked, so the click lands where it was aimed
+        await gallery.evaluate(node => Promise.allSettled(node.getAnimations({subtree: true})
+            .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+            .map(animation => animation.finished)));
+
+        const target = await gallery.evaluate(node => {
+            const rect = node.getBoundingClientRect();
+
+            for (let y = Math.round(rect.top + 30); y < Math.min(innerHeight, rect.bottom) - 10; y += 8) {
+                for (let x = Math.round(rect.left + 25); x < Math.min(innerWidth, rect.right) - 10; x += 8) {
+                    const item = document.elementFromPoint(x, y)?.closest('.neo-gallery-item');
+
+                    if (item && node.contains(item) && !item.classList.contains('neo-selected')) return {id: item.id, x, y}
                 }
             }
 
