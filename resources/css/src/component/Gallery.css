@@ -1,11 +1,14 @@
 .neo-gallery {
+    --neo-gallery-depth      : 0px; /* Gallery writes its translateZ here */
+    --neo-gallery-perspective: 600px;
+
     background-color: var(--neo-gallery-background-color);
     color-scheme    : var(--neo-gallery-color-scheme);
     display         : block;
     border          : 1px solid var(--neo-gallery-border-color);
     margin          : 0 auto;
     overflow        : hidden;
-    perspective     : 600px;
+    perspective     : var(--neo-gallery-perspective);
     text-align      : center;
     transform-style : preserve-3d;
 
@@ -68,7 +71,8 @@
     .neo-selected {
         .neo-item-wrapper {
             opacity  : .95;
-            transform: translate3d(0, 0, 180px) scale(1.5);
+            /* Lifting 30 % of the camera distance keeps the raise 2.14× its tile at any depth */
+            transform: translate3d(0, 0, calc((var(--neo-gallery-perspective) - var(--neo-gallery-depth)) * .3)) scale(1.5);
         }
     }
 

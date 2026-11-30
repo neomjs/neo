@@ -51,7 +51,6 @@
 
         .neo-gallery .neo-selected .neo-item-wrapper {
             pointer-events: auto;
-            transform     : translate3d(-50%, -88%, 64px) scale(1.05);
         }
 
         .neo-examples-gallery-controls {

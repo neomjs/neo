@@ -615,17 +615,17 @@ class Gallery extends Component {
     }
 
     /**
-     * @param {Number} index
-     * @returns {Number[]}
+     * @summary The dolly translation that brings a cell's centre onto the perspective origin.
+     * The centre comes from {@link Neo.component.Gallery#getItemTransform}'s layout, so the selected item rises on
+     * its own slot at any gallery height (#22865).
+     * @param {Number} index The cell's position in the store
+     * @returns {Number[]} `[x, y, z]`
      */
     getCameraTransformForCell(index) {
-        let me                      = this,
-            {amountRows, itemWidth} = me,
-            gap                     = 10,
-            height                  = me.offsetHeight / (amountRows + 2),
-            spacing                 = height + gap,
-            x                       = Math.floor(index / amountRows),
-            y                       = index - x * amountRows;
+        let me                                  = this,
+            {amountRows, itemHeight, itemWidth} = me,
+            x                                   = Math.floor(index / amountRows),
+            y                                   = index - x * amountRows;
 
         if (me.orderByRow) {
             let amountColumns = Math.ceil(Math.min(me.maxItems, me.store.getCount()) / amountRows);
@@ -634,10 +634,11 @@ class Gallery extends Component {
             y = Math.floor(index / amountColumns)
         }
 
-        let cx = x * (itemWidth + 10),
-            cy = (y + 0.5) * spacing * 1.1 + 50;
-
-        return [-cx, -cy, 0]
+        return [
+            -(x * (itemWidth  + 10) + itemWidth / 2),
+            -(y * (itemHeight + 10) + 100 + itemHeight / 2),
+            0
+        ]
     }
 
     /**
@@ -745,12 +746,16 @@ class Gallery extends Component {
     }
 
     /**
-     *
+     * @summary Moves the scene to `translateX`, `translateY` and `translateZ`, and publishes the depth as
+     * `--neo-gallery-depth`, which the selected item's lift reads to keep its raise the same size at any depth.
+     * The variable sits on the origin node, which no `style` change of the component replaces, and the items inherit it.
      */
     moveOrigin() {
-        let me = this;
+        let me    = this,
+            style = me.vdom.cn[0].style;
 
-        me.vdom.cn[0].style.transform = me.translate3d(me.translateX, me.translateY, me.translateZ);
+        style.transform             = me.translate3d(me.translateX, me.translateY, me.translateZ);
+        style['--neo-gallery-depth'] = me.translateZ + 'px';
         me.update()
     }
 
