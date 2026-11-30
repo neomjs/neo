@@ -195,7 +195,8 @@ test.describe('buildScripts/helpers/watchThemes (#15585)', () => {
         await handleThemeWatchEvent('change', 'theme-fixture/button/Base.css', {logger, repoRoot: root});
 
         expect(fs.readFileSync(output, 'utf8')).toBe(built);
-        expect(built).toMatch(new RegExp(`^@layer ${LAYER_ORDER.join(', ').replace(/\./g, '\\.')};\\s*@layer neo\\.theme \\{`))
+        expect(built.slice(0, built.indexOf(';') + 1)).toBe(`@layer ${LAYER_ORDER.join(', ')};`);
+        expect(built).toMatch(/^@layer [^;]+;\s*@layer neo\.theme \{/)
     });
 
     test('changing the set of theme classes refreshes widget scope limits in both the watcher and a partial build', async () => {
