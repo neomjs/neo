@@ -186,7 +186,6 @@
     --neo-space-2                       : 8px;
     --neo-space-3                       : 12px;
     --neo-space-4                       : 16px;
-    --neo-space-5                       : 20px;
     --neo-space-6                       : 24px;
     --neo-space-8                       : 32px;
     --neo-space-10                      : 40px;
@@ -243,7 +242,6 @@
     --neo-opacity-disabled              : 0.38;
 
     /* Elevation: one shadow colour; the geometry approximates Material's levels 1 to 4 */
-    --neo-elevation-0                   : none;
     --neo-elevation-1                   : 0 0 0 1px var(--neo-color-shadow-ring), 0 1px 2px var(--neo-color-shadow), 0 1px 3px 1px var(--neo-color-shadow);
     --neo-elevation-2                   : 0 0 0 1px var(--neo-color-shadow-ring), 0 1px 2px var(--neo-color-shadow), 0 2px 6px 2px var(--neo-color-shadow);
     --neo-elevation-3                   : 0 0 0 1px var(--neo-color-shadow-ring), 0 1px 3px var(--neo-color-shadow), 0 4px 8px 3px var(--neo-color-shadow);
@@ -254,7 +252,6 @@
     --neo-duration-base                 : 200ms;
     --neo-duration-panel                : 300ms;
     --neo-duration-stage                : 500ms;
-    --neo-duration-stagger              : 24ms;
     --neo-ease-out                      : cubic-bezier(0.05, 0.7, 0.1, 1);
     --neo-ease-in                       : cubic-bezier(0.3, 0, 0.8, 0.15);
 }

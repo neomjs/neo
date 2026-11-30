@@ -290,7 +290,7 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
 
             const motionRoles = new Set([
                 '--neo-duration-fast', '--neo-duration-base', '--neo-duration-panel', '--neo-duration-stage',
-                '--neo-duration-stagger', '--neo-ease-out', '--neo-ease-in'
+                '--neo-ease-out', '--neo-ease-in'
             ]);
             const declarations = postcss.parse(read(path.join(target, 'Global.css')));
 

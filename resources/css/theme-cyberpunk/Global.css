@@ -187,7 +187,6 @@
     --neo-space-2                     : 8px;
     --neo-space-3                     : 12px;
     --neo-space-4                     : 16px;
-    --neo-space-5                     : 20px;
     --neo-space-6                     : 24px;
     --neo-space-8                     : 32px;
     --neo-space-10                    : 40px;
@@ -245,7 +244,6 @@
     --neo-opacity-disabled            : 0.5;
 
     /* ── Elevation: a ring and a shadow, both colours, so light-dark() carries the scheme ──────────────── */
-    --neo-elevation-0                 : none;
     --neo-elevation-1                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 1px 2px var(--neo-color-shadow);
     --neo-elevation-2                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 4px 16px var(--neo-color-shadow);
     --neo-elevation-3                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 12px 32px var(--neo-color-shadow);
@@ -256,7 +254,6 @@
     --neo-duration-base               : 200ms; /* state changes: chips, badges, fills */
     --neo-duration-panel              : 280ms; /* panels, panes, dock snaps */
     --neo-duration-stage              : 400ms; /* window-level choreography */
-    --neo-duration-stagger            : 24ms;  /* per item of a list entrance, eight at most */
     --neo-ease-out                    : cubic-bezier(0.22, 1, 0.36, 1);   /* entering, settling */
     --neo-ease-in                     : cubic-bezier(0.55, 0, 0.55, 0.2); /* leaving */
 }

@@ -200,7 +200,6 @@
     --neo-space-2                     : 8px;
     --neo-space-3                     : 12px;
     --neo-space-4                     : 16px;
-    --neo-space-5                     : 20px;
     --neo-space-6                     : 24px;
     --neo-space-8                     : 32px;
     --neo-space-10                    : 40px;
@@ -257,7 +256,6 @@
     --neo-opacity-disabled            : 0.5;
 
     /* ── Elevation: a soft shadow first. A floating layer adds its ring. ─────────────────────────────── */
-    --neo-elevation-0                 : none;
     --neo-elevation-1                 : 0 1px 2px var(--neo-color-shadow);
     --neo-elevation-2                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 4px 16px var(--neo-color-shadow);
     --neo-elevation-3                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 12px 32px var(--neo-color-shadow);
@@ -268,7 +266,6 @@
     --neo-duration-base               : 200ms;
     --neo-duration-panel              : 200ms;
     --neo-duration-stage              : 200ms;
-    --neo-duration-stagger            : 0ms;
     --neo-ease-out                    : cubic-bezier(0.22, 1, 0.36, 1);
     --neo-ease-in                     : cubic-bezier(0.55, 0, 0.55, 0.2);
 }
