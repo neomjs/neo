@@ -79,6 +79,20 @@ test.describe('Helix gesture motion', () => {
         expect(applied).toEqual([[3, -2100]])
     });
 
+    test('past the camera a pinch keeps a steady pace instead of stalling', async () => {
+        helix.gestureBounds = {translateZ: [-10000, 10000]};
+        helix._translateZ   = 1000;
+
+        helix.onGesturePinch({gestureId: 6, phase: 'start', scale: 1});
+        helix.onGesturePinch({gestureId: 6, phase: 'end', scale: 2});
+
+        frame.resolve(16);
+        await frame.promise;
+
+        // The distance counts as the 800 px perspective: half of it per doubling
+        expect(applied).toEqual([[0, 1400]])
+    });
+
     test('cancel drops unpainted motion without dropping a prior accepted release', async () => {
         helix.onGesturePan({gestureId: 1, phase: 'start', stepX: 1});
         helix.onGesturePan({gestureId: 1, phase: 'end', stepX: 2});

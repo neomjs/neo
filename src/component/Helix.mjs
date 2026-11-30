@@ -1039,7 +1039,8 @@ class Helix extends Component {
 
     /**
      * @summary Converts the change in cumulative pinch scale into a depth step that grows or shrinks the Helix's
-     * apparent size by the same ratio: the step closes that share of the camera's remaining distance.
+     * apparent size by the same ratio: the step closes that share of the camera's remaining distance. That distance
+     * never counts as less than the perspective, so a pinch keeps a steady pace into and through the Helix.
      * @param {Object} data A pinch phase.
      * @protected
      */
@@ -1049,7 +1050,7 @@ class Helix extends Component {
 
             if (!Number.isFinite(scale) || scale <= 0) return 0;
 
-            const distance = Math.max(this.perspective - (this.translateZ + gesture.pending), 1),
+            const distance = Math.max(this.perspective - (this.translateZ + gesture.pending), this.perspective),
                   delta    = distance * (1 - gesture.scale / scale);
 
             gesture.scale = scale;
