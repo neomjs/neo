@@ -1,0 +1,5 @@
+/* The zebra is the raised surface, and cell text reads muted ink. */
+:where(.neo-theme-blue-slate-light, .neo-theme-blue-slate-dark) {
+    --neo-grid-container-cell-background-color-even: var(--neo-color-background-surface-raised);
+    --neo-grid-container-color                     : var(--neo-color-text-muted);
+}

@@ -1,14 +1,27 @@
-import autoprefixer              from 'autoprefixer';
-import chalk                     from 'chalk';
-import cssnano                   from 'cssnano';
-import {Command}                 from 'commander';
-import envinfo                   from 'envinfo';
-import fs                        from 'fs-extra';
-import inquirer                  from 'inquirer';
-import path                      from 'path';
-import postcss                   from 'postcss';
-import {assertInteractivePrompt} from '../util/assertInteractivePrompt.mjs';
-import {sanitizeInput}           from '../util/sanitizer.mjs';
+import autoprefixer                                                                  from 'autoprefixer';
+import chalk                                                                         from 'chalk';
+import cssnano                                                                       from 'cssnano';
+import {Command}                                                                     from 'commander';
+import envinfo                                                                       from 'envinfo';
+import fs                                                                            from 'fs-extra';
+import inquirer                                                                      from 'inquirer';
+import path                                                                          from 'path';
+import postcss                                                                       from 'postcss';
+import {assertInteractivePrompt}                                                     from '../util/assertInteractivePrompt.mjs';
+import {sanitizeInput}                                                               from '../util/sanitizer.mjs';
+import {createThemeHookManifest, publishThemeHookManifest, THEME_HOOK_MANIFEST_PATH} from '../util/themeHookManifest.mjs';
+import {
+    isCssTargetFolder,
+    readThemeMapFile,
+    resolveThemeClassMap,
+    resolveThemeSchemes,
+    skippedCssFolders
+}                                from '../util/themeCss.mjs';
+import {
+    cascadeLayer,
+    cascadeLayerPlugin,
+    themeBoundarySelectors
+}                                from '../util/themeCssLayers.mjs';
 import {themeCssRoots}           from '../util/themeCssRoots.mjs';
 
 const
@@ -23,9 +36,14 @@ const
     cssPath          = 'resources/css/',
     frameworkCssPath = path.resolve(neoPath, cssPath),
     cssRoots         = themeCssRoots(cwd, {insideNeo}),
-    cssFolders       = cssRoots.flatMap(root => fs.existsSync(root) ? fs.readdirSync(root) : []),
     themeMapFile     = 'resources/theme-map.json',
-    themeFolders     = [...new Set(cssFolders.filter(folder => folder.includes('theme')))],
+    themeFolders     = [...new Set(cssRoots.flatMap(root => {
+        if (!fs.existsSync(root)) return [];
+
+        return fs.readdirSync(root, {withFileTypes: true})
+            .filter(entry => entry.isDirectory() && !entry.isSymbolicLink() && entry.name !== 'src' && isCssTargetFolder(cssRoots, entry.name))
+            .map(entry => entry.name)
+    }))],
     questions        = [];
 
 program
@@ -97,8 +115,13 @@ if (programOpts.info) {
               themes      = answers.themes   || programOpts.themes || 'all',
               activeRoots = programOpts.framework ? [frameworkCssPath] : cssRoots,
               startDate   = new Date(),
-              fileCount   = {development: 0, esm: 0, production: 0},
-              totalFiles  = {development: 0, esm: 0, production: 0};
+              fileCount   = {development: 0, esm: 0, production: 0};
+
+        // A folder no theme class maps to is never built: name it, so sheets left behind by a moved theme are not lost silently
+        skippedCssFolders(activeRoots).forEach(({folder, root}) => console.warn(chalk.yellow(
+            `Skipped ${path.relative(cwd, path.join(root, folder))}: no theme class maps to this folder, so its sheets are not built. ` +
+            `Theme folders: ${themeFolders.filter(name => name !== 'theme-base').join(', ')}`
+        )));
 
         let themeMap;
 
@@ -124,15 +147,69 @@ if (programOpts.info) {
         }
 
         /**
+         * @summary Copies each font family folder of the engine's `resources/fonts` (the faces a shipped theme names)
+         * to `dist/<mode>/resources/fonts`, where the `@font-face` rules of `src/Global.css` resolve them from
+         * `dist/<mode>/css/src`, in the engine and in a workspace alike. A loose file there belongs to one app (the
+         * Portal hero's face) and stays in the source tree.
+         * @param {String} mode development, esm or production
+         */
+        function copyFontFaces(mode) {
+            const source = path.join(neoPath, 'resources/fonts');
+
+            if (fs.existsSync(source)) {
+                for (const entry of fs.readdirSync(source, {withFileTypes: true})) {
+                    if (entry.isDirectory()) {
+                        fs.copySync(path.join(source, entry.name), path.join(cwd, 'dist', mode, 'resources/fonts', entry.name))
+                    }
+                }
+            }
+        }
+
+        /**
          * @param {String} mode development or production
          */
         async function buildEnv(mode) {
+            const prior             = readThemeMapFile(path.join(cwd, 'dist', mode, themeMapFile)),
+                  boundariesChanged = themes !== 'all' && boundaries.join(',') !== themeBoundarySelectors(prior).join(',');
+
+            themeMap = engineSeedMap ? structuredClone(engineSeedMap) : {};
+            themeMap.themes  = themesByClass;
+            themeMap.schemes = schemes;
+
             await buildFiles(getAllCssFiles('src'), mode, 'src');
+            copyFontFaces(mode);
 
             for (const themeFolder of themeFolders) {
-                if (themes === 'all' || themes === themeFolder) {
+                const hasOutput = fs.existsSync(path.join(cwd, 'dist', mode, 'css', themeFolder));
+
+                // Shared bindings are required by every theme. Refresh built scopes when their boundaries change.
+                if (themes === 'all' || themes === themeFolder || themeFolder === 'theme-base' ||
+                    (boundariesChanged && hasOutput)) {
                     await buildFiles(getAllCssFiles(themeFolder), mode, themeFolder);
+                } else if (hasOutput) {
+                    // Keep compiled siblings reachable in this mode without restoring entries for deleted sources.
+                    for (const file of getAllCssFiles(themeFolder)) {
+                        if (fs.statSync(getOutputPath(file, mode, themeFolder), {throwIfNoEntry: false})?.isFile()) {
+                            addItemToThemeMap(file, themeFolder)
+                        }
+                    }
                 }
+            }
+
+            // Publish the new boundary set only after all its dependent stylesheets were compiled.
+            const serialized = JSON.stringify(themeMap),
+                  rootMap    = path.join(cwd, themeMapFile);
+
+            fs.outputFileSync(path.join(cwd, 'dist', mode, themeMapFile), serialized);
+            publishThemeHookManifest(path.join(cwd, 'dist', mode, THEME_HOOK_MANIFEST_PATH), hookManifest);
+
+            // Zero-build Development reads the root map. Other modes only seed a missing map.
+            if (mode === 'development') {
+                fs.outputFileSync(rootMap, serialized)
+            } else if (!fs.existsSync(rootMap)) {
+                const developmentMap = path.join(cwd, 'dist/development', themeMapFile);
+
+                fs.outputFileSync(rootMap, fs.existsSync(developmentMap) ? fs.readFileSync(developmentMap) : serialized)
             }
         }
 
@@ -210,8 +287,20 @@ if (programOpts.info) {
         }
 
         /**
-         * @summary Copies each source sheet to `dist/<mode>/css/<target>`, through autoprefixer, plus cssnano
-         * for esm and production; development output carries a source map back to the source.
+         * @summary Returns the compiled CSS path for a sheet in one environment and target folder.
+         * @param {Object} file
+         * @param {String} mode
+         * @param {String} target
+         * @returns {String}
+         */
+        function getOutputPath(file, mode, target) {
+            return path.resolve(cwd, `dist/${mode}/css/${target}/${file.relativePath}/${file.name}.css`)
+        }
+
+        /**
+         * @summary Copies each source sheet to `dist/<mode>/css/<target>`, through autoprefixer and into the
+         * cascade layer its folder determines, plus cssnano for esm and production; development output carries
+         * a source map back to the source.
          * @param {Object[]} files
          * @param {String} mode development or production
          * @param {String} target src or a theme
@@ -219,15 +308,15 @@ if (programOpts.info) {
         async function buildFiles(files, mode, target) {
             let devMode = mode === 'development';
 
-            totalFiles[mode] += files.length;
-
             for (const file of files) {
                 addItemToThemeMap(file, target);
 
-                let folderPath = path.resolve(cwd, `dist/${mode}/css/${target}/${file.relativePath}`),
-                    destPath   = path.resolve(folderPath, `${file.name}.css`);
+                const destPath = getOutputPath(file, mode, target);
 
-                const plugins = [autoprefixer];
+                const plugins = [autoprefixer, cascadeLayerPlugin({
+                    boundaries,
+                    layer: cascadeLayer(target, `${file.relativePath}/${file.name}.css`)
+                })];
 
                 if (mode === 'esm' || mode === 'production') {
                     plugins.push(cssnano) // CSSNano works async only
@@ -239,7 +328,7 @@ if (programOpts.info) {
                     map : devMode && {inline: false}
                 });
 
-                fs.mkdirpSync(folderPath);
+                fs.mkdirpSync(path.dirname(destPath));
                 fileCount[mode]++;
 
                 let currentFileNumber = fileCount.development + fileCount.esm + fileCount.production,
@@ -252,20 +341,6 @@ if (programOpts.info) {
                 if (postcssResult.map) {
                     fs.writeFileSync(`${destPath}.map`, postcssResult.map.toString())
                 }
-
-                if (fileCount[mode] === totalFiles[mode]) {
-                    fs.writeFileSync(
-                        path.resolve(cwd, themeMapFile),
-                        JSON.stringify(themeMap, null, 0)
-                    );
-
-                    fs.mkdirpSync(path.join(cwd, '/dist/', mode, '/resources'), {recursive: true});
-
-                    fs.writeFileSync(
-                        path.join(cwd, '/dist/', mode, themeMapFile),
-                        JSON.stringify(themeMap, null, 0)
-                    );
-                }
             }
         }
 
@@ -274,9 +349,18 @@ if (programOpts.info) {
         // The only legitimate seed is the ENGINE's map in a workspace build (cwd !== neoPath), which
         // keeps engine components resolvable (guide §8); a workspace's own previous output fossilizes
         // identically and is not a seed either.
-        themeMap = cwd !== neoPath && fs.existsSync(path.resolve(neoPath, themeMapFile))
+        const engineSeedMap = cwd !== neoPath && fs.existsSync(path.resolve(neoPath, themeMapFile))
             ? requireJson(path.resolve(neoPath, themeMapFile))
-            : {};
+            : null;
+
+        const themesByClass = resolveThemeClassMap({
+                  cssRoots           : activeRoots,
+                  includeWorkspaceMap: false,
+                  seedThemes         : engineSeedMap?.themes
+              }),
+              boundaries    = themeBoundarySelectors(themesByClass),
+              schemes       = resolveThemeSchemes({cssRoots: activeRoots, themes: themesByClass}),
+              hookManifest  = JSON.stringify(createThemeHookManifest(activeRoots));
 
         // dist/development
         if (env === 'all' || env === 'dev') {
@@ -303,6 +387,10 @@ if (programOpts.info) {
 
             fs.copySync(path.join(cwd, '/dist/esm/css'), cssPath);
             fs.copySync(path.join(cwd, '/dist/esm/resources/theme-map.json'), path.join(cwd, '/dist/production/resources/theme-map.json'));
+            copyFontFaces('production');
+            publishThemeHookManifest(path.join(cwd, 'dist/production', THEME_HOOK_MANIFEST_PATH), hookManifest);
         }
+
+        publishThemeHookManifest(path.join(cwd, THEME_HOOK_MANIFEST_PATH), hookManifest);
     });
 }

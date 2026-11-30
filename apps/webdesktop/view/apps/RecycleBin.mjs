@@ -51,13 +51,13 @@ class RecycleBin extends Container {
                 text     : 'Restore'
             }]
         }, {
-            module    : GlassGrid,
-            bind      : {store: 'stores.recycleBin'},
-            cls       : ['webdesktop-files-grid'],
-            flex      : 1,
-            reference : 'files',
-            viewConfig: {selectionModel: {module: RowModel}},
-            columns   : [
+            module   : GlassGrid,
+            bind     : {store: 'stores.recycleBin'},
+            cls      : ['webdesktop-files-grid'],
+            flex     : 1,
+            reference: 'files',
+            view     : {selectionModel: {module: RowModel}},
+            columns  : [
                 {dataField: 'iconCls',      text: '',         width: 40, type: 'icon'},
                 {dataField: 'name',         text: 'Name',     flex : 1},
                 {dataField: 'folder',       text: 'From',     width: 96},

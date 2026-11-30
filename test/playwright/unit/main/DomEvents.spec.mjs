@@ -625,27 +625,32 @@ test.describe('Neo.main.DomEvents', () => {
      * The stub history moves the stub location the way a browser does.
      * @param {Object} options
      * @param {String} [options.base='']
+     * @param {String[]} [options.ignore=[]]
      * @param {String} options.mode
      * @param {String} options.url
      * @param {Function} fn
      */
-    function withRouter({base='', mode, url}, fn) {
-        const manager  = Neo.worker.Manager,
-              config   = {routerBasePath: Neo.config.routerBasePath, routerMode: Neo.config.routerMode},
+    function withRouter({base='', ignore=[], mode, origin='https://neomjs.com', url}, fn) {
+        const manager = Neo.worker.Manager,
+              config  = {
+                  routerBasePath   : Neo.config.routerBasePath,
+                  routerIgnorePaths: Neo.config.routerIgnorePaths,
+                  routerMode       : Neo.config.routerMode
+              },
               globals  = {history: globalThis.history, location: globalThis.location},
               send     = manager.sendMessage,
-              location = {pathname: '/', search: ''},
+              location = {origin, pathname: '/', search: ''},
               calls    = [],
               sent     = [],
               go       = href => {
-                  const next = new URL(href, `https://neomjs.com${location.pathname}${location.search}`);
+                  const next = new URL(href, `${origin}${location.pathname}${location.search}`);
                   Object.assign(location, {hash: next.hash, pathname: next.pathname, search: next.search})
               };
 
         let owner;
 
         go(url);
-        Object.assign(Neo.config, {routerBasePath: base, routerMode: mode});
+        Object.assign(Neo.config, {routerBasePath: base, routerIgnorePaths: ignore, routerMode: mode});
         globalThis.location = location;
         globalThis.history  = {
             state       : null,
@@ -653,7 +658,11 @@ test.describe('Neo.main.DomEvents', () => {
             replaceState: (state, title, href) => {calls.push(['replace', href]); go(href)}
         };
         globalThis.window   = new EventTarget();
-        manager.sendMessage = (dest, msg) => sent.push(msg.data.hashString);
+        manager.sendMessage = (dest, msg) => {
+            if (msg.action === 'hashChange') {
+                sent.push(msg.data.hashString)
+            }
+        };
 
         try {
             owner = Neo.create(WindowDomEvents);
@@ -670,7 +679,8 @@ test.describe('Neo.main.DomEvents', () => {
 
     test('the router defaults to hash mode without a base path', () => {
         expect(Neo.config.routerMode).toBe('hash');
-        expect(Neo.config.routerBasePath).toBe('')
+        expect(Neo.config.routerBasePath).toBe('');
+        expect(Neo.config.routerIgnorePaths).toEqual([])
     });
 
     test('hash mode keeps the route in location.hash and forwards every hash change, as before', () => {
@@ -690,44 +700,196 @@ test.describe('Neo.main.DomEvents', () => {
         })
     });
 
-    test('pathname mode reads the path after routerBasePath, never its search; the base path alone is no route', () => {
+    test('pathname mode reads the path after routerBasePath, never its search, and normalizes the base path root to \'/\'', () => {
         withRouter({base: '/docs', mode: 'pathname', url: '/docs/learn/Intro?deck=training'}, ({go, owner}) => {
             expect(owner.getRoute(), 'the page search stays out of the route, as in hash mode').toBe('/learn/Intro');
             expect(owner.getRouteConfig(1)).toMatchObject({hashString: '/learn/Intro', windowId: 1});
 
-            for (const href of ['/docs', '/docs/', '/docs?theme=dark']) {
+            for (const href of ['/docs', '/docs/', '/docs/index.html', '/docs?theme=dark']) {
                 go(href);
-                expect(owner.getRoute(), href).toBe('')
+                expect(owner.getRoute(), href).toBe('/')
             }
 
-            expect(owner.getRouteConfig(1)).toBeNull();
+            expect(owner.getRouteConfig(1)).toMatchObject({hashString: '/', windowId: 1});
+
+            go('/docs/examples/grid/');
+            expect(owner.getRoute(), 'trailing slashes on non-root routes normalize cleanly').toBe('/examples/grid');
 
             go('/docsearch/Intro');
             expect(owner.getRoute(), 'a sibling of the base path is not under it').toBe('/docsearch/Intro')
         })
     });
 
-    test('pathname mode pushes a changed route under the base path once, whether it is written bare or canonical', () => {
+    test('pathname mode pushes a changed route under the base path once, whether written bare, canonical, or root', () => {
         withRouter({base: '/docs', mode: 'pathname', url: '/docs/learn/Intro'}, ({calls, owner, sent}) => {
             owner.setRoute('/news/blog');
             owner.setRoute('news/blog');
+            owner.setRoute('/news/blog/');
             owner.setRoute('home');
             owner.setRoute('/home');
             owner.setRoute('');
             owner.setRoute('/');
 
             expect(calls).toEqual([['push', '/docs/news/blog'], ['push', '/docs/home'], ['push', '/docs/']]);
-            expect(sent).toEqual(['/news/blog', '/home', ''])
+            expect(sent).toEqual(['/news/blog', '/home', '/'])
+        })
+    });
+
+    test('pathname mode intercepts unmodified primary clicks on internal links while leaving modified, target, external, asset, and ignored links to the browser', () => {
+        const ignore = [
+            '^/(?:dist|raw|resources)(?:/|$)',
+            '^/examples/[^/]+/.+',
+            '^/docs/'
+        ];
+
+        withRouter({ignore, mode: 'pathname', url: '/learn'}, ({calls, location, owner, sent}) => {
+            const baseUri = 'https://neomjs.com/dist/production/apps/portal/';
+
+            const clickAnchor = (rawHref, attrs={}, eventOverrides={}) => {
+                const anchor = {
+                    attributes  : [],
+                    classList   : Object.assign([], {contains: () => false}),
+                    dataset     : {},
+                    getAttribute: name => name === 'href' ? rawHref : (attrs[name] ?? null),
+                    hasAttribute: name => name === 'href' ? rawHref !== null : Object.hasOwn(attrs, name),
+                    href        : new URL(rawHref, baseUri).href,
+                    id          : 'link-1',
+                    tagName     : 'A',
+                    target      : attrs.target || ''
+                };
+                const event = {
+                    altKey          : false,
+                    button          : 0,
+                    buttons         : 1,
+                    clientX         : 12,
+                    clientY         : 18,
+                    composedPath    : () => [anchor, documentRef.body],
+                    ctrlKey         : false,
+                    defaultPrevented: false,
+                    metaKey         : false,
+                    preventDefault() { this.defaultPrevented = true },
+                    shiftKey : false,
+                    target   : anchor,
+                    timeStamp: 1,
+                    type     : 'click',
+                    ...eventOverrides
+                };
+
+                owner.onClick(event);
+                return event.defaultPrevented
+            };
+
+            // Root logo click ('/') from '/learn' pushes '/' and emits '/' to the App Worker
+            expect(clickAnchor('/')).toBe(true);
+            expect(calls.at(-1)).toEqual(['push', '/']);
+            expect(sent.at(-1)).toBe('/');
+
+            // Root-relative '/examples/grid' and canonical same-origin URL in Markdown
+            expect(clickAnchor('/examples/grid')).toBe(true);
+            expect(calls.at(-1)).toEqual(['push', '/examples/grid']);
+            expect(sent.at(-1)).toBe('/examples/grid');
+
+            expect(clickAnchor('https://neomjs.com/learn/benefits/Introduction#the-problem')).toBe(true);
+            expect(calls.at(-1)).toEqual(['push', '/learn/benefits/Introduction#the-problem']);
+            expect(sent.at(-1)).toBe('/learn/benefits/Introduction');
+            expect(location.hash).toBe('#the-problem');
+
+            // Legacy '#/services' link routes cleanly into '/services'
+            expect(clickAnchor('#/services')).toBe(true);
+            expect(calls.at(-1)).toEqual(['push', '/services']);
+            expect(sent.at(-1)).toBe('/services');
+
+            // In-page '#heading' under <base href="/dist/production/apps/portal/"> prevents cross-path reload
+            const callCountBeforeHash = calls.length;
+            expect(clickAnchor('#heading')).toBe(true);
+            expect(location.hash).toBe('#heading');
+            expect(calls).toHaveLength(callCountBeforeHash);
+
+            // Modified clicks, middle-click, target="_blank", download, rel="external" are NOT intercepted
+            expect(clickAnchor('/learn', {}, {metaKey: true})).toBe(false);
+            expect(clickAnchor('/learn', {}, {ctrlKey: true})).toBe(false);
+            expect(clickAnchor('/learn', {}, {shiftKey: true})).toBe(false);
+            expect(clickAnchor('/learn', {}, {altKey: true})).toBe(false);
+            expect(clickAnchor('/learn', {}, {button: 1})).toBe(false);
+            expect(clickAnchor('/learn', {target: '_blank'})).toBe(false);
+            expect(clickAnchor('/learn', {download: ''})).toBe(false);
+            expect(clickAnchor('/learn', {rel: 'noopener external'})).toBe(false);
+
+            // External origins, non-HTTP schemes, static extensions, and routerIgnorePaths fall through
+            expect(clickAnchor('https://github.com/neomjs/neo')).toBe(false);
+            expect(clickAnchor('mailto:team@neomjs.com')).toBe(false);
+            expect(clickAnchor('/llms.txt')).toBe(false);
+            expect(clickAnchor('/examples/grid/bigData/index.html')).toBe(false);
+            expect(clickAnchor('https://neomjs.com/examples/grid/bigData/')).toBe(false);
+            expect(clickAnchor('/docs/')).toBe(false);
+            expect(clickAnchor('/raw/learn/benefits/Introduction.md')).toBe(false);
+
+            // '/docs' (without trailing slash) IS Portal's API Docs SPA route, not ignored '^/docs/'
+            expect(clickAnchor('/docs')).toBe(true);
+            expect(sent.at(-1)).toBe('/docs');
+            expect(calls).toHaveLength(callCountBeforeHash + 1)
+        });
+
+        withRouter({mode: 'pathname', origin: 'https://app.example.test', url: '/'}, ({calls, owner, sent}) => {
+            const anchor = {
+                attributes  : [],
+                classList   : Object.assign([], {contains: () => false}),
+                dataset     : {},
+                getAttribute: name => name === 'href' ? 'https://app.example.test/dashboard' : null,
+                hasAttribute: name => name === 'href',
+                href        : 'https://app.example.test/dashboard',
+                id          : 'link-custom-origin',
+                tagName     : 'A',
+                target      : ''
+            };
+            const event = {
+                altKey          : false,
+                button          : 0,
+                buttons         : 1,
+                clientX         : 10,
+                clientY         : 10,
+                composedPath    : () => [anchor, documentRef.body],
+                ctrlKey         : false,
+                defaultPrevented: false,
+                metaKey         : false,
+                preventDefault() { this.defaultPrevented = true },
+                shiftKey : false,
+                target   : anchor,
+                timeStamp: 1,
+                type     : 'click'
+            };
+
+            owner.onClick(event);
+            expect(event.defaultPrevented).toBe(true);
+            expect(calls).toEqual([['push', '/dashboard']]);
+            expect(sent).toEqual(['/dashboard'])
         })
     });
 
     test('pathname mode moves a #/… link into the path as a whole route, and an in-page anchor changes nothing', () => {
         withRouter({mode: 'pathname', url: '/learn/Intro?deck=training'}, ({calls, go, location, owner, sent}) => {
+            const fragments = [],
+                  origSend  = Neo.worker.Manager.sendMessage;
+
+            Neo.worker.Manager.sendMessage = (dest, msg) => {
+                if (msg.action === 'fragmentChange') {
+                    fragments.push(msg.data)
+                }
+                origSend(dest, msg)
+            };
+
             go('#section');
             owner.onHashChange();
             expect(calls).toEqual([]);
             expect(sent).toEqual([]);
+            expect(fragments).toEqual([{appNames: undefined, fragment: 'section', hashString: '/learn/Intro', windowId: undefined}]);
 
+            owner.setRoute('/learn/Intro?deck=training');
+            expect(calls).toEqual([['push', '/learn/Intro?deck=training']]);
+            expect(sent).toEqual([]);
+            expect(fragments.at(-1)).toEqual({appNames: undefined, hashString: '/learn/Intro', windowId: undefined});
+
+            calls.length = 0;
             go('#/news/blog');
             owner.onHashChange();
             expect(calls).toEqual([['replace', '/news/blog']]);
@@ -825,6 +987,333 @@ test.describe('Neo.main.DomEvents', () => {
                 hash      : {categories: ['alpha', 'beta'], draggable: false, width: 205},
                 hashString: '%E0%A4%A=broken&categories[]=alpha&categories[]=beta&width=205&draggable=false'
             })
+        })
+    });
+
+    test('pathname mode supports Main#editRoute, repeated query keys, last-key null removal, Back/Forward popstate, and #anchor suppression', async () => {
+        const {execFile}      = await import('node:child_process'),
+              path            = await import('node:path'),
+              {promisify}     = await import('node:util'),
+              {fileURLToPath} = await import('node:url'),
+              repoRoot        = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'),
+              execFileAsync   = promisify(execFile);
+
+        const script = `
+            import Neo from './src/Neo.mjs';
+            import * as core from './src/core/_export.mjs';
+            import {setup} from './test/playwright/setup.mjs';
+
+            setup({
+                mockMain : false,
+                neoConfig: {
+                    routerBasePath: '',
+                    routerMode    : 'pathname',
+                    unitTestMode  : true
+                }
+            });
+
+            const origin     = 'https://neomjs.com',
+                  windowBus  = new EventTarget(),
+                  docBus     = new EventTarget(),
+                  historyLog = [],
+                  entries    = [{href: '/examples/grid', state: null}],
+                  dispatched = [];
+            let cursor = 0;
+
+            const syncLocation = href => {
+                const next = new URL(href, origin + (globalThis.location?.pathname || '/') + (globalThis.location?.search || ''));
+                Object.assign(globalThis.location, {
+                    hash    : next.hash,
+                    href    : next.href,
+                    pathname: next.pathname,
+                    search  : next.search
+                })
+            };
+
+            globalThis.location = {hash: '', href: origin + '/examples/grid', origin, pathname: '/examples/grid', search: ''};
+            globalThis.history  = {
+                state: null,
+                pushState(state, title, href) {
+                    historyLog.push(['push', href]);
+                    entries.splice(cursor + 1);
+                    entries.push({href, state});
+                    cursor = entries.length - 1;
+                    this.state = state;
+                    syncLocation(href)
+                },
+                replaceState(state, title, href) {
+                    historyLog.push(['replace', href]);
+                    entries[cursor] = {href, state};
+                    this.state = state;
+                    syncLocation(href)
+                },
+                back() {
+                    if (cursor > 0) {
+                        cursor--;
+                        this.state = entries[cursor].state;
+                        syncLocation(entries[cursor].href);
+                        windowBus.dispatchEvent(new Event('popstate'))
+                    }
+                },
+                forward() {
+                    if (cursor < entries.length - 1) {
+                        cursor++;
+                        this.state = entries[cursor].state;
+                        syncLocation(entries[cursor].href);
+                        windowBus.dispatchEvent(new Event('popstate'))
+                    }
+                }
+            };
+
+            docBus.body            = Object.assign(new EventTarget(), {classList: {add() {}, remove() {}}});
+            docBus.createElement   = () => ({addEventListener() {}, classList: {add() {}, remove() {}}});
+            docBus.documentElement = {classList: {add() {}, remove() {}}};
+            docBus.getElementById  = () => null;
+            docBus.querySelector   = () => null;
+            docBus.readyState      = 'complete';
+            docBus.visibilityState = 'visible';
+
+            globalThis.document     = docBus;
+            globalThis.window       = windowBus;
+            globalThis.screen       = {orientation: {}};
+            globalThis.matchMedia   = () => ({matches: false, addEventListener() {}, removeEventListener() {}});
+            globalThis.Worker       = class {postMessage() {} addEventListener() {}};
+            globalThis.SharedWorker = class {port = {start() {}, postMessage() {}, addEventListener() {}}};
+            windowBus.Worker        = globalThis.Worker;
+            windowBus.SharedWorker  = globalThis.SharedWorker;
+
+            Neo.insideWorker = true;
+            delete Neo.main.DomAccess;
+            delete Neo.worker.Manager;
+
+            const {default: HashHistory} = await import('./src/util/HashHistory.mjs');
+            const {default: Main}        = await import('./src/Main.mjs');
+            const {default: DomEvents}   = await import('./src/main/DomEvents.mjs');
+
+            Neo.worker.Manager.appNames    = ['Portal'];
+            Neo.worker.Manager.windowId    = 1;
+            Neo.worker.Manager.sendMessage = (dest, msg) => {
+                if (msg.action === 'hashChange') {
+                    dispatched.push(msg.data);
+                    HashHistory.push({...msg.data})
+                }
+            };
+
+            // 1. Main#editRoute({view: 'compact'}) on '/examples/grid' -> '/examples/grid?view=compact'
+            Main.editRoute({view: 'compact'});
+            const step1Url = globalThis.location.pathname + globalThis.location.search + globalThis.location.hash;
+
+            // 2. Same-path transition from ?view=full -> setRoute('/examples/grid?view=compact&tag=a&tag=b#details')
+            DomEvents.setRoute('/examples/grid?view=full');
+            DomEvents.setRoute('/examples/grid?view=compact&tag=a&tag=b#details');
+            const step2Payload = dispatched.at(-1);
+
+            // 3. In-page #anchor-only hop on same pathname + search stays suppressed
+            const countBeforeAnchor = dispatched.length;
+            syncLocation('/examples/grid?view=compact&tag=a&tag=b#other-section');
+            windowBus.dispatchEvent(new Event('popstate'));
+            const countAfterAnchor = dispatched.length;
+
+            // Restore #details and remove non-view keys first so ?view=compact#details is isolated
+            DomEvents.setRoute('/examples/grid?view=compact#details');
+            const countBeforeNull = dispatched.length;
+            const historyBeforeNull = historyLog.length;
+
+            // 4. editRoute({view: null}) from '/examples/grid?view=compact#details' -> '/examples/grid#details', dispatches once with search: ''
+            Main.editRoute({view: null});
+            const afterFirstNull = {
+                count  : dispatched.length - countBeforeNull,
+                history: historyLog.slice(historyBeforeNull),
+                payload: dispatched.at(-1),
+                url    : globalThis.location.pathname + globalThis.location.search + globalThis.location.hash
+            };
+
+            // Repeat editRoute({view: null}) is idempotent (zero History writes, zero worker dispatches)
+            Main.editRoute({view: null});
+            const afterSecondNull = {
+                count  : dispatched.length - countBeforeNull,
+                history: historyLog.slice(historyBeforeNull)
+            };
+
+            // 5. Back/Forward recovers both states (?view=compact#details <-> #details)
+            globalThis.history.back();
+            const afterBack = {
+                payload: dispatched.at(-1),
+                top    : HashHistory.first(1),
+                url    : globalThis.location.pathname + globalThis.location.search + globalThis.location.hash
+            };
+
+            globalThis.history.forward();
+            const afterForward = {
+                payload: dispatched.at(-1),
+                top    : HashHistory.first(1),
+                url    : globalThis.location.pathname + globalThis.location.search + globalThis.location.hash
+            };
+
+            console.log('PROBE ' + JSON.stringify({
+                afterBack,
+                afterFirstNull,
+                afterForward,
+                afterSecondNull,
+                anchorSuppressed: countAfterAnchor === countBeforeAnchor,
+                step1Dispatch   : dispatched[0],
+                step1Url,
+                step2Payload
+            }));
+            process.exit(0);
+        `;
+
+        const {stdout} = await execFileAsync(process.execPath, ['--input-type=module', '-e', script], {
+            cwd: repoRoot, encoding: 'utf8', timeout: 15000
+        });
+        const result = JSON.parse(stdout.split('\n').find(line => line.startsWith('PROBE ')).slice(6));
+
+        expect(result.step1Url).toBe('/examples/grid?view=compact');
+        expect(result.step1Dispatch).toMatchObject({
+            hash      : {view: 'compact'},
+            hashString: '/examples/grid',
+            query     : {view: 'compact'},
+            search    : 'view=compact',
+            windowId  : 1
+        });
+
+        expect(result.step2Payload).toMatchObject({
+            fragment  : 'details',
+            hash      : {tag: ['a', 'b'], view: 'compact'},
+            hashString: '/examples/grid',
+            query     : {tag: ['a', 'b'], view: 'compact'},
+            search    : 'view=compact&tag=a&tag=b',
+            windowId  : 1
+        });
+
+        expect(result.anchorSuppressed).toBe(true);
+
+        expect(result.afterFirstNull).toEqual({
+            count  : 1,
+            history: [['push', '/examples/grid#details']],
+            payload: {
+                appNames  : ['Portal'],
+                fragment  : 'details',
+                hash      : {},
+                hashString: '/examples/grid',
+                query     : {},
+                search    : '',
+                windowId  : 1
+            },
+            url: '/examples/grid#details'
+        });
+
+        expect(result.afterSecondNull).toEqual({
+            count  : 1,
+            history: [['push', '/examples/grid#details']]
+        });
+
+        expect(result.afterBack.url).toBe('/examples/grid?view=compact#details');
+        expect(result.afterBack.payload).toMatchObject({
+            fragment  : 'details',
+            hash      : {view: 'compact'},
+            hashString: '/examples/grid',
+            query     : {view: 'compact'},
+            search    : 'view=compact'
+        });
+        expect(result.afterBack.top).toMatchObject({
+            hashString: '/examples/grid',
+            search    : 'view=compact'
+        });
+
+        expect(result.afterForward.url).toBe('/examples/grid#details');
+        expect(result.afterForward.payload).toMatchObject({
+            fragment  : 'details',
+            hash      : {},
+            hashString: '/examples/grid',
+            query     : {},
+            search    : ''
+        });
+        expect(result.afterForward.top).toMatchObject({
+            hashString: '/examples/grid',
+            search    : ''
+        })
+    });
+
+    test('pathname mode adopts <base href> when mounted below root without an explicit routerBasePath, while preserving root mounts and explicit root overrides', () => {
+        const origQuerySelector = documentRef.querySelector,
+              origExplicit      = Neo.hasExplicitRouterBasePath;
+
+        documentRef.querySelector = selector => selector === 'base[href]'
+            ? {getAttribute: name => name === 'href' ? '/apps/portal/' : null}
+            : null;
+
+        try {
+            Neo.hasExplicitRouterBasePath = false;
+
+            withRouter({base: '', mode: 'pathname', url: '/apps/portal/index.html#/learn'}, ({calls, owner}) => {
+                expect(Neo.config.routerBasePath).toBe('/apps/portal');
+                expect(calls).toEqual([['replace', '/apps/portal/learn']]);
+                expect(owner.getRoute()).toBe('/learn')
+            });
+
+            withRouter({base: '', mode: 'pathname', url: '/learn'}, ({owner}) => {
+                expect(Neo.config.routerBasePath).toBe('');
+                expect(owner.getRoute()).toBe('/learn')
+            });
+
+            Neo.hasExplicitRouterBasePath = true;
+
+            withRouter({base: '', mode: 'pathname', url: '/apps/portal/learn'}, ({owner}) => {
+                expect(Neo.config.routerBasePath).toBe('');
+                expect(owner.getRoute()).toBe('/apps/portal/learn')
+            })
+        } finally {
+            documentRef.querySelector     = origQuerySelector;
+            Neo.hasExplicitRouterBasePath = origExplicit
+        }
+    });
+
+    test('hash mode keeps #/… clicks in the same document when <base href> points at a spaRoot directory', () => {
+        const clickHashAnchor = (owner, rawHref, baseUri) => {
+            const anchor = {
+                attributes  : [],
+                classList   : Object.assign([], {contains: () => false}),
+                dataset     : {},
+                getAttribute: name => name === 'href' ? rawHref : null,
+                hasAttribute: name => name === 'href',
+                href        : new URL(rawHref, baseUri).href,
+                id          : 'hash-link-1',
+                tagName     : 'A',
+                target      : ''
+            };
+            const event = {
+                altKey          : false,
+                button          : 0,
+                buttons         : 1,
+                clientX         : 10,
+                clientY         : 10,
+                composedPath    : () => [anchor, documentRef.body],
+                ctrlKey         : false,
+                defaultPrevented: false,
+                metaKey         : false,
+                preventDefault() { this.defaultPrevented = true },
+                shiftKey : false,
+                target   : anchor,
+                timeStamp: 1,
+                type     : 'click'
+            };
+
+            owner.onClick(event);
+            return event.defaultPrevented
+        };
+
+        // Served at / under spaRoot with <base href="/apps/route/">: prevents cross-path /apps/route/#/section2 reload
+        withRouter({mode: 'hash', url: '/#/section1'}, ({location, owner}) => {
+            expect(clickHashAnchor(owner, '#/section2', 'https://neomjs.com/apps/route/')).toBe(true);
+            expect(location.pathname).toBe('/');
+            expect(location.hash).toBe('#/section2');
+            expect(clickHashAnchor(owner, '/other/page.html', 'https://neomjs.com/apps/route/')).toBe(false)
+        });
+
+        // Served directly at /apps/route/index.html: native browser hash navigation runs untouched
+        withRouter({mode: 'hash', url: '/apps/route/index.html#/section1'}, ({owner}) => {
+            expect(clickHashAnchor(owner, '#/section2', 'https://neomjs.com/apps/route/index.html')).toBe(false)
         })
     });
 });

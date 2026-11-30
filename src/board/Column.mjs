@@ -305,10 +305,13 @@ class Column extends Container {
         this.isSliced && this.applyBodyScroll()
     }
 
-    /** @summary Maps the native offset to a bounded rendered window, including the true end position. */
+    /**
+     * @summary Maps the native offset to a bounded rendered window, including the true end position. A window the
+     * board's card drag holds waits until the drag lets go of the column ({@link Neo.board.SortZone#holdsColumnWindow}).
+     */
     applyBodyScroll() {
         const me = this, data = me.pendingScroll;
-        if (!data || !me.isSliced || me.navigationToken) return;
+        if (!data || !me.isSliced || me.navigationToken || me.board?.sortZone?.holdsColumnWindow(me)) return;
         const start = Math.max(0, Math.min(Math.floor((data.scrollTop + 1) / data.stride), me.windowRecords.length - me.windowCapacity));
         if (start !== me.windowStart) me.setWindowStart(start)
     }
@@ -499,7 +502,7 @@ class Column extends Container {
     }
 
     /**
-     * @summary Paints `--neo-board-column-accent` from `color`.
+     * @summary Paints `--neo-board-column-accent-color` from `color`.
      */
     applyColor() {
         let me      = this,
@@ -507,9 +510,9 @@ class Column extends Container {
             {color} = me;
 
         if (color) {
-            style['--neo-board-column-accent'] = color
+            style['--neo-board-column-accent-color'] = color
         } else {
-            delete style['--neo-board-column-accent']
+            delete style['--neo-board-column-accent-color']
         }
 
         me.style = style

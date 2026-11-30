@@ -1,4 +1,5 @@
 import ContentComponent   from '../../../../src/app/content/Component.mjs';
+import StringUtil         from '../../../../src/util/String.mjs';
 import {rewriteRepoLinks} from '../../Util.mjs';
 
 /**
@@ -15,13 +16,13 @@ class Component extends ContentComponent {
         /**
          * Relative Markdown links inside a guide are rewritten onto the learn route, so the same
          * authored link works for a GitHub reader and inside the app.
-         * @member {String} contentRoute='#/learn/'
+         * @member {String} contentRoute='/learn/'
          */
-        contentRoute: '#/learn/',
+        contentRoute: '/learn/',
         /**
-         * @member {String} issuesUrl='#/news/tickets/'
+         * @member {String} issuesUrl='/news/tickets/'
          */
-        issuesUrl: '#/news/tickets/'
+        issuesUrl: '/news/tickets/'
     }
 
     /**
@@ -42,12 +43,13 @@ class Component extends ContentComponent {
      * @returns {String}
      */
     rewriteLinks(html) {
-        let me    = this,
-            path  = me.getContentPath(me.record),
-            store = me.getStateProvider()?.getStore('tree');
+        let me          = this,
+            path        = me.getContentPath(me.record),
+            routePrefix = StringUtil.toRouteHref(me.contentRoute, me.windowId),
+            store       = me.getStateProvider()?.getStore('tree');
 
         // Less the base path, the fetch path is the file's path in the repository
-        html = rewriteRepoLinks(super.rewriteLinks(html), path.slice(Neo.config.basePath.length));
+        html = rewriteRepoLinks(super.rewriteLinks(html), path.slice(Neo.config.basePath.length), me.windowId);
 
         return html.replace(/<a\b[^>]*>/gi, tag => {
             const match = /(\shref\s*=\s*)(["'])https:\/\/neomjs\.com\/learn\/([^"'?#]+)(#[^"']*)?\2/i.exec(tag);
@@ -59,7 +61,7 @@ class Component extends ContentComponent {
             const [, attr, quote, itemId, fragment = ''] = match;
 
             if (store?.get(itemId)) {
-                return tag.replace(match[0], `${attr}${quote}${me.contentRoute}${itemId}${fragment}${quote}`)
+                return tag.replace(match[0], `${attr}${quote}${routePrefix}${itemId}${fragment}${quote}`)
             }
 
             return /\starget\s*=/i.test(tag) ? tag : tag.replace(/>$/, ' target="_blank">')

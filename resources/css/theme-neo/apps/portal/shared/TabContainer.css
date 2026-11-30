@@ -1,0 +1,13 @@
+:where(.neo-theme-neo-light) {
+    --neo-portal-tab-indicator-background-color: #3E63DD;
+    --neo-portal-tab-color                     : #fff;
+    --neo-portal-tab-color-pressed             : #3E63DD;
+    --neo-portal-tab-toolbar-background-color  : #8BA6FF;
+}
+
+:where(.neo-theme-neo-dark) {
+    --neo-portal-tab-indicator-background-color: #3E63DD;
+    --neo-portal-tab-color                     : #FFFFFF;
+    --neo-portal-tab-color-pressed             : #5472E4;
+    --neo-portal-tab-toolbar-background-color  : #182449;
+}

@@ -53,12 +53,15 @@ function prepareWorkspace(workspace) {
         useSharedWorkers: false, useAiClient: true, useServiceWorker: false
     });
 
-    for (const folder of ['src', 'theme-light']) {
+    const themeMapPath = path.join(engineRoot, 'resources/theme-map.json'),
+          {themes}     = JSON.parse(fs.readFileSync(themeMapPath, 'utf8'));
+
+    for (const folder of ['src', 'theme-base', ...themes['neo-theme-light']]) {
         fs.cpSync(path.join(engineRoot, 'dist/development/css', folder),
             path.join(workspace, 'dist/development/css', folder), {recursive: true})
     }
     fs.mkdirSync(path.join(workspace, 'resources'), {recursive: true});
-    fs.copyFileSync(path.join(engineRoot, 'resources/theme-map.json'), path.join(workspace, 'resources/theme-map.json'))
+    fs.copyFileSync(themeMapPath, path.join(workspace, 'resources/theme-map.json'))
 }
 
 /**

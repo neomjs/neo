@@ -425,7 +425,7 @@ class ControlsContainer extends Container {
      * @param {Object} opts
      */
     onStripedRowsChange(opts) {
-        this.grid.body.stripedRows = opts.value
+        this.grid.view.stripedRows = opts.value
     }
 
     /**

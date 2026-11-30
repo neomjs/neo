@@ -1,6 +1,7 @@
 import Component   from './Base.mjs';
 import HighlightJs from '../util/HighlightJs.mjs';
 import IdGenerator from '../core/IdGenerator.mjs';
+import StringUtil  from '../util/String.mjs';
 import {marked}    from '../../dist/marked.mjs';
 
 const
@@ -97,6 +98,13 @@ class Markdown extends Component {
     activeComponents = []
 
     /**
+     * Mount requests since the running mount pass started, 0 while no pass runs
+     * @member {Number} #mountRequests=0
+     * @private
+     */
+    #mountRequests = 0
+
+    /**
      * @member {Number} #renderId=0
      * @private
      */
@@ -119,7 +127,7 @@ class Markdown extends Component {
      * **Optimization:**
      * Instead of triggering a full re-render (which would re-parse the markdown and destroy/recreate all components),
      * this method performs a **Targeted Component Update**. It iterates over all active embedded components
-     * (like LivePreviews or Mermaid diagrams) and updates their `theme` config directly.
+     * (like LivePreviews or Mermaid diagrams) and applies the inherited theme.
      *
      * This ensures smooth transitions and maintains the state of components that support dynamic theming.
      *
@@ -129,7 +137,13 @@ class Markdown extends Component {
      */
     afterSetTheme(value, oldValue) {
         super.afterSetTheme(value, oldValue);
-        this.activeComponents.forEach(component => component.theme = value)
+        this.activeComponents.forEach(component => {
+            if (component.applyParentTheme) {
+                component.applyParentTheme(value)
+            } else {
+                component.theme = value
+            }
+        })
     }
 
     /**
@@ -153,14 +167,32 @@ class Markdown extends Component {
     }
 
     /**
-     * Triggered after the windowId config got changed
+     * Triggered after the windowId config got changed.
+     * Re-renders Markdown HTML only when the new window resolves internal `#/` or `/` ticket or content links
+     * to a different href target (`routerMode` or `routerBasePath` change), preserving live embedded
+     * components across same-config window moves and initial `windowId` assignment.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
      */
     async afterSetWindowId(value, oldValue) {
+        let me = this;
+
         super.afterSetWindowId(value, oldValue);
-        this.activeComponents.forEach(component => component.windowId = value)
+        me.activeComponents.forEach(component => component.windowId = value);
+
+        if (value != null && me.value) {
+            const
+                isInternalRoute = url => Boolean(url?.startsWith('#/') || (url?.startsWith('/') && !url.startsWith('//'))),
+                issuesChanged   = me.replaceTicketIds && isInternalRoute(me.issuesUrl) &&
+                    StringUtil.toRouteHref(me.issuesUrl, oldValue) !== StringUtil.toRouteHref(me.issuesUrl, value),
+                contentChanged  = isInternalRoute(me.contentRoute) &&
+                    StringUtil.toRouteHref(me.contentRoute, oldValue) !== StringUtil.toRouteHref(me.contentRoute, value);
+
+            if (issuesChanged || contentChanged) {
+                await me.afterSetValue(me.value, me.value)
+            }
+        }
     }
 
     /**
@@ -204,6 +236,9 @@ class Markdown extends Component {
 
     /**
      * @summary Creates a child and adopts it only while its render still owns the content.
+     * The child renders nothing yet: its placeholder lives in this component's HTML, so `mountComponents()` renders
+     * and inserts it in one step once that HTML is in the document. A vnode built earlier would mark the child's own
+     * children mounted while nothing of them is in the DOM.
      * @param {Number} renderId
      * @param {Object} config
      * @private
@@ -211,10 +246,11 @@ class Markdown extends Component {
     #createRenderComponent(renderId, config) {
         if (!this.#isCurrentRender(renderId)) return;
 
-        const component = Neo.create(config);
+        const component = Neo.create({...config, autoInitVnode: false, autoMount: false});
 
         if (this.#isCurrentRender(renderId)) {
-            this.activeComponents.push(component)
+            this.activeComponents.push(component);
+            this.mounted && this.mountComponents()
         } else {
             component.destroy()
         }
@@ -390,10 +426,16 @@ class Markdown extends Component {
             });
 
             // 4. Perform ticket replacement
+            const
+                {windowId}   = me,
+                windowConfig = (windowId != null && Neo.windowConfigs?.[windowId]) || Neo.config;
+
             content = content.replace(regexTicketId, (match, prefix, id) => {
                 const
-                    isInternal = me.issuesUrl.startsWith('#'),
-                    url        = me.issuesUrl + id,
+                    isRoute    = Boolean(me.issuesUrl?.startsWith('#/') || (me.issuesUrl?.startsWith('/') && !me.issuesUrl.startsWith('//'))),
+                    issuesUrl  = isRoute ? StringUtil.toRouteHref(me.issuesUrl, windowId) : me.issuesUrl,
+                    isInternal = issuesUrl.startsWith('#') || (windowConfig.routerMode === 'pathname' && issuesUrl.startsWith('/') && !issuesUrl.startsWith('//')),
+                    url        = issuesUrl + id,
                     target     = isInternal ? '' : ' target="_blank"';
 
                 return `${prefix}<a href="${url}"${target}>#${id}</a>`
@@ -446,6 +488,43 @@ class Markdown extends Component {
         }
 
         return rows.join('\n')
+    }
+
+    /**
+     * @summary Inserts the unmounted embedded components once this component's own HTML, which holds their
+     * placeholders, is in the document. The pass flushes this component's update first: an update requested while it
+     * was out of the document can settle at the remount before its HTML is sent. A request arriving during the wait,
+     * such as a newer render's child, makes the pass flush again, because the flight it waited on can predate that
+     * render's HTML. One pass runs at a time and mounts every component active when it lands, so no child receives
+     * two inserts.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async mountComponents() {
+        let me = this;
+
+        // A running pass flushes again for this request before it mounts
+        if (me.#mountRequests++ > 0) return;
+
+        try {
+            let requests;
+
+            do {
+                requests = me.#mountRequests;
+                await me.promiseUpdate()
+            } while (requests !== me.#mountRequests)
+        } catch (error) {
+            if (error === Neo.isDestroyed) return;
+            throw error
+        } finally {
+            me.#mountRequests = 0
+        }
+
+        if (!me.mounted) return;
+
+        me.activeComponents.forEach(component => {
+            component.mounted || component.isVnodeInitializing || component.initVnode(true)
+        })
     }
 
     /**
@@ -636,8 +715,6 @@ class Markdown extends Component {
             mermaidDivs   = {},
             baseConfigs   = {
                 appName        : me.appName,
-                autoInitVnode  : true,
-                autoMount      : true,
                 parentComponent: me.parentComponent,
                 theme          : me.theme,
                 windowId
@@ -740,17 +817,17 @@ class Markdown extends Component {
     }
 
     /**
-     * Updates the mounted state of all tracked components.
+     * @summary Mounts the tracked components with this component, or marks them unmounted when it leaves the document.
      * @param {Boolean} mounted
      */
     updateComponentState(mounted) {
-        this.activeComponents.forEach(component => {
-            if (mounted) {
-                component.initVnode(true)
-            } else {
+        if (mounted) {
+            this.mountComponents()
+        } else {
+            this.activeComponents.forEach(component => {
                 component.mounted = false
-            }
-        })
+            })
+        }
     }
 }
 

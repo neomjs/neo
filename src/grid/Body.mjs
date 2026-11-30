@@ -126,6 +126,8 @@ class GridBody extends Component {
          */
         gridContainer: null,
         /**
+         * Shows the modified-cell corner for tracked fields. A theme can also set
+         * `--neo-grid-cell-color-modified` and `--neo-grid-cell-font-style-modified` to style the value.
          * @member {Boolean} highlightModifiedCells_=false
          * @reactive
          */
@@ -228,7 +230,9 @@ class GridBody extends Component {
          */
         store_: null,
         /**
-         * Gives even rows a different background-color
+         * Gives even rows a different background-color. {@link Neo.grid.View#stripedRows} owns it and sets every
+         * body's: a value set on one body is lost when a lock change re-creates the bodies, and a body config's value
+         * seeds the View's.
          * @member {Boolean} stripedRows_=true
          * @reactive
          */
@@ -640,11 +644,12 @@ class GridBody extends Component {
     afterSetStore(value, oldValue) {
         let me = this,
             listeners = {
-                filter: me.onStoreFilter,
-                load: me.onStoreLoad,
-                recordChange: me.onStoreRecordChange,
-                rowsChange: me.onStoreRowsChange,
-                scope: me
+                filter              : me.onStoreFilter,
+                load                : me.onStoreLoad,
+                recordBaselineChange: me.onStoreRecordBaselineChange,
+                recordChange        : me.onStoreRecordChange,
+                rowsChange          : me.onStoreRowsChange,
+                scope               : me
             };
 
         oldValue?.un(listeners);
@@ -652,13 +657,14 @@ class GridBody extends Component {
     }
 
     /**
-     * Triggered after the stripedRows config got changed
+     * Refreshes rows after a stripe change. The View can set the initial value before the Grid has
+     * normalized its columns, so the first layout handles rendering in that case.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetStripedRows(value, oldValue) {
-        if (oldValue !== undefined) {
+        if (oldValue !== undefined && this.gridContainer?.isConstructed !== false) {
             this.createViewData(false, true)
         }
     }
@@ -722,7 +728,7 @@ class GridBody extends Component {
      * @param {*} value
      */
     set selectionModel(value) {
-        throw new Error('grid.Body carries no selection model: configure it on the View — grid.Container#viewConfig.selectionModel, or grid.view.selectionModel at runtime')
+        throw new Error('grid.Body carries no selection model: configure it on the View — grid.Container#view.selectionModel, or grid.view.selectionModel at runtime')
     }
 
     /**
@@ -968,8 +974,15 @@ class GridBody extends Component {
         }
 
         if (!silent) {
+            let {view} = me.gridContainer;
+
             me.updateDepth = -1;
-            me.update()
+            me.update();
+
+            // Standalone renders still know the provisional scroll extent of an incoming chunk.
+            if (view && me.gridContainer.body === me && view.updateEmptyRowRules()) {
+                view.update()
+            }
         }
     }
 
@@ -1598,6 +1611,19 @@ class GridBody extends Component {
                     reason !== Neo.isDestroyed && !Neo.currentWorker?.isDeparture?.(reason, windowId) &&
                         console.error('grid.Body: scroll-to-top dispatch failed', {reason, windowId})
                 })
+        }
+    }
+
+    /**
+     * @summary Repaints the mounted row when an accepted baseline did not already trigger a value-change repaint.
+     * @param {Object} data
+     * @param {Neo.data.Record} data.record
+     * @param {Boolean} data.valueChanged
+     * @protected
+     */
+    onStoreRecordBaselineChange({record, valueChanged}) {
+        if (this.highlightModifiedCells && !valueChanged) {
+            this.items.find(item => item.record === record)?.createVdom(false, false)
         }
     }
 

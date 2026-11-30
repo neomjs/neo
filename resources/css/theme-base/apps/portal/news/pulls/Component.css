@@ -1,0 +1,15 @@
+/* Portal news/pulls/Component, every theme: role defaults. Theme Neo keeps its released values in theme-neo (#22873) */
+[class*="neo-theme-"] {
+    --neo-portal-pr-badge-background-color          : var(--neo-color-background-neutral-hover);
+    --neo-portal-pr-badge-border                    : var(--neo-border-width-thin) solid var(--neo-color-border-subtle);
+    --neo-portal-pr-badge-color                     : var(--neo-color-text-default);
+    --neo-portal-pr-state-badge-color               : var(--neo-color-text-default);
+    --neo-portal-pr-state-open-background-color     : var(--neo-color-background-success-subtle);
+    --neo-portal-pr-state-merged-background-color   : var(--neo-color-background-brand-subtle);
+    --neo-portal-pr-state-closed-background-color   : var(--neo-color-background-danger-subtle);
+    --neo-portal-pr-review-state-color              : var(--neo-color-text-default);
+    --neo-portal-pr-review-approved-background-color: var(--neo-color-background-success-subtle);
+    --neo-portal-pr-review-changes-background-color : var(--neo-color-background-danger-subtle);
+    --neo-portal-pr-review-neutral-background-color : var(--neo-color-background-neutral-hover);
+    --neo-portal-pr-review-neutral-color            : var(--neo-color-text-default);
+}

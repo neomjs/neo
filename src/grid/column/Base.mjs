@@ -249,7 +249,7 @@ class Column extends Base {
      *
      * This is a powerful architectural pattern. It allows specific column implementations
      * (like `Neo.grid.column.Icon` or `Neo.grid.column.Component`) to inject their own
-     * theme files (e.g., `resources/css/theme-neo-dark/grid/column/IconLink.css`).
+     * theme files (e.g., `resources/css/theme-neo/grid/column/IconLink.css`).
      *
      * **Best Practice:**
      * Because columns do not render their own outer DOM nodes with unique CSS classes,

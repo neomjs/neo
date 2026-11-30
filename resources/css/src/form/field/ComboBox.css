@@ -14,11 +14,15 @@
 
         .neo-typeahead-input {
             border-color  : transparent;
-            color         : var(--combobox-input-hint-color);
-            font          : var(--textfield-input-font);
+            color         : var(--neo-combobox-input-hint-color);
+            font-family   : var(--neo-textfield-input-font-family);
+            font-size     : var(--neo-textfield-input-font-size);
+            font-style    : var(--neo-textfield-input-font-style);
+            font-weight   : var(--neo-textfield-input-font-weight);
             inset         : 0;
+            line-height   : var(--neo-textfield-input-line-height);
             min-width     : 0;
-            opacity       : var(--combobox-input-hint-opacity);
+            opacity       : var(--neo-combobox-input-hint-opacity);
             pointer-events: none;
             position      : absolute;
         }
@@ -30,20 +34,27 @@
         text-align: left;
 
         .neo-highlight-search {
-            background-color: var(--combobox-list-search-background-color);
-            color           : var(--combobox-list-search-color) !important;
+            background-color: var(--neo-combobox-list-search-background-color);
+            color           : var(--neo-combobox-list-search-color) !important;
         }
 
         .neo-selected {
             .neo-highlight-search {
-                color: var(--combobox-list-search-color-selected) !important;
+                color: var(--neo-combobox-list-search-color-selected) !important;
             }
         }
     }
 
     .neo-picker-container {
-        border       : var(--combobox-picker-container-border);
-        border-radius: var(--combobox-picker-container-border-radius);
+        border       : var(--neo-combobox-picker-container-border);
+        border-radius: var(--neo-combobox-picker-container-border-radius);
         font-weight  : 400;
+    }
+}
+
+.neo-combobox-list,
+.neo-combobox .neo-list {
+    .neo-list-item {
+        font-family: var(--neo-combobox-option-font-family);
     }
 }

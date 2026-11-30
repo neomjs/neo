@@ -5,6 +5,7 @@ import DragProxyContainer from './DragProxyContainer.mjs';
 import NeoArray           from '../util/Array.mjs';
 import Observable         from '../core/Observable.mjs';
 import VDomUtil           from '../util/VDom.mjs';
+import {isThemeClass}     from '../util/Theme.mjs';
 
 /**
  * @class Neo.draggable.DragZone
@@ -380,7 +381,7 @@ class DragZone extends Base {
         // OUTER boot theme, which is wrong for apps that theme-swap an inner root while
         // `document.body` keeps the boot theme. Pushing both would leave the winner to stylesheet
         // load order.
-        if (component && !config.cls.some(item => item.startsWith('neo-theme-'))) {
+        if (component && !config.cls.some(isThemeClass)) {
             config.cls.push(component.getTheme())
         }
 
@@ -487,9 +488,7 @@ class DragZone extends Base {
         let me = this, {owner} = me;
 
         if (owner) {
-            let {cls} = owner;
-            NeoArray.remove(cls, 'neo-is-dragging');
-            owner.cls = cls
+            owner.removeCls('neo-is-dragging')
         }
 
         if (me.dragProxy) {
@@ -548,8 +547,9 @@ class DragZone extends Base {
     /**
      * @param {Object} data
      * @param {AbortSignal} [signal] Stops an unfinished drag after an asynchronous setup step.
+     * @param {Number} [gestureId] Require a live Main-thread gesture for an owner that cancels unfinished setup.
      */
-    async dragStart(data, signal) {
+    async dragStart(data, signal, gestureId) {
         let me                         = this,
             {appName, owner, windowId} = me,
             {cls}                      = owner,
@@ -561,7 +561,8 @@ class DragZone extends Base {
         mainData = await Neo.main.addon.DragDrop.setConfigs({
             appName,
             windowId,
-            ...me.getMainThreadConfigs(data, rect)
+            ...me.getMainThreadConfigs(data, rect),
+            ...(gestureId != null && {gestureId})
         });
 
         if (signal?.aborted) return;
@@ -692,11 +693,15 @@ class DragZone extends Base {
     }
 
     /**
-     *
+     * @summary Retires the ended gesture after its pending events without clearing a newer gesture.
      */
     resetData() {
+        const data = this.data;
+
         this.timeout(50).then(() => {
-            this.data = null
+            if (this.data === data) {
+                this.data = null
+            }
         })
     }
 

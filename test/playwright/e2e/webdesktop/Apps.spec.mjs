@@ -66,6 +66,20 @@ async function signIn(page) {
 const windowOf = (page, app) => page.locator(WINDOW).filter({hasText: app}).filter({visible: true});
 
 /**
+ * @summary Opens the actual desktop dialog in a native window and waits for its return action.
+ * @param {Object} page
+ * @param {Object} dialog
+ * @returns {Promise<Object>}
+ */
+async function detachWindow(page, dialog) {
+    const [popup] = await Promise.all([
+        page.waitForEvent('popup'), dialog.getByRole('button', {name: 'Pop out window'}).click()
+    ]);
+    await expect(popup.getByRole('button', {name: 'Back to desktop'})).toBeVisible();
+    return popup
+}
+
+/**
  * Waits for the window's opening flight to land in the App worker. A window shows while it still grows out of
  * its icon, so its Close button moves until `Neo.dialog.Base#show`'s mount flight settles, and a click aimed at
  * it earlier can lift elsewhere. `PhoneAndTouch.spec.mjs` waits the same way.
@@ -103,6 +117,53 @@ async function expectInsideWorkspace(page, window) {
     expect(box.y + box.height).toBeLessThanOrEqual(taskbar.y + 1)
 }
 
+for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
+    test.describe(`taskbar at ${viewport.width}px`, () => {
+        const mobile = viewport.width === 390;
+        test.use({hasTouch: mobile, isMobile: mobile, viewport});
+
+        test('running indicators fit their task and a minimized task keeps a centered mark', async ({page}) => {
+            const task = name => page.locator('.neo-desktop-task-list .neo-list-item').filter({hasText: name}),
+                  mail = task('Mail'), messages = task('Messages');
+
+            async function open(app) {
+                const icon = page.locator(ICON).filter({hasText: app});
+                mobile ? await icon.tap() : await icon.dblclick();
+                await expect(windowOf(page, app)).toBeVisible()
+            }
+
+            async function expectMarker(item, minimized = false) {
+                await expect.poll(() => item.evaluate((node, minimized) => {
+                    const marker = getComputedStyle(node, '::after'),
+                          width  = node.getBoundingClientRect().width,
+                          scale  = new DOMMatrixReadOnly(marker.transform === 'none' ? undefined : marker.transform).a,
+                          mark   = parseFloat(marker.width) * scale,
+                          inset  = parseFloat(marker.insetInlineStart) + (parseFloat(marker.width) - mark) / 2;
+
+                    return Math.max(Math.abs(mark - (minimized ? 6 : width - 16)), Math.abs(inset - (width - mark) / 2))
+                }, minimized)).toBeLessThan(0.5)
+            }
+
+            await signIn(page);
+            await open('Mail');
+            await expectMarker(mail);
+            await windowOf(page, 'Mail').getByRole('button', {name: 'minimize', exact: true}).click();
+            await expect(mail).toHaveClass(/neo-desktop-task-minimized/);
+            await expectMarker(mail, true);
+            await open('Messages');
+            await expectMarker(messages);
+
+            await mail.click();
+            await expect(windowOf(page, 'Mail')).toBeVisible();
+            await expectMarker(mail);
+            await mail.focus();
+            await page.keyboard.press('ArrowRight');
+            await expect(messages).toBeFocused();
+            await expect(messages).toHaveCSS('outline-width', '2px')
+        })
+    })
+}
+
 test.describe('web desktop apps', () => {
     test.use({viewport: {width: 1440, height: 900}});
 
@@ -137,6 +198,139 @@ test.describe('web desktop apps', () => {
 
         expect(requests.some(url => url.endsWith('/apps/webdesktop/apps/Mail.css'))).toBe(true);
         expect(errors).toEqual([])
+    });
+
+    test('detached Settings changes the theme of its desktop and companion windows', async ({context, page}) => {
+        const independent = await context.newPage();
+        await signIn(page);
+        await signIn(independent);
+
+        const palette = target => target.locator('.neo-viewport').evaluate(view => {
+            const content = view.querySelector('.webdesktop-settings, .webdesktop-mail-message, .neo-desktop-taskbar') || view;
+            return {
+                body: [...document.body.classList].find(name => name.startsWith('neo-theme-')),
+                ink : getComputedStyle(content).getPropertyValue('--webdesktop-ink-dim').trim()
+            }
+        });
+        const dark = await palette(independent);
+        await page.getByRole('button', {name: 'Switch theme', exact: true}).click();
+        await expect(page.locator('body')).toHaveClass(/neo-theme-neo-light/);
+        await page.locator(ICON).filter({hasText: 'Mail'}).dblclick();
+        const mail = await detachWindow(page, windowOf(page, 'Mail'));
+
+        // Observe from before launch so a short opening flight cannot pass between Playwright commands.
+        const opening = await page.evaluateHandle(() => ({pointerEvents: new Promise(resolve => {
+            const observer = new MutationObserver(() => {
+                const button = document.querySelector(
+                    '.neo-desktop-app-window.animated-hiding-showing button[aria-label="Pop out window"]');
+
+                if (button) {
+                    observer.disconnect();
+                    resolve(getComputedStyle(button).pointerEvents)
+                }
+            });
+
+            observer.observe(document.body, {attributeFilter: ['class'], attributes: true, childList: true, subtree: true})
+        })}));
+
+        await page.locator(ICON).filter({hasText: 'Settings'}).dblclick();
+        expect(await opening.evaluate(state => state.pointerEvents), 'the moving Settings button accepts no pointer hit').toBe('none');
+        await opening.dispose();
+        const settings = await detachWindow(page, windowOf(page, 'Settings'));
+
+        await settings.getByRole('button', {name: 'Dark', exact: true}).click();
+        await expect.poll(() => Promise.all([page, mail, settings].map(palette))).toEqual([dark, dark, dark]);
+        expect(dark.body).toBe('neo-theme-neo-dark');
+        expect(dark.ink).not.toBe('');
+        await settings.getByRole('button', {name: 'Light', exact: true}).click();
+        await expect(page.locator('body')).toHaveClass(/neo-theme-neo-light/);
+        await expect.poll(async () => (await palette(page)).ink).not.toBe(dark.ink);
+        const light = await palette(page);
+        expect(light.ink).not.toBe('');
+        await expect.poll(() => Promise.all([mail, settings, independent].map(palette))).toEqual([light, light, dark]);
+
+        await mail.reload();
+        await expect(mail.getByRole('button', {name: 'Back to desktop'})).toBeVisible();
+        await expect.poll(() => palette(mail)).toEqual(light);
+        await settings.getByRole('button', {name: 'Dark', exact: true}).click();
+        await expect.poll(() => Promise.all([page, mail, settings, independent].map(palette))).toEqual([dark, dark, dark, dark]);
+
+        await settings.getByRole('button', {name: 'Light', exact: true}).click();
+        await expect.poll(() => palette(settings)).toEqual(light);
+        const closed = settings.waitForEvent('close');
+        await settings.getByRole('button', {name: 'Back to desktop'}).click();
+        await closed;
+        const returned = windowOf(page, 'Settings').locator('.webdesktop-settings');
+        await expect(returned).toBeVisible();
+        await expect.poll(() => returned.evaluate(el => getComputedStyle(el).getPropertyValue('--webdesktop-ink-dim').trim())).toBe(light.ink);
+        await page.getByRole('button', {name: 'Switch theme', exact: true}).click();
+        await expect.poll(() => Promise.all([page, mail, independent].map(palette))).toEqual([dark, dark, dark]);
+        await expect.poll(() => returned.evaluate(el => getComputedStyle(el).getPropertyValue('--webdesktop-ink-dim').trim())).toBe(dark.ink)
+    });
+
+    test('a detached window follows its logical desktop and restores local body overrides', async ({browser, page}) => {
+        await signIn(page);
+        const light = 'neo-theme-neo-light', dark = 'neo-theme-neo-dark';
+        await page.getByRole('button', {name: 'Switch theme', exact: true}).click();
+        await expect(page.locator('body')).toHaveClass(/neo-theme-neo-light/);
+        await page.locator(ICON).filter({hasText: 'Mail'}).dblclick();
+        const dialog = windowOf(page, 'Mail'), id = await dialog.getAttribute('id'),
+              worker = await attachPageSharedAppWorker({browser, page});
+        const restore = async popup => {
+            await Promise.all([popup.waitForEvent('close'), popup.getByRole('button', {name: 'Back to desktop'}).click()]);
+            await expect(dialog.locator('.webdesktop-mail-message')).toBeVisible()
+        };
+        const bodyTheme = () => worker.evaluate(id => Neo.get(id).getItem('bodyContainer').theme, id),
+              mailInk   = target => target.locator('.webdesktop-mail-message').evaluate(node => getComputedStyle(node).getPropertyValue('--webdesktop-ink-dim').trim());
+        try {
+            // A floating AppWindow can inherit from a themed desktop without being among its items.
+            let popup = await detachWindow(page, dialog);
+            await worker.evaluate(id => { Neo.get(id).parent.theme = 'neo-theme-neo-dark' }, id);
+            await expect(popup.locator('body')).toHaveClass(/neo-theme-neo-dark/);
+            await expect(page.locator('body')).toHaveClass(/neo-theme-neo-light/);
+            await restore(popup);
+
+            // An owner theme propagated to the body before pop-out must continue to follow its owner on return.
+            await worker.evaluate(id => { Neo.get(id).theme = 'neo-theme-neo-light' }, id);
+            expect(await bodyTheme()).toBe(light);
+            popup = await detachWindow(page, dialog);
+            await worker.evaluate(id => { Neo.get(id).theme = 'neo-theme-neo-dark' }, id);
+            await expect(popup.locator('body')).toHaveClass(/neo-theme-neo-dark/);
+            await restore(popup);
+            expect(await bodyTheme()).toBe(dark);
+            await worker.evaluate(id => { Neo.get(id).theme = 'neo-theme-neo-light' }, id);
+            expect(await bodyTheme()).toBe(light);
+
+            const lightInk = await page.locator('.neo-viewport').evaluate(node => getComputedStyle(node).getPropertyValue('--webdesktop-ink-dim').trim());
+            await expect.poll(() => mailInk(dialog)).toBe(lightInk);
+
+            // Explicitly choosing the inherited value keeps the body light when its owner later changes.
+            await worker.evaluate(id => {
+                const owner = Neo.get(id);
+                owner.getItem('bodyContainer').theme = owner.theme
+            }, id);
+            popup = await detachWindow(page, dialog);
+            await worker.evaluate(id => { Neo.get(id).theme = 'neo-theme-neo-dark' }, id);
+            await expect(popup.locator('body')).toHaveClass(/neo-theme-neo-dark/);
+            await expect.poll(() => mailInk(popup)).toBe(lightInk);
+            await restore(popup);
+            expect(await bodyTheme()).toBe(light);
+            await expect.poll(() => mailInk(dialog)).toBe(lightInk);
+
+            // A body carrying a different theme keeps its own scope through a round trip.
+            await worker.evaluate(id => { Neo.get(id).theme = 'neo-theme-neo-light' }, id);
+            await worker.evaluate(id => { Neo.get(id).getItem('bodyContainer').theme = 'neo-theme-neo-dark' }, id);
+            await expect.poll(() => mailInk(dialog)).not.toBe(lightInk);
+            const darkInk = await mailInk(dialog);
+            popup = await detachWindow(page, dialog);
+            await expect(popup.locator('body')).toHaveClass(/neo-theme-neo-light/);
+            await expect.poll(() => mailInk(popup)).toBe(darkInk);
+            await restore(popup);
+            expect(await bodyTheme()).toBe(dark);
+            await expect.poll(() => mailInk(dialog)).toBe(darkInk)
+        } finally {
+            await worker.close()
+        }
     });
 
     test('the calendar opens on the week of today with its meetings in view', async ({page}) => {
@@ -227,7 +421,7 @@ test.describe('web desktop apps', () => {
 
         const readColors = element => {
             const style = getComputedStyle(element);
-            return ['--desktop-app-window-color', '--webdesktop-ink-dim'].map(name => style.getPropertyValue(name).trim())
+            return ['--neo-desktop-app-window-color', '--webdesktop-ink-dim'].map(name => style.getPropertyValue(name).trim())
         };
         const sourceColors = await mail.locator('.webdesktop-mail').evaluate(readColors);
         expect(sourceColors.every(Boolean)).toBe(true);
@@ -276,6 +470,162 @@ test.describe('web desktop apps', () => {
         await bin.getByRole('button', {name: 'close'}).click();
         await page.locator(ICON).filter({hasText: 'Documents'}).dblclick();
         await expect(windowOf(page, 'Documents').getByText('Old logo.png')).toBeVisible()
+    });
+
+    test('a popped-out app window keeps the desktop glass surface, app header identity, and transparent containers across theme switches', async ({browser, page}) => {
+        await signIn(page);
+        await expect(page.locator('body')).toHaveClass(/neo-theme-neo-dark/);
+
+        await page.locator(ICON).filter({hasText: 'Reports'}).dblclick();
+        const reports = windowOf(page, 'Reports');
+        await expect(reports.locator('.webdesktop-reports')).toBeVisible();
+        await expectOpened(browser, page, reports, 'Reports');
+        await expect(() => expectInsideWorkspace(page, reports)).toPass();
+        await page.mouse.move(0, 0);
+
+        const neoGlass = {
+            dark: {
+                glass  : 'rgba(15, 23, 42, 0.74)',
+                border : 'rgba(255, 255, 255, 0.1)',
+                color  : 'rgb(241, 245, 249)',
+                control: 'rgba(226, 232, 240, 0.72)',
+                shadow : 'rgba(2, 6, 23, 0.7) 0px 30px 80px -20px'
+            },
+            light: {
+                glass  : 'rgba(255, 255, 255, 0.78)',
+                border : 'rgba(15, 23, 42, 0.08)',
+                color  : 'rgb(15, 23, 42)',
+                control: 'rgba(15, 23, 42, 0.66)'
+            }
+        };
+
+        const readThemeContext = (body, {glass, wallpaper}) => {
+            const probe   = body.appendChild(document.createElement('h2')),
+                  resolve = (property, value) => {
+                      probe.style.setProperty(property, value);
+                      return getComputedStyle(probe).getPropertyValue(property)
+                  };
+
+            try {
+                return {
+                    bgImage   : wallpaper && resolve('background-image', `linear-gradient(${glass}, ${glass}), ${wallpaper}`),
+                    gridHeader: resolve('background-color', 'var(--neo-color-background-surface-raised)'),
+                    h2Font    : getComputedStyle(probe).fontFamily
+                }
+            } finally {
+                probe.remove()
+            }
+        };
+
+        const darkContext = await page.locator('body').evaluate(readThemeContext, {});
+        await expect.poll(() => reports.evaluate(element => {
+            const style = getComputedStyle(element),
+                  read  = selector => getComputedStyle(element.querySelector(selector)),
+                  icon  = read('.neo-desktop-app-window-icon');
+
+            return {
+                glass       : style.backgroundColor,
+                border      : style.borderTopColor,
+                color       : style.color,
+                title       : read('.neo-panel-header-text').color,
+                control     : read('.neo-header-toolbar .neo-button-glyph').color,
+                gridHeader  : read('.neo-grid-header-toolbar').backgroundColor,
+                radius      : style.borderRadius,
+                shadow      : style.boxShadow,
+                iconColor   : icon.color,
+                iconFontSize: icon.fontSize,
+                iconRadius  : icon.borderRadius,
+                iconWidth   : icon.width
+            }
+        })).toEqual({
+            ...neoGlass.dark,
+            title       : neoGlass.dark.color,
+            gridHeader  : darkContext.gridHeader,
+            radius      : '16px',
+            iconColor   : 'rgb(255, 255, 255)',
+            iconFontSize: '12px',
+            iconRadius  : '7px',
+            iconWidth   : '24px'
+        });
+
+        const popup = await detachWindow(page, reports);
+        await expect(popup.locator('.webdesktop-reports')).toBeVisible();
+        await expect(popup.locator('.neo-desktop-popup-title')).toHaveText('Reports');
+        await expect(popup.locator('.neo-desktop-app-window-icon')).toBeVisible();
+        await popup.mouse.move(0, 0);
+
+        const viewport         = popup.locator('.neo-viewport.neo-desktop-popup-viewport'),
+              wallpaper        = () => page.locator('.neo-desktop').evaluate(node => getComputedStyle(node).backgroundImage),
+              readPopupSurface = () => viewport.evaluate(element => {
+                  const style   = getComputedStyle(element),
+                        read    = selector => getComputedStyle(element.querySelector(selector)),
+                        icon    = read('.neo-desktop-app-window-icon'),
+                        toolbar = read('.neo-desktop-popup-toolbar'),
+                        probe   = element.appendChild(document.createElement('h2')),
+                        h2Font  = getComputedStyle(probe).fontFamily;
+                  probe.remove();
+
+                  return {
+                      bgImage      : style.backgroundImage,
+                      bodyWrapBg   : getComputedStyle(element.children[1]).backgroundColor,
+                      color        : style.color,
+                      title        : read('.neo-desktop-popup-title').color,
+                      control      : read('.neo-desktop-popup-return .neo-button-glyph').color,
+                      gridHeader   : read('.neo-grid-header-toolbar').backgroundColor,
+                      h2Font,
+                      iconColor    : icon.color,
+                      iconFontSize : icon.fontSize,
+                      iconRadius   : icon.borderRadius,
+                      iconWidth    : icon.width,
+                      tbBg         : toolbar.backgroundColor,
+                      tbBorder     : toolbar.borderBottomStyle,
+                      tbBorderColor: toolbar.borderBottomColor
+                  }
+              });
+
+        async function expectPopupSurface(scheme, desktopWallpaper) {
+            const theme = new RegExp(`neo-theme-neo-${scheme}`),
+                  paint = neoGlass[scheme];
+            await expect(page.locator('body')).toHaveClass(theme);
+            await expect(popup.locator('body')).toHaveClass(theme);
+            expect(desktopWallpaper).toContain('radial-gradient');
+
+            const context = await popup.locator('body').evaluate(readThemeContext, {glass: paint.glass, wallpaper: desktopWallpaper});
+            expect(context.bgImage).toContain('linear-gradient');
+            await expect.poll(readPopupSurface).toEqual({
+                bgImage      : context.bgImage,
+                bodyWrapBg   : 'rgba(0, 0, 0, 0)',
+                color        : paint.color,
+                title        : paint.color,
+                control      : paint.control,
+                gridHeader   : context.gridHeader,
+                h2Font       : darkContext.h2Font,
+                iconColor    : 'rgb(255, 255, 255)',
+                iconFontSize : '12px',
+                iconRadius   : '7px',
+                iconWidth    : '24px',
+                tbBg         : 'rgba(0, 0, 0, 0)',
+                tbBorder     : 'solid',
+                tbBorderColor: paint.border
+            })
+        }
+
+        const darkWallpaper = await wallpaper();
+        await expectPopupSurface('dark', darkWallpaper);
+
+        await page.getByRole('button', {name: 'Switch theme'}).click();
+        await expect.poll(wallpaper).not.toBe(darkWallpaper);
+        await expectPopupSurface('light', await wallpaper());
+
+        await page.getByRole('button', {name: 'Switch theme'}).click();
+        await expect.poll(wallpaper).toBe(darkWallpaper);
+        await expectPopupSurface('dark', darkWallpaper);
+
+        await Promise.all([
+            popup.waitForEvent('close'),
+            popup.getByRole('button', {name: 'Back to desktop', exact: true}).click()
+        ]);
+        await expect(reports.locator('.webdesktop-reports')).toBeVisible()
     })
 });
 

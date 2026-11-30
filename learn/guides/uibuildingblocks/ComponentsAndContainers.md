@@ -1,8 +1,8 @@
 # Component and Container Basics
 
-Neo.mjs views are made up of components and containers. 
+Neo.mjs views are made up of components and containers.
 
-A component is a visual widget, such as a button, label, or text field. A container is a visual 
+A component is a visual widget, such as a button, label, or text field. A container is a visual
 collection of components.
 
 `Neo.component.Base` is the base class for all components. It introduces some common features, such as
@@ -15,9 +15,9 @@ event handling, binding, and some life-cycle methods.
 Containers are commonly used, although there are many specialized sub-classes, such as panels and toolbars.
 
 
-Containers have two key properties: 
+Containers have two key properties:
 
-- `items`, which are the components within the container, and 
+- `items`, which are the components within the container, and
 - `layout`, which describes how the items are arranged
 
 ## Neo.component.Base
@@ -43,7 +43,7 @@ class MainView extends Container {
     }
 }
 
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 Components also have an `html`. The `html` property is rarely used, and goes against the abstract philosophy of Neo.mjs, but
@@ -66,13 +66,13 @@ class MainView extends Container {
     }
 }
 
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 
 ## Layout
 
-The `layout` config specifies how components are arranged within a container. Here are examples of 
+The `layout` config specifies how components are arranged within a container. Here are examples of
 some commonly-used layouts.
 
 ### Fit layout
@@ -93,7 +93,7 @@ class MainView extends Container {
     }
 }
 
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 ### Vbox and hbox
@@ -120,12 +120,12 @@ class MainView extends Container {
     }
 }
 
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 ### Card
 
-A card container has multiple child items, one of which is visible. 
+A card container has multiple child items, one of which is visible.
 
 ```javascript live-preview
 import Button    from '../button/Base.mjs';
@@ -162,13 +162,13 @@ class MainView extends Container {
                 style: {backgroundColor: 'darkseagreen'} // Who came up with these names?
             }, {
                 ntype : 'component',
-                style: {backgroundColor: 'cornflowerblue'} 
+                style: {backgroundColor: 'cornflowerblue'}
             }]
         }]
     }
 }
 
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 
@@ -210,6 +210,79 @@ class MainView extends Container {
     }
 }
 
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
+
+## Open a command palette
+
+When an action already lives in a controller, the command palette gives users a place to find it by name. Use the
+Engine dialog to handle search, selection, and focus while the controller continues to own each action.
+Try it with **Alt+Shift+K** from a focused Workstation control or **Commands** in the Web Desktop taskbar.
+
+In a [generated workspace](../../gettingstarted/CreatingYourFirstApp.md), create
+`apps/paletteproof/view/ViewportController.mjs` with two commands.
+
+```javascript
+import Controller     from '../../../node_modules/neo.mjs/src/controller/Component.mjs';
+import CommandPalette from '../../../node_modules/neo.mjs/src/dialog/CommandPalette.mjs';
+
+class ViewportController extends Controller {
+    static config = {
+        className: 'PaletteProof.view.ViewportController'
+    }
+
+    onMarkDraftReady() {
+        this.getReference('draftStatus').text = 'Draft ready'
+    }
+
+    onOpenCommands() {
+        let owner = this.component;
+
+        return Neo.create(CommandPalette, {
+            appName          : owner.appName,
+            commands         : [
+                {id: 'draft',      name: 'Mark draft ready', handler: 'onMarkDraftReady'},
+                {id: 'navigation', name: 'Show navigation',  handler: 'onShowNavigation'}
+            ],
+            parentComponent  : owner,
+            searchFieldConfig: {placeholderText: 'Find an action'},
+            theme            : owner.getTheme(),
+            windowId         : owner.windowId
+        })
+    }
+
+    onShowNavigation() {
+        this.getReference('navigation').hidden = false
+    }
+}
+
+export default Neo.setupClass(ViewportController);
+```
+
+In `Viewport.mjs`, import `ViewportController` and use it as the view's controller. These items give its two
+commands something to change.
+
+```javascript
+controller: ViewportController,
+items: [{
+    ntype  : 'button',
+    handler: 'onOpenCommands',
+    text   : 'Commands'
+}, {
+    ntype    : 'component',
+    reference: 'draftStatus',
+    text     : 'Draft open'
+}, {
+    ntype    : 'component',
+    hidden   : true,
+    reference: 'navigation',
+    text     : 'Draft navigation',
+    vdom     : {tag: 'nav'}
+}]
+```
+
+Open **Commands**, type **draft**, and press Arrow Down and Enter. The controller marks the draft ready and focus
+returns to **Commands**. Reopen the palette and choose **Show navigation** to reveal the navigation. Escape also
+returns focus to the opener. Passing the owning component and window ID keeps that interaction in the window
+where the user started it.
 

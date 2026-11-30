@@ -2,22 +2,22 @@
    (`Neo.examples.dashboard.Palette`), so they read as one family in the dark and the light neo theme. The four
    agent states and the three alert severities keep one hue each across both themes. */
 .neo-dock-workspace.neo-example-desk {
-    --desk-blocked  : #e5484d;
-    --desk-idle     : #8b97a8;
-    --desk-reviewing: #3e9bff;
-    --desk-warning  : #f5a524;
-    --desk-working  : #30a46c;
+    --neo-example-desk-blocked-color  : #e5484d;
+    --neo-example-desk-idle-color     : #8b97a8;
+    --neo-example-desk-reviewing-color: #3e9bff;
+    --neo-example-desk-warning-color  : #f5a524;
+    --neo-example-desk-working-color  : #30a46c;
 
-    background : var(--dashboard-example-ground);
-    color      : var(--dashboard-example-ink);
-    font-family: var(--dashboard-example-font-sans);
+    background : var(--neo-dashboard-example-background-color);
+    color      : var(--neo-dashboard-example-color);
+    font-family: var(--neo-dashboard-example-font-family);
     /* A flex child sized by its viewport: without this, tall pane content grows the workspace past the screen */
     min-height : 0;
     min-width  : 0;
 }
 
 .neo-example-desk-hint {
-    color        : var(--dashboard-example-ink-dim);
+    color        : var(--neo-dashboard-example-caption-color);
     font-size    : 12px;
     overflow     : hidden;
     text-align   : right;
@@ -38,13 +38,17 @@
 }
 
 .neo-example-desk-pane {
-    background: var(--dashboard-example-panel);
-    color     : var(--dashboard-example-ink);
+    background: var(--neo-dashboard-example-pane-background-color);
+    color     : var(--neo-dashboard-example-color);
     font-size : 13px;
-    overflow  : auto;
+
+    /* A grid pane keeps its container's clip: the grid scrolls its own rows */
+    &:not(.neo-grid-container) {
+        overflow: auto;
+    }
 
     time {
-        color               : var(--dashboard-example-ink-dim);
+        color               : var(--neo-dashboard-example-caption-color);
         font-variant-numeric: tabular-nums;
     }
 }
@@ -63,14 +67,14 @@
     }
 }
 
-.neo-example-desk-state-blocked::before   {background: var(--desk-blocked)}
-.neo-example-desk-state-idle::before      {background: var(--desk-idle)}
-.neo-example-desk-state-reviewing::before {background: var(--desk-reviewing)}
-.neo-example-desk-state-working::before   {background: var(--desk-working)}
+.neo-example-desk-state-blocked::before   {background: var(--neo-example-desk-blocked-color)}
+.neo-example-desk-state-idle::before      {background: var(--neo-example-desk-idle-color)}
+.neo-example-desk-state-reviewing::before {background: var(--neo-example-desk-reviewing-color)}
+.neo-example-desk-state-working::before   {background: var(--neo-example-desk-working-color)}
 
 .neo-example-desk-feed {
     .neo-list-item {
-        border-bottom: 1px solid var(--dashboard-example-line-soft);
+        border-bottom: 1px solid var(--neo-dashboard-example-pane-border-color);
         line-height  : 18px;
         padding      : 6px 12px;
     }
@@ -83,7 +87,7 @@
 }
 
 .neo-example-desk-terminal {
-    font-family: var(--dashboard-example-font-mono);
+    font-family: var(--neo-dashboard-example-terminal-font-family);
     font-size  : 12px;
 
     .neo-list-item {
@@ -92,7 +96,7 @@
     }
 
     .neo-example-desk-prompt {
-        color: var(--dashboard-example-signal);
+        color: var(--neo-dashboard-example-clock-color);
     }
 }
 
@@ -106,13 +110,13 @@
     text-transform: uppercase;
 }
 
-.neo-example-desk-severity-critical {background: var(--desk-blocked)}
-.neo-example-desk-severity-info     {background: var(--desk-reviewing)}
-.neo-example-desk-severity-warning  {background: var(--desk-warning); color: #1c1c1c}
+.neo-example-desk-severity-critical {background: var(--neo-example-desk-blocked-color)}
+.neo-example-desk-severity-info     {background: var(--neo-example-desk-reviewing-color)}
+.neo-example-desk-severity-warning  {background: var(--neo-example-desk-warning-color); color: #1c1c1c}
 
-.neo-example-desk-result-closed {color: var(--desk-idle)}
-.neo-example-desk-result-failed {color: var(--desk-blocked)}
-.neo-example-desk-result-merged {color: var(--desk-working)}
+.neo-example-desk-result-closed {color: var(--neo-example-desk-idle-color)}
+.neo-example-desk-result-failed {color: var(--neo-example-desk-blocked-color)}
+.neo-example-desk-result-merged {color: var(--neo-example-desk-working-color)}
 
 .neo-example-desk-metrics {
     align-content        : start;
@@ -122,17 +126,17 @@
     padding              : 16px;
 
     .neo-example-desk-metric {
-        background   : var(--dashboard-example-panel-2);
-        border       : 1px solid var(--dashboard-example-line);
-        border-left  : 4px solid var(--dashboard-example-line);
+        background   : var(--neo-dashboard-example-metric-background-color);
+        border       : 1px solid var(--neo-dashboard-example-border-color);
+        border-left  : 4px solid var(--neo-dashboard-example-border-color);
         border-radius: 8px;
         padding      : 12px 14px;
     }
 
-    .neo-example-desk-metric-blocked   {border-left-color: var(--desk-blocked)}
-    .neo-example-desk-metric-idle      {border-left-color: var(--desk-idle)}
-    .neo-example-desk-metric-reviewing {border-left-color: var(--desk-reviewing)}
-    .neo-example-desk-metric-working   {border-left-color: var(--desk-working)}
+    .neo-example-desk-metric-blocked   {border-left-color: var(--neo-example-desk-blocked-color)}
+    .neo-example-desk-metric-idle      {border-left-color: var(--neo-example-desk-idle-color)}
+    .neo-example-desk-metric-reviewing {border-left-color: var(--neo-example-desk-reviewing-color)}
+    .neo-example-desk-metric-working   {border-left-color: var(--neo-example-desk-working-color)}
 
     .neo-example-desk-metric-value {
         font-size           : 28px;
@@ -141,7 +145,7 @@
     }
 
     .neo-example-desk-metric-label {
-        color: var(--dashboard-example-ink-dim);
+        color: var(--neo-dashboard-example-caption-color);
     }
 }
 
@@ -156,7 +160,7 @@
     }
 
     .neo-example-desk-inspector-role {
-        color: var(--dashboard-example-ink-dim);
+        color: var(--neo-dashboard-example-caption-color);
     }
 
     .neo-example-desk-inspector-states {
@@ -168,11 +172,11 @@
     .neo-button.neo-example-desk-state-button {
         background-color: transparent;
         background-image: none;
-        border          : 1px solid var(--dashboard-example-line);
+        border          : 1px solid var(--neo-dashboard-example-border-color);
         justify-content : center;
 
         .neo-button-text {
-            color: var(--dashboard-example-ink);
+            color: var(--neo-dashboard-example-color);
         }
 
         &.pressed {
@@ -185,20 +189,20 @@
         }
     }
 
-    .neo-example-desk-state-button-blocked.pressed   {background-color: var(--desk-blocked)}
-    .neo-example-desk-state-button-idle.pressed      {background-color: var(--desk-idle)}
-    .neo-example-desk-state-button-reviewing.pressed {background-color: var(--desk-reviewing)}
-    .neo-example-desk-state-button-working.pressed   {background-color: var(--desk-working)}
+    .neo-example-desk-state-button-blocked.pressed   {background-color: var(--neo-example-desk-blocked-color)}
+    .neo-example-desk-state-button-idle.pressed      {background-color: var(--neo-example-desk-idle-color)}
+    .neo-example-desk-state-button-reviewing.pressed {background-color: var(--neo-example-desk-reviewing-color)}
+    .neo-example-desk-state-button-working.pressed   {background-color: var(--neo-example-desk-working-color)}
 
     .neo-example-desk-inspector-row {
-        border-bottom  : 1px solid var(--dashboard-example-line-soft);
+        border-bottom  : 1px solid var(--neo-dashboard-example-pane-border-color);
         display        : flex;
         gap            : 12px;
         justify-content: space-between;
         padding        : 8px 0;
 
         span {
-            color: var(--dashboard-example-ink-dim);
+            color: var(--neo-dashboard-example-caption-color);
         }
 
         b {
@@ -233,13 +237,13 @@
         margin-bottom: 10px;
 
         span {
-            color  : var(--dashboard-example-ink-dim);
+            color  : var(--neo-dashboard-example-caption-color);
             display: block;
         }
     }
 
     .neo-example-desk-plan-reloads {
-        color    : var(--dashboard-example-ink-dim);
+        color    : var(--neo-dashboard-example-caption-color);
         font-size: 12px;
     }
 }

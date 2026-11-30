@@ -55,13 +55,6 @@ class Text extends Field {
          */
         baseCls: ['neo-textfield'],
         /**
-         * Internal variable to store the actual width for the label centerBorderEl
-         * (only needed for labelPosition: 'inline')
-         * @member {Number|null} centerBorderElWidth=null
-         * @protected
-         */
-        centerBorderElWidth: null,
-        /**
          * Formats the visible and accessible character count. data passes length and maxLength (null without a limit).
          * @member {Function} characterCountText
          */
@@ -299,9 +292,6 @@ class Text extends Field {
         /**
          * @member {Object} _vdom
          */
-        /**
-         * @member {Object} _vdom
-         */
         _vdom:
         {cn: [
             {tag: 'label', cls: [], style: {}},
@@ -418,6 +408,35 @@ class Text extends Field {
             oldValue,
             value
         })
+    }
+
+    /**
+     * @summary Projects boolean `disabled` onto the owning native input element while preserving `.neo-disabled`
+     * and clearing transient focus or hover classes in a single VDOM update.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetDisabled(value, oldValue) {
+        let me         = this,
+            isDisabled = Boolean(value),
+            wasSilent  = me.silentVdomUpdate;
+
+        me.silentVdomUpdate = true;
+
+        super.afterSetDisabled(value, oldValue);
+
+        if (isDisabled && oldValue !== undefined) {
+            me.removeCls(['neo-focus', 'neo-hovered'])
+        }
+
+        me.changeInputElKey('disabled', isDisabled ? true : null, true);
+
+        me.silentVdomUpdate = wasSilent;
+
+        if (!wasSilent && oldValue !== undefined) {
+            me.update()
+        }
     }
 
     /**
@@ -590,7 +609,7 @@ class Text extends Field {
     }
 
     /**
-     * Triggered after the labelPosition config got changed
+     * @summary Rewires the label wrapper VDOM structure and input width when `labelPosition` changes.
      * @param {String} value
      * @param {String} oldValue
      * @protected
@@ -598,7 +617,7 @@ class Text extends Field {
     afterSetLabelPosition(value, oldValue) {
         let me          = this,
             {cls, vdom} = me,
-            centerBorderElCls, isEmpty;
+            centerBorderElCls;
 
         vdom.cn[1].removeDom = value !== 'top' ? true : !Boolean(me.subLabelText);
 
@@ -607,17 +626,15 @@ class Text extends Field {
         me.cls = cls; // todo: silent update if needed
 
         if (oldValue === 'inline') {
-            vdom.cn[0] = me.getLabelEl(); // remove the wrapper
-
+            vdom.cn[0]           = me.getLabelEl(); // remove the wrapper
             vdom.cn[0].removeDom = me.hideLabel;
             vdom.cn[0].width     = me.labelWidth;
             me.updateInputWidth()
         } else if (value === 'inline') {
             centerBorderElCls = ['neo-center-border'];
-            isEmpty           = me.isEmpty();
             vdom              = me.vdom;
 
-            !isEmpty && centerBorderElCls.push('neo-float-above');
+            !me.isEmpty() && centerBorderElCls.push('neo-float-above');
 
             delete vdom.cn[0].width;
 
@@ -634,11 +651,7 @@ class Text extends Field {
                 }]
             };
 
-            me.updateInputWidth();
-
-            !isEmpty && me.timeout(20).then(() => {
-                me.updateCenterBorderElWidth(false)
-            })
+            me.updateInputWidth()
         } else {
             // changes from e.g. left to top
             me.updateInputWidth()
@@ -646,14 +659,13 @@ class Text extends Field {
     }
 
     /**
-     * Triggered after the labelText config got changed
+     * @summary Updates the rendered label text or child VDOM nodes when `labelText` changes.
      * @param {Object|Object[]|String} value
      * @param {Object|Object[]|String} oldValue
      * @protected
      */
     afterSetLabelText(value, oldValue) {
         let me      = this,
-            isEmpty = me.isEmpty(),
             labelEl = me.getLabelEl();
 
         if (me.labelId) {
@@ -678,19 +690,7 @@ class Text extends Field {
             }
         }
 
-        if (!me.hideLabel) {
-            if (me.labelPosition === 'inline') {
-                if (!isEmpty) {
-                    delete me.getCenterBorderEl()?.width
-                }
-
-                me.promiseUpdate().then(() => {
-                    me.updateCenterBorderElWidth(isEmpty)
-                })
-            } else {
-                me.update()
-            }
-        }
+        !me.hideLabel && me.update()
     }
 
     /**
@@ -733,7 +733,7 @@ class Text extends Field {
     }
 
     /**
-     * Triggered after the mounted config got changed
+     * @summary Propagates mount state to visible triggers and clears cached native input spelling on unmount.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
@@ -756,19 +756,11 @@ class Text extends Field {
                     triggers[i].mounted = value
                 }
             }
-
-            if (me.labelPosition === 'inline') {
-                if (value) {
-                    me.updateCenterBorderElWidth()
-                } else {
-                    delete me.getCenterBorderEl().width
-                }
-            }
         }
     }
 
     /**
-     * Triggered after the placeholderText config got changed
+     * @summary Updates the placeholder and keeps the inline label floated while either text source is present.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
@@ -779,10 +771,8 @@ class Text extends Field {
 
         me.changeInputElKey('placeholder', value === '' ? null : value);
 
-        // a non-empty placeholder needs to keep the 'neo-has-content' rule
-        // => labelPosition: 'inline' should keep the label at the top
         if (Neo.isEmpty(value) !== Neo.isEmpty(oldValue)) {
-            NeoArray[value !== null && value.toString().length > 0 ? 'add' : 'remove'](cls, 'neo-has-content');
+            NeoArray.toggle(cls, 'neo-has-content', me.hasContent());
             me.cls = cls
         }
     }
@@ -981,7 +971,7 @@ class Text extends Field {
         me.validate(); // silent
 
         cls = me.cls;
-        NeoArray.toggle(cls, 'neo-is-dirty', me.isDirty);
+        NeoArray.toggle(cls, 'neo-is-dirty', oldValue === undefined ? false : me.isDirty);
         me.useAlertState && NeoArray.toggle(cls, 'neo-empty-required', me.isEmpty() && me.required);
         me.cls = cls;
 
@@ -1470,6 +1460,7 @@ class Text extends Field {
     }
 
     /**
+     * @summary Marks the field focused when editable or non-readOnly.
      * @param {Object} data
      * @param {Object[]} data.path
      * @protected
@@ -1482,16 +1473,7 @@ class Text extends Field {
 
         if (!me.readOnly) {
             NeoArray.add(cls, 'neo-focus');
-            me.cls = cls;
-
-            if (me.labelPosition === 'inline') {
-                if (me.centerBorderElWidth) {
-                    me.getCenterBorderEl().width = me.centerBorderElWidth;
-                    me.update()
-                } else {
-                    me.updateCenterBorderElWidth(false)
-                }
-            }
+            me.cls = cls
         }
     }
 
@@ -1502,22 +1484,13 @@ class Text extends Field {
      * @protected
      */
     onFocusLeave(data) {
-        let me             = this,
-            centerBorderEl = me.getCenterBorderEl(), // labelPosition: 'inline'
-            inputEl        = me.getInputEl(),
-            cls;
+        let me      = this,
+            inputEl = me.getInputEl();
 
         if (!me.readOnly) {
             me.validate(false);
 
-            cls = me.cls; // has to get set after validate()
-
-            NeoArray.remove(cls, 'neo-focus');
-            me.cls = cls;
-
-            if (centerBorderEl && me.isEmpty()) {
-                delete centerBorderEl.width
-            }
+            me.removeCls('neo-focus')
         }
 
         if (Neo.isString(me.value)) {
@@ -1594,12 +1567,10 @@ class Text extends Field {
      * @param {Object} data
      */
     onMouseLeave(data) {
-        let me    = this,
-            {cls} = me;
+        let me = this;
 
         if (!me.readOnly) {
-            NeoArray.remove(cls, 'neo-hovered');
-            me.cls = cls
+            me.removeCls('neo-hovered')
         }
     }
 
@@ -1636,25 +1607,31 @@ class Text extends Field {
     }
 
     /**
-     * @summary Resets the field to its original value or null in a single VDOM update and fires `change` last.
+     * @summary Resets the field and its dirty baseline to `value` (or `emptyValue`) in a single VDOM update and fires `change` last.
      *
      * Restores `clean` to its initial configuration, clears any active or external error silently before
-     * delegating to `super.reset(value)`, and flushes a single `update()` when the value itself did not change.
-     * @param {String|null} [value=null]
+     * delegating to `super.reset(value)`, and syncs validation plus `neo-is-dirty` in one `update()` even when
+     * the current value already matches the accepted baseline.
+     * @param {*} [value=null]
      */
     reset(value = null) {
         let me       = this,
             isClean  = me.originalConfig.clean ?? true,
-            oldValue = me.value;
+            oldValue = me.value,
+            cls;
 
         me.externalError = null;
 
         if (me.clearToOriginalValue) {
-            if (value) {
+            if (value !== null) {
                 me.originalConfig.value = value
             } else {
                 value = me.originalConfig.value
             }
+        }
+
+        if (value === null || value === '') {
+            value = me.emptyValue
         }
 
         if (isClean) {
@@ -1667,7 +1644,14 @@ class Text extends Field {
         super.reset(value);
 
         if (me.value === oldValue) {
+            me.silentVdomUpdate = true;
             me.validate();
+
+            cls = me.cls;
+            NeoArray.toggle(cls, 'neo-is-dirty', me.isDirty);
+            me.cls = cls;
+
+            me.silentVdomUpdate = false;
             me.update()
         }
     }
@@ -1695,24 +1679,6 @@ class Text extends Field {
 
         if (descriptions.length) input['aria-describedby'] = descriptions.join(' ');
         else delete input['aria-describedby']
-    }
-
-    /**
-     * Used for labelPosition: 'inline' to adjust the top border matching to the length of the label
-     * @param {Boolean} [silent=false] true to get the value, but not apply it to the DOM
-     * @protected
-     */
-    updateCenterBorderElWidth(silent = false) {
-        let me = this;
-
-        me.mounted && me.getDomRect(me.getCenterBorderEl().id).then(data => {
-            me.centerBorderElWidth = Math.round(data.width * .7) + 8;
-
-            if (!silent) {
-                me.getCenterBorderEl().width = me.centerBorderElWidth;
-                me.update()
-            }
-        })
     }
 
     /**

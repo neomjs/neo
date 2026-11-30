@@ -1,7 +1,9 @@
 import Base                    from '../core/Base.mjs';
+import NativeReturnTarget      from './NativeReturnTarget.mjs';
 import NativeVesselTransaction from '../dashboard/dock/window/NativeVesselTransaction.mjs';
 import VesselEmbodiment        from '../dashboard/dock/window/VesselEmbodiment.mjs';
 import {generateUUID}          from '../util/UUID.mjs';
+import {isThemeClass}          from '../util/Theme.mjs';
 
 const reconnectLease = 10_000;
 
@@ -80,7 +82,7 @@ class WindowTearOut extends Base {
             popupWidth < 1 || popupHeight < 1) return null;
 
         const popupName = generateUUID(),
-              entry     = {body, bodyTheme: body.theme, gestureId, popupName, sourceId};
+              entry     = {body, gestureId, popupName, sourceId};
 
         me.#entry = entry;
         source.searchParams.forEach((value, key) => {
@@ -88,6 +90,7 @@ class WindowTearOut extends Base {
         });
         address.searchParams.set('desktopPopup', popupName);
 
+        let opened;
         try {
             entry.opening = NativeVesselTransaction.openVessel({
                 nativeCapabilities      : {close: true, focus: true, position: true},
@@ -96,15 +99,21 @@ class WindowTearOut extends Base {
                 windowFeatures          : `popup=yes,left=${left},top=${top},width=${popupWidth},height=${popupHeight}`,
                 windowId                : sourceId,
                 windowName              : popupName
-            }).then(result => entry.admitted = result === true, () => entry.admitted = false);
+            }).catch(() => null);
 
-            await entry.opening
+            opened = await entry.opening;
+            entry.admitted = opened === true
         } catch {
             entry.admitted = false
         }
 
         if (!entry.admitted) {
-            if (me.#entry === entry) me.#entry = null;
+            if (me.#entry === entry) {
+                me.#entry = null;
+                if (opened === false && !entry.retiring && !owner.hidden && !owner.isDestroyed && !owner.isDestroying) {
+                    owner.onPopupOpenRefused()
+                }
+            }
             return null
         }
 
@@ -181,7 +190,18 @@ class WindowTearOut extends Base {
             if (root) Neo.currentWorker.insertThemeFiles(windowId, Object.getPrototypeOf(root));
             Neo.currentWorker.insertThemeFiles(windowId, Object.getPrototypeOf(owner));
 
-            view.theme = owner.getTheme();
+            // Floating dialogs have a logical desktop parent but are outside its items, so a desktop
+            // theme change can reach that parent without publishing a change on the dialog itself.
+            const parent = owner.parent || root,
+                  sync   = () => {
+                      if (me.#entry !== entry || entry.view !== view || view.isDestroyed) return;
+                      const ownScope = owner.parent || owner.theme || owner.cls?.some(isThemeClass);
+                      view.theme = (ownScope ? owner : root || owner).getTheme()
+                  };
+            sync();
+            const stopOwner  = view.observeConfig(owner, 'theme', sync),
+                  stopParent = parent && view.observeConfig(parent, 'theme', sync);
+            entry.stopThemeSync = () => { stopOwner(); stopParent?.() };
             target.parentComponent = owner;
             entry.keyListener = {
                 keydown: data => {
@@ -206,7 +226,25 @@ class WindowTearOut extends Base {
                 return
             }
 
-            view.setReturnHandler?.(() => me.returnToDesktop({focus: true}))
+            view.setAppRecord?.(owner.record);
+            view.setReturnHandler?.(() => me.returnToDesktop({focus: true}));
+            const workspace = Neo.getComponent(owner.boundaryContainerId);
+            if (workspace) {
+                const route = entry.route;
+                entry.nativeReturn = Neo.create(NativeReturnTarget, {
+                    canReturn: () => me.#entry === entry && entry.route === route && entry.target === target &&
+                        entry.committed && !entry.retiring && !owner.isDestroyed && !workspace.isDestroyed && !owner.dragZone?.gesture,
+                    owner,
+                    returnWindow: () => me.returnToDesktop({focus: true}),
+                    route,
+                    workspace
+                });
+                entry.nativeReturn.arm().catch(error => {
+                    if (me.#entry === entry && entry.target === target && !entry.retiring) {
+                        console.warn('Desktop native return geometry unavailable', error)
+                    }
+                })
+            }
         } catch {
             if (entry.target === target) me.#failedAdmission(entry)
         }
@@ -257,6 +295,7 @@ class WindowTearOut extends Base {
     /** @summary Detaches the live body before its old renderer can destroy it. @param {Object} entry */
     #detachTarget(entry) {
         this.#embodiment.detach({itemId: this.owner.id, windowId: entry.route.targetWindowId});
+        this.#releaseNativeReturn(entry);
         this.#unhookTarget(entry);
         entry.target = entry.view = null
     }
@@ -292,10 +331,22 @@ class WindowTearOut extends Base {
         this.owner.onTearOutDisconnect?.({committed: false})
     }
 
+    /** @summary Stops admitting native frame movement when the popup releases its live body. @param {Object} entry */
+    #releaseNativeReturn(entry) {
+        entry.nativeReturn?.destroy();
+        entry.nativeReturn = null
+    }
+
     /** @summary Removes only bindings owned by this child renderer. @param {Object} entry */
-    #unhookTarget({target, view, keyListener}) {
+    #unhookTarget(entry) {
+        const {target, view, keyListener} = entry;
+        entry.stopThemeSync?.();
+        entry.stopThemeSync = null;
         if (target && !target.isDestroyed && keyListener) target.removeDomListeners(keyListener);
-        if (view && !view.isDestroyed) view.setReturnHandler?.(null)
+        if (view && !view.isDestroyed) {
+            view.setAppRecord?.(null);
+            view.setReturnHandler?.(null)
+        }
     }
 
     /** @summary Restores through the shared placeholder only while the original pane is still staged. @param {Object} entry */
@@ -304,7 +355,7 @@ class WindowTearOut extends Base {
 
         if (windowId && !this.#embodiment.restore({itemId, windowId})) return false;
 
-        if (windowId && !entry.body.isDestroyed) entry.body.theme = entry.bodyTheme;
+        this.#releaseNativeReturn(entry);
         if (entry.target && !entry.target.isDestroyed) entry.target.parentComponent = null;
         owner.setTearOutSourceVisible?.(true);
         return true
@@ -312,8 +363,12 @@ class WindowTearOut extends Base {
 
     /**
      * @summary Returns the live body and retires just this admission. A refused close remains available for retry.
+     *
+     * A committed return fires `tearOutReturn` on the owner window, so whoever keeps the windows' order can draw it
+     * above the windows raised while it lived in the popup.
      * @param {Object} [options]
      * @param {Boolean} [options.focus=false] Give the opener focus for an explicit Back to desktop action.
+     * @fires tearOutReturn
      * @returns {Promise<Boolean>}
      */
     returnToDesktop({focus=false}={}) {
@@ -360,8 +415,13 @@ class WindowTearOut extends Base {
         if (closed && this.#entry === entry) {
             this.#entry = null;
             if (!result) NativeVesselTransaction.releaseClosedVessel(entry.route).catch(() => {});
-            if (focus && !owner.isDestroyed) owner.focus(owner.id, true)
+
+            if (!owner.isDestroyed) {
+                owner.fire('tearOutReturn', {focus});
+                focus && owner.focus(owner.id, true)
+            }
         } else if (entry.target && !this.isDestroyed) {
+            entry.view.setAppRecord?.(owner.record);
             entry.view.setReturnHandler?.(() => this.returnToDesktop({focus: true}))
         }
         return closed

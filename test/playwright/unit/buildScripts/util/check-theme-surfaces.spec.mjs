@@ -7,238 +7,120 @@ import {fileURLToPath} from 'node:url';
 const
     __filename = fileURLToPath(import.meta.url),
     __dirname  = path.dirname(__filename),
-    modulePath = path.resolve(__dirname, '../../../../../buildScripts/util/check-theme-surfaces.mjs');
+    modulePath = path.resolve(__dirname, '../../../../../buildScripts/util/check-theme-surfaces.mjs'),
+    VIEW       = 'resources/css/src/apps/workstation/Viewport.css';
 
 /**
- * check-theme-surfaces.mjs — Workstation theme contract.
+ * check-theme-surfaces.mjs — Workstation wears its theme.
  *
- * The guard runs in its own workflow and via `npm run check-theme-surfaces`, and it carried no unit
- * coverage at all between `c623b2f63c` and this file. The spec deleted there is deliberately NOT
- * restored: it described a 734-line guard that owned five checks across the Institution token
- * language, and the Institution product took four fifths of that with it. What survives is a
- * 217-line Engine guard over one surface, so this covers the guard that exists rather than the one
- * that was deleted.
- *
- * Every case drives the real `collectThemeSurfaceFailures` through its injected `surface` argument
- * against CSS written to a temp tree. Nothing here reads the repository's own theme files: a guard
- * asserted against the tree it guards passes for as long as the tree is clean and stops testing the
- * guard the moment someone fixes the tree.
- *
- * The load-bearing case is `an alias whose referent differs is not byte-identical`. Parity's whole
- * job is catching a skin that re-copied the other skin's values, and the cheap version of that check
- * — string equality — condemns the correct idiom of pointing both skins at one alias name. A guard
- * that fires on the right answer gets switched off, so the escape hatch is the part worth pinning.
+ * Every case drives the real `collectThemeSurfaceFailures` against a fixture repository written to a temp tree.
+ * Nothing here reads the repository's own sheets: a guard asserted against the tree it guards passes for as long as
+ * the tree is clean, and stops testing the guard the moment someone fixes the tree.
  */
-test.describe('check-theme-surfaces.mjs — Workstation theme contract (#17922)', () => {
-    let collectThemeSurfaceFailures, tmpRoot;
+test.describe('check-theme-surfaces.mjs — Workstation wears its theme (#22726)', () => {
+    let collectThemeSurfaceFailures, root;
 
     test.beforeAll(async () => {
         ({collectThemeSurfaceFailures} = await import(modulePath))
     });
 
     test.beforeEach(() => {
-        tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'theme-surfaces-'))
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'theme-surfaces-'))
     });
 
     test.afterEach(() => {
-        tmpRoot && fs.rmSync(tmpRoot, {force: true, recursive: true})
+        root && fs.rmSync(root, {force: true, recursive: true})
     });
 
     /**
-     * Writes one fixture surface and returns the shape the guard accepts.
-     * `views` maps a file name below the view root to its CSS body.
+     * Writes the fixture files, keyed by their path below the fixture root, and runs the guard over them.
+     * @param {Object<String,String>} files
+     * @param {Object<String,String>} [allowed={}]
+     * @returns {String[]}
      */
-    const surface = ({dark = '', light = '', modeInvariant = [], views = {}} = {}) => {
-            const
-                darkPath  = path.join(tmpRoot, 'dark.css'),
-                lightPath = path.join(tmpRoot, 'light.css'),
-                viewDir   = path.join(tmpRoot, 'views');
+    const run = (files, allowed = {}) => {
+        for (const [file, text] of Object.entries(files)) {
+            fs.mkdirSync(path.dirname(path.join(root, file)), {recursive: true});
+            fs.writeFileSync(path.join(root, file), text, 'utf8')
+        }
 
-            fs.writeFileSync(darkPath,  dark,  'utf8');
-            fs.writeFileSync(lightPath, light, 'utf8');
-            fs.mkdirSync(viewDir, {recursive: true});
+        return collectThemeSurfaceFailures({allowed, root})
+    };
 
-            for (const [name, body] of Object.entries(views)) {
-                const file = path.join(viewDir, name);
-
-                fs.mkdirSync(path.dirname(file), {recursive: true});
-                fs.writeFileSync(file, body, 'utf8')
-            }
-
-            return {darkPath, lightPath, modeInvariant: new Set(modeInvariant), viewDir}
-        },
-
-        // A surface that satisfies all three checks at once, so every negative case below differs
-        // from a PASSING baseline by exactly the defect it names.
-        clean = {
-            dark : ':root {\n    --workstation-bg: #101014;\n    --workstation-ink: #f5f5f7;\n}\n',
-            light: ':root {\n    --workstation-bg: #ffffff;\n    --workstation-ink: #101014;\n}\n',
-            views: {'Viewport.css': '.neo-workstation {\n    background: var(--workstation-bg);\n    color: var(--workstation-ink);\n}\n'}
-        };
-
-    test('a surface satisfying parity, token-only and completeness reports nothing', () => {
-        // Non-vacuity: this fixture defines tokens, consumes them, and differs per skin. A fixture
-        // that merely omitted everything would also report nothing, and would prove nothing.
-        expect(collectThemeSurfaceFailures(surface(clean))).toEqual([])
+    test('a Workstation sheet that reads roles reports nothing', () => {
+        expect(run({
+            [VIEW]: '.a {\n    --neo-button-color: var(--neo-color-text-default);\n    color: var(--neo-color-text-muted);\n}\n'
+        })).toEqual([])
     });
 
-    test.describe('[surface]', () => {
-        test('two empty skins fail closed rather than reporting a clean surface', () => {
-            const failures = collectThemeSurfaceFailures(surface({dark: '', light: '', views: {}}));
+    test.describe('palette', () => {
+        test('a theme sheet that declares a palette name fails', () => {
+            const failures = run({'resources/css/theme-neo-dark/apps/workstation/Viewport.css': '.b {--workstation-ink: #d6dce6}\n'});
 
-            expect(failures.some(f => f.startsWith('[surface]')), failures.join('\n')).toBe(true)
-        })
+            expect(failures).toEqual([
+                "[palette] resources/css/theme-neo-dark/apps/workstation/Viewport.css names --workstation-ink; Workstation's colours are theme Blue Slate's roles"
+            ])
+        });
+
+        test('a Workstation sheet that reads one fails', () => {
+            expect(run({[VIEW]: '.a {\n    color: var(--workstation-ink-dim);\n}\n'})[0]).toContain('names --workstation-ink-dim')
+        });
+
+        test('a Workstation module that reads one fails', () => {
+            expect(run({'apps/workstation/view/BoardPane.mjs': "const color = 'var(--workstation-ink-faint)';\n"})[0])
+                .toContain('[palette] apps/workstation/view/BoardPane.mjs names --workstation-ink-faint')
+        });
+
+        test('a module outside Workstation is not read', () => {
+            expect(run({'apps/other/view/Pane.mjs': "const color = 'var(--workstation-ink)';\n"})).toEqual([])
+        });
     });
 
-    test.describe('[parity]', () => {
-        test('a token defined only in the dark skin is reported against the light skin', () => {
-            const failures = collectThemeSurfaceFailures(surface({
-                ...clean,
-                light: ':root {\n    --workstation-ink: #101014;\n}\n'
-            }));
-
-            expect(failures).toContain('[parity] --workstation-bg present in dark skin, missing in light skin')
+    test.describe('token-only', () => {
+        test('a hex literal fails and carries file:line', () => {
+            expect(run({[VIEW]: '.a {\n    color: #ff0000;\n}\n'})).toEqual([
+                `[token-only] ${VIEW}:2 gives color a literal colour (#ff0000); read a role`
+            ])
         });
 
-        test('a token defined only in the light skin is reported against the dark skin', () => {
-            const failures = collectThemeSurfaceFailures(surface({
-                ...clean,
-                dark: ':root {\n    --workstation-ink: #f5f5f7;\n}\n'
-            }));
-
-            expect(failures).toContain('[parity] --workstation-bg present in light skin, missing in dark skin')
+        test('a literal in a custom property fails: the theme holds the values now', () => {
+            expect(run({[VIEW]: '.a {\n    --neo-button-color: #101014;\n}\n'})[0]).toContain('gives --neo-button-color a literal colour')
         });
 
-        test('a byte-identical color token is the skin-copy defect and fails', () => {
-            const failures = collectThemeSurfaceFailures(surface({
-                ...clean,
-                light: ':root {\n    --workstation-bg: #101014;\n    --workstation-ink: #101014;\n}\n'
-            }));
-
-            expect(failures).toContain('[parity] --workstation-bg is byte-identical dark↔light (#101014)')
+        test('a colour function and a named colour fail', () => {
+            expect(run({[VIEW]: '.a {\n    background: rgb(255 0 0);\n    color: red;\n}\n'})).toHaveLength(2)
         });
 
-        test('a mode-invariant token is byte-identical by contract and exempt', () => {
-            const shared = '    --workstation-font-mono: monospace;\n';
-
-            const failures = collectThemeSurfaceFailures(surface({
-                dark         : ':root {\n    --workstation-bg: #101014;\n' + shared + '}\n',
-                light        : ':root {\n    --workstation-bg: #ffffff;\n' + shared + '}\n',
-                modeInvariant: ['--workstation-font-mono'],
-                views        : clean.views
-            }));
-
-            expect(failures.filter(f => f.includes('--workstation-font-mono'))).toEqual([])
+        test('a literal inside a var() fallback is the defensive idiom and passes', () => {
+            expect(run({[VIEW]: '.a {\n    color: var(--neo-color-text-default, #000);\n}\n'})).toEqual([])
         });
 
-        test('an alias whose referent differs is not byte-identical', () => {
-            // Both skins say `var(--workstation-base)`. String equality calls that a copied skin;
-            // it is the correct idiom, and the guard must resolve through the alias to see it.
-            const alias = '    --workstation-panel: var(--workstation-base);\n';
-
-            const failures = collectThemeSurfaceFailures(surface({
-                dark : ':root {\n    --workstation-base: #101014;\n' + alias + '}\n',
-                light: ':root {\n    --workstation-base: #ffffff;\n' + alias + '}\n',
-                views: {'Viewport.css': '.neo-workstation {\n    background: var(--workstation-panel);\n}\n'}
-            }));
-
-            expect(failures).toEqual([])
+        test('a colour in a comment or a quoted string is not a declaration', () => {
+            expect(run({[VIEW]: '.a {\n    /* was #ff0000 */\n    content: "red";\n    color: var(--neo-color-text-default);\n}\n'})).toEqual([])
         });
 
-        test('an alias whose referent is identical in both skins still fails', () => {
-            // The falsifier for the case above: same alias shape, referent no longer differing.
-            const alias = '    --workstation-panel: var(--workstation-base);\n',
-                  body  = ':root {\n    --workstation-base: #101014;\n' + alias + '}\n';
+        test('a nested rule in a sheet below the view root is read', () => {
+            const sheet = 'resources/css/src/apps/workstation/pane/Card.css';
 
-            const failures = collectThemeSurfaceFailures(surface({
-                dark : body,
-                light: body,
-                views: {'Viewport.css': '.neo-workstation {\n    background: var(--workstation-panel);\n}\n'}
-            }));
-
-            expect(failures.some(f => f.includes('--workstation-panel') && f.includes('byte-identical'))).toBe(true)
-        })
+            expect(run({[sheet]: '.a {\n    .b {\n        border-color: #123456;\n    }\n}\n'})).toEqual([
+                `[token-only] ${sheet}:3 gives border-color a literal colour (#123456); read a role`
+            ])
+        });
     });
 
-    test.describe('[token-only]', () => {
-        const withView  = body => collectThemeSurfaceFailures(surface({...clean, views: {'Viewport.css': body}})),
-              tokenOnly = failures => failures.filter(f => f.startsWith('[token-only]'));
-
-        test('a bare hex literal is rejected and carries file:line', () => {
-            const failures = tokenOnly(withView('.neo-workstation {\n    color: #ff0000;\n}\n'));
-
-            expect(failures.length).toBe(1);
-            expect(failures[0]).toContain('Viewport.css:2');
-            expect(failures[0]).toContain('#ff0000')
+    test.describe('allowed', () => {
+        test('a listed rule keeps its literal', () => {
+            expect(run(
+                {[VIEW]: '.cursor {\n    background-color: rgb(255 90 0 / .92);\n}\n'},
+                {'src/apps/workstation/Viewport.css|.cursor': 'one orange in every theme'}
+            )).toEqual([])
         });
 
-        test('a CSS color function is rejected', () => {
-            expect(tokenOnly(withView('.a {\n    color: oklch(0.7 0.1 200);\n}\n')).length).toBe(1)
+        test('an entry that matches no literal fails, so the list cannot outlive its rule', () => {
+            expect(run(
+                {[VIEW]: '.cursor {\n    background-color: var(--neo-color-background-accent);\n}\n'},
+                {'src/apps/workstation/Viewport.css|.cursor': 'one orange in every theme'}
+            )).toEqual(['[allowed] src/apps/workstation/Viewport.css|.cursor matches no literal colour any more; delete the entry'])
         });
-
-        test('a named color is rejected', () => {
-            expect(tokenOnly(withView('.a {\n    border-color: rebeccapurple;\n}\n')).length).toBe(1)
-        });
-
-        test('a literal inside a var() fallback is the sanctioned defensive idiom and is allowed', () => {
-            expect(tokenOnly(withView('.a {\n    color: var(--workstation-ink, #101014);\n}\n'))).toEqual([])
-        });
-
-        test('a custom-property declaration may hold a literal — that is the token layer itself', () => {
-            expect(tokenOnly(withView('.a {\n    --workstation-local: #101014;\n    color: var(--workstation-local);\n}\n'))).toEqual([])
-        });
-
-        test('a color inside a line comment is not a declaration', () => {
-            expect(tokenOnly(withView('.a {\n    /* was #ff0000 before the token layer */\n    color: var(--workstation-ink);\n}\n'))).toEqual([])
-        });
-
-        test('a color inside a block comment is not a declaration', () => {
-            expect(tokenOnly(withView('.a {\n    /* #ff0000 */\n    color: var(--workstation-ink);\n}\n'))).toEqual([])
-        });
-
-        test('a color word inside a quoted string is content, not a color', () => {
-            expect(tokenOnly(withView('.a {\n    content: "red";\n}\n'))).toEqual([])
-        });
-
-        test('every stylesheet below the view root is walked, not just the top level', () => {
-            const failures = tokenOnly(collectThemeSurfaceFailures(surface({
-                ...clean,
-                views: {'nested/deep/Panel.css': '.a {\n    color: #ff0000;\n}\n'}
-            })));
-
-            expect(failures.length).toBe(1);
-            expect(failures[0]).toContain('Panel.css:2')
-        })
     });
-
-    test.describe('[completeness]', () => {
-        test('a consumed token undefined in either skin is reported for both', () => {
-            const failures = collectThemeSurfaceFailures(surface({
-                ...clean,
-                views: {'Viewport.css': '.a {\n    color: var(--workstation-missing);\n}\n'}
-            }));
-
-            expect(failures).toContain('[completeness] --workstation-missing is undefined in the dark skin');
-            expect(failures).toContain('[completeness] --workstation-missing is undefined in the light skin')
-        });
-
-        test('a token defined in only one skin is reported against the other', () => {
-            const failures = collectThemeSurfaceFailures(surface({
-                dark : ':root {\n    --workstation-bg: #101014;\n    --workstation-only: #202024;\n}\n',
-                light: ':root {\n    --workstation-bg: #ffffff;\n}\n',
-                views: {'Viewport.css': '.a {\n    background: var(--workstation-only);\n}\n'}
-            }));
-
-            expect(failures).toContain('[completeness] --workstation-only is undefined in the light skin')
-        });
-
-        test('a component-local token is defined by its own view and exempt', () => {
-            const failures = collectThemeSurfaceFailures(surface({
-                ...clean,
-                views: {'Viewport.css': '.a {\n    --workstation-local: 4px;\n    padding: var(--workstation-local);\n}\n'}
-            }));
-
-            expect(failures.filter(f => f.startsWith('[completeness]'))).toEqual([])
-        })
-    })
 });

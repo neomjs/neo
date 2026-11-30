@@ -29,10 +29,10 @@ body {
 /* The Portal's buttons stand alone on wide sections, and its header canvas draws its waves around each nav item: both
    take the large size. Any other toolbar keeps the neo themes' medium one. */
 .neo-viewport, .portal-header-toolbar {
-    --button-height        : var(--button-size-large-height);
-    --button-min-width     : var(--button-size-large-height);
-    --button-padding       : var(--button-size-large-padding);
-    --button-text-font-size: var(--button-size-large-font-size);
+    --neo-button-height        : var(--neo-button-size-large-height);
+    --neo-button-min-width     : var(--neo-button-size-large-height);
+    --neo-button-padding       : var(--neo-button-size-large-padding);
+    --neo-button-text-font-size: var(--neo-button-size-large-font-size);
 }
 
 .neo-viewport {
@@ -49,13 +49,13 @@ body {
     .neo-layout-cube {
         &.neo-animate {
             .neo-box {
-                transition: transform var(--motion-stage) var(--ease-out-soft);
+                transition: transform var(--neo-duration-stage) var(--neo-ease-out);
             }
         }
 
         .neo-face {
             opacity: 0.8;
-            transition: opacity var(--motion-fast) var(--ease-out-soft);
+            transition: opacity var(--neo-duration-fast) var(--neo-ease-out);
         }
 
         .neo-plane {
@@ -84,7 +84,7 @@ body {
 
     .portal-shared-background {
         background-attachment: fixed;
-        background-color: var(--portal-bg-main);
+        background-color: var(--neo-portal-main-background-color);
         background-image:
             radial-gradient(at 0% 0%, rgba(62, 99, 221, 0.05) 0px, transparent 50%),
             radial-gradient(at 100% 100%, rgba(138, 43, 226, 0.05) 0px, transparent 50%);
@@ -94,7 +94,7 @@ body {
        lights in place instead of lifting (a lift clipped the top border and moved every target inside the card). */
     .portal-content-box {
         box-sizing     : border-box;
-        color          : var(--sem-color-text-neutral-default);
+        color          : var(--neo-portal-color);
         display        : flex;
         flex-direction : column;
         margin         : 0;
@@ -106,11 +106,11 @@ body {
         text-decoration: none;
 
         .portal-content-box-headline {
-            color         : var(--sem-color-text-primary-default);
+            color         : var(--neo-portal-accent-color);
             margin        : 0 0 1rem 0;
             padding-bottom: 0.5rem;
             text-align    : left;
-            transition    : color var(--motion-fast) var(--ease-out-soft);
+            transition    : color var(--neo-duration-fast) var(--neo-ease-out);
         }
 
         h4.portal-content-box-headline {
@@ -129,13 +129,13 @@ body {
             }
 
             li {
-                color        : var(--sem-color-text-neutral-subdued);
+                color        : var(--neo-portal-muted-color);
                 font-size    : 1rem;
                 line-height  : 1.6;
                 margin-bottom: 0.5rem;
 
                 &::marker {
-                    color: var(--sem-color-text-primary-default);
+                    color: var(--neo-portal-accent-color);
                 }
             }
         }
@@ -149,10 +149,10 @@ body {
     .portal-glass-card {
         backdrop-filter        : blur(12px);
         -webkit-backdrop-filter: blur(12px);
-        background             : var(--portal-glass-card-background);
-        border                 : var(--portal-glass-card-border);
+        background             : var(--neo-portal-glass-card-background-color);
+        border                 : var(--neo-portal-glass-card-border);
         border-radius          : 16px;
-        box-shadow             : var(--portal-glass-card-shadow);
+        box-shadow             : var(--neo-portal-glass-card-box-shadow);
         box-sizing             : border-box;
         flex-shrink            : 0;
         isolation              : isolate;
@@ -163,7 +163,7 @@ body {
         opacity                : 1;
         padding                : 2.5em;
         position               : relative;
-        transition             : box-shadow var(--motion-base) var(--ease-out-soft), border-color var(--motion-base) var(--ease-out-soft);
+        transition             : box-shadow var(--neo-duration-base) var(--neo-ease-out), border-color var(--neo-duration-base) var(--neo-ease-out);
         width                  : 100%;
 
         /* A hover lights the card and never moves it: a lift clipped the top border and moved every target inside the card. */
@@ -181,16 +181,16 @@ body {
         /* The glass: one glint crosses it on entry, over the light falling from its top edge */
         &::after {
             background:
-                linear-gradient(115deg, transparent 36%, var(--portal-glass-card-glint-edge) 44%, var(--portal-glass-card-glint-core) 50%, var(--portal-glass-card-glint-edge) 56%, transparent 64%) 100% 0 / 250% 100% no-repeat,
-                radial-gradient(120% 70% at 50% 0%, var(--portal-glass-card-hover-light), transparent 70%);
-            transition: opacity var(--motion-base) var(--ease-out-soft);
+                linear-gradient(115deg, transparent 36%, var(--neo-portal-glass-card-glint-edge-background-color) 44%, var(--neo-portal-glass-card-glint-core-background-color) 50%, var(--neo-portal-glass-card-glint-edge-background-color) 56%, transparent 64%) 100% 0 / 250% 100% no-repeat,
+                radial-gradient(120% 70% at 50% 0%, var(--neo-portal-glass-card-light-background-color-hover), transparent 70%);
+            transition: opacity var(--neo-duration-base) var(--neo-ease-out);
         }
 
         /* The border: one lap of light on entry, a conic ring masked down to the border, its head leading */
         &::before {
-            background            : conic-gradient(from var(--portal-glass-card-sweep-angle), transparent 0turn 0.72turn, var(--portal-glass-card-sweep-color) 0.96turn, var(--portal-glass-card-sweep-head) 1turn);
+            background            : conic-gradient(from var(--portal-glass-card-sweep-angle), transparent 0turn 0.72turn, var(--neo-portal-glass-card-sweep-background-color) 0.96turn, var(--neo-portal-glass-card-sweep-head-background-color) 1turn);
             mask                  : linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-            padding               : var(--portal-glass-card-sweep-width);
+            padding               : var(--neo-portal-glass-card-sweep-padding);
             -webkit-mask          : linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
             -webkit-mask-composite: xor;
         }
@@ -198,24 +198,24 @@ body {
         &:hover,
         &:focus-visible,
         &:has(:focus-visible) {
-            border-color: var(--portal-glass-card-hover-border);
-            box-shadow  : var(--portal-glass-card-hover-shadow);
+            border-color: var(--neo-portal-glass-card-border-color-hover);
+            box-shadow  : var(--neo-portal-glass-card-box-shadow-hover);
 
             &::after {
-                animation: portal-glass-card-glint calc(var(--motion-stage) * 1.5) var(--ease-out-soft) forwards;
+                animation: portal-glass-card-glint calc(var(--neo-duration-stage) * 1.5) var(--neo-ease-out) forwards;
                 opacity  : 1;
             }
 
             /* Recorded exception: a lap runs at constant speed (linear) for twice the stage tier; an ease-out would spend
                three quarters of it in the first 150 ms. Reduced motion collapses the tier to 0, so the lap is skipped. */
             &::before {
-                animation: portal-glass-card-sweep calc(var(--motion-stage) * 2) linear forwards;
+                animation: portal-glass-card-sweep calc(var(--neo-duration-stage) * 2) linear forwards;
             }
         }
 
         /* A card root can take keyboard focus itself (the Home cards are anchors): give it a clean ring */
         &:focus-visible {
-            outline       : 2px solid var(--portal-glass-card-hover-border);
+            outline       : 2px solid var(--neo-portal-glass-card-outline-color-focus);
             outline-offset: 2px;
         }
 
@@ -230,21 +230,21 @@ body {
         .portal-content-box-content {
             font-size  : 1.1em;
             line-height: 1.7;
-            opacity    : var(--portal-glass-card-text-opacity);
+            opacity    : var(--neo-portal-glass-card-text-opacity);
 
             a {
-                color          : var(--portal-glass-card-link-color);
+                color          : var(--neo-portal-glass-card-link-color);
                 font-weight    : 600;
                 text-decoration: none;
-                transition     : color var(--motion-fast) var(--ease-out-soft);
+                transition     : color var(--neo-duration-fast) var(--neo-ease-out);
 
                 &:hover {
-                    color          : var(--portal-glass-card-link-hover-color);
+                    color          : var(--neo-portal-glass-card-link-color-hover);
                     text-decoration: underline;
                 }
 
                 &:focus-visible {
-                    outline       : 2px solid var(--portal-glass-card-link-color);
+                    outline       : 2px solid var(--neo-portal-glass-card-link-outline-color-focus);
                     outline-offset: 4px;
                 }
             }

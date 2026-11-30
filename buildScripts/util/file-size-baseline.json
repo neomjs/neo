@@ -1,6 +1,8 @@
 {
     "apps/workstation/tour/NativeGestureDriver.mjs": 1238,
     "src/canvas/GraphScene.mjs": 1085,
-    "src/dashboard/dock/Workspace.mjs": 1090,
-    "src/data/Store.mjs": 1110
+    "src/dashboard/dock/Workspace.mjs": 1089,
+    "src/data/Store.mjs": 1142,
+    "src/grid/Container.mjs": 1014,
+    "src/main/DomAccess.mjs": 1031
 }

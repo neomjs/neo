@@ -1,0 +1,88 @@
+.neo-kitchen-sink {
+    background: var(--neo-kitchen-sink-background-color);
+    color     : var(--neo-kitchen-sink-text-color);
+
+    .neo-kitchen-sink-header {
+        gap    : 12px;
+        padding: 12px 24px;
+
+        h1 {
+            font-size: 1.25rem;
+            margin   : 0;
+        }
+    }
+
+    .neo-kitchen-sink-cards {
+        align-content        : start;
+        box-sizing           : border-box;
+        display              : grid;
+        gap                  : 24px;
+        grid-auto-flow       : row dense;
+        grid-auto-rows       : max-content;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+        overflow             : auto;
+        padding              : 24px;
+    }
+
+    .neo-kitchen-sink-card {
+        background    : var(--neo-kitchen-sink-card-background-color);
+        border        : 1px solid var(--neo-kitchen-sink-card-border-color);
+        border-radius : var(--neo-kitchen-sink-card-border-radius);
+        display       : flex;
+        flex-direction: column;
+        gap           : 12px;
+        min-width     : 0;
+        padding       : 16px;
+
+        &.neo-kitchen-sink-card-wide {
+            grid-column: 1 / -1;
+        }
+    }
+
+    .neo-kitchen-sink-card-heading {
+        font-size: 1.1rem;
+        margin   : 0;
+    }
+
+    .neo-kitchen-sink-card-purpose {
+        color : var(--neo-kitchen-sink-muted-text-color);
+        margin: 0;
+    }
+
+    .neo-kitchen-sink-card-body {
+        display       : flex;
+        flex-direction: column;
+        gap           : 16px;
+        min-width     : 0;
+        overflow      : visible;
+    }
+
+    .neo-kitchen-sink-row {
+        align-items: center;
+        display    : flex;
+        flex-wrap  : wrap;
+        gap        : 12px;
+        overflow   : visible;
+    }
+
+    .neo-kitchen-sink-text {
+        padding: 12px 16px;
+    }
+
+    .neo-kitchen-sink-tile {
+        border       : 1px solid var(--neo-kitchen-sink-card-border-color);
+        border-radius: var(--neo-kitchen-sink-card-border-radius);
+        padding      : 12px;
+    }
+
+    @media (max-width: 680px) {
+        .neo-kitchen-sink-cards {
+            padding: 16px;
+        }
+    }
+}
+
+/* The dialog mounts on the document body, outside the page's scope */
+.neo-kitchen-sink-dialog-body {
+    padding: 16px;
+}

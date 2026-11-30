@@ -4,21 +4,21 @@
     }
 
     .neo-discussion-category-badge {
-        background-color: var(--gh-discussion-category-bg);
-        color           : var(--gh-discussion-category-color);
+        background-color: var(--neo-portal-gh-discussion-category-background-color);
+        color           : var(--neo-portal-gh-discussion-category-color);
     }
 
     .neo-discussion-timeline {
         blockquote {
-            border-left : 4px solid var(--gh-timeline-border);
-            color       : var(--gh-text-secondary);
+            border-left : 4px solid var(--neo-portal-gh-timeline-border-color);
+            color       : var(--neo-portal-gh-secondary-color);
             margin-left : 0;
             padding-left: 12px;
         }
     }
 
     .neo-discussion-replies {
-        border-left : 2px solid var(--gh-timeline-border);
+        border-left : 2px solid var(--neo-portal-gh-timeline-border-color);
         margin-top  : 12px;
         padding-left: 14px;
     }

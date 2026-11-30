@@ -237,13 +237,26 @@ const DefaultConfig = {
     renderCountDeltas: false,
     /**
      * The path in front of every `'pathname'` route, without a trailing slash: with `'/docs'`, the route
-     * `/learn/Intro` is the URL `/docs/learn/Intro`. Ignored in `'hash'` mode.
+     * `/learn/Intro` is the URL `/docs/learn/Intro`. When omitted in `'pathname'` mode, `DomEvents` adopts the
+     * document `<base href>` path if `location.pathname` is mounted under it; explicit `''` forces root mounting.
+     * Ignored in `'hash'` mode.
      * @default ''
      * @memberOf! module:Neo
      * @name config.routerBasePath
      * @type String
      */
     routerBasePath: '',
+    /**
+     * Path prefixes or regular-expression strings (starting with `'^'`) excluded from client-side link interception
+     * when `Neo.config.routerMode === 'pathname'`. Matched against the path after `Neo.config.routerBasePath` so
+     * standalone apps, static asset trees, or server-rendered endpoints under the same origin keep native browser
+     * navigation. Ignored in `'hash'` mode.
+     * @default []
+     * @memberOf! module:Neo
+     * @name config.routerIgnorePaths
+     * @type String[]
+     */
+    routerIgnorePaths: [],
     /**
      * Where a window keeps its route. `'hash'` uses `location.hash`. `'pathname'` uses the path after `routerBasePath`
      * and moves it with the History API, so a route is a clean URL. The server then has to answer every route path
@@ -399,21 +412,24 @@ const DefaultConfig = {
      */
     useTaskWorker: false,
     /**
-     * False will create the vdom.Helper within the App worker (experimental!)
-     * @default true
+     * Per ADR 0043 [not-ticket-ref: accepted decision record required by config contract]
+     * (`learn/agentos/decisions/0043-vdom-diff-placement.md`), `false` runs `Neo.vdom.Helper` inside the
+     * App worker and starts no VDom worker. Set `useVdomWorker: true` in `neo-config.json` to opt back into the
+     * separate VDom worker, a supported option for workloads that benefit from offloading the diff.
+     * @default false
      * @memberOf! module:Neo
      * @name config.useVdomWorker
      * @type Boolean
      */
-    useVdomWorker: true,
+    useVdomWorker: false,
     /**
      * buildScripts/injectPackageVersion.mjs will update this value
-     * @default '13.4.0'
+     * @default '14.0.0'
      * @memberOf! module:Neo
      * @name config.version
      * @type String
      */
-    version: '13.4.0'
+    version: '14.0.0'
 };
 
 Object.assign(DefaultConfig, {

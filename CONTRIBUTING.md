@@ -57,6 +57,14 @@ npm run test-unit         # engine units — no browser needed at all
 Every test command takes a path, so you can run just the area you touched:
 `npm run test-unit -- test/playwright/unit/util`.
 
+```bash
+npm run pr-baseline       # every guard from pr-baseline.yml, locally, in CI order
+```
+
+`pr-baseline` reads the guard list from `.github/workflows/pr-baseline.yml` when it runs
+and executes every guard even after a red. Its one prerequisite is an `origin/dev`
+remote-tracking ref, which supplies the base commit for the file-size guard.
+
 **Writing a test that converts between local time and UTC?** Run it through the timezone tier as well:
 
 ```bash

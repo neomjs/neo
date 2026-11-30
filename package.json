@@ -1,6 +1,6 @@
 {
     "name"       : "neo.mjs",
-    "version"    : "13.4.0",
+    "version"    : "14.0.0",
     "description": "Neo.mjs is a multi-threaded application engine — the Body of a self-evolving software organism — with object permanence, worker isolation, JSON-first UIs, and zero-build native ES modules.",
     "type"       : "module",
     "repository" : {
@@ -29,8 +29,14 @@
         "bundle-monaco"                        : "node ./buildScripts/build/monaco.mjs",
         "bundle-parse5"                        : "node ./buildScripts/build/parse5.mjs",
         "capture-examples"                     : "node ./buildScripts/docs/captureExamples.mjs",
+        "pr-baseline"                          : "node ./buildScripts/util/pr-baseline.mjs",
+        "check-theme-class-prefix"             : "node ./buildScripts/util/check-theme-class-prefix.mjs",
+        "check-theme-completeness"             : "node ./buildScripts/util/theme-census.mjs --require-complete",
+        "check-theme-palette"                  : "node ./buildScripts/util/check-theme-palette.mjs",
+        "check-theme-property-prefix"          : "node ./buildScripts/util/check-theme-property-prefix.mjs",
         "check-theme-surfaces"                 : "node ./buildScripts/util/check-theme-surfaces.mjs",
         "check-class-module-scope"             : "node ./buildScripts/util/check-class-module-scope.mjs",
+        "check-coding-guidelines"              : "node ./buildScripts/util/check-coding-guidelines.mjs",
         "check-engine-brain-boundary"          : "node ./buildScripts/util/check-engine-brain-boundary.mjs",
         "check-examples-body-only"             : "node ./buildScripts/util/check-examples-body-only.mjs",
         "check-file-sizes"                     : "node ./buildScripts/util/check-file-sizes.mjs",
@@ -48,7 +54,9 @@
         "postpack"                             : "node ./buildScripts/util/npmIgnoreComposition.mjs restore",
         "prepack"                              : "node ./buildScripts/util/npmIgnoreComposition.mjs compose",
         "prepare"                              : "node ./buildScripts/util/prepare.mjs",
+        "prepublishOnly"                       : "npm run check-theme-completeness",
         "preserver-start"                      : "node ./buildScripts/util/check-installed-dependencies.mjs",
+        "preversion"                           : "npm run check-theme-completeness",
         "seat:start"                           : "node ./buildScripts/helpers/seatStart.mjs",
         "server-start"                         : "node ./buildScripts/util/fileServer.mjs --open",
         "test"                                 : "playwright test -c test/playwright/playwright.config.mjs",
@@ -57,6 +65,11 @@
         "test-e2e"                             : "playwright test -c test/playwright/playwright.config.e2e.mjs",
         "test-unit"                            : "playwright test -c test/playwright/playwright.config.unit.mjs",
         "test-unit-tz"                         : "playwright test -c test/playwright/playwright.config.unit-tz.mjs",
+        "theme-census"                         : "node ./buildScripts/util/theme-census.mjs",
+        "theme-contrast"                       : "node ./buildScripts/util/check-theme-palette.mjs --contrast",
+        "theme-contrast-report"                : "node ./buildScripts/util/check-theme-palette.mjs --contrast-report",
+        "theme-equality"                       : "node ./buildScripts/util/theme-equality.mjs",
+        "theme-release-compare"                : "node ./buildScripts/util/theme-release-compare.mjs",
         "watch-themes"                         : "node ./buildScripts/helpers/watchThemes.mjs"
     },
     "keywords"       : [
@@ -119,7 +132,6 @@
         "fs-extra"                     : "^11.4.1",
         "gray-matter"                  : "^4.0.3",
         "highlight.js"                 : "^11.12.0",
-        "highlightjs-line-numbers.js"  : "^2.9.1",
         "html-minifier-terser"         : "^7.2.0",
         "husky"                        : "^9.1.7",
         "inquirer"                     : "^14.2.3",
@@ -128,8 +140,8 @@
         "lint-staged"                  : "^17.6.0",
         "marked"                       : "^18.1.0",
         "mermaid"                      : "^12.1.0",
-        "monaco-editor"                : "0.57.0",
-        "neo-agent-skills"             : "2.4.0",
+        "monaco-editor"                : "0.58.0",
+        "neo-agent-skills"             : "2.15.0",
         "parse5"                       : "^8.0.1",
         "postcss"                      : "^8.5.29",
         "postcss-selector-parser"      : "^7.1.7",
@@ -143,7 +155,6 @@
         "ws"                           : "^8.22.0"
     },
     "overrides": {
-        "dompurify": "^3.4.17",
         "gray-matter": {
             "js-yaml": "^3.15.2"
         },
@@ -177,10 +188,23 @@
             "node ./buildScripts/util/check-content-root-derivations.mjs"
         ],
         "{apps,examples,src}/**/*.mjs": [
-            "node ./buildScripts/util/check-class-module-scope.mjs"
+            "node ./buildScripts/util/check-class-module-scope.mjs",
+            "node ./buildScripts/util/check-theme-class-prefix.mjs"
+        ],
+        "{apps,examples,src,test}/**/*.mjs": [
+            "node ./buildScripts/util/check-theme-property-prefix.mjs"
+        ],
+        "{apps,examples}/**/*.html": [
+            "node ./buildScripts/util/check-theme-class-prefix.mjs"
+        ],
+        "{{apps,docs/app,examples,src}/**/*.mjs,buildScripts/util/{check-coding-guidelines.mjs,check-coding-guidelines-baseline.json,codingGuidelinesJsdoc.mjs}}": [
+            "node ./buildScripts/util/check-coding-guidelines.mjs --staged"
         ],
         "resources/css/**/*.css": [
+            "node ./buildScripts/util/check-theme-class-prefix.mjs",
+            "node ./buildScripts/util/check-theme-property-prefix.mjs",
             "node ./buildScripts/util/check-theme-coverage.mjs",
+            "node ./buildScripts/util/check-theme-palette.mjs",
             "node ./buildScripts/util/check-theme-value-files.mjs",
             "node ./buildScripts/util/check-theme-var-references.mjs"
         ],
@@ -190,5 +214,8 @@
         "{package.json,.husky/pre-commit,.github/workflows/**,buildScripts/util/check-guard-ci-parity.mjs,buildScripts/util/check-guard-ci-parity-registry.json}": [
             "node ./buildScripts/util/check-guard-ci-parity.mjs"
         ]
+    },
+    "neo": {
+        "spaRoot": "apps/portal"
     }
 }

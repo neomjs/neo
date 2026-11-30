@@ -117,8 +117,8 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
             // 36/2 pair rather than "non-zero" is what makes an unloaded stylesheet impossible to
             // mistake for a pass — nothing else in the document produces that pair.
             expect(measured.handleContent, 'the grab handle is rendered').toBe('""');
-            expect(measured.handleHeight, 'the long axis is --dock-splitter-handle-size').toBe('36px');
-            expect(measured.handleWidth, 'the short axis is --dock-splitter-handle-thickness').toBe('2px');
+            expect(measured.handleHeight, 'the long axis is --neo-dock-splitter-handle-size').toBe('36px');
+            expect(measured.handleWidth, 'the short axis is --neo-dock-splitter-handle-thickness').toBe('2px');
             expect(measured.handleBackground,
                 'and the handle is painted, not merely present').not.toBe('rgba(0, 0, 0, 0)')
         })
@@ -127,7 +127,7 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
     test('the ACTIVE handle colour comes from the engine token an app sets', async ({page}) => {
         await applyTheme(page, 'neo-theme-neo-dark');
 
-        // The rendered half of the token contract. Before this change the engine had `--dock-splitter-handle-color`
+        // The rendered half of the token contract. Before this change the engine had `--neo-dock-splitter-handle-color`
         // and `-hover` but no `-active`, so an app wanting a distinct drag colour had nowhere to put
         // it except `&:active::after { background: ... }` in its own stylesheet — precisely the
         // app-layer paint this promotion exists to end. If the engine consumer is missing, the token
@@ -173,7 +173,7 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
             const style = document.createElement('style');
 
             style.textContent =
-                '.test-app-a .neo-dashboard-dock-splitter { --dock-splitter-handle-color-active: rgb(255, 0, 0) }';
+                '.test-app-a .neo-dashboard-dock-splitter { --neo-dock-splitter-handle-color-active: rgb(255, 0, 0) }';
             document.head.appendChild(style);
             document.querySelector('.neo-dashboard').classList.add('test-app-a')
         });
@@ -200,12 +200,12 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
         name   : 'workstation',
         rootCls: 'workstation-workspace',
         rule   : '/dist/development/css/src/apps/workstation/Workspace.css',
-        // The palette the rule's values REFERENCE, and it is theme-scoped: `--workstation-signal`
-        // is declared under `:root .neo-theme-neo-*`, not in the app rule. Without it every
-        // `color-mix(… var(--workstation-signal) …)` is an invalid substitution and the band
-        // computes to transparent — which is how the first version of this arm failed, and why
-        // loading the rule alone would have measured a document the app never ships.
-        tokens: theme => `/dist/development/css/${theme.replace('neo-theme-', 'theme-')}/apps/workstation/Viewport.css`
+        themes : ['neo-theme-blue-slate-dark', 'neo-theme-blue-slate-light'],
+        // The roles the rule's values REFERENCE live in the theme Workstation wears, not in the app
+        // rule. Without them every `color-mix(… var(--neo-color-background-accent) …)` is an invalid
+        // substitution and the band computes to transparent — which is how the first version of this
+        // arm failed, and why loading the rule alone would have measured a document the app never ships.
+        tokens : () => '/dist/development/css/theme-blue-slate/Global.css'
     }];
 
     /** Resting, hover and active readings of the band and its handle, under one app identity. */
@@ -249,7 +249,7 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
                 handleSize : getComputedStyle(el, '::after').height,
                 isActive   : el.matches(':active'),
                 isHover    : el.matches(':hover'),
-                signalToken: resolveColor(getComputedStyle(el).getPropertyValue('--workstation-signal').trim())
+                signalToken: resolveColor(getComputedStyle(el).getPropertyValue('--neo-color-background-accent').trim())
             };
 
             /**
@@ -299,7 +299,7 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
     };
 
     for (const identity of APP_IDENTITIES) {
-        for (const theme of THEMES) {
+        for (const theme of identity.themes) {
             test(`${identity.name} identity reaches all three states through tokens — ${theme}`, async ({page}) => {
                 await applyTheme(page, theme);
 
@@ -318,9 +318,9 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
                 // Workstation declares three distinct band values.
                 expect(resting.band, 'the app identity separates resting from hover').not.toBe(hover.band);
 
-                // PARITY, on the one value this PR moved. Before the promotion Workspace.scss
-                // painted `&:active::after { background: var(--workstation-signal) }` directly.
-                expect(active.handle, 'the active handle still resolves to --workstation-signal')
+                // PARITY, on the one value the promotion moved. Before it, Workspace.scss painted the
+                // active handle in Workstation's signal directly; the theme's accent holds that colour now.
+                expect(active.handle, 'the active handle still resolves to the accent')
                     .toBe(resting.signalToken);
                 expect(hover.band, 'workstation declares a distinct active band')
                     .not.toBe(active.band);
@@ -335,34 +335,36 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
     }
 
     /**
-     * The workstation's paint as `Workspace.scss` declared it BEFORE the promotion, verbatim from
-     * `git show origin/dev:resources/scss/src/apps/workstation/Workspace.scss`.
+     * The workstation's paint as `Workspace.scss` declared it BEFORE the promotion, from
+     * `git show origin/dev:resources/scss/src/apps/workstation/Workspace.scss`, with each palette name
+     * read as the role of theme Blue Slate that holds its colour: signal the accent, ink the default
+     * text, line the default border.
      *
      * This is what "values meant to stay unchanged" means concretely. Every entry was a direct
      * declaration on an app-owned rule; each is now a token value the engine consumes. Comparing
-     * the rendered result against these EXPRESSIONS — resolved in the same document, so
-     * `--workstation-signal` means the same thing on both sides — is a real before/after test,
-     * not a restatement of the current stylesheet.
+     * the rendered result against these EXPRESSIONS — resolved in the same document, so the accent
+     * means the same thing on both sides — is a real before/after test, not a restatement of the
+     * current stylesheet.
      */
     const PRE_PROMOTION_WORKSTATION = {
         active: {
-            band  : 'color-mix(in srgb, var(--workstation-signal) 30%, transparent)',
-            handle: 'var(--workstation-signal)',
-            ring  : 'inset 0 0 0 1px var(--workstation-signal), 0 0 12px color-mix(in srgb, var(--workstation-signal) 32%, transparent)'
+            band  : 'color-mix(in srgb, var(--neo-color-background-accent) 30%, transparent)',
+            handle: 'var(--neo-color-background-accent)',
+            ring  : 'inset 0 0 0 1px var(--neo-color-border-accent), 0 0 12px color-mix(in srgb, var(--neo-color-background-accent) 32%, transparent)'
         },
         hover: {
-            band  : 'color-mix(in srgb, var(--workstation-signal) 18%, transparent)',
-            handle: 'color-mix(in srgb, var(--workstation-signal) 78%, var(--workstation-ink))',
-            ring  : 'inset 0 0 0 1px color-mix(in srgb, var(--workstation-signal) 38%, transparent)'
+            band  : 'color-mix(in srgb, var(--neo-color-background-accent) 18%, transparent)',
+            handle: 'color-mix(in srgb, var(--neo-color-background-accent) 78%, var(--neo-color-text-default))',
+            ring  : 'inset 0 0 0 1px color-mix(in srgb, var(--neo-color-border-accent) 38%, transparent)'
         },
         resting: {
-            band  : 'color-mix(in srgb, var(--workstation-signal) 9%, transparent)',
-            handle: 'color-mix(in srgb, var(--workstation-signal) 42%, var(--workstation-line))',
-            ring  : 'inset 0 0 0 1px color-mix(in srgb, var(--workstation-signal) 18%, transparent)'
+            band  : 'color-mix(in srgb, var(--neo-color-background-accent) 9%, transparent)',
+            handle: 'color-mix(in srgb, var(--neo-color-background-accent) 42%, var(--neo-color-border-default))',
+            ring  : 'inset 0 0 0 1px color-mix(in srgb, var(--neo-color-border-accent) 18%, transparent)'
         }
     };
 
-    for (const theme of THEMES) {
+    for (const theme of APP_IDENTITIES[0].themes) {
         test(`workstation paint is UNCHANGED against its pre-promotion declarations — ${theme}`, async ({page}) => {
             await applyTheme(page, theme);
             await loadStylesheets(page, {
@@ -378,16 +380,16 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
              *
              * Resolving them here rather than hard-coding hex is what makes this a comparison
              * rather than a transcription: the probe evaluates the old expression against the live
-             * palette, so a theme whose `--workstation-signal` changed would move BOTH sides and the
-             * arm would keep testing the relationship instead of a frozen colour.
+             * roles, so a theme whose accent changed would move BOTH sides and the arm would keep
+             * testing the relationship instead of a frozen colour.
              */
             const read = state => page.evaluate(expected => {
                 const el    = document.querySelector('.neo-dashboard-dock-splitter'),
                       probe = document.createElement('div');
 
-                // Inside the scoped subtree, or `--workstation-signal` is undefined and every
-                // expression collapses to the same invalid value on both sides — which would make
-                // the arm pass by matching nothing against nothing.
+                // Inside the themed subtree, or the roles are undefined and every expression
+                // collapses to the same invalid value on both sides — which would make the arm pass
+                // by matching nothing against nothing.
                 el.parentElement.appendChild(probe);
 
                 // camelCase assignment, not `setProperty`, which expects the kebab-case name and
@@ -456,7 +458,7 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
     test('the flat opt-out collapses the handle and keeps the band', async ({page}) => {
         await applyTheme(page, 'neo-theme-neo-light');
 
-        // `--dock-splitter-handle-size: 0` is a design statement that greps, not an omission. It
+        // `--neo-dock-splitter-handle-size: 0` is a design statement that greps, not an omission. It
         // must remove the HANDLE without removing the affordance: a consumer opting out of the grip
         // still gets a visible band, or the opt-out would silently re-ship the invisible-splitter
         // defect this floor exists to end.
@@ -471,7 +473,7 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
                   style  = document.createElement('style');
 
             style.textContent =
-                '.test-app-fm .neo-dashboard-dock-splitter { --dock-splitter-handle-size: 0 }';
+                '.test-app-fm .neo-dashboard-dock-splitter { --neo-dock-splitter-handle-size: 0 }';
             document.head.appendChild(style);
             document.querySelector('.neo-dashboard').classList.add('test-app-fm');
 
@@ -530,7 +532,7 @@ test.describe('examples/dashboard/dock — the consumer the defect was reported 
                 // The app declares no splitter token anywhere; if it ever did, this arm would be
                 // measuring an app override while claiming to measure the engine floor.
                 appSetsTokens    : splitters.some(el =>
-                    ['--dock-splitter-background', '--dock-splitter-handle-color']
+                    ['--neo-dock-splitter-background-color', '--neo-dock-splitter-handle-color']
                         .some(name => getComputedStyle(el).getPropertyValue(name).includes('workstation')))
             };
 
@@ -559,8 +561,8 @@ test.describe('examples/dashboard/dock — the consumer the defect was reported 
                 ? [splitter.handleLong, splitter.handleShort]
                 : [splitter.handleShort, splitter.handleLong];
 
-            expect(long, 'the handle long axis is --dock-splitter-handle-size').toBe('36px');
-            expect(short, 'the short axis is --dock-splitter-handle-thickness').toBe('2px')
+            expect(long, 'the handle long axis is --neo-dock-splitter-handle-size').toBe('36px');
+            expect(short, 'the short axis is --neo-dock-splitter-handle-thickness').toBe('2px')
         }
     })
 });

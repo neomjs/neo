@@ -2,9 +2,9 @@
    and the collapsed state are classes the column toggles; the accent is the column's own color when it has one. */
 .neo-board-column {
     background   : var(--neo-board-column-background);
-    border       : 1px solid var(--neo-board-column-border-color);
-    border-radius: var(--neo-board-radius);
-    border-top   : 3px solid var(--neo-board-column-accent, var(--neo-board-column-border-color));
+    border       : var(--neo-board-column-border-width) solid var(--neo-board-column-border-color);
+    border-radius: var(--neo-board-column-border-radius, var(--neo-board-border-radius));
+    border-top   : var(--neo-board-column-accent-width) solid var(--neo-board-column-accent-color, var(--neo-board-column-border-color));
     box-sizing   : border-box;
     min-height   : 0;
     min-width    : var(--neo-board-column-width);
@@ -36,6 +36,11 @@
     }
 }
 
+/* The sorter moves pinned columns by updating left, so the header and cards slide together. */
+.neo-board.neo-is-dragging > .neo-board-column:not(.neo-board-column-locked) {
+    transition: left var(--neo-duration-base) var(--neo-ease-out);
+}
+
 .neo-board-column-header {
     align-items: center;
     color      : var(--neo-board-column-color);
@@ -59,15 +64,20 @@
     }
 
     .neo-board-column-title {
-        flex         : 1;
-        order        : -2;
-        min-width    : 0;
-        overflow     : hidden;
-        text-overflow: ellipsis;
-        white-space  : nowrap;
+        color         : var(--neo-board-column-title-color, inherit);
+        flex          : 1;
+        font-size     : var(--neo-board-column-title-font-size, inherit);
+        letter-spacing: var(--neo-board-column-title-letter-spacing);
+        order         : -2;
+        min-width     : 0;
+        overflow      : hidden;
+        text-overflow : ellipsis;
+        text-transform: var(--neo-board-column-title-text-transform);
+        white-space   : nowrap;
     }
 
     .neo-board-column-summary {
+        font-family         : var(--neo-board-column-summary-font-family);
         font-size           : 0.85em;
         font-variant-numeric: tabular-nums;
         min-width           : 0;
@@ -78,8 +88,8 @@
     }
 
     .neo-board-column-count {
-        background   : var(--neo-board-badge-background);
-        border-radius: 999px;
+        background   : var(--neo-board-column-count-background, var(--neo-board-badge-background));
+        border-radius: var(--neo-board-badge-border-radius);
         color        : var(--neo-board-badge-color);
         font-size    : 0.85em;
         font-variant-numeric: tabular-nums;
@@ -87,7 +97,7 @@
         padding      : 4px 8px;
 
         &.neo-board-column-wip-exceeded {
-            background: var(--neo-board-wip-color);
+            background: var(--neo-board-wip-badge-background-color, var(--neo-board-wip-color));
             color     : var(--neo-board-wip-contrast-color);
         }
     }
@@ -95,7 +105,7 @@
     .neo-board-column-collapse {
         background   : transparent;
         border       : 0;
-        border-radius: 4px;
+        border-radius: var(--neo-board-icon-button-border-radius);
         color        : inherit;
         cursor       : pointer;
         font         : inherit;
@@ -107,7 +117,7 @@
         }
 
         &:focus-visible {
-            outline       : 2px solid var(--neo-board-focus-color);
+            outline       : 2px solid var(--neo-board-outline-color-focus);
             outline-offset: 1px;
         }
     }
@@ -122,7 +132,7 @@
 /* A dragged column rides in a proxy sized from its own rect. The proxy renders outside the scope that may set
    --neo-board-column-width, so the column fills the proxy instead of falling back to the default width. */
 .neo-dragproxy > .neo-board-column {
-    box-shadow: var(--neo-board-card-shadow);
+    box-shadow: var(--neo-board-card-box-shadow);
     cursor    : grabbing;
     height    : 100%;
     min-width : 0;
@@ -130,14 +140,15 @@
 }
 
 .neo-board-column-body {
+    background-color: var(--neo-board-column-body-background, var(--neo-container-background-color));
     /* The body paints a surface, so a square corner would cover the column's arc: it follows the column's inner curve */
-    border-radius: 0 0 calc(var(--neo-board-radius) - 1px) calc(var(--neo-board-radius) - 1px);
+    border-radius: 0 0 calc(var(--neo-board-column-border-radius, var(--neo-board-border-radius)) - var(--neo-board-column-border-width)) calc(var(--neo-board-column-border-radius, var(--neo-board-border-radius)) - var(--neo-board-column-border-width));
     box-sizing   : border-box;
     flex         : 1 1 auto;
     min-height   : 120px;
     overflow-anchor: none;
     overflow-y   : auto;
-    padding      : 4px 10px 12px;
+    padding      : var(--neo-board-column-body-padding);
 }
 
 .neo-board-column-cards {

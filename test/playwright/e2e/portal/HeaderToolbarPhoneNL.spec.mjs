@@ -89,7 +89,9 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
         })
     }
 
-    test('at 360px wide #/examples fits all 8 header targets under fallback sans-serif when Google Fonts is blocked', async ({neuralLink, page}) => {
+    test('at 360px wide #/examples fits all 8 header targets under fallback sans-serif when its web fonts are blocked', async ({neuralLink, page}) => {
+        // The engine ships theme Neo's faces (`resources/fonts`); Google still serves Source Serif 4
+        await page.route('**/resources/fonts/**', route => route.abort());
         await page.route('**/*fonts.googleapis.com/**', route => route.abort());
         await page.setViewportSize({width: 360, height: 844});
         await page.goto('/apps/portal/index.html#/examples');

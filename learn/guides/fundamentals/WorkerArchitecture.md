@@ -30,7 +30,8 @@ This is where your code lives. The App worker hosts:
 *   Business logic.
 
 ### 3. The VDom Worker (The Diffing Engine)
-A dedicated worker for comparing VDOM trees. When a component changes, the App worker sends the new VDOM structure to this worker. It calculates the minimum set of changes (deltas) required to update the real DOM.
+An optional dedicated worker for comparing VDOM trees. By default the App worker computes the deltas locally; setting
+`useVdomWorker: true` moves the diff to this worker.
 
 ### 4. The Data Worker
 Handles data-intensive operations like sorting, filtering, and grouping large datasets inside `Neo.data.Store` instances. This prevents data crunching from blocking the UI logic in the App worker.
@@ -127,31 +128,10 @@ To simplify this, Neo.mjs components provide high-level abstractions that handle
 const componentRect = await this.getDomRect();
 ```
 
-### 2. The Triangular Communication (VDOM Updates)
-For VDOM updates, the engine uses a specialized flow to minimize latency and main-thread overhead. Instead of a simple request-response, the data flows in a triangle:
-
-1.  **App Worker:** Generates a new VDOM structure and sends it to the **VDom Worker**.
-2.  **VDom Worker:** Calculates the deltas (diff) and sends a "reply" message.
-3.  **Main Thread (Interception):** Crucially, the Main thread **intercepts** this reply. It sees the deltas, applies them to the DOM immediately via `Neo.worker.Manager.handleDomUpdate()`, and *then* forwards the success/failure confirmation to the App Worker.
-4.  **App Worker:** Receives the confirmation and resolves the promise.
-
-**Why?** This avoids an extra round-trip. If the VDom worker sent the diff back to the App worker, the App worker would then have to send it to the Main thread to be applied. The triangular path cuts out the middleman for the critical rendering path.
-
-```text
-   [App Worker]
-        |
-        | 1. VDOM Update
-        v
-   [VDom Worker]
-        |
-        | 2. Deltas (Diff)
-        |
-   [Main Thread] <--- 3. Intercept & Apply to DOM
-        |
-        | 4. Success Reply
-        v
-   [App Worker]
-```
+### 2. VDOM Updates
+By default the App worker diffs locally and sends deltas to Main. With the opt-in VDom worker, its vnode reply travels
+directly to App while deltas travel to Main. App waits for both the vnode and any required write acknowledgement before
+adopting the result. [The VDOM Engine](../vdomengine/Overview.md) maps the paths.
 
 ### 3. Direct MessageChannels (Peer-to-Peer)
 For high-frequency or heavy payloads, direct channels are used.

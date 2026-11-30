@@ -1,0 +1,7 @@
+/* A header label sits at the end in default ink; hover is an accent wash that lights the glyph. */
+:where(.neo-theme-blue-slate-light, .neo-theme-blue-slate-dark) {
+    --neo-grid-header-button-background-color-hover: color-mix(in srgb, var(--neo-color-background-accent) 12%, var(--neo-color-background-surface-raised));
+    --neo-grid-header-button-color                 : var(--neo-color-text-default);
+    --neo-grid-header-button-glyph-color-hover     : var(--neo-color-text-accent);
+    --neo-grid-header-button-justify-content       : flex-end;
+}

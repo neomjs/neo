@@ -1,9 +1,10 @@
-import {test, expect}  from '@playwright/test';
-import {execFileSync}  from 'node:child_process';
-import fs              from 'node:fs';
-import os              from 'node:os';
-import path            from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {test, expect}             from '@playwright/test';
+import {execFileSync, spawnSync}  from 'node:child_process';
+import fs                         from 'node:fs';
+import os                         from 'node:os';
+import path                       from 'node:path';
+import {fileURLToPath}            from 'node:url';
+import {compileThemeHookManifest} from '../../../../../buildScripts/util/themeHookManifest.mjs';
 
 const
     __filename = fileURLToPath(import.meta.url),
@@ -33,7 +34,7 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
 
     // execFileSync (not execSync): node is spawned directly with an argv array — no shell, so the
     // absolute scriptPath can never be interpolated into a shell command (CodeQL-clean).
-    const runBuild = (cwd) => execFileSync('node', [scriptPath, '-n', '-e', 'dev', '-t', 'all'], {cwd, encoding: 'utf8', stdio: 'pipe'});
+    const runBuild = (cwd, mode='dev', target='all') => execFileSync('node', [scriptPath, '-n', '-e', mode, '-t', target], {cwd, encoding: 'utf8', stdio: 'pipe'});
 
     const readMap = (cwd) => JSON.parse(fs.readFileSync(path.join(cwd, 'resources/theme-map.json'), 'utf8'));
 
@@ -94,6 +95,127 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         expect(keys).not.toContain('apps.demo.Fossil');  // the workspace's own fossil is not inherited
     });
 
+    test('a workspace build names a CSS folder no theme class maps to, and builds the rest', () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-skipped-'));
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+            bugs   : {url: 'https://example.invalid'},
+            name   : 'demo-workspace',
+            version: '1.0.0'
+        }));
+        writeSource(root, 'apps/demo/Widget.css');
+
+        const engineResources = path.join(root, 'node_modules/neo.mjs/resources'),
+              leftBehind      = path.join(root, 'resources/css/theme-dark/apps/demo/Widget.css');
+
+        fs.mkdirSync(engineResources, {recursive: true});
+        fs.writeFileSync(path.join(engineResources, 'theme-map.json'), JSON.stringify({Neo: {button: {Base: ['src']}}}));
+        fs.mkdirSync(path.dirname(leftBehind), {recursive: true});
+        fs.writeFileSync(leftBehind, '.x { color: blue; }\n', 'utf8');
+
+        // console.warn writes to stderr, which execFileSync does not return
+        const {status, stderr} = spawnSync('node', [scriptPath, '-n', '-e', 'dev', '-t', 'all'], {cwd: root, encoding: 'utf8'});
+
+        expect(status).toBe(0);
+        expect(stderr).toContain('Skipped resources/css/theme-dark: no theme class maps to this folder');
+        expect(mapKeys(readMap(root))).toContain('apps.demo.Widget')
+    });
+
+    test('a workspace build copies each engine font family folder into every mode it builds, never a loose file', () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-fonts-'));
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+            bugs   : {url: 'https://example.invalid'},
+            name   : 'demo-workspace',
+            version: '1.0.0'
+        }));
+        writeSource(root, 'apps/demo/Widget.css');
+
+        // `src/Global.css` reads the faces from `dist/<mode>/resources/fonts`; the engine ships them in its package
+        const engineFonts = path.join(root, 'node_modules/neo.mjs/resources/fonts');
+
+        fs.mkdirSync(path.join(engineFonts, 'source-sans-3'), {recursive: true});
+        fs.writeFileSync(path.join(engineFonts, 'source-sans-3/Face.woff2'), 'face', 'utf8');
+        fs.writeFileSync(path.join(engineFonts, 'source-sans-3/LICENSE.md'), 'license', 'utf8');
+        fs.writeFileSync(path.join(engineFonts, 'AppOnly.otf'), 'app', 'utf8');
+
+        runBuild(root, 'all');
+
+        for (const mode of ['development', 'esm', 'production']) {
+            const fonts = path.join(root, 'dist', mode, 'resources/fonts');
+
+            expect(fs.readFileSync(path.join(fonts, 'source-sans-3/Face.woff2'), 'utf8')).toBe('face');
+            expect(fs.readFileSync(path.join(fonts, 'source-sans-3/LICENSE.md'), 'utf8')).toBe('license');
+            expect(fs.existsSync(path.join(fonts, 'AppOnly.otf'))).toBe(false)
+        }
+    });
+
+    test('publishes the same effective hook manifest in source and all build modes', () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-hooks-'));
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({name: 'demo-workspace', version: '1.0.0'}));
+
+        const engine = path.join(root, 'node_modules/neo.mjs'),
+              sheets = new Map(),
+              write  = (base, file, css) => {
+                  const target = path.join(base, 'resources/css', file);
+                  fs.mkdirSync(path.dirname(target), {recursive: true});
+                  fs.writeFileSync(target, css);
+                  sheets.set(file, css)
+              };
+
+        write(engine, 'theme-neo/Global.css', '.neo-theme-neo-dark {--neo-color-focus-ring: blue; --neo-palette-accent-200: blue}');
+        write(engine, 'src/button/Base.css', '.old {color: var(--neo-button-retired-color)}');
+        write(root, 'src/button/Base.css', '.button:hover {background-color: var(--neo-button-primary-background-color-hover); content: "var(--neo-button-fiction-color)"}');
+        write(root, 'theme-base/button/Base.css', '.neo-theme-neo-dark {--neo-button-primary-background-color-hover: var(--neo-color-focus-ring)}');
+        write(engine, 'theme-base/list/Base.css', '.neo-theme-neo-dark {--neo-list-border-color: var(--neo-color-focus-ring)}');
+        write(root, 'src/app/content/SectionsList.css', '.sections-list { &:hover { border-color: var(--neo-list-border-color); outline-color: var(--neo-list-border-color-focus); } }');
+        write(root, 'src/apps/workstation/Viewport.css', '.workstation {--neo-list-border-color: var(--neo-color-text-default)}');
+        write(root, 'theme-base/examples/list/Viewport.css', '.neo-theme-neo-dark {--neo-list-example-color: red}');
+
+        runBuild(root, 'all');
+
+        const resource = 'resources/theme-hooks.json',
+              bytes    = fs.readFileSync(path.join(root, resource), 'utf8');
+
+        for (const mode of ['development', 'esm', 'production']) {
+            expect(fs.readFileSync(path.join(root, 'dist', mode, resource), 'utf8')).toBe(bytes)
+        }
+
+        // A revision-bound reader supplies effective paths and text, without an output directory.
+        sheets.set('apps/Global.css', '.app {--neo-color-text-danger: red}');
+        sheets.set('examples/Global.css', '.example {--neo-color-text-success: green}');
+        expect(JSON.stringify(compileThemeHookManifest([...sheets].reverse()))).toBe(bytes);
+
+        expect(JSON.parse(bytes)).toEqual({
+            schemaVersion: 1,
+            roles        : ['--neo-color-focus-ring'],
+            components   : {
+                'app/content/SectionsList.css': [{
+                    name      : '--neo-list-border-color',
+                    declaredIn: ['theme-base/list/Base.css'],
+                    roles     : ['--neo-color-focus-ring'],
+                    readers   : [{property: 'border-color', selector: '.sections-list › &:hover', line: 1}]
+                }, {
+                    name      : '--neo-list-border-color-focus',
+                    declaredIn: [],
+                    roles     : [],
+                    readers   : [{property: 'outline-color', selector: '.sections-list › &:hover', line: 1}]
+                }],
+                'button/Base.css': [{
+                    name      : '--neo-button-primary-background-color-hover',
+                    declaredIn: ['theme-base/button/Base.css'],
+                    roles     : ['--neo-color-focus-ring'],
+                    readers   : [{property: 'background-color', selector: '.button:hover', line: 1}]
+                }],
+                'list/Base.css': [{
+                    name      : '--neo-list-border-color',
+                    declaredIn: ['theme-base/list/Base.css'],
+                    roles     : ['--neo-color-focus-ring'],
+                    readers   : []
+                }]
+            }
+        });
+        expect(readMap(root)).not.toHaveProperty('components')
+    });
+
     test('a workspace merges and deduplicates framework and workspace theme-* folders for selection and build (#3638)', () => {
         root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-merge-'));
         fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
@@ -118,19 +240,28 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         };
 
         writeSource(root, 'apps/demo/Widget.css');
-        writeThemeSource(engineRoot, 'theme-neo-dark',  'button/Base.css');
-        writeThemeSource(engineRoot, 'theme-neo-light', 'button/Base.css');
-        writeThemeSource(root,       'theme-neo-dark',  'apps/demo/Widget.css');
-        writeThemeSource(root,       'theme-workspace', 'apps/demo/Widget.css');
+        writeThemeSource(engineRoot, 'theme-neo-dark',      'Global.css');
+        writeThemeSource(engineRoot, 'theme-neo-light',     'Global.css');
+        fs.writeFileSync(path.join(engineRoot, 'resources/css/theme-neo-dark/Global.css'),  ':where(.neo-theme-neo-dark) { --x: 1; }\n',  'utf8');
+        fs.writeFileSync(path.join(engineRoot, 'resources/css/theme-neo-light/Global.css'), ':where(.neo-theme-neo-light) { --x: 1; }\n', 'utf8');
+        writeThemeSource(engineRoot, 'theme-neo-dark',      'button/Base.css');
+        writeThemeSource(engineRoot, 'theme-neo-light',     'button/Base.css');
+        writeThemeSource(root,       'theme-neo-dark',      'apps/demo/Widget.css');
+        fs.mkdirSync(path.join(root, 'resources/css/theme-workspace'), {recursive: true});
+        fs.writeFileSync(path.join(root, 'resources/css/theme-workspace/Global.css'), ':where(.neo-theme-workspace) { --x: 1; }\n', 'utf8');
+        writeThemeSource(root,       'theme-workspace',     'apps/demo/Widget.css');
+        writeThemeSource(root,       'not-a-theme-helper',  'apps/demo/Ignored.css');
 
         const helpOutput = execFileSync('node', [scriptPath, '--help'], {cwd: root, encoding: 'utf8', stdio: 'pipe'});
         expect(helpOutput).toContain('all, theme-neo-dark, theme-neo-light, theme-workspace');
+        expect(helpOutput).not.toContain('not-a-theme-helper');
 
         runBuild(root);
 
         const map = readMap(root);
         expect(map.Neo.button.Base).toEqual(expect.arrayContaining(['theme-neo-dark', 'theme-neo-light']));
         expect(map.apps.demo.Widget).toEqual(expect.arrayContaining(['src', 'theme-neo-dark', 'theme-workspace']));
+        expect(map.apps.demo.Ignored).toBeUndefined();
     });
 
     test('a workspace builds the sheets of a declaring dependency, ignores non-declaring and unlisted packages, and lets the workspace overlay same-path files (#20260)', () => {
@@ -184,9 +315,11 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         };
 
         // Engine supplies theme-neo-light; declaring package adds src + theme-neo-dark; workspace overlays Shared.css
+        writeFile(engineRoot,    'resources/css/theme-neo-light/Global.css',            ':where(.neo-theme-neo-light) { --x: 1; }\n');
         writeFile(engineRoot,    'resources/css/theme-neo-light/button/Base.css',       '.neo-btn { color: white; }\n');
         writeFile(declaringRoot, 'resources/css/src/apps/ext/Row.css',                  '.ext-row { color: green; }\n');
         writeFile(declaringRoot, 'resources/css/src/apps/ext/Shared.css',               '.ext-shared { color: green; }\n');
+        writeFile(declaringRoot, 'resources/css/theme-neo-dark/Global.css',             ':where(.neo-theme-neo-dark) { --x: 1; }\n');
         writeFile(declaringRoot, 'resources/css/theme-neo-dark/apps/ext/Row.css',       '.ext-row { color: cyan; }\n');
         writeFile(plainRoot,     'resources/css/src/apps/plain/Ignored.css',            '.plain { color: red; }\n');
         writeFile(unlistedRoot,  'resources/css/src/apps/unlisted/Ignored.css',         '.unlisted { color: red; }\n');
@@ -219,4 +352,141 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         expect(fs.existsSync(path.join(root, 'dist/development/css/src/apps/plain/Ignored.css'))).toBe(false);
         expect(fs.existsSync(path.join(root, 'dist/development/css/src/apps/unlisted/Ignored.css'))).toBe(false);
     });
+
+    test('derives class-to-folders from Global.css selectors, admitting theme-base and multi-class folders without name derivation', () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-class-map-'));
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+            bugs   : {url: 'https://example.invalid'},
+            name   : 'neo.mjs-fixture',
+            version: '1.0.0'
+        }));
+
+        const writeCss = (relPath, css) => {
+            const filePath = path.join(root, 'resources/css', relPath);
+            fs.mkdirSync(path.dirname(filePath), {recursive: true});
+            fs.writeFileSync(filePath, css, 'utf8');
+        };
+
+        writeCss('src/Global.css', ':where([class^="neo-theme-"]) { --neo-duration-fast: 120ms; } .neo-theme-scope { color-scheme: var(--neo-color-scheme); }\n');
+        writeCss('src/button/Base.css', '.neo-button { color: var(--neo-button-color); }\n');
+        writeCss('theme-base/button/Base.css', '[class*="neo-theme-"] { --neo-button-color: var(--neo-color-text-default); }\n');
+        // Folder name intentionally differs from both declared classes, while theme-neo-dark coexists during migration
+        writeCss('shared-neo/Global.css', [
+            '/* .neo-theme-commented-out { --ignored: 1; } */',
+            '.neo-theme-neo-light { --neo-color-scheme: light; }',
+            '.neo-theme-neo-dark  { --neo-color-scheme: dark; }',
+            ':where(.neo-theme-neo-light, .neo-theme-neo-dark) { --neo-color-text-default: #111; }'
+        ].join('\n'));
+        writeCss('shared-neo/button/Base.css', ':where(.neo-theme-neo-light, .neo-theme-neo-dark) { --button-gap: 4px; }\n');
+        writeCss('theme-neo-dark/Global.css', ':where(.neo-theme-neo-dark) { --legacy-dark: 1; }\n');
+        writeCss('theme-dark/Global.css', ':root .neo-theme-dark { --neo-color-scheme: dark; }\n');
+
+        runBuild(root);
+
+        const map = readMap(root);
+
+        expect(map.themes).toEqual({
+            'neo-theme-dark'     : ['theme-dark'],
+            'neo-theme-neo-dark' : ['shared-neo', 'theme-neo-dark'],
+            'neo-theme-neo-light': ['shared-neo']
+        });
+        expect(map.Neo.button.Base).toEqual(['src', 'shared-neo', 'theme-base']);
+        expect(fs.existsSync(path.join(root, 'dist/development/css/theme-base/button/Base.css'))).toBe(true);
+        expect(fs.existsSync(path.join(root, 'dist/development/css/shared-neo/Global.css'))).toBe(true);
+    });
+
+
+    const writeTargetCss = (base, relativePath, css) => {
+        const filePath = path.join(base, 'resources/css', relativePath);
+        fs.mkdirSync(path.dirname(filePath), {recursive: true});
+        fs.writeFileSync(filePath, css);
+        return filePath
+    };
+
+    const seedTargetWorkspace = () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-targeted-themes-'));
+
+        const engine = path.join(root, 'node_modules/neo.mjs');
+
+        fs.mkdirSync(engine, {recursive: true});
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({name: 'demo-workspace', version: '1.0.0'}));
+        fs.writeFileSync(path.join(engine, 'package.json'), JSON.stringify({name: 'neo.mjs', version: '1.0.0'}));
+
+        writeTargetCss(engine, 'src/desktop/AppWindow.css', '.neo-window { color: var(--window-color); }');
+        writeTargetCss(engine, 'theme-base/desktop/AppWindow.css', '[class^="neo-theme-"] { --window-color: navy; }');
+        writeTargetCss(root, 'theme-base/desktop/AppWindow.css', '[class^="neo-theme-"] { --window-color: teal; }');
+        writeTargetCss(engine, 'theme-neo/Global.css', '.neo-theme-neo-light { --neo-color-scheme: light; }');
+        writeTargetCss(engine, 'theme-neo/desktop/AppWindow.css', '.neo-theme-neo-light { --window-color: rebeccapurple; }');
+        writeTargetCss(engine, 'theme-neo/desktop/Retired.css', '.neo-theme-neo-light { --old-window-color: navy; }');
+        writeTargetCss(root, 'theme-studio/Global.css', '.neo-theme-studio-light { --neo-color-scheme: light; }');
+        writeTargetCss(root, 'theme-studio/desktop/AppWindow.css', '.neo-theme-studio-light { --window-color: blue; }');
+
+        return engine
+    };
+
+    test('a clean targeted build includes shared component CSS without building another theme', () => {
+        seedTargetWorkspace();
+        runBuild(root, 'dev', 'theme-studio');
+
+        const map = readMap(root),
+              css = path.join(root, 'dist/development/css');
+
+        expect(map.Neo.desktop.AppWindow).toEqual(['src', 'theme-base', 'theme-studio']);
+        expect(fs.readFileSync(path.join(css, 'theme-base/desktop/AppWindow.css'), 'utf8')).toContain('--window-color: teal');
+        expect(fs.existsSync(path.join(css, 'theme-studio/desktop/AppWindow.css'))).toBe(true);
+        expect(fs.existsSync(path.join(css, 'theme-neo'))).toBe(false);
+    });
+
+    test('a targeted rebuild registers untouched compiled sheets only where their current source exists', () => {
+        const engine = seedTargetWorkspace();
+        runBuild(root);
+
+        const css          = path.join(root, 'dist/development/css/theme-neo/desktop'),
+              compiled     = path.join(css, 'AppWindow.css'),
+              original     = fs.readFileSync(compiled, 'utf8'),
+              retiredSheet = path.join(css, 'Retired.css');
+
+        expect(readMap(root).Neo.desktop.AppWindow).toContain('theme-neo');
+        expect(fs.existsSync(retiredSheet)).toBe(true);
+        fs.unlinkSync(path.join(engine, 'resources/css/theme-neo/desktop/Retired.css'));
+        writeTargetCss(engine, 'theme-neo/desktop/AppWindow.css', '.neo-theme-neo-light { --window-color: red; }');
+
+        runBuild(root, 'all', 'theme-studio');
+
+        const readEnvironment = mode => JSON.parse(fs.readFileSync(path.join(root, 'dist', mode, 'resources/theme-map.json'), 'utf8')),
+              development     = readEnvironment('development'),
+              esm             = readEnvironment('esm'),
+              production      = readEnvironment('production');
+
+        expect(development.Neo.desktop.AppWindow).toEqual(['src', 'theme-base', 'theme-neo', 'theme-studio']);
+        expect(development.Neo.desktop.Retired).toBeUndefined();
+        expect(fs.existsSync(retiredSheet)).toBe(true);
+        expect(fs.readFileSync(compiled, 'utf8')).toBe(original);
+        expect(esm.Neo.desktop.AppWindow).toEqual(['src', 'theme-base', 'theme-studio']);
+        expect(production.Neo.desktop.AppWindow).toEqual(esm.Neo.desktop.AppWindow);
+        expect(fs.existsSync(path.join(root, 'dist/esm/css/theme-neo'))).toBe(false);
+        expect(readMap(root)).toEqual(development);
+
+        for (const mode of ['esm', 'prod']) {
+            runBuild(root, mode, 'theme-studio');
+            expect(readMap(root)).toEqual(development);
+        }
+
+        fs.unlinkSync(path.join(root, 'resources/theme-map.json'));
+        runBuild(root, 'prod', 'theme-studio');
+        expect(readMap(root)).toEqual(development);
+    });
+
+    for (const [option, environment] of [['esm', 'esm'], ['prod', 'production']]) {
+        test(`a clean ${option}-only build can seed the missing root theme map`, () => {
+            seedTargetWorkspace();
+            runBuild(root, option, 'theme-studio');
+
+            const builtMap = JSON.parse(fs.readFileSync(path.join(root, 'dist', environment, 'resources/theme-map.json'), 'utf8'));
+
+            expect(readMap(root)).toEqual(builtMap);
+            expect(builtMap.Neo.desktop.AppWindow).toEqual(['src', 'theme-base', 'theme-studio']);
+            expect(fs.existsSync(path.join(root, 'dist/development'))).toBe(false);
+        });
+    }
 });

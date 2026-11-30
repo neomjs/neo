@@ -1,0 +1,60 @@
+import LivePreview from '../../../../src/code/LivePreview.mjs';
+import Card        from './Base.mjs';
+
+/**
+ * The source the editor shows: a button whose text counts its clicks. The executor resolves its imports against
+ * `src/code/`.
+ * @type {String}
+ */
+const SOURCE = `import {defineComponent, useConfig} from '../functional/_export.mjs';
+import Button                       from '../button/Base.mjs';
+
+export default defineComponent({
+    config: {
+        className: 'Neo.examples.theme.kitchenSink.Counter'
+    },
+
+    createVdom() {
+        const [count, setCount] = useConfig(0);
+
+        return {
+            cn: [{
+                module : Button,
+                text   : \`Count: \${count}\`,
+                handler: () => setCount(prev => prev + 1)
+            }]
+        }
+    }
+});
+`;
+
+/**
+ * @summary The code editor with its source and preview tabs.
+ * @class Neo.examples.theme.kitchenSink.card.Code
+ * @extends Neo.examples.theme.kitchenSink.card.Base
+ */
+class CodeCard extends Card {
+    static config = {
+        /**
+         * @member {String} className='Neo.examples.theme.kitchenSink.card.Code'
+         * @protected
+         */
+        className: 'Neo.examples.theme.kitchenSink.card.Code',
+        /**
+         * @member {Object} items
+         * @reactive
+         */
+        items: {
+            heading: {text: 'Code'},
+            purpose: {text: 'Edits and runs source: the editor, its tabs and the live preview.'},
+            body   : {items: [{
+                module    : LivePreview,
+                activeView: 'source',
+                language  : 'neomjs',
+                value     : SOURCE
+            }]}
+        }
+    }
+}
+
+export default Neo.setupClass(CodeCard);

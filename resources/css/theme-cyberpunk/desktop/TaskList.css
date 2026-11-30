@@ -1,6 +1,10 @@
 :where(.neo-theme-cyberpunk) { /* .neo-desktop-task-list: the --cyber-* ink, cyan for the open task */
-    --desktop-task-list-accent-color                : var(--cyber-cyan);
-    --desktop-task-list-color                       : var(--cyber-text);
-    --desktop-task-list-item-background-color-active: color-mix(in srgb, var(--cyber-cyan) 16%, transparent);
-    --desktop-task-list-item-background-color-hover : color-mix(in srgb, var(--cyber-cyan) 8%, transparent);
+    --neo-desktop-task-list-accent-color                : var(--neo-color-text-accent);
+    --neo-desktop-task-list-color                       : var(--neo-color-text-default);
+    --neo-desktop-task-list-icon-color                  : #fff;
+    --neo-desktop-task-list-item-background-color-active: color-mix(in srgb, var(--neo-color-background-accent) 16%, transparent);
+    --neo-desktop-task-list-item-background-color-hover : color-mix(in srgb, var(--neo-color-background-accent) 8%, transparent);
+    --neo-desktop-task-border-radius                    : 12px;
+    --neo-desktop-task-indicator-border-radius          : 2px;
+    --neo-desktop-task-icon-border-radius               : 8px;
 }

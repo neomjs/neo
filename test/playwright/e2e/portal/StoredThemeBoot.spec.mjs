@@ -1,4 +1,5 @@
 import {expect, test} from '../../fixtures.mjs';
+import {toRgb}        from '../../util/srgb.mjs';
 
 /**
  * A stored `portalTheme` preference must reach the whole page, not one half of it.
@@ -6,7 +7,7 @@ import {expect, test} from '../../fixtures.mjs';
  * With `localStorage.portalTheme = 'neo-theme-neo-light'` stored, the
  * preference DOES arrive: `div#neo-viewport-1` carries `neo-theme-neo-light`. `document.body` keeps
  * `neo-theme-neo-dark`, because the body class is written ONCE on the main thread by
- * `main.addon.Stylesheet#addGlobalCss` from the static `Neo.config.themes[0]` — before any worker runs —
+ * `main.addon.Stylesheet#construct` from the static `Neo.config.themes[0]` — before any worker runs —
  * and nothing in the theme path ever rewrites it. The only other body-class writer in `src/` is
  * `main.DomAccess#setBodyCls`, whose sole caller repo-wide is `apps/shareddialog`.
  *
@@ -26,7 +27,7 @@ import {expect, test} from '../../fixtures.mjs';
  *
  * ## The liveness arm is load-bearing, not ceremony
  *
- * `addGlobalCss` stamps `themes[0]` from the MAIN thread, and the portal declares
+ * `Stylesheet#construct` stamps `themes[0]` from the MAIN thread, and the portal declares
  * `neo-theme-neo-dark` first. A portal that never boots therefore still shows `neo-theme-neo-dark` on
  * the body and still fails the light arm, for an unrelated reason — a dead page is indistinguishable
  * from the defect at the body class alone. `booted()` separates them and runs before every assertion.
@@ -64,28 +65,44 @@ async function booted(page) {
 }
 
 /**
- * Reads the theme class and the resolved colours of both surfaces in one pass.
+ * @summary Reads the theme class and resolved sRGB colours of both surfaces in one pass, rasterizing CSS
+ * Color 4 values (`oklch()`, `color()`, `rgb()`) through a 1x1 canvas so `contrastRatio` measures painted sRGB.
  * @param {import('@playwright/test').Page} page
  * @returns {Promise<{body: Object, viewport: Object}>}
  */
 function readSurfaces(page) {
     return page.evaluate(() => {
-        const read = el => {
-            const style = getComputedStyle(el);
+        const
+            canvas = document.createElement('canvas'),
+            ctx    = canvas.getContext('2d', {willReadFrequently: true}),
+            toRgb  = cssColor => {
+                ctx.clearRect(0, 0, 1, 1);
+                ctx.fillStyle = cssColor;
+                ctx.fillRect(0, 0, 1, 1);
 
-            return {
-                theme     : [...el.classList].filter(cls => cls.startsWith('neo-theme-')),
-                background: style.backgroundColor,
-                color     : style.color
-            }
-        };
+                const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+
+                return `rgb(${r}, ${g}, ${b})`
+            },
+            read   = el => {
+                const style = getComputedStyle(el);
+
+                return {
+                    theme     : [...el.classList].filter(cls => cls.startsWith('neo-theme-')),
+                    background: toRgb(style.backgroundColor),
+                    color     : toRgb(style.color)
+                }
+            };
+
+        canvas.width  = 1;
+        canvas.height = 1;
 
         return {body: read(document.body), viewport: read(document.querySelector('#neo-viewport-1'))}
     })
 }
 
 /**
- * WCAG relative-luminance contrast ratio between two `rgb(r, g, b)` strings.
+ * WCAG relative-luminance contrast ratio between two computed colour strings (`rgb()` or `oklch()`).
  *
  * Asserting the ratio rather than an exact colour keeps the arm from pinning the palette: a theme
  * may restyle freely, and only a pairing drawn from two DIFFERENT themes collapses toward 1:1.
@@ -95,7 +112,7 @@ function readSurfaces(page) {
  */
 function contrastRatio(a, b) {
     const luminance = value => {
-        const [r, g, b] = value.match(/\d+/g).slice(0, 3).map(channel => {
+        const [r, g, b] = toRgb(value).match(/[\d.]+/g).slice(0, 3).map(channel => {
             const part = Number(channel) / 255;
 
             return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4

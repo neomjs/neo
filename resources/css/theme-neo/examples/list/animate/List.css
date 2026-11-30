@@ -1,0 +1,13 @@
+:where(.neo-theme-neo-light) {
+    --animated-list-accent-text-color       : #3E63DD;
+    --animated-list-border-color            : #D3D7D2;
+    --animated-list-surface-background-color: #fafafa;
+    --animated-list-text-color              : #0E0F0D;
+}
+
+:where(.neo-theme-neo-dark) {
+    --animated-list-accent-text-color       : #5472E4;
+    --animated-list-border-color            : #43495C;
+    --animated-list-surface-background-color: #0D0F12;
+    --animated-list-text-color              : #F0F1F4;
+}

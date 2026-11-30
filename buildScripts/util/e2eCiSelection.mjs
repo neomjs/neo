@@ -68,6 +68,7 @@ export const RUN_PATHS = [
     'test/playwright/e2e/rendering/ContextMenuNL.spec.mjs',
     'test/playwright/e2e/rendering/DeltaCoherenceRegistryNL.spec.mjs',
     'test/playwright/e2e/rendering/DeltaUpdatesChangeNodeName.spec.mjs',
+    'test/playwright/e2e/rendering/DirectVdomReplyNL.spec.mjs',
     'test/playwright/e2e/rendering/FocusHistoryMultiWindowNL.spec.mjs',
     'test/playwright/e2e/rendering/GraphScene.spec.mjs',
     'test/playwright/e2e/rendering/InputModalityMultiWindow.spec.mjs',
@@ -82,6 +83,7 @@ export const RUN_PATHS = [
     'test/playwright/e2e/rendering/TooltipExampleMultiWindow.spec.mjs',
     'test/playwright/e2e/rendering/TooltipMountFlightNL.spec.mjs',
     'test/playwright/e2e/rendering/TooltipWindowSequenceNL.spec.mjs',
+    'test/playwright/e2e/rendering/TwoThreadPipelineNL.spec.mjs',
     'test/playwright/e2e/rendering/ViewTransitionReveal.spec.mjs',
     'test/playwright/e2e/rendering/WorkerCanvas.spec.mjs',
     'test/playwright/e2e/rendering/YieldedMoveCoalescingNL.spec.mjs',
@@ -128,6 +130,7 @@ export const RUN_PATHS = [
     'test/playwright/e2e/workstation/WorkstationPopupReturnNL.spec.mjs',
     'test/playwright/e2e/workstation/WorkstationPopupTabDragNL.spec.mjs',
     'test/playwright/e2e/workstation/WorkstationPopupTargetCloseNL.spec.mjs',
+    'test/playwright/e2e/workstation/WorkstationProductPaletteNL.spec.mjs',
     'test/playwright/e2e/workstation/WorkstationRailsOutermostNL.spec.mjs',
     'test/playwright/e2e/workstation/WorkstationReclaimEmbodimentNL.spec.mjs',
     'test/playwright/e2e/workstation/WorkstationReopenedPopupReturnNL.spec.mjs',
@@ -176,11 +179,12 @@ export const EXCLUSIONS = [{
  */
 export const LOCAL_ONLY = [{
     kind  : 'cause',
-    reason: 'They test the WebSocket Bridge itself: its sessions, a child app\'s connect and writer arbitration',
+    reason: 'They need a real WebSocket Bridge to test sessions, child app connection, writer arbitration and replay cleanup',
     specs : [
         'neural-link/ChildappConnect.spec.mjs',
         'neural-link/Fixture.spec.mjs',
         'write-guard/DisconnectReleaseNL.spec.mjs',
+        'write-guard/GestureWriterLockNL.spec.mjs',
         'write-guard/MultiWriterNL.spec.mjs'
     ]
 }, {
@@ -213,10 +217,12 @@ export const QUARANTINES = [];
 
 /**
  * The shard count the engine tier's full population runs on. A selection gets proportionally fewer shards, so each
- * shard keeps the test time a full run gives it: a smaller selection costs fewer jobs, not shorter ones.
+ * shard keeps the test time a full run gives it: a smaller selection costs fewer jobs, not shorter ones. A shard
+ * planned at the run step's six-minute ceiling times out on ordinary runner variance, so the count keeps the plan
+ * near five minutes: recount once {@link ENGINE_DURATIONS} totals more than 300 s per shard.
  * @member {{engine: Number}} FULL_SHARDS
  */
-export const FULL_SHARDS = {engine: 15};
+export const FULL_SHARDS = {engine: 20};
 
 /**
  * Measured seconds per engine-tier spec file, which {@link balancedShard} balances the tier's shards by.

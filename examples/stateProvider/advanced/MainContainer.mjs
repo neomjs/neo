@@ -137,10 +137,10 @@ class MainContainer extends Viewport {
                         layout: 'base',
                         items : [{
                             module   : Button,
-                            cls      : ['sp-btn-primary'],
                             handler  : 'onOpenDialogClick',
                             iconCls  : 'fa fa-window-maximize',
                             reference: 'open-dialog-button',
+                            ui       : 'primary',
                             bind     : {text: data => data.dialogOpen ? 'Close dialog' : 'Edit in dialog'}
                         }, {
                             module   : Button,

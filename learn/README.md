@@ -1,6 +1,6 @@
 # Neo.mjs Learning Base
 
-Neo.mjs is a complete application platform — 513 classes from grid to forms to calendar to dashboards — for every desktop and mobile web application, with a multi-threaded runtime that goes where single-threaded libraries cannot. It builds the applications teams build with [Angular, React or Vue](./comparisons/Overview.md) today, at [feature parity with Ext JS](./comparisons/NeoVsExtJs.md) and generations ahead of it in architecture, for desktop and mobile browsers.
+Neo.mjs is a complete application platform — 514 classes from grid to forms to calendar to dashboards — for every desktop and mobile web application, with a multi-threaded runtime that goes where single-threaded libraries cannot. It builds the applications teams build with [Angular, React or Vue](./comparisons/Overview.md) today, at [feature parity with Ext JS](./comparisons/NeoVsExtJs.md) and generations ahead of it in architecture, for desktop and mobile browsers.
 
 These Markdown documents power the interactive learning portal on [neomjs.com](https://neomjs.com/#/learn) (complete with live editable previews that can tear out into separate browser windows) and serve as the primary documentation corpus for the **Neo.mjs Knowledge Base MCP Server**.
 
@@ -26,7 +26,7 @@ If you are building any desktop or mobile web application — from everyday form
 1. **[Introduction](./benefits/Introduction.md)** & **[Architecture Overview](./benefits/ArchitectureOverview.md):** How the Off-Main-Thread worker topology, JSON blueprints, and the Neural Link fit together.
 2. **[Getting Started](./gettingstarted/Workspaces.md):** Create your first workspace (`npx neo-app`), run unbundled ES modules in `dev` mode, and inspect how components mount across workers.
 3. **[Guides](./guides/fundamentals/CodebaseOverview.md):**
-   - **Fundamentals & Core Engine:** Class system (`Neo.setupClass`), reactive config descriptors (`beforeSet*` / `afterSet*`), and component lifecycle across all `513` platform classes.
+   - **Fundamentals & Core Engine:** Class system (`Neo.setupClass`), reactive config descriptors (`beforeSet*` / `afterSet*`), and component lifecycle across all `514` platform classes.
    - **Data Handling, Forms & Grids:** `Neo.data.Store`, `Neo.data.Model`, hierarchical `state.Provider`, the `26`-field [Forms Engine](./benefits/body/FormsEngine.md), and buffered `Neo.grid.Container` rendering.
    - **UI Building Blocks, Addons & Multi-Window Docking:** The `42`-class dock-layout and cross-window tear-out shelf (`DockContainer`, `DockZone`, `Workspace`, `Perspectives`), `8` layouts, and `40` main-thread addons.
 4. **[Tutorials](./tutorials/DockLayoutsFirstLayout.md):** Step-by-step application walkthroughs with runnable live-preview examples.
@@ -61,7 +61,7 @@ The navigation structure of the learning base is defined in [`learn/tree.json`](
 | 3 | **Getting Started** | [`learn/gettingstarted/`](./gettingstarted/Workspaces.md) | Workspaces, component blueprints, config reactivity, and debugging |
 | 4 | **Brain Interface, Fleet & Agent Tooling** | [`learn/agentos/`](./agentos/FleetManagerArchitecture.md) | Fleet Manager, Cockpit, Neural Link, Skills, Seat Memory, and retained ADRs |
 | 5 | **Guides** | [`learn/guides/`](./guides/fundamentals/CodebaseOverview.md) | 8 groups: Fundamentals, Core Engine, UI Building Blocks (dock layouts), Data Handling, User Interaction, Testing, Specific Features, and Advanced |
-| 6 | **Tutorials** | [`learn/tutorials/`](./tutorials/DockLayoutsFirstLayout.md) | End-to-end builds (`DockLayoutsFirstLayout`, `TodoList`, `Earthquakes`, `CreatingAFunctionalButton`, `Routing`) |
+| 6 | **Tutorials** | [`learn/tutorials/`](./tutorials/DockLayoutsFirstLayout.md) | End-to-end builds ([order-review desk](./tutorials/EnterpriseGrid.md), [data-pipeline worker lab](./tutorials/DataPipelineWorkers.md), `DockLayoutsFirstLayout`, `TodoList`, `Earthquakes`, `CreatingAFunctionalButton`, `Routing`) |
 | 7 | **JavaScript Classes** | [`learn/javascript/`](./javascript/Classes.md) | Modern ES module class inheritance, private fields, and `Neo.setupClass` |
 | 8 | **Engine vs Frameworks** | [`learn/comparisons/`](./comparisons/Overview.md) | Architectural comparisons against React, Angular, Vue, Solid, Svelte, and Ext JS |
 | 9 | **Glossary** | [`learn/Glossary.md`](./Glossary.md) | Definitions of engine and Agent OS primitives (`OMT`, `VDOM`, `VNode`, `RMA`, `Neural Link`) |

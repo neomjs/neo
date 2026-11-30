@@ -153,6 +153,22 @@ test.describe('Neo.main.addon.GridDragScroll — the kinetic tail and a grid tha
         expect(addon.activeDrag, 'no drag state survives the tail').toBeNull()
     });
 
+    for (const [motion, endY] of [['stationary', 300], ['moving', 260]]) {
+        test(`a ${motion} touch release with same-millisecond samples keeps the scroll position and schedules no frame`, () => {
+            const registration = fakeRegistration('grid-1'),
+                  time         = Date.now();
+
+            addon.startDrag({id: registration.id, registration}, 100, 300, 'touch');
+            addon.activeDrag.history = [{time, x: 100, y: 300}, {time, x: 100, y: endY}];
+            addon.onDragEnd({type: 'touchend'});
+
+            expect(frames.queue.size).toBe(0);
+            expect(addon.activeDrag).toBeNull();
+            expect(registration.bodyElement.scrollTop).toBe(500);
+            expect(registration.containerElement.scrollLeft).toBe(0)
+        })
+    }
+
     test('unregister during a kinetic tail neither throws nor leaves state behind', () => {
         const registration = fakeRegistration('grid-1');
 
@@ -345,5 +361,350 @@ test.describe('Neo.main.addon.GridDragScroll — a grid nested in another grid\'
 
         expect(addon.monitorDrag).toBeNull();
         expect(timers).toBe(0)
+    })
+});
+
+test.describe('Neo.main.addon.GridDragScroll — touch cancellation and multi-contact interruption', () => {
+    let addon, grid, previousHasTouch;
+
+    const touch = (identifier, clientX, clientY) => ({identifier, clientX, clientY});
+
+    const dispatchDoc = (type, init = {}) => {
+        const event = Object.assign(new Event(type, {bubbles: true, cancelable: true}), init);
+        documentRef.dispatchEvent(event);
+        return event
+    };
+
+    // A touch's target is a node that takes listeners, as in the browser
+    const fakeCell = () => Object.assign(new EventTarget(), fakeElement('neo-grid-cell'));
+
+    const startTouchOnGrid = (touches, changedTouches = touches, target = fakeCell()) => {
+        const path  = [target, fakeElement('neo-grid-row'), grid.bodyElement],
+              event = {
+                  type         : 'touchstart',
+                  touches,
+                  changedTouches,
+                  currentTarget: grid.bodyElement,
+                  target,
+                  composedPath : () => path
+              };
+
+        addon.onDragStart(event);
+        return event
+    };
+
+    test.beforeEach(() => {
+        installGlobals();
+        frames.queue.clear();
+        frames.cancelled.length = 0;
+
+        previousHasTouch          = Neo.config.hasTouchEvents;
+        Neo.config.hasTouchEvents = true;
+
+        addon = Neo.create(GridDragScroll, {delay: 50, minDistance: 5});
+        grid  = viewRegistration('touch-grid');
+        grid.bodyElement.scrollTop = 100;
+        addon.registrations.set('touch-grid', grid)
+    });
+
+    test.afterEach(() => {
+        addon.monitorDrag && addon.onMonitorEnd({type: 'touchcancel', touches: [], changedTouches: []});
+        addon.activeDrag  && addon.cancelActiveDrag();
+        addon.destroy?.();
+        Neo.config.hasTouchEvents = previousHasTouch
+    });
+
+    test('touchcancel during monitoring clears the timer and document listeners without arming an outside touch', async () => {
+        startTouchOnGrid([touch(13, 120, 200)]);
+        expect(addon.monitorDrag?.id).toBe('touch-grid');
+
+        dispatchDoc('touchcancel', {touches: [], changedTouches: [touch(13, 120, 200)]});
+        expect(addon.monitorDrag).toBeNull();
+
+        await new Promise(resolve => setTimeout(resolve, 70));
+
+        const outsideMove = dispatchDoc('touchmove', {
+            touches       : [touch(31, 120, 140)],
+            changedTouches: [touch(31, 120, 140)]
+        });
+
+        expect(outsideMove.defaultPrevented).toBe(false);
+        expect(addon.activeDrag).toBeNull();
+        expect(grid.bodyElement.scrollTop).toBe(100)
+    });
+
+    test('touchcancel during an active drag stops tracking without starting momentum and leaves outside moves untouched', async () => {
+        startTouchOnGrid([touch(13, 120, 260)]);
+        await new Promise(resolve => setTimeout(resolve, 65));
+
+        dispatchDoc('touchmove', {
+            touches       : [touch(13, 120, 220)],
+            changedTouches: [touch(13, 120, 220)]
+        });
+        dispatchDoc('touchmove', {
+            touches       : [touch(13, 120, 180)],
+            changedTouches: [touch(13, 120, 180)]
+        });
+
+        expect(addon.activeDrag?.listeners).toBeTruthy();
+        expect(grid.bodyElement.scrollTop).toBe(140);
+
+        dispatchDoc('touchcancel', {touches: [], changedTouches: [touch(13, 120, 180)]});
+
+        expect(addon.activeDrag).toBeNull();
+        expect(frames.queue.size, 'cancellation never schedules momentum').toBe(0);
+
+        const outsideMove = dispatchDoc('touchmove', {
+            touches       : [touch(31, 120, 120)],
+            changedTouches: [touch(31, 120, 120)]
+        });
+
+        expect(outsideMove.defaultPrevented).toBe(false);
+        expect(grid.bodyElement.scrollTop).toBe(140)
+    });
+
+    test('a second contact cannot replace bookkeeping, and partial lift releases listeners without flinging or leaking', async () => {
+        startTouchOnGrid([touch(13, 120, 260)]);
+        await new Promise(resolve => setTimeout(resolve, 65));
+
+        dispatchDoc('touchmove', {
+            touches       : [touch(13, 120, 220)],
+            changedTouches: [touch(13, 120, 220)]
+        });
+        const ownerListeners = addon.activeDrag?.listeners;
+        expect(ownerListeners).toBeTruthy();
+        expect(addon.activeDrag.touchId).toBe(13);
+
+        dispatchDoc('touchmove', {
+            touches       : [touch(13, 120, 190)],
+            changedTouches: [touch(13, 120, 190)]
+        });
+        expect(grid.bodyElement.scrollTop).toBe(130);
+
+        // Second contact 27 joins on the grid, waits past arming delay, both move, then 13 lifts while 27 remains down
+        startTouchOnGrid([touch(13, 120, 190), touch(27, 240, 260)], [touch(27, 240, 260)]);
+        expect(addon.monitorDrag, 'second contact never arms a competing monitor').toBeNull();
+        expect(addon.activeDrag?.listeners, 'owning drag bookkeeping is preserved').toBe(ownerListeners);
+
+        await new Promise(resolve => setTimeout(resolve, 65));
+
+        dispatchDoc('touchmove', {
+            touches       : [touch(13, 120, 160), touch(27, 240, 220)],
+            changedTouches: [touch(13, 120, 160), touch(27, 240, 220)]
+        });
+        expect(grid.bodyElement.scrollTop, 'owner contact 13 continues driving scroll without jumping to 27').toBe(160);
+
+        // Partial lift: 13 lifts while 27 stays down -> releases listeners without starting momentum
+        dispatchDoc('touchend', {
+            touches       : [touch(27, 240, 220)],
+            changedTouches: [touch(13, 120, 160)]
+        });
+        expect(addon.activeDrag, 'partial lift clears activeDrag').toBeNull();
+        expect(frames.queue.size, 'partial lift starts no momentum while contact 27 stays down').toBe(0);
+
+        expect(() => {
+            const remainingMove = dispatchDoc('touchmove', {
+                touches       : [touch(27, 240, 180)],
+                changedTouches: [touch(27, 240, 180)]
+            });
+            expect(remainingMove.defaultPrevented).toBe(false);
+
+            dispatchDoc('touchend', {
+                touches       : [],
+                changedTouches: [touch(27, 240, 180)]
+            })
+        }).not.toThrow();
+
+        const outsideMove = dispatchDoc('touchmove', {
+            touches       : [touch(31, 40, 40)],
+            changedTouches: [touch(31, 40, 40)]
+        });
+        expect(outsideMove.defaultPrevented).toBe(false);
+        expect(grid.bodyElement.scrollTop).toBe(160);
+
+        // Fresh one-finger drag and ordinary release still scroll and fling
+        startTouchOnGrid([touch(41, 120, 260)]);
+        await new Promise(resolve => setTimeout(resolve, 65));
+
+        dispatchDoc('touchmove', {
+            touches       : [touch(41, 120, 230)],
+            changedTouches: [touch(41, 120, 230)]
+        });
+        await new Promise(resolve => setTimeout(resolve, 20));
+        dispatchDoc('touchmove', {
+            touches       : [touch(41, 120, 180)],
+            changedTouches: [touch(41, 120, 180)]
+        });
+        expect(grid.bodyElement.scrollTop).toBe(210);
+
+        dispatchDoc('touchend', {
+            touches       : [],
+            changedTouches: [touch(41, 120, 180)]
+        });
+
+        expect(grid.bodyElement.scrollTop).toBeGreaterThan(210);
+        expect(addon.activeDrag?.animation, 'ordinary single-finger release still starts momentum').toBeTruthy();
+        pumpFrames();
+        expect(addon.activeDrag).toBeNull()
+    });
+
+    /**
+     * Holds contact 13 past the arming delay and promotes it into a tracked drag.
+     * @param {Object} [target] the node the touch starts on
+     */
+    const holdDrag = async target => {
+        startTouchOnGrid([touch(13, 120, 260)], undefined, target);
+        await new Promise(resolve => setTimeout(resolve, 65));
+
+        dispatchDoc('touchmove', {
+            touches       : [touch(13, 120, 220)],
+            changedTouches: [touch(13, 120, 220)]
+        });
+        expect(addon.activeDrag?.touchId).toBe(13)
+    };
+
+    test('a touch whose end never reached document hands the grid to the next touch', async () => {
+        await holdDrag();
+
+        // 13's touchend was lost: the next touch lists only itself
+        startTouchOnGrid([touch(41, 120, 260)]);
+        expect(addon.activeDrag, 'the stale drag is cancelled').toBeNull();
+        expect(addon.monitorDrag?.touchId, 'the new touch arms its own monitor').toBe(41);
+
+        await new Promise(resolve => setTimeout(resolve, 65));
+
+        dispatchDoc('touchmove', {
+            touches       : [touch(41, 120, 230)],
+            changedTouches: [touch(41, 120, 230)]
+        });
+        dispatchDoc('touchmove', {
+            touches       : [touch(41, 120, 200)],
+            changedTouches: [touch(41, 120, 200)]
+        });
+
+        expect(addon.activeDrag?.touchId).toBe(41);
+        expect(grid.bodyElement.scrollTop).toBe(130)
+    });
+
+    test('a new touch that reuses the lost contact\'s identifier starts fresh too', async () => {
+        await holdDrag();
+
+        // Identifiers are unique among active contacts only: the next touch may be 13 again
+        startTouchOnGrid([touch(13, 120, 260)]);
+        expect(addon.activeDrag, 'the stale drag is cancelled').toBeNull();
+        expect(addon.monitorDrag?.touchId).toBe(13);
+
+        await new Promise(resolve => setTimeout(resolve, 65));
+
+        dispatchDoc('touchmove', {
+            touches       : [touch(13, 120, 230)],
+            changedTouches: [touch(13, 120, 230)]
+        });
+        dispatchDoc('touchmove', {
+            touches       : [touch(13, 120, 200)],
+            changedTouches: [touch(13, 120, 200)]
+        });
+
+        expect(grid.bodyElement.scrollTop, 'the new drag scrolls from its own start, with no jump').toBe(130)
+    });
+
+    test('a touchend on the owning contact\'s target after it left the DOM ends the drag', async () => {
+        const cell = fakeCell();
+
+        await holdDrag(cell);
+
+        // The row re-rendered without its cell: the touchend reaches that cell, never the document
+        cell.dispatchEvent(Object.assign(new Event('touchend'), {
+            touches       : [],
+            changedTouches: [touch(13, 120, 220)]
+        }));
+
+        expect(addon.activeDrag).toBeNull();
+
+        const outsideMove = dispatchDoc('touchmove', {
+            touches       : [touch(31, 120, 120)],
+            changedTouches: [touch(31, 120, 120)]
+        });
+
+        expect(outsideMove.defaultPrevented, 'no listener of the ended drag is left').toBe(false)
+    });
+
+    test('a hidden document ends an open drag without momentum', async () => {
+        await holdDrag();
+
+        // The handler runs directly: a dispatched visibilitychange also reaches the DomEvents singleton, which
+        // posts to a worker manager this harness does not have
+        documentRef.hidden = true;
+
+        try {
+            addon.onVisibilityChange()
+        } finally {
+            delete documentRef.hidden
+        }
+
+        expect(addon.activeDrag).toBeNull();
+        expect(frames.queue.size, 'nothing was released, so nothing flings').toBe(0)
+    });
+
+    test('pointercancel and uncancelable compositor touchmove release monitoring and active drag without double-scrolling', async () => {
+        // 1. pointercancel during monitoring clears timer and listeners
+        startTouchOnGrid([touch(13, 120, 200)]);
+        expect(addon.monitorDrag?.id).toBe('touch-grid');
+
+        dispatchDoc('pointercancel', {pointerType: 'touch'});
+        expect(addon.monitorDrag).toBeNull();
+
+        await new Promise(resolve => setTimeout(resolve, 70));
+        expect(addon.activeDrag).toBeNull();
+
+        // 2. Uncancelable touchmove during monitoring releases monitor so timeout cannot arm a parallel drag
+        startTouchOnGrid([touch(14, 120, 200)]);
+        expect(addon.monitorDrag?.id).toBe('touch-grid');
+
+        const uncancelableMonitorMove = Object.assign(new Event('touchmove', {bubbles: true, cancelable: false}), {
+            touches       : [touch(14, 120, 160)],
+            changedTouches: [touch(14, 120, 160)]
+        });
+        documentRef.dispatchEvent(uncancelableMonitorMove);
+        expect(addon.monitorDrag).toBeNull();
+
+        await new Promise(resolve => setTimeout(resolve, 70));
+        expect(addon.activeDrag).toBeNull();
+        expect(grid.bodyElement.scrollTop).toBe(100);
+
+        // 3. pointercancel during active drag clears activeDrag without momentum
+        startTouchOnGrid([touch(15, 120, 260)]);
+        await new Promise(resolve => setTimeout(resolve, 65));
+        dispatchDoc('touchmove', {
+            touches       : [touch(15, 120, 220)],
+            changedTouches: [touch(15, 120, 220)]
+        });
+        dispatchDoc('touchmove', {
+            touches       : [touch(15, 120, 180)],
+            changedTouches: [touch(15, 120, 180)]
+        });
+        expect(addon.activeDrag?.listeners).toBeTruthy();
+        expect(grid.bodyElement.scrollTop).toBe(140);
+
+        dispatchDoc('pointercancel', {pointerType: 'touch'});
+        expect(addon.activeDrag).toBeNull();
+        expect(frames.queue.size).toBe(0);
+
+        // 4. Uncancelable touchmove mid-drag releases activeDrag instead of mutating scrollTop alongside native scroll
+        startTouchOnGrid([touch(16, 120, 260)]);
+        await new Promise(resolve => setTimeout(resolve, 65));
+        dispatchDoc('touchmove', {
+            touches       : [touch(16, 120, 220)],
+            changedTouches: [touch(16, 120, 220)]
+        });
+        expect(addon.activeDrag?.listeners).toBeTruthy();
+
+        const uncancelableDragMove = Object.assign(new Event('touchmove', {bubbles: true, cancelable: false}), {
+            touches       : [touch(16, 120, 170)],
+            changedTouches: [touch(16, 120, 170)]
+        });
+        documentRef.dispatchEvent(uncancelableDragMove);
+        expect(addon.activeDrag).toBeNull();
+        expect(grid.bodyElement.scrollTop).toBe(140)
     })
 });

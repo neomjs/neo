@@ -450,14 +450,15 @@ class CellEditing extends Plugin {
      * Focus leaving the embodied editor — to another cell, or out of the grid — commits a valid draft. Losing the
      * embodiment to a scroll, a lock change or an owner unmount blurs the editor too, and is neutral. Scroll and lock
      * losses return focus to the View and owe it back on {@link #onEditorReprojected}; an owner unmount restores focus
-     * once the editor mounts in the target window ({@link #onEditorMounted}).
+     * once the editor mounts in the target window ({@link #onEditorMounted}). The projected cell can already be
+     * back in range while its editor is still unmounted, so a focus leave commits only from a mounted editor.
      * @protected
      */
     onEditorFocusLeave() {
         let me        = this,
             {session} = me;
 
-        if (session && !session.blurOwed && !session.windowMoveBlur && me.isEmbodied(session)) {
+        if (session?.editor.mounted && !session.blurOwed && !session.windowMoveBlur && me.isEmbodied(session)) {
             me.completeEdit()
         } else if (session?.windowMoveBlur) {
             session.windowMoveBlur = false

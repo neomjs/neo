@@ -43,11 +43,11 @@ class BoardPane extends BoardContainer {
          * @member {Object[]} columns
          */
         columns: [
-            {status: 'backlog',     title: 'Backlog',     color: 'var(--workstation-ink-faint)'},
+            {status: 'backlog',     title: 'Backlog',     color: 'color-mix(in srgb, var(--neo-color-text-muted) 67%, var(--neo-color-background-canvas))'},
             {status: 'ready',       title: 'Ready',       color: 'var(--neo-timeline-bar-border-color)'},
-            {status: 'in-progress', title: 'In progress', color: 'var(--neo-scheduler-bar-amber-border)'},
-            {status: 'review',      title: 'Review',      color: 'var(--neo-scheduler-bar-violet-border)'},
-            {status: 'done',        title: 'Done',        color: 'var(--neo-scheduler-bar-emerald-border)'}
+            {status: 'in-progress', title: 'In progress', color: 'var(--neo-scheduler-bar-amber-border-color)'},
+            {status: 'review',      title: 'Review',      color: 'var(--neo-scheduler-bar-violet-border-color)'},
+            {status: 'done',        title: 'Done',        color: 'var(--neo-scheduler-bar-emerald-border-color)'}
         ],
         /**
          * The team, keyed as a work item's `resourceId` names its person. Borrowed, never owned.

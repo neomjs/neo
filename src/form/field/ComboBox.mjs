@@ -2,6 +2,7 @@ import {buffer}         from '../../util/Function.mjs';
 import ClassSystemUtil  from '../../util/ClassSystem.mjs';
 import ComponentManager from '../../manager/Component.mjs';
 import List             from '../../list/Base.mjs';
+import NeoArray         from '../../util/Array.mjs';
 import Picker           from './Picker.mjs';
 import Store            from '../../data/Store.mjs';
 import VDomUtil         from '../../util/VDom.mjs';
@@ -242,14 +243,26 @@ class ComboBox extends Picker {
     }
 
     /**
-     * Triggered after the inputValue config got changed
+     * @summary Synchronizes the input spelling, dirty class, and typeahead hint when `inputValue` changes.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
      */
     afterSetInputValue(value, oldValue) {
+        let me = this,
+            cls;
+
         super.afterSetInputValue(value, oldValue);
-        this.updateTypeAheadValue(value)
+
+        if (oldValue !== undefined && !me.hasNtype('chipfield')) {
+            cls = me.cls;
+            NeoArray.toggle(cls, 'neo-is-dirty', me.isDirty || (!me.programmaticValueChange && Boolean(value)));
+            me.typeAhead && (me.silentVdomUpdate = true);
+            me.cls = cls;
+            me.typeAhead && (me.silentVdomUpdate = false)
+        }
+
+        me.updateTypeAheadValue(value)
     }
 
     /**
@@ -447,7 +460,8 @@ class ComboBox extends Picker {
     }
 
     /**
-     * Triggered before the value config gets changed.
+     * Triggered before the value config gets changed. A value the field accepts, whether a record, a resolved key or
+     * `null`, supersedes a key parked for a later load. A key the store cannot resolve yet stays parked.
      * @param {Number|Object|String} value
      * @param {Number|Object|String} oldValue
      * @returns {Number|Object|String}
@@ -460,10 +474,12 @@ class ComboBox extends Picker {
 
         // getting a record, nothing to do
         if (Neo.isRecord(value)) {
+            me.preStoreLoadValue = null;
             return value
         }
 
         if (value === null) {
+            me.preStoreLoadValue = null;
             return null
         }
 
@@ -476,6 +492,7 @@ class ComboBox extends Picker {
             record = store.isFiltered() ? store.allItems.get(value) : store.get(value);
 
             if (record) {
+                me.preStoreLoadValue = null;
                 return record
             }
 
@@ -483,7 +500,9 @@ class ComboBox extends Picker {
 
             // A miss during construction may be against a store the field is about to lose: a binding delivers
             // its store once construction ends. Park the key where a pending load parks it, for afterSetStore().
-            if (!record && !me.isConstructed) {
+            if (record) {
+                me.preStoreLoadValue = null
+            } else if (!me.isConstructed) {
                 me.preStoreLoadValue = value
             }
 
@@ -496,11 +515,12 @@ class ComboBox extends Picker {
     }
 
     /**
+     * @summary Creates the listbox option picker and tags it with `.neo-combobox-list` for floating popup styling.
      * @returns {Neo.list.Base}
      */
     createPickerComponent() {
-        let me         = this,
-            {windowId} = me;
+        let me                     = this,
+            {listConfig, windowId} = me;
 
         me.list = Neo.create({
             module        : List,
@@ -515,9 +535,10 @@ class ComboBox extends Picker {
             selectionModel: {stayInList: false},
             store         : me.listStore,
             windowId,
-            ...me.listConfig,
+            ...listConfig,
             // The field destroys what it owns; the list must not destroy what it only shows
-            autoDestroyStore: false
+            autoDestroyStore: false,
+            cls             : listConfig?.cls ? NeoArray.union(['neo-combobox-list'], listConfig.cls) : ['neo-combobox-list']
         });
 
         me.getInputEl()['aria-controls'] = me.list.id;
@@ -816,7 +837,8 @@ class ComboBox extends Picker {
     }
 
     /**
-     * Selecting a record, if required
+     * Replays a key parked before the store held its records. {@link #beforeSetValue} drops the key once the field
+     * accepts any value, so a later load never writes it over the user's choice.
      * @param {Object[]} items
      */
     onStoreLoad(items) {

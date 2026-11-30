@@ -1,0 +1,7 @@
+:root .neo-theme-light { /* .neo-viewport */
+    --neo-viewport-background-color: #fff;
+}
+
+:root .neo-theme-dark { /* .neo-viewport */
+    --neo-viewport-background-color: #2b2b2b;
+}

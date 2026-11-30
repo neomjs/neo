@@ -1,6 +1,11 @@
 import BaseToolbar from '../../toolbar/Base.mjs';
 
 /**
+ * @summary Column header toolbar for `Neo.grid.Container` managing sort, filter, drag-reorder, and body column geometry.
+ *
+ * `.neo-grid-header-toolbar` lays out a zero-padding row whose visible band is painted by its
+ * `Neo.grid.header.Button` items (`--neo-grid-header-button-background-color`) rather than `--neo-toolbar-background-color`.
+ *
  * @class Neo.grid.header.Toolbar
  * @extends Neo.toolbar.Base
  */
@@ -507,7 +512,7 @@ class Toolbar extends BaseToolbar {
      * whatever ancestor can move — in a locked grid that is the grid container, dragging the locked
      * regions off-screen and never re-rendering the body) means the production pipeline performs
      * the sync: `Neo.main.addon.GridHorizontalScrollSync` mirrors the value onto this toolbar's
-     * element and the body's `--grid-scroll-left` var in-frame, while `grid.ScrollManager` ingests
+     * element and the body's `--neo-grid-scroll-left` var in-frame, while `grid.ScrollManager` ingests
      * it for buffered column mounting. Locked regions stay frozen; both scroll directions work.
      *
      * Only the center (unlocked) toolbar scrolls — locked-region toolbars no-op, since their

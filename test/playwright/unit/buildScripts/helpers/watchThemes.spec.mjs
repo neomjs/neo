@@ -13,7 +13,9 @@ import {
     regenerateDevelopmentThemeMap,
     startThemeWatcher
 } from '../../../../../buildScripts/helpers/watchThemes.mjs';
+import {LAYER_ORDER} from '../../../../../buildScripts/util/themeCssLayers.mjs';
 
+const BUILD_SCRIPT = fileURLToPath(new URL('../../../../../buildScripts/build/themes.mjs', import.meta.url));
 const WATCH_SCRIPT = fileURLToPath(new URL('../../../../../buildScripts/helpers/watchThemes.mjs', import.meta.url));
 
 /**
@@ -115,6 +117,49 @@ test.describe('buildScripts/helpers/watchThemes (#15585)', () => {
         expect(calls).toEqual([['build', 'src/Panel.css']])
     });
 
+    test('both development hook manifests follow source edits and deletions', async () => {
+        const root      = createRoot(),
+              {logger}  = createLogger(),
+              file      = 'src/Panel.css',
+              manifests = () => ['resources/theme-hooks.json', 'dist/development/resources/theme-hooks.json']
+                  .map(target => JSON.parse(fs.readFileSync(path.join(root, target), 'utf8')));
+
+        const source = writeSource(root, file, '.panel { color: var(--neo-panel-color); }');
+        await reconcileFixture({logger, repoRoot: root});
+        expect(manifests().map(index => index.components['Panel.css'][0].name)).toEqual([
+            '--neo-panel-color', '--neo-panel-color'
+        ]);
+
+        writeSource(root, file, '.panel { color: var(--neo-panel-color-active); }');
+        await handleThemeWatchEvent('change', file, {logger, repoRoot: root});
+        expect(manifests().map(index => index.components['Panel.css'][0].name)).toEqual([
+            '--neo-panel-color-active', '--neo-panel-color-active'
+        ]);
+
+        fs.rmSync(source);
+        await handleThemeWatchEvent('rename', file, {logger, reconcile: reconcileFixture, repoRoot: root});
+        expect(manifests().map(index => index.components)).toEqual([{}, {}])
+    });
+
+    test('a theme keeps its declared scheme through startup, and a Global.css edit reaches both maps (#22495)', async () => {
+        const
+            root     = createRoot(),
+            {logger} = createLogger(),
+            schemes  = () => ['resources/theme-map.json', 'dist/development/resources/theme-map.json']
+                .map(file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')).schemes);
+
+        writeSource(root, 'src/Initial.css');
+        writeSource(root, 'theme-fog/Global.css', '.neo-theme-fog {--neo-color-scheme: dark}');
+        await reconcileFixture({logger, repoRoot: root});
+
+        expect(schemes()).toEqual([{'neo-theme-fog': 'dark'}, {'neo-theme-fog': 'dark'}]);
+
+        writeSource(root, 'theme-fog/Global.css', '.neo-theme-fog {--neo-color-scheme: light}');
+        await handleThemeWatchEvent('change', 'theme-fog/Global.css', {logger, reconcile: reconcileFixture, repoRoot: root});
+
+        expect(schemes()).toEqual([{'neo-theme-fog': 'light'}, {'neo-theme-fog': 'light'}])
+    });
+
     test('a content change copies the source, nesting kept, with a source map back to it', async () => {
         const
             root     = createRoot(),
@@ -131,6 +176,57 @@ test.describe('buildScripts/helpers/watchThemes (#15585)', () => {
         expect(output).toContain('.panel {\n    .child {');
         expect(output).toContain('/*# sourceMappingURL=Panel.css.map */');
         expect(map.sources).toEqual(['../../../../resources/css/src/Panel.css'])
+    });
+
+    test('a watched save writes the layered sheet the full build writes (#22297)', async () => {
+        const
+            root     = createRoot(),
+            {logger} = createLogger(),
+            output   = path.join(root, 'dist/development/css/theme-fixture/button/Base.css');
+
+        writeSource(root, 'src/button/Base.css', '.neo-button {\n    color: var(--button-color);\n}\n');
+        writeSource(root, 'theme-fixture/Global.css', '.neo-theme-fixture {\n    --fixture-color: red;\n}\n');
+        writeSource(root, 'theme-fixture/button/Base.css', '.neo-theme-fixture .neo-button {\n    --button-color: var(--fixture-color);\n}\n');
+
+        expect(spawnSync(process.execPath, [BUILD_SCRIPT, '-n', '-e', 'dev', '-t', 'all'], {cwd: root, encoding: 'utf8'}).status).toBe(0);
+
+        const built = fs.readFileSync(output, 'utf8');
+
+        await handleThemeWatchEvent('change', 'theme-fixture/button/Base.css', {logger, repoRoot: root});
+
+        expect(fs.readFileSync(output, 'utf8')).toBe(built);
+        expect(built.slice(0, built.indexOf(';') + 1)).toBe(`@layer ${LAYER_ORDER.join(', ')};`);
+        expect(built).toMatch(/^@layer [^;]+;\s*@layer neo\.theme \{/)
+    });
+
+    test('changing the set of theme classes refreshes widget scope limits in both the watcher and a partial build', async () => {
+        const root   = createRoot(), {logger} = createLogger(),
+              widget = 'skin/button/Base.css', global = 'extra/Global.css',
+              output = () => fs.readFileSync(path.join(root, 'dist/development/css', widget), 'utf8'),
+              event  = (type, file) => handleThemeWatchEvent(type, file, {logger, repoRoot: root});
+
+        writeSource(root, 'src/button/Base.css');
+        writeSource(root, 'skin/Global.css', '.neo-theme-skin { --role: red; }');
+        writeSource(root, widget, '.neo-theme-skin { --widget: var(--role); }');
+        await reconcileThemeStructure({logger, repoRoot: root});
+        expect(output()).toContain('to (:is(.neo-theme-skin))');
+
+        writeSource(root, global, '.neo-theme-new { --role: green; }');
+        const partial = spawnSync(process.execPath, [BUILD_SCRIPT, '-n', '-e', 'dev', '-t', 'extra'], {cwd: root});
+        expect(partial.status).toBe(0);
+        expect(output()).toContain('to (:is(.neo-theme-new, .neo-theme-skin))');
+
+        writeSource(root, global, '.neo-theme-renamed { --role: blue; }');
+        expect((await event('change', global)).built).toContain(widget);
+        expect(output()).toContain('to (:is(.neo-theme-renamed, .neo-theme-skin))');
+        expect(output()).not.toContain('.neo-theme-new');
+
+        writeSource(root, global, '.neo-theme-renamed { --role: purple; }');
+        expect((await event('change', global)).built).toEqual([global]);
+
+        fs.rmSync(path.join(root, 'resources/css/extra'), {recursive: true});
+        expect((await event('rename', 'extra')).built).toContain(widget);
+        expect(output()).toContain('to (:is(.neo-theme-skin))')
     });
 
     test('one structural event reconciles add, rename, delete, source maps, and the exact map', async () => {
@@ -263,6 +359,45 @@ test.describe('buildScripts/helpers/watchThemes (#15585)', () => {
         await handleThemeWatchEvent('rename', 'src/apps/ext/Shared.css', {logger, reconcile: reconcileFixture, repoRoot: root});
 
         expect(fs.readFileSync(output('src/apps/ext/Shared.css'), 'utf8')).toContain('green')
+    });
+
+    test('retires a deleted workspace theme in one reconciliation without stale theme-map resurrection while preserving valid overlays', async () => {
+        const
+            root     = createRoot('theme-workspace'),
+            {logger} = createLogger(),
+            engine   = path.join(root, 'node_modules/neo.mjs'),
+            output   = filename => path.join(root, 'dist/development/css', filename);
+
+        writeSource(engine, 'src/Base.css');
+        writeSource(engine, 'theme-neo-dark/Global.css', ':where(.neo-theme-neo-dark) { --x: 1; }');
+        writeSource(engine, 'theme-neo-dark/button/Base.css', ':where(.neo-theme-neo-dark) { --btn: 1; }');
+        // Valid workspace component overlay on the Engine's theme-neo-dark (no local Global.css)
+        writeSource(root, 'theme-neo-dark/apps/demo/Overlay.css', ':where(.neo-theme-neo-dark) { --overlay: 1; }');
+        // Custom workspace theme with Global.css + component sheet
+        writeSource(root, 'theme-custom/Global.css', ':where(.neo-theme-custom) { --custom: 1; }');
+        writeSource(root, 'theme-custom/button/Base.css', ':where(.neo-theme-custom) { --btn: 2; }');
+
+        await reconcileFixture({logger, repoRoot: root});
+
+        expect(fs.existsSync(output('theme-custom/button/Base.css'))).toBe(true);
+        expect(mapLeaf(root, 'Neo.button.Base')).toEqual(['theme-custom', 'theme-neo-dark']);
+
+        // Delete only Global.css, leaving theme-custom/button/Base.css and the generated workspace theme-map on disk
+        fs.rmSync(path.join(root, 'resources/css/theme-custom/Global.css'));
+        await handleThemeWatchEvent('rename', 'theme-custom/Global.css', {
+            logger,
+            reconcile: reconcileFixture,
+            repoRoot : root
+        });
+
+        const regenerated = JSON.parse(fs.readFileSync(path.join(root, 'resources/theme-map.json'), 'utf8'));
+
+        expect(fs.existsSync(output('theme-custom/Global.css'))).toBe(false);
+        expect(fs.existsSync(output('theme-custom/button/Base.css'))).toBe(false);
+        expect(regenerated.themes).toEqual({'neo-theme-neo-dark': ['theme-neo-dark']});
+        expect(mapLeaf(root, 'Neo.button.Base')).toEqual(['theme-neo-dark']);
+        expect(mapLeaf(root, 'apps.demo.Overlay')).toEqual(['theme-neo-dark']);
+        expect(fs.existsSync(output('theme-neo-dark/apps/demo/Overlay.css'))).toBe(true)
     });
 
     test('startup freshness preserves a prior valid one-file rebuild', async () => {

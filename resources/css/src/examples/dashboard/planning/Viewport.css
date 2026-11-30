@@ -1,13 +1,13 @@
 .planning-viewport {
-    --planning-ready : var(--neo-board-badge-color);
-    --planning-active: var(--neo-board-accent-color);
-    --planning-done  : color-mix(in srgb, var(--neo-board-accent-color) 40%, var(--neo-board-badge-color));
-    background: var(--sem-color-bg-neutral-default);
-    color: var(--sem-color-fg-neutral-default);
+    --neo-planning-ready-color : var(--neo-board-badge-color);
+    --neo-planning-active-color: var(--neo-board-accent-color);
+    --neo-planning-done-color  : color-mix(in srgb, var(--neo-board-accent-color) 40%, var(--neo-board-badge-color));
+    background: var(--neo-planning-viewport-background-color);
+    color: var(--neo-planning-viewport-color);
 }
 
 .planning-header {
-    border-bottom: 1px solid var(--sem-color-border-subtle);
+    border-bottom: 1px solid var(--neo-planning-header-border-color);
     gap: 6px 24px;
     padding: 9px 16px;
 }
@@ -32,7 +32,7 @@
     max-width: 46em;
 }
 
-.planning-header .neo-theme-switcher {
+.planning-header .neo-themeswitcher {
     margin-inline-start: auto;
 }
 
@@ -71,12 +71,13 @@
 
 .planning-board.neo-board {
     --neo-board-gap: 8px;
-    display: grid;
     gap: var(--neo-board-gap);
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     padding: 10px;
 
+    /* The board pins each column at an inline `flex: none` so it scrolls (Neo.board.Container#createColumnConfig). This
+       pane fits its board instead: open columns share the row, and a collapsed one keeps the pin and its narrow width. */
     .neo-board-column:not(.neo-board-column-collapsed) {
+        flex: 1 1 0 !important;
         min-width: 0;
         width: auto;
     }
@@ -110,20 +111,29 @@
     }
 
     .planning-card-person { font-weight: 600; }
-    .planning-card-person[data-person='mara'] { color: var(--neo-board-accent-color); }
+    .planning-card-person[data-person='mara'] { color: var(--neo-color-text-accent, var(--neo-board-accent-color)); }
+
+    /* A selected card's secondary text reads the board's selected ink, as the card's own text does */
+    .neo-selected {
+        .planning-card-dates,
+        .planning-card-person { color: var(--neo-board-card-muted-color-selected); }
+    }
 }
 
 @media (max-width: 650px) {
     .planning-board.neo-board {
         align-content: start;
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-auto-rows: max-content;
         overflow-x: hidden;
         overflow-y: auto;
 
+        /* One class past the hbox's own `.neo-flex-wrap-nowrap` */
+        &.neo-flex-container {
+            flex-wrap: wrap;
+        }
+
+        /* Two open columns per row */
         .neo-board-column:not(.neo-board-column-collapsed) {
-            width: auto;
+            flex: 1 1 calc(50% - var(--neo-board-gap)) !important;
         }
 
         .neo-board-column-body { min-height: 0; }

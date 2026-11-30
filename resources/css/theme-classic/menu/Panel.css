@@ -1,0 +1,9 @@
+:root .neo-theme-light { /* .neo-menu */
+    --neo-menu-border-color : #1c60a0;
+    --neo-menu-border-radius: initial;
+}
+
+:root .neo-theme-dark { /* .neo-menu */
+    --neo-menu-border-color : #3c3f41;
+    --neo-menu-border-radius: initial;
+}

@@ -155,4 +155,52 @@ test.describe('Neo.util.HashHistory', () => {
         expect(entry.windowId).toBe('w1');
         expect(entry).not.toHaveProperty('w1')
     });
+
+    test('deduplicates on both hashString and search so same-path query transitions fire change once each', () => {
+        const events   = [],
+              onChange = (...args) => events.push(args);
+
+        HashHistory.on('change', onChange);
+
+        try {
+            HashHistory.push({hash: {view: 'full'}, hashString: '/examples/grid', query: {view: 'full'}, search: 'view=full', windowId: 'w1'});
+            HashHistory.push({hash: {view: 'full'}, hashString: '/examples/grid', query: {view: 'full'}, search: 'view=full', windowId: 'w1'});
+            HashHistory.push({hash: {view: 'compact'}, hashString: '/examples/grid', query: {view: 'compact'}, search: 'view=compact', windowId: 'w1'});
+            HashHistory.push({hash: {}, hashString: '/examples/grid', query: {}, search: '', windowId: 'w1'});
+            HashHistory.push({hash: {}, hashString: '/examples/grid', windowId: 'w1'});
+
+            expect(HashHistory.getCount('w1')).toBe(3);
+            expect(events.map(([curr]) => curr.search)).toEqual(['view=full', 'view=compact', ''])
+        } finally {
+            HashHistory.un('change', onChange)
+        }
+    });
+
+    test('updateFragment mutates or clears the active window route fragment in place without firing change', () => {
+        const events   = [],
+              onChange = (...args) => events.push(args);
+
+        HashHistory.on('change', onChange);
+
+        try {
+            HashHistory.push({fragment: 'first-heading', hash: {}, hashString: '/learn/Intro', windowId: 'w1'});
+            HashHistory.push({fragment: 'other-window',  hash: {}, hashString: '/learn/Intro', windowId: 'w2'});
+            expect(events).toHaveLength(2);
+
+            expect(HashHistory.updateFragment({fragment: 'next-heading', hashString: '/learn/Intro', windowId: 'w1'})).toBe(true);
+            expect(HashHistory.first('w1').fragment).toBe('next-heading');
+            expect(HashHistory.first('w2').fragment).toBe('other-window');
+            expect(events).toHaveLength(2);
+
+            expect(HashHistory.updateFragment({fragment: 'wrong-route', hashString: '/learn/Other', windowId: 'w1'})).toBe(false);
+            expect(HashHistory.first('w1').fragment).toBe('next-heading');
+
+            expect(HashHistory.updateFragment({hashString: '/learn/Intro', windowId: 'w1'})).toBe(true);
+            expect(HashHistory.first('w1')).not.toHaveProperty('fragment');
+            expect(HashHistory.getCount('w1')).toBe(1);
+            expect(events).toHaveLength(2)
+        } finally {
+            HashHistory.un('change', onChange)
+        }
+    });
 });

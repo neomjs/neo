@@ -53,6 +53,7 @@ class ProjectViewport extends Viewport {
                 {module:Label, cls:['project-subtitle'], text:'November · UTC'},
                 '->',
                 {module:Label, cls:['project-save-status'], reference:'save-status', text:''},
+                {module:Button, ui:'secondary', cls:['project-control'], text:'Stripe rows', reference:'stripes', pressed:true, handler:'up.onStripes'},
                 {module:Button, ui:'secondary', cls:['project-control'], text:'Working time', reference:'working', pressed:false, handler:'up.onWorking'},
                 {
                     module: Container,
@@ -138,6 +139,13 @@ class ProjectViewport extends Viewport {
         }, () => {
             if (!this.isDestroyed && this.#write === latest) this.getReference('save-status').text = 'Changes could not be saved'
         })
+    }
+
+    /** @summary Toggles the row stripes of every grid body, the locked Task column's included. */
+    onStripes() {
+        const {view} = this.getReference('gantt');
+        view.stripedRows = !view.stripedRows;
+        this.getReference('stripes').pressed = view.stripedRows
     }
 
     /** @summary Toggles use of the project's working calendar. */

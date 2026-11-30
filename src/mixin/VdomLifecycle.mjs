@@ -163,6 +163,93 @@ class VdomLifecycle extends Base {
     afterVnodeSync(deltas) {}
 
     /**
+     * @summary Creates a VNode tree via `Neo.vdom.Helper.create` and, when `autoMount` runs without a VDom worker,
+     * awaits a confirmed `insertNode` on Main before invoking `afterCreate` so vnode adoption never runs ahead of the DOM.
+     * @param {Object} config
+     * @param {String} [config.appName=this.appName]
+     * @param {Boolean} [config.autoMount]
+     * @param {String} [config.parentId]
+     * @param {Number} [config.parentIndex]
+     * @param {Object} config.vdom
+     * @param {Number|String} [config.windowId=this.windowId]
+     * @param {Function} [afterCreate] Invoked with `data` after DOM insertion is acknowledged (or after `Helper.create` when `!autoMount`)
+     * @returns {Promise<Object|null>}
+     */
+    async createVnodeTree(config, afterCreate) {
+        const me            = this,
+              attempt       = me[initializationAttempt],
+              registered    = Boolean(me.id && Neo.getComponent(me.id) === me),
+              isLiveAttempt = () => !me.isDestroyed
+                  && (registered ? Neo.getComponent(me.id) === me : !me.id || !Neo.getComponent(me.id))
+                  && me[initializationAttempt] === attempt,
+              windowId      = config.windowId ?? me.windowId,
+              createOpts    = {
+                  ...config,
+                  appName: config.appName ?? me.appName,
+                  windowId
+              };
+
+        if (!Neo.config.useVdomWorker) {
+            let helper = Neo.vdom?.Helper;
+
+            if (Neo.currentWorker?.vdomHelperPromise) {
+                await Neo.currentWorker.vdomHelperPromise;
+                helper = Neo.vdom?.Helper
+            } else if (!helper) {
+                ({default: helper} = await import('../vdom/Helper.mjs'))
+            }
+
+            if (helper?.isReady === false && typeof helper.ready === 'function') {
+                await helper.ready()
+            }
+
+            if (typeof helper?.importUtil === 'function' && (
+                Neo.config.useDomApiRenderer ? !Neo.vdom?.util?.DomApiVnodeCreator : !Neo.vdom?.util?.StringFromVnode
+            )) {
+                await helper.importUtil()
+            }
+
+            if (!isLiveAttempt()) {
+                return null
+            }
+        }
+
+        const data = await Promise.resolve(Neo.vdom.Helper.create(createOpts));
+
+        if (!isLiveAttempt()) {
+            return null
+        }
+
+        if (createOpts.autoMount && !Neo.config.useVdomWorker) {
+            const insertId = data.vnode?.id ?? createOpts.vdom?.id,
+                  deltas   = [{
+                      action   : 'insertNode',
+                      id       : insertId,
+                      index    : createOpts.parentIndex ?? Number.MAX_SAFE_INTEGER,
+                      outerHTML: data.outerHTML,
+                      parentId : createOpts.parentId,
+                      vnode    : data.vnode
+                  }];
+
+            data.deltas = deltas;
+
+            const ack = await Neo.applyDeltas(windowId, deltas);
+
+            if (!isLiveAttempt()) {
+                return null
+            }
+
+            if (ack?.inserted === false || ack?.skippedInserts > 0) {
+                throw new Error(`Initial mount insertNode skipped for "${insertId}" (parentId: "${createOpts.parentId}")`)
+            }
+        }
+
+        afterCreate?.(data);
+
+        return data
+    }
+
+    /**
      * Creates a lightweight, serializable placeholder for this component, intended for injection
      * into the VDOM of other components.
      *
@@ -233,6 +320,8 @@ class VdomLifecycle extends Base {
      * 4. **Flight Ownership:** Protect emitted and sparse-absorbed roots at their captured depths until
      *    all returned trees are adopted. Each protected root owns its settlement; a dead carrier cancels live
      *    co-roots with an error, never their destroy sentinel. Outcomes release deferred updates.
+     * 5. **Window Routing:** The deltas go to the window the payload was collected in, even when the
+     *    component moves windows before they are sent.
      *
      * @param {function} [resolve] used by promiseUpdate()
      * @param {function} [reject] used by promiseUpdate()
@@ -499,7 +588,8 @@ class VdomLifecycle extends Base {
                 }
             }
 
-            const batchData = {updates};
+            const {windowId} = me,
+                  batchData  = {updates};
 
             if (absorbedMeta) {
                 batchData.meta = absorbedMeta
@@ -513,7 +603,7 @@ class VdomLifecycle extends Base {
             // causing cross-window operations (like dragging a component to a new window) to fail silently.
             if (currentWorker?.isSharedWorker) {
                 batchData.appName  = me.appName;
-                batchData.windowId = me.windowId
+                batchData.windowId = windowId
             }
 
             /**
@@ -537,6 +627,16 @@ class VdomLifecycle extends Base {
                 }
             }
 
+            const hasMeta = Object.keys(response.meta || {}).length > 0;
+
+            if (!Neo.config.useVdomWorker && me.id && !me.isDestroyed && (response.deltas?.length > 0 || hasMeta)) {
+                await Neo.applyDeltas(windowId, response.deltas || [], hasMeta ? response.meta : undefined);
+
+                if (me.isDestroyed) throw Neo.isDestroyed;
+
+                discardReplacedScopes()
+            }
+
             /**
              * Optional hook invoked for each live emitted root after Main Thread DOM delta paint,
              * initiator/replaced-scope destruction checks, and reply-completeness validation.
@@ -551,10 +651,6 @@ class VdomLifecycle extends Base {
             // Component could be destroyed while the update is running: a stale success payload
             // from a destroyed flight must never apply deltas or distribute vnodes.
             if (me.id && !me.isDestroyed) {
-                // When not using a VdomWorker, we need to apply the deltas inside the App worker
-                if (!Neo.config.useVdomWorker && response.deltas?.length > 0) {
-                    await Neo.applyDeltas(me.windowId, response.deltas)
-                }
 
                 // Adopt every root before any callback or post-update can start another flight.
                 const completed = new Map();
@@ -610,7 +706,7 @@ class VdomLifecycle extends Base {
                 ? new Error('VDOM batch canceled by a destroyed component') : err;
 
             // Rejection releases every root without acknowledging a vnode it did not receive.
-            (failedScopes.length === 0 && err === Neo.isDestroyed) || err?.name === 'PortDisconnectedError'
+            (failedScopes.length === 0 && err === Neo.isDestroyed) || Neo.currentWorker?.isDeparture?.(err)
                 || failedScopes.some(([id]) => VDomUpdate.hasPromiseCallbacks(id))
                 || console.error('vdom update failed', me.id, failureReason);
 
@@ -849,10 +945,10 @@ class VdomLifecycle extends Base {
      * @returns {Promise<any>} If getting there, we return the data from vdom.Helper: create(), containing the vnode.
      */
     async initVnode(mount) {
-        let me                                                     = this,
-            autoMount                                              = mount || me.autoMount,
-            {app, id}                                              = me,
-            {allowVdomUpdatesInTests, unitTestMode, useVdomWorker} = Neo.config;
+        let me                                      = this,
+            autoMount                               = mount || me.autoMount,
+            {app, id}                               = me,
+            {allowVdomUpdatesInTests, unitTestMode} = Neo.config;
 
         if (unitTestMode && !allowVdomUpdatesInTests) return;
 
@@ -877,7 +973,10 @@ class VdomLifecycle extends Base {
             })
         }
 
-        const attempt = me[initializationAttempt] = Symbol();
+        const attempt          = me[initializationAttempt] = Symbol(),
+              registered       = Boolean(id && Neo.getComponent(id) === me),
+              isCurrent        = () => !me.isDestroyed && (registered ? Neo.getComponent(id) === me : !id || !Neo.getComponent(id)),
+              isCurrentAttempt = () => isCurrent() && me[initializationAttempt] === attempt;
         me.isVnodeInitializing = true;
 
         if (!app.vnodeInitialized) {
@@ -901,30 +1000,19 @@ class VdomLifecycle extends Base {
                 // The first render collects here, exactly as a flight does in collectScopes()
                 VDomUpdate.claimPromiseCallbacks(me.id);
 
-                const data = await Promise.resolve(Neo.vdom.Helper.create({
+                const data = await me.createVnodeTree({
                     appName    : me.appName,
                     autoMount,
                     parentId   : autoMount ? me.getMountedParentId()    : undefined,
                     parentIndex: autoMount ? me.getMountedParentIndex() : undefined,
                     vdom       : TreeBuilder.getVdomTree(me.vdom, -1),
                     windowId   : me.windowId
-                }));
+                }, ({vnode}) => {
+                    isCurrentAttempt() && me.onInitVnode(vnode, autoMount)
+                });
 
-                me.onInitVnode(data.vnode, useVdomWorker ? autoMount : false);
-
-                if (autoMount && !useVdomWorker) {
-                    // When running without a VdomWorker, Helper.create is local and returns a plain object.
-                    // We must manually send the insertNode delta to the main thread.
-                    await Neo.applyDeltas(me.windowId, [{
-                        action   : 'insertNode',
-                        id       : me.id,
-                        index    : me.getMountedParentIndex(),
-                        outerHTML: data.outerHTML,
-                        parentId : me.getMountedParentId(),
-                        vnode    : data.vnode
-                    }]);
-
-                    me.mounted = true
+                if (!data || !isCurrentAttempt()) {
+                    return data
                 }
 
                 if (!data.deltas) {
@@ -936,9 +1024,7 @@ class VdomLifecycle extends Base {
                 return data
             }
         } catch (err) {
-            const isCurrent = () => Neo.getComponent(id) === me && !me.isDestroyed;
-
-            if (isCurrent() && me[initializationAttempt] === attempt) {
+            if (isCurrentAttempt()) {
                 const postUpdates = VDomUpdate.postUpdateQueueMap.get(id) ?? null;
                 postUpdates && VDomUpdate.postUpdateQueueMap.remove(postUpdates);
                 me.isVdomUpdating      = false;
@@ -1177,9 +1263,15 @@ class VdomLifecycle extends Base {
      * @protected
      */
     resolveVdomUpdate(data, mergedChildIds) {
-        const me          = this,
-              id          = me.id,
-              postUpdates = VDomUpdate.postUpdateQueueMap.get(id) ?? null,
+        const me = this,
+              id = me.id;
+
+        if (me.isDestroyed || (id && Neo.getComponent(id) && Neo.getComponent(id) !== me)) {
+            me.isVdomUpdating = false;
+            return
+        }
+
+        const postUpdates = VDomUpdate.postUpdateQueueMap.get(id) ?? null,
               preUpdate   = VDomUpdate.preUpdateMap.get(id) ?? null;
         let failure;
 

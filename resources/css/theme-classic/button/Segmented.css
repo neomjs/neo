@@ -1,0 +1,7 @@
+:root .neo-theme-light { /* .neo-segmented-button */
+    --neo-segmented-button-border-radius: 999px;
+}
+
+:root .neo-theme-dark { /* .neo-segmented-button */
+    --neo-segmented-button-border-radius: 999px;
+}

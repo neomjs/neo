@@ -122,8 +122,8 @@ class MainContainer extends Viewport {
                 size        : 5,
 
                 style: {
-                    borderTop: 'var(--tab-strip-height) solid var(--tab-strip-background-color)',
-                    marginTop: 'var(--tab-button-height)'
+                    borderTop: 'var(--neo-tab-strip-height) solid var(--neo-tab-strip-background-color)',
+                    marginTop: 'var(--neo-tab-button-height)'
                 }
             }, {
                 module   : ContentTabContainer,
@@ -132,6 +132,9 @@ class MainContainer extends Viewport {
             }]
         }]
     }
+
+    /** @member {Promise<void>|null} memberDocletsPromise=null The shared load of the class member collection. */
+    memberDocletsPromise = null;
 
     /**
      * @summary Creates the member-doclet collection.
@@ -150,7 +153,7 @@ class MainContainer extends Viewport {
     }
 
     /**
-     * @summary Loads the shared structure index once and the separate member-doclet collection.
+     * @summary Starts loading the structure and member indexes independently.
      */
     onConstructed() {
         super.onConstructed();
@@ -170,12 +173,12 @@ class MainContainer extends Viewport {
             }
         });
 
-        Neo.Xhr.promiseJson({url}).catch(err => {
-            console.error('Error for Neo.Xhr.request', {id: me.store.id, error: err, url})
-        }).then(data => {
-            if (data) {
+        me.memberDocletsPromise = Neo.Xhr.promiseJson({url}).then(data => {
+            if (data && !me.isDestroyed) {
                 me.store.items = data.json
             }
+        }).catch(error => {
+            console.error('Error loading Docs member doclets', {error, url})
         })
     }
 }

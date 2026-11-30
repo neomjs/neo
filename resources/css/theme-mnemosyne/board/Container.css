@@ -1,0 +1,28 @@
+:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) { /* .neo-board */
+    /* The board's accent is the thread: a line of gold, also where it marks progress or a landing slot. */
+    --neo-board-accent-color               : var(--neo-color-border-accent);
+
+    /* A column is a ledger column: a rule above its head and no box, so the sheets lie on the wall. Its title is
+       a small-caps label and its count a plain figure. */
+    --neo-board-column-background          : transparent;
+    --neo-board-column-border-color        : var(--neo-color-border-strong);
+    --neo-board-column-border-width        : 0px; /* a length: the body's radius subtracts it */
+    --neo-board-column-border-radius       : var(--neo-radius-none);
+    --neo-board-column-accent-width        : var(--neo-border-width-thick);
+    --neo-board-column-title-color         : var(--neo-color-text-subtle);
+    --neo-board-column-title-font-size     : var(--neo-font-size-caption);
+    --neo-board-column-title-letter-spacing: 0.06em;
+    --neo-board-column-title-text-transform: uppercase;
+    --neo-board-column-count-background    : transparent;
+    --neo-board-column-body-background     : transparent;
+    --neo-board-column-body-padding        : var(--neo-space-0-5) 0 var(--neo-space-3);
+
+    /* A card is a sheet at rest. Its hairline is a ring, so the left edge is free: only a record's colour draws
+       there, as a thread. A hovered sheet firms its edge. */
+    --neo-board-card-background            : var(--neo-color-background-surface);
+    --neo-board-card-border-color          : transparent;
+    --neo-board-card-border-color-hover    : var(--neo-color-border-default);
+    --neo-board-card-box-shadow            : 0 0 0 var(--neo-border-width-thin) var(--neo-color-border-default), var(--neo-elevation-1);
+    --neo-board-card-accent-width          : var(--neo-border-width-thick);
+    --neo-board-card-gap                   : var(--neo-space-3);
+}

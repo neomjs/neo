@@ -3,6 +3,7 @@ import Component       from '../../../../src/component/Base.mjs';
 import ExampleGroup    from '../../model/ExampleGroup.mjs';
 import NeoArray        from '../../../../src/util/Array.mjs';
 import Store           from '../../../../src/data/Store.mjs';
+import StringUtil      from '../../../../src/util/String.mjs';
 
 const walkKeys = new Set(['ArrowDown', 'ArrowUp', 'End', 'Home']);
 
@@ -16,7 +17,7 @@ const walkKeys = new Set(['ArrowDown', 'ArrowUp', 'End', 'Home']);
  * publishes in the selected build appears in each.
  *
  * A component, not a list: the entries are links with no selection, and the open destination's link (or
- * `"All examples"` when on `/examples`) carries `aria-current="page"`. `list` is one Tab stop, that link (`"All examples"`
+ * `"Start here"` when on `/examples`) carries `aria-current="page"`. `list` is one Tab stop, that link (`"Start here"`
  * under a filter), and the arrow keys, Home and End walk the links through `Neo.main.addon.Navigator`. The link a walk
  * rests on asks to open (`walk`), ArrowRight asks for the cards (`enterCards`), and the controller does both.
  * @class Portal.view.examples.GroupIndex
@@ -56,9 +57,23 @@ class GroupIndex extends Component {
          * @member {Object} bind
          */
         bind: {
-            matchCounts: data => data.matchCounts,
-            store      : 'stores.groups'
+            featuredCount  : data => data.featuredCount,
+            featuredMatches: data => data.featuredMatches,
+            matchCounts    : data => data.matchCounts,
+            store          : 'stores.groups'
         },
+        /**
+         * Number of curated `featured: true` items published in the selected build (`"Start here"` on `/examples`).
+         * @member {Number} featuredCount_=0
+         * @reactive
+         */
+        featuredCount_: 0,
+        /**
+         * Number of curated `featured: true` items matching the active find query, or null at rest.
+         * @member {Number|null} featuredMatches_=null
+         * @reactive
+         */
+        featuredMatches_: null,
         /**
          * Optional per-group match counts (`Map<family, {home, cross, total}>`) active while filtering.
          * Null restores normal published counts across every group.
@@ -133,6 +148,26 @@ class GroupIndex extends Component {
     }
 
     /**
+     * @summary Updates the `"Start here"` resting count when the selected build changes.
+     * @param {Number} value
+     * @param {Number} oldValue
+     * @protected
+     */
+    afterSetFeaturedCount(value, oldValue) {
+        this.store && this.createEntries()
+    }
+
+    /**
+     * @summary Updates the `"Start here"` match count when the find filter changes.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetFeaturedMatches(value, oldValue) {
+        this.store && this.createEntries()
+    }
+
+    /**
      * @summary Updates rendered match counts and zero-match group dimming when the find filter changes.
      * @param {Map|Object|null} value
      * @param {Map|Object|null} oldValue
@@ -174,6 +209,21 @@ class GroupIndex extends Component {
         if (value) {
             value.on('load', me.createEntries, me);
             me.createEntries()
+        }
+    }
+
+    /**
+     * @summary Re-renders group links when the component moves or binds to a window with a distinct `routerMode`.
+     * @param {Number|String|null} value
+     * @param {Number|String|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        if (value != null && this.vdom.cn?.length &&
+            StringUtil.toRouteHref('/examples', oldValue) !== StringUtil.toRouteHref('/examples', value)) {
+            this.createEntries()
         }
     }
 
@@ -222,20 +272,27 @@ class GroupIndex extends Component {
             }
         });
 
+        const isFiltering = Boolean(me.matchCounts),
+              startCount  = isFiltering ? (me.featuredMatches ?? 0) : me.featuredCount,
+              startAria   = isFiltering
+                  ? `Start here, ${startCount === 1 ? '1 matching example' : `${startCount} matching examples`}`
+                  : `Start here, ${ExampleGroup.countLabel({count: startCount, crossCount: 0})}`,
+              startCls    = ['portal-examples-group-index-all', ...(isFiltering && startCount === 0 ? ['portal-examples-group-index-zero'] : [])];
+
         me.vdom.cn = [
             {
                 tag           : 'a',
                 id            : me.id + '__all',
-                cls           : ['portal-examples-group-index-all'],
-                'aria-current': !me.matchCounts && me.activeFamily === null && me.presentation !== 'overview' ? 'page' : null,
-                'aria-label'  : `All examples, ${ExampleGroup.countLabel({count: published, crossCount: 0})}`,
-                href          : '#/examples',
+                cls           : startCls,
+                'aria-current': !isFiltering && me.activeFamily === null && me.presentation !== 'overview' ? 'page' : null,
+                'aria-label'  : startAria,
+                href          : StringUtil.toRouteHref('/examples', me.windowId),
                 removeDom     : me.presentation === 'overview',
                 tabIndex      : me.getTabIndex(null),
                 cn            : [
                     {tag: 'i',    cls: ['fa', 'fa-table-cells-large'], 'aria-hidden': true},
-                    {tag: 'span', text: 'All examples'},
-                    {tag: 'span', cls: ['portal-examples-group-index-count'], text: String(published)}
+                    {tag: 'span', text: 'Start here'},
+                    {tag: 'span', cls: ['portal-examples-group-index-count'], text: String(startCount)}
                 ]
             },
             {tag: 'ul', cls: ['portal-examples-group-index-top'], removeDom: unbanded.length === 0, cn: unbanded.map(group => me.createEntry(group))},
@@ -282,7 +339,7 @@ class GroupIndex extends Component {
             id            : me.id + '__' + group.family,
             'aria-current': !me.matchCounts && group.family === me.activeFamily ? 'page' : null,
             'aria-label'  : ariaLabel,
-            href          : '#' + group.route,
+            href          : StringUtil.toRouteHref(group.route, me.windowId),
             tabIndex      : me.getTabIndex(group.family),
             cn            : [
                 {tag: 'i',    cls: [...group.iconCls.split(' '), 'portal-examples-group-index-icon'], 'aria-hidden': true},
@@ -321,7 +378,7 @@ class GroupIndex extends Component {
 
     /**
      * @summary -1 takes a `list` link out of the tab order unless it holds the Tab stop.
-     * @param {String|null} family null for `"All examples"`
+     * @param {String|null} family null for `"Start here"`
      * @returns {Number|null}
      */
     getTabIndex(family) {
@@ -329,7 +386,7 @@ class GroupIndex extends Component {
     }
 
     /**
-     * @returns {String|null} The open group, whose link holds the Tab stop, or null for `"All examples"`
+     * @returns {String|null} The open group, whose link holds the Tab stop, or null for `"Start here"`
      */
     getTabStop() {
         let me = this;
@@ -390,6 +447,29 @@ class GroupIndex extends Component {
                 me.fire('walk', {replace: me.walking, route});
                 me.walking = true
             }
+        }
+    }
+
+    /**
+     * @summary Moves focus to the open destination's Tab stop after a route change the index did not initiate, leaving
+     * focus outside the index or an active key press untouched.
+     */
+    syncFocus() {
+        let me = this;
+
+        if (me.presentation !== 'list' || me.walkFrom) {
+            return
+        }
+
+        me.walking = false;
+
+        if (me.containsFocus && me.navigator) {
+            Neo.main.addon.Navigator?.navigateTo({
+                data      : me.navigator,
+                fromTarget: me.id,
+                target    : `${me.id}__${me.getTabStop() || 'all'}`,
+                windowId  : me.windowId
+            })
         }
     }
 

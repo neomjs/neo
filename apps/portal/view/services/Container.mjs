@@ -1,5 +1,6 @@
-import Canvas    from './Canvas.mjs';
-import Container from '../../../../src/container/Base.mjs';
+import Canvas     from './Canvas.mjs';
+import Container  from '../../../../src/container/Base.mjs';
+import StringUtil from '../../../../src/util/String.mjs';
 
 /**
  * @summary Connects visitors with Neo's public tools, setup guides, development community and maintainers.
@@ -77,15 +78,16 @@ class ServicesContainer extends Container {
                     tag  : 'h2',
                     text : 'Build an application'
                 }, {
-                    ntype: 'component',
-                    cls  : ['portal-content-box-content'],
-                    vdom : {cn: [
+                    ntype    : 'component',
+                    cls      : ['portal-content-box-content'],
+                    reference: 'connect-build-body',
+                    vdom     : {cn: [
                         {tag: 'p', text: 'Start with the open-source Neo.mjs engine. Explore a working example, or create an app and work with its source, conventions and runtime tools alongside your coding agent.'},
                         {tag: 'p', cls: ['portal-connect-links'], cn: [{
                             tag : 'a', href: 'https://github.com/neomjs/create-app',
                             text: 'Create an app', target: '_blank', rel: 'noopener'
                         }, {
-                            tag: 'a', href: '#/examples', text: 'Explore examples'
+                            tag: 'a', href: '/examples', text: 'Explore examples'
                         }]}
                     ]}
                 }]
@@ -160,6 +162,45 @@ class ServicesContainer extends Container {
                 }]
             }]
         }]
+    }
+
+    /**
+     * @summary Re-syncs the internal Examples link href when the container binds to a window with its own `routerMode`.
+     * @param {Number|String|null} value
+     * @param {Number|String|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        if (oldValue !== undefined && value != null && this.items?.length) {
+            this.syncExamplesLink()
+        }
+    }
+
+    /**
+     * @summary Syncs the internal Examples link href with the active window's `routerMode`.
+     */
+    onConstructed() {
+        super.onConstructed();
+        this.syncExamplesLink()
+    }
+
+    /**
+     * @summary Updates the internal `/examples` link href for this window.
+     */
+    syncExamplesLink() {
+        const
+            buildBody    = this.getItem('connect-build-body'),
+            examplesLink = buildBody?.vdom?.cn?.[1]?.cn?.[1];
+
+        if (examplesLink) {
+            const href = StringUtil.toRouteHref('/examples', this.windowId);
+            if (examplesLink.href !== href) {
+                examplesLink.href = href;
+                buildBody.update()
+            }
+        }
     }
 
     /**

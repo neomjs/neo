@@ -1,5 +1,7 @@
-import Component from '../../../../src/controller/Component.mjs';
-import Example   from '../../model/Example.mjs';
+import Component   from '../../../../src/controller/Component.mjs';
+import Example     from '../../model/Example.mjs';
+import HashHistory from '../../../../src/util/HashHistory.mjs';
+import StringUtil  from '../../../../src/util/String.mjs';
 
 /**
  * @summary Routes the overview and the group pages, publishes the groups of the selected build, and shares one build
@@ -36,6 +38,11 @@ class MainContainerController extends Component {
      */
     catalogLoadPromise = null
     /**
+     * Routes requested by the side nav (`walk` or `enterCards`) still awaiting settlement.
+     * @member {String[]} indexRoutes=[]
+     */
+    indexRoutes = []
+    /**
      * The group the route names, or null for the overview. A group that does not publish in the selected build shows
      * the overview, and its page while it publishes again.
      * @member {String|null} openFamily=null
@@ -46,6 +53,11 @@ class MainContainerController extends Component {
      * @member {Number} routeGeneration=0
      */
     routeGeneration = 0
+    /**
+     * Keeps a late clipboard reply from replacing feedback for a newer search or copy.
+     * @member {Number} shareGeneration=0
+     */
+    shareGeneration = 0
 
     /**
      * @summary Filters published catalog entries across titles, captions, component, group titles and `keywords`,
@@ -59,9 +71,12 @@ class MainContainerController extends Component {
               searchResults = view.getSearchResults(),
               stage         = view.getStage();
 
+        me.shareGeneration++;
+        searchResults.setShareFeedback();
+
         if (terms.length === 0) {
             searchResults.clearResults();
-            me.getStateProvider().setData({matchCounts: null});
+            me.getStateProvider().setData({featuredMatches: null, matchCounts: null});
             me.showOpenGroup();
             return
         }
@@ -70,6 +85,7 @@ class MainContainerController extends Component {
               groupTitles                      = Object.fromEntries(familyDefinitions.map(definition => [definition.family, definition.title])),
               published                        = view.getCatalogStore().items.filter(record => Example.publishes(record, catalogMode)),
               matched                          = published.filter(record => Example.matchesQuery(record, terms, groupTitles)),
+              featuredMatches                  = matched.filter(record => record.featured).length,
               matchCounts                      = new Map(),
               resultGroups                     = [];
 
@@ -92,7 +108,7 @@ class MainContainerController extends Component {
             }
         });
 
-        me.getStateProvider().setData({matchCounts});
+        me.getStateProvider().setData({featuredMatches, matchCounts});
         searchResults.showResults({
             query       : query.trim(),
             groups      : resultGroups,
@@ -115,8 +131,9 @@ class MainContainerController extends Component {
         const me = this;
 
         me.getStateProvider().setData({
-            findQuery  : '',
-            matchCounts: null
+            featuredMatches: null,
+            findQuery      : '',
+            matchCounts    : null
         });
 
         restoreFocus && me.component.restoreFocusAfterFind(sourceFieldId)
@@ -141,6 +158,22 @@ class MainContainerController extends Component {
     }
 
     /**
+     * @summary The lists of the page that holds a list, in reading order: the nearest ancestor with `getLists()`, a group
+     * page or the search results. A list outside such a page has no siblings.
+     * @param {String} listId
+     * @returns {Portal.view.examples.List[]}
+     */
+    getPageLists(listId) {
+        let page = Neo.getComponent(listId)?.parent;
+
+        while (page && !page.getLists) {
+            page = page.parent
+        }
+
+        return page ? page.getLists() : []
+    }
+
+    /**
      * @returns {String} The route of the open page: its group's route, or `/examples`
      */
     getOpenRoute() {
@@ -154,6 +187,43 @@ class MainContainerController extends Component {
      */
     onClearFind() {
         this.clearFind({restoreFocus: true})
+    }
+
+    /**
+     * @summary Copies the current filter as a per-window Examples link without navigating.
+     * @returns {Promise<void>}
+     */
+    async onCopySearchLink() {
+        const me         = this,
+              view       = me.component,
+              {windowId} = view,
+              config     = Neo.windowConfigs?.[windowId] || Neo.config,
+              entry      = HashHistory.first(windowId),
+              route      = entry?.hashString || me.getOpenRoute(),
+              url        = new URL(StringUtil.toRouteHref(route, windowId), config.url.href),
+              routeMode  = view.buildModes.find(mode => `/examples/${mode.id}` === route)?.id || view.buildModes[0].id,
+              generation = ++me.shareGeneration;
+
+        url.search = config.routerMode === 'pathname' ? entry?.search || '' : config.url.search || '';
+        url.searchParams.set('find', view.findQuery);
+        url.searchParams.delete('catalogMode');
+
+        if (view.catalogMode !== routeMode) {
+            url.searchParams.set('catalogMode', view.catalogMode)
+        }
+
+        const text   = url.href;
+        let   copied = false;
+
+        try {
+            copied = await Neo.main.DomAccess.writeClipboardText({text, windowId}) === true
+        } catch {
+            // A closed or unavailable Main window does not confirm a write.
+        }
+
+        if (!me.isDestroyed && generation === me.shareGeneration) {
+            view.getSearchResults().setShareFeedback(copied ? 'Copied' : 'Copy this link manually', copied ? '' : text)
+        }
     }
 
     /**
@@ -175,32 +245,45 @@ class MainContainerController extends Component {
     }
 
     /**
-     * @summary Resolves a group route to its page, and old build routes, unknown groups and groups without a card in
-     * the selected build to the overview.
+     * @summary Restores an Examples route and its saved filter before loading the catalog. Old build routes, unknown
+     * groups and groups without a card in the selected build use the overview underneath the filter.
      * @param {Object} [params={}]
+     * @param {Object} [entry={}] Window route entry with its raw page query.
      */
-    async onExamplesRoute(params={}) {
+    async onExamplesRoute(params={}, entry={}) {
         const me         = this,
               view       = me.component,
               generation = ++me.routeGeneration,
               legacyMode = view.buildModes.find(mode => mode.id === params.itemId),
-              store      = view.getCatalogStore();
+              store      = view.getCatalogStore(),
+              search     = new URLSearchParams(entry.search || ''),
+              findQuery  = search.get('find'),
+              shareMode  = findQuery === null ? null : view.buildModes.find(mode => mode.id === search.get('catalogMode')),
+              mode       = shareMode || legacyMode || (findQuery !== null ? view.buildModes[0] : null),
+              route      = !legacyMode && params.itemId ? '/examples/' + params.itemId : null;
 
-        if (legacyMode) me.getStateProvider().setData({catalogMode: legacyMode.id});
+        me.openFamily = route && view.familyDefinitions.find(definition => definition.route === route)?.family || null;
+        me.shareGeneration++;
+        view.getSearchResults().setShareFeedback();
+        me.getStateProvider().setData({findQuery: findQuery ?? '', ...(mode ? {catalogMode: mode.id} : {})});
+
         if (!store.isLoaded) {
             me.catalogLoadPromise ||= store.load().finally(() => {me.catalogLoadPromise = null});
             await me.catalogLoadPromise
         }
         if (me.isDestroyed || generation !== me.routeGeneration) return;
 
-        const route = !legacyMode && params.itemId ? '/examples/' + params.itemId : null;
+        const indexPosition = me.indexRoutes.indexOf(me.getOpenRoute()),
+              fromIndex     = indexPosition !== -1;
 
-        me.openFamily = route && view.familyDefinitions.find(definition => definition.route === route)?.family || null;
-
-        if (view.findQuery) {
-            me.clearFind()
+        if (fromIndex) {
+            me.indexRoutes.splice(0, indexPosition + 1)
         } else {
-            me.showOpenGroup()
+            me.indexRoutes.length = 0
+        }
+
+        if (Example.tokenizeSearchText(view.findQuery).length === 0) {
+            me.showOpenGroup(fromIndex)
         }
     }
 
@@ -250,6 +333,35 @@ class MainContainerController extends Component {
     }
 
     /**
+     * @summary ArrowDown past a list's last row, or ArrowUp past its first, enters the page's next list with cards in
+     * that direction, on the row facing the leaving card. At the outer edge of the page the card keeps its place.
+     * @param {Object} data
+     * @param {Number} data.direction `1` down, `-1` up
+     * @param {Number} data.left The leaving card's left edge
+     * @param {Number} data.right The leaving card's right edge
+     * @param {String} data.source The leaving list's id
+     * @returns {Promise<void>}
+     */
+    async onListLeaveRow({direction, left, right, source}) {
+        const lists = this.getPageLists(source).filter(list => list.selectionModel.getNavigableRecords().length),
+              index = lists.findIndex(list => list.id === source);
+
+        index !== -1 && await lists[index + direction]?.selectionModel.enterRow(direction, {left, right})
+    }
+
+    /**
+     * @summary Keeps one selected card on a page: a selection in one of its lists, by key or by pointer, clears the
+     * others.
+     * @param {Object} data
+     * @param {String} data.source The selecting list's id
+     */
+    onListSelect({source}) {
+        this.getPageLists(source).forEach(list => {
+            list.id !== source && list.selectionModel.hasSelection() && list.selectionModel.deselectAll()
+        })
+    }
+
+    /**
      * @summary Updates every page and the overview through the section's shared build state.
      * @param {Object} record Selected native menu record.
      */
@@ -270,6 +382,7 @@ class MainContainerController extends Component {
               view = me.component;
 
         if (route !== me.getOpenRoute()) {
+            me.indexRoutes.push(route);
             Neo.Main.setRoute({replace, value: route, windowId: view.windowId})
         } else if (view.findQuery) {
             me.clearFind()
@@ -305,6 +418,10 @@ class MainContainerController extends Component {
         });
 
         groupStore.data = groups;
+        this.getStateProvider().setData({
+            featuredCount : published.filter(record => record.featured).length,
+            publishedCount: published.length
+        });
 
         view.getGroupPages().forEach(page => {
             const group = groupStore.get(page.family);
@@ -325,9 +442,11 @@ class MainContainerController extends Component {
 
     /**
      * @summary Shows the open group's page in the stage, or `"Start here"` (`Overview`), and syncs hoisted navigation.
-     * A page that ArrowRight asked for before it opened takes focus into its cards.
+     * A page that ArrowRight asked for before it opened takes focus into its cards; an external or history route
+     * realigns a focused side-nav link to the new Tab stop.
+     * @param {Boolean} [fromIndex=true] False when the route was not initiated by the side nav
      */
-    showOpenGroup() {
+    showOpenGroup(fromIndex=true) {
         const me    = this,
               view  = me.component,
               stage = view.getStage(),
@@ -340,6 +459,8 @@ class MainContainerController extends Component {
         if (me.cardsRoute) {
             me.cardsRoute === me.getOpenRoute() && me.focusCards();
             me.cardsRoute = null
+        } else if (!fromIndex) {
+            view.getGroupIndex().syncFocus()
         }
     }
 }
