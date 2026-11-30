@@ -635,7 +635,7 @@ class Gallery extends Component {
         }
 
         return [
-            -(x * (itemWidth  + 10) + itemWidth / 2),
+            -x * (itemWidth  + 10),
             -(y * (itemHeight + 10) + 100 + itemHeight / 2),
             0
         ]
@@ -712,8 +712,10 @@ class Gallery extends Component {
     }
 
     /**
-     * @param {Number} index
-     * @returns {String}
+     * @summary Lays item `index` out in its column and row, its horizontal centre on the column's line, so the camera
+     * frames a cell by the column offset alone.
+     * @param {Number} index The item's position in the store
+     * @returns {String} A `translate3d()` value
      */
     getItemTransform(index) {
         let me           = this,
@@ -731,7 +733,7 @@ class Gallery extends Component {
         }
 
         return this.translate3d(
-            x * (me.itemWidth  + 10),
+            x * (me.itemWidth  + 10) - me.itemWidth / 2,
             y * (me.itemHeight + 10) + 100,
             0
         )
