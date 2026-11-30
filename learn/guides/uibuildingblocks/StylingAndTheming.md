@@ -42,6 +42,14 @@ Tab through the two buttons to see the warning-colored outline. Set the role to 
 
 For defaults that apply throughout a theme, set roles in that theme's `Global.css`. Set widget-specific values in its component file, using its declared theme class.
 
+### Any other component
+
+Every component works the way the button does. Its stylesheet path mirrors its class (see [CSS File & Namespace Mapping](#4-css-file--namespace-mapping)): `Neo.component.Chip` reads its paint in `resources/css/src/component/Chip.css`, and each `var(--neo-chip-…)` there is a hook, such as `--neo-chip-background-color`. `resources/css/theme-base/component/Chip.css` binds each hook to its default role. The theme build also writes an index of every hook, `resources/theme-hooks.json`. To list one component's hooks:
+
+```bash readonly
+node -e "const {components} = require('./resources/theme-hooks.json'); console.log(components['component/Chip.css'].map(hook => hook.name))"
+```
+
 ## The Core Concepts
 
 Styling in Neo.mjs is a layered system designed for both performance and flexibility. It combines component-level styles, a plain-CSS theme engine, and a lazy-loading mechanism to ensure that only the necessary CSS is loaded at any given time.
@@ -132,13 +140,12 @@ To create your own `ui` variant, you simply add the corresponding CSS rule to yo
 }
 ```
 
-Then, in your theme's CSS file (e.g., `resources/css/theme-my-theme/button/Base.css`), you would add the style definition:
+Then, in your theme's CSS file (e.g., `resources/css/theme-my-theme/button/Base.css`), give the variant its component variables. The button's own rule reads them. A theme sheet sets variables, not properties: the engine's rules sit in a later cascade layer, so a `background-color` set here would lose to them (see [Cascade Layers Decide Who Wins](#cascade-layers-decide-who-wins)).
 
 ```css readonly
 .neo-button-success {
-    background-color: #28a745; /* Green for success */
-    color: white;
-    /* any other styles... */
+    --neo-button-background-color: #28a745; /* Green for success */
+    --neo-button-color           : white;
 }
 ```
 
