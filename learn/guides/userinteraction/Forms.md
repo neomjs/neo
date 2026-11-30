@@ -170,6 +170,71 @@ await myForm.reset({
 });
 ```
 
+### Try it: one form owns its state
+
+The form is the state. Field names give the value its shape, and the container prefills, validates and collects it
+without a store, a state provider or a change handler per field. Press **Prefill**, clear the name, press **Submit**,
+then type a name again and submit once more. Each edit reports through one `fieldUserChange` listener on the form.
+
+```javascript live-preview
+import Button        from '../button/Base.mjs';
+import Component     from '../component/Base.mjs';
+import Container     from '../container/Base.mjs';
+import FormContainer from '../form/Container.mjs';
+import TextField     from '../form/field/Text.mjs';
+
+class MainView extends Container {
+    static config = {
+        className: 'Neo.guides.forms.NativeStateView',
+        layout   : {ntype: 'vbox', align: 'stretch'},
+        items    : [{
+            module   : FormContainer,
+            listeners: {fieldUserChange: 'up.onFieldUserChange'},
+            reference: 'form',
+            items    : [
+                {module: TextField, labelText: 'Name', name: 'member.name', required: true},
+                {module: TextField, labelText: 'Role', name: 'member.role'}
+            ]
+        }, {
+            module: Container,
+            layout: {ntype: 'hbox'},
+            items : [
+                {module: Button, handler: 'up.onPrefill', text: 'Prefill'},
+                {module: Button, handler: 'up.onSubmit',  text: 'Submit'}
+            ]
+        }, {
+            module   : Component,
+            reference: 'output',
+            text     : 'Edit a field or press a button'
+        }]
+    }
+
+    onFieldUserChange({component, value}) {
+        this.getReference('output').text = `You edited ${component.name}: ${value}`
+    }
+
+    async onPrefill() {
+        await this.getReference('form').setValues({member: {name: 'Maya', role: 'Engineer'}})
+    }
+
+    async onSubmit() {
+        let form   = this.getReference('form'),
+            output = this.getReference('output');
+
+        output.text = await form.validate()
+            ? JSON.stringify(await form.getSubmitValues())
+            : 'Not valid yet: the name is required'
+    }
+}
+
+export default Neo.setupClass(MainView);
+```
+
+The submit payload is `{"member":{"name":"Maya","role":"Engineer"}}`: the dots in the field names became the nesting.
+What happens to it next, a request, a record update or a service call, is the application's decision. The
+[Checkout example](https://github.com/neomjs/neo/tree/dev/examples/form/checkout) runs the same path with nested
+`shipping` and `payment` values and a postal-code rule.
+
 ## 4. Validation
 
 Neo.mjs forms provide robust validation capabilities, both built-in and
@@ -426,7 +491,79 @@ myFormContainer.on('fieldUserChange', (data) => {
 });
 ```
 
-## 8. Best Practices and Tips
+## 8. When another surface needs the value
+
+A form keeps its draft to itself, and that is the right default: nothing outside the form has to know that a name is
+half typed. The question for a second surface, a dialog, a side panel or another window, is what it needs, and when.
+
+```mermaid
+flowchart TD
+    Edit["The user edits a field"] --> Draft["The form container holds the draft"]
+    Draft --> Need{"Does another surface need the value?"}
+    Need -->|"No"| Payload["validate() and getSubmitValues() give the payload"]
+    Need -->|"Only what was saved"| Datum["Publish one datum to a state provider"]
+    Datum --> Reader["The other surface binds to that datum"]
+    Need -->|"Every keystroke, in several editors"| Shared["Share one record between the editors"]
+```
+
+Most surfaces need the saved result, not the draft. Then the smallest addition is one datum in a state provider: it
+has an owner (the view that declares the provider), it changes when the form saves, not on every keystroke, and it
+lives as long as its owner. In the lab below the form still owns the draft; **Save** validates it and publishes only
+`savedMember`, which the card on the right binds to.
+
+```javascript live-preview
+import Button        from '../button/Base.mjs';
+import Component     from '../component/Base.mjs';
+import Container     from '../container/Base.mjs';
+import FormContainer from '../form/Container.mjs';
+import TextField     from '../form/field/Text.mjs';
+
+class MainView extends Container {
+    static config = {
+        className    : 'Neo.guides.forms.SharedDatumView',
+        layout       : {ntype: 'hbox', align: 'start'},
+        stateProvider: {data: {savedMember: {name: null, role: null}}},
+        items        : [{
+            module: Container,
+            flex  : 1,
+            items : [{
+                module   : FormContainer,
+                reference: 'form',
+                items    : [
+                    {module: TextField, labelText: 'Name', name: 'member.name', required: true, value: 'Maya'},
+                    {module: TextField, labelText: 'Role', name: 'member.role', value: 'Engineer'}
+                ]
+            }, {
+                module : Button,
+                handler: 'up.onSave',
+                text   : 'Save'
+            }]
+        }, {
+            module: Component,
+            flex  : 1,
+            bind  : {text: data => data.savedMember.name ? `Saved: ${data.savedMember.name}, ${data.savedMember.role}` : 'Nothing saved yet'}
+        }]
+    }
+
+    async onSave() {
+        let form = this.getReference('form');
+
+        if (await form.validate()) {
+            this.setState('savedMember', (await form.getSubmitValues()).member)
+        }
+    }
+}
+
+export default Neo.setupClass(MainView);
+```
+
+Type a new role: the card keeps showing the saved one until you press **Save**. That boundary is the lesson. When
+several editors must change the same record as the user types, in one window or across windows, share the record
+itself instead of a saved copy. The
+[advanced state provider example](https://github.com/neomjs/neo/tree/dev/examples/stateProvider/advanced) does that
+with a store shared between windows, including what happens when a second window closes.
+
+## 9. Best Practices and Tips
 
 *   **`itemDefaults`**: Use `itemDefaults` on containers to apply common
     configurations to all child items, reducing boilerplate.
