@@ -428,6 +428,20 @@ class Gesture extends Base {
     }
 
     /**
+     * @summary Defers to the scroll region under the contact before a fallback pull can own it.
+     * @param {EventTarget[]} path
+     * @param {HTMLElement} host
+     * @returns {Boolean}
+     * @protected
+     */
+    hasNestedScrollHost(path, host) {
+        const {defaultView} = this.#document;
+
+        return path.slice(0, path.indexOf(host)).some(node => node.nodeType === 1 && node.scrollHeight > node.clientHeight &&
+            /^(auto|overlay|scroll)$/.test(defaultView.getComputedStyle(node).overflowY))
+    }
+
+    /**
      * @summary Keeps a downward pull at the original scroll boundary before the browser takes it. Only moves whose
      * native default was canceled enter the fallback Pan recognizer. The usual Pan slop and App threshold still apply.
      * @param {TouchEvent} event
@@ -689,17 +703,21 @@ class Gesture extends Base {
      * @protected
      */
     createSequence(event, pointerType, pointerId) {
-        const sequence = {claims: new Map(), elapsed: 0, pointerId, pointerType, startedAt: event.timeStamp, trusted: event.isTrusted};
+        const me       = this,
+              path     = event.composedPath(),
+              sequence = {claims: new Map(), elapsed: 0, pointerId, pointerType, startedAt: event.timeStamp, trusted: event.isTrusted};
 
-        for (const node of event.composedPath()) {
-            const id = node === this.#document.body ? 'document.body' : DomAccess.getNodeId(node);
+        for (const node of path) {
+            const id = node === me.#document.body ? 'document.body' : DomAccess.getNodeId(node);
 
-            for (const owner of this.#nodes.get(id)?.values() ?? []) {
+            for (const owner of me.#nodes.get(id)?.values() ?? []) {
                 for (const family of owner.families) {
                     const atScrollStart = family === 'pan' && owner.gestureOptions?.pan?.atScrollStart,
-                          fallback      = atScrollStart && this.#panScrollNodes.get(id)?.listener,
+                          fallback      = atScrollStart && me.#panScrollNodes.get(id)?.listener,
                           eligible      = !atScrollStart || (pointerType === 'touch' && node.scrollTop <= 0 &&
-                              (fallback ? event.touches.length === 1 : node.hasAttribute(panScrollStartAttribute)));
+                              (fallback
+                                  ? event.touches.length === 1 && !me.hasNestedScrollHost(path, node)
+                                  : node.hasAttribute(panScrollStartAttribute)));
 
                     if (!sequence.claims.has(family) && eligible) {
                         const claim = {family, gestureId: null, ids: new Map(), live: true, nextId: 0, node, owner, sequence};
@@ -717,7 +735,7 @@ class Gesture extends Base {
 
         if (sequence.claims.size) {
             sequence.path = DomEvents.getEventData(event).path;
-            this.observeDetachment()
+            me.observeDetachment()
         }
 
         return sequence

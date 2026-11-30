@@ -198,15 +198,30 @@ test('a trusted pull works when the browser lacks directional touch-action', asy
     });
 
     // Each native-scroll control starts in a fresh document so the previous touch's fling cannot take its contact.
-    for (const [start, offsets] of [[0, [-24, -55, -90]], [180, [24, 54, 86, 120]]]) {
-        const {count, feed, indicator} = await openFeed(page, false),
-              touch                    = await openTouch(page, feed);
+    for (const [start, offsets, nested] of [[0, [-24, -55, -90]], [180, [24, 54, 86, 120]], [180, [24, 54, 86, 120], true]]) {
+        const {count, feed, indicator} = await openFeed(page, false);
+
+        if (nested) {
+            await feed.evaluate(node => {
+                const scroll = document.createElement('div'),
+                      fill   = document.createElement('div');
+
+                scroll.id = 'nested-scroll-control';
+                scroll.style.cssText = 'position:absolute;top:24px;left:24px;width:160px;height:160px;overflow-y:auto;z-index:1';
+                fill.style.height = '480px';
+                scroll.appendChild(fill);
+                node.appendChild(scroll)
+            })
+        }
+
+        const scroller = nested ? feed.locator('#nested-scroll-control') : feed,
+              touch    = await openTouch(page, scroller);
 
         try {
-            await feed.evaluate((node, offset) => {node.scrollTop = offset}, start);
-            await expect.poll(() => feed.evaluate(node => node.scrollTop)).toBe(start);
+            await scroller.evaluate((node, offset) => {node.scrollTop = offset}, start);
+            await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBe(start);
             await touch.start(...offsets);
-            await expect.poll(() => feed.evaluate(node => node.scrollTop)).not.toBe(start);
+            await expect.poll(() => scroller.evaluate(node => node.scrollTop)).not.toBe(start);
             await expect.poll(() => touch.events()).toContain('pointercancel');
             await touch.end();
             await expect(indicator).toBeHidden();
