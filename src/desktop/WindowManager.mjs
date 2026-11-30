@@ -249,9 +249,11 @@ class WindowManager extends Base {
             style      : {...config.style, zIndex: me.baseZIndex + me.#stack.length + 1}
         });
 
+        // A window back from its popup returns to the top of the order it kept while away
         window.on({
-            headerAction: data => me.#onWindowHeaderAction(id, data),
-            hide        : ()   => me.#onWindowHide(id)
+            headerAction : data => me.#onWindowHeaderAction(id, data),
+            hide         : ()   => me.#onWindowHide(id),
+            tearOutReturn: ()   => me.bringToFront(id)
         });
 
         window.addDomListeners({mousedown: () => me.bringToFront(id)});
