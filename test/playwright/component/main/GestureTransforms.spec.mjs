@@ -165,3 +165,130 @@ test('late two-contact moves do not recognize after native scrolling takes owner
         await cdp.detach()
     }
 });
+
+test('a pan-y owner keeps an owned pair from the native pan, and leaves one contact native', async ({page}) => {
+    const {cdp} = await bootTransforms(page, 'pan-y');
+
+    // Untrusted touches, so each dispatch reports whether the addon cancelled it
+    const touches = (type, points) => page.evaluate(({points, type}) => {
+              const target = document.getElementById('transform-target'),
+                    list   = points.map(([identifier, clientX, clientY]) => new Touch({clientX, clientY, identifier, target})),
+                    event  = new TouchEvent(type, {
+                        bubbles: true, cancelable: true, changedTouches: list, targetTouches: type === 'touchend' ? [] : list,
+                        touches: type === 'touchend' ? [] : list
+                    });
+
+              target.dispatchEvent(event);
+              return event.defaultPrevented
+          }, {points, type}),
+          box  = await page.locator('#transform-target').boundingBox(),
+          pair = [[1, box.x + 60, box.y + 80], [2, box.x + 160, box.y + 80]];
+
+    try {
+        await touches('touchstart', pair);
+        expect(await touches('touchmove', [[1, box.x + 50, box.y + 90], [2, box.x + 170, box.y + 70]])).toBe(true);
+        await touches('touchend', pair);
+
+        await touches('touchstart', [[3, box.x + 60, box.y + 80]]);
+        expect(await touches('touchmove', [[3, box.x + 60, box.y + 140]])).toBe(false);
+        await touches('touchend', [[3, box.x + 60, box.y + 140]])
+    } finally {
+        await cdp.detach()
+    }
+});
+
+test.describe('on WebKit, where GestureEvent exists (#22802)', () => {
+    // Chromium has no GestureEvent: the stub makes this document WebKit for the addon, which then
+    // listens for gesturestart/gesturechange/gestureend. Only untrusted ones can be dispatched here.
+    test.beforeEach(async ({page}) => {
+        await page.addInitScript(() => {globalThis.GestureEvent = class GestureEvent extends UIEvent {}})
+    });
+
+    test('a trusted pair holds scale and rotation for WebKit instead of reading its contact vectors', async ({page}) => {
+        const {cdp, touch, send, phases} = await bootTransforms(page, 'none');
+
+        try {
+            await send('touchStart', touch(17, 95, 285), touch(31, 135, 285));
+            await expect.poll(async () => (await phases()).rotate.at(-1)?.phase).toBe('start');
+
+            // The contact vectors read this as a quarter turn at twice the span
+            await send('touchMove', touch(17, 130, 255), touch(31, 130, 335));
+            await expect.poll(async () => (await phases()).rotate.at(-1)).toMatchObject({phase: 'move', rotation: 0, x: 130, y: 295});
+            expect((await phases()).pinch.at(-1)).toMatchObject({phase: 'move', scale: 1});
+
+            await send('touchEnd');
+            await expect.poll(async () => (await phases()).rotate.at(-1).phase).toBe('end')
+        } finally {
+            await cdp.detach()
+        }
+    });
+
+    test('gesturechange drives scale and the unwrapped rotation, and only an owned pair keeps the native zoom off', async ({page}) => {
+        const {cdp, phases} = await bootTransforms(page, 'none');
+
+        // Untrusted touches and gesture events form one sequence of the same trust
+        const touches = (type, node, points) => page.evaluate(({id, points, type}) => {
+                  const target = id ? document.getElementById(id) : document.body,
+                        list   = points.map(([identifier, clientX, clientY]) => new Touch({clientX, clientY, identifier, target}));
+
+                  target.dispatchEvent(new TouchEvent(type, {
+                      bubbles: true, cancelable: true, changedTouches: list, targetTouches: type === 'touchend' ? [] : list,
+                      touches: type === 'touchend' ? [] : list
+                  }))
+              }, {id: node, points, type}),
+              gesture = (type, node, scale=1, rotation=0) => page.evaluate(({id, rotation, scale, type}) => {
+                  const event = new GestureEvent(type, {bubbles: true, cancelable: true});
+
+                  Object.assign(event, {rotation, scale});
+                  (id ? document.getElementById(id) : document.body).dispatchEvent(event);
+                  return event.defaultPrevented
+              }, {id: node, rotation, scale, type}),
+              box    = await page.locator('#transform-target').boundingBox(),
+              pair   = [[1, box.x + 60, box.y + 80], [2, box.x + 160, box.y + 80]];
+
+        try {
+            await touches('touchstart', 'transform-target', pair);
+            await expect.poll(async () => (await phases()).rotate.at(-1)).toMatchObject({phase: 'start', rotation: 0, trusted: false});
+
+            expect(await gesture('gesturestart', 'transform-target')).toBe(true);
+            expect(await gesture('gesturechange', 'transform-target', 2, 170)).toBe(true);
+            await expect.poll(async () => (await phases()).rotate.at(-1)).toMatchObject({phase: 'move', rotation: 170});
+            expect((await phases()).pinch.at(-1)).toMatchObject({phase: 'move', scale: 2});
+
+            // WebKit's rotation crosses ±180° here: the published one keeps turning
+            await gesture('gesturechange', 'transform-target', 1.5, -170);
+            await expect.poll(async () => (await phases()).rotate.at(-1).rotation).toBe(190);
+
+            // Contact motion moves the focal point, never WebKit's scale or rotation
+            await touches('touchmove', 'transform-target', [[1, box.x + 40, box.y + 120], [2, box.x + 200, box.y + 40]]);
+            await expect.poll(async () => (await phases()).rotate.at(-1)).toMatchObject({rotation: 190, x: box.x + 120, y: box.y + 80});
+            expect((await phases()).pinch.at(-1)).toMatchObject({scale: 1.5});
+
+            await touches('touchend', 'transform-target', pair);
+            await expect.poll(async () => (await phases()).rotate.at(-1)).toMatchObject({phase: 'end', rotation: 190});
+            expect((await phases()).pinch.at(-1)).toMatchObject({phase: 'end', scale: 1.5});
+            expect(await gesture('gestureend', 'transform-target')).toBe(false);
+
+            // A pinch that no claim owns stays the page's own
+            await touches('touchstart', null, [[3, 10, 10], [4, 60, 10]]);
+            expect(await gesture('gesturestart', null)).toBe(false);
+            await touches('touchend', null, [[3, 10, 10], [4, 60, 10]]);
+
+            // So does a mixed pair: the claim admits only the contact that starts on its node
+            const before = await phases();
+
+            await page.evaluate(({x, y}) => {
+                const target = document.getElementById('transform-target'),
+                      list   = [new Touch({clientX: x, clientY: y, identifier: 5, target}),
+                                new Touch({clientX: 10, clientY: 10, identifier: 6, target: document.body})];
+
+                target.dispatchEvent(new TouchEvent('touchstart', {bubbles: true, cancelable: true, changedTouches: list, targetTouches: [list[0]], touches: list}))
+            }, {x: box.x + 60, y: box.y + 80});
+            expect(await gesture('gesturestart', 'transform-target')).toBe(false);
+            expect(await gesture('gesturechange', 'transform-target', 2, 45)).toBe(false);
+            expect(await phases()).toEqual(before)
+        } finally {
+            await cdp.detach()
+        }
+    })
+});

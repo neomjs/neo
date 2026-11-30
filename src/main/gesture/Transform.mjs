@@ -5,6 +5,9 @@ import Base from '../../core/Base.mjs';
  * Scale and rotation follow the claim's two earliest-admitted contacts, while the focal point `x`/`y`
  * averages every contact. When the pair breaks, a surviving contact can seed a fresh pair, with a new
  * gesture id and contact labels, while keeping its original contact-down time.
+ *
+ * On WebKit, which is every iOS browser, scale and rotation come from WebKit's own two-finger recognition
+ * (`gesturechange`) instead of the contact vectors. The contacts still drive the lifecycle and the focal point.
  * @class Neo.main.gesture.Transform
  * @extends Neo.core.Base
  */
@@ -23,6 +26,8 @@ class Transform extends Base {
 
     /** @member {WeakMap} #claims */
     #claims = new WeakMap()
+    /** @member {WeakMap} #webKit WebKit's cumulative scale and unwrapped rotation per touch sequence */
+    #webKit = new WeakMap()
 
     /**
      * @summary Tracks one transform on its admitted claim: a `start`, `move` phases coalesced per frame,
@@ -96,10 +101,13 @@ class Transform extends Base {
             raf      : null,
             rotation : 0,
             scale    : 1,
-            startedAt: Math.min(cohort.down.get(a.id), cohort.down.get(b.id))
+            startedAt: Math.min(cohort.down.get(a.id), cohort.down.get(b.id)),
+            webKit   : me.startWebKit(claim.sequence)
         };
 
-        if (basis && current.basis && members.length === current.basis.members.length &&
+        if (current.webKit) {
+            me.applyWebKit(current, me.#webKit.get(claim.sequence))
+        } else if (basis && current.basis && members.length === current.basis.members.length &&
             members.every((id, index) => current.basis.members[index] === id)) {
             const scale = current.scale * (distance / current.basis.distance),
                   delta = (angle - current.basis.angle) * 180 / Math.PI;
@@ -133,6 +141,85 @@ class Transform extends Base {
         } else {
             labels.forEach(id => current.pending.add(id));
             me.queueFrame(claim, current)
+        }
+    }
+
+    /**
+     * @summary Takes WebKit's two-finger recognition for a touch sequence and moves the transforms the sequence owns.
+     * `rotation` arrives cumulative and is unwrapped across ±180°. A gesture that starts under a live transform
+     * continues from that transform's values.
+     * @param {Object}       sequence The Gesture addon's touch sequence of the same trust
+     * @param {GestureEvent} event    A `gesturestart`, `gesturechange` or `gestureend`
+     */
+    trackWebKit(sequence, {rotation, scale, type}) {
+        let me     = this,
+            values = me.#webKit.get(sequence);
+
+        if (type === 'gestureend') {
+            me.#webKit.delete(sequence);
+            return
+        }
+
+        if (type === 'gesturestart' || !values) {
+            values = {raw: 0, rotation: 0, scale: 1};
+            me.#webKit.set(sequence, values)
+        }
+
+        if (type === 'gesturechange') {
+            let delta = rotation - values.raw;
+
+            values.raw       = rotation;
+            values.rotation += delta > 180 ? delta - 360 : delta < -180 ? delta + 360 : delta;
+
+            if (Number.isFinite(scale) && scale > 0) values.scale = scale
+        }
+
+        for (const family of ['pinch', 'rotate']) {
+            let claim   = sequence.claims.get(family),
+                gesture = claim && me.#claims.get(claim)?.gesture;
+
+            if (gesture) {
+                if (type === 'gesturestart' || !gesture.webKit) {
+                    gesture.webKit = {rotationOffset: gesture.rotation, scaleFactor: gesture.scale}
+                }
+
+                me.applyWebKit(gesture, values);
+                gesture.latest = {...gesture.latest, ...(family === 'pinch' ? {scale: gesture.scale} : {rotation: gesture.rotation})};
+                me.queueFrame(claim, gesture)
+            }
+        }
+    }
+
+    /**
+     * @summary The WebKit mapping a new transform starts with, or `null` where the contact vectors drive it.
+     * A trusted touch on a WebKit document holds its scale and rotation until WebKit's values arrive, rather than
+     * reading contact jitter. A replayed touch there gets no WebKit values, so it keeps the contact vectors.
+     * @param {Object} sequence
+     * @returns {Object|null}
+     * @protected
+     */
+    startWebKit(sequence) {
+        let values = this.#webKit.get(sequence);
+
+        if (values) {
+            return {rotationOffset: -values.rotation, scaleFactor: 1 / values.scale}
+        }
+
+        return sequence.trusted && sequence.pointerType === 'touch' && 'GestureEvent' in this.doc.defaultView
+            ? {rotationOffset: 0, scaleFactor: 1}
+            : null
+    }
+
+    /**
+     * @summary Maps WebKit's latest values onto a transform through the offsets it started with.
+     * @param {Object} gesture
+     * @param {Object} [values] WebKit's values for the gesture's sequence, none before its `gesturestart`
+     * @protected
+     */
+    applyWebKit(gesture, values) {
+        if (values) {
+            gesture.rotation = values.rotation + gesture.webKit.rotationOffset;
+            gesture.scale    = values.scale    * gesture.webKit.scaleFactor
         }
     }
 
