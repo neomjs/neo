@@ -17,10 +17,22 @@ class GanttEventDragZone extends EventDragZone {
          */
         className: 'Neo.gantt.EventDragZone',
         /**
+         * The currently eligible link destination. A change reprojects the mounted timeline rows.
+         * @member {Neo.data.Model|null} linkTarget_=null
+         * @reactive
+         */
+        linkTarget_: null,
+        /**
          * False lets the app worker position the preview, at its snapped timeline bounds.
          * @member {Boolean} moveInMainThread=false
          */
         moveInMainThread: false,
+        /**
+         * The task whose committed bar is behind a floating preview. A change reprojects the mounted timeline rows.
+         * @member {Neo.data.Model|null} taskPreviewRecord_=null
+         * @reactive
+         */
+        taskPreviewRecord_: null,
         /**
          * True shows a floating preview of the dragged task's bar. A link gesture switches it off while it runs.
          * @member {Boolean} useProxy=true
@@ -77,21 +89,31 @@ class GanttEventDragZone extends EventDragZone {
      */
     #lastLinkData = null
     /**
-     * The currently eligible link destination.
-     * @member {Neo.data.Model|null} linkTarget=null
-     */
-    linkTarget = null
-    /**
      * Ends the observation of the owner's `dependencyStore` config that a link gesture starts.
      * @member {Function|null} #ownerAdmissionCleanup=null
      * @private
      */
     #ownerAdmissionCleanup = null
+
     /**
-     * The task whose committed bar is behind a floating preview.
-     * @member {Neo.data.Model|null} taskPreviewRecord=null
+     * @summary Publishes a changed link target through the ordinary row projection.
+     * @param {Neo.data.Model|null} value    Eligible destination or null
+     * @param {Neo.data.Model|null} oldValue Previous destination
+     * @protected
      */
-    taskPreviewRecord = null
+    afterSetLinkTarget(value, oldValue) {
+        oldValue !== undefined && this.refreshTimelineRows()
+    }
+
+    /**
+     * @summary Marks only the committed task behind a live preview, reprojecting on gesture boundaries.
+     * @param {Neo.data.Model|null} value    Dragged task or null after the gesture
+     * @param {Neo.data.Model|null} oldValue Previous task
+     * @protected
+     */
+    afterSetTaskPreviewRecord(value, oldValue) {
+        oldValue !== undefined && this.refreshTimelineRows()
+    }
 
     /**
      * @summary Clones the rendered bar's appearance and content without duplicating its interaction nodes.
@@ -121,7 +143,7 @@ class GanttEventDragZone extends EventDragZone {
         this.#admissionStore = this.#admissionListeners = this.#candidateTarget = this.#cachedTarget = null;
         this.#lastLinkData = null;
         this.#admissionValid = false;
-        this.setLinkTarget(null);
+        this.linkTarget = null;
         if (this.linkOrigin && !this.owner.isDestroyed) {
             this.owner.removeCls('neo-gantt-link-over');
             this.owner.removeCls('neo-gantt-link-drawing')
@@ -145,7 +167,7 @@ class GanttEventDragZone extends EventDragZone {
                 this.dragProxy = null
             }
         }
-        this.setTaskPreviewRecord(null);
+        this.taskPreviewRecord = null;
         super.destroy(...args)
     }
 
@@ -160,7 +182,7 @@ class GanttEventDragZone extends EventDragZone {
             try {
                 return super.dragEnd(data)
             } finally {
-                this.setTaskPreviewRecord(null)
+                this.taskPreviewRecord = null
             }
         }
         let target = !data.cancelled && this.dropTask(data);
@@ -221,11 +243,11 @@ class GanttEventDragZone extends EventDragZone {
         }
         try {
             await super.dragStart(data);
-            if (!this.linkSource && this.dragProxy) this.setTaskPreviewRecord(this.eventRecord)
+            if (!this.linkSource && this.dragProxy) this.taskPreviewRecord = this.eventRecord
         } catch (error) {
             this.clearLinkPreview();
             if (this.owner?.cls) super.dragEnd({cancelled:true});
-            this.setTaskPreviewRecord(null);
+            this.taskPreviewRecord = null;
             throw error
         } finally {
             this.useProxy = useProxy
@@ -320,7 +342,7 @@ class GanttEventDragZone extends EventDragZone {
             let dx       = data.clientX - origin.x,
                 dy       = data.clientY - origin.y,
                 eligible = this.isEligibleLinkTarget(target);
-            this.setLinkTarget(eligible ? target : null);
+            this.linkTarget = eligible ? target : null;
             if (this.owner.cls.includes('neo-gantt-link-over') !== eligible) {
                 this.owner[eligible ? 'addCls' : 'removeCls']('neo-gantt-link-over')
             }
@@ -333,27 +355,12 @@ class GanttEventDragZone extends EventDragZone {
     }
 
     /**
-     * @summary Publishes a changed link target through the ordinary row projection.
-     * @param {Neo.data.Model|null} target Eligible destination or null.
-     * @returns {void}
+     * @summary Reprojects the mounted timeline rows, so their link-target and preview-source classes follow the gesture.
+     * @protected
      */
-    setLinkTarget(target) {
-        if (this.linkTarget !== target) {
-            this.linkTarget = target;
-            if (!this.owner.isDestroyed && this.owner.timelineColumn) this.owner.timelineColumn.refreshMountedRows()
-        }
-    }
-
-    /**
-     * @summary Marks only the committed task behind a live preview, reprojecting on gesture boundaries.
-     * @param {Neo.data.Model|null} record Dragged task or null after the gesture.
-     * @returns {void}
-     */
-    setTaskPreviewRecord(record) {
-        if (this.taskPreviewRecord !== record) {
-            this.taskPreviewRecord = record;
-            if (!this.owner.isDestroyed && this.owner.timelineColumn) this.owner.timelineColumn.refreshMountedRows()
-        }
+    refreshTimelineRows() {
+        let {owner} = this;
+        owner && !owner.isDestroyed && owner.timelineColumn?.refreshMountedRows()
     }
 
     /**

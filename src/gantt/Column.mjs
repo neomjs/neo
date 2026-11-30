@@ -24,7 +24,7 @@ class Column extends TimelineColumn {
     buildBarVdom(descriptor, context) {
         let record = descriptor.bar,
             grid   = context.gridContainer,
-            node   = super.buildBarVdom(descriptor, context, !grid?.store?.isDerivedParent?.(record));
+            node   = super.buildBarVdom(descriptor, context, !grid?.store?.isDerivedParent(record));
         if (record.isLeaf === false) node.cls.push('neo-gantt-bar-summary');
         if (record.isLeaf !== false && record.milestone) {
             let half = DependencyLayer.milestoneHalfSize(grid?.rowHeight),
@@ -75,7 +75,7 @@ class Column extends TimelineColumn {
                 id           : node.id + '__link-finish',
                 cls          : ['neo-gantt-link-terminal', 'neo-draggable'],
                 data         : {linkFrom: String(descriptor.barKey)},
-                title        : 'Drag to another task to link finish to start',
+                title        : grid.labels.linkTerminal,
                 'aria-hidden': 'true'
             });
         }
