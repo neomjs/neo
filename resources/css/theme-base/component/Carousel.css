@@ -6,8 +6,8 @@
     --neo-carousel-inner-border-radius   : var(--neo-radius-large);
     --neo-carousel-inner-color           : var(--neo-color-text-default);
 
-    /* One motion no motion role holds, and the inputs the slide's rules compute with */
-    --neo-carousel-duration              : .7s;
+    /* Keep the 700ms slide on the shared reduced-motion scale. */
+    --neo-carousel-duration              : calc(var(--neo-duration-base) * 3.5);
     --neo-carousel-transition-timing     : cubic-bezier(.4, 0, .2, 1);
     --neo-carousel-translate-x           : 0;
     --neo-carousel-translate-y           : 0;
