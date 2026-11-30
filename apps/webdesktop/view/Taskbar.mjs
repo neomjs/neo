@@ -30,16 +30,16 @@ class WebDesktopTaskbar extends Taskbar {
                 weight : 40
             },
             commands: {
-                handler: 'onOpenCommands',
-                iconCls: 'fa fa-terminal',
-                vdom   : {'aria-label': 'Commands'},
-                weight : 45
+                ariaLabel: 'Commands',
+                handler  : 'onOpenCommands',
+                iconCls  : 'fa fa-terminal',
+                weight   : 45
             },
             theme: {
-                bind   : {iconCls: data => data.theme === 'neo-theme-neo-light' ? 'fas fa-moon' : 'fas fa-sun'},
-                handler: 'onThemeButtonClick',
-                vdom   : {'aria-label': 'Switch theme'},
-                weight : 50
+                ariaLabel: 'Switch theme',
+                bind     : {iconCls: data => data.theme === 'neo-theme-neo-light' ? 'fas fa-moon' : 'fas fa-sun'},
+                handler  : 'onThemeButtonClick',
+                weight   : 50
             },
             account: {
                 module: AccountChip,

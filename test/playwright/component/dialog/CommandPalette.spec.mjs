@@ -10,12 +10,14 @@ test.describe('Neo.dialog.CommandPalette', () => {
 
         const opener  = page.getByRole('button', {name: 'Start tour', exact: true}),
               palette = page.locator('.neo-command-palette'),
-              search  = palette.getByRole('combobox', {name: 'Search commands'});
+              search  = palette.getByRole('combobox', {name: 'Search commands'}),
+              choices = palette.getByRole('listbox', {name: 'Commands'});
 
         await opener.focus();
         await opener.press('Alt+Shift+K');
         await expect(search).toBeFocused();
-        await expect(search).toHaveAttribute('aria-controls', await palette.getByRole('listbox').getAttribute('id'));
+        await expect(choices).toBeVisible();
+        await expect(search).toHaveAttribute('aria-controls', await choices.getAttribute('id'));
         await search.fill('planning');
         await palette.getByRole('option', {name: 'Show planning'}).click();
         await expect(page.locator('.workstation-pane-board')).toBeVisible();

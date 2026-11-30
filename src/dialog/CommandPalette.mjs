@@ -74,7 +74,8 @@ class CommandPalette extends BaseDialog {
                             {name: 'disabled', type: 'Boolean'}
                         ]},
                         filters: [{module: SearchFilter, ownerRole: 'palette-query', fields: ['name'], value: ''}]
-                    }
+                    },
+                    vdom: {'aria-label': 'Commands'}
                 },
                 searchStatus: {
                     module   : Component,
