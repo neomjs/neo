@@ -11,11 +11,20 @@
                     'neo-theme-blue-slate-light': 'light'
                 }),
                 defaultTheme   = 'neo-theme-blue-slate-dark',
-                requestedTheme = new URLSearchParams(location.search).get('theme'),
+                params         = new URLSearchParams(location.search),
+                requestedTheme = params.get('theme'),
+                // A launcher in another theme carries its scheme: a light Portal opens Workstation light
+                carriedTheme   = Object.keys(schemes).find(name => requestedTheme?.endsWith('-' + schemes[name])),
                 theme          = Object.hasOwn(schemes, requestedTheme)
                     ? requestedTheme
-                    : defaultTheme,
+                    : carriedTheme ?? defaultTheme,
                 meta           = document.createElement('meta');
+
+            // The App Worker resolves its theme from this query, so it has to read the class this window wears
+            if (carriedTheme && theme !== requestedTheme) {
+                params.set('theme', theme);
+                history.replaceState(history.state, '', `${location.pathname}?${params}${location.hash}`)
+            }
 
             meta.name    = 'color-scheme';
             meta.content = schemes[theme];

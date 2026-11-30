@@ -104,12 +104,13 @@ function inspectWorkstationBootstrap(source) {
  * @summary Executes the parser-blocking Workstation prepaint contract against a minimal document.
  * @param {String} source Workstation HTML source.
  * @param {String} search URL search to expose to the bootstrap.
- * @returns {Object} Inserted meta and frozen carried authority.
+ * @returns {Object} Inserted meta, frozen carried authority, and the URL the bootstrap replaced the entry with, if any.
  */
 function runWorkstationBootstrap(source, search) {
     const
         {scriptText} = inspectWorkstationBootstrap(source),
         inserted     = [],
+        replaced     = [],
         context      = {
             document: {
                 createElement(tagName) {
@@ -123,7 +124,13 @@ function runWorkstationBootstrap(source, search) {
                     }
                 }
             },
-            location: {search},
+            history : {
+                state: null,
+                replaceState(state, unused, url) {
+                    replaced.push(url)
+                }
+            },
+            location: {hash: '#/home', pathname: '/apps/workstation/index.html', search},
             URLSearchParams
         };
 
@@ -139,6 +146,7 @@ function runWorkstationBootstrap(source, search) {
         },
         frozen       : Object.isFrozen(context.WorkstationBootstrap),
         metas        : inserted.map(({content, name, tagName}) => ({content, name, tagName})),
+        replacedUrl  : replaced.at(-1),
         schemesFrozen: Object.isFrozen(context.WorkstationBootstrap?.schemes)
     }
 }
@@ -847,6 +855,23 @@ test.describe('Workstation popup canvas bootstrap (#16092, #16113)', () => {
                 schemes     : {'neo-theme-blue-slate-dark': 'dark', 'neo-theme-blue-slate-light': 'light'},
                 theme       : 'neo-theme-blue-slate-dark'
             })
+    });
+
+    test('a launcher in another theme carries its scheme, and the URL the App Worker reads is canonical', async () => {
+        const
+            source = await readFile(WORKSTATION_HTML_PATH, 'utf8'),
+            light  = runWorkstationBootstrap(source, '?theme=neo-theme-neo-light&tour=off'),
+            dark   = runWorkstationBootstrap(source, '?theme=neo-theme-neo-dark');
+
+        // The Portal's launcher carries its own theme class: a light Portal must open Workstation light
+        expect(light.bootstrap.theme).toBe('neo-theme-blue-slate-light');
+        expect(light.metas).toEqual([{content: 'light', name: 'color-scheme', tagName: 'meta'}]);
+        expect(light.replacedUrl, 'the rewrite keeps the other query fields and the hash')
+            .toBe('/apps/workstation/index.html?theme=neo-theme-blue-slate-light&tour=off#/home');
+        expect(dark.bootstrap.theme).toBe('neo-theme-blue-slate-dark');
+        expect(dark.replacedUrl).toBe('/apps/workstation/index.html?theme=neo-theme-blue-slate-dark#/home');
+        expect(runWorkstationBootstrap(source, '?theme=neo-theme-blue-slate-light').replacedUrl,
+            'a class Workstation wears is already canonical').toBeUndefined()
     });
 
     test('the App Worker resolves the same carried theme before creating its viewport', async () => {
