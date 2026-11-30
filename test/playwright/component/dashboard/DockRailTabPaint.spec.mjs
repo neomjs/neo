@@ -180,16 +180,17 @@ test.describe('Neo.dashboard.dock.interaction.Rail — rendered rail-tab paint',
     })
 
     /**
-     * The real Engine-owned consuming app, loaded as the compiled stylesheets it ships as.
+     * The real Engine-owned consuming app, loaded as the compiled stylesheets it ships as, in the theme it wears.
      * The synthetic arm proves token plumbing; this arm proves Workstation's shipped rule reaches it.
      */
     const APP_IDENTITIES = [{
-        inkHover  : '--workstation-ink',
-        inkResting: '--workstation-ink-dim',
+        inkHover  : '--neo-color-text-default',
+        inkResting: '--neo-color-text-muted',
         name      : 'workstation',
-        rootCls  : 'workstation-workspace',
-        rule     : '/dist/development/css/src/apps/workstation/Workspace.css',
-        tokens   : theme => `/dist/development/css/${theme.replace('neo-theme-', 'theme-')}/apps/workstation/Viewport.css`
+        rootCls   : 'workstation-workspace',
+        rule      : '/dist/development/css/src/apps/workstation/Workspace.css',
+        themes    : ['neo-theme-blue-slate-dark', 'neo-theme-blue-slate-light'],
+        tokens    : () => '/dist/development/css/theme-blue-slate/Global.css'
     }];
 
     /** Links stylesheets into the document, rejecting loudly when one is missing. */
@@ -257,7 +258,7 @@ test.describe('Neo.dashboard.dock.interaction.Rail — rendered rail-tab paint',
     }, {sel: selector, tokens});
 
     for (const identity of APP_IDENTITIES) {
-        for (const theme of THEMES) {
+        for (const theme of identity.themes) {
             test(`${identity.name} rail-tab paint, resting and hovered — ${theme}`, async ({page}) => {
                 await applyTheme(page, theme);
                 await loadStylesheets(page, [identity.tokens(theme), identity.rule]);
@@ -276,7 +277,7 @@ test.describe('Neo.dashboard.dock.interaction.Rail — rendered rail-tab paint',
 
                 const hovered = await readTabPaint(page, '.neo-dashboard-dock-rail-tab', inkTokens);
 
-                // PARITY, per state, against the app's OWN palette token — which is what these
+                // PARITY, per state, against the role the app's rule reads — which is what these
                 // tabs computed before the promotion, when the app declared `color` directly.
                 //
                 // An earlier version asserted only `resting.color !== hovered.color` and called

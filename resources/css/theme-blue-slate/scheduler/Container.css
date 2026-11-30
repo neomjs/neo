@@ -6,6 +6,5 @@
     --neo-scheduler-bar-emerald-border-color : light-dark(#059669, #34d399);
     --neo-scheduler-bar-violet-background    : light-dark(#ede9fe, #2d1f47);
     --neo-scheduler-bar-violet-border-color  : light-dark(#7c3aed, #a78bfa);
-    --neo-scheduler-divider-border-color     : light-dark(rgb(15 23 42 / .1), rgb(255 255 255 / .08));
     --neo-scheduler-drag-preview-box-shadow  : 0 5px 18px rgb(0 0 0 / .28);
 }
