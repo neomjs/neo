@@ -633,27 +633,30 @@ class Gallery extends Component {
     }
 
     /**
-     * @summary How many columns the selection can still move in one direction before the first or last column.
+     * @summary How many columns the selection can still move in its row, which may end before the last column.
      * @param {Number} step -1 for left, 1 for right
      * @returns {Number}
      * @protected
      */
     getColumnRoom(step) {
-        let me                  = this,
-            {amountRows, store} = me,
-            count               = Math.min(me.maxItems, store?.getCount() ?? 0),
-            selected            = me.selectionModel?.items[0],
-            index               = selected == null ? -1 : store.indexOf(store.get(selected)),
-            columns             = Math.ceil(count / amountRows),
-            column;
+        let me                              = this,
+            {amountRows, orderByRow, store} = me,
+            count                           = Math.min(me.maxItems, store?.getCount() ?? 0),
+            selected                        = me.selectionModel?.items[0],
+            index                           = selected == null || !count ? -1 : store.indexOf(store.get(selected)),
+            columns                         = Math.ceil(count / amountRows),
+            column, roomToEnd;
 
-        if (!count || index < 0 || !step) {
+        if (index < 0 || index >= count || !step) {
             return 0
         }
 
-        column = me.orderByRow ? index % columns : Math.floor(index / amountRows);
+        column    = orderByRow ? index % columns : Math.floor(index / amountRows);
+        roomToEnd = orderByRow
+            ? Math.min(columns - 1 - column, count - 1 - index)
+            : Math.floor((count - 1 - index) / amountRows);
 
-        return step > 0 ? columns - 1 - column : column
+        return step > 0 ? roomToEnd : column
     }
 
     /**

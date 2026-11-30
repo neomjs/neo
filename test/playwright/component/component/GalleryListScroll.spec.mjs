@@ -37,7 +37,7 @@ async function bootGallery(page) {
                     index = store.indexOf(store.get(view.selectionModel.items[0])),
                     count = Math.min(view.maxItems, store.getCount());
 
-              return {column: Math.floor(index / view.amountRows), columns: Math.ceil(count / view.amountRows), spacing: view.getColumnSpacing()}
+              return {column: Math.floor(index / view.amountRows), columns: Math.ceil(count / view.amountRows), index, spacing: view.getColumnSpacing()}
           }, id),
           seed = column => worker.evaluate(({column, id}) => {
               const view = Neo.get(id);
@@ -76,7 +76,7 @@ async function bootGallery(page) {
         return previous
     };
 
-    return {box, cdp, errors, read, seed, send, settle, stroke, y}
+    return {box, cdp, errors, gallery, id, read, seed, send, settle, stroke, worker, y}
 }
 
 test('a drag moves the selection with the finger by distance, back when it reverses, and no further without a flick (AC-1, AC-2)', async ({page}) => {
@@ -168,6 +168,42 @@ test('a touch stops the momentum, and a flick stops at the last column instead o
         await stroke(flick, {stepMs: 12});
 
         expect(await settle()).toBe(columns - 1);
+        expect(errors).toEqual([])
+    } finally {
+        await cdp.detach()
+    }
+});
+
+test('a drag at an incomplete edge stays on the current row (AC-3)', async ({page}) => {
+    const {box, cdp, errors, gallery, id, read, stroke, worker} = await bootGallery(page);
+
+    try {
+        const firstX = Math.round(box.x + box.width * 0.82);
+
+        // Three rows with 100 items leave an incomplete last column or row, depending on layout.
+        for (const {index, orderByRow} of [{index: 97, orderByRow: false}, {index: 99, orderByRow: true}]) {
+            const selectedId = await worker.evaluate(({id, index, orderByRow}) => {
+                const view = Neo.get(id);
+
+                view.set({maxItems: 100, orderByRow});
+
+                const key = view.getRecordId(view.store.getAt(index));
+
+                view.selectionModel.select(key);
+                return view.getItemVnodeId(key)
+            }, {id, index, orderByRow});
+
+            const selected = gallery.locator('.neo-gallery-item.neo-selected');
+
+            await expect(gallery.locator('.neo-gallery-item')).toHaveCount(100);
+            await expect(selected).toHaveAttribute('id', selectedId);
+
+            const {spacing} = await read();
+
+            await stroke([0, 1, 2, 3, 4].map(step => Math.round(firstX - spacing * 1.45 * step / 4)), {restMs: 175, stepMs: 40});
+            expect((await read()).index, `Order by row: ${orderByRow}`).toBe(index);
+            await expect(selected).toHaveAttribute('id', selectedId)
+        }
         expect(errors).toEqual([])
     } finally {
         await cdp.detach()
