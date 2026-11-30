@@ -613,7 +613,7 @@ test.describe('Neo.manager.DomEvent Delegation Verification', () => {
         // becomes the delegation target, exactly as with simple selectors
         expect(verify('.neo-container .btn[data-ref=foo]')).toBe('root');
 
-        // An id-only entry fails a class part quietly instead of throwing (#19069)
+        // An id-only entry fails a class part quietly instead of throwing
         expect(DomEvent.verifyDelegationPath({
             delegate: '.btn', vnodeId: 'root'
         }, [{id: 'id-only'}, path[5]], ['id-only', 'root'])).toBe(false);

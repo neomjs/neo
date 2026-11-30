@@ -659,7 +659,7 @@ class DomEvent extends Base {
      *
      * Entries are not guaranteed to carry every field: an id-only entry (e.g. the `neonavigate`
      * path `Navigator#setActiveItem` emits) fails a class, tag or attribute part quietly and never
-     * throws (#19069). A compound holding a part outside the grammar never matches; `register()`
+     * throws. A compound holding a part outside the grammar never matches; `register()`
      * reports such parts when the listener registers.
      * @param {Object} node     Serialized event path node from `Neo.main.DomEvents#getTargetData`
      * @param {Object} selector One parsed compound selector from `parseDelegateSelector()`
