@@ -1,0 +1,4 @@
+/* Button labels keep theme Neo's released semibold weight. */
+:where(.neo-theme-neo-light, .neo-theme-neo-dark) {
+    --neo-button-text-font-weight: var(--neo-font-weight-semibold);
+}
