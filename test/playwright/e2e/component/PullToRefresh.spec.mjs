@@ -6,7 +6,7 @@ const notesRoute  = '**/examples/list/pullToRefresh/resources/notes.json',
       scrollStart = 'data-neo-pan-at-scroll-start';
 
 /** @summary Opens the example and waits for the real Buffered scroller and its touch policy. */
-async function openFeed(page) {
+async function openFeed(page, directional = true) {
     await page.goto('/examples/list/pullToRefresh/index.html');
 
     const count     = page.locator('#pull-refresh-count'),
@@ -18,7 +18,11 @@ async function openFeed(page) {
     expect(await refresh.evaluate(node => node.tagName)).toBe('BUTTON');
     await expect(count).toHaveText('Refreshed 0 times');
     await expect(feed.locator('.neo-list-item').first()).toBeVisible();
-    await expect(feed).toHaveAttribute(scrollStart, '');
+    if (directional) {
+        await expect(feed).toHaveAttribute(scrollStart, '')
+    } else {
+        await expect.poll(() => feed.evaluate(node => node === globalThis.pullFallbackHost)).toBe(true)
+    }
 
     return {count, feed, indicator, refresh}
 }
@@ -68,7 +72,8 @@ async function openTouch(page, feed) {
     }
 }
 
-test('a trusted pull refreshes once from the native list boundary', async ({context, page}, testInfo) => {
+/** @summary Exercises the same trusted touch and refresh lifecycle with either browser policy. */
+async function verifyBoundaryPull({context, page}, testInfo, directional) {
     const release = Promise.withResolvers(),
           note    = {id: 'new-note', title: 'Field note from the refresh response'};
     let requests = 0, navigations = 0;
@@ -85,13 +90,17 @@ test('a trusted pull refreshes once from the native list boundary', async ({cont
         await route.fulfill({json: [note]})
     });
 
-    const {count, feed, indicator, refresh} = await openFeed(page),
+    const {count, feed, indicator, refresh} = await openFeed(page, directional),
           touch                             = await openTouch(page, feed);
 
     try {
         expect(requests).toBe(0);
         await expect(indicator).toBeHidden();
-        await expect(feed).toHaveCSS('touch-action', /\bpan-down\b/);
+        if (directional) {
+            await expect(feed).toHaveCSS('touch-action', /\bpan-down\b/)
+        } else {
+            await expect(feed).not.toHaveCSS('touch-action', /\bpan-down\b/)
+        }
         await expect(feed).toHaveCSS('overscroll-behavior-y', 'contain');
 
         await touch.start(24);
@@ -110,24 +119,26 @@ test('a trusted pull refreshes once from the native list boundary', async ({cont
         expect(await touch.events()).toContain('touchcancel');
         expect(requests).toBe(0);
 
-        await feed.evaluate(node => {node.scrollTop = 180});
-        await expect.poll(() => feed.evaluate(node => node.scrollTop)).toBe(180);
-        await expect(feed).not.toHaveAttribute(scrollStart, '');
-        await expect(feed).not.toHaveCSS('touch-action', /\bpan-down\b/);
+        if (directional) {
+            await feed.evaluate(node => {node.scrollTop = 180});
+            await expect.poll(() => feed.evaluate(node => node.scrollTop)).toBe(180);
+            await expect(feed).not.toHaveAttribute(scrollStart, '');
+            await expect(feed).not.toHaveCSS('touch-action', /\bpan-down\b/);
 
-        const nativeStart = (await touch.events()).length;
+            const nativeStart = (await touch.events()).length;
 
-        await touch.start(24, 54, 86, 120);
-        await expect.poll(() => feed.evaluate(node => node.scrollTop)).toBeLessThan(180);
-        await expect.poll(async () => (await touch.events()).slice(nativeStart)).toContain('pointercancel');
-        await touch.end();
-        await expect(indicator).toBeHidden();
-        await expect(count).toHaveText('Refreshed 0 times');
-        expect(requests).toBe(0);
+            await touch.start(24, 54, 86, 120);
+            await expect.poll(() => feed.evaluate(node => node.scrollTop)).toBeLessThan(180);
+            await expect.poll(async () => (await touch.events()).slice(nativeStart)).toContain('pointercancel');
+            await touch.end();
+            await expect(indicator).toBeHidden();
+            await expect(count).toHaveText('Refreshed 0 times');
+            expect(requests).toBe(0);
 
-        await feed.evaluate(node => {node.scrollTop = 0});
-        await expect(feed).toHaveAttribute(scrollStart, '');
-        await expect(feed).toHaveCSS('touch-action', /\bpan-down\b/);
+            await feed.evaluate(node => {node.scrollTop = 0});
+            await expect(feed).toHaveAttribute(scrollStart, '');
+            await expect(feed).toHaveCSS('touch-action', /\bpan-down\b/)
+        }
 
         const pullStart = (await touch.events()).length;
 
@@ -165,6 +176,62 @@ test('a trusted pull refreshes once from the native list boundary', async ({cont
         release.resolve();
         await touch.close()
     }
+}
+
+test('a trusted pull refreshes once from the native list boundary', async ({context, page}, testInfo) => {
+    await verifyBoundaryPull({context, page}, testInfo, true)
+});
+
+test('a trusted pull works when the browser lacks directional touch-action', async ({context, page}, testInfo) => {
+    await page.addInitScript(() => {
+        const supports = CSS.supports.bind(CSS),
+              add      = EventTarget.prototype.addEventListener;
+
+        CSS.supports = (...args) => args[1] === 'pan-x pan-down pinch-zoom' ? false : supports(...args);
+        EventTarget.prototype.addEventListener = function(type, listener, options) {
+            if (this.id === 'pull-refresh-feed' && type === 'touchmove' && options?.passive === false) {
+                globalThis.pullFallbackHost = this
+            }
+
+            return add.call(this, type, listener, options)
+        }
+    });
+
+    // Each native-scroll control starts in a fresh document so the previous touch's fling cannot take its contact.
+    for (const [start, offsets, nested] of [[0, [-24, -55, -90]], [180, [24, 54, 86, 120]], [180, [24, 54, 86, 120], true]]) {
+        const {count, feed, indicator} = await openFeed(page, false);
+
+        if (nested) {
+            await feed.evaluate(node => {
+                const scroll = document.createElement('div'),
+                      fill   = document.createElement('div');
+
+                scroll.id = 'nested-scroll-control';
+                scroll.style.cssText = 'position:absolute;top:24px;left:24px;width:160px;height:160px;overflow-y:auto;z-index:1';
+                fill.style.height = '480px';
+                scroll.appendChild(fill);
+                node.appendChild(scroll)
+            })
+        }
+
+        const scroller = nested ? feed.locator('#nested-scroll-control') : feed,
+              touch    = await openTouch(page, scroller);
+
+        try {
+            await scroller.evaluate((node, offset) => {node.scrollTop = offset}, start);
+            await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBe(start);
+            await touch.start(...offsets);
+            await expect.poll(() => scroller.evaluate(node => node.scrollTop)).not.toBe(start);
+            await expect.poll(() => touch.events()).toContain('pointercancel');
+            await touch.end();
+            await expect(indicator).toBeHidden();
+            await expect(count).toHaveText('Refreshed 0 times')
+        } finally {
+            await touch.close()
+        }
+    }
+
+    await verifyBoundaryPull({context, page}, testInfo, false)
 });
 
 test('keyboard and button activation load the same feed', async ({context, page}) => {

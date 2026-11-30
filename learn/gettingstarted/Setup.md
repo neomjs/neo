@@ -34,7 +34,7 @@ This script automates the entire setup process:
 
 For `'pathname'` routing and `spaRoot` / `--no-spa-root` options on `npm run server-start`, see [Local Serving in the Routing tutorial](../tutorials/Routing.md#local-serving-fileservermjs-and-hosting-boundary).
 
-When you're finished, you will have a complete Neo.mjs workspace, as described in the _Workspaces and Applications_ topic, which follows.
+When you're finished, you will have a complete Neo.mjs workspace, as described in [Workspaces and Applications](./Workspaces.md), which follows.
 
 ## Understanding the Four Environments
 

@@ -1683,7 +1683,6 @@ test.describe('docs SEO generator #20917: frontmatter seoTitle/seoDescription an
             '/learn/benefits/body/OffTheMainThread',
             '/learn/guides/fundamentals/WorkerArchitecture',
             '/learn/benefits/body/MultiWindow',
-            '/learn/guides/specificfeatures/MultiWindow',
             '/learn/guides/uibuildingblocks/DockLayouts',
             '/learn/guides/uibuildingblocks/DockLayoutsWindows',
             '/news/blog/json-blueprints-and-shared-workers',

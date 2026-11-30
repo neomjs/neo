@@ -159,7 +159,8 @@ class MainContainer extends Container {
     }
 
     /**
-     * @summary Moves the overview and every group page's `catalogMode` filter to the new build, then republishes the groups.
+     * @summary Moves the overview and every group page's `catalogMode` filter to the new build, republishes the groups,
+     * and re-points the overview's actions.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
@@ -171,7 +172,9 @@ class MainContainer extends Container {
         if (me.isConstructed) {
             me.getOverview().getList().store.getFilter('catalogMode').value = value;
             me.getGroupPages().forEach(page => page.getLists().forEach(list => {list.store.getFilter('catalogMode').value = value}));
-            me.getController().publishGroups()
+            me.getController().publishGroups();
+            // A build whose groups equal the last build's reloads no group store, so the actions do not wait for one
+            me.getOverview().updateActions()
         }
     }
 

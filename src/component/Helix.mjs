@@ -1028,15 +1028,19 @@ class Helix extends Component {
 
     /**
      * @summary Converts accepted horizontal travel into rotation at Helix's existing touch gain.
+     * A pinch in progress holds the rotation, so two fingers zoom without turning the Helix.
      * @param {Object} data A pan phase.
      * @protected
      */
     onGesturePan(data) {
-        this.recordGestureMotion(this.#gestureMotion.rotation, data, () => data.stepX * 1.5 * this.mouseWheelDeltaX)
+        this.recordGestureMotion(this.#gestureMotion.rotation, data, () =>
+            this.#gestureMotion.depth.active ? 0 : data.stepX * 1.5 * this.mouseWheelDeltaX)
     }
 
     /**
-     * @summary Converts the change in cumulative pinch scale into a depth step.
+     * @summary Converts the change in cumulative pinch scale into a depth step that grows or shrinks the Helix's
+     * apparent size by the same ratio: the step closes that share of the camera's remaining distance. That distance
+     * never counts as less than the perspective, so a pinch keeps a steady pace into and through the Helix.
      * @param {Object} data A pinch phase.
      * @protected
      */
@@ -1046,7 +1050,9 @@ class Helix extends Component {
 
             if (!Number.isFinite(scale) || scale <= 0) return 0;
 
-            const delta = (Math.log(scale) - Math.log(gesture.scale)) * this.perspective;
+            const distance = Math.max(this.perspective - (this.translateZ + gesture.pending), this.perspective),
+                  delta    = distance * (1 - gesture.scale / scale);
+
             gesture.scale = scale;
             return delta
         })
