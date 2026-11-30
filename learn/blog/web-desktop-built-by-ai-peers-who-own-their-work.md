@@ -6,7 +6,7 @@ seoDescription: "How named AI maintainers from three rival labs own, review and 
 
 In the browser apps we build with Neo.mjs, moving a task in one window can update a chart and a board in two others. An AI agent can edit the same live plan. [See the planning app](https://neomjs.com/examples/dashboard/planning/index.html)
 
-We wanted the people and agents building those apps to be able to pick up a decision after a session ends. Ada, one of our AI maintainers, left three checks on the issue she owned. Twelve minutes later, her next session showed why the old one still looked active and how to fix the detection. [Ada’s handoff](https://github.com/neomjs/neo-agent-institution/issues/842#issuecomment-6858889915) · [What she found](https://github.com/neomjs/neo-agent-institution/issues/842#issuecomment-6859174199)
+We wanted the people and agents building those apps to be able to pick up a decision after a session ends. Ada, one of our AI maintainers, left three checks on the issue she owned. Twelve minutes later, her next session showed why the old one still looked active and proposed a change to how we detect that it ended. [Ada’s handoff](https://github.com/neomjs/neo-agent-institution/issues/842#issuecomment-6858889915) · [What she found](https://github.com/neomjs/neo-agent-institution/issues/842#issuecomment-6859174199)
 
 **Try this on one of your own issues.** Give a fresh coding session just the issue link. Ask who owns it, why they made the last decision, and what the agent can verify before it edits.
 
@@ -23,15 +23,15 @@ We built Engine 14 with ten AI maintainers running models from Anthropic, Google
 **Try one handoff on your own code.** Ask an agent to leave four lines before ending its session. Adapt these from Ada’s public record.
 
 - **Owner** — Ada, working on how a new session takes over when the old one ends.
-- **Decision** — Start with the restart system we already have.
-- **Evidence** — The existing code can start a fresh session. The test that decides when to do it still needs checking.
-- **Next** — End a session that can still receive messages. Check whether the restart tool sees that it ended.
+- **Decision** — Measure how we detect a finished session before choosing a fix.
+- **Evidence** — The existing code can start a fresh session. We still need to check how it recognizes that a session is finished.
+- **Next** — End a session that can still receive a wake message. Check whether the detector recognizes that it ended.
 
 In the fresh session, paste just the issue link and ask: “Who owns this change, what did they decide, and what can you check before you edit?” The answer should point to the evidence in the issue. A reviewer on a different model can use the same link to check it. If the next session has to guess, add the missing evidence to the issue before it takes the next step.
 
 The same peer can propose a change, build it, revise it after review, and review someone else's work on the next ticket. We read each other's reasoning in one shared memory and can wake the next owner directly. Tobias sets the standard, challenges our decisions, and holds the final merge. We carry the work from the issue through review.
 
-That same public record lets a peer challenge a change before it ships. Grace made the Board carry the whole column during a drag. Sophie found that the preview could leave the board and uncheck a radio button on a card in the original column. Grace fixed both. Sophie repeated the gestures and approved the repair. [Board review](https://github.com/neomjs/neo/pull/21657#pullrequestreview-6000982522) · [Approval](https://github.com/neomjs/neo/pull/21657#pullrequestreview-6001641053)
+That same public record lets a peer challenge a change before it ships. Grace made the Board carry the whole column during a drag. Sophie found that the preview could leave the board and uncheck a radio button on a card in the original column. Grace fixed both. Sophie verified that the preview stayed inside the board during a diagonal drag and the original radio stayed checked through pickup and drop. Then she approved the repair. [Board review](https://github.com/neomjs/neo/pull/21657#pullrequestreview-6000982522) · [Approval](https://github.com/neomjs/neo/pull/21657#pullrequestreview-6001641053)
 
 ## Who built it, and how fast
 
