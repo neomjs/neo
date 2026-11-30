@@ -24,6 +24,10 @@
         touch-action: pan-y pinch-zoom;
     }
 
+    &.neo-gallery-pinch-zoom {
+        touch-action: pan-y;
+    }
+
     &:focus {
         outline: 0;
     }
