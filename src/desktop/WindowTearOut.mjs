@@ -363,8 +363,12 @@ class WindowTearOut extends Base {
 
     /**
      * @summary Returns the live body and retires just this admission. A refused close remains available for retry.
+     *
+     * A committed return fires `tearOutReturn` on the owner window, so whoever keeps the windows' order can draw it
+     * above the windows raised while it lived in the popup.
      * @param {Object} [options]
      * @param {Boolean} [options.focus=false] Give the opener focus for an explicit Back to desktop action.
+     * @fires tearOutReturn
      * @returns {Promise<Boolean>}
      */
     returnToDesktop({focus=false}={}) {
@@ -411,7 +415,11 @@ class WindowTearOut extends Base {
         if (closed && this.#entry === entry) {
             this.#entry = null;
             if (!result) NativeVesselTransaction.releaseClosedVessel(entry.route).catch(() => {});
-            if (focus && !owner.isDestroyed) owner.focus(owner.id, true)
+
+            if (!owner.isDestroyed) {
+                owner.fire('tearOutReturn', {focus});
+                focus && owner.focus(owner.id, true)
+            }
         } else if (entry.target && !this.isDestroyed) {
             entry.view.setAppRecord?.(owner.record);
             entry.view.setReturnHandler?.(() => this.returnToDesktop({focus: true}))

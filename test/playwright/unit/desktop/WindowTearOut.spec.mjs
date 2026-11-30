@@ -304,6 +304,29 @@ test.describe('Desktop window tear-out admission and restoration', () => {
         expect(lost).toEqual([])
     });
 
+    test('a window back from its popup comes to the front of the windows raised meanwhile (#22879)', async () => {
+        const {popupName} = await host.open({rect}),
+              returns     = [];
+
+        connect(popupName);
+        owner.on('tearOutReturn', data => returns.push(data));
+        apps.add({id: 'calc', text: 'Calc', iconCls: 'fas fa-calculator', color: '#0ea5e9'});
+
+        const other = await manager.openApp(apps.get('calc'));
+        expect(other.style.zIndex).toBeGreaterThan(owner.style.zIndex);
+
+        // A refused close keeps the body in the popup: nothing returned, so nothing moves
+        nativeCloseAllowed = false;
+        expect(await host.returnToDesktop()).toBe(false);
+        expect(returns).toEqual([]);
+        expect(other.style.zIndex).toBeGreaterThan(owner.style.zIndex);
+
+        nativeCloseAllowed = true;
+        expect(await host.returnToDesktop({focus: true})).toBe(true);
+        expect(owner.style.zIndex).toBeGreaterThan(other.style.zIndex);
+        expect(returns).toEqual([{focus: true, source: owner.id}])
+    });
+
     for (const disconnectFirst of [true, false]) {
         test(`reload keeps the live body and task when ${disconnectFirst ? 'disconnect' : 'connect'} lands first`, async () => {
             const body         = owner.getItem('bodyContainer'),
