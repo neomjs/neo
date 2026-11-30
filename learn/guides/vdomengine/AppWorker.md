@@ -141,6 +141,8 @@ vnode does not learn about them. Use it only for DOM the vdom does not describe,
 5. Every flight leaves the registry on every path: success, failure and destruction. A flight that stays blocks its
    subtree.
 6. A component is mounted only once its vnode is on the DOM ([ADR 0043](../../agentos/decisions/0043-vdom-diff-placement.md) I5).
+7. An ancestor never starts a batch while a descendant of it is in flight, so no merged root reaches an in-flight
+   scope ([ADR 0043](../../agentos/decisions/0043-vdom-diff-placement.md) I6).
 
 ## Hot-path cost
 
