@@ -371,7 +371,8 @@ test.describe('Portal learn API Docs link routing (#5574)', () => {
 
         const engineCount = visibleEngineLeaves.length, federatedCount = 95;
         expect(usingTheseTopics).toContain(`composes \`${engineCount + federatedCount}\` visible topics across ten sections (\`${engineCount}\` Engine topics plus \`${federatedCount}\` federated guides`);
-        expect(usingTheseTopics).toContain('and `9` retained Architectural Decision Records (`79` topics).');
+        const agentEngineCount = visibleEngineLeaves.filter(node => node.parentId?.startsWith('AgentInterfaces')).length, agentFederatedCount = 63;
+        expect(usingTheseTopics).toContain(`and \`${visible.length}\` retained Architectural Decision Records (\`${agentEngineCount + agentFederatedCount}\` topics).`);
 
         expect(visible).toEqual([
             'agentos/decisions/0004-github-content-architecture',
