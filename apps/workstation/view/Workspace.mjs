@@ -836,13 +836,13 @@ class Workspace extends VesselWorkspace {
     }
 
     /**
-     * Keeps the one theme control phrased as the available action.
+     * Keeps the one theme control phrased as the available action. A theme's scheme is its name's suffix.
      * @param {String} theme
      */
     syncThemeToggle(theme) {
         const
             button  = this.getReference('theme-toggle'),
-            isLight = theme === 'neo-theme-neo-light';
+            isLight = theme?.endsWith('-light');
 
         if (button) {
             button.iconCls = isLight ? 'fa fa-moon' : 'fa fa-sun';
@@ -869,7 +869,7 @@ class Workspace extends VesselWorkspace {
      * @param {Object} [data] The click event. Absent coordinates yield NO circular reveal:
      * `createRevealAnimation()` returns null, the transition still runs as the browser's default
      * cross-fade, and the flip is unaffected. Nothing here throws on a missing event
-     * @returns {Promise<String>} The newly applied theme.
+     * @returns {Promise<String>} The newly applied theme: the worn theme's other scheme.
      */
     async toggleWorkspaceTheme(data) {
         const me = this;
@@ -885,9 +885,11 @@ class Workspace extends VesselWorkspace {
             windowId: me.windowId
         }).catch(() => {});
 
-        return me.setWorkspaceTheme(me.theme === 'neo-theme-neo-light'
-            ? 'neo-theme-neo-dark'
-            : 'neo-theme-neo-light')
+        const {theme} = me;
+
+        return me.setWorkspaceTheme(theme.endsWith('-light')
+            ? theme.replace(/-light$/, '-dark')
+            : theme.replace(/-dark$/, '-light'))
     }
 
     /**

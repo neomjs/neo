@@ -3,7 +3,7 @@ import {isEngineProfile} from '../utils/gpuIntent.mjs';
 
 const
     EDGES  = ['top', 'right', 'bottom', 'left'],
-    THEMES = ['neo-theme-neo-dark', 'neo-theme-neo-light'];
+    THEMES = ['neo-theme-blue-slate-dark', 'neo-theme-blue-slate-light'];
 
 /**
  * @summary Whitebox E2E contract for exact-target dock-preview symmetry.
@@ -354,7 +354,7 @@ test.describe('Workstation dock-preview four-axis symmetry (Neural Link)', () =>
             });
 
         await testInfo.attach(
-            `${frame.route}-${frame.theme.replace('neo-theme-neo-', '')}-${frame.edge}.png`,
+            `${frame.route}-${frame.theme.replace('neo-theme-blue-slate-', '')}-${frame.edge}.png`,
             {body, contentType: 'image/png'}
         )
     }

@@ -12,7 +12,7 @@ const
     REPO_ROOT               = path.resolve(__dirname, '../../../..'),
     WORKSTATION_CONFIG_PATH = path.join(REPO_ROOT, 'apps/workstation/neo-config.json'),
     WORKSTATION_HTML_PATH   = path.join(REPO_ROOT, 'apps/workstation/index.html'),
-    DARK_SCHEME_MAPPING     = "'neo-theme-neo-dark': 'dark'",
+    DARK_SCHEME_MAPPING     = "'neo-theme-blue-slate-dark': 'dark'",
     MICRO_LOADER_SCRIPT     = '<script src="../../src/MicroLoader.mjs" type="module"></script>',
     execFileAsync           = promisify(execFile);
 
@@ -155,15 +155,15 @@ function validatesWorkstationBootstrap(source) {
 
     try {
         const
-            dark  = runWorkstationBootstrap(source, '?theme=neo-theme-neo-dark'),
-            light = runWorkstationBootstrap(source, '?theme=neo-theme-neo-light');
+            dark  = runWorkstationBootstrap(source, '?theme=neo-theme-blue-slate-dark'),
+            light = runWorkstationBootstrap(source, '?theme=neo-theme-blue-slate-light');
 
         return JSON.stringify(dark) === JSON.stringify({
             bootstrap: {
                 colorScheme : 'dark',
-                defaultTheme: 'neo-theme-neo-dark',
-                schemes     : {'neo-theme-neo-dark': 'dark', 'neo-theme-neo-light': 'light'},
-                theme       : 'neo-theme-neo-dark'
+                defaultTheme: 'neo-theme-blue-slate-dark',
+                schemes     : {'neo-theme-blue-slate-dark': 'dark', 'neo-theme-blue-slate-light': 'light'},
+                theme       : 'neo-theme-blue-slate-dark'
             },
             frozen       : true,
             metas        : [{content: 'dark', name: 'color-scheme', tagName: 'meta'}],
@@ -171,9 +171,9 @@ function validatesWorkstationBootstrap(source) {
         }) && JSON.stringify(light) === JSON.stringify({
             bootstrap: {
                 colorScheme : 'light',
-                defaultTheme: 'neo-theme-neo-dark',
-                schemes     : {'neo-theme-neo-dark': 'dark', 'neo-theme-neo-light': 'light'},
-                theme       : 'neo-theme-neo-light'
+                defaultTheme: 'neo-theme-blue-slate-dark',
+                schemes     : {'neo-theme-blue-slate-dark': 'dark', 'neo-theme-blue-slate-light': 'light'},
+                theme       : 'neo-theme-blue-slate-light'
             },
             frozen       : true,
             metas        : [{content: 'light', name: 'color-scheme', tagName: 'meta'}],
@@ -198,13 +198,13 @@ async function runWorkstationAppThemeProbe() {
 
         const
             {resolveBootstrapTheme} = await import('./apps/workstation/app.mjs'),
-            themes = ['neo-theme-neo-dark', 'neo-theme-neo-light'],
+            themes = ['neo-theme-blue-slate-dark', 'neo-theme-blue-slate-light'],
             resolve = search => resolveBootstrapTheme({search, themes});
 
         console.log(JSON.stringify({
-            dark      : resolve('?theme=neo-theme-neo-dark'),
+            dark      : resolve('?theme=neo-theme-blue-slate-dark'),
             invalid   : resolve('?theme=neo-theme-candidate'),
-            light     : resolve('?theme=neo-theme-neo-light'),
+            light     : resolve('?theme=neo-theme-blue-slate-light'),
             missing   : resolve(''),
             schemeList: resolve('?theme=dark%20light')
         }))
@@ -765,10 +765,10 @@ test.describe('Workstation popup canvas bootstrap (#16092, #16113)', () => {
             ]),
             config   = JSON.parse(configSource),
             contract = inspectWorkstationBootstrap(source),
-            dark     = runWorkstationBootstrap(source, '?theme=neo-theme-neo-dark'),
-            light    = runWorkstationBootstrap(source, '?theme=neo-theme-neo-light');
+            dark     = runWorkstationBootstrap(source, '?theme=neo-theme-blue-slate-dark'),
+            light    = runWorkstationBootstrap(source, '?theme=neo-theme-blue-slate-light');
 
-        expect(config.themes).toEqual(['neo-theme-neo-dark', 'neo-theme-neo-light']);
+        expect(config.themes).toEqual(['neo-theme-blue-slate-dark', 'neo-theme-blue-slate-light']);
         expect(Object.keys(dark.bootstrap.schemes)).toEqual(config.themes);
         expect(dark.bootstrap.defaultTheme).toBe(config.themes[0]);
         expect(contract.metaCount, 'the runtime script owns the only color-scheme meta').toBe(0);
@@ -782,9 +782,9 @@ test.describe('Workstation popup canvas bootstrap (#16092, #16113)', () => {
         expect(dark).toEqual({
             bootstrap: {
                 colorScheme : 'dark',
-                defaultTheme: 'neo-theme-neo-dark',
-                schemes     : {'neo-theme-neo-dark': 'dark', 'neo-theme-neo-light': 'light'},
-                theme       : 'neo-theme-neo-dark'
+                defaultTheme: 'neo-theme-blue-slate-dark',
+                schemes     : {'neo-theme-blue-slate-dark': 'dark', 'neo-theme-blue-slate-light': 'light'},
+                theme       : 'neo-theme-blue-slate-dark'
             },
             frozen       : true,
             metas        : [{content: 'dark', name: 'color-scheme', tagName: 'meta'}],
@@ -793,9 +793,9 @@ test.describe('Workstation popup canvas bootstrap (#16092, #16113)', () => {
         expect(light).toEqual({
             bootstrap: {
                 colorScheme : 'light',
-                defaultTheme: 'neo-theme-neo-dark',
-                schemes     : {'neo-theme-neo-dark': 'dark', 'neo-theme-neo-light': 'light'},
-                theme       : 'neo-theme-neo-light'
+                defaultTheme: 'neo-theme-blue-slate-dark',
+                schemes     : {'neo-theme-blue-slate-dark': 'dark', 'neo-theme-blue-slate-light': 'light'},
+                theme       : 'neo-theme-blue-slate-light'
             },
             frozen       : true,
             metas        : [{content: 'light', name: 'color-scheme', tagName: 'meta'}],
@@ -814,7 +814,7 @@ test.describe('Workstation popup canvas bootstrap (#16092, #16113)', () => {
                     .replace(MICRO_LOADER_SCRIPT, `${MICRO_LOADER_SCRIPT}\n    ${script}`),
                 duplicate : source.replace(script, `${script}\n    ${script}`),
                 removal   : source.replace(script, ''),
-                schemeList: source.replace(DARK_SCHEME_MAPPING, "'neo-theme-neo-dark': 'dark light'")
+                schemeList: source.replace(DARK_SCHEME_MAPPING, "'neo-theme-blue-slate-dark': 'dark light'")
             };
 
         expect(Object.fromEntries(Object.entries(mutations).map(([name, html]) => [
@@ -829,33 +829,33 @@ test.describe('Workstation popup canvas bootstrap (#16092, #16113)', () => {
         expect(runWorkstationBootstrap(source, '').bootstrap)
             .toEqual({
                 colorScheme : 'dark',
-                defaultTheme: 'neo-theme-neo-dark',
-                schemes     : {'neo-theme-neo-dark': 'dark', 'neo-theme-neo-light': 'light'},
-                theme       : 'neo-theme-neo-dark'
+                defaultTheme: 'neo-theme-blue-slate-dark',
+                schemes     : {'neo-theme-blue-slate-dark': 'dark', 'neo-theme-blue-slate-light': 'light'},
+                theme       : 'neo-theme-blue-slate-dark'
             });
         expect(runWorkstationBootstrap(source, '?theme=neo-theme-candidate').bootstrap)
             .toEqual({
                 colorScheme : 'dark',
-                defaultTheme: 'neo-theme-neo-dark',
-                schemes     : {'neo-theme-neo-dark': 'dark', 'neo-theme-neo-light': 'light'},
-                theme       : 'neo-theme-neo-dark'
+                defaultTheme: 'neo-theme-blue-slate-dark',
+                schemes     : {'neo-theme-blue-slate-dark': 'dark', 'neo-theme-blue-slate-light': 'light'},
+                theme       : 'neo-theme-blue-slate-dark'
             });
         expect(runWorkstationBootstrap(source, '?theme=dark%20light').bootstrap)
             .toEqual({
                 colorScheme : 'dark',
-                defaultTheme: 'neo-theme-neo-dark',
-                schemes     : {'neo-theme-neo-dark': 'dark', 'neo-theme-neo-light': 'light'},
-                theme       : 'neo-theme-neo-dark'
+                defaultTheme: 'neo-theme-blue-slate-dark',
+                schemes     : {'neo-theme-blue-slate-dark': 'dark', 'neo-theme-blue-slate-light': 'light'},
+                theme       : 'neo-theme-blue-slate-dark'
             })
     });
 
     test('the App Worker resolves the same carried theme before creating its viewport', async () => {
         await expect(runWorkstationAppThemeProbe()).resolves.toEqual({
-            dark      : 'neo-theme-neo-dark',
-            invalid   : 'neo-theme-neo-dark',
-            light     : 'neo-theme-neo-light',
-            missing   : 'neo-theme-neo-dark',
-            schemeList: 'neo-theme-neo-dark'
+            dark      : 'neo-theme-blue-slate-dark',
+            invalid   : 'neo-theme-blue-slate-dark',
+            light     : 'neo-theme-blue-slate-light',
+            missing   : 'neo-theme-blue-slate-dark',
+            schemeList: 'neo-theme-blue-slate-dark'
         })
     });
 });

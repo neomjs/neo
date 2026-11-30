@@ -200,12 +200,12 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
         name   : 'workstation',
         rootCls: 'workstation-workspace',
         rule   : '/dist/development/css/src/apps/workstation/Workspace.css',
-        // The palette the rule's values REFERENCE, and it is theme-scoped: `--workstation-signal`
-        // is declared under `:root .neo-theme-neo-*`, not in the app rule. Without it every
-        // `color-mix(… var(--workstation-signal) …)` is an invalid substitution and the band
-        // computes to transparent — which is how the first version of this arm failed, and why
-        // loading the rule alone would have measured a document the app never ships.
-        tokens: theme => `/dist/development/css/${theme.replace('neo-theme-', 'theme-')}/apps/workstation/Viewport.css`
+        themes : ['neo-theme-blue-slate-dark', 'neo-theme-blue-slate-light'],
+        // The roles the rule's values REFERENCE live in the theme Workstation wears, not in the app
+        // rule. Without them every `color-mix(… var(--neo-color-background-accent) …)` is an invalid
+        // substitution and the band computes to transparent — which is how the first version of this
+        // arm failed, and why loading the rule alone would have measured a document the app never ships.
+        tokens : () => '/dist/development/css/theme-blue-slate/Global.css'
     }];
 
     /** Resting, hover and active readings of the band and its handle, under one app identity. */
@@ -249,7 +249,7 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
                 handleSize : getComputedStyle(el, '::after').height,
                 isActive   : el.matches(':active'),
                 isHover    : el.matches(':hover'),
-                signalToken: resolveColor(getComputedStyle(el).getPropertyValue('--workstation-signal').trim())
+                signalToken: resolveColor(getComputedStyle(el).getPropertyValue('--neo-color-background-accent').trim())
             };
 
             /**
@@ -299,7 +299,7 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
     };
 
     for (const identity of APP_IDENTITIES) {
-        for (const theme of THEMES) {
+        for (const theme of identity.themes) {
             test(`${identity.name} identity reaches all three states through tokens — ${theme}`, async ({page}) => {
                 await applyTheme(page, theme);
 
@@ -318,9 +318,9 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
                 // Workstation declares three distinct band values.
                 expect(resting.band, 'the app identity separates resting from hover').not.toBe(hover.band);
 
-                // PARITY, on the one value this PR moved. Before the promotion Workspace.scss
-                // painted `&:active::after { background: var(--workstation-signal) }` directly.
-                expect(active.handle, 'the active handle still resolves to --workstation-signal')
+                // PARITY, on the one value the promotion moved. Before it, Workspace.scss painted the
+                // active handle in Workstation's signal directly; the theme's accent holds that colour now.
+                expect(active.handle, 'the active handle still resolves to the accent')
                     .toBe(resting.signalToken);
                 expect(hover.band, 'workstation declares a distinct active band')
                     .not.toBe(active.band);
@@ -335,34 +335,36 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
     }
 
     /**
-     * The workstation's paint as `Workspace.scss` declared it BEFORE the promotion, verbatim from
-     * `git show origin/dev:resources/scss/src/apps/workstation/Workspace.scss`.
+     * The workstation's paint as `Workspace.scss` declared it BEFORE the promotion, from
+     * `git show origin/dev:resources/scss/src/apps/workstation/Workspace.scss`, with each palette name
+     * read as the role of theme Blue Slate that holds its colour: signal the accent, ink the default
+     * text, line the default border.
      *
      * This is what "values meant to stay unchanged" means concretely. Every entry was a direct
      * declaration on an app-owned rule; each is now a token value the engine consumes. Comparing
-     * the rendered result against these EXPRESSIONS — resolved in the same document, so
-     * `--workstation-signal` means the same thing on both sides — is a real before/after test,
-     * not a restatement of the current stylesheet.
+     * the rendered result against these EXPRESSIONS — resolved in the same document, so the accent
+     * means the same thing on both sides — is a real before/after test, not a restatement of the
+     * current stylesheet.
      */
     const PRE_PROMOTION_WORKSTATION = {
         active: {
-            band  : 'color-mix(in srgb, var(--workstation-signal) 30%, transparent)',
-            handle: 'var(--workstation-signal)',
-            ring  : 'inset 0 0 0 1px var(--workstation-signal), 0 0 12px color-mix(in srgb, var(--workstation-signal) 32%, transparent)'
+            band  : 'color-mix(in srgb, var(--neo-color-background-accent) 30%, transparent)',
+            handle: 'var(--neo-color-background-accent)',
+            ring  : 'inset 0 0 0 1px var(--neo-color-border-accent), 0 0 12px color-mix(in srgb, var(--neo-color-background-accent) 32%, transparent)'
         },
         hover: {
-            band  : 'color-mix(in srgb, var(--workstation-signal) 18%, transparent)',
-            handle: 'color-mix(in srgb, var(--workstation-signal) 78%, var(--workstation-ink))',
-            ring  : 'inset 0 0 0 1px color-mix(in srgb, var(--workstation-signal) 38%, transparent)'
+            band  : 'color-mix(in srgb, var(--neo-color-background-accent) 18%, transparent)',
+            handle: 'color-mix(in srgb, var(--neo-color-background-accent) 78%, var(--neo-color-text-default))',
+            ring  : 'inset 0 0 0 1px color-mix(in srgb, var(--neo-color-border-accent) 38%, transparent)'
         },
         resting: {
-            band  : 'color-mix(in srgb, var(--workstation-signal) 9%, transparent)',
-            handle: 'color-mix(in srgb, var(--workstation-signal) 42%, var(--workstation-line))',
-            ring  : 'inset 0 0 0 1px color-mix(in srgb, var(--workstation-signal) 18%, transparent)'
+            band  : 'color-mix(in srgb, var(--neo-color-background-accent) 9%, transparent)',
+            handle: 'color-mix(in srgb, var(--neo-color-background-accent) 42%, var(--neo-color-border-default))',
+            ring  : 'inset 0 0 0 1px color-mix(in srgb, var(--neo-color-border-accent) 18%, transparent)'
         }
     };
 
-    for (const theme of THEMES) {
+    for (const theme of APP_IDENTITIES[0].themes) {
         test(`workstation paint is UNCHANGED against its pre-promotion declarations — ${theme}`, async ({page}) => {
             await applyTheme(page, theme);
             await loadStylesheets(page, {
@@ -378,16 +380,16 @@ test.describe('Neo.dashboard.dock.interaction.DockSplitter — the rendered affo
              *
              * Resolving them here rather than hard-coding hex is what makes this a comparison
              * rather than a transcription: the probe evaluates the old expression against the live
-             * palette, so a theme whose `--workstation-signal` changed would move BOTH sides and the
-             * arm would keep testing the relationship instead of a frozen colour.
+             * roles, so a theme whose accent changed would move BOTH sides and the arm would keep
+             * testing the relationship instead of a frozen colour.
              */
             const read = state => page.evaluate(expected => {
                 const el    = document.querySelector('.neo-dashboard-dock-splitter'),
                       probe = document.createElement('div');
 
-                // Inside the scoped subtree, or `--workstation-signal` is undefined and every
-                // expression collapses to the same invalid value on both sides — which would make
-                // the arm pass by matching nothing against nothing.
+                // Inside the themed subtree, or the roles are undefined and every expression
+                // collapses to the same invalid value on both sides — which would make the arm pass
+                // by matching nothing against nothing.
                 el.parentElement.appendChild(probe);
 
                 // camelCase assignment, not `setProperty`, which expects the kebab-case name and

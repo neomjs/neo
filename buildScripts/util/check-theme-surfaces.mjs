@@ -1,222 +1,98 @@
 #!/usr/bin/env node
 /**
  * @module buildScripts/util/check-theme-surfaces
- * @summary Guards the Engine-owned Workstation theme surface against skin drift, raw colors, and missing tokens.
+ * @summary Guards that Workstation wears its theme: nothing names the palette the theme replaced, and Workstation's
+ * own sheets paint no literal colour.
  *
- * The application-specific Institution token language and drawer-frame contract left with the
- * Institution product. This Engine guard now owns only the surviving Workstation surface:
+ * Workstation's light and dark looks ship as theme Blue Slate, so its sheets read the theme's roles and its widgets
+ * take the theme's per-widget values. Two checks hold that:
  *
- * 1. Dark/light parity for every Workstation and dock-affordance token.
- * 2. Token-only color consumption throughout the Workstation stylesheet tree.
- * 3. Completeness for every consumed, non-local token in both skins.
+ * 1. `[palette]` No sheet under `resources/css` and no module under `apps/workstation` names a `--workstation-*`
+ *    variable, the palette the theme replaced.
+ * 2. `[token-only]` No declaration in `resources/css/src/apps/workstation` gives a literal colour, custom properties
+ *    included, except in a rule that {@link LITERAL_COLOURS_ALLOWED} lists with its reason. A literal inside a
+ *    `var()` fallback is the defensive idiom and passes.
  */
-import fs                                                from 'node:fs';
-import path                                              from 'node:path';
-import {fileURLToPath}                                   from 'node:url';
-import isEntryModule                                     from './isEntryModule.mjs';
-import {rawColours, resolveThemeClassMap, stripVarCalls} from './themeCss.mjs';
+import fs                          from 'node:fs';
+import path                        from 'node:path';
+import {fileURLToPath}             from 'node:url';
+import postcss                     from 'postcss';
+import isEntryModule               from './isEntryModule.mjs';
+import {rawColours, stripVarCalls} from './themeCss.mjs';
 
 const
-    dirname              = path.dirname(fileURLToPath(import.meta.url)),
-    repoRoot             = path.resolve(dirname, '../..'),
-    cssRoot              = path.join(repoRoot, 'resources/css'),
-    DECLARATION_RE       = /(?:^|[{;])\s*([-a-zA-Z]+|--[a-zA-Z0-9-]+)\s*:\s*([^;}]*)/g,
-    TOKEN_DECLARATION_RE = /^\s*(--(?:workstation|agent-dock)-[a-z0-9-]+)\s*:\s*(.+?);\s*$/,
-    TOKEN_DEFINITION_RE  = /(--(?:workstation|agent-dock)-[a-z0-9-]+)\s*:/g,
-    TOKEN_REFERENCE_RE   = /var\(\s*(--(?:workstation|agent-dock)-[a-z0-9-]+)/g,
-    MODE_INVARIANT       = new Set([
-        '--workstation-film-cursor-background', '--workstation-film-cursor-shadow',
-        '--workstation-font-mono', '--workstation-font-sans'
-    ]);
+    repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'),
+    PALETTE  = /--workstation-[a-z0-9-]+/;
 
 /**
- * @summary Resolves the Workstation theme surface paths across all folders mapped to
- * `neo-theme-neo-dark` and `neo-theme-neo-light` via `theme-map.json` and `Global.css` declarations.
- * @param {String} [root=cssRoot] CSS root directory.
- * @param {String} [themeMapPath] Optional `theme-map.json` path override.
- * @returns {{darkPath: String|null, darkPaths: String[], lightPath: String|null, lightPaths: String[],
- *            modeInvariant: Set<String>, viewDir: String}}
+ * The Workstation rules that keep a literal colour by design, keyed `<sheet below resources/css>|<selector>`, each
+ * with its reason. An entry that matches no literal any more fails the run.
+ * @type {Object<String,String>}
  */
-export function resolveWorkstationSurface(root = cssRoot, themeMapPath) {
-    const classMap  = resolveThemeClassMap({root, themeMapPath}),
-          skinPaths = themeClass => {
-              const folders    = classMap[themeClass] || [],
-                    candidates = folders.map(folder => path.join(root, folder, 'apps/workstation/Viewport.css')),
-                    existing   = candidates.filter(candidate => fs.existsSync(candidate));
-
-              return {
-                  all    : existing,
-                  primary: existing.at(-1) || candidates[0] || null
-              }
-          },
-          dark      = skinPaths('neo-theme-neo-dark'),
-          light     = skinPaths('neo-theme-neo-light');
-
-    return {
-        darkPath  : dark.primary,
-        darkPaths : dark.all,
-        lightPath : light.primary,
-        lightPaths: light.all,
-        // The recording pointer keeps its annotation color when the application's skin changes.
-        modeInvariant: MODE_INVARIANT,
-        viewDir      : path.join(root, 'src/apps/workstation')
-    }
-}
-
-const WORKSTATION_SURFACE = Object.freeze(resolveWorkstationSurface());
+export const LITERAL_COLOURS_ALLOWED = Object.freeze({
+    'src/apps/workstation/Workspace.css|.workstation-film-cursor':
+        'The recording pointer is one orange in every theme and scheme, so a film reads the same cursor'
+});
 
 /**
- * @summary Reads the surface token declarations across every folder loaded for one skin in cascade order.
- * @param {String|String[]} files
- * @returns {Map<String,String>}
- */
-function extractTokens(files) {
-    const tokens = new Map(),
-          list   = Array.isArray(files) ? files : [files];
-
-    for (const file of list) {
-        for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
-            const match = line.match(TOKEN_DECLARATION_RE);
-
-            match && tokens.set(match[1], match[2].trim())
-        }
-    }
-
-    return tokens
-}
-
-/**
- * @summary Returns whether an identical alias expression resolves differently between skins.
- * @param {Object} options
- * @returns {Boolean}
- */
-function resolvesDifferently({dark, light, name, value, seen = new Set([name]), depth = 0}) {
-    if (depth > 8) return false;
-
-    for (const match of String(value).matchAll(/var\(\s*(--[\w-]+)|(?:^|[\s,(])(--[\w-]+)/g)) {
-        const referent = match[1] ?? match[2];
-
-        if (!referent || seen.has(referent)) continue;
-
-        const
-            darkReferent  = dark.get(referent),
-            lightReferent = light.get(referent);
-
-        if (darkReferent === undefined && lightReferent === undefined) continue;
-        if (darkReferent !== lightReferent) return true;
-
-        seen.add(referent);
-
-        if (resolvesDifferently({
-            dark,
-            light,
-            name,
-            value: darkReferent,
-            seen,
-            depth: depth + 1
-        })) return true
-    }
-
-    return false
-}
-
-/**
- * @summary Removes block comments without changing line counts.
- * @param {String} source
- * @returns {String}
- */
-function stripBlockComments(source) {
-    return source.replace(/\/\*[\s\S]*?\*\//g, match => match.replace(/[^\n]/g, ' '))
-}
-
-/**
- * @summary Yields every stylesheet below a surface root.
+ * @summary Yields every file below a directory with the given extension. A missing directory yields nothing.
  * @param {String} dir
+ * @param {String} extension
  * @returns {Generator<String>}
  */
-function* walkCss(dir) {
+function* walk(dir, extension) {
+    if (!fs.existsSync(dir)) return;
+
     for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
         const file = path.join(dir, entry.name);
 
         if (entry.isDirectory()) {
-            yield* walkCss(file)
-        } else if (entry.name.endsWith('.css')) {
+            yield* walk(file, extension)
+        } else if (entry.name.endsWith(extension)) {
             yield file
         }
     }
 }
 
 /**
- * @summary Collects Workstation theme contract violations without exiting or logging.
- * @param {Object} [surface=WORKSTATION_SURFACE]
+ * @summary Collects Workstation theme surface violations without exiting or logging.
+ * @param {Object}                [options]
+ * @param {Object<String,String>} [options.allowed=LITERAL_COLOURS_ALLOWED] Rules that keep a literal colour
+ * @param {String}                [options.root=repoRoot]                   The repository root to read
  * @returns {String[]}
  */
-export function collectThemeSurfaceFailures(surface = WORKSTATION_SURFACE) {
-    const resolved   = surface.root ? {...resolveWorkstationSurface(surface.root, surface.themeMapPath), ...surface} : surface,
-          darkFiles  = (surface.darkPath && !surface.darkPaths ? [surface.darkPath] : resolved.darkPaths) ?? (resolved.darkPath ? [resolved.darkPath] : []),
-          lightFiles = (surface.lightPath && !surface.lightPaths ? [surface.lightPath] : resolved.lightPaths) ?? (resolved.lightPath ? [resolved.lightPath] : []);
-
-    if (
-        !darkFiles.length ||
-        !lightFiles.length ||
-        darkFiles.some(file => !fs.existsSync(file)) ||
-        lightFiles.some(file => !fs.existsSync(file))
-    ) {
-        return ['[surface] Workstation dark or light skin could not be resolved from the theme map']
-    }
-
+export function collectThemeSurfaceFailures({allowed = LITERAL_COLOURS_ALLOWED, root = repoRoot} = {}) {
     const
-        failures       = [],
-        consumed       = new Set(),
-        locallyDefined = new Set(),
-        dark           = extractTokens(darkFiles),
-        light          = extractTokens(lightFiles);
+        cssRoot  = path.join(root, 'resources/css'),
+        failures = [],
+        matched  = new Set(),
+        relative = file => path.relative(root, file).replaceAll('\\', '/');
 
-    if (dark.size === 0 && light.size === 0) {
-        failures.push('[surface] extracted no Workstation tokens from either skin')
+    for (const file of [...walk(cssRoot, '.css'), ...walk(path.join(root, 'apps/workstation'), '.mjs')]) {
+        const name = fs.readFileSync(file, 'utf8').match(PALETTE)?.[0];
+
+        name && failures.push(`[palette] ${relative(file)} names ${name}; Workstation's colours are theme Blue Slate's roles`)
     }
 
-    for (const [name, darkValue] of dark) {
-        if (!light.has(name)) {
-            failures.push('[parity] ' + name + ' present in dark skin, missing in light skin')
-        } else if (
-            !resolved.modeInvariant.has(name) &&
-            light.get(name) === darkValue &&
-            !resolvesDifferently({dark, light, name, value: darkValue})
-        ) {
-            failures.push('[parity] ' + name + ' is byte-identical dark↔light (' + darkValue + ')')
-        }
-    }
+    for (const file of walk(path.join(cssRoot, 'src/apps/workstation'), '.css')) {
+        postcss.parse(fs.readFileSync(file, 'utf8')).walkDecls(decl => {
+            if (!rawColours(stripVarCalls(decl.value)).length) return;
 
-    for (const name of light.keys()) {
-        if (!dark.has(name)) failures.push('[parity] ' + name + ' present in light skin, missing in dark skin')
-    }
+            const key = `${path.relative(cssRoot, file).replaceAll('\\', '/')}|${decl.parent.selector}`;
 
-    for (const file of walkCss(resolved.viewDir)) {
-        const lines = stripBlockComments(fs.readFileSync(file, 'utf8')).split('\n');
-
-        lines.forEach((line, index) => {
-            for (const match of line.matchAll(TOKEN_DEFINITION_RE)) locallyDefined.add(match[1]);
-
-            for (const [, property, value] of line.matchAll(DECLARATION_RE)) {
-                for (const match of value.matchAll(TOKEN_REFERENCE_RE)) consumed.add(match[1]);
-
-                if (property.startsWith('--')) continue;
-
-                if (rawColours(stripVarCalls(value)).length) {
-                    failures.push(
-                        '[token-only] ' + path.relative(repoRoot, file) + ':' + (index + 1) +
-                        ' bare color literal — consume a semantic token instead: ' + line.trim()
-                    )
-                }
+            if (Object.hasOwn(allowed, key)) {
+                matched.add(key)
+            } else {
+                failures.push(
+                    `[token-only] ${relative(file)}:${decl.source.start.line} gives ${decl.prop} a literal colour ` +
+                    `(${decl.value}); read a role`
+                )
             }
         })
     }
 
-    for (const token of consumed) {
-        if (locallyDefined.has(token)) continue;
-        if (!dark.has(token))  failures.push('[completeness] ' + token + ' is undefined in the dark skin');
-        if (!light.has(token)) failures.push('[completeness] ' + token + ' is undefined in the light skin')
+    for (const key of Object.keys(allowed)) {
+        matched.has(key) || failures.push(`[allowed] ${key} matches no literal colour any more; delete the entry`)
     }
 
     return failures
@@ -231,5 +107,5 @@ if (isEntryModule(import.meta.url)) {
         process.exit(1)
     }
 
-    console.log('✓ Workstation theme guard: parity + token-only + completeness pass.')
+    console.log('✓ Workstation theme guard: no palette name, and no literal colour outside the listed rule.')
 }
