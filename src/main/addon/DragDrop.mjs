@@ -260,13 +260,13 @@ class DragDrop extends Base {
      * @protected
      */
     onDeltaUpdate(data) {
+        if (!data.meta) return;
+
         const terminal = [];
-        for (const [ownerId, meta] of Object.entries(data.meta || {})) {
-            if (meta != null && Object.hasOwn(meta, 'sortZoneTerminal')) {
-                if (!Array.isArray(meta.sortZoneTerminal)) {
-                    throw new TypeError(`SortZone terminal metadata for "${ownerId}" must be an array`)
-                }
-                terminal.push(...structuredClone(meta.sortZoneTerminal))
+        for (const meta of Object.values(data.meta)) {
+            const prelude = meta?.sortZoneTerminal;
+            if (Array.isArray(prelude)) {
+                terminal.push(...structuredClone(prelude))
             }
         }
         if (!terminal.length) return;

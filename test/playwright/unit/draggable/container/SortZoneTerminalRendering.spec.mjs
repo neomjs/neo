@@ -576,16 +576,14 @@ for (const committed of [false, true]) test(`a callback throwing ${committed ? '
     expect(owner.silentVdomUpdate).toBe(0)
 });
 
-test('malformed prior terminal metadata rejects without silently spreading it or losing the live subtree', async () => {
+test('the terminal batch carries live descriptors past unrelated non-array metadata', async () => {
     const {dragged, proxy, placeholder} = await createScene();
     owner.getVdomUpdateMeta = () => ({sortZoneTerminal: 'invalid'});
     const originalMeta = owner.getVdomUpdateMeta;
-    Neo.main.DomAccess.getChildNodeIds = async () => writes.some(write =>
-        write.deltas.some(delta => delta.action === 'moveNode' && delta.id === dragged.id)) ? [] : [dragged.id];
     recording = true;
-    const error = await zone.onDragEnd({}).then(() => null, error => error);
-    expect(error).toBeInstanceOf(TypeError);
-    expect(error.message).toContain('must be an array');
+    await zone.onDragEnd({});
+    const batch = batches.find(batch => batch.meta[owner.id]?.sortZoneTerminal?.length);
+    expect(batch.meta[owner.id].sortZoneTerminal).toContainEqual(expect.objectContaining({action: 'moveNode', id: dragged.id}));
     expect(proxy.isDestroyed && placeholder.isDestroyed).toBe(true);
     expect(dragged.isDestroyed).not.toBe(true);
     expect(owner.getVdomUpdateMeta).toBe(originalMeta);

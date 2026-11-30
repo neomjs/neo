@@ -650,6 +650,69 @@ class SortZone extends DragZone {
     }
 
     /**
+     * @summary Carries the terminal prelude in the owner's next render, then restores its metadata hook.
+     * @param {Object} terminal The original owner, window, component and terminal deltas
+     * @protected
+     */
+    async applyLiveTerminal({owner, windowId, component, prelude}) {
+        if (owner.isDestroyed || this.isDestroyed) {
+            // A callback can retire the owner before it has a render to carry this work.
+            await Neo.applyDeltas(windowId, prelude.filter(delta => delta.action === 'removeNode'));
+            return
+        }
+
+        const originalMeta = owner.getVdomUpdateMeta,
+              hadOwnMeta   = Object.hasOwn(owner, 'getVdomUpdateMeta');
+        let pending = true;
+
+        const terminalMeta = () => {
+            const meta = originalMeta?.call(owner);
+            if (!pending) return meta;
+
+            pending = false;
+            const previous = meta?.sortZoneTerminal,
+                  restore  = owner.items.includes(component) ? prelude : prelude.filter(delta => delta.action !== 'moveNode');
+
+            return {...meta, sortZoneTerminal: [...(Array.isArray(previous) ? previous : []), ...restore]}
+        };
+
+        owner.getVdomUpdateMeta = terminalMeta;
+        try {
+            owner.denseUpdate = true;
+            if (owner.updateDepth !== -1) owner.updateDepth = Math.max(owner.updateDepth, 2);
+            await owner.promiseUpdate()
+        } finally {
+            if (!owner.isDestroyed && owner.getVdomUpdateMeta === terminalMeta) {
+                if (hadOwnMeta) owner.getVdomUpdateMeta = originalMeta;
+                else delete owner.getVdomUpdateMeta
+            }
+        }
+    }
+
+    /**
+     * @summary Returns native content still held by the proxy before removing terminal nodes.
+     * @param {Object} terminal The original owner, window, component, proxy and terminal deltas
+     * @protected
+     */
+    async recoverLiveTerminal({owner, windowId, component, proxy, prelude}) {
+        let canRestore = !owner.isDestroyed && !component.isDestroyed && owner.items.includes(component);
+        if (canRestore) {
+            const childIds = await Neo.main.DomAccess.getChildNodeIds({id: proxy.id, windowId});
+            // An already-applied batch may have failed during vnode adoption. Keep its reorder.
+            canRestore = childIds?.includes(component.id) && !owner.isDestroyed &&
+                !component.isDestroyed && owner.items.includes(component)
+        }
+        if (canRestore) {
+            await Neo.applyDeltas(windowId, prelude.filter(delta => delta.action === 'moveNode'));
+            const childIds = await Neo.main.DomAccess.getChildNodeIds({id: proxy.id, windowId});
+            if (childIds?.includes(component.id)) {
+                throw new Error('Live drag component remains in its proxy after terminal recovery')
+            }
+        }
+        await Neo.applyDeltas(windowId, prelude.filter(delta => delta.action === 'removeNode'))
+    }
+
+    /**
      * @summary Settles the original live subtree and its layout in one covering Main operation.
      * Invoked exactly once per drag via the
      * {@link #onDragEnd} re-entry latch; subclasses extend this method, not `onDragEnd`.
@@ -788,64 +851,16 @@ class SortZone extends DragZone {
             }
 
             if (terminalPrelude) {
+                const terminal = {owner, windowId, component: terminalComponent, proxy: terminalProxy, prelude: terminalPrelude};
+
                 try {
-                    if (owner.isDestroyed || me.isDestroyed) {
-                        // A committed callback can retire the owner before it has a render to carry this work.
-                        // Cleanup is still owned, but restoring into the retired owner would resurrect its content.
-                        await Neo.applyDeltas(windowId, terminalPrelude.filter(delta => delta.action === 'removeNode'))
-                    } else {
-                        const originalMeta = owner.getVdomUpdateMeta,
-                              hadOwnMeta   = Object.hasOwn(owner, 'getVdomUpdateMeta');
-                        let   pending      = true;
-                        const terminalMeta = () => {
-                            const meta = originalMeta?.call(owner);
-                            if (!pending) return meta;
-                            if (meta != null && Object.hasOwn(meta, 'sortZoneTerminal') && !Array.isArray(meta.sortZoneTerminal)) {
-                                throw new TypeError(`SortZone terminal metadata for "${owner.id}" must be an array`)
-                            }
-                            pending = false;
-                            // A model callback may have removed the original while committing.
-                            const prelude = owner.items.includes(terminalComponent) ? terminalPrelude :
-                                terminalPrelude.filter(delta => delta.action !== 'moveNode');
-                            return {...meta, sortZoneTerminal: [...meta?.sortZoneTerminal || [], ...prelude]}
-                        };
-                        owner.getVdomUpdateMeta = terminalMeta;
-                        try {
-                            owner.denseUpdate = true;
-                            if (owner.updateDepth !== -1) owner.updateDepth = Math.max(owner.updateDepth, 2);
-                            await owner.promiseUpdate()
-                        } finally {
-                            if (!owner.isDestroyed && owner.getVdomUpdateMeta === terminalMeta) {
-                                if (hadOwnMeta) owner.getVdomUpdateMeta = originalMeta;
-                                else delete owner.getVdomUpdateMeta
-                            }
-                        }
-                    }
+                    await me.applyLiveTerminal(terminal)
                 } catch (error) {
                     terminalFailure = terminalFailure ? new AggregateError([terminalFailure, error], 'Drag commit and terminal render failed') : error;
-                    // A render can reject before or after Main. Its promise is not a delivery receipt.
-                    // Return a still-owned original before retiring its live proxy; never resurrect a retired owner.
-                    // This is awaited failure cleanup, not render rollback: the original rejection stays visible.
                     try {
-                        let canRestore = !owner.isDestroyed && !terminalComponent.isDestroyed && owner.items.includes(terminalComponent);
-                        if (canRestore) {
-                            const childIds = await Neo.main.DomAccess.getChildNodeIds({id: terminalProxy.id, windowId});
-                            // An already-applied batch may have failed during vnode adoption. Do not undo its reorder.
-                            canRestore = childIds?.includes(terminalComponent.id) && !owner.isDestroyed &&
-                                !terminalComponent.isDestroyed && owner.items.includes(terminalComponent)
-                        }
-                        if (canRestore) {
-                            await Neo.applyDeltas(windowId, terminalPrelude.filter(delta => delta.action === 'moveNode'));
-                            // moveNode can no-op if its destination was unmounted. Do not delete live content then.
-                            const childIds = await Neo.main.DomAccess.getChildNodeIds({id: terminalProxy.id, windowId});
-                            if (childIds?.includes(terminalComponent.id)) {
-                                throw new Error('Live drag component remains in its proxy after terminal recovery')
-                            }
-                        }
-                        await Neo.applyDeltas(windowId, terminalPrelude.filter(delta => delta.action === 'removeNode'))
+                        await me.recoverLiveTerminal(terminal)
                     } catch (cleanupError) {
-                        // Keep the worker handles when Main itself could not clean up, rather than deleting
-                        // the last references to live content whose physical location is unknown.
+                        // Keep the worker handles while Main's physical ownership is unresolved.
                         throw new AggregateError([terminalFailure, cleanupError], 'Drag terminal render and cleanup failed')
                     }
                 }

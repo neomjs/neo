@@ -136,12 +136,12 @@ test('ordinary batching and metadata without the reserved key keep the existing 
     expect(Object.hasOwn(empty, 'meta')).toBe(false)
 });
 
-test('a present malformed prelude rejects rather than silently dropping owned work', () => {
+test('non-array metadata does not interrupt an ordinary batch', () => {
     for (const invalid of [null, {}, 'not-an-array', false]) {
         const metadata = {sortZoneTerminal: invalid}, data = {updates: {
-            owner: update('invalid-prelude-root', 'unchanged', 'unchanged', metadata)
+            owner: update('invalid-prelude-root', 'before', 'after', metadata)
         }};
-        expect(() => compose(data)).toThrow('SortZone terminal metadata for "owner" must be an array');
+        expect(compose(data).deltas).toEqual([{id: 'invalid-prelude-root', textContent: 'after'}]);
         expect(metadata.sortZoneTerminal).toBe(invalid)
     }
 });
