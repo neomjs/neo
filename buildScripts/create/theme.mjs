@@ -322,7 +322,7 @@ async function main() {
     if (options.help) {
         console.log('Create an editable workspace theme from an existing theme.\n\n' +
             'Usage: create-theme [options]\n' +
-            '  -b, --base <theme>              Base folder, e.g. theme-neo or theme-neo-dark\n' +
+            '  -b, --base <theme>              Base folder, e.g. theme-neo or theme-classic\n' +
             '  -n, --name <theme>              New folder, e.g. theme-acme\n' +
             '  -s, --slot <slot=hue,chroma>    Repeatable 7-slot OKLCH ramp input (neutral, accent, brand, danger, warning, success, info)\n' +
             '  -p, --palette <json-or-file>    JSON object or file path mapping 7 slots to {hue, chroma} or [hue, chroma] (or {slots, lightness})\n' +

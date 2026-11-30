@@ -281,16 +281,6 @@
     /* Classic keeps user-agent element typography inside a surrounding Neo theme. */
     --neo-global-opacity-disabled      : 0.5;
     --neo-global-font-family           : "Helvetica Neue", "Helvetica", "Arial", "Lucida Grande", sans-serif;
-    --neo-core-fontfamily-sans         : initial;
-    --neo-core-fontsize-body           : initial;
-    --neo-core-fontsize-h1             : initial;
-    --neo-core-fontsize-h2             : initial;
-    --neo-core-fontsize-h3             : initial;
-    --neo-core-fontweight-regular      : initial;
-    --neo-core-fontweight-semibold     : initial;
-    --neo-core-lineheight-headline     : initial;
-    --neo-core-lineheight-paragraph    : initial;
-    --neo-sem-color-fg-neutral-contrast: initial;
     --neo-global-code-background-color : initial;
     --neo-global-code-border           : initial;
     --neo-global-code-border-radius    : initial;

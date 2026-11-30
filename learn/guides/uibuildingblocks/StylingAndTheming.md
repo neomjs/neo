@@ -369,7 +369,7 @@ A later layer wins over an earlier one whatever the selectors weigh. An applicat
     --neo-tooltip-background-color: var(--neo-color-background-accent);
 }
 
-/* application: theme-neo-dark/apps/myapp/Viewport.css, layer neo.apps */
+/* application: theme-neo/apps/myapp/Viewport.css, layer neo.apps */
 .neo-theme-neo-dark {
     --neo-tooltip-background-color: var(--myapp-panel-2);
 }
