@@ -474,7 +474,7 @@ class Gesture extends Base {
         if (!pull || claim.node !== event.currentTarget) return;
 
         if (event.touches.length !== 1 || point.identifier !== pull.id || !event.cancelable ||
-            (!pull.owned && (claim.node.scrollTop > 0 || sequence.nativeScrollPull?.distance > 0))) {
+            (!pull.owned && (claim.node.scrollTop > 0 || sequence.nativeScrollPull?.started))) {
             me.cancelClaim(claim, undefined, event.timeStamp);
             return
         }
@@ -513,7 +513,7 @@ class Gesture extends Base {
     }
 
     /**
-     * @summary Reports the deepest native overscroll observed during this contact. This leaves browser motion native.
+     * @summary Reports the current native overscroll during this contact, including a return to zero inside the list.
      * @param {Object} [sequence]
      * @param {HTMLElement} node The scroller whose offset changed.
      * @protected
@@ -522,11 +522,12 @@ class Gesture extends Base {
         const pull = sequence?.nativeScrollPull;
 
         if (pull && pull.node === node) {
-            const distance = -node.scrollTop;
+            const distance = Math.max(0, -node.scrollTop);
 
-            if (distance > pull.distance) {
-                const phase = pull.distance ? 'move' : 'start';
+            if (distance !== pull.distance) {
+                const phase = pull.started ? 'move' : 'start';
 
+                pull.started = true;
                 pull.distance = distance;
                 this.publishNativeScrollPull(pull, phase)
             }
@@ -559,7 +560,7 @@ class Gesture extends Base {
         const pull = sequence.nativeScrollPull;
 
         sequence.nativeScrollPull = null;
-        pull?.distance > 0 && this.publishNativeScrollPull(pull, phase)
+        pull?.started && this.publishNativeScrollPull(pull, phase)
     }
 
     /**
@@ -830,7 +831,7 @@ class Gesture extends Base {
                               (fallback ? fallbackTouch : node.hasAttribute(panScrollStartAttribute)));
 
                     if (fallbackTouch && event.isTrusted && node.scrollTop >= 0 && !sequence.nativeScrollPull && !sequence.claims.has('pan')) {
-                        sequence.nativeScrollPull = {node, owner, identifier: event.changedTouches[0].identifier, distance: 0}
+                        sequence.nativeScrollPull = {node, owner, identifier: event.changedTouches[0].identifier, distance: 0, started: false}
                     }
 
                     if (!sequence.claims.has(family) && eligible) {

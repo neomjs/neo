@@ -248,11 +248,11 @@ test('native overscroll refreshes on release of the original contact', async ({c
         json: [{id: 'native-note', title: `Field note after native overscroll ${++requests}`}]
     }));
 
-    for (const [distance, cancelled] of [[40, false], [89, true], [89, false]]) {
+    for (const [distance, cancelled, retracted] of [[40, false], [89, true], [89, false, true], [89, false]]) {
         const {count, feed, indicator} = await openFeed(page, false),
               touch                    = await openTouch(page, feed),
               release                  = cancelled ? touch.cancel : touch.end,
-              commits                  = !cancelled && distance >= 64;
+              commits                  = !cancelled && !retracted && distance >= 64;
 
         try {
             await feed.evaluate(node => {node.scrollTop = 180});
@@ -271,8 +271,16 @@ test('native overscroll refreshes on release of the original contact', async ({c
             await expect(indicator).toHaveText(distance >= 64 ? 'Release to refresh' : 'Pull to refresh');
             expect(requests).toBe(0);
 
-            await feed.evaluate(node => {delete node.scrollTop});
+            if (retracted) {
+                await feed.evaluate(node => {
+                    Object.defineProperty(node, 'scrollTop', {configurable: true, get: () => 40});
+                    node.dispatchEvent(new Event('scroll'))
+                });
+                await expect(indicator).toBeHidden()
+            }
+
             await release();
+            await feed.evaluate(node => {delete node.scrollTop});
             await expect(count).toHaveText(commits ? 'Refreshed 1 time' : 'Refreshed 0 times');
             await expect(indicator).toBeHidden();
             expect(requests).toBe(Number(commits));

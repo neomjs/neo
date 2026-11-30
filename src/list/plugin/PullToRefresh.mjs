@@ -154,6 +154,14 @@ class PullToRefresh extends Base {
     }
 
     /**
+     * @event nativeScrollPull
+     * @summary Native over-scroll observation fired by `Neo.manager.DomEvent` on the registered scroll host.
+     * @param {Object} data
+     * @param {Number} data.distance Current overscroll in CSS pixels, or zero inside the scroll range.
+     * @param {String} data.phase `start`, `move`, `end` or `cancel` for the observed contact.
+     */
+
+    /**
      * @summary Previews an observed native bounce and commits one refresh on its matching release.
      * @param {Object} data
      * @protected
