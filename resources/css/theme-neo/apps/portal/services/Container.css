@@ -1,0 +1,7 @@
+:where(.neo-theme-neo-light) {
+    --portal-services-headline-shadow: 0 0 20px rgba(62, 99, 221, 0.3);
+}
+
+:where(.neo-theme-neo-dark) {
+    --portal-services-headline-shadow: 0 0 20px rgba(62, 99, 221, 0.3);
+}

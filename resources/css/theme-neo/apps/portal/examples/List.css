@@ -1,0 +1,53 @@
+:where(.neo-theme-neo-light) {
+    --portal-examples-list-band-bg        : rgba(255, 255, 255, 0.93);
+    --portal-examples-list-band-border    : color-mix(in srgb, var(--portal-examples-list-selected) 62%, transparent);
+    --portal-examples-list-band-text      : #0E0F0D;
+    --portal-examples-list-band-text-muted: color-mix(in srgb, #0E0F0D 76%, #fff);
+    --portal-examples-list-cue-text       : #fff;
+    --portal-examples-list-edge           : #D3D7D2;
+    --portal-examples-list-focus          : #0E0F0D;
+    --portal-examples-list-glint-core     : rgba(255, 255, 255, 0.55);
+    --portal-examples-list-glint-edge     : color-mix(in srgb, #3E63DD 30%, transparent);
+    --portal-examples-list-hover          : #3E63DD;
+    --portal-examples-list-hover-light    : color-mix(in srgb, #3E63DD 48%, transparent);
+    --portal-examples-list-hover-shadow   : 0 12px 28px rgba(15, 23, 42, 0.17);
+    --portal-examples-list-link-hover     : #3E63DD;
+    --portal-examples-list-pill-bg        : rgba(14, 17, 24, 0.88);
+    --portal-examples-list-pill-border    : rgba(255, 255, 255, 0.16);
+    --portal-examples-list-pill-text      : #f4f6fb;
+    --portal-examples-list-selected       : color-mix(in srgb, rgb(3.2212885154%, 68.9355742297%, 44.7759103641%) 70%, rgb(1.4355742297%, 30.7212885154%, 19.9544817927%));
+    --portal-examples-list-selected-deep  : color-mix(in srgb, rgb(3.2212885154%, 68.9355742297%, 44.7759103641%) 50%, rgb(1.4355742297%, 30.7212885154%, 19.9544817927%));
+    --portal-examples-list-selected-glow  : 0 0 22px -8px color-mix(in srgb, rgb(3.2212885154%, 68.9355742297%, 44.7759103641%) 46%, transparent);
+    --portal-examples-list-selected-light : color-mix(in srgb, rgb(4.1141456583%, 88.0427170868%, 57.1866246499%) 26%, transparent);
+    --portal-examples-list-selected-text  : color-mix(in srgb, rgb(3.2212885154%, 68.9355742297%, 44.7759103641%) 50%, rgb(1.4355742297%, 30.7212885154%, 19.9544817927%));
+    --portal-examples-list-shadow         : 0 8px 22px rgba(15, 23, 42, 0.1);
+    --portal-examples-list-surface        : var(--neo-white);
+    --portal-examples-list-text           : #0E0F0D;
+}
+
+:where(.neo-theme-neo-dark) {
+    --portal-examples-list-band-bg        : rgba(13, 16, 22, 0.86);
+    --portal-examples-list-band-border    : color-mix(in srgb, var(--portal-examples-list-selected) 62%, transparent);
+    --portal-examples-list-band-text      : #F0F1F4;
+    --portal-examples-list-band-text-muted: #c5cad8;
+    --portal-examples-list-cue-text       : #fff;
+    --portal-examples-list-edge           : color-mix(in srgb, #F0F1F4 11%, transparent);
+    --portal-examples-list-focus          : #F0F1F4;
+    --portal-examples-list-glint-core     : rgba(255, 255, 255, 0.42);
+    --portal-examples-list-glint-edge     : color-mix(in srgb, #3E63DD 34%, transparent);
+    --portal-examples-list-hover          : #3E63DD;
+    --portal-examples-list-hover-light    : color-mix(in srgb, #3E63DD 48%, transparent);
+    --portal-examples-list-hover-shadow   : 0 14px 34px rgba(0, 0, 0, 0.46);
+    --portal-examples-list-link-hover     : var(--portal-headline-primary);
+    --portal-examples-list-pill-bg        : rgba(13, 16, 22, 0.88);
+    --portal-examples-list-pill-border    : rgba(255, 255, 255, 0.14);
+    --portal-examples-list-pill-text      : #F0F1F4;
+    --portal-examples-list-selected       : #29F5AA;
+    --portal-examples-list-selected-deep  : color-mix(in srgb, rgb(3.2212885154%, 68.9355742297%, 44.7759103641%) 50%, rgb(1.4355742297%, 30.7212885154%, 19.9544817927%));
+    --portal-examples-list-selected-glow  : 0 0 24px -8px color-mix(in srgb, #29F5AA 50%, transparent);
+    --portal-examples-list-selected-light : color-mix(in srgb, rgb(4.1141456583%, 88.0427170868%, 57.1866246499%) 30%, transparent);
+    --portal-examples-list-selected-text  : #29F5AA;
+    --portal-examples-list-shadow         : 0 10px 28px rgba(0, 0, 0, 0.34);
+    --portal-examples-list-surface        : color-mix(in srgb, #182449 26%, #0D0F12);
+    --portal-examples-list-text           : #F0F1F4;
+}

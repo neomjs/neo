@@ -1,0 +1,9 @@
+:where(.neo-theme-neo-light) {
+    --gh-discussion-category-bg   : #ddf4ff;
+    --gh-discussion-category-color: #0969da;
+}
+
+:where(.neo-theme-neo-dark) {
+    --gh-discussion-category-bg   : #282C37;
+    --gh-discussion-category-color: #5472E4;
+}

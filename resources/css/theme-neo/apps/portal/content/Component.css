@@ -1,0 +1,33 @@
+:where(.neo-theme-neo-light) {
+    --gh-badge-bg         : #eff1f3;
+    --gh-badge-border     : rgba(0, 0, 0, 0.1);
+    --gh-bg-default       : #ffffff;
+    --gh-bg-subtle        : #f6f8fa;
+    --gh-border-default   : #d0d7de;
+    --gh-timeline-border  : #d0d7de;
+    --gh-header-text-color: #57606a;
+    --gh-event-text-color : #57606a;
+    --gh-icon-muted       : #8c959f;
+    --gh-state-closed-bg  : #8250df;
+    --gh-state-open-bg    : #2da44e;
+    --gh-text-inverse     : #ffffff;
+    --gh-text-primary     : #24292f;
+    --gh-text-secondary   : #57606a;
+}
+
+:where(.neo-theme-neo-dark) {
+    --gh-badge-bg         : #282C37;
+    --gh-badge-border     : #282C37;
+    --gh-bg-default       : #0D0F12;
+    --gh-bg-subtle        : #182449;
+    --gh-border-default   : #43495C;
+    --gh-timeline-border  : #253974;
+    --gh-header-text-color: var(--neo-markdown-color);
+    --gh-event-text-color : var(--neo-markdown-color);
+    --gh-icon-muted       : #989FB4;
+    --gh-state-closed-bg  : #a371f7;
+    --gh-state-open-bg    : #3fb950;
+    --gh-text-inverse     : #ffffff;
+    --gh-text-primary     : #F0F1F4;
+    --gh-text-secondary   : #989FB4;
+}

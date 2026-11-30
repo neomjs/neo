@@ -1,0 +1,7 @@
+:where(.neo-theme-neo-light) {
+    --portal-member-location-color: #777;
+}
+
+:where(.neo-theme-neo-dark) {
+    --portal-member-location-color: #989FB4;
+}

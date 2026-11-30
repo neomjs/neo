@@ -1,0 +1,21 @@
+:where(.neo-theme-neo-light) {
+    --portal-examples-accent       : var(--portal-headline-primary);
+    --portal-examples-bg           : var(--portal-bg-main);
+    --portal-examples-bg-raised    : #fafafa;
+    --portal-examples-border       : #F0F2F0;
+    --portal-examples-entry-current: color-mix(in srgb, var(--portal-headline-primary) 12%, transparent);
+    --portal-examples-entry-hover  : rgba(0, 0, 0, .05);
+    --portal-examples-text         : #0E0F0D;
+    --portal-examples-text-muted   : #454B42;
+}
+
+:where(.neo-theme-neo-dark) {
+    --portal-examples-accent       : #5472E4;
+    --portal-examples-bg           : var(--portal-bg-main);
+    --portal-examples-bg-raised    : #0D0F12;
+    --portal-examples-border       : #282C37;
+    --portal-examples-entry-current: color-mix(in srgb, #3E63DD 24%, transparent);
+    --portal-examples-entry-hover  : rgba(255, 255, 255, .05);
+    --portal-examples-text         : #F0F1F4;
+    --portal-examples-text-muted   : #989FB4;
+}

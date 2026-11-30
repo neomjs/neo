@@ -1,0 +1,13 @@
+:where(.neo-theme-neo-light) {
+    --portal-footer-background-color             : #fafafa;
+    --portal-footer-text-color                   : #0E0F0D;
+    --portal-footer-button-hover-background-color: rgba(0, 0, 0, 0.05);
+    --portal-footer-highlight-color              : var(--portal-headline-primary);
+}
+
+:where(.neo-theme-neo-dark) {
+    --portal-footer-background-color             : #0D0F12;
+    --portal-footer-text-color                   : #F0F1F4;
+    --portal-footer-button-hover-background-color: rgba(255, 255, 255, .05);
+    --portal-footer-highlight-color              : var(--portal-headline-primary);
+}
