@@ -1331,7 +1331,7 @@ test.describe('Portal examples canonical catalog', () => {
         const {store}      = createList(),
               devIndex     = store.get('devindex'),
               offscreen    = store.get('offscreen-canvas'),
-              withoutEsm   = {id: 'without-esm', image: 'devmode/withoutEsm.png', sourceUrl: 'https://example.com/without-esm', hiddenIn: [], urls: {
+              withoutEsm   = {id: 'without-esm', name: 'Without ESM', image: 'devmode/withoutEsm.png', sourceUrl: 'https://example.com/without-esm', hiddenIn: [], urls: {
                   devmode  : 'https://example.com/without-esm/',
                   dist_dev : 'https://example.com/without-esm/development/',
                   dist_prod: 'https://example.com/without-esm/production/'
