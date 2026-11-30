@@ -13,6 +13,7 @@ import {
     regenerateDevelopmentThemeMap,
     startThemeWatcher
 } from '../../../../../buildScripts/helpers/watchThemes.mjs';
+import {LAYER_ORDER} from '../../../../../buildScripts/util/themeCssLayers.mjs';
 
 const BUILD_SCRIPT = fileURLToPath(new URL('../../../../../buildScripts/build/themes.mjs', import.meta.url));
 const WATCH_SCRIPT = fileURLToPath(new URL('../../../../../buildScripts/helpers/watchThemes.mjs', import.meta.url));
@@ -194,7 +195,8 @@ test.describe('buildScripts/helpers/watchThemes (#15585)', () => {
         await handleThemeWatchEvent('change', 'theme-fixture/button/Base.css', {logger, repoRoot: root});
 
         expect(fs.readFileSync(output, 'utf8')).toBe(built);
-        expect(built).toMatch(/^@layer neo\.vendor, neo\.roles, neo\.base, neo\.theme, neo\.rules, neo\.apps;\s*@layer neo\.theme \{/)
+        expect(built.slice(0, built.indexOf(';') + 1)).toBe(`@layer ${LAYER_ORDER.join(', ')};`);
+        expect(built).toMatch(/^@layer [^;]+;\s*@layer neo\.theme \{/)
     });
 
     test('changing the set of theme classes refreshes widget scope limits in both the watcher and a partial build', async () => {

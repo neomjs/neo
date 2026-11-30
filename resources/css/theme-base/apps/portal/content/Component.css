@@ -1,0 +1,21 @@
+/* Portal content/Component, every theme: role defaults. Theme Neo keeps its released values in theme-neo (#22873) */
+[class*="neo-theme-"] {
+    --neo-portal-gh-badge-background-color         : var(--neo-color-background-neutral-hover);
+    --neo-portal-gh-badge-border-color             : var(--neo-color-border-subtle);
+    --neo-portal-gh-default-background-color       : var(--neo-color-background-surface);
+    --neo-portal-gh-default-border-color           : var(--neo-color-border-subtle);
+    --neo-portal-gh-subtle-background-color        : var(--neo-color-background-neutral-hover);
+    --neo-portal-gh-subtle-border-color            : var(--neo-color-border-subtle);
+    --neo-portal-gh-border-default-background-color: var(--neo-color-border-default);
+    --neo-portal-gh-timeline-border-color          : var(--neo-color-border-default);
+    --neo-portal-gh-header-color                   : var(--neo-color-text-muted);
+    --neo-portal-gh-event-color                    : var(--neo-color-text-muted);
+    --neo-portal-gh-icon-muted-color               : var(--neo-color-text-subtle);
+    --neo-portal-gh-state-closed-background-color  : var(--neo-color-background-brand-subtle);
+    --neo-portal-gh-state-closed-color             : var(--neo-color-text-brand);
+    --neo-portal-gh-state-open-background-color    : var(--neo-color-background-success-subtle);
+    --neo-portal-gh-state-open-color               : var(--neo-color-text-success);
+    --neo-portal-gh-inverse-color                  : var(--neo-color-text-default);
+    --neo-portal-gh-primary-color                  : var(--neo-color-text-default);
+    --neo-portal-gh-secondary-color                : var(--neo-color-text-muted);
+}

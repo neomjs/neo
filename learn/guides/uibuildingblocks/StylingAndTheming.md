@@ -359,7 +359,9 @@ The theme build puts every sheet into a cascade layer chosen by its folder, and 
 | `neo.base` | `theme-base/**` |
 | `neo.theme` | `theme-<name>/<pkg>/**`, a theme's per-widget value sheets |
 | `neo.rules` | `src/**`, the structural rules |
-| `neo.apps` | every sheet under an `apps` or `examples` folder, in `src` or in a theme folder |
+| `neo.apps.base` | `theme-base/apps/**` and `theme-base/examples/**`, an application's defaults |
+| `neo.apps.theme` | `theme-<name>/apps/**` and `theme-<name>/examples/**`, a theme's values for an application |
+| `neo.apps.rules` | `src/apps/**` and `src/examples/**`, an application's own rules |
 
 A later layer wins over an earlier one whatever the selectors weigh. An application's projection therefore outranks the engine's value sheet at any weight, with no `:where()` arithmetic and no `!important`:
 
@@ -369,13 +371,13 @@ A later layer wins over an earlier one whatever the selectors weigh. An applicat
     --neo-tooltip-background-color: var(--neo-color-background-accent);
 }
 
-/* application: theme-neo-dark/apps/myapp/Viewport.css, layer neo.apps */
+/* application: theme-neo/apps/myapp/Viewport.css, layer neo.apps.theme */
 .neo-theme-neo-dark {
     --neo-tooltip-background-color: var(--myapp-panel-2);
 }
 ```
 
-Inside one layer, specificity and source order still decide: an application's rule and its own theme values order by specificity within `neo.apps`.
+The three `neo.apps` positions follow the same rule, so a theme's value for an application outranks the application's default in `theme-base` whichever sheet arrives first. Inside one layer or position, specificity and source order still decide.
 
 Three things sit outside the order:
 

@@ -11,7 +11,9 @@
  * The cascade layers, weakest first. Every built sheet starts with this order statement, so the order
  * holds whichever sheet arrives first. `neo.vendor` is for vendor sheets loaded from outside
  * `resources/css`, which carry their own layer; `neo.apps` holds every sheet under an `apps` or `examples`
- * folder, so an app's rule wins without `!important`. Rules inserted at runtime stay unlayered and win.
+ * folder, so an app's rule wins without `!important`. Inside it, an app's base defaults, a theme's values for
+ * the app and the app's own rules take three positions, so a theme's value beats the default whichever
+ * arrives first. Rules inserted at runtime stay unlayered and win.
  * @type {String[]}
  */
 export const LAYER_ORDER = Object.freeze([
@@ -20,15 +22,19 @@ export const LAYER_ORDER = Object.freeze([
     'neo.base',
     'neo.theme',
     'neo.rules',
-    'neo.apps'
+    'neo.apps.base',
+    'neo.apps.theme',
+    'neo.apps.rules'
 ]);
 
 /**
  * @summary Returns the cascade layer of a built sheet from its folder.
  * @description An app's and an example's sheets sit in `neo.apps` whichever top folder holds them, so an
- * app's theme projection outranks the engine's theme values by layer, not by selector weight. Inside
- * `theme-base`, `Global.css` enters `neo.roles` beside each theme's `Global.css` so per-theme `--neo-global-*`
- * values and classic `initial` declines outrank the zero-weight base bindings regardless of arrival order.
+ * app's theme projection outranks the engine's theme values by layer, not by selector weight. The top folder
+ * picks the position inside it: `theme-base` holds the app's defaults, a theme folder its values for the app,
+ * and `src` the app's rules. Inside `theme-base`, `Global.css` enters `neo.roles` beside each theme's
+ * `Global.css` so per-theme `--neo-global-*` values and classic `initial` declines outrank the zero-weight base
+ * bindings regardless of arrival order.
  * @param {String} root The sheet's top folder under `resources/css`: `src`, `theme-base` or a theme folder.
  * @param {String} relativeFile The sheet's path inside that folder, e.g. `component/Base.css`.
  * @returns {String} One of {@link LAYER_ORDER}.
@@ -37,7 +43,7 @@ export function cascadeLayer(root, relativeFile) {
     const parts = relativeFile.split(/[\\/]/).filter(Boolean);
 
     if (parts[0] === 'apps' || parts[0] === 'examples') {
-        return 'neo.apps'
+        return root === 'src' ? 'neo.apps.rules' : root === 'theme-base' ? 'neo.apps.base' : 'neo.apps.theme'
     }
 
     if (root === 'src') {

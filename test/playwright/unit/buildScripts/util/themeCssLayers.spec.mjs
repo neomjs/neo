@@ -30,16 +30,22 @@ test.describe('buildScripts/util/themeCssLayers (#22297)', () => {
         expect(cascadeLayer('theme-base', '/Global.css')).toBe('neo.roles');
         expect(cascadeLayer('theme-base', '/button/Base.css')).toBe('neo.base');
         expect(cascadeLayer('theme-neo-dark', '/button/Base.css')).toBe('neo.theme');
-        expect(cascadeLayer('theme-neo-dark', '/apps/portal/Viewport.css')).toBe('neo.apps');
-        expect(cascadeLayer('theme-light', 'examples/grid/Viewport.css')).toBe('neo.apps');
+        expect(cascadeLayer('theme-base', '/apps/portal/Viewport.css')).toBe('neo.apps.base');
+        expect(cascadeLayer('theme-base', 'examples/grid/Viewport.css')).toBe('neo.apps.base');
+        expect(cascadeLayer('theme-neo', '/apps/portal/Viewport.css')).toBe('neo.apps.theme');
+        expect(cascadeLayer('theme-neo', 'apps/workstation/Global.css')).toBe('neo.apps.theme');
+        expect(cascadeLayer('theme-light', 'examples/grid/Viewport.css')).toBe('neo.apps.theme');
         expect(cascadeLayer('src', 'Global.css')).toBe('neo.rules');
         expect(cascadeLayer('src', '/button/Base.css')).toBe('neo.rules');
-        expect(cascadeLayer('src', 'apps/portal/Viewport.css')).toBe('neo.apps');
-        expect(cascadeLayer('src', '/examples/grid/Viewport.css')).toBe('neo.apps')
+        expect(cascadeLayer('src', 'apps/portal/Viewport.css')).toBe('neo.apps.rules');
+        expect(cascadeLayer('src', '/examples/grid/Viewport.css')).toBe('neo.apps.rules')
     });
 
-    test('the order keeps the four engine layers between the vendor and app layers', () => {
-        expect(LAYER_ORDER).toEqual(['neo.vendor', 'neo.roles', 'neo.base', 'neo.theme', 'neo.rules', 'neo.apps'])
+    test('the order keeps the four engine layers between the vendor and app layers, and the app positions last', () => {
+        expect(LAYER_ORDER).toEqual([
+            'neo.vendor', 'neo.roles', 'neo.base', 'neo.theme', 'neo.rules',
+            'neo.apps.base', 'neo.apps.theme', 'neo.apps.rules'
+        ])
     });
 
     test('a built sheet starts with the order statement and holds its rules in one layer block', async () => {
