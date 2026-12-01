@@ -2149,11 +2149,12 @@ class Component extends Abstract {
             return
         }
 
-        const cls        = typeof node.cls === 'string' ? node.cls.trim().split(/\s+/) : node.cls ?? [],
-              needsScope = needsThemeScope(node, cls),
+        const needsScope = needsThemeScope(node),
               managed    = this.#inlineThemeScopes?.has(node);
 
         if (needsScope || managed) {
+            const cls = typeof node.cls === 'string' ? node.cls.trim().split(/\s+/) : node.cls ?? [];
+
             if (needsScope && !cls.includes(THEME_SCOPE_CLASS)) {
                 (this.#inlineThemeScopes ??= new WeakSet()).add(node);
                 node.cls = [...cls, THEME_SCOPE_CLASS]

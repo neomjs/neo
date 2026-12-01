@@ -17,6 +17,7 @@ test.describe('Neo.util.Theme density helpers', () => {
     test('needsThemeScope detects inline roles and nested density classes without a theme carrier', () => {
         expect(needsThemeScope({cls: ['neo-density-compact']})).toBe(true);
         expect(needsThemeScope({cls: 'neo-panel neo-density-comfortable'})).toBe(true);
+        expect(needsThemeScope({cls: 'neo-panel neo-button'})).toBe(false);
         expect(needsThemeScope({cls: ['neo-theme-neo-light', 'neo-density-compact']})).toBe(false);
         expect(needsThemeScope({cls: ['neo-panel'], style: {'--neo-color-accent': '#123456'}})).toBe(true);
         expect(needsThemeScope({cls: ['neo-panel'], style: {'--neo-color-accent': ''}})).toBe(false);

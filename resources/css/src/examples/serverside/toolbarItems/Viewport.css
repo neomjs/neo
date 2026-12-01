@@ -2,8 +2,9 @@
     padding: 1em;
 
     .neo-toolbar {
-        background-color: #f2f2f2;
-        padding         : 10px 5px 10px 10px;
+        --neo-toolbar-gap: 0;
+        background-color : #f2f2f2;
+        padding          : 10px 5px 10px 10px;
 
         .neo-button {
             &:not(:last-child) {

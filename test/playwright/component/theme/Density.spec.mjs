@@ -57,9 +57,26 @@ async function measureControls(view) {
     })
 }
 
+const THEME_SCALES = [
+    {
+        theme      : 'neo-theme-neo-light',
+        default    : {buttonHeight: 32, fieldHeight: 25, toolbarHeight: 42, toolbarBtnGapPx: 4},
+        compact    : {buttonHeight: 26, fieldHeight: 21, toolbarHeight: 36, toolbarBtnGapPx: 2},
+        comfortable: {buttonHeight: 44, fieldHeight: 35, toolbarHeight: 54, toolbarBtnGapPx: 8}
+    },
+    {
+        theme      : 'neo-theme-material-dark',
+        default    : {buttonHeight: 40, fieldHeight: 56, toolbarHeight: 50, toolbarBtnGapPx: 8},
+        compact    : {buttonHeight: 32, fieldHeight: 46, toolbarHeight: 42, toolbarBtnGapPx: 2},
+        comfortable: {buttonHeight: 48, fieldHeight: 64, toolbarHeight: 58, toolbarBtnGapPx: 8}
+    }
+];
+
 test.describe('ADR 0044 Engine density classes & toolbar gap', () => {
-    for (const theme of ['neo-theme-neo-light', 'neo-theme-material-dark']) {
-        test(`scales Button, TextField, and Toolbar heights across Compact / Default / Comfortable on ${theme}`, async ({page}) => {
+    for (const expected of THEME_SCALES) {
+        const {theme} = expected;
+
+        test(`scales Button, TextField, and Toolbar heights from ${theme}'s own control scale`, async ({page}) => {
             const {errors, view} = await openKitchenSink(page, theme),
                   blair          = view.locator('.neo-list-item', {hasText: 'Blair'}),
                   project        = view.getByLabel('Project', {exact: true}),
@@ -74,7 +91,10 @@ test.describe('ADR 0044 Engine density classes & toolbar gap', () => {
             const defaults = await measureControls(view);
 
             // Standalone toolbar separates adjacent buttons via --neo-toolbar-gap while flush headers stay 0px
-            expect(defaults.toolbarBtnGapPx).toBeGreaterThanOrEqual(4);
+            expect(defaults.buttonHeight).toBe(expected.default.buttonHeight);
+            expect(defaults.fieldHeight).toBe(expected.default.fieldHeight);
+            expect(defaults.toolbarHeight).toBe(expected.default.toolbarHeight);
+            expect(defaults.toolbarBtnGapPx).toBe(expected.default.toolbarBtnGapPx);
             expect(defaults.gridHeaderGap).toBe('0px');
             expect(defaults.tabHeaderGap).toBe('0px');
 
@@ -87,10 +107,10 @@ test.describe('ADR 0044 Engine density classes & toolbar gap', () => {
 
             const compact = await measureControls(view);
 
-            expect(compact.buttonHeight).toBeLessThan(defaults.buttonHeight);
-            expect(compact.fieldHeight).toBeLessThan(defaults.fieldHeight);
-            expect(compact.toolbarHeight).toBeLessThan(defaults.toolbarHeight);
-            expect(compact.toolbarBtnGapPx).toBe(2);
+            expect(compact.buttonHeight).toBe(expected.compact.buttonHeight);
+            expect(compact.fieldHeight).toBe(expected.compact.fieldHeight);
+            expect(compact.toolbarHeight).toBe(expected.compact.toolbarHeight);
+            expect(compact.toolbarBtnGapPx).toBe(expected.compact.toolbarBtnGapPx);
             expect(compact.gridHeaderGap).toBe('0px');
             expect(compact.tabHeaderGap).toBe('0px');
 
@@ -100,10 +120,10 @@ test.describe('ADR 0044 Engine density classes & toolbar gap', () => {
 
             const comfortable = await measureControls(view);
 
-            expect(comfortable.buttonHeight).toBeGreaterThan(defaults.buttonHeight);
-            expect(comfortable.fieldHeight).toBeGreaterThan(defaults.fieldHeight);
-            expect(comfortable.toolbarHeight).toBeGreaterThan(defaults.toolbarHeight);
-            expect(comfortable.toolbarBtnGapPx).toBe(8);
+            expect(comfortable.buttonHeight).toBe(expected.comfortable.buttonHeight);
+            expect(comfortable.fieldHeight).toBe(expected.comfortable.fieldHeight);
+            expect(comfortable.toolbarHeight).toBe(expected.comfortable.toolbarHeight);
+            expect(comfortable.toolbarBtnGapPx).toBe(expected.comfortable.toolbarBtnGapPx);
 
             // Returning to Default restores default geometry while preserving edits and selection
             await densityBar.getByRole('button', {name: 'Default', exact: true}).click();

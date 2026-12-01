@@ -63,14 +63,26 @@ export function isThemeRole(name) {
  * `neo-theme-*` carrier require `neo-theme-scope` so component `theme-base` bindings re-evaluate locally.
  *
  * @param {Object} node VDOM node carrying `cls` and/or `style`.
- * @param {String[]} [cls] Pre-normalized CSS class list for `node`.
  * @returns {Boolean}
  */
-export function needsThemeScope(node, cls = typeof node?.cls === 'string' ? node.cls.trim().split(/\s+/) : node?.cls ?? []) {
-    const {style} = node ?? {};
+export function needsThemeScope(node) {
+    const {cls, style} = node ?? {};
 
-    if (Object.keys(style ?? {}).some(name => isThemeRole(name) && style[name] != null && style[name] !== '')) {
+    if (style && Object.keys(style).some(name => isThemeRole(name) && style[name] != null && style[name] !== '')) {
         return true
+    }
+
+    if (!cls) {
+        return false
+    }
+
+    if (typeof cls === 'string') {
+        if (!cls.includes('neo-density-')) {
+            return false
+        }
+
+        const tokens = cls.trim().split(/\s+/);
+        return tokens.some(isDensityClass) && !tokens.some(isThemeClass)
     }
 
     return cls.some(isDensityClass) && !cls.some(isThemeClass)
