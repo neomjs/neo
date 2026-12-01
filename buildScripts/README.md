@@ -380,7 +380,7 @@ npm run create-theme -- \
   --slot info=235,0.130
 ```
 
-At each grade (`50..950`), `create-theme` holds lightness and hue fixed across slots, reduces chroma only as needed so unclamped linear-sRGB channels stay inside `[0, 1]` (within `1e-6` tolerance), writes one ordinary editable `resources/css/theme-studio/Global.css` with no manifest or build-time regeneration, and runs `check-theme-palette` to surface any remaining role-contrast warnings for manual tuning.
+At each grade (`50..950`), `create-theme` holds lightness and hue fixed across slots, reduces chroma only as needed so unclamped linear-sRGB channels stay inside `[0, 1]` (within `1e-6` tolerance), writes `resources/css/theme-studio/Global.css` only (inheriting shared widget bindings from `theme-base` without copying base `apps/`, `examples/`, or per-widget override sheets — omit `--slot`/`--palette` for a full copy-only snapshot), and runs `check-theme-palette` to surface any remaining role-contrast warnings for manual tuning.
 
 ## `npm run create-class`
 **Script:** `buildScripts/create/class.mjs`
