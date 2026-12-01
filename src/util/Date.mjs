@@ -98,7 +98,12 @@ class DateUtil extends Base {
      * @returns {Number} days inside the month
      */
     static getDaysInMonth(date) {
-        return new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+        // The Date constructor reads the years 0-99 as 1900-1999, setUTCFullYear() keeps the full year
+        let day = new Date(0);
+
+        day.setUTCFullYear(date.getFullYear(), date.getMonth() + 1, 0);
+
+        return day.getUTCDate()
     }
 
     /**
@@ -119,7 +124,12 @@ class DateUtil extends Base {
      * @returns {Number} 0-6 (Sun-Sat)
      */
     static getFirstDayOfMonth(date) {
-        return new Date(date.getFullYear(), date.getMonth(), 1).getDay()
+        // The Date constructor reads the years 0-99 as 1900-1999, setUTCFullYear() keeps the full year
+        let day = new Date(0);
+
+        day.setUTCFullYear(date.getFullYear(), date.getMonth(), 1);
+
+        return day.getUTCDay()
     }
 
     /**
