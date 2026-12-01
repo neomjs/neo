@@ -1,4 +1,6 @@
 .colors-header-toolbar.neo-toolbar {
+    --neo-toolbar-gap: 0;
+
     > * {
         &:not(:last-child) {
             margin-right: .5em;
