@@ -181,10 +181,9 @@
                 overflow      : hidden;
                 pointer-events: none;
                 text-overflow : ellipsis;
-                user-drag     : none; /* not supported yet */
-                user-select   : none;
-
                 -webkit-user-drag: none;
+                user-drag        : none; /* not supported yet */
+                user-select      : none;
             }
 
             &.neo-draggable {
