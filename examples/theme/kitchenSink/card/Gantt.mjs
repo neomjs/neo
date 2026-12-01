@@ -29,6 +29,16 @@ class GanttCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Gantt',
         /**
+         * @member {String} category='Scheduling'
+         * @reactive
+         */
+        category: 'Scheduling',
+        /**
+         * @member {String} docsClass='Neo.gantt.Container'
+         * @reactive
+         */
+        docsClass: 'Neo.gantt.Container',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -55,10 +65,15 @@ class GanttCard extends Card {
             }]}
         },
         /**
-         * @member {Boolean} wide=true
+         * @member {String} span='2x2'
          * @reactive
          */
-        wide: true
+        span: '2x2',
+        /**
+         * @member {String} workbenchUrl='../../gantt/basic/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../gantt/basic/index.html'
     }
 }
 

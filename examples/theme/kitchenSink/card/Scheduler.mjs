@@ -21,6 +21,16 @@ class SchedulerCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Scheduler',
         /**
+         * @member {String} category='Scheduling'
+         * @reactive
+         */
+        category: 'Scheduling',
+        /**
+         * @member {String} docsClass='Neo.scheduler.Container'
+         * @reactive
+         */
+        docsClass: 'Neo.scheduler.Container',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -49,10 +59,15 @@ class SchedulerCard extends Card {
             }]}
         },
         /**
-         * @member {Boolean} wide=true
+         * @member {String} span='2x2'
          * @reactive
          */
-        wide: true
+        span: '2x2',
+        /**
+         * @member {String} workbenchUrl='../../scheduler/basic/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../scheduler/basic/index.html'
     }
 }
 

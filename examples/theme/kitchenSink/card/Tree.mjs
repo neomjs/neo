@@ -14,6 +14,16 @@ class TreeCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Tree',
         /**
+         * @member {String} category='Data'
+         * @reactive
+         */
+        category: 'Data',
+        /**
+         * @member {String} docsClass='Neo.tree.List'
+         * @reactive
+         */
+        docsClass: 'Neo.tree.List',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -41,7 +51,12 @@ class TreeCard extends Card {
                     ]
                 }
             }]}
-        }
+        },
+        /**
+         * @member {String} workbenchUrl='../../tree/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../tree/index.html'
     }
 }
 

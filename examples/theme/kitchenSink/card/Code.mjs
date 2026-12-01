@@ -41,6 +41,16 @@ class CodeCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Code',
         /**
+         * @member {String} category='Display'
+         * @reactive
+         */
+        category: 'Display',
+        /**
+         * @member {String} docsClass='Neo.code.LivePreview'
+         * @reactive
+         */
+        docsClass: 'Neo.code.LivePreview',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -53,7 +63,17 @@ class CodeCard extends Card {
                 language  : 'neomjs',
                 value     : SOURCE
             }]}
-        }
+        },
+        /**
+         * @member {String} span='2x1'
+         * @reactive
+         */
+        span: '2x1',
+        /**
+         * @member {String} workbenchUrl='../../code/livePreview/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../code/livePreview/index.html'
     }
 }
 

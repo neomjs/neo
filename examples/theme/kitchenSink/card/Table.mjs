@@ -16,6 +16,16 @@ class TableCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Table',
         /**
+         * @member {String} category='Data'
+         * @reactive
+         */
+        category: 'Data',
+        /**
+         * @member {String} docsClass='Neo.table.Container'
+         * @reactive
+         */
+        docsClass: 'Neo.table.Container',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -51,7 +61,17 @@ class TableCard extends Card {
                     }
                 }]
             }]}
-        }
+        },
+        /**
+         * @member {String} span='2x1'
+         * @reactive
+         */
+        span: '2x1',
+        /**
+         * @member {String} workbenchUrl='../../table/container/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../table/container/index.html'
     }
 }
 

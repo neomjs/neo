@@ -19,6 +19,16 @@ class ComponentCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Component',
         /**
+         * @member {String} category='Display'
+         * @reactive
+         */
+        category: 'Display',
+        /**
+         * @member {String} docsClass='Neo.component.Base'
+         * @reactive
+         */
+        docsClass: 'Neo.component.Base',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -54,7 +64,17 @@ class ComponentCard extends Card {
                 module: Row,
                 items : [{module: Button, handler: 'onShowToast', text: 'Show toast'}]
             }]}
-        }
+        },
+        /**
+         * @member {String} span='1x2'
+         * @reactive
+         */
+        span: '1x2',
+        /**
+         * @member {String} workbenchUrl='../../component/chip/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../component/chip/index.html'
     }
 }
 

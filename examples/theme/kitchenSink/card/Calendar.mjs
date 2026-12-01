@@ -16,6 +16,16 @@ class CalendarCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Calendar',
         /**
+         * @member {String} category='Scheduling'
+         * @reactive
+         */
+        category: 'Scheduling',
+        /**
+         * @member {String} docsClass='Neo.calendar.view.MainContainer'
+         * @reactive
+         */
+        docsClass: 'Neo.calendar.view.MainContainer',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -55,10 +65,15 @@ class CalendarCard extends Card {
             }]}
         },
         /**
-         * @member {Boolean} wide=true
+         * @member {String} span='2x2'
          * @reactive
          */
-        wide: true
+        span: '2x2',
+        /**
+         * @member {String} workbenchUrl='../../calendar/basic/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../calendar/basic/index.html'
     }
 }
 

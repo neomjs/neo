@@ -18,6 +18,16 @@ class ButtonCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Button',
         /**
+         * @member {String} category='Actions'
+         * @reactive
+         */
+        category: 'Actions',
+        /**
+         * @member {String} docsClass='Neo.button.Base'
+         * @reactive
+         */
+        docsClass: 'Neo.button.Base',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -78,7 +88,12 @@ class ButtonCard extends Card {
                     ]
                 }]
             }]}
-        }
+        },
+        /**
+         * @member {String} workbenchUrl='../../button/base/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../button/base/index.html'
     }
 }
 

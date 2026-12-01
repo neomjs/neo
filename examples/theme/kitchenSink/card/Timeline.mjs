@@ -24,6 +24,16 @@ class TimelineCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Timeline',
         /**
+         * @member {String} category='Scheduling'
+         * @reactive
+         */
+        category: 'Scheduling',
+        /**
+         * @member {String} docsClass='Neo.timeline.Column'
+         * @reactive
+         */
+        docsClass: 'Neo.timeline.Column',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -63,10 +73,15 @@ class TimelineCard extends Card {
             }]}
         },
         /**
-         * @member {Boolean} wide=true
+         * @member {String} span='2x1'
          * @reactive
          */
-        wide: true
+        span: '2x1',
+        /**
+         * @member {String} workbenchUrl='../../timeline/basic/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../timeline/basic/index.html'
     }
 }
 

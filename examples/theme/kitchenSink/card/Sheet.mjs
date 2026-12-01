@@ -17,6 +17,16 @@ class SheetCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Sheet',
         /**
+         * @member {String} category='Overlays'
+         * @reactive
+         */
+        category: 'Overlays',
+        /**
+         * @member {String} docsClass='Neo.sheet.Base'
+         * @reactive
+         */
+        docsClass: 'Neo.sheet.Base',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -35,7 +45,12 @@ class SheetCard extends Card {
                 snapPoints: [96, '40dvh'],
                 items     : [{module: Component, cls: ['neo-kitchen-sink-text'], text: 'Thirty places nearby. Drag the handle to resize the sheet.'}]
             }]}
-        }
+        },
+        /**
+         * @member {String} workbenchUrl='../../sheet/base/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../sheet/base/index.html'
     }
 }
 

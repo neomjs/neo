@@ -139,5 +139,152 @@ test.describe('Theme kitchen sink', () => {
         await filter.fill('');
         await expect(visible).toHaveCount(22);
         expect(errors).toEqual([])
+    });
+
+    test('renders elevated bento cards with category pills, API docs links, and workbench links', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+
+        const {errors, view} = await openKitchenSink(page, LIGHT),
+              cards          = view.locator('.neo-kitchen-sink-cards');
+
+        await expect(view.locator('.neo-kitchen-sink-card-span-2x2')).toHaveCount(5);
+        await expect(view.locator('.neo-kitchen-sink-card-span-2x1')).toHaveCount(4);
+        await expect(view.locator('.neo-kitchen-sink-card-span-1x2')).toHaveCount(3);
+        await expect(view.locator('.neo-kitchen-sink-card-category')).toHaveCount(22);
+        await expect(view.locator('.neo-kitchen-sink-card-docs-link')).toHaveCount(22);
+        await expect(view.locator('.neo-kitchen-sink-card-workbench')).toHaveCount(22);
+
+        const surface = await cards.evaluate(node => {
+            const card  = node.querySelector('.neo-kitchen-sink-card'),
+                  probe = document.createElement('div');
+
+            probe.style.backgroundColor = 'var(--neo-color-background-surface-raised)';
+            node.appendChild(probe);
+
+            const allCards   = [...node.querySelectorAll('.neo-kitchen-sink-card')],
+                  minBodyH   = Math.min(...allCards.map(el => el.querySelector('.neo-kitchen-sink-card-body').getBoundingClientRect().height)),
+                  maxClipped = Math.max(...allCards.map(el => el.scrollHeight - el.clientHeight));
+
+            const result = {
+                cardBg    : getComputedStyle(card).backgroundColor,
+                cardShadow: getComputedStyle(card).boxShadow,
+                gridCols  : getComputedStyle(node).gridTemplateColumns.split(' ').length,
+                maxClipped,
+                minBodyH,
+                overflowX : node.scrollWidth - node.clientWidth,
+                raisedBg  : getComputedStyle(probe).backgroundColor
+            };
+
+            probe.remove();
+            return result
+        });
+
+        expect(surface.gridCols).toBe(3);
+        expect(surface.overflowX).toBeLessThanOrEqual(0);
+        expect(surface.minBodyH).toBeGreaterThanOrEqual(30);
+        expect(surface.maxClipped).toBeLessThanOrEqual(2);
+        expect(surface.cardBg).toBe(surface.raisedBg);
+        expect(surface.cardShadow).not.toBe('none');
+        expect(errors).toEqual([])
+    });
+
+    test('filters via category segmented bar and card pills and recovers from zero matches with EmptyState', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+
+        const {errors, view} = await openKitchenSink(page, DARK),
+              categoryBar    = view.locator('.neo-segmented-button[aria-label="Filter by category"]'),
+              count          = view.locator('.neo-kitchen-sink-count'),
+              emptyState     = view.locator('.neo-kitchen-sink-empty'),
+              filter         = view.getByPlaceholder('Filter by family or purpose'),
+              visibleCards   = view.locator('.neo-kitchen-sink-card:visible');
+
+        await expect(count).toHaveText('22 of 22');
+        await expect(emptyState).toBeHidden();
+        await expect(categoryBar.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
+
+        await categoryBar.getByRole('button', {name: 'Scheduling', exact: true}).click();
+        await expect(categoryBar.getByRole('button', {name: 'Scheduling', exact: true})).toHaveAttribute('aria-pressed', 'true');
+        await expect(visibleCards).toHaveCount(4);
+        await expect(count).toHaveText('4 of 22');
+
+        await filter.fill('nonexistent-widget-xyz');
+        await expect(visibleCards).toHaveCount(0);
+        await expect(count).toHaveText('0 of 22');
+        await expect(emptyState).toBeVisible();
+
+        await emptyState.getByRole('button', {name: 'Clear filters'}).click();
+        await expect(categoryBar.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
+        await expect(visibleCards).toHaveCount(22);
+        await expect(count).toHaveText('22 of 22');
+        await expect(emptyState).toBeHidden();
+
+        await view.locator('.neo-kitchen-sink-card-category[data-category="Data"]').first().click();
+        await expect(categoryBar.getByRole('button', {name: 'Data', exact: true})).toHaveAttribute('aria-pressed', 'true');
+        await expect(visibleCards).toHaveCount(5);
+        await expect(count).toHaveText('5 of 22');
+
+        // Clicking the same active card pill resets back to All
+        await view.locator('.neo-kitchen-sink-card-category[data-category="Data"]').first().click();
+        await expect(categoryBar.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
+        await expect(visibleCards).toHaveCount(22);
+        expect(errors).toEqual([])
+    });
+
+    test('switches theme family and light/dark scheme in place and toggles RTL via settings popover', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+
+        const {errors, view} = await openKitchenSink(page, LIGHT),
+              project        = view.getByLabel('Project', {exact: true}),
+              familyButton   = view.locator('.neo-kitchen-sink-header .neo-themeswitcher').first(),
+              schemeToggle   = view.locator('.neo-kitchen-sink-header .neo-themeswitcher').nth(1),
+              settingsButton = view.locator('.neo-kitchen-sink-settings-button'),
+              popover        = view.locator('.neo-kitchen-sink-settings-popover');
+
+        await expect(familyButton).toContainText('Neo');
+        await project.fill('Atlas 3');
+
+        // 1-click Light -> Dark toggle preserves edits
+        await schemeToggle.click();
+        await expect(view).toHaveClass(new RegExp(`\\b${DARK}\\b`));
+        await expect(project).toHaveValue('Atlas 3');
+
+        // Family menu preserves active dark scheme when switching to Material
+        await familyButton.click();
+        const menu = page.locator('.neo-themeswitcher-menu');
+        await expect(menu).toBeVisible();
+        await menu.getByRole('menuitemradio', {name: 'Material', exact: true}).click();
+        await expect(view).toHaveClass(/\bneo-theme-material-dark\b/);
+        await expect(familyButton).toContainText('Material');
+        await expect(project).toHaveValue('Atlas 3');
+
+        // Single-scheme family disables the scheme toggle
+        await familyButton.click();
+        await menu.getByRole('menuitemradio', {name: /Cyberpunk/}).click();
+        await expect(view).toHaveClass(/\bneo-theme-cyberpunk\b/);
+        await expect(schemeToggle).toHaveClass(/\bneo-disabled\b/);
+
+        // Settings popover toggles dir="rtl" and closes on Escape
+        await expect(popover).toBeHidden();
+        await settingsButton.click();
+        await expect(popover).toBeVisible();
+        await expect(settingsButton).toHaveAttribute('aria-expanded', 'true');
+
+        await popover.locator('.neo-switchfield label').click();
+        await expect(view).toHaveAttribute('dir', 'rtl');
+
+        const chromeGeometry = await view.evaluate(root => {
+            const chrome = root.querySelector('.neo-kitchen-sink-chrome').getBoundingClientRect(),
+                  pop    = root.querySelector('.neo-kitchen-sink-settings-popover').getBoundingClientRect();
+
+            return {chromeBottom: chrome.bottom, chromeTop: chrome.top, popTop: pop.top}
+        });
+
+        expect(chromeGeometry.chromeTop).toBe(0);
+        expect(chromeGeometry.popTop).toBeGreaterThanOrEqual(chromeGeometry.chromeBottom);
+
+        await page.keyboard.press('Escape');
+        await expect(popover).toBeHidden();
+        await expect(settingsButton).toHaveAttribute('aria-expanded', 'false');
+        expect(errors).toEqual([])
     })
 });
