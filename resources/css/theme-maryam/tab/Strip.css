@@ -1,0 +1,4 @@
+/* Floor Sheet active tab seam: Saffron compass gold marks the active sheet. */
+:where(.neo-theme-maryam-light, .neo-theme-maryam-dark) {
+    --neo-tab-indicator-background-color-active: var(--neo-color-border-brand);
+}
