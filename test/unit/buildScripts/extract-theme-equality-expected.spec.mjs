@@ -40,4 +40,40 @@ describe('extract-theme-equality-expected', () => {
         const body = '```theme-equality-expected\n[not-json]\n```\n';
         assert.throws(() => extractExpected(body), /not valid JSON/);
     });
+
+    it('ignores a theme-equality-expected fence nested in a fenced Markdown example', () => {
+        const body = [
+            'How to declare expected differences:',
+            '',
+            '````markdown',
+            'Put this in the pull request body:',
+            '',
+            '```theme-equality-expected',
+            '[{"component":"button","property":"color"}]',
+            '```',
+            '````',
+            '',
+            'No actual declaration is present.'
+        ].join('\n');
+
+        assert.deepEqual(extractExpected(body), []);
+    });
+
+    it('still reads a standalone declaration when an example fence is also present', () => {
+        const body = [
+            '````markdown',
+            '```theme-equality-expected',
+            '[{"component":"button","property":"color"}]',
+            '```',
+            '````',
+            '',
+            '```theme-equality-expected',
+            '[{"component":"tab","property":"background-color"}]',
+            '```'
+        ].join('\n');
+
+        assert.deepEqual(extractExpected(body), [
+            {component: 'tab', property: 'background-color'}
+        ]);
+    });
 });
