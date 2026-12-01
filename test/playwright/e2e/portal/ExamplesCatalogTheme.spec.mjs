@@ -485,15 +485,15 @@ test.describe('Examples with custom theme toggles (#21973)', () => {
         await neuralLink.routeConfig(page, config => ({...config, useAiClient: true}))
     });
 
-    test('Tab Container honors supported launch themes and keeps its workbench switch in sync', async ({page, neuralLink}) => {
-        const url    = '/examples/tab/container/index.html',
-              toggle = page.locator('.neo-button-theme-switch');
+    test('Tab Container honors every catalog launch theme and keeps its workbench switcher in sync', async ({page, neuralLink}) => {
+        const url      = '/examples/tab/container/index.html',
+              switcher = page.locator('.neo-configuration-header-toolbar .neo-themeswitcher');
 
-        for (const [requested, initial, label, next] of [
-            [LIGHT, LIGHT, 'Theme Dark', 'neo-theme-dark'],
-            ['neo-theme-light', 'neo-theme-light', 'Theme Neo-Light', LIGHT],
-            [DARK, 'neo-theme-dark'],
-            [null, 'neo-theme-dark']
+        for (const [requested, initial, label, next, nextLabel] of [
+            [LIGHT, LIGHT, 'Neo Light', 'neo-theme-dark', 'Dark'],
+            ['neo-theme-light', 'neo-theme-light', 'Light', LIGHT, 'Neo Light'],
+            [DARK, DARK, 'Neo Dark', 'neo-theme-teal-alloy-light', 'Teal Alloy Light'],
+            [null, 'neo-theme-dark', 'Dark']
         ]) {
             await page.goto(requested ? `${url}?theme=${requested}` : url);
 
@@ -501,10 +501,11 @@ test.describe('Examples with custom theme toggles (#21973)', () => {
                   app        = await neuralLink.connectToApp('Neo.examples.tab.container');
 
             await expectAlignedTheme(page, app, viewportId, initial, requested || 'default');
+            await expect(switcher).toHaveText(label);
 
             if (next) {
-                await expect(toggle).toHaveText(label);
-                await toggle.click();
+                await switcher.click();
+                await page.getByRole('menuitemradio', {name: nextLabel, exact: true}).click();
                 await expectAlignedTheme(page, app, viewportId, next, `${requested} first switch`)
             }
         }

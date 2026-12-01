@@ -55,10 +55,11 @@
       "state": "SO-1001 updated to quantity 3 ($1,260.00 line total) and SO-1002 open in the typed number editor on quantity 12, in the dark grid.",
       "ready": [
         {"selector": ".neo-grid-cell[data-field='quantity']"},
-        {"selector": ".neo-configuration-header-toolbar .neo-button", "text": "Theme Dark"}
+        {"selector": ".neo-configuration-header-toolbar .neo-themeswitcher"}
       ],
       "steps": [
-        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-button", "text": "Theme Dark"},
+        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-themeswitcher"},
+        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio']:has(> :text-is('Dark'))"},
         {"kind": "dblclick", "selector": ".neo-grid-cell[data-field='quantity']", "nth": 0},
         {"kind": "fill", "selector": ".neo-grid-editor input", "value": "3"},
         {"kind": "press", "selector": ".neo-grid-editor input", "key": "Enter"},
@@ -80,7 +81,8 @@
       "state": "A selected clinician row crosses a selected weekday column in Cell & Column & Row mode.",
       "ready": [{"selector": ".neo-grid-cell[data-field='staff']"}],
       "steps": [
-        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-button", "text": "Theme Dark"},
+        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-themeswitcher"},
+        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio']:has(> :text-is('Dark'))"},
         {"kind": "click", "selector": ".neo-radiofield", "text": "Cell & Column & Row"}
       ],
       "after": [
@@ -243,7 +245,8 @@
         {"selector": ".neo-table-cell.neo-table-spec-notes"}
       ],
       "steps": [
-        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-button", "text": "Theme Dark"},
+        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-themeswitcher"},
+        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio']:has(> :text-is('Dark'))"},
         {"kind": "click", "selector": ".neo-table-header-button", "text": "Specification"}
       ],
       "after": [
@@ -475,7 +478,8 @@
       "state": "The cube on the workbench's dark theme at its opening angle with sides of 200 px, three faces in view, and the face buttons under it.",
       "ready": [{"selector": ".neo-face", "text": "Front"}, {"selector": ".neo-button", "text": "Bottom"}],
       "steps": [
-        {"kind": "click", "selector": ".neo-button", "text": "Theme Dark"},
+        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-themeswitcher"},
+        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio']:has(> :text-is('Dark'))"},
         {"kind": "fill", "selector": ".neo-rangefield:has-text('sideX') input", "value": "200"},
         {"kind": "fill", "selector": ".neo-rangefield:has-text('sideY') input", "value": "200"},
         {"kind": "fill", "selector": ".neo-rangefield:has-text('sideZ') input", "value": "200"}
@@ -511,8 +515,9 @@
       "state": "The phone mask half typed, +1 (415) 55_-____ with its open slots still showing, above the empty date, MAC address, alphanumeric and card masks, in the dark theme.",
       "ready": [{"selector": ".neo-workbench-stage input[placeholder='+1 (___) ___-____']"}],
       "steps": [
-        {"kind": "click", "selector": ".neo-button-theme-switch", "text": "Theme Dark"},
-        {"kind": "wait", "selector": ".neo-button-theme-switch", "text": "Theme Neo-Light"},
+        {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-themeswitcher"},
+        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio']:has(> :text-is('Dark'))"},
+        {"kind": "wait", "selector": ".neo-theme-dark .neo-workbench-stage"},
         {"kind": "fill", "selector": ".neo-workbench-stage input[placeholder='+1 (___) ___-____']", "value": "41555"}
       ],
       "after": [
