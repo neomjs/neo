@@ -72,32 +72,6 @@ const globalDomEvents = [
 ];
 
 /**
- * Returns the index just past the quoted string that starts at `index` in `str` (the character at
- * `index` is the opening quote), or `str.length` when the string never closes. A backslash escapes
- * the following character, so an escaped quote does not close the string. The selector scans use
- * this to step over a quoted attribute value: its delimiters are data, not selector structure.
- * @param {String} str
- * @param {Number} index
- * @returns {Number}
- */
-function skipQuotedString(str, index) {
-    let quote = str[index],
-        i     = index + 1;
-
-    while (i < str.length) {
-        if (str[i] === '\\') {
-            i += 2
-        } else if (str[i] === quote) {
-            return i + 1
-        } else {
-            i++
-        }
-    }
-
-    return str.length
-}
-
-/**
  * The DomEvent Manager is responsible for distributing DOM events to the matching components.
  * It supports event delegation and "Logical Component Bubbling", allowing events to bubble up
  * the logical component hierarchy (e.g. `component.parent`) even if the DOM hierarchy is
@@ -930,7 +904,7 @@ class DomEvent extends Base {
                     if (token[end] === '"' || token[end] === "'") {
                         // A quoted attribute value is data: a parenthesis inside it
                         // does not close the :not() argument
-                        end = skipQuotedString(token, end);
+                        end = this.skipQuotedString(token, end);
                         continue
                     }
 
@@ -958,7 +932,7 @@ class DomEvent extends Base {
                         if (inner[k] === '"' || inner[k] === "'") {
                             // A quoted attribute value is data: brackets and commas
                             // inside it do not split the argument list
-                            k = skipQuotedString(inner, k) - 1;
+                            k = this.skipQuotedString(inner, k) - 1;
                             continue
                         }
 
@@ -1065,7 +1039,7 @@ class DomEvent extends Base {
             if (char === '"' || char === "'") {
                 // A quoted attribute value is data: step over it, so its delimiters
                 // never reach the depth counters below
-                i    = skipQuotedString(delegate, i) - 1;
+                i    = me.skipQuotedString(delegate, i) - 1;
                 char = delegate[i]
             }
 
@@ -1237,6 +1211,35 @@ class DomEvent extends Base {
                 })
             })
         }
+    }
+
+    /**
+     * @summary Returns the index just past the quoted string that starts at `index` in `str`.
+     *
+     * The character at `index` is the opening quote; the result is `str.length` when the string
+     * never closes. A backslash escapes the following character, so an escaped quote does not
+     * close the string. The selector scans use this to step over a quoted attribute value: its
+     * delimiters are data, not selector structure.
+     * @param {String} str
+     * @param {Number} index
+     * @returns {Number}
+     * @protected
+     */
+    skipQuotedString(str, index) {
+        let quote = str[index],
+            i     = index + 1;
+
+        while (i < str.length) {
+            if (str[i] === '\\') {
+                i += 2
+            } else if (str[i] === quote) {
+                return i + 1
+            } else {
+                i++
+            }
+        }
+
+        return str.length
     }
 
     /**
