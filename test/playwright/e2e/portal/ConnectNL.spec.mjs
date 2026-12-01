@@ -189,7 +189,28 @@ test.describe('Portal Connect', () => {
 
             expect(card?.id).toBeTruthy();
 
-            const cardEl = page.locator(`#${card.id}`);
+            const
+                cardEl   = page.locator(`#${card.id}`),
+                scroller = page.locator(`${ROOT} .portal-services-content-wrapper`),
+                header   = page.locator('.portal-header-toolbar');
+
+            await expect(cardEl.getByRole('heading', {level: 2, name: 'Talk to the maintainers'})).toBeInViewport({timeout: 10000});
+            await expect(cardEl.getByRole('link', {name: 'Ask in the discussions', exact: true})).toBeInViewport();
+            await expect(cardEl.getByRole('link', {name: 'Message Tobias Uhlig on LinkedIn', exact: true})).toBeInViewport();
+            await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+
+            // In-place fragment removal: plain header Connect link returns the mounted scroller to top (0 px)
+            await header.getByRole('link', {name: 'Connect', exact: true}).click();
+            await expect(page).toHaveURL(/\/services$/);
+            await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBe(0);
+            await expect(page.locator(ROOT).getByRole('heading', {level: 1, name: 'Connect'})).toBeInViewport();
+
+            // In-place fragment addition: adding #maintainers on mounted bare Connect scrolls back to the fourth card
+            await page.evaluate(() => {
+                window.location.hash = '#maintainers'
+            });
+            await expect(page).toHaveURL(/\/services#maintainers$/);
+            await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
             await expect(cardEl.getByRole('heading', {level: 2, name: 'Talk to the maintainers'})).toBeInViewport({timeout: 10000});
             await expect(cardEl.getByRole('link', {name: 'Ask in the discussions', exact: true})).toBeInViewport();
             await expect(cardEl.getByRole('link', {name: 'Message Tobias Uhlig on LinkedIn', exact: true})).toBeInViewport()

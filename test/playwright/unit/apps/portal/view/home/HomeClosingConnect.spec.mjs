@@ -131,5 +131,60 @@ test.describe('Portal Home closing Connect invitation & Features copy', () => {
         expect(ServicesContainer.resolveTargetSection({hashString: '/services', query: {section: 'maintainers'}})).toBe('maintainers');
         expect(ServicesContainer.resolveTargetSection({hashString: '/services'}, {section: 'maintainers'})).toBe('maintainers');
         expect(ServicesContainer.resolveTargetSection({hashString: '/services'})).toBeNull()
+    });
+
+    test('ServicesContainer synchronizes scroller on window-scoped /services fragmentChange and unregisters on destroy', () => {
+        const
+            listeners      = [],
+            originalWorker = Neo.currentWorker,
+            synced         = [];
+
+        Neo.currentWorker = {
+            ...(originalWorker || {}),
+            insertThemeFiles() {},
+            on(event, fn, scope) {
+                listeners.push({event, fn, scope})
+            },
+            un(event, fn, scope) {
+                const idx = listeners.findIndex(item => item.event === event && item.fn === fn && item.scope === scope);
+                if (idx !== -1) {
+                    listeners.splice(idx, 1)
+                }
+            }
+        };
+
+        const view = Neo.create(ServicesContainer, {appName, windowId: 7});
+
+        try {
+            view.mounted = true;
+            view.syncRouteSection = data => synced.push(data);
+
+            const fragmentListeners = () => listeners.filter(item => item.event === 'fragmentChange');
+
+            expect(fragmentListeners().length).toBe(1);
+
+            const emit = payload => fragmentListeners().forEach(({fn, scope}) => fn.call(scope, payload));
+
+            // Other window and other route must be ignored
+            emit({hashString: '/services', fragment: 'maintainers', windowId: 99});
+            emit({hashString: '/learn',    fragment: 'maintainers', windowId: 7});
+            expect(synced).toEqual([]);
+
+            // Matching window on /services syncs both adding and clearing #maintainers
+            emit({hashString: '/services', fragment: 'maintainers', windowId: 7});
+            emit({hashString: '/services', windowId: 7});
+            expect(synced).toEqual([
+                {hashString: '/services', fragment: 'maintainers', windowId: 7},
+                {hashString: '/services', windowId: 7}
+            ]);
+
+            view.destroy();
+            expect(fragmentListeners().length).toBe(0)
+        } finally {
+            if (!view.isDestroyed) {
+                view.destroy()
+            }
+            Neo.currentWorker = originalWorker
+        }
     })
 });

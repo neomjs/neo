@@ -219,6 +219,34 @@ class ServicesContainer extends Container {
     }
 
     /**
+     * @summary Registers the worker `fragmentChange` listener for in-place `'pathname'` section jumps.
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+
+        let me = this;
+
+        if (typeof Neo.currentWorker?.on === 'function') {
+            Neo.currentWorker.on('fragmentChange', me.onFragmentChange, me)
+        }
+    }
+
+    /**
+     * @summary Unregisters the worker `fragmentChange` listener on destruction.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        if (typeof Neo.currentWorker?.un === 'function') {
+            Neo.currentWorker.un('fragmentChange', me.onFragmentChange, me)
+        }
+
+        super.destroy(...args)
+    }
+
+    /**
      * @summary Scrolls the Connect maintainers card into view inside the services scroller.
      */
     focusMaintainersCard() {
@@ -240,6 +268,19 @@ class ServicesContainer extends Container {
     onConstructed() {
         super.onConstructed();
         this.syncExamplesLink()
+    }
+
+    /**
+     * @summary Synchronizes the mounted Connect scroller when only `#fragment` changes on `/services`.
+     * @param {Object} data
+     */
+    onFragmentChange(data) {
+        let me    = this,
+            route = data?.hashString?.replace(/\/+$/, '');
+
+        if (me.mounted && data?.windowId === me.windowId && route === '/services') {
+            me.syncRouteSection(data)
+        }
     }
 
     /**
