@@ -251,17 +251,18 @@ test.describe('Board WIP limits example (#21628)', () => {
         await page.mouse.up();
         expect(overrideBorder).toBe('rgb(210, 40, 120)');
 
-        // Deployed Neo showcase values still win in neo.apps.theme
+        // Deployed Neo showcase values and default teal drag border still win in neo.apps.theme
         const expectedNeo = {
-            'neo-theme-neo-light': {header: '#ffffff', focus: '#0a7a6e', overload: '#fffbeb', limit: '#f5f3ff'},
-            'neo-theme-neo-dark' : {header: '#121923', focus: '#5eead4', overload: '#3b2106', limit: '#231d3c'}
+            'neo-theme-neo-light': {dragBorder: 'rgb(10, 122, 110)',  focus: '#0a7a6e', header: '#ffffff', limit: '#f5f3ff', overload: '#fffbeb'},
+            'neo-theme-neo-dark' : {dragBorder: 'rgb(94, 234, 212)', focus: '#5eead4', header: '#121923', limit: '#231d3c', overload: '#3b2106'}
         };
 
         for (const [theme, expected] of Object.entries(expectedNeo)) {
             await page.goto(`${EXAMPLE_URL}?theme=${theme}`);
-            await expect(page.locator('.workshop-toolbar')).toBeVisible();
+            const neoBenchCol = page.locator('.neo-board-column[id$="__col__bench"]');
+            await expect(neoBenchCol).toBeVisible();
 
-            const actual = await page.evaluate(() => {
+            const actualTokens = await page.evaluate(() => {
                 const cs = getComputedStyle(document.querySelector('.workshop-viewport'));
                 return {
                     focus   : cs.getPropertyValue('--workshop-focus').trim(),
@@ -271,7 +272,31 @@ test.describe('Board WIP limits example (#21628)', () => {
                 }
             });
 
-            expect(actual, `${theme}: Neo showcase tokens`).toEqual(expected)
+            expect(actualTokens, `${theme}: Neo showcase tokens`).toEqual({
+                focus   : expected.focus,
+                header  : expected.header,
+                limit   : expected.limit,
+                overload: expected.overload
+            });
+
+            const
+                neoCardBox   = await neoBenchCol.locator('.neo-board-card').first().boundingBox(),
+                neoTargetBox = await page.locator('.neo-board-column[id$="__col__testing"] .neo-board-column-body').boundingBox(),
+                neoStartX    = neoCardBox.x + neoCardBox.width / 2,
+                neoStartY    = neoCardBox.y + 20;
+
+            await page.mouse.move(neoStartX, neoStartY);
+            await page.mouse.down();
+            await page.mouse.move(neoStartX + 12, neoStartY + 6, {steps: 4});
+            await page.mouse.move(neoTargetBox.x + neoTargetBox.width / 2, neoTargetBox.y + 60, {steps: 10});
+            await expect(page.locator('.neo-dragproxy > .neo-board-card')).toBeVisible();
+
+            const actualDragBorder = await page.evaluate(
+                () => getComputedStyle(document.querySelector('.neo-dragproxy > .neo-board-card')).borderTopColor
+            );
+
+            await page.mouse.up();
+            expect(actualDragBorder, `${theme}: Neo default drag border`).toBe(expected.dragBorder)
         }
 
         expect(errors).toEqual([])
