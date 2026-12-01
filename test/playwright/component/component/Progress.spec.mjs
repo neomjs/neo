@@ -82,6 +82,31 @@ test.describe('Neo.component.Progress', () => {
         // Non-vacuity: a theme without the role, or a missing binding, leaves the browser's `auto`
         expect(fill.accent, 'Neo Light declares an accent role').not.toBe('auto');
         expect(fill.used, 'the fill uses the accent role').toBe(fill.accent)
+    });
+
+    test('label and progress sit vertically centered with the --neo-progress-gap token', async ({page}) => {
+        const metrics = await page.evaluate(id => {
+            const progress = document.getElementById(id),
+                  wrapper  = progress.closest('.neo-progress-wrapper'),
+                  label    = wrapper.querySelector('label'),
+                  wStyle   = getComputedStyle(wrapper),
+                  lRect    = label.getBoundingClientRect(),
+                  pRect    = progress.getBoundingClientRect();
+
+            return {
+                display            : wStyle.display,
+                gap                : wStyle.gap,
+                gapToken           : wStyle.getPropertyValue('--neo-progress-gap').trim(),
+                horizontalGap      : Math.round((pRect.left - lRect.right) * 100) / 100,
+                verticalCenterDelta: Math.round(Math.abs((lRect.top + lRect.height / 2) - (pRect.top + pRect.height / 2)) * 100) / 100
+            }
+        }, componentId);
+
+        expect(metrics.display).toBe('flex');
+        expect(metrics.gapToken).not.toBe('');
+        expect(metrics.gap).toBe('8px');
+        expect(metrics.horizontalGap).toBeGreaterThanOrEqual(8);
+        expect(metrics.verticalCenterDelta).toBeLessThanOrEqual(1)
     })
 });
 
