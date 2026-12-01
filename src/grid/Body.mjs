@@ -1698,7 +1698,11 @@ class GridBody extends Component {
             { mountedRows, visibleRows } = me,
             countRecords = me.store.count,
             newIndex = index + step,
-            lastRowGap, mounted, scrollTop, visible;
+            alignTop, lastRowGap, mounted, scrollTop, visible;
+
+        if (!countRecords) {
+            return
+        }
 
         if (newIndex >= countRecords) {
             newIndex %= countRecords;
@@ -1716,6 +1720,8 @@ class GridBody extends Component {
         visible = newIndex > visibleRows[0] && newIndex < visibleRows[1];
 
         if (!visible) {
+            alignTop = step < 0 || (step === 0 && newIndex <= visibleRows[0]);
+
             // Leaving the mounted area will re-calculate the visibleRows for us
             if (mounted) {
                 visibleRows[0] += step;
@@ -1724,18 +1730,18 @@ class GridBody extends Component {
 
             if (me.rowGeometry) {
                 // Up: the row's top meets the viewport top. Down: its bottom meets the viewport bottom.
-                me.gridContainer.view.scrollRowIntoView(newIndex, step < 0 ? 'top' : 'bottom');
+                me.gridContainer.view.scrollRowIntoView(newIndex, alignTop ? 'top' : 'bottom');
                 return
             }
 
-            if (step < 0) {
+            if (alignTop) {
                 scrollTop = newIndex * me.rowHeight
             } else {
                 lastRowGap = me.rowHeight - (me.availableHeight % me.rowHeight);
                 scrollTop = (newIndex - me.availableRows) * me.rowHeight + lastRowGap
             }
 
-            me.gridContainer.view.scrollToOffset(scrollTop)
+            me.gridContainer.view.scrollToOffset(Math.max(0, scrollTop))
         }
     }
 

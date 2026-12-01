@@ -625,6 +625,46 @@ test.describe('Grid content-sized rows', () => {
         expect(body.availableRows).toBe(Math.ceil(viewport / geometry.minHeight))
     });
 
+    test('revealing a row without stepping uses the nearest viewport edge', () => {
+        let calls = [],
+            body = {
+                availableHeight: 360,
+                availableRows  : 9,
+                gridContainer  : {view: {
+                    scrollRowIntoView: (index, edge) => calls.push([index, edge]),
+                    scrollToOffset   : offset => calls.push(offset)
+                }},
+                mountedRows: [0, 40],
+                rowHeight  : 40,
+                store      : {count: 100},
+                visibleRows: [10, 19]
+            },
+            scroll = (index, step) => grid.body.scrollByRows.call(body, index, step);
+
+        scroll(0, 0);
+        scroll(12, 0);
+        scroll(20, 0);
+        expect(calls).toEqual([0, 480]);
+
+        calls.length = 0;
+        body.rowGeometry = grid.view.rowGeometry;
+        scroll(2, 0);
+        scroll(12, 0);
+        scroll(20, 0);
+        expect(calls).toEqual([[2, 'top'], [20, 'bottom']]);
+
+        calls.length = 0;
+        scroll(0, -1);
+        scroll(99, 1);
+        expect(calls).toEqual([[99, 'bottom'], [0, 'top']]);
+
+        calls.length = 0;
+        body.store.count = 0;
+        scroll(0, 1);
+        scroll(0, -1);
+        expect(calls).toEqual([])
+    });
+
     test('scrollByRows scrolls through the offsets and reaches the final row fully visible', async () => {
         let {body, view} = grid,
             geometry     = view.rowGeometry,
