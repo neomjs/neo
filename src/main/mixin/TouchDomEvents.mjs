@@ -34,6 +34,19 @@ class TouchDomEvents extends Base {
     }
 
     /**
+     * @summary A trusted touch `pointercancel` hands the open contact sequence to the browser until its last
+     * contact lifts.
+     * @param {PointerEvent} event
+     */
+    onPointerCancel(event) {
+        let me = this;
+
+        if (event.isTrusted && event.pointerType === 'touch' && me.lastTouch) {
+            me.browserOwnsTouches = true
+        }
+    }
+
+    /**
      * @param {Object} event
      */
     onTouchCancel(event) {
@@ -69,13 +82,13 @@ class TouchDomEvents extends Base {
 
     /**
      * @summary Computes deltas against the tracked contact's `identifier`, re-anchoring cleanly if needed.
-     * A move of two or more fingers while the browser has the page zoomed is the browser's pinch, not the app's, and
-     * is not forwarded: iOS Safari re-renders the page at every scale step, and a message per move on top of that
-     * ends the page process. A component that owns its pinch keeps the page at scale 1, so its moves still arrive.
+     * Two or more contacts of a browser-owned sequence are the browser's pinch and stay in the main thread: iOS Safari
+     * re-renders the page at every scale step, and a message per move on top of that ends the page process. Every
+     * contact-count change re-anchors, so the first move forwarded after a pinch carries no stale delta.
      * @param {Object} event
      */
     onTouchMove(event) {
-        if (event.touches?.length > 1 && globalThis.visualViewport && visualViewport.scale !== 1) {
+        if (this.browserOwnsTouches && event.touches?.length > 1) {
             return
         }
 
@@ -126,8 +139,9 @@ class TouchDomEvents extends Base {
         let me = this;
 
         if (!touches?.length) {
-            me.firstTouch = null;
-            me.lastTouch  = null;
+            me.browserOwnsTouches = false;
+            me.firstTouch         = null;
+            me.lastTouch          = null;
             return
         }
 
