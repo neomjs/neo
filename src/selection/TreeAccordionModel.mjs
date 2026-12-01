@@ -47,7 +47,7 @@ class TreeAccordionModel extends TreeModel {
      * @returns {Object|null}
      */
     checkForParent({parentId}) {
-        return parentId ? this.view.store.get(parentId) : null
+        return parentId != null ? this.view.store.get(parentId) : null
     }
 
     /**
@@ -95,12 +95,19 @@ class TreeAccordionModel extends TreeModel {
      * @returns {Object|null}
      */
     checkNextParentSibling(record) {
-        let me            = this,
-            parent        = me.view.store.get(record.parentId),
-            parentSibling = me.checkForSibling(parent, 1);
+        let me     = this,
+            parent = record?.parentId != null ? me.view.store.get(record.parentId) : null,
+            parentSibling;
 
-        if (!parentSibling && parent.parentId) {
-            me.checkNextParentSibling(parent)
+        // Reached the root: there is no ancestor left which could have a next sibling
+        if (!parent) {
+            return null
+        }
+
+        parentSibling = me.checkForSibling(parent, 1);
+
+        if (!parentSibling && parent.parentId != null) {
+            parentSibling = me.checkNextParentSibling(parent)
         }
 
         return parentSibling
@@ -189,7 +196,10 @@ class TreeAccordionModel extends TreeModel {
                 if (!record.isLeaf && !record.collapsed) {
                     // find first child
                     newRecord = me.checkForChild(record)
-                } else {
+                }
+
+                // leaf, collapsed folder or expanded folder without children
+                if (!newRecord) {
                     // find next sibling
                     newRecord = me.checkForSibling(record, step);
                     // no ==> loop through parent next siblings until no parent
