@@ -69,9 +69,16 @@ class TouchDomEvents extends Base {
 
     /**
      * @summary Computes deltas against the tracked contact's `identifier`, re-anchoring cleanly if needed.
+     * A move of two or more fingers while the browser has the page zoomed is the browser's pinch, not the app's, and
+     * is not forwarded: iOS Safari re-renders the page at every scale step, and a message per move on top of that
+     * ends the page process. A component that owns its pinch keeps the page at scale 1, so its moves still arrive.
      * @param {Object} event
      */
     onTouchMove(event) {
+        if (event.touches?.length > 1 && globalThis.visualViewport && visualViewport.scale !== 1) {
+            return
+        }
+
         let me          = this,
             data        = me.getEventData(event),
             {lastTouch} = me,

@@ -151,4 +151,29 @@ test.describe('Neo.main.mixin.TouchDomEvents', () => {
         expect(host.sent.at(-1)).toEqual({type: 'touchmove', deltaX: 2, deltaY: 15});
         expect(event.defaultPrevented).toBe(false)
     });
+
+    test('a two-finger move while the browser has the page zoomed stays in the main thread', () => {
+        const host     = createTouchHost(),
+              viewport = globalThis.visualViewport,
+              pinch    = [{identifier: 13, clientX: 100, clientY: 100}, {identifier: 27, clientX: 300, clientY: 300}],
+              moves    = () => host.sent.filter(data => data.type === 'touchmove').length;
+
+        try {
+            host.onTouchStart({type: 'touchstart', touches: pinch});
+
+            globalThis.visualViewport = {scale: 2.5};
+            host.onTouchMove({type: 'touchmove', touches: pinch});
+            expect(moves()).toBe(0);
+
+            // One finger panning the zoomed page still reaches the app, and so does a pinch at scale 1
+            host.onTouchMove({type: 'touchmove', touches: [pinch[0]]});
+            expect(moves()).toBe(1);
+
+            globalThis.visualViewport = {scale: 1};
+            host.onTouchMove({type: 'touchmove', touches: pinch});
+            expect(moves()).toBe(2)
+        } finally {
+            globalThis.visualViewport = viewport
+        }
+    });
 });
