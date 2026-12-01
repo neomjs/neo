@@ -96,6 +96,26 @@ test.describe('Neo.util.Date', () => {
         expect(DateUtil.getFirstDayOffset(new Date(2024, 9, 10), 1)).toBe(1)
     });
 
+    test('getDaysInMonth and getFirstDayOfMonth keep the full year for years below 100', () => {
+        // The Date constructor reads the years 0-99 as 1900-1999, so the dates are built via setFullYear()
+        let localDate = (year, month, day) => {
+            let date = new Date(2000, 0, 1, 12, 0);
+
+            date.setFullYear(year, month, day);
+
+            return date
+        };
+
+        // The year 0 is a leap year, 1900 is not
+        expect(DateUtil.getDaysInMonth(localDate(0, 1, 10))).toBe(29);
+
+        // 0000-01-01 and 0050-01-01 are Saturdays, 0099-01-01 is a Thursday
+        expect(DateUtil.getFirstDayOfMonth(localDate(0, 0, 15))).toBe(6);
+        expect(DateUtil.getFirstDayOfMonth(localDate(50, 0, 15))).toBe(6);
+        expect(DateUtil.getFirstDayOfMonth(localDate(99, 0, 15))).toBe(4);
+        expect(DateUtil.getFirstDayOffset(localDate(99, 0, 15), 1)).toBe(3)
+    });
+
     test('getWeekOfYear follows ISO 8601 across the year boundary', () => {
         // 2019-12-30 (a Monday) belongs to week 1 of the ISO week year 2020
         expect(DateUtil.getWeekOfYear(new Date(2019, 11, 30))).toBe(1);
