@@ -1,6 +1,6 @@
 # Read a theme on every component
 
-The kitchen sink mounts every component family that has a theme sheet, each in its states, and repaints the whole page in any registered theme. Use it to author a theme and to judge whether it covers every widget.
+The kitchen sink mounts every component family that has a theme sheet inside a desktop 3-column bento grid (`1×1`, `1×2`, `2×1`, `2×2` spans on elevated ADR 0044 surfaces) and repaints the whole page in any registered theme. Use it to author a theme and to judge whether it covers every widget.
 
 Build the themes and start the development server from the Engine checkout.
 
@@ -9,11 +9,11 @@ npm run build-themes -- -n -e dev -t all
 npm run server-start -- --no-open
 ```
 
-Open [the kitchen sink](./index.html). The page loads every theme class in the generated `resources/theme-map.json`, so a theme you build appears in the switcher with its scheme. A switch repaints the page in place, so edits and selections keep their state.
+Open [the kitchen sink](./index.html). The page loads every theme class in the generated `resources/theme-map.json`, grouping light/dark siblings into Theme Families (`Neo`, `Material`, `Blue Slate`, `Teal Alloy`, `Classic`, peer themes, plus single-scheme themes such as `Cyberpunk`) beside a 1-click light/dark scheme toggle. A switch repaints the page in place, so edits, selections and open pickers keep their state.
 
-To start on one theme, add `?theme=<class>`, for example `index.html?theme=neo-theme-material-light`. Type in the filter to narrow the cards by family or purpose. The dialog, the sheet and the toast open from buttons on their cards, and tooltips show on hover.
+To start on one theme, add `?theme=<class>`, for example `index.html?theme=neo-theme-material-light`. Filter cards by keyword or category pills (in the header or on any card), follow each card's title to its API documentation or its workbench icon to its dedicated example, and open Display Settings (gear icon) to preview right-to-left (`dir="rtl"`) layout live.
 
-The cards' own frame reads the theme's roles. The classic themes (Light, Dark and Cyberpunk) declare none, so there the cards show without a frame.
+The cards' own frame reads the theme's roles (`--neo-color-background-surface-raised`, `--neo-elevation-1`). Classic themes without role elevation fall back cleanly to their canvas border.
 
 ## Author a theme against it
 
@@ -24,4 +24,4 @@ npm run create-theme -- --base theme-neo --name theme-my-pair --noquestions
 npm run build-themes -- -n -e dev -t all
 ```
 
-Its two classes join the switcher. To compare one pair on a seeded scene for captures, use [the specimen](../specimen/README.md).
+Its light/dark pair joins the Theme Family menu automatically. To compare one pair on a seeded scene for captures, use [the specimen](../specimen/README.md).

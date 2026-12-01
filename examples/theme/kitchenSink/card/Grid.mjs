@@ -15,6 +15,16 @@ class GridCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Grid',
         /**
+         * @member {String} category='Data'
+         * @reactive
+         */
+        category: 'Data',
+        /**
+         * @member {String} docsClass='Neo.grid.Container'
+         * @reactive
+         */
+        docsClass: 'Neo.grid.Container',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -58,7 +68,17 @@ class GridCard extends Card {
                     ]
                 }
             }]}
-        }
+        },
+        /**
+         * @member {String} span='2x1'
+         * @reactive
+         */
+        span: '2x1',
+        /**
+         * @member {String} workbenchUrl='../../grid/cellTypes/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../grid/cellTypes/index.html'
     }
 }
 

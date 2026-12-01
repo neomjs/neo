@@ -14,6 +14,16 @@ class DateCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Date',
         /**
+         * @member {String} category='Inputs'
+         * @reactive
+         */
+        category: 'Inputs',
+        /**
+         * @member {String} docsClass='Neo.date.SelectorContainer'
+         * @reactive
+         */
+        docsClass: 'Neo.date.SelectorContainer',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -28,7 +38,17 @@ class DateCard extends Card {
                 value   : '2026-12-09',
                 width   : 300
             }]}
-        }
+        },
+        /**
+         * @member {String} span='1x2'
+         * @reactive
+         */
+        span: '1x2',
+        /**
+         * @member {String} workbenchUrl='../../date/selectorContainer/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../date/selectorContainer/index.html'
     }
 }
 

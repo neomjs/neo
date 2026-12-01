@@ -25,6 +25,16 @@ class FormCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Form',
         /**
+         * @member {String} category='Inputs'
+         * @reactive
+         */
+        category: 'Inputs',
+        /**
+         * @member {String} docsClass='Neo.form.Container'
+         * @reactive
+         */
+        docsClass: 'Neo.form.Container',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -98,10 +108,15 @@ class FormCard extends Card {
             }]}
         },
         /**
-         * @member {Boolean} wide=true
+         * @member {String} span='2x2'
          * @reactive
          */
-        wide: true
+        span: '2x2',
+        /**
+         * @member {String} workbenchUrl='../../form/validation/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../form/validation/index.html'
     }
 
     /**

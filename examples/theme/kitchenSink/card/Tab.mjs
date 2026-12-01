@@ -15,6 +15,16 @@ class TabCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Tab',
         /**
+         * @member {String} category='Layout'
+         * @reactive
+         */
+        category: 'Layout',
+        /**
+         * @member {String} docsClass='Neo.tab.Container'
+         * @reactive
+         */
+        docsClass: 'Neo.tab.Container',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -32,7 +42,12 @@ class TabCard extends Card {
                     {header: {disabled: true, iconCls: 'fa fa-box-archive', text: 'Archive'}, text: 'A disabled tab.'}
                 ]
             }]}
-        }
+        },
+        /**
+         * @member {String} workbenchUrl='../../tab/container/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../tab/container/index.html'
     }
 }
 

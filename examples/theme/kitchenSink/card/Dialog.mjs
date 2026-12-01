@@ -15,6 +15,16 @@ class DialogCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Dialog',
         /**
+         * @member {String} category='Overlays'
+         * @reactive
+         */
+        category: 'Overlays',
+        /**
+         * @member {String} docsClass='Neo.dialog.Base'
+         * @reactive
+         */
+        docsClass: 'Neo.dialog.Base',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -28,7 +38,12 @@ class DialogCard extends Card {
                     {module: Button, disabled: true, text: 'Disabled'}
                 ]
             }]}
-        }
+        },
+        /**
+         * @member {String} workbenchUrl='../../dialog/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../dialog/index.html'
     }
 }
 

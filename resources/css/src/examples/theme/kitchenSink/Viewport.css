@@ -1,38 +1,172 @@
 .neo-kitchen-sink {
     background: var(--neo-kitchen-sink-background-color);
     color     : var(--neo-kitchen-sink-text-color);
+    position  : relative;
+
+    .neo-kitchen-sink-chrome {
+        background   : var(--neo-kitchen-sink-header-background-color);
+        border-bottom: 1px solid var(--neo-kitchen-sink-header-border-color);
+        box-sizing   : border-box;
+        flex         : none;
+        overflow     : visible;
+        position     : relative;
+        z-index      : 20;
+    }
 
     .neo-kitchen-sink-header {
-        gap    : 12px;
-        padding: 12px 24px;
+        background    : transparent;
+        border        : none;
+        box-sizing    : border-box;
+        flex-wrap     : wrap;
+        gap           : 10px;
+        margin-inline : auto;
+        max-width     : 1888px;
+        padding       : 12px 24px 10px;
+        width         : 100%;
 
         h1 {
-            font-size: 1.25rem;
-            margin   : 0;
+            font-size     : 1.2rem;
+            font-weight   : 600;
+            letter-spacing: -0.01em;
+            margin        : 0;
         }
+    }
+
+    .neo-kitchen-sink-count {
+        background   : var(--neo-kitchen-sink-pill-background-color);
+        border       : 1px solid var(--neo-kitchen-sink-pill-border-color);
+        border-radius: 999px;
+        color        : var(--neo-kitchen-sink-pill-color);
+        direction    : ltr;
+        font-size    : 0.75rem;
+        font-weight  : 500;
+        line-height  : 1.2;
+        padding      : 3px 10px;
+        unicode-bidi : isolate;
+        white-space  : nowrap;
+    }
+
+    .neo-kitchen-sink-categories {
+        align-items  : center;
+        box-sizing   : border-box;
+        display      : flex;
+        flex-wrap    : wrap;
+        gap          : 8px;
+        margin-inline: auto;
+        max-width    : 1888px;
+        padding      : 0 24px 12px;
+        width        : 100%;
+    }
+
+    .neo-kitchen-sink-category-chip {
+        appearance   : none;
+        background   : var(--neo-kitchen-sink-pill-background-color);
+        border       : 1px solid var(--neo-kitchen-sink-pill-border-color);
+        border-radius: 999px;
+        color        : var(--neo-kitchen-sink-pill-color);
+        cursor       : pointer;
+        font         : inherit;
+        font-size    : 0.78rem;
+        font-weight  : 500;
+        line-height  : 1.2;
+        padding      : 5px 12px;
+        transition   : background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+
+        &:hover {
+            background: var(--neo-kitchen-sink-pill-hover-background-color);
+            color     : var(--neo-kitchen-sink-text-color);
+        }
+
+        &[aria-pressed="true"] {
+            background  : var(--neo-kitchen-sink-pill-active-background-color);
+            border-color: var(--neo-kitchen-sink-pill-active-border-color);
+            color       : var(--neo-kitchen-sink-pill-active-color);
+            font-weight : 600;
+        }
+    }
+
+    .neo-kitchen-sink-settings-popover {
+        background      : var(--neo-kitchen-sink-popover-background-color);
+        border          : 1px solid var(--neo-kitchen-sink-popover-border-color);
+        border-radius   : var(--neo-kitchen-sink-card-border-radius);
+        box-shadow      : var(--neo-kitchen-sink-popover-box-shadow);
+        box-sizing      : border-box;
+        display         : flex;
+        flex-direction  : column;
+        gap             : 12px;
+        inset-inline-end: 24px;
+        min-width       : 260px;
+        padding         : 16px;
+        position        : absolute;
+        top             : calc(100% + 6px);
+        z-index         : 200;
+    }
+
+    .neo-kitchen-sink-settings-title {
+        color         : var(--neo-kitchen-sink-muted-text-color);
+        font-size     : 0.72rem;
+        font-weight   : 600;
+        letter-spacing: 0.06em;
+        margin        : 0;
+        text-transform: uppercase;
+    }
+
+    .neo-kitchen-sink-settings-note {
+        border-top : 1px solid var(--neo-kitchen-sink-card-border-color);
+        color      : var(--neo-kitchen-sink-muted-text-color);
+        font-size  : 0.8rem;
+        margin     : 0;
+        padding-top: 10px;
     }
 
     .neo-kitchen-sink-cards {
         align-content        : start;
+        align-items          : stretch;
         box-sizing           : border-box;
         display              : grid;
-        gap                  : 24px;
+        gap                  : 20px;
         grid-auto-flow       : row dense;
         grid-auto-rows       : max-content;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         overflow             : auto;
-        padding              : 24px;
+        padding-block        : 24px 36px;
+        padding-inline       : max(24px, calc((100% - 1840px) / 2));
     }
 
     .neo-kitchen-sink-card {
-        background    : var(--neo-kitchen-sink-card-background-color);
-        border        : 1px solid var(--neo-kitchen-sink-card-border-color);
-        border-radius : var(--neo-kitchen-sink-card-border-radius);
-        display       : flex;
-        flex-direction: column;
-        gap           : 12px;
-        min-width     : 0;
-        padding       : 16px;
+        align-items          : start;
+        background           : var(--neo-kitchen-sink-card-background-color);
+        border               : 1px solid var(--neo-kitchen-sink-card-border-color);
+        border-radius        : var(--neo-kitchen-sink-card-border-radius);
+        box-shadow           : var(--neo-kitchen-sink-card-box-shadow);
+        column-gap           : 12px;
+        display              : grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows   : auto auto 1fr;
+        min-width            : 0;
+        overflow             : visible;
+        padding              : 18px 20px;
+        row-gap              : 10px;
+
+        &.neo-kitchen-sink-card-span-1x1 {
+            grid-column: span 1;
+            grid-row   : span 1;
+        }
+
+        &.neo-kitchen-sink-card-span-1x2 {
+            grid-column: span 1;
+            grid-row   : span 2;
+        }
+
+        &.neo-kitchen-sink-card-span-2x1 {
+            grid-column: span 2;
+            grid-row   : span 1;
+        }
+
+        &.neo-kitchen-sink-card-span-2x2 {
+            grid-column: span 2;
+            grid-row   : span 2;
+        }
 
         &.neo-kitchen-sink-card-wide {
             grid-column: 1 / -1;
@@ -40,29 +174,109 @@
     }
 
     .neo-kitchen-sink-card-heading {
-        font-size: 1.1rem;
-        margin   : 0;
+        align-self : center;
+        font-size  : 1.05rem;
+        font-weight: 600;
+        line-height: 1.3;
+        margin     : 0;
+        min-width  : 0;
+
+        .neo-kitchen-sink-card-docs-link {
+            color          : inherit;
+            text-decoration: none;
+
+            &:hover {
+                color          : var(--neo-kitchen-sink-link-color);
+                text-decoration: underline;
+            }
+        }
+    }
+
+    .neo-kitchen-sink-card-meta {
+        align-items: center;
+        align-self : center;
+        display    : inline-flex;
+        flex       : none;
+        gap        : 6px;
+    }
+
+    .neo-kitchen-sink-card-category {
+        appearance    : none;
+        background    : var(--neo-kitchen-sink-pill-background-color);
+        border        : 1px solid var(--neo-kitchen-sink-pill-border-color);
+        border-radius : 999px;
+        color         : var(--neo-kitchen-sink-pill-color);
+        cursor        : pointer;
+        font          : inherit;
+        font-size     : 0.68rem;
+        font-weight   : 600;
+        letter-spacing: 0.05em;
+        line-height   : 1.2;
+        padding       : 3px 9px;
+        text-transform: uppercase;
+        transition    : background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+
+        &:hover {
+            background  : var(--neo-kitchen-sink-pill-active-background-color);
+            border-color: var(--neo-kitchen-sink-pill-active-border-color);
+            color       : var(--neo-kitchen-sink-pill-active-color);
+        }
+    }
+
+    .neo-kitchen-sink-card-workbench {
+        align-items    : center;
+        border         : 1px solid transparent;
+        border-radius  : var(--neo-radius-small);
+        color          : var(--neo-kitchen-sink-muted-text-color);
+        display        : inline-flex;
+        font-size      : 0.78rem;
+        height         : 24px;
+        justify-content: center;
+        text-decoration: none;
+        transition     : background-color 120ms ease, color 120ms ease;
+        width          : 24px;
+
+        &:hover {
+            background: var(--neo-kitchen-sink-pill-background-color);
+            color     : var(--neo-kitchen-sink-link-color);
+        }
     }
 
     .neo-kitchen-sink-card-purpose {
-        color : var(--neo-kitchen-sink-muted-text-color);
-        margin: 0;
+        color      : var(--neo-kitchen-sink-muted-text-color);
+        font-size  : 0.875rem;
+        grid-column: 1 / -1;
+        line-height: 1.45;
+        margin     : 0;
     }
 
     .neo-kitchen-sink-card-body {
-        display       : flex;
-        flex-direction: column;
-        gap           : 16px;
-        min-width     : 0;
-        overflow      : visible;
+        align-self      : stretch;
+        background-color: transparent;
+        display         : flex;
+        flex-direction  : column;
+        gap             : 14px;
+        grid-column     : 1 / -1;
+        min-width       : 0;
+        overflow        : visible;
+        padding-top     : 4px;
+    }
+
+    .neo-kitchen-sink-empty {
+        grid-column : 1 / -1;
+        justify-self: center;
+        margin-block: 48px;
+        max-width   : 440px;
+        width       : 100%;
     }
 
     .neo-kitchen-sink-row {
-        align-items: center;
-        display    : flex;
-        flex-wrap  : wrap;
-        gap        : 12px;
-        overflow   : visible;
+        align-items     : center;
+        background-color: transparent;
+        display         : flex;
+        flex-wrap       : wrap;
+        gap             : 12px;
+        overflow        : visible;
     }
 
     .neo-kitchen-sink-text {
@@ -75,9 +289,45 @@
         padding      : 12px;
     }
 
-    @media (max-width: 680px) {
+    @media (max-width: 1279px) {
         .neo-kitchen-sink-cards {
-            padding: 16px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .neo-kitchen-sink-card {
+            &.neo-kitchen-sink-card-span-2x1,
+            &.neo-kitchen-sink-card-span-2x2 {
+                grid-column: span 2;
+            }
+        }
+    }
+
+    @media (max-width: 859px) {
+        .neo-kitchen-sink-header {
+            padding: 10px 16px 8px;
+        }
+
+        .neo-kitchen-sink-categories {
+            padding: 0 16px 10px;
+        }
+
+        .neo-kitchen-sink-settings-popover {
+            inset-inline-end: 16px;
+        }
+
+        .neo-kitchen-sink-cards {
+            grid-template-columns: minmax(0, 1fr);
+            padding-block        : 16px 28px;
+            padding-inline       : 16px;
+        }
+
+        .neo-kitchen-sink-card {
+            &.neo-kitchen-sink-card-span-1x2,
+            &.neo-kitchen-sink-card-span-2x1,
+            &.neo-kitchen-sink-card-span-2x2 {
+                grid-column: span 1;
+                grid-row   : span 1;
+            }
         }
     }
 }

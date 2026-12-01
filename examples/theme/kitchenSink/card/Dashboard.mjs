@@ -16,6 +16,16 @@ class DashboardCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Dashboard',
         /**
+         * @member {String} category='Layout'
+         * @reactive
+         */
+        category: 'Layout',
+        /**
+         * @member {String} docsClass='Neo.dashboard.Container'
+         * @reactive
+         */
+        docsClass: 'Neo.dashboard.Container',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -32,7 +42,12 @@ class DashboardCard extends Card {
                     items       : [{text: 'Revenue'}, {text: 'Orders'}, {text: 'Returns'}]
                 }]
             }]}
-        }
+        },
+        /**
+         * @member {String} workbenchUrl='../../dashboard/sortable/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../dashboard/sortable/index.html'
     }
 }
 

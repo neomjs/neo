@@ -15,6 +15,16 @@ class TooltipCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Tooltip',
         /**
+         * @member {String} category='Overlays'
+         * @reactive
+         */
+        category: 'Overlays',
+        /**
+         * @member {String} docsClass='Neo.tooltip.Base'
+         * @reactive
+         */
+        docsClass: 'Neo.tooltip.Base',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -28,7 +38,12 @@ class TooltipCard extends Card {
                     {module: Button, ariaLabel: 'Share', iconCls: 'fa fa-share-nodes', tooltip: 'Shares a link to this page', ui: 'ghost'}
                 ]
             }]}
-        }
+        },
+        /**
+         * @member {String} workbenchUrl='../../tooltip/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../tooltip/index.html'
     }
 }
 

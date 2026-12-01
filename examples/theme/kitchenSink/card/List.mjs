@@ -14,6 +14,16 @@ class ListCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.List',
         /**
+         * @member {String} category='Data'
+         * @reactive
+         */
+        category: 'Data',
+        /**
+         * @member {String} docsClass='Neo.list.Base'
+         * @reactive
+         */
+        docsClass: 'Neo.list.Base',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -42,7 +52,12 @@ class ListCard extends Card {
                     ]
                 }
             }]}
-        }
+        },
+        /**
+         * @member {String} workbenchUrl='../../list/base/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../list/base/index.html'
     }
 }
 
