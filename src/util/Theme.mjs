@@ -10,6 +10,15 @@
 export const THEME_SCOPE_CLASS = 'neo-theme-scope';
 
 /**
+ * The engine density classes that re-value the `--neo-control-*` sizing family.
+ * @type {String[]}
+ */
+export const DENSITY_CLASSES = Object.freeze([
+    'neo-density-compact',
+    'neo-density-comfortable'
+]);
+
+/**
  * The allowed category stems of theme role custom properties.
  * @type {String[]}
  */
@@ -19,6 +28,15 @@ export const ROLE_CATEGORIES = Object.freeze([
 ]);
 
 const roleName = new RegExp(`^--neo-(?:${ROLE_CATEGORIES.join('|')})-[a-z0-9]+(?:-[a-z0-9]+)*$`);
+
+/**
+ * @summary Identifies an engine density class (`neo-density-compact`, `neo-density-comfortable`).
+ * @param {String} cls CSS class token.
+ * @returns {Boolean}
+ */
+export function isDensityClass(cls) {
+    return DENSITY_CLASSES.includes(cls)
+}
 
 /**
  * @summary Identifies a named theme carrier. A role scope keeps the enclosing theme.
@@ -36,6 +54,26 @@ export function isThemeClass(cls) {
  */
 export function isThemeRole(name) {
     return typeof name === 'string' && roleName.test(name)
+}
+
+/**
+ * @summary Reports whether a VDOM node needs an automatic `neo-theme-scope` carrier.
+ *
+ * Inline theme-role custom properties (`--neo-color-*`, etc.) and nested density classes without a sibling
+ * `neo-theme-*` carrier require `neo-theme-scope` so component `theme-base` bindings re-evaluate locally.
+ *
+ * @param {Object} node VDOM node carrying `cls` and/or `style`.
+ * @param {String[]} [cls] Pre-normalized CSS class list for `node`.
+ * @returns {Boolean}
+ */
+export function needsThemeScope(node, cls = typeof node?.cls === 'string' ? node.cls.trim().split(/\s+/) : node?.cls ?? []) {
+    const {style} = node ?? {};
+
+    if (Object.keys(style ?? {}).some(name => isThemeRole(name) && style[name] != null && style[name] !== '')) {
+        return true
+    }
+
+    return cls.some(isDensityClass) && !cls.some(isThemeClass)
 }
 
 /**

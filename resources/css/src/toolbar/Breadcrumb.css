@@ -1,4 +1,6 @@
 .neo-breadcrumb-toolbar {
+    --neo-toolbar-gap: 0;
+
     .neo-button {
         &:not(:last-child) {
             margin-right: 30px;

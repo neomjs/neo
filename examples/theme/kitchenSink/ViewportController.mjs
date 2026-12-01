@@ -115,6 +115,15 @@ class ViewportController extends ComponentController {
             me.syncSchemeToggle()
         });
 
+        me.observeConfig(viewport, 'density', (value, oldValue) => {
+            if (me.dialog) {
+                me.dialog.removeAddCls(
+                    oldValue && oldValue !== 'default' ? `neo-density-${oldValue}` : null,
+                    value    && value    !== 'default' ? `neo-density-${value}`    : null
+                )
+            }
+        });
+
         me.observeConfig(viewport, 'rtl', value => {
             if (me.dialog) {
                 if (value) {
@@ -212,6 +221,15 @@ class ViewportController extends ComponentController {
     }
 
     /**
+     * @summary Switches Engine density live on the kitchen sink viewport.
+     * @param {Object} data
+     * @param {String|null} data.value
+     */
+    onDensityChange({value}) {
+        this.component.density = value || 'default'
+    }
+
+    /**
      * @summary Forgets the dialog once it has closed.
      */
     onDialogClose() {
@@ -240,12 +258,13 @@ class ViewportController extends ComponentController {
      * @summary Opens the dialog card's dialog in the page's current theme and direction.
      */
     onOpenDialog() {
-        let me                  = this,
-            {appName, windowId} = me.component;
+        let me                           = this,
+            {appName, density, windowId} = me.component;
 
         me.dialog ??= Neo.create({
             module         : Dialog,
             appName,
+            cls            : density !== 'default' ? [`neo-density-${density}`] : [],
             containerConfig: {cls: ['neo-kitchen-sink-dialog-body']},
             listeners      : {close: me.onDialogClose, scope: me},
             modal          : false,

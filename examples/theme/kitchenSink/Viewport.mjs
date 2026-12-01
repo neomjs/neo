@@ -37,13 +37,21 @@ import TreeCard            from './card/Tree.mjs';
  * @summary Mounts every component family with a theme sheet in a desktop 3-column bento stage under any registered theme.
  *
  * The header pairs keyword search and a `Neo.button.Segmented` category bar with a dynamically derived Theme Family menu, a 1-click
- * light/dark scheme toggle, and a display-settings popover (`dir="rtl"`). Switching themes repaints in place through
+ * light/dark scheme toggle, and a display-settings popover (`dir="rtl"` and live density switching). Switching themes repaints in place through
  * the viewport's `theme` without re-creating components, so selections, edits and open pickers survive every switch.
  *
  * @class Neo.examples.theme.kitchenSink.Viewport
  * @extends Neo.container.Viewport
  */
 class KitchenSinkViewport extends Viewport {
+    /**
+     * Valid density modes for the viewport.
+     * @member {String[]} densities=['compact','default','comfortable']
+     * @protected
+     * @static
+     */
+    static densities = ['compact', 'default', 'comfortable']
+
     static config = {
         /**
          * @member {String} className='Neo.examples.theme.kitchenSink.Viewport'
@@ -60,6 +68,12 @@ class KitchenSinkViewport extends Viewport {
          * @reactive
          */
         controller: Controller,
+        /**
+         * Active Engine density scope (`'compact'`, `'default'`, `'comfortable'`).
+         * @member {String} density_='default'
+         * @reactive
+         */
+        density_: 'default',
         /**
          * @member {Object[]} items
          * @reactive
@@ -147,10 +161,28 @@ class KitchenSinkViewport extends Viewport {
                     reference     : 'rtl-switch',
                     valueLabel    : 'Right-to-left (RTL)'
                 }, {
-                    module: Component,
-                    cls   : ['neo-kitchen-sink-settings-note'],
-                    tag   : 'p',
-                    text  : 'Density: Default'
+                    module: Container,
+                    cls   : ['neo-kitchen-sink-settings-group'],
+                    flex  : 'none',
+                    layout: 'base',
+                    items : [{
+                        module: Component,
+                        cls   : ['neo-kitchen-sink-settings-title'],
+                        tag   : 'p',
+                        text  : 'Density'
+                    }, {
+                        module   : Segmented,
+                        ariaLabel: 'Density',
+                        choices  : [
+                            {text: 'Compact',     value: 'compact'},
+                            {text: 'Default',     value: 'default'},
+                            {text: 'Comfortable', value: 'comfortable'}
+                        ],
+                        flex     : 'none',
+                        listeners: {change: 'onDensityChange'},
+                        reference: 'density-control',
+                        value    : 'default'
+                    }]
                 }]
             }]
         }, {
@@ -205,6 +237,21 @@ class KitchenSinkViewport extends Viewport {
     }
 
     /**
+     * @summary Applies or clears the engine density class on the viewport root when `density` changes.
+     * @param {String} value
+     * @param {String|undefined} oldValue
+     * @protected
+     */
+    afterSetDensity(value, oldValue) {
+        if (oldValue !== undefined || value !== 'default') {
+            this.removeAddCls(
+                oldValue && oldValue !== 'default' ? `neo-density-${oldValue}` : null,
+                value    && value    !== 'default' ? `neo-density-${value}`    : null
+            )
+        }
+    }
+
+    /**
      * @summary Applies or clears `dir="rtl"` on the viewport root when `rtl` changes.
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -220,6 +267,17 @@ class KitchenSinkViewport extends Viewport {
 
             this.update()
         }
+    }
+
+    /**
+     * @summary Restricts `density` to supported Engine density modes.
+     * @param {String} value
+     * @param {String} oldValue
+     * @returns {String}
+     * @protected
+     */
+    beforeSetDensity(value, oldValue) {
+        return this.beforeSetEnumValue(value, oldValue, 'density', 'densities')
     }
 }
 
