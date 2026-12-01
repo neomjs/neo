@@ -72,6 +72,32 @@ const globalDomEvents = [
 ];
 
 /**
+ * Returns the index just past the quoted string that starts at `index` in `str` (the character at
+ * `index` is the opening quote), or `str.length` when the string never closes. A backslash escapes
+ * the following character, so an escaped quote does not close the string. The selector scans use
+ * this to step over a quoted attribute value: its delimiters are data, not selector structure.
+ * @param {String} str
+ * @param {Number} index
+ * @returns {Number}
+ */
+function skipQuotedString(str, index) {
+    let quote = str[index],
+        i     = index + 1;
+
+    while (i < str.length) {
+        if (str[i] === '\\') {
+            i += 2
+        } else if (str[i] === quote) {
+            return i + 1
+        } else {
+            i++
+        }
+    }
+
+    return str.length
+}
+
+/**
  * The DomEvent Manager is responsible for distributing DOM events to the matching components.
  * It supports event delegation and "Logical Component Bubbling", allowing events to bubble up
  * the logical component hierarchy (e.g. `component.parent`) even if the DOM hierarchy is
@@ -901,6 +927,13 @@ class DomEvent extends Base {
                     start = end;
 
                 while (end < len && depth > 0) {
+                    if (token[end] === '"' || token[end] === "'") {
+                        // A quoted attribute value is data: a parenthesis inside it
+                        // does not close the :not() argument
+                        end = skipQuotedString(token, end);
+                        continue
+                    }
+
                     if (token[end] === '(') {
                         depth++
                     } else if (token[end] === ')') {
@@ -922,6 +955,13 @@ class DomEvent extends Base {
                         k;
 
                     for (k = 0; k < inner.length; k++) {
+                        if (inner[k] === '"' || inner[k] === "'") {
+                            // A quoted attribute value is data: brackets and commas
+                            // inside it do not split the argument list
+                            k = skipQuotedString(inner, k) - 1;
+                            continue
+                        }
+
                         if (inner[k] === '[') {
                             brackets++
                         } else if (inner[k] === ']') {
@@ -998,6 +1038,8 @@ class DomEvent extends Base {
      * The result is cached in `delegateSelectorCache`: delegation matching runs on every delegated
      * DOM event and must never re-parse. Tokens split on whitespace, except that whitespace inside
      * `[...]` (a quoted attribute value may contain spaces) and inside `:not(...)` does not split.
+     * A quoted attribute value is data in every scan: delimiters inside it (parentheses, brackets,
+     * commas) are never selector structure.
      * The returned `invalid` list holds every part outside the grammar, in source order;
      * `register()` reports them, and a token holding one never matches.
      * @param {String} delegate The delegate string of a DOM listener
@@ -1019,6 +1061,13 @@ class DomEvent extends Base {
 
         for (i = 0; i <= delegate.length; i++) {
             char = delegate[i];
+
+            if (char === '"' || char === "'") {
+                // A quoted attribute value is data: step over it, so its delimiters
+                // never reach the depth counters below
+                i    = skipQuotedString(delegate, i) - 1;
+                char = delegate[i]
+            }
 
             if (char === '[') {
                 bracketDepth++

@@ -623,6 +623,57 @@ test.describe('Neo.manager.DomEvent Delegation Verification', () => {
         }, [{id: 'id-only'}, path[5]], ['id-only', 'root'])).toBe(false)
     });
 
+    test('quoted attribute values are data when splitting descendants and scanning :not()', () => {
+        const path = [
+            {id: 'child-1',  tagName: 'span',   cls: ['child']},
+            {id: 'labelled', tagName: 'div',    data: {label: '('}},
+            {id: 'root',     tagName: 'div',    cls: ['neo-container']}
+        ];
+
+        const componentPath = ['child-1', 'labelled', 'root'],
+              verify        = (delegate, pathArg=path, componentPathArg=componentPath) =>
+                  DomEvent.verifyDelegationPath({delegate, vnodeId: 'root'}, pathArg, componentPathArg);
+
+        // A quoted parenthesis inside the ancestor's attribute value is not selector structure:
+        // the descendant split still sees two tokens, and the ancestor match becomes the target
+        expect(verify('[data-label="("] .child')).toBe('labelled');
+        // The same holds for a quoted closing parenthesis and a quoted opening bracket
+        expect(verify('[data-label=")"] .child', [
+            path[0], {id: 'labelled', tagName: 'div', data: {label: ')'}}, path[2]
+        ])).toBe('labelled');
+        expect(verify('[data-label="["] .child', [
+            path[0], {id: 'labelled', tagName: 'div', data: {label: '['}}, path[2]
+        ])).toBe('labelled');
+        // Single quotes quote the same way, and a quoted value may combine spaces and delimiters
+        expect(verify(`[data-label='('] .child`)).toBe('labelled');
+        expect(verify('[data-label="a (b"] .child', [
+            path[0], {id: 'labelled', tagName: 'div', data: {label: 'a (b'}}, path[2]
+        ])).toBe('labelled');
+        // Control: a plain quoted value matched before and keeps matching
+        expect(verify('[data-label="ready"] .child', [
+            path[0], {id: 'labelled', tagName: 'div', data: {label: 'ready'}}, path[2]
+        ])).toBe('labelled');
+
+        // The :not() argument scan must not end at the parenthesis inside the quoted value:
+        // a button carrying a different label is admitted, one carrying that value is excluded
+        expect(verify('.btn:not([data-label=")"])', [
+            {id: 'ok-btn', tagName: 'button', cls: ['btn'], data: {label: 'other'}}, path[2]
+        ], ['ok-btn', 'root'])).toBe('ok-btn');
+
+        expect(verify('.btn:not([data-label=")"])', [
+            {id: 'no-btn', tagName: 'button', cls: ['btn'], data: {label: ')'}}, path[2]
+        ], ['no-btn', 'root'])).toBe(false);
+
+        // A quoted bracket inside a :not() selector list does not corrupt the argument split
+        expect(verify('.btn:not([data-label="["], .neo-disabled)', [
+            {id: 'ok-btn', tagName: 'button', cls: ['btn'], data: {label: 'other'}}, path[2]
+        ], ['ok-btn', 'root'])).toBe('ok-btn');
+
+        expect(verify('.btn:not([data-label="["], .neo-disabled)', [
+            {id: 'no-btn', tagName: 'button', cls: ['btn'], data: {label: '['}}, path[2]
+        ], ['no-btn', 'root'])).toBe(false)
+    });
+
     test('registering a delegate with a part outside the grammar logs an error naming the listener and the part (#22864)', () => {
         const errors         = [],
               originalLogger = Logger.logError,

@@ -5,5 +5,5 @@
     "src/data/Store.mjs": 1142,
     "src/grid/Container.mjs": 1014,
     "src/main/DomAccess.mjs": 1047,
-    "src/manager/DomEvent.mjs": 1032
+    "src/manager/DomEvent.mjs": 1058
 }
