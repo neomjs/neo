@@ -1,0 +1,268 @@
+/*
+ * Theme Julia, "Campanile": palette and roles, light and dark in one file.
+ *
+ * Inspired by Julia Morgan's 1904 Mills College campanile and California Arts & Crafts masonry:
+ * warm Monterey limestone in sunlight and carved basalt with smoked walnut in lamplight.
+ * Mineral plum-iris (accent, hue 302) marks primary actions, selection, and keyboard focus;
+ * California terracotta-bronze (brand, hue 52) marks architectural seams, structural keystones,
+ * and modified-data landmarks. Direct input snaps in 80ms; spatial thresholds settle in 240ms.
+ *
+ * The names and the direction rule -> component variable -> role -> palette are theme Neo's (its Global.css).
+ */
+:root:has(> .neo-theme-julia-light),
+.neo-theme-julia-light {--neo-color-scheme: light}
+:root:has(> .neo-theme-julia-dark),
+.neo-theme-julia-dark  {--neo-color-scheme: dark}
+
+.neo-theme-julia-light, .neo-theme-julia-dark {
+    /* ── Palette ──────────────────────────────────────────────────────────────────────────────────────────
+       grade      50    100   200   300   400   500   600   700   800   900   950
+       lightness  0.984 0.950 0.892 0.775 0.710 0.585 0.505 0.425 0.310 0.225 0.150   (OKLCH)
+       day        room  yard  joint muted       edge  fill  ink
+       night      ink   ink         muted       edge        cell  plate room  basalt */
+    --neo-palette-white               : #fff;
+    --neo-palette-black               : #000;
+    /* shade darkens what is under it, tint lightens it */
+    --neo-palette-shade-1             : rgb(0 0 0 / .05);
+    --neo-palette-shade-2             : rgb(0 0 0 / .1);
+    --neo-palette-shade-3             : rgb(0 0 0 / .16);
+    --neo-palette-shade-4             : rgb(0 0 0 / .32);
+    --neo-palette-shade-5             : rgb(0 0 0 / .5);
+    --neo-palette-tint-1              : rgb(255 255 255 / .05);
+    --neo-palette-tint-2              : rgb(255 255 255 / .1);
+
+    /* neutral: sunlit Monterey limestone down to smoked walnut (800) and carved basalt (950) */
+    --neo-palette-neutral-50          : oklch(0.984 0.006 62.0); /* #fdf9f6 */
+    --neo-palette-neutral-100         : oklch(0.950 0.011 62.0); /* #f3ede7 */
+    --neo-palette-neutral-200         : oklch(0.892 0.013 62.0); /* #e2dad3 */
+    --neo-palette-neutral-300         : oklch(0.775 0.014 62.0); /* #bdb4ad */
+    --neo-palette-neutral-400         : oklch(0.710 0.015 62.0); /* #a8a098 */
+    --neo-palette-neutral-500         : oklch(0.585 0.015 62.0); /* #827b73 */
+    --neo-palette-neutral-600         : oklch(0.505 0.014 62.0); /* #6a635c */
+    --neo-palette-neutral-700         : oklch(0.425 0.013 62.0); /* #544e48 */
+    --neo-palette-neutral-800         : oklch(0.310 0.012 62.0); /* #342f2a */
+    --neo-palette-neutral-900         : oklch(0.225 0.010 62.0); /* #201c18 */
+    --neo-palette-neutral-950         : oklch(0.150 0.008 62.0); /* #100d0a */
+
+    /* accent: mineral plum-iris — primary actions, selection, and keyboard focus */
+    --neo-palette-accent-50           : oklch(0.984 0.008 302.0); /* #fbf9fe */
+    --neo-palette-accent-100          : oklch(0.950 0.022 302.0); /* #f1ebfb */
+    --neo-palette-accent-200          : oklch(0.892 0.052 302.0); /* #e1d4f9 */
+    --neo-palette-accent-300          : oklch(0.775 0.128 302.0); /* #c5a2fa */
+    --neo-palette-accent-400          : oklch(0.710 0.158 302.0); /* #b487f3 */
+    --neo-palette-accent-500          : oklch(0.585 0.165 302.0); /* #8f5fcc */
+    --neo-palette-accent-600          : oklch(0.505 0.162 302.0); /* #7747b0 */
+    --neo-palette-accent-700          : oklch(0.425 0.130 302.0); /* #5c3888 */
+    --neo-palette-accent-800          : oklch(0.310 0.102 302.0); /* #3b205a */
+    --neo-palette-accent-900          : oklch(0.225 0.072 302.0); /* #221137 */
+    --neo-palette-accent-950          : oklch(0.150 0.052 302.0); /* #10051d */
+
+    /* brand: California terracotta-bronze — structural seams, keystones, and identity landmarks */
+    --neo-palette-brand-50            : oklch(0.984 0.008 52.0); /* #fff8f4 */
+    --neo-palette-brand-100           : oklch(0.950 0.028 52.0); /* #ffeade */
+    --neo-palette-brand-200           : oklch(0.892 0.064 52.0); /* #ffd0b5 */
+    --neo-palette-brand-300           : oklch(0.775 0.130 52.0); /* #f79d64 */
+    --neo-palette-brand-400           : oklch(0.710 0.135 52.0); /* #e3874c */
+    --neo-palette-brand-500           : oklch(0.585 0.135 52.0); /* #b86120 */
+    --neo-palette-brand-600           : oklch(0.505 0.128 52.0); /* #9b4b05 */
+    --neo-palette-brand-700           : oklch(0.425 0.108 52.0); /* #7a3902 */
+    --neo-palette-brand-800           : oklch(0.310 0.079 52.0); /* #4e2201 */
+    --neo-palette-brand-900           : oklch(0.225 0.057 52.0); /* #301201 */
+    --neo-palette-brand-950           : oklch(0.150 0.038 52.0); /* #170600 */
+
+    /* danger: kiln vermilion — honest errors and destructive actions */
+    --neo-palette-danger-50           : oklch(0.984 0.007 24.0); /* #fff8f7 */
+    --neo-palette-danger-100          : oklch(0.950 0.024 24.0); /* #ffe9e6 */
+    --neo-palette-danger-200          : oklch(0.892 0.056 24.0); /* #ffceca */
+    --neo-palette-danger-300          : oklch(0.775 0.128 24.0); /* #fd948e */
+    --neo-palette-danger-400          : oklch(0.710 0.185 24.0); /* #ff6866 */
+    --neo-palette-danger-500          : oklch(0.585 0.195 24.0); /* #d7393e */
+    --neo-palette-danger-600          : oklch(0.505 0.195 24.0); /* #ba1426 */
+    --neo-palette-danger-700          : oklch(0.425 0.171 24.0); /* #960118 */
+    --neo-palette-danger-800          : oklch(0.310 0.125 24.0); /* #61000c */
+    --neo-palette-danger-900          : oklch(0.225 0.090 24.0); /* #3c0105 */
+    --neo-palette-danger-950          : oklch(0.150 0.060 24.0); /* #1f0001 */
+
+    /* warning: ochre-amber at hue 84 — 32 deg clear of terracotta brand and 68 deg clear of cypress success */
+    --neo-palette-warning-50          : oklch(0.984 0.015 84.0); /* #fff9ef */
+    --neo-palette-warning-100         : oklch(0.950 0.050 84.0); /* #ffecc9 */
+    --neo-palette-warning-200         : oklch(0.892 0.112 84.0); /* #ffd582 */
+    --neo-palette-warning-300         : oklch(0.775 0.145 84.0); /* #e1ad30 */
+    --neo-palette-warning-400         : oklch(0.710 0.142 84.0); /* #cb9905 */
+    --neo-palette-warning-500         : oklch(0.585 0.120 84.0); /* #9d7400 */
+    --neo-palette-warning-600         : oklch(0.505 0.103 84.0); /* #805e01 */
+    --neo-palette-warning-700         : oklch(0.425 0.087 84.0); /* #654900 */
+    --neo-palette-warning-800         : oklch(0.310 0.063 84.0); /* #3f2d00 */
+    --neo-palette-warning-900         : oklch(0.225 0.046 84.0); /* #261900 */
+    --neo-palette-warning-950         : oklch(0.150 0.030 84.0); /* #110a00 */
+
+    /* success: California coastal cypress / sage */
+    --neo-palette-success-50          : oklch(0.984 0.016 152.0); /* #f3fdf5 */
+    --neo-palette-success-100         : oklch(0.950 0.050 152.0); /* #dbf9e2 */
+    --neo-palette-success-200         : oklch(0.892 0.084 152.0); /* #b2ecc0 */
+    --neo-palette-success-300         : oklch(0.775 0.125 152.0); /* #74cd8e */
+    --neo-palette-success-400         : oklch(0.710 0.130 152.0); /* #5ab879 */
+    --neo-palette-success-500         : oklch(0.585 0.130 152.0); /* #2f9154 */
+    --neo-palette-success-600         : oklch(0.505 0.125 152.0); /* #0e783f */
+    --neo-palette-success-700         : oklch(0.425 0.108 152.0); /* #065f30 */
+    --neo-palette-success-800         : oklch(0.310 0.080 152.0); /* #023b1b */
+    --neo-palette-success-900         : oklch(0.225 0.058 152.0); /* #01230e */
+    --neo-palette-success-950         : oklch(0.150 0.038 152.0); /* #001004 */
+
+    /* info: Pacific slate-blue — cool coastal notices, distinct from mineral plum-iris accent */
+    --neo-palette-info-50             : oklch(0.984 0.008 232.0); /* #f5fbff */
+    --neo-palette-info-100            : oklch(0.950 0.028 232.0); /* #ddf3ff */
+    --neo-palette-info-200            : oklch(0.892 0.062 232.0); /* #b3e3fe */
+    --neo-palette-info-300            : oklch(0.775 0.118 232.0); /* #5cc3f4 */
+    --neo-palette-info-400            : oklch(0.710 0.125 232.0); /* #3baee2 */
+    --neo-palette-info-500            : oklch(0.585 0.118 232.0); /* #0587b5 */
+    --neo-palette-info-600            : oklch(0.505 0.102 232.0); /* #026e95 */
+    --neo-palette-info-700            : oklch(0.425 0.086 232.0); /* #015675 */
+    --neo-palette-info-800            : oklch(0.310 0.063 232.0); /* #00354b */
+    --neo-palette-info-900            : oklch(0.225 0.045 232.0); /* #001f2d */
+    --neo-palette-info-950            : oklch(0.150 0.030 232.0); /* #000d16 */
+
+    /* ── Colour roles ─────────────────────────────────────────────────────────────────────────────────────
+       Distinct architectural planes: courtyard ground (canvas) -> lime-washed/basalt room (surface) ->
+       raised vellum/smoked-walnut plate (surface-raised). */
+
+    /* background: regions */
+    --neo-color-background-canvas           : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-950));
+    --neo-color-background-surface          : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-900));
+    --neo-color-background-surface-raised   : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-800));
+    --neo-color-background-field            : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-950));
+    --neo-color-background-inverse          : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-neutral-50));
+    --neo-color-background-scrim            : light-dark(var(--neo-palette-shade-4),     var(--neo-palette-shade-5));
+    --neo-color-background-neutral-hover    : light-dark(var(--neo-palette-shade-1),     var(--neo-palette-tint-1));
+    --neo-color-background-neutral-active   : light-dark(var(--neo-palette-shade-2),     var(--neo-palette-tint-2));
+    --neo-color-background-disabled         : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-900));
+    --neo-color-background-track            : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-600));
+    --neo-color-background-track-hover      : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
+    --neo-color-background-handle           : var(--neo-palette-white);
+    /* background: plum-iris solid actions and 3-step selection ladder */
+    --neo-color-background-accent           : var(--neo-palette-accent-600);
+    --neo-color-background-accent-hover     : var(--neo-palette-accent-700);
+    --neo-color-background-accent-active    : var(--neo-palette-accent-800);
+    --neo-color-background-accent-subtle    : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-accent-900));
+    --neo-color-background-selected         : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-800));
+    --neo-color-background-selected-strong  : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-accent-700));
+    /* background: terracotta-bronze structural brand & four semantic subtle fills */
+    --neo-color-background-brand            : var(--neo-palette-brand-600);
+    --neo-color-background-brand-subtle     : light-dark(var(--neo-palette-brand-100),   var(--neo-palette-brand-900));
+    --neo-color-background-danger-subtle    : light-dark(var(--neo-palette-danger-100),  var(--neo-palette-danger-900));
+    --neo-color-background-warning-subtle   : light-dark(var(--neo-palette-warning-100), var(--neo-palette-warning-900));
+    --neo-color-background-success-subtle   : light-dark(var(--neo-palette-success-100), var(--neo-palette-success-900));
+    --neo-color-background-info-subtle      : light-dark(var(--neo-palette-info-100),    var(--neo-palette-info-900));
+
+    /* text */
+    --neo-color-text-default                : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-neutral-100));
+    --neo-color-text-strong                 : light-dark(var(--neo-palette-black),       var(--neo-palette-neutral-50));
+    --neo-color-text-muted                  : light-dark(var(--neo-palette-neutral-700), var(--neo-palette-neutral-300));
+    --neo-color-text-subtle                 : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-400));
+    --neo-color-text-disabled               : light-dark(var(--neo-palette-neutral-400), var(--neo-palette-neutral-500));
+    --neo-color-text-inverse                : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
+    --neo-color-text-accent                 : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-400));
+    --neo-color-text-on-accent              : var(--neo-palette-white);
+    --neo-color-text-brand                  : light-dark(var(--neo-palette-brand-700),   var(--neo-palette-brand-200));
+    --neo-color-text-danger                 : light-dark(var(--neo-palette-danger-700),  var(--neo-palette-danger-300));
+    --neo-color-text-warning                : light-dark(var(--neo-palette-warning-700), var(--neo-palette-warning-300));
+    --neo-color-text-success                : light-dark(var(--neo-palette-success-700), var(--neo-palette-success-300));
+    --neo-color-text-info                   : light-dark(var(--neo-palette-info-700),    var(--neo-palette-info-300));
+
+    /* border: warm limestone joints by day, basalt seams by night */
+    --neo-color-border-default              : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-700));
+    --neo-color-border-subtle               : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-800));
+    --neo-color-border-strong               : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-600));
+    --neo-color-border-strong-hover         : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
+    --neo-color-border-accent               : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-400));
+    --neo-color-border-accent-hover         : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-300));
+    --neo-color-border-brand                : light-dark(var(--neo-palette-brand-600),   var(--neo-palette-brand-400));
+    --neo-color-border-danger               : light-dark(var(--neo-palette-danger-600),  var(--neo-palette-danger-400));
+    --neo-color-border-warning              : light-dark(var(--neo-palette-warning-600), var(--neo-palette-warning-400));
+    --neo-color-border-success              : light-dark(var(--neo-palette-success-600), var(--neo-palette-success-400));
+    --neo-color-border-info                 : light-dark(var(--neo-palette-info-600),    var(--neo-palette-info-400));
+
+    /* focus and shadow: crisp plum-iris focus ring; hairline stone keyline by day, warm rim by night */
+    --neo-color-focus-ring                  : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-400));
+    --neo-color-shadow                      : light-dark(var(--neo-palette-shade-2),     var(--neo-palette-shade-5));
+    --neo-color-shadow-ring                 : light-dark(var(--neo-palette-shade-2),     var(--neo-palette-tint-2));
+    --neo-color-shadow-strong               : light-dark(var(--neo-palette-shade-3),     var(--neo-palette-shade-5));
+
+    /* ── Space: step x 4px ────────────────────────────────────────────────────────────────────────────── */
+    --neo-space-0-5                   : 2px;
+    --neo-space-1                     : 4px;
+    --neo-space-2                     : 8px;
+    --neo-space-3                     : 12px;
+    --neo-space-4                     : 16px;
+    --neo-space-5                     : 20px;
+    --neo-space-6                     : 24px;
+    --neo-space-8                     : 32px;
+    --neo-space-10                    : 40px;
+    --neo-space-12                    : 48px;
+    --neo-space-16                    : 64px;
+    --neo-space-20                    : 80px;
+    --neo-space-24                    : 96px;
+
+    /* ── Control ──────────────────────────────────────────────────────────────────────────────────────── */
+    --neo-control-height-small        : 24px;
+    --neo-control-height-medium       : 32px;
+    --neo-control-height-large        : 48px;
+    --neo-control-padding-inline-small: var(--neo-space-2);
+    --neo-control-padding-inline-medium: var(--neo-space-3);
+    --neo-control-padding-inline-large: var(--neo-space-4);
+    --neo-control-font-size-small     : var(--neo-font-size-caption);
+    --neo-control-font-size-medium    : var(--neo-font-size-small);
+    --neo-control-font-size-large     : var(--neo-font-size-body);
+    --neo-control-gap                 : var(--neo-space-1);
+    --neo-control-radius              : var(--neo-radius-medium);
+    --neo-control-border-width        : var(--neo-border-width-thin);
+
+    /* ── Type: humanist geometric sans & tabular mono, falling back cleanly to Neo's self-hosted faces ── */
+    --neo-font-family-sans            : 'Plus Jakarta Sans', 'Source Sans 3', system-ui, sans-serif;
+    --neo-font-family-display         : var(--neo-font-family-sans);
+    --neo-font-family-mono            : 'JetBrains Mono', 'Source Code Pro', ui-monospace, monospace;
+    --neo-font-smoothing              : antialiased;
+    --neo-font-weight-regular         : 400;
+    --neo-font-weight-medium          : 500;
+    --neo-font-weight-semibold        : 600;
+    --neo-font-weight-bold            : 700;
+    --neo-font-size-caption           : 0.75rem;
+    --neo-font-size-small             : 0.875rem;
+    --neo-font-size-body              : 1rem;
+    --neo-font-size-code              : 0.875rem;
+    --neo-font-size-heading-3         : 1.25rem;
+    --neo-font-size-heading-2         : 1.75rem;
+    --neo-font-size-heading-1         : 2.5rem;
+    --neo-line-height-tight           : 1.2;
+    --neo-line-height-normal          : 1.5;
+    --neo-letter-spacing-heading      : -0.02em;
+
+    /* ── Shape: Romanesque threshold radii (3 / 6 / 10 / 14px) and hairline joints ────────────────────── */
+    --neo-radius-none                 : 0;
+    --neo-radius-small                : 3px;
+    --neo-radius-medium               : 6px;
+    --neo-radius-large                : 10px;
+    --neo-radius-extra-large          : 14px;
+    --neo-radius-full                 : 9999px;
+    --neo-border-width-thin           : 1px;
+    --neo-border-width-thick          : 2px;
+    --neo-focus-ring-width            : 2px;
+    --neo-focus-ring-offset           : -2px; /* inset so clipping list/menu rows keep all four edges visible */
+    --neo-opacity-disabled            : 0.5;
+
+    /* ── Elevation: hairline stone keyline by day; warm rim + five-step shade by night ────────────────── */
+    --neo-elevation-0                 : none;
+    --neo-elevation-1                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 1px 2px var(--neo-color-shadow);
+    --neo-elevation-2                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 4px 14px var(--neo-color-shadow);
+    --neo-elevation-3                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 10px 28px var(--neo-color-shadow);
+    --neo-elevation-4                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 2px 8px var(--neo-color-shadow-strong), 0 16px 44px var(--neo-color-shadow-strong);
+
+    /* ── Motion: synchronous truth (80ms direct hand/key snap; 240ms across spatial thresholds only) ──── */
+    --neo-duration-fast               : 80ms;
+    --neo-duration-base               : 140ms;
+    --neo-duration-panel              : 240ms;
+    --neo-duration-stage              : 240ms;
+    --neo-duration-stagger            : 0ms;
+    --neo-ease-out                    : cubic-bezier(0.2, 0.9, 0.3, 1);
+    --neo-ease-in                     : cubic-bezier(0.55, 0, 0.55, 0.2);
+}

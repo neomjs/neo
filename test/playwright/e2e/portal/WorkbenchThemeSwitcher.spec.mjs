@@ -19,6 +19,8 @@ const
         ['neo-theme-mnemosyne-dark',   'Mnemosyne Dark'],
         ['neo-theme-teal-alloy-light', 'Teal Alloy Light'],
         ['neo-theme-teal-alloy-dark',  'Teal Alloy Dark'],
+        ['neo-theme-julia-light',      'Julia Light'],
+        ['neo-theme-julia-dark',       'Julia Dark'],
         ['neo-theme-cyberpunk',        'Cyberpunk']
     ],
     // The theme a node's custom properties resolve against: the closest theme class at or above it

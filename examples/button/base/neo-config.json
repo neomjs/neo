@@ -10,6 +10,7 @@
         "neo-theme-blue-slate-light", "neo-theme-blue-slate-dark",
         "neo-theme-mnemosyne-light",  "neo-theme-mnemosyne-dark",
         "neo-theme-teal-alloy-light", "neo-theme-teal-alloy-dark",
+        "neo-theme-julia-light",      "neo-theme-julia-dark",
         "neo-theme-cyberpunk"
     ],
     "useAiClient": true

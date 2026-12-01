@@ -1,0 +1,6 @@
+/* Campanile tooltip: a raised stone/walnut plate with a crisp hairline ring rather than a bright accent pill. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-tooltip-background-color: var(--neo-color-background-surface-raised);
+    --neo-tooltip-box-shadow      : var(--neo-elevation-2);
+    --neo-tooltip-color           : var(--neo-color-text-default);
+}
