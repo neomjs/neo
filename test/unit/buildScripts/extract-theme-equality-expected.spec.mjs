@@ -76,4 +76,38 @@ describe('extract-theme-equality-expected', () => {
             {component: 'tab', property: 'background-color'}
         ]);
     });
+
+    it('ignores a theme-equality-expected fence nested under a Markdown list item', () => {
+        const body = [
+            'How to declare expected differences:',
+            '',
+            '1. Put a fence in the pull request body:',
+            '',
+            '   ```theme-equality-expected',
+            '   [{"component":"button","property":"color"}]',
+            '   ```',
+            '',
+            'No actual declaration is present.'
+        ].join('\n');
+
+        assert.deepEqual(extractExpected(body), []);
+    });
+
+    it('still reads a standalone declaration after a list-item example', () => {
+        const body = [
+            '1. Example only:',
+            '',
+            '   ```theme-equality-expected',
+            '   [{"component":"button","property":"color"}]',
+            '   ```',
+            '',
+            '```theme-equality-expected',
+            '[{"component":"tab","property":"background-color"}]',
+            '```'
+        ].join('\n');
+
+        assert.deepEqual(extractExpected(body), [
+            {component: 'tab', property: 'background-color'}
+        ]);
+    });
 });

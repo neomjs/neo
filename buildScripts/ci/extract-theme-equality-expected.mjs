@@ -8,7 +8,8 @@
  * fork pull requests).
  *
  * Only a top-level Markdown fence named `theme-equality-expected` is a
- * declaration. The same fence name inside a larger fenced example is ignored.
+ * declaration. The same fence name inside a larger fenced example, or nested
+ * under a list item, is ignored.
  *
  * No fence means no differences are expected, and this writes `[]`.
  * A fence whose contents are not a JSON array is a hard error.
@@ -17,10 +18,12 @@ import fs from 'node:fs';
 import {pathToFileURL} from 'node:url';
 
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/;
+const ANY_FENCE_OPEN = /^ *(`{3,}|~{3,})([^\r\n]*)$/;
+const LIST_ITEM = /^( {0,3})([*+-]|[0-9]{1,9}[.)])( +)/;
 
 /**
- * Collect top-level fenced code blocks. Nested fences inside a code block are
- * treated as content, not declarations.
+ * Collect top-level fenced code blocks. Nested fences inside a code block or
+ * a Markdown list item are treated as content, not declarations.
  * @param {string} body
  * @returns {{lang: string, text: string}[]}
  */
@@ -28,19 +31,20 @@ export function topLevelFences(body) {
     const fences = [];
     const lines = String(body).split(/\r?\n/);
     let i = 0;
+    let listContentIndent = null;
 
-    while (i < lines.length) {
-        const open = lines[i].match(FENCE_OPEN);
+    function readFence(openRe, keep) {
+        const open = lines[i].match(openRe);
 
         if (!open) {
-            i += 1;
-            continue;
+            return false;
         }
 
         const marker = open[1];
         const info = open[2].trim();
         const lang = info.split(/\s+/)[0] || '';
-        const close = new RegExp(`^ {0,3}\\${marker[0]}{${marker.length},}[ \\t]*$`);
+        const indent = lines[i].match(/^ */)[0].length;
+        const close = new RegExp(`^ {${indent}}\\${marker[0]}{${marker.length},}[ \\t]*$`);
         const content = [];
 
         i += 1;
@@ -54,7 +58,50 @@ export function topLevelFences(body) {
             i += 1;
         }
 
-        fences.push({lang, text: content.join('\n')});
+        if (keep) {
+            fences.push({lang, text: content.join('\n')});
+        }
+
+        return true;
+    }
+
+    while (i < lines.length) {
+        const line = lines[i];
+        const listItem = line.match(LIST_ITEM);
+
+        if (listItem) {
+            const afterMarker = Math.min(listItem[3].length, 4);
+            listContentIndent = listItem[1].length + listItem[2].length + afterMarker;
+            i += 1;
+            continue;
+        }
+
+        if (listContentIndent != null) {
+            if (line.trim() === '') {
+                i += 1;
+                continue;
+            }
+
+            const indent = line.match(/^ */)[0].length;
+
+            if (indent < listContentIndent) {
+                listContentIndent = null;
+                continue;
+            }
+
+            if (readFence(ANY_FENCE_OPEN, false)) {
+                continue;
+            }
+
+            i += 1;
+            continue;
+        }
+
+        if (readFence(FENCE_OPEN, true)) {
+            continue;
+        }
+
+        i += 1;
     }
 
     return fences;
