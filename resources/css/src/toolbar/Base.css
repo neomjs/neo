@@ -26,6 +26,7 @@
     --neo-button-min-width     : var(--neo-toolbar-button-min-width);
     --neo-button-padding       : var(--neo-toolbar-button-padding);
     --neo-button-text-font-size: var(--neo-toolbar-button-font-size);
+    gap                        : var(--neo-toolbar-gap);
 }
 
 .neo-toolbar .neo-button {

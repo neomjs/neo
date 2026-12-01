@@ -206,6 +206,12 @@
     --neo-control-height-small        : 24px;
     --neo-control-height-medium       : 32px;
     --neo-control-height-large        : 48px;
+    --neo-control-height-small-compact     : 20px;
+    --neo-control-height-medium-compact    : 26px;
+    --neo-control-height-large-compact     : 40px;
+    --neo-control-height-small-comfortable : 34px;
+    --neo-control-height-medium-comfortable: 44px;
+    --neo-control-height-large-comfortable : 60px;
     --neo-control-padding-inline-small: var(--neo-space-2);
     --neo-control-padding-inline-medium: var(--neo-space-3);
     --neo-control-padding-inline-large: var(--neo-space-4);

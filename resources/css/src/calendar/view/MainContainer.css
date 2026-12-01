@@ -2,7 +2,8 @@
     container-type: inline-size;
 
     .neo-calendar-header-toolbar {
-        border-bottom: 1px solid var(--neo-calendar-border-color);
+        --neo-toolbar-gap: 0;
+        border-bottom    : 1px solid var(--neo-calendar-border-color);
 
         &.neo-left {
             padding-right: 0;

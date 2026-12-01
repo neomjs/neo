@@ -1,5 +1,30 @@
-import {test, expect}      from '@playwright/test';
-import {resolveStartTheme} from '../../../../src/util/Theme.mjs';
+import {test, expect}                                                        from '@playwright/test';
+import {DENSITY_CLASSES, isDensityClass, needsThemeScope, resolveStartTheme} from '../../../../src/util/Theme.mjs';
+
+test.describe('Neo.util.Theme density helpers', () => {
+    test('exposes frozen official density classes and recognizes them', () => {
+        expect(Object.isFrozen(DENSITY_CLASSES)).toBe(true);
+        expect(DENSITY_CLASSES).toEqual(['neo-density-compact', 'neo-density-comfortable']);
+
+        expect(isDensityClass('neo-density-compact')).toBe(true);
+        expect(isDensityClass('neo-density-comfortable')).toBe(true);
+        expect(isDensityClass('neo-density-default')).toBe(false);
+        expect(isDensityClass('neo-theme-neo-light')).toBe(false);
+        expect(isDensityClass('neo-theme-scope')).toBe(false);
+        expect(isDensityClass('')).toBe(false);
+    });
+
+    test('needsThemeScope detects inline roles and nested density classes without a theme carrier', () => {
+        expect(needsThemeScope({cls: ['neo-density-compact']})).toBe(true);
+        expect(needsThemeScope({cls: 'neo-panel neo-density-comfortable'})).toBe(true);
+        expect(needsThemeScope({cls: 'neo-panel neo-button'})).toBe(false);
+        expect(needsThemeScope({cls: ['neo-theme-neo-light', 'neo-density-compact']})).toBe(false);
+        expect(needsThemeScope({cls: ['neo-panel'], style: {'--neo-color-accent': '#123456'}})).toBe(true);
+        expect(needsThemeScope({cls: ['neo-panel'], style: {'--neo-color-accent': ''}})).toBe(false);
+        expect(needsThemeScope({cls: ['neo-panel'], style: {color: 'red'}})).toBe(false);
+        expect(needsThemeScope({})).toBe(false);
+    });
+});
 
 test.describe('Neo.util.Theme resolveStartTheme', () => {
     const themes = ['neo-theme-light', 'neo-theme-neo-dark'];

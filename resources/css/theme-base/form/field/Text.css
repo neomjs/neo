@@ -31,7 +31,8 @@
     --neo-textfield-input-font-style                 : normal;
     --neo-textfield-input-font-style-dirty           : var(--neo-textfield-input-font-style);
     --neo-textfield-input-font-weight                : var(--neo-font-weight-regular);
-    --neo-textfield-input-height                     : 25px;
+    /* 1px above --neo-control-height-small preserves the 27px default box while tracking density scopes */
+    --neo-textfield-input-height                     : calc(var(--neo-control-height-small) + 1px);
     --neo-textfield-input-line-height                : var(--neo-line-height-tight);
     --neo-textfield-input-padding                    : 3px 6px 2px;
     --neo-textfield-input-placeholder-color          : var(--neo-color-text-subtle);

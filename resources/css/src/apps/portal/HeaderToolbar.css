@@ -1,5 +1,7 @@
 .portal-header-toolbar {
-    z-index: 8;
+    /* Spacing is managed by per-button margins and .portal-header-actions gap */
+    --neo-toolbar-gap: 0;
+    z-index          : 8;
 
     .neo-button.neo-button-ghost {
         &:hover,

@@ -1,15 +1,15 @@
-import Abstract                                       from './Abstract.mjs';
-import ClassSystemUtil                                from '../util/ClassSystem.mjs';
-import ComponentManager                               from '../manager/Component.mjs';
-import KeyNavigation                                  from '../util/KeyNavigation.mjs';
-import Logger                                         from '../util/Logger.mjs';
-import NeoArray                                       from '../util/Array.mjs';
-import Rectangle                                      from '../util/Rectangle.mjs';
-import Style                                          from '../util/Style.mjs';
-import VDomUpdate                                     from '../manager/VDomUpdate.mjs';
-import VDomUtil                                       from '../util/VDom.mjs';
-import {isDescriptor}                                 from '../core/ConfigSymbols.mjs';
-import {isThemeClass, isThemeRole, THEME_SCOPE_CLASS} from '../util/Theme.mjs';
+import Abstract                                           from './Abstract.mjs';
+import ClassSystemUtil                                    from '../util/ClassSystem.mjs';
+import ComponentManager                                   from '../manager/Component.mjs';
+import KeyNavigation                                      from '../util/KeyNavigation.mjs';
+import Logger                                             from '../util/Logger.mjs';
+import NeoArray                                           from '../util/Array.mjs';
+import Rectangle                                          from '../util/Rectangle.mjs';
+import Style                                              from '../util/Style.mjs';
+import VDomUpdate                                         from '../manager/VDomUpdate.mjs';
+import VDomUtil                                           from '../util/VDom.mjs';
+import {isDescriptor}                                     from '../core/ConfigSymbols.mjs';
+import {isThemeClass, needsThemeScope, THEME_SCOPE_CLASS} from '../util/Theme.mjs';
 
 const
     addUnits          = value => value == null ? value : isNaN(value) ? value : `${value}px`,
@@ -2138,8 +2138,8 @@ class Component extends Abstract {
     }
 
     /**
-     * @summary Projects an inline role scope on the node that carries the style.
-     * @param {Object} node VDOM node receiving the style.
+     * @summary Projects a theme role scope on a node carrying inline role overrides or a nested density class.
+     * @param {Object} node VDOM node receiving the style or class list.
      * @param {Boolean} [explicitScope=false] The caller named the scope in its classes.
      * @protected
      */
@@ -2149,19 +2149,18 @@ class Component extends Abstract {
             return
         }
 
-        const {style} = node,
-              hasRole = Object.keys(style ?? {}).some(name => isThemeRole(name) && style[name] != null && style[name] !== ''),
-              managed = this.#inlineThemeScopes?.has(node);
+        const needsScope = needsThemeScope(node),
+              managed    = this.#inlineThemeScopes?.has(node);
 
-        if (hasRole || managed) {
+        if (needsScope || managed) {
             const cls = typeof node.cls === 'string' ? node.cls.trim().split(/\s+/) : node.cls ?? [];
 
-            if (hasRole && !cls.includes(THEME_SCOPE_CLASS)) {
+            if (needsScope && !cls.includes(THEME_SCOPE_CLASS)) {
                 (this.#inlineThemeScopes ??= new WeakSet()).add(node);
                 node.cls = [...cls, THEME_SCOPE_CLASS]
-            } else if (!hasRole) {
+            } else if (!needsScope) {
                 this.#inlineThemeScopes.delete(node);
-                node.cls = cls.filter(cls => cls !== THEME_SCOPE_CLASS)
+                node.cls = cls.filter(name => name !== THEME_SCOPE_CLASS)
             }
         }
     }

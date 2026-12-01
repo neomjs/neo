@@ -89,12 +89,14 @@
         text-transform: uppercase;
     }
 
-    .neo-kitchen-sink-settings-note {
-        border-top : 1px solid var(--neo-kitchen-sink-card-border-color);
-        color      : var(--neo-kitchen-sink-muted-text-color);
-        font-size  : 0.8rem;
-        margin     : 0;
-        padding-top: 10px;
+    .neo-kitchen-sink-settings-group {
+        background-color: transparent;
+        border-top      : 1px solid var(--neo-kitchen-sink-card-border-color);
+        display         : flex;
+        flex-direction  : column;
+        gap             : 8px;
+        overflow        : visible;
+        padding-top     : 10px;
     }
 
     .neo-kitchen-sink-cards {

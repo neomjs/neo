@@ -1,7 +1,8 @@
 .neo-tab-header-toolbar {
-    background-color: transparent;
-    flex            : 0 0 auto;
-    padding         : 0;
+    --neo-toolbar-gap: 0;
+    background-color : transparent;
+    flex             : 0 0 auto;
+    padding          : 0;
 
     /* Header actions are pane chrome, not standalone controls. Keep the semantic `.neo-button`
        instance (focus, accessibility, intent routing) while replacing only its paint and density

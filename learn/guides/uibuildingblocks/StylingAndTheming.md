@@ -446,6 +446,34 @@ Data-heavy skins often pair a proportional sans face (`--neo-font-family-sans`) 
 
 When a `ComboBox` or other `Neo.form.field.Picker` opens inside a nested themed container, `Picker` resolves the closest explicit `theme` config or `neo-theme-*` class along its component ancestry and stamps it onto the floating `.neo-picker-container` on `document.body`, so both `color-scheme` and `--neo-combobox-option-font-family` follow the inner container rather than the outer page.
 
+### Density Classes
+
+Every theme's `Global.css` defines a single `--neo-control-*` sizing family (`--neo-control-height-{small,medium,large}`, `--neo-control-height-{small,medium,large}-{compact,comfortable}`, `--neo-control-padding-inline-*`, `--neo-control-font-size-*`, `--neo-control-gap`) that buttons, form fields, toolbars, tabs, and rows read through `theme-base`. Instead of writing per-component pixel overrides when an application needs a denser data workspace or larger touch targets, apply one of the two engine density classes declared in `resources/css/src/Global.css`, which re-point `--neo-control-height-*` at the active theme's own compact or comfortable roles:
+
+| Class | Theme Neo (`small / medium / large`) | Theme Material (`small / medium / large`) | Control gap & inline padding | Intended use |
+|---|---|---|---|---|
+| *(default — omitted)* | `24 / 32 / 48px` | `32 / 40 / 56px` | Theme default | Standard desktop or theme-native rhythm |
+| `.neo-density-compact` | `20 / 26 / 40px` | `26 / 32 / 46px` | `2px` gap; `4 / 8 / 12px` inline padding | High-density tables, toolbars, inspector sidebars, and trading/operations views |
+| `.neo-density-comfortable` | `34 / 44 / 60px` | `38 / 48 / 64px` | `8px` gap; `12 / 16 / 24px` inline padding | Touch-first layouts and spacious forms |
+
+Because `resources/css/src/Global.css` compiles into `neo.rules` (after every theme's `neo.roles` sheet) while reading each theme's `--neo-control-height-*-{compact,comfortable}` roles, adding `neo-density-compact` or `neo-density-comfortable` to a viewport or nested container steps cleanly from the active theme's own scale across every registered theme without repeating theme-specific CSS:
+
+```javascript readonly
+// Viewport-wide compact density:
+cls: ['my-viewport', 'neo-density-compact']
+
+// Or a compact inspector panel nested inside a default-density viewport:
+{
+    module: Panel,
+    cls   : ['neo-density-compact'],
+    items : [/* buttons, fields, and toolbars inherit the compact --neo-control-* scale */]
+}
+```
+
+When a nested `Neo.component.Base` carries a density class without its own `neo-theme-*` class, the engine automatically attaches `neo-theme-scope` to that node so `theme-base` and enclosing `@scope` widget bindings re-evaluate against the local `--neo-control-*` values (for plain DOM elements outside a Neo component, pair the density class with `neo-theme-scope` explicitly). To preview all three densities live across every registered theme, open the Display Settings popover in `examples/theme/kitchenSink/index.html`.
+
+**Toolbar gap opt-out (`--neo-toolbar-gap`):** Standalone `Neo.toolbar.Base` instances read `gap: var(--neo-toolbar-gap)` (bound to `--neo-control-gap` in `theme-base/toolbar/Base.css`) inside zero-specificity `:where(.neo-toolbar)`, so adjacent toolbar buttons separate cleanly and track density by default. Flush engine toolbar subclasses (`grid/header`, `grid/footer`, `tab/header`, `Breadcrumb`, `Paging`, dialog header/footer toolbars, and calendar headers) reset `--neo-toolbar-gap: 0`. If an application toolbar already spaces its buttons with explicit CSS margins or requires flush edges, set `--neo-toolbar-gap: 0;` (or an explicit `gap`) on that toolbar's class so spacing is not doubled.
+
 ## 7. Creating a New Theme
 
 Start from an existing theme with the theme generator. It gives you the base's value sheets under a new theme name, so you can change the palette without reconstructing every component's variables or editing the installed engine.
