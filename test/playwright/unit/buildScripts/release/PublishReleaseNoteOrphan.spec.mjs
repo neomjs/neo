@@ -61,7 +61,7 @@ test.describe('Release-note lifecycle', () => {
     test('the release commit sets the version first, before the note drop and before prepare.mjs carries it on', () => {
         const
             src        = publish(),
-            versionIdx = src.indexOf('npm version ${newVersion} --no-git-tag-version'),
+            versionIdx = src.indexOf('setReleaseVersion(newVersion);'),
             dropIdx    = src.indexOf('dropReleasedNotes(newVersion);'),
             prepareIdx = src.indexOf('node buildScripts/release/prepare.mjs');
 
@@ -70,6 +70,8 @@ test.describe('Release-note lifecycle', () => {
         expect(prepareIdx).toBeGreaterThan(versionIdx);
         // The version comes from --version or origin/dev, never from the checkout's package.json at load
         expect(src).not.toMatch(/newVersion\s*=\s*fs\.readJsonSync/);
+        // `npm version` rewrites package.json through JSON.stringify and drops its aligned columns
+        expect(src).not.toMatch(/runCommand\(`npm version/);
     });
 
     test('every note sits flat in .github/RELEASE_NOTES, one file per version', () => {
