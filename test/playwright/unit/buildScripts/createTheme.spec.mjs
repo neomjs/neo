@@ -8,13 +8,15 @@ import {fileURLToPath}             from 'node:url';
 import postcss                     from 'postcss';
 import {
     generateTheme,
-    listThemes
+    listThemes,
+    orderThemeClasses
 }                                  from '../../../../buildScripts/create/theme.mjs';
 import {
     inspectThemePalettes,
     parseColor
 }                                  from '../../../../buildScripts/util/check-theme-palette.mjs';
-import {extractThemeClasses}       from '../../../../buildScripts/util/themeCss.mjs';
+import {collectThemeCensus}  from '../../../../buildScripts/util/theme-census.mjs';
+import {extractThemeClasses} from '../../../../buildScripts/util/themeCss.mjs';
 import {
     PALETTE_GRADES,
     PALETTE_SLOTS
@@ -704,8 +706,20 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
         expect(guardCheck.failures.some(line => line.includes('theme-lowcontrast/Global.css') && line.includes('[pair]'))).toBe(true);
     });
 
-    test('scaffolds via CLI --slot with base lightness ladder, stays editable without a manifest, and builds cleanly', () => {
+    test('scaffolds via CLI --slot with Global.css only, lists light before dark, stays complete on theme-base, and keeps copy-only full snapshots', () => {
         test.setTimeout(60_000);
+
+        expect(orderThemeClasses(['neo-theme-studio-dark', 'neo-theme-studio-light'])).toEqual([
+            'neo-theme-studio-light',
+            'neo-theme-studio-dark'
+        ]);
+        expect(orderThemeClasses(['neo-theme-cyberpunk'])).toEqual(['neo-theme-cyberpunk']);
+        expect(orderThemeClasses(['neo-theme-b-dark', 'neo-theme-a-dark', 'neo-theme-a-light', 'neo-theme-b-light'])).toEqual([
+            'neo-theme-a-light',
+            'neo-theme-a-dark',
+            'neo-theme-b-light',
+            'neo-theme-b-dark'
+        ]);
 
         const cliOut = execFileSync(process.execPath, [
             createPath,
@@ -722,14 +736,38 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
         ], {cwd: root, encoding: 'utf8', stdio: 'pipe'});
 
         expect(cliOut).toContain('Palette check: PASS (neo-theme-studio-light (light), neo-theme-studio-dark (dark))');
+        expect(cliOut).toContain('Add "neo-theme-studio-light", "neo-theme-studio-dark" to your application\'s neo-config.json themes array to select them.');
 
         const baseDir    = path.join(engineRoot, 'resources/css/theme-neo'),
               targetDir  = path.join(cssRoot, 'theme-studio'),
               globalPath = path.join(targetDir, 'Global.css'),
               files      = dir => snapshot(dir).filter(([, kind]) => kind !== 'directory').map(([file]) => file);
 
-        expect(files(targetDir)).toEqual(files(baseDir).filter(file => file.split(path.sep, 1)[0] !== 'apps'));
+        // Palette mode emits Global.css only — zero copied examples/**, apps/**, or theme-neo widget overrides
+        expect(files(targetDir)).toEqual(['Global.css']);
         expect(verifySerializedPaletteGamut(read(globalPath), LINEAR_SRGB_GAMUT_TOLERANCE).checked).toBe(77);
+
+        // Verify the Global.css-only theme has zero unresolved Engine reads against src/ + theme-base/
+        const censusRoot = path.join(root, 'census-css');
+        fs.mkdirSync(censusRoot, {recursive: true});
+        fs.symlinkSync(path.join(repoRoot, 'resources/css/src'),        path.join(censusRoot, 'src'));
+        fs.symlinkSync(path.join(repoRoot, 'resources/css/theme-base'), path.join(censusRoot, 'theme-base'));
+        fs.cpSync(targetDir, path.join(censusRoot, 'theme-studio'), {recursive: true});
+
+        const census = collectThemeCensus({root: censusRoot});
+        expect(census.themes['neo-theme-studio-light'].unresolved.engine).toEqual([]);
+        expect(census.themes['neo-theme-studio-dark'].unresolved.engine).toEqual([]);
+
+        // Copy-only mode (without --slot/--palette) still snapshots all base files and lists light before dark
+        const copyOut = execFileSync(process.execPath, [
+            createPath,
+            '--name', 'theme-copy',
+            '--base', 'theme-neo',
+            '--noquestions'
+        ], {cwd: root, encoding: 'utf8', stdio: 'pipe'});
+
+        expect(files(path.join(cssRoot, 'theme-copy'))).toEqual(files(baseDir));
+        expect(copyOut).toContain('Add "neo-theme-copy-light", "neo-theme-copy-dark" to your application\'s neo-config.json themes array to select them.');
 
         // Hand-edit one role in Global.css and build themes: the edited CSS compiles directly with no manifest or regeneration
         const edited = read(globalPath).replace('--neo-radius-medium               : 8px;', '--neo-radius-medium               : 2px;');

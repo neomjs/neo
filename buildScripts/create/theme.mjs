@@ -170,10 +170,26 @@ function retargetCss(content, source, replacements) {
 }
 
 /**
- * @summary Creates an editable theme snapshot without changing existing themes or application config.
- * When opt-in `palette` `{hue, chroma}` slot inputs are supplied, rewrites the generated `Global.css`
- * 7x11 `--neo-palette-<slot>-<grade>` ramp once (fitting chroma into unclamped linear-sRGB at fixed
- * lightness and hue) and reports any remaining role-contrast failures through `onDiagnostics`.
+ * @summary Orders theme class names for CLI display, placing `-light` before `-dark` within each shared family stem.
+ * @param {String[]} classes Declared theme class names.
+ * @returns {String[]}
+ */
+export function orderThemeClasses(classes) {
+    const schemeRank = cls => cls.endsWith('-light') ? 0 : cls.endsWith('-dark') ? 1 : 2,
+          stemOf     = cls => cls.replace(/-(light|dark)$/, '');
+
+    return [...classes].sort((a, b) => {
+        const stemCmp = stemOf(a).localeCompare(stemOf(b));
+        return stemCmp !== 0 ? stemCmp : schemeRank(a) - schemeRank(b) || a.localeCompare(b)
+    })
+}
+
+/**
+ * @summary Creates an editable theme without changing existing themes or application config.
+ * Copy-only mode snapshots the full base theme directory; when opt-in `palette` `{hue, chroma}` slot
+ * inputs are supplied, emits `Global.css` only (inheriting shared widget bindings from `theme-base`),
+ * rewrites the 7x11 `--neo-palette-<slot>-<grade>` ramp once (fitting chroma into unclamped linear-sRGB
+ * at fixed lightness and hue), and reports any remaining role-contrast failures through `onDiagnostics`.
  * @param {Object} options
  * @param {String} options.cwd Workspace or Engine repository root.
  * @param {String} [options.baseTheme] Existing theme folder resolved from the theme map (defaults to `'theme-neo'` when `palette` is supplied).
@@ -239,16 +255,15 @@ export function generateTheme({cwd, baseTheme, themeName, palette, lightness, on
 
         for (const entry of fs.readdirSync(directory, {withFileTypes: true})) {
             const source   = path.join(directory, entry.name),
-                  relative = path.relative(baseRoot, source),
-                  relPosix = relative.replaceAll('\\', '/');
+                  relative = path.relative(baseRoot, source);
+
+            if (hasPalette && relative !== 'Global.css') {
+                continue;
+            }
 
             if (entry.isDirectory()) {
                 visit(source, baseRoot);
             } else if (entry.isFile()) {
-                if (hasPalette && (relPosix === 'apps' || relPosix.startsWith('apps/'))) {
-                    continue;
-                }
-
                 const content = fs.readFileSync(source);
                 files.set(relative, source.endsWith('.css')
                     ? retargetCss(content.toString('utf8'), source, replacements)
@@ -367,7 +382,7 @@ async function main() {
               ...(rampOptions ?? {}),
               onDiagnostics: diagnostics => { paletteDiagnostics = diagnostics; }
           }),
-          declaredClasses = extractThemeClasses(fs.readFileSync(path.join(destination, 'Global.css'), 'utf8')),
+          declaredClasses = orderThemeClasses(extractThemeClasses(fs.readFileSync(path.join(destination, 'Global.css'), 'utf8'))),
           targetClasses   = (declaredClasses.length ? declaredClasses : [`neo-${options.name}`])
               .map(cls => `"${cls}"`)
               .join(', ');
