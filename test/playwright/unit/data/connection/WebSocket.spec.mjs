@@ -107,6 +107,92 @@ test.describe('Neo.data.connection.WebSocket', () => {
         })
     }
 
+    for (const explicitScope of [false, true]) {
+        test(`a reconnect callback runs once with ${explicitScope ? 'explicit' : 'default'} scope`, async () => {
+            const socket = Neo.create(DetachedSocket, {backoffStrategy: () => 0}),
+                  scope  = explicitScope ? {id: 'reconnect-callback-scope'} : undefined,
+                  calls  = [];
+
+            try {
+                await socket.attemptReconnect(function() {
+                    calls.push(this)
+                }, scope);
+
+                expect(calls).toHaveLength(0);
+
+                socket.onOpen();
+
+                expect(calls).toHaveLength(1);
+                expect(calls[0]).toBe(scope || socket);
+
+                socket.onOpen();
+
+                expect(calls).toHaveLength(1)
+            } finally {
+                socket.destroy()
+            }
+        })
+    }
+
+    for (const [name, readyState] of [
+        ['CLOSED', WebSocket.CLOSED],
+        ['CLOSING', WebSocket.CLOSING],
+        ['CONNECTING', WebSocket.CONNECTING]
+    ]) {
+        test(`a message sent while ${name} is delivered once after opening`, async () => {
+            const socket    = Neo.create(DetachedSocket, {backoffStrategy: () => 0}),
+                  sent      = [],
+                  message   = {method: 'test', data: 42},
+                  reconnect = socket.attemptReconnect.bind(socket);
+
+            let reconnectPromise;
+
+            try {
+                socket.socket = {
+                    readyState,
+                    send: data => sent.push(data)
+                };
+
+                socket.createSocket = () => {
+                    socket.socket = {
+                        readyState: WebSocket.CONNECTING,
+                        send      : data => sent.push(data)
+                    }
+                };
+
+                socket.attemptReconnect = (...args) => {
+                    reconnectPromise = reconnect(...args);
+                    return reconnectPromise
+                };
+
+                socket.sendMessage(message);
+
+                expect(sent).toEqual([]);
+
+                if (readyState === WebSocket.CONNECTING) {
+                    expect(reconnectPromise).toBeUndefined()
+                } else {
+                    expect(reconnectPromise).toBeInstanceOf(Promise);
+                    await reconnectPromise
+                }
+
+                expect(sent).toEqual([]);
+                expect(socket.socket.readyState).toBe(WebSocket.CONNECTING);
+
+                socket.socket.readyState = WebSocket.OPEN;
+                socket.socket.onopen();
+
+                expect(sent).toEqual([JSON.stringify(message)]);
+
+                socket.socket.onopen();
+
+                expect(sent).toEqual([JSON.stringify(message)])
+            } finally {
+                socket.destroy()
+            }
+        })
+    }
+
     const exhaust = socket => {
         socket.reconnectAttempts = socket.maxReconnectAttempts - 1;
         return socket.attemptReconnect()

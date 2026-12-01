@@ -101,9 +101,9 @@ class Socket extends Base {
                 me.createSocket();
 
                 callback && me.on('open', {
-                    callback,
-                    scope : scope || me,
-                    single: true
+                    fn   : callback,
+                    once : true,
+                    scope: scope || me
                 })
             }
         } else {
