@@ -94,12 +94,6 @@ class Card extends Container {
          */
         span_: '1x1',
         /**
-         * True spans the card across its whole row, kept for backwards compatibility.
-         * @member {Boolean} wide_=false
-         * @reactive
-         */
-        wide_: false,
-        /**
          * Optional relative URL to a dedicated interactive example workbench for this family.
          * @member {String|null} workbenchUrl_=null
          * @reactive
@@ -138,16 +132,6 @@ class Card extends Container {
             oldValue ? `neo-kitchen-sink-card-span-${oldValue}` : null,
             value    ? `neo-kitchen-sink-card-span-${value}`    : null
         )
-    }
-
-    /**
-     * @summary Spans a wide card across its row.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
-     */
-    afterSetWide(value, oldValue) {
-        this.toggleCls('neo-kitchen-sink-card-wide', value)
     }
 
     /**

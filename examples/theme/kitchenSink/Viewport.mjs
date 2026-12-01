@@ -1,4 +1,5 @@
 import Button              from '../../../src/button/Base.mjs';
+import Segmented           from '../../../src/button/Segmented.mjs';
 import EngineThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
 import Component           from '../../../src/component/Base.mjs';
 import EmptyState          from '../../../src/component/EmptyState.mjs';
@@ -35,7 +36,7 @@ import TreeCard            from './card/Tree.mjs';
 /**
  * @summary Mounts every component family with a theme sheet in a desktop 3-column bento stage under any registered theme.
  *
- * The header pairs keyword search and category filter chips with a dynamically derived Theme Family menu, a 1-click
+ * The header pairs keyword search and a `Neo.button.Segmented` category bar with a dynamically derived Theme Family menu, a 1-click
  * light/dark scheme toggle, and a display-settings popover (`dir="rtl"`). Switching themes repaints in place through
  * the viewport's `theme` without re-creating components, so selections, edits and open pickers survive every switch.
  *
@@ -110,14 +111,18 @@ class KitchenSinkViewport extends Viewport {
                     ui       : 'secondary'
                 }]
             }, {
-                module   : Component,
-                cls      : ['neo-kitchen-sink-categories'],
-                reference: 'category-bar',
-                vdom     : {
-                    'aria-label': 'Filter by category',
-                    role        : 'group',
-                    cn          : []
-                }
+                module: Container,
+                cls   : ['neo-kitchen-sink-categories'],
+                flex  : 'none',
+                layout: 'base',
+                items : [{
+                    module   : Segmented,
+                    ariaLabel: 'Filter by category',
+                    flex     : 'none',
+                    listeners: {change: 'onCategoryChange'},
+                    reference: 'category-bar',
+                    value    : 'All'
+                }]
             }, {
                 module   : Container,
                 cls      : ['neo-kitchen-sink-settings-popover'],

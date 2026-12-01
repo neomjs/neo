@@ -47,41 +47,19 @@
     }
 
     .neo-kitchen-sink-categories {
-        align-items  : center;
-        box-sizing   : border-box;
-        display      : flex;
-        flex-wrap    : wrap;
-        gap          : 8px;
-        margin-inline: auto;
-        max-width    : 1888px;
-        padding      : 0 24px 12px;
-        width        : 100%;
-    }
+        align-items     : center;
+        background-color: transparent;
+        box-sizing      : border-box;
+        display         : flex;
+        margin-inline   : auto;
+        max-width       : 1888px;
+        overflow        : visible;
+        padding         : 0 24px 12px;
+        width           : 100%;
 
-    .neo-kitchen-sink-category-chip {
-        appearance   : none;
-        background   : var(--neo-kitchen-sink-pill-background-color);
-        border       : 1px solid var(--neo-kitchen-sink-pill-border-color);
-        border-radius: 999px;
-        color        : var(--neo-kitchen-sink-pill-color);
-        cursor       : pointer;
-        font         : inherit;
-        font-size    : 0.78rem;
-        font-weight  : 500;
-        line-height  : 1.2;
-        padding      : 5px 12px;
-        transition   : background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-
-        &:hover {
-            background: var(--neo-kitchen-sink-pill-hover-background-color);
-            color     : var(--neo-kitchen-sink-text-color);
-        }
-
-        &[aria-pressed="true"] {
-            background  : var(--neo-kitchen-sink-pill-active-background-color);
-            border-color: var(--neo-kitchen-sink-pill-active-border-color);
-            color       : var(--neo-kitchen-sink-pill-active-color);
-            font-weight : 600;
+        .neo-segmented-button {
+            flex-wrap: wrap;
+            max-width: 100%;
         }
     }
 
@@ -166,10 +144,6 @@
         &.neo-kitchen-sink-card-span-2x2 {
             grid-column: span 2;
             grid-row   : span 2;
-        }
-
-        &.neo-kitchen-sink-card-wide {
-            grid-column: 1 / -1;
         }
     }
 
@@ -309,6 +283,10 @@
 
         .neo-kitchen-sink-categories {
             padding: 0 16px 10px;
+
+            .neo-segmented-button {
+                border-radius: var(--neo-kitchen-sink-card-border-radius);
+            }
         }
 
         .neo-kitchen-sink-settings-popover {

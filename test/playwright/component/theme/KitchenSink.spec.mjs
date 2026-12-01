@@ -188,10 +188,11 @@ test.describe('Theme kitchen sink', () => {
         expect(errors).toEqual([])
     });
 
-    test('filters via category chips and card pills and recovers from zero matches with EmptyState', async ({page}) => {
+    test('filters via category segmented bar and card pills and recovers from zero matches with EmptyState', async ({page}) => {
         await page.setViewportSize({width: 1440, height: 900});
 
         const {errors, view} = await openKitchenSink(page, DARK),
+              categoryBar    = view.locator('.neo-segmented-button[aria-label="Filter by category"]'),
               count          = view.locator('.neo-kitchen-sink-count'),
               emptyState     = view.locator('.neo-kitchen-sink-empty'),
               filter         = view.getByPlaceholder('Filter by family or purpose'),
@@ -199,8 +200,10 @@ test.describe('Theme kitchen sink', () => {
 
         await expect(count).toHaveText('22 of 22');
         await expect(emptyState).toBeHidden();
+        await expect(categoryBar.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
 
-        await view.locator('.neo-kitchen-sink-category-chip[data-category="Scheduling"]').click();
+        await categoryBar.getByRole('button', {name: 'Scheduling', exact: true}).click();
+        await expect(categoryBar.getByRole('button', {name: 'Scheduling', exact: true})).toHaveAttribute('aria-pressed', 'true');
         await expect(visibleCards).toHaveCount(4);
         await expect(count).toHaveText('4 of 22');
 
@@ -210,16 +213,19 @@ test.describe('Theme kitchen sink', () => {
         await expect(emptyState).toBeVisible();
 
         await emptyState.getByRole('button', {name: 'Clear filters'}).click();
+        await expect(categoryBar.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
         await expect(visibleCards).toHaveCount(22);
         await expect(count).toHaveText('22 of 22');
         await expect(emptyState).toBeHidden();
 
         await view.locator('.neo-kitchen-sink-card-category[data-category="Data"]').first().click();
+        await expect(categoryBar.getByRole('button', {name: 'Data', exact: true})).toHaveAttribute('aria-pressed', 'true');
         await expect(visibleCards).toHaveCount(5);
         await expect(count).toHaveText('5 of 22');
 
         // Clicking the same active card pill resets back to All
         await view.locator('.neo-kitchen-sink-card-category[data-category="Data"]').first().click();
+        await expect(categoryBar.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
         await expect(visibleCards).toHaveCount(22);
         expect(errors).toEqual([])
     });

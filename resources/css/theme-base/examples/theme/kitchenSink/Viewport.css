@@ -14,7 +14,6 @@
     --neo-kitchen-sink-pill-background-color       : var(--neo-color-background-neutral-hover);
     --neo-kitchen-sink-pill-border-color           : var(--neo-color-border-default);
     --neo-kitchen-sink-pill-color                  : var(--neo-color-text-muted);
-    --neo-kitchen-sink-pill-hover-background-color : var(--neo-color-background-neutral-active);
     --neo-kitchen-sink-popover-background-color    : var(--neo-color-background-surface-raised);
     --neo-kitchen-sink-popover-border-color        : var(--neo-color-border-default);
     --neo-kitchen-sink-popover-box-shadow          : var(--neo-elevation-3);

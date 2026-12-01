@@ -11,7 +11,7 @@ npm run server-start -- --no-open
 
 Open [the kitchen sink](./index.html). The page loads every theme class in the generated `resources/theme-map.json`, grouping light/dark siblings into Theme Families (`Neo`, `Material`, `Blue Slate`, `Teal Alloy`, `Classic`, peer themes, plus single-scheme themes such as `Cyberpunk`) beside a 1-click light/dark scheme toggle. A switch repaints the page in place, so edits, selections and open pickers keep their state.
 
-To start on one theme, add `?theme=<class>`, for example `index.html?theme=neo-theme-material-light`. Filter cards by keyword or category pills (in the header or on any card), follow each card's title to its API documentation or its workbench icon to its dedicated example, and open Display Settings (gear icon) to preview right-to-left (`dir="rtl"`) layout live.
+To start on one theme, add `?theme=<class>`, for example `index.html?theme=neo-theme-material-light`. Filter cards by keyword, the header category segmented control, or any card's category pill, follow each card's title to its API documentation or its workbench icon to its dedicated example, and open Display Settings (gear icon) to preview right-to-left (`dir="rtl"`) layout live.
 
 The cards' own frame reads the theme's roles (`--neo-color-background-surface-raised`, `--neo-elevation-1`). Classic themes without role elevation fall back cleanly to their canvas border.
 

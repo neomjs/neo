@@ -70,31 +70,6 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Populates the header category filter chip bar from the mounted cards' distinct categories.
-     */
-    buildCategoryBar() {
-        let me         = this,
-            bar        = me.getReference('category-bar'),
-            categories = ['All', ...new Set(me.getCards().map(card => card.category).filter(Boolean)).values()].sort((a, b) => {
-                if (a === 'All') return -1;
-                if (b === 'All') return 1;
-                return a.localeCompare(b)
-            });
-
-        if (!bar) return;
-
-        bar.vdom.cn = categories.map(category => ({
-            tag            : 'button',
-            'aria-pressed' : String(me.activeCategory === category),
-            cls            : ['neo-kitchen-sink-category-chip'],
-            'data-category': category,
-            text           : category,
-            type           : 'button'
-        }));
-        bar.update()
-    }
-
-    /**
      * @summary Closes the display-settings popover and updates trigger ARIA state.
      */
     closeSettings() {
@@ -157,13 +132,15 @@ class ViewportController extends ComponentController {
             button.update()
         }
 
-        me.buildCategoryBar();
+        if (bar) {
+            let categories = ['All', ...new Set(me.getCards().map(card => card.category).filter(Boolean)).values()].sort((a, b) => {
+                if (a === 'All') return -1;
+                if (b === 'All') return 1;
+                return a.localeCompare(b)
+            });
 
-        bar?.addDomListeners({
-            click   : me.onCategoryChipClick,
-            delegate: '.neo-kitchen-sink-category-chip',
-            scope   : me
-        });
+            bar.choices = categories.map(category => ({text: category, value: category}))
+        }
 
         me.getCards().forEach(card => {
             card.on('categorySelect', me.onCardCategorySelect, me)
@@ -184,19 +161,25 @@ class ViewportController extends ComponentController {
      * @param {String} data.category
      */
     onCardCategorySelect({category}) {
-        this.setActiveCategory(this.activeCategory === category ? 'All' : category)
+        let next = this.activeCategory === category ? 'All' : category,
+            bar  = this.getReference('category-bar');
+
+        if (bar) {
+            bar.value = next
+        } else {
+            this.activeCategory = next;
+            this.applyFilters()
+        }
     }
 
     /**
-     * @summary Selects a category from the header filter chip bar.
+     * @summary Applies the category selected in the header segmented control.
      * @param {Object} data
+     * @param {String|null} data.value
      */
-    onCategoryChipClick(data) {
-        let category = data.target?.data?.category;
-
-        if (category) {
-            this.setActiveCategory(category)
-        }
+    onCategoryChange({value}) {
+        this.activeCategory = value || 'All';
+        this.applyFilters()
     }
 
     /**
@@ -204,6 +187,7 @@ class ViewportController extends ComponentController {
      */
     onClearFilters() {
         let me     = this,
+            bar    = me.getReference('category-bar'),
             filter = me.getReference('filter');
 
         me.filterQuery    = '';
@@ -213,7 +197,10 @@ class ViewportController extends ComponentController {
             filter.value = ''
         }
 
-        me.syncCategoryBar();
+        if (bar && bar.value !== 'All') {
+            bar.value = 'All'
+        }
+
         me.applyFilters()
     }
 
@@ -340,31 +327,6 @@ class ViewportController extends ComponentController {
         if (data.key === 'Escape') {
             this.closeSettings()
         }
-    }
-
-    /**
-     * @summary Updates the active category, chip bar pressed states, and card visibility.
-     * @param {String} category
-     */
-    setActiveCategory(category) {
-        this.activeCategory = category;
-        this.syncCategoryBar();
-        this.applyFilters()
-    }
-
-    /**
-     * @summary Updates `aria-pressed` on the header category chips.
-     */
-    syncCategoryBar() {
-        let me  = this,
-            bar = me.getReference('category-bar');
-
-        if (!bar) return;
-
-        bar.vdom.cn.forEach(node => {
-            node['aria-pressed'] = String(node['data-category'] === me.activeCategory)
-        });
-        bar.update()
     }
 
     /**
