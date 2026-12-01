@@ -1,5 +1,6 @@
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import Component       from '../component/Base.mjs';
+import DomEventManager from '../manager/DomEvent.mjs';
 import ListModel       from '../selection/ListModel.mjs';
 import NeoArray        from '../util/Array.mjs';
 import Store           from '../data/Store.mjs';
@@ -137,10 +138,11 @@ class List extends Component {
          * Class names that mark a rendered item as non-interactive: excluded from the click delegate
          * and from arrow-key navigation alike.
          *
-         * The rule needs a single source because it is consumed twice, in two different languages —
-         * as a CSS `:not()` selector handed to `Neo.main.addon.Navigator` (see `afterSetMounted`), and
-         * as the class check in `getInteractiveItemIndex()`, which pointer delegates call because they
-         * cannot parse a selector. Both were hardcoded literals until a third concept needed adding and revealed that
+         * The rule needs a single source because it is consumed twice — as a CSS `:not()` selector
+         * handed to `Neo.main.addon.Navigator` (see `afterSetMounted`), and as the string delegate
+         * the selection model and menus register for pointer events, which
+         * `getInteractiveItemIndex()` evaluates against the serialized event path. Both were
+         * hardcoded literals until a third concept needed adding and revealed that
          * editing one and missing the other yields a row that is unclickable but still arrow-navigable.
          *
          * **Read at construct time.** The navigator selector is built once, behind `hasNavigator`, and
@@ -769,19 +771,19 @@ class List extends Component {
     /**
      * @summary Returns the event-path index of the first item a pointer may act on.
      *
-     * The class check behind `getNavigableItemSelector()`, for DOM listener delegates, which cannot parse a
-     * selector yet (TODO parse delegate selectors). Every pointer consumer — the selection model's click, a
-     * menu's hover — calls it, so all of them exclude the same items.
+     * The check is `getNavigableItemSelector()` evaluated against the serialized event path by the
+     * DomEvent manager — the same rule the Navigator addon receives as a CSS selector, so clicks and
+     * arrow navigation cannot drift apart. The manager parses the selector once and caches the parsed
+     * form, so the per-event cost here is the match, not a parse. Every pointer consumer — the
+     * selection model's click, a menu's hover — calls it, so all of them exclude the same items.
      * @param {Object[]} path The DOM event path
      * @returns {Number|undefined}
      */
     getInteractiveItemIndex(path) {
-        const {itemCls, nonInteractiveItemCls} = this;
+        const selector = DomEventManager.parseDelegateSelector(this.getNavigableItemSelector()).tokens[0];
 
         for (let i = 0, {length} = path; i < length; i++) {
-            const {cls} = path[i];
-
-            if (cls.includes(itemCls) && !nonInteractiveItemCls.some(name => cls.includes(name))) {
+            if (DomEventManager.matchesCompoundSelector(path[i], selector)) {
                 return i
             }
         }
@@ -790,10 +792,11 @@ class List extends Component {
     /**
      * Builds the CSS selector matching every item a pointer or an arrow key may land on.
      *
-     * The selector form of the rule `getInteractiveItemIndex()` evaluates per pointer event. Both
-     * derive from `nonInteractiveItemCls`, so a subclass adding a non-interactive concept — a menu
-     * separator, say — is excluded from clicking and navigation by one declaration instead of two
-     * hand-kept copies.
+     * The one source of the navigability rule: the Navigator addon consumes it as a CSS selector on
+     * the main thread, and `getInteractiveItemIndex()` evaluates it against the serialized event path
+     * for pointer consumers. Both derive from `nonInteractiveItemCls`, so a subclass adding a
+     * non-interactive concept — a menu separator, say — is excluded from clicking and navigation by
+     * one declaration instead of two hand-kept copies.
      * @returns {String}
      */
     getNavigableItemSelector() {

@@ -117,6 +117,14 @@ class DomEvent extends Base {
      * @private
      */
     mountTimeouts = {}
+    /**
+     * Parsed string delegates by source string. Delegation matching runs on every delegated DOM
+     * event, so a delegate string gets parsed once and the parsed form is shared by every listener
+     * using that string. See `parseDelegateSelector()`.
+     * @member {Map<String,Object>} delegateSelectorCache
+     * @protected
+     */
+    delegateSelectorCache = new Map()
 
     /**
      * The desired and acknowledged Main registrations for each mounted component and window.
@@ -650,6 +658,57 @@ class DomEvent extends Base {
     }
 
     /**
+     * @summary Matches one parsed compound selector against one serialized DOM path entry.
+     *
+     * Every part of the compound must match the same entry: the type selector against `tagName`
+     * (case-insensitively, since producers serialize it in either case), `#id` against `id`, each
+     * `.cls` part against `cls`, each attribute part via `matchesAttributeTarget()`, and each
+     * `:not()` argument must not match the entry. The App worker has no DOM, so there is no element
+     * to call `matches()` on — the serialized fields are all there is.
+     *
+     * Entries are not guaranteed to carry every field: an id-only entry (e.g. the `neonavigate`
+     * path `Navigator#setActiveItem` emits) fails a class, tag or attribute part quietly and never
+     * throws. A compound holding a part outside the grammar never matches; `register()`
+     * reports such parts when the listener registers.
+     * @param {Object} node     Serialized event path node from `Neo.main.DomEvents#getTargetData`
+     * @param {Object} selector One parsed compound selector from `parseDelegateSelector()`
+     * @returns {Boolean}
+     */
+    matchesCompoundSelector(node, selector) {
+        if (!node || selector.invalid.length > 0) {
+            return false
+        }
+
+        if (selector.tag && node.tagName?.toLowerCase() !== selector.tag) {
+            return false
+        }
+
+        if (selector.id && node.id !== selector.id) {
+            return false
+        }
+
+        for (const cls of selector.classes) {
+            if (!node.cls?.includes(cls)) {
+                return false
+            }
+        }
+
+        for (const attribute of selector.attributes) {
+            if (!this.matchesAttributeTarget(node, attribute)) {
+                return false
+            }
+        }
+
+        for (const notSelector of selector.nots) {
+            if (this.matchesCompoundSelector(node, notSelector)) {
+                return false
+            }
+        }
+
+        return true
+    }
+
+    /**
      * Mounts local domEvent listeners for a given component
      *
      * Every caller reaches this after a delay — `updateDomListeners()` defers 50ms, `mixin.DomEvents`
@@ -765,6 +824,253 @@ class DomEvent extends Base {
     }
 
     /**
+     * @summary Parses one token of a string delegate into a compound selector object.
+     *
+     * A token combines an optional type selector, `#id`, any number of `.cls` parts, attribute
+     * selectors, and `:not(<selector list>)` parts whose comma-separated arguments are compound
+     * selectors themselves (parsed recursively). A token consisting of a single bare word stays a
+     * class name, as it was before compound selectors existed — delegates like `'neo-event'` or
+     * `'fa fa-play'` rely on it. Anything outside this grammar (another pseudo-class, a combinator,
+     * a stray character) lands in the result's `invalid` list instead of throwing, so `register()`
+     * can name the offending part and a token holding one can simply never match.
+     * @param {String} token One whitespace-delimited delegate token
+     * @returns {Object} `{tag, id, classes, attributes, nots, invalid}`
+     * @protected
+     */
+    parseCompoundSelector(token) {
+        let compound = {attributes: [], classes: [], id: null, invalid: [], nots: [], tag: null},
+            i        = 0,
+            len      = token.length,
+            readName = () => {
+                let start = i;
+
+                while (i < len && /[\w-]/.test(token[i])) {
+                    i++
+                }
+
+                return token.slice(start, i)
+            };
+
+        // A punctuation-free token is a bare class name (the pre-compound grammar), whatever it starts with
+        if (!/[#.\[:>+~*]/.test(token)) {
+            compound.classes.push(token);
+            return compound
+        }
+
+        // An optional leading type selector — only when a selector part actually follows it. A leading
+        // word followed by anything else keeps the legacy reading as a class name, and the rest of the
+        // token gets scanned (and reported) part by part.
+        if (/[a-zA-Z]/.test(token[0])) {
+            let word = readName();
+
+            if ('#.[:'.includes(token[i])) {
+                compound.tag = word.toLowerCase()
+            } else {
+                compound.classes.push(word)
+            }
+        }
+
+        while (i < len) {
+            let char = token[i];
+
+            if (char === '#' || char === '.') {
+                i++;
+
+                let name = readName();
+
+                if (!name) {
+                    compound.invalid.push(char)
+                } else if (char === '#') {
+                    compound.id = name
+                } else {
+                    compound.classes.push(name)
+                }
+            } else if (char === '[') {
+                let end = token.indexOf(']', i);
+
+                if (end === -1) {
+                    compound.invalid.push(token.slice(i));
+                    i = len
+                } else {
+                    compound.attributes.push(token.slice(i, end + 1));
+                    i = end + 1
+                }
+            } else if (char === ':' && token.startsWith(':not(', i)) {
+                let depth = 1,
+                    end   = i + 5,
+                    start = end;
+
+                while (end < len && depth > 0) {
+                    if (token[end] === '"' || token[end] === "'") {
+                        // A quoted attribute value is data: a parenthesis inside it
+                        // does not close the :not() argument
+                        end = this.skipQuotedString(token, end);
+                        continue
+                    }
+
+                    if (token[end] === '(') {
+                        depth++
+                    } else if (token[end] === ')') {
+                        depth--
+                    }
+
+                    end++
+                }
+
+                if (depth > 0) {
+                    compound.invalid.push(token.slice(i));
+                    i = len
+                } else {
+                    let args     = [],
+                        argStart = 0,
+                        argDepth = 0,
+                        brackets = 0,
+                        inner    = token.slice(start, end - 1),
+                        k;
+
+                    for (k = 0; k < inner.length; k++) {
+                        if (inner[k] === '"' || inner[k] === "'") {
+                            // A quoted attribute value is data: brackets and commas
+                            // inside it do not split the argument list
+                            k = this.skipQuotedString(inner, k) - 1;
+                            continue
+                        }
+
+                        if (inner[k] === '[') {
+                            brackets++
+                        } else if (inner[k] === ']') {
+                            brackets--
+                        } else if (brackets === 0 && inner[k] === '(') {
+                            argDepth++
+                        } else if (brackets === 0 && inner[k] === ')') {
+                            argDepth--
+                        } else if (inner[k] === ',' && argDepth === 0 && brackets === 0) {
+                            args.push(inner.slice(argStart, k));
+                            argStart = k + 1
+                        }
+                    }
+
+                    args.push(inner.slice(argStart));
+                    args = args.map(arg => arg.trim()).filter(arg => arg.length > 0);
+
+                    if (args.length === 0) {
+                        compound.invalid.push(':not()')
+                    }
+
+                    args.forEach(arg => {
+                        let parsed = this.parseCompoundSelector(arg);
+
+                        compound.nots.push(parsed);
+                        compound.invalid.push(...parsed.invalid)
+                    });
+
+                    i = end
+                }
+            } else if (char === ':') {
+                // Another pseudo-class is outside the grammar: consume `:name` plus an optional
+                // balanced argument list, so the reported part is the whole pseudo-class
+                let start = i;
+
+                i++;
+                readName();
+
+                if (token[i] === '(') {
+                    let depth = 1;
+
+                    i++;
+
+                    while (i < len && depth > 0) {
+                        if (token[i] === '(') {
+                            depth++
+                        } else if (token[i] === ')') {
+                            depth--
+                        }
+
+                        i++
+                    }
+                }
+
+                compound.invalid.push(token.slice(start, i))
+            } else {
+                // A combinator or any other stray run: consume up to the next part start
+                let start = i;
+
+                while (i < len && !['#', '.', '[', ':'].includes(token[i])) {
+                    i++
+                }
+
+                compound.invalid.push(token.slice(start, i))
+            }
+        }
+
+        return compound
+    }
+
+    /**
+     * @summary Parses a string delegate into compound selector tokens, once per unique string.
+     *
+     * The result is cached in `delegateSelectorCache`: delegation matching runs on every delegated
+     * DOM event and must never re-parse. Tokens split on whitespace, except that whitespace inside
+     * `[...]` (a quoted attribute value may contain spaces) and inside `:not(...)` does not split.
+     * A quoted attribute value is data in every scan: delimiters inside it (parentheses, brackets,
+     * commas) are never selector structure.
+     * The returned `invalid` list holds every part outside the grammar, in source order;
+     * `register()` reports them, and a token holding one never matches.
+     * @param {String} delegate The delegate string of a DOM listener
+     * @returns {Object} `{tokens, invalid}` — the parsed compound selectors in source order
+     */
+    parseDelegateSelector(delegate) {
+        let me     = this,
+            cached = me.delegateSelectorCache.get(delegate);
+
+        if (cached) {
+            return cached
+        }
+
+        let tokenStrings = [],
+            bracketDepth = 0,
+            parenDepth   = 0,
+            start        = 0,
+            char, i;
+
+        for (i = 0; i <= delegate.length; i++) {
+            char = delegate[i];
+
+            if (char === '"' || char === "'") {
+                // A quoted attribute value is data: step over it, so its delimiters
+                // never reach the depth counters below
+                i    = me.skipQuotedString(delegate, i) - 1;
+                char = delegate[i]
+            }
+
+            if (char === '[') {
+                bracketDepth++
+            } else if (char === ']') {
+                bracketDepth--
+            } else if (char === '(') {
+                parenDepth++
+            } else if (char === ')') {
+                parenDepth--
+            }
+
+            if (i === delegate.length || (bracketDepth === 0 && parenDepth === 0 && /\s/.test(char))) {
+                if (i > start) {
+                    tokenStrings.push(delegate.slice(start, i))
+                }
+
+                start = i + 1
+            }
+        }
+
+        let tokens = tokenStrings.map(token => me.parseCompoundSelector(token)),
+            parsed = {invalid: tokens.flatMap(token => token.invalid), tokens};
+
+        me.delegateSelectorCache.set(delegate, parsed);
+
+        return parsed
+    }
+
+    /**
      * @param {Object}  config
      * @param {Boolean} config.bubble
      * @param {String}  config.delegate
@@ -858,6 +1164,17 @@ class DomEvent extends Base {
 
         listeners[id][eventName].sort((a, b) => b.priority - a.priority);
 
+        // A delegate part outside the grammar can never match. Report it now, at registration,
+        // instead of letting the listener silently never fire.
+        if (Neo.isString(delegate)) {
+            me.parseDelegateSelector(delegate).invalid.forEach(part => {
+                Logger.logError(
+                    `Neo.manager.DomEvent: the ${eventName} listener on ${id} has a delegate part outside ` +
+                    `the supported grammar: "${part}" in "${delegate}". The part will never match.`
+                )
+            })
+        }
+
         if (listenerConfig.vnodeId === 'document.body') {
             let owners = me.bodyListenerOwners.get(eventName);
 
@@ -894,6 +1211,35 @@ class DomEvent extends Base {
                 })
             })
         }
+    }
+
+    /**
+     * @summary Returns the index just past the quoted string that starts at `index` in `str`.
+     *
+     * The character at `index` is the opening quote; the result is `str.length` when the string
+     * never closes. A backslash escapes the following character, so an escaped quote does not
+     * close the string. The selector scans use this to step over a quoted attribute value: its
+     * delimiters are data, not selector structure.
+     * @param {String} str
+     * @param {Number} index
+     * @returns {Number}
+     * @protected
+     */
+    skipQuotedString(str, index) {
+        let quote = str[index],
+            i     = index + 1;
+
+        while (i < str.length) {
+            if (str[i] === '\\') {
+                i += 2
+            } else if (str[i] === quote) {
+                return i + 1
+            } else {
+                i++
+            }
+        }
+
+        return str.length
     }
 
     /**
@@ -1196,10 +1542,16 @@ class DomEvent extends Base {
      *    target belongs to a component that is logically a descendant of the listener component.
      *    This is crucial for handling events from detached components (Portals/Proxies).
      *
-     * String `delegate` grammar: space-separated tokens, each one simple selector (`#id`, `.cls`, a bare class name,
-     * `[attr]`, or `[attr=value]` with an optionally quoted value that may contain spaces but not `]`). Supported
-     * attribute names are `data-*`, `aria-*`, `role`, and `tabindex`. Compound selectors on a single node (such as
-     * `.btn[data-ref=foo]`) are not supported and will not match.
+     * String `delegate` grammar: space-separated tokens with descendant semantics — each token matches a
+     * path entry at or after the previous token's match. Each token is one compound selector on a single
+     * node: an optional type selector, `#id`, any number of `.cls` parts, attribute selectors (`[attr]`,
+     * or `[attr=value]` with an optionally quoted value that may contain spaces but not `]`), and
+     * `:not(<selector list>)` whose comma-separated arguments are compound selectors themselves. A node
+     * matches a token when every part matches that same entry (see `matchesCompoundSelector()`).
+     * Supported attribute names are `data-*`, `aria-*`, `role`, and `tabindex`. A token consisting of a
+     * single bare word stays a class name, as it was before compound selectors existed. Parts outside
+     * this grammar (other pseudo-classes, combinators) never match and get reported when the listener
+     * registers (see `register()`).
      *
      * @param {Object} listener
      * @param {Array} path            The raw DOM path from the event
@@ -1221,28 +1573,15 @@ class DomEvent extends Base {
 
             targetId = path[j].id
         } else {
-            let delegationArray = delegate.match(/\[[^\]]+\]|\S+/g) || [],
-                len             = delegationArray.length,
-                hasMatch, i, isAttribute, isId, item, matchNode;
+            let {tokens} = this.parseDelegateSelector(delegate),
+                len      = tokens.length,
+                hasMatch, i;
 
             for (i=len-1; i >= 0; i--) {
-                hasMatch    = false;
-                item        = delegationArray[i];
-                isAttribute = item.startsWith('[') && item.endsWith(']');
-                isId        = !isAttribute && item.startsWith('#');
-
-                if (isId || (!isAttribute && item.startsWith('.'))) {
-                    item = item.substring(1)
-                }
+                hasMatch = false;
 
                 for (; j < pathLen; j++) {
-                    matchNode = isAttribute
-                        ? this.matchesAttributeTarget(path[j], item)
-                        : isId
-                            ? path[j].id === item
-                            : path[j].cls?.includes(item);
-
-                    if (matchNode) {
+                    if (this.matchesCompoundSelector(path[j], tokens[i])) {
                         hasMatch = true;
                         targetId = path[j].id;
                         break

@@ -12,6 +12,7 @@ setup({
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
+import DomEvent       from '../../../../src/manager/DomEvent.mjs';
 import Instance       from '../../../../src/manager/Instance.mjs';
 import BaseList       from '../../../../src/list/Base.mjs';
 import MenuList       from '../../../../src/menu/List.mjs';
@@ -19,15 +20,33 @@ import MenuList       from '../../../../src/menu/List.mjs';
 /**
  * Returns the click delegate `Neo.selection.ListModel` actually registered on a list.
  *
- * The delegate is the *second* consumer of `nonInteractiveItemCls` — a hand-rolled class check,
- * because a delegate cannot consume a CSS selector. Asserting the selector string proves the
- * navigator's half only; this reaches the half a click travels through.
+ * The delegate is the *second* consumer of `nonInteractiveItemCls` — the selector string the
+ * selection model registered, which the DomEvent manager parses and evaluates against the
+ * serialized event path. Asserting the selector string proves the navigator's half only;
+ * this reaches the half a click travels through.
  */
 const clickDelegate = list =>
     list.domListeners.find(listener => listener.click && listener.delegate)?.delegate;
 
+let nodeCount = 0;
+
 /** A vdom path node as the delegate receives it. */
-const node = (...cls) => ({cls});
+const node = (...cls) => ({cls, id: `delegate-node-${++nodeCount}`});
+
+/**
+ * Executes a list's registered click delegate the way `Neo.manager.DomEvent` does at event time:
+ * the string gets parsed once and matched per path entry, with a synthetic root as the ancestry
+ * anchor. Returns the index of the entry the handler would fire for, or undefined.
+ */
+const delegateIndex = (list, path) => {
+    const targetId = DomEvent.verifyDelegationPath(
+        {delegate: clickDelegate(list), vnodeId: 'delegate-root'},
+        [...path, {id: 'delegate-root', cls: []}],
+        ['delegate-root']
+    );
+
+    return targetId === false ? undefined : path.findIndex(entry => entry.id === targetId)
+};
 
 /**
  * @summary Creates a Menu with DOM-dependent mount work neutralized.
@@ -192,47 +211,43 @@ test.describe('Neo.menu.Model declared fields', () => {
         test('it is registered at all', () => {
             // Guards every assertion below: a helper that silently returned undefined would make
             // them all vacuously pass, since `undefined` is also the "no match" answer.
-            expect(typeof clickDelegate(menu)).toBe('function')
+            expect(typeof clickDelegate(menu)).toBe('string');
+            expect(clickDelegate(menu)).toBe(menu.getNavigableItemSelector())
         });
 
         test('an ordinary item matches; a separator and a disabled item do not', () => {
-            const delegate = clickDelegate(menu);
-
-            expect(delegate([node('neo-list-item')])).toBe(0);
-            expect(delegate([node('neo-list-item', 'neo-menu-separator')])).toBeUndefined();
-            expect(delegate([node('neo-list-item', 'neo-disabled')])).toBeUndefined();
-            expect(delegate([node('neo-list-item', 'neo-list-header')])).toBeUndefined();
-            expect(delegate([node('something-else')])).toBeUndefined()
+            expect(delegateIndex(menu, [node('neo-list-item')])).toBe(0);
+            expect(delegateIndex(menu, [node('neo-list-item', 'neo-menu-separator')])).toBeUndefined();
+            expect(delegateIndex(menu, [node('neo-list-item', 'neo-disabled')])).toBeUndefined();
+            expect(delegateIndex(menu, [node('neo-list-item', 'neo-list-header')])).toBeUndefined();
+            expect(delegateIndex(menu, [node('something-else')])).toBeUndefined()
         });
 
         test('it walks the path and returns the index of the first eligible node', () => {
-            const delegate = clickDelegate(menu);
-
-            expect(delegate([node('neo-content'), node('neo-list-item')])).toBe(1)
+            expect(delegateIndex(menu, [node('neo-content'), node('neo-list-item')])).toBe(1)
         });
 
         test('CONTROL: a plain list DOES match a separator-classed node', () => {
             // The causal arm. `list.Base` does not know about separators, so its delegate accepts
             // one — which is what a menu's would do too if `menu.List` had not extended the config.
             // Without this, the assertions above could hold for a delegate that rejects everything.
-            const plain    = Neo.create(BaseList, {appName, store: {data: []}}),
-                  delegate = clickDelegate(plain);
+            const plain = Neo.create(BaseList, {appName, store: {data: []}});
 
-            expect(delegate([node('neo-list-item', 'neo-menu-separator')])).toBe(0);
-            expect(delegate([node('neo-list-item', 'neo-disabled')])).toBeUndefined();
+            expect(delegateIndex(plain, [node('neo-list-item', 'neo-menu-separator')])).toBe(0);
+            expect(delegateIndex(plain, [node('neo-list-item', 'neo-disabled')])).toBeUndefined();
 
             plain.destroy()
         });
 
         test('both consumers agree, which is the point of the shared config', () => {
-            // The navigator reads a CSS selector, the delegate reads class names. They are two
+            // The navigator reads the selector as CSS on the main thread, the delegate evaluates
+            // the same string against the serialized path in the App worker. They are two
             // expressions of one rule; the config exists so they cannot disagree.
-            const delegate = clickDelegate(menu),
-                  selector = menu.getNavigableItemSelector();
+            const selector = menu.getNavigableItemSelector();
 
             for (const cls of menu.nonInteractiveItemCls) {
                 expect(selector).toContain(`.${cls}`);
-                expect(delegate([node('neo-list-item', cls)])).toBeUndefined()
+                expect(delegateIndex(menu, [node('neo-list-item', cls)])).toBeUndefined()
             }
         });
 
