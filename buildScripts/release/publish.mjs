@@ -206,6 +206,30 @@ function getPrepareBlockers(state) {
 }
 
 /**
+ * @summary Sets the release version in `package.json` and its lock, changing nothing else in either file.
+ * `npm version` rewrites `package.json` through `JSON.stringify` and drops its aligned columns, so the version's value
+ * is replaced in place: the first match in `package.json`, and the lock's first two (its top level and its root package).
+ * @param {String} version The version the release sets.
+ * @throws {Error} When a file carries fewer version values than it should.
+ */
+function setReleaseVersion(version) {
+    const versionValue = /("version"\s*:\s*")[^"]*(")/g;
+
+    [['package.json', 1], ['package-lock.json', 2]].forEach(([file, count]) => {
+        const
+            filePath = path.join(root, file),
+            text     = fs.readFileSync(filePath, 'utf-8');
+        let n = 0;
+
+        const next = text.replace(versionValue, (match, before, after) => n++ < count ? `${before}${version}${after}` : match);
+
+        if (n < count) throw new Error(`${file} carries fewer than ${count} version values`);
+
+        fs.writeFileSync(filePath, next)
+    })
+}
+
+/**
  * @summary Checks the release PR body against the ticket it resolves, then runs the PR-body lint on it.
  * @param {Number} ticket   The preparation leaf the release PR resolves.
  * @param {String} bodyFile The release PR body.
@@ -280,7 +304,7 @@ function prepare(ticket, bodyFile) {
         runCommand(`git switch -c ${releaseBranch}`, 'Failed to create the release branch');
 
         // `package.json` and its lock take the version here; `prepare.mjs` below carries it into the files that print it
-        runCommand(`npm version ${newVersion} --no-git-tag-version`, 'Failed to set the release version');
+        setReleaseVersion(newVersion);
 
         dropReleasedNotes(newVersion);
 
