@@ -77,7 +77,7 @@ class Planning extends FeatureSection {
             "const links = [[1, 2], [2, 3], [3, 5], [3, 6], [5, 7], [6, 7], [7, 9], [9, 10]]",
             "    .map(([fromId, toId], id) => ({id, fromId, toId}));",
             "const fields = ['status', 'progress', 'order', 'assignees'].map(name => ({name}));",
-            "const plan   = {module: TaskStore, data: tasks, model: {module: TaskModel, fields}};",
+            "const plan   = {module: TaskStore, data: tasks, model: {module: TaskModel, fields}, rollupParents: true};",
             "",
             "class MainView extends Container {",
             "    static config = {",
