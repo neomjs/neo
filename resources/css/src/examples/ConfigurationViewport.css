@@ -76,12 +76,14 @@
             font-weight: 600;
         }
 
-        .neo-button-reset {
+        .neo-button-reset,
+        .neo-themeswitcher {
             font-size: 12px;
         }
 
-        .neo-button-theme-switch {
-            font-size: 12px;
+        /* The glyph keeps its 16px box on the text's 12px line, so the switcher stays as tall as Reset */
+        .neo-themeswitcher .neo-button-glyph {
+            margin-block: -2px;
         }
     }
 
@@ -237,7 +239,7 @@
         }
 
         .neo-button-reset,
-        .neo-button-theme-switch {
+        .neo-themeswitcher {
             font-size : 14px !important;
             min-height: 44px !important;
             min-width : 44px !important;

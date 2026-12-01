@@ -73,12 +73,13 @@ import FunctionalMainContainer from '../../../../examples/functional/hostCompone
 import TabMainContainer        from '../../../../examples/tab/container/MainContainer.mjs';
 import TabOverflow             from '../../../../src/tab/plugin/Overflow.mjs';
 import Store                   from '../../../../src/data/Store.mjs';
+import ThemeSwitcher           from '../../../../src/button/ThemeSwitcher.mjs';
 import * as formatConfig       from '../../../../examples/workbench/formatConfig.mjs';
 
 const {cloneConfig, formatExampleCode} = formatConfig;
 
 test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)', () => {
-    test('renders stage and inspector with reset button and theme switch', async () => {
+    test('renders stage and inspector with reset button and theme switcher', async () => {
         const viewport = Neo.create(ButtonMainContainer, {
             autoMount: false
         });
@@ -109,10 +110,10 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         // Header toolbar buttons inside Inspector
         const headerToolbar = inspector.items[0];
         const resetBtn      = headerToolbar.items.find(item => item.cls?.includes('neo-button-reset') || item.text === 'Reset');
-        const themeBtn      = headerToolbar.items.find(item => item.cls?.includes('neo-button-theme-switch') || item.id?.includes('switchThemeButton'));
+        const switcher      = headerToolbar.items.find(item => item instanceof ThemeSwitcher);
 
         expect(resetBtn).toBeDefined();
-        expect(themeBtn).toBeDefined();
+        expect(switcher).toBeDefined();
 
         viewport.destroy();
     });
@@ -313,21 +314,24 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         viewport.destroy();
     });
 
-    test('theme switch cycles through available themes', async () => {
+    test('the theme switcher targets the workbench, whose one theme write re-themes the stage', async () => {
         const viewport = Neo.create(ButtonMainContainer, {
             autoMount: false
         });
 
-        const inspector     = viewport.items[1];
-        const headerToolbar = inspector.items[0];
-        const themeBtn      = headerToolbar.items.find(item => item.id === viewport.id + '__switchThemeButton');
-        expect(themeBtn).toBeDefined();
+        try {
+            const switcher = viewport.items[1].items[0].items.find(item => item instanceof ThemeSwitcher);
 
-        const initialText = themeBtn.text;
-        viewport.onSwitchTheme({component: themeBtn});
-        expect(themeBtn.text).not.toBe(initialText);
+            expect(switcher.target).toBe(viewport.id);
+            expect(switcher.activeTheme).toBe(viewport.theme);
 
-        viewport.destroy();
+            viewport.theme = 'neo-theme-teal-alloy-dark';
+
+            expect(switcher.activeTheme).toBe('neo-theme-teal-alloy-dark');
+            expect(viewport.exampleComponent.getTheme()).toBe('neo-theme-teal-alloy-dark')
+        } finally {
+            viewport.destroy()
+        }
     });
 
     test('code view renders the authored config at initial state and evaluates as valid Neo config', async () => {

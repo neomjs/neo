@@ -431,22 +431,22 @@ export function pairTileRegion(measures) {
 }
 
 /**
- * @summary Switches a workbench to the first theme of a PAIR_THEMES pass it offers. Its switch cycles through
- * `offered`, so a click is sent only while that theme is inactive: a workbench already on it needs none.
- * @param {String[]} offered The page's `Neo.config.themes`, which the workbench's theme switch cycles through.
+ * @summary Switches a workbench to the first theme of a PAIR_THEMES pass it offers. Its theme switcher picks a theme
+ * directly, so a pick is made only while that theme is inactive: a workbench already on it needs none.
+ * @param {String[]} offered The page's `Neo.config.themes`, which the workbench's theme switcher lists.
  * @param {String} scheme The pass: `dark` or `light`.
  * @param {Function} themeOf Resolves the theme the stage shows.
- * @param {Function} next Clicks the switch and resolves once the stage shows another theme.
+ * @param {Function} select Picks the given theme in the switcher and resolves once the stage shows it.
  * @returns {Promise<String>} The applied theme.
  */
-export async function applyTileTheme(offered, scheme, themeOf, next) {
+export async function applyTileTheme(offered, scheme, themeOf, select) {
     insist(Array.isArray(offered) && offered.length > 0, 'tile', 'the page reports no themes');
     const {themes} = PAIR_THEMES.find(pass => pass.scheme === scheme),
         wanted     = themes.find(theme => offered.includes(theme));
     insist(wanted, 'tile', `the workbench offers no ${scheme} theme (${themes.join(', ')})`);
-    for (let i = 0; i < offered.length && await themeOf() !== wanted; i++) await next();
+    await themeOf() !== wanted && await select(wanted);
     const theme = await themeOf();
-    insist(theme === wanted, 'tile', `the theme switch never reached ${wanted}`);
+    insist(theme === wanted, 'tile', `the theme switcher never reached ${wanted}`);
     return theme
 }
 
@@ -728,7 +728,8 @@ async function captureTile(browser, tile, manifest, baseUrl, output) {
         const page  = await context.newPage(), errors = [], measures = [], shots = [],
             target  = page.locator('.neo-example-container > *').first(),
             themeOf = () => page.locator('.neo-workbench-stage').first().evaluate(node => [...(node.closest('[class*="neo-theme-"]')?.classList ?? [])].find(cls => cls.startsWith('neo-theme-')) ?? null),
-            next    = async () => {const before = await themeOf(); await page.locator('.neo-button-theme-switch').first().click(); await expect.poll(themeOf).not.toBe(before)};
+            // The switcher's menu lists the window's themes in `Neo.config.themes` order, so `offered` indexes its items
+            select  = async theme => {await page.locator('.neo-workbench .neo-themeswitcher').first().click(); await page.locator('.neo-themeswitcher-menu [role="menuitemradio"]').nth(offered.indexOf(theme)).click(); await expect.poll(themeOf).toBe(theme)};
         page.setDefaultTimeout(15000);
         page.on('pageerror', error => errors.push(error.message));
         await page.goto(url.href, {waitUntil: 'domcontentloaded', timeout: 30000});
@@ -738,7 +739,7 @@ async function captureTile(browser, tile, manifest, baseUrl, output) {
             // component alone (the stage's other items, a field's states, keep their place unpainted), at the entry's
             // capture size, which narrows a wide component so its text stays legible at the tile's width
             present = async scheme => {
-                const theme = await applyTileTheme(offered, scheme, themeOf, next);
+                const theme = await applyTileTheme(offered, scheme, themeOf, select);
                 await page.locator('.neo-example-container > :not(:first-child)').evaluateAll(nodes => nodes.forEach(node => node.style.visibility = 'hidden'));
                 if (tile.width || tile.height) await target.evaluate((node, {width, height}) => {
                     width  && Object.assign(node.style, {width : `${width}px`,  maxWidth : `${width}px`, minWidth : 0});

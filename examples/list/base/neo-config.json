@@ -3,5 +3,14 @@
     "basePath"        : "../../../",
     "environment"     : "development",
     "mainPath"        : "./Main.mjs",
-    "mainThreadAddons": ["DragDrop", "Navigator", "Stylesheet"]
+    "mainThreadAddons": ["DragDrop", "Navigator", "Stylesheet"],
+    "themes"          : [
+        "neo-theme-light",            "neo-theme-dark",
+        "neo-theme-neo-light",        "neo-theme-neo-dark",
+        "neo-theme-material-light",   "neo-theme-material-dark",
+        "neo-theme-blue-slate-light", "neo-theme-blue-slate-dark",
+        "neo-theme-mnemosyne-light",  "neo-theme-mnemosyne-dark",
+        "neo-theme-teal-alloy-light", "neo-theme-teal-alloy-dark",
+        "neo-theme-cyberpunk"
+    ]
 }
