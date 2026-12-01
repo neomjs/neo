@@ -134,3 +134,156 @@ test.describe('Neo.data.TreeStore data assignment replaces the nodes the store h
             .toEqual({count: 1, hidden: null, parent: null, kept: 'New'})
     })
 });
+
+
+test.describe('Neo.data.Store source readiness', () => {
+    const stores = [];
+
+    function createStore(config={}) {
+        const store = Neo.create(Store, {model, ...config});
+        stores.push(store);
+        return store
+    }
+
+    test.afterEach(() => stores.splice(0).reverse().forEach(store => store.destroy()));
+
+    for (const [state, data] of [['populated', saved], ['empty', []]]) {
+        test(`a source-backed Store starts ready with an already loaded ${state} source`, async () => {
+            const source = createStore({data});
+            await source.ready();
+
+            expect(source.isLoaded).toBe(true);
+
+            const view = createStore({sourceId: source.id}),
+                  notifications = [];
+
+            view.on('load', ({items}) => notifications.push({ready: view.isLoaded, ids: items.map(item => item.id)}));
+            await view.ready();
+
+            expect(view.isLoaded).toBe(true);
+            expect(view.items.map(item => item.id)).toEqual(data.map(item => item.id));
+            await expect.poll(() => notifications).toEqual([{ready: true, ids: data.map(item => item.id)}]);
+        });
+    }
+
+    test('a cold source notifies its view of readiness after the first mirrored records arrive', async () => {
+        const source = createStore(),
+              view   = createStore({sourceId: source.id}),
+              ready  = [];
+
+        await view.ready();
+        expect(view.isLoaded).toBe(false);
+        view.on('load', ({items}) => {
+            if (view.isLoaded) {
+                ready.push(items.map(item => item.id))
+            }
+        });
+
+        source.add(saved);
+
+        await expect.poll(() => ready).toEqual([['a', 'b']]);
+        expect(view.get('a')).toBe(source.get('a'));
+    });
+
+    test('a payloadless load reports readiness only for the Store that emitted it', async () => {
+        const source      = createStore(),
+              replacement = createStore(),
+              ready       = [];
+        let view;
+
+        // Observable snapshots the listeners before dispatch. This one replaces the source
+        // before the old source's readiness callback sees the same event.
+        source.on('load', () => {view.sourceId = replacement.id});
+        view = createStore({sourceId: source.id});
+        await view.ready();
+
+        view.on('load', ({items}) => {
+            if (view.isLoaded) {
+                ready.push(items.length)
+            }
+        });
+
+        source.isLoaded = true;
+        source.fire('load');
+        replacement.isLoaded = true;
+        await Promise.resolve();
+
+        expect(view.isLoaded).toBe(false);
+        expect(ready).toEqual([]);
+
+        replacement.fire('load');
+
+        await expect.poll(() => ready).toEqual([0]);
+        expect(view.isLoaded).toBe(true);
+    });
+
+    test('a replacement source owns readiness, including an empty load without a mutation', async () => {
+        const source      = createStore(),
+              replacement = createStore(),
+              view        = createStore({sourceId: source.id}),
+              ready       = [];
+
+        await view.ready();
+
+        source.add(saved);
+        view.sourceId = replacement.id;
+        await Promise.resolve();
+
+        expect(view.isLoaded).toBe(false);
+        expect(view.count).toBe(0);
+
+        view.on('load', ({items}) => {
+            if (view.isLoaded) {
+                ready.push(items.length)
+            }
+        });
+
+        replacement.pipeline.read = async () => ({data: []});
+        await replacement.load();
+
+        expect(replacement.isLoaded).toBe(true);
+        await expect.poll(() => ready).toEqual([0]);
+        expect(view.count).toBe(0);
+    });
+});
+
+test.describe('Neo.data.Store publishes a fill as loaded (#22844)', () => {
+    const stores = [];
+
+    function createStore(config={}) {
+        const store = Neo.create(Store, {model, ...config});
+        stores.push(store);
+        return store
+    }
+
+    test.afterEach(() => stores.splice(0).forEach(store => store.destroy()));
+
+    for (const fill of ['data', 'add']) {
+        test(`a load listener sees isLoaded inside a ${fill} fill`, async () => {
+            const store = createStore(),
+                  seen  = [];
+
+            await store.ready();
+            store.on('load', () => seen.push(store.isLoaded));
+
+            if (fill === 'data') {
+                store.data = saved
+            } else {
+                store.add(saved)
+            }
+
+            expect(seen).toEqual([true])
+        })
+    }
+
+    test('a chunked add publishes its final load as loaded', async () => {
+        const store = createStore({initialChunkSize: 1}),
+              seen  = [];
+
+        await store.ready();
+        store.on('load', ({postChunkLoad}) => seen.push({loaded: store.isLoaded, postChunkLoad: !!postChunkLoad}));
+        store.add(saved, false);
+
+        expect(seen.at(-1)).toEqual({loaded: true, postChunkLoad: true})
+    })
+});

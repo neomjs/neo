@@ -2,8 +2,9 @@ import {test, expect} from '@playwright/test';
 
 /**
  * The native `<progress>` draws its track in the platform's light or dark palette. Every theme
- * declares which one it is in `--neo-color-scheme` (its `Global.css`), and `Progress.css` hands
- * that declaration to the component, as `Select.css` does for the select field.
+ * declares which one it is in `--neo-color-scheme` (its `Global.css`), and `src/Global.css` sets
+ * `color-scheme: var(--neo-color-scheme)` on `:root:has(> [class*="neo-theme-"]), [class*="neo-theme-"]`
+ * so `<progress>` inherits it.
  *
  * Component tier: the value is a computed style on a live document. The switch swaps the
  * `neo-theme-*` class on the themed nodes, as `dashboard/ThemeColorSchemeStaging.spec.mjs` does,
@@ -61,6 +62,55 @@ test.describe('Neo.component.Progress', () => {
             // Non-vacuity: without the theme's sheet in the fixture, both reads would come back empty
             expect(schemes.declared, `${theme} declares a scheme`).toBe(scheme);
             expect(schemes.used, 'the track uses the declared scheme').toBe(scheme)
+        })
+    }
+
+    test('the fill takes the theme accent role', async ({page}) => {
+        const fill = await page.evaluate(id => {
+            const progress = document.getElementById(id),
+                  probe    = document.createElement('div');
+
+            probe.style.accentColor = 'var(--neo-color-text-accent)';
+            progress.parentNode.appendChild(probe);
+
+            const result = {accent: getComputedStyle(probe).accentColor, used: getComputedStyle(progress).accentColor};
+
+            probe.remove();
+            return result
+        }, componentId);
+
+        // Non-vacuity: a theme without the role, or a missing binding, leaves the browser's `auto`
+        expect(fill.accent, 'Neo Light declares an accent role').not.toBe('auto');
+        expect(fill.used, 'the fill uses the accent role').toBe(fill.accent)
+    })
+});
+
+/**
+ * The fixture above loads the default theme sheets only. The kitchen sink loads every built theme
+ * and starts in the one `?theme=` names, as `PhotoStrip.spec.mjs` does with its example.
+ */
+test.describe('Neo.component.Progress fill across theme pairs', () => {
+    for (const theme of ['neo-theme-material-light', 'neo-theme-material-dark', 'neo-theme-neo-light', 'neo-theme-neo-dark']) {
+        test(`${theme}: the fill takes the theme accent role`, async ({page}) => {
+            await page.goto(`/examples/theme/kitchenSink/index.html?theme=${theme}`);
+
+            const progress = page.locator(`.${theme} .neo-progress-wrapper progress`).first();
+            await expect(progress).toBeVisible();
+
+            const fill = await progress.evaluate(node => {
+                const probe = document.createElement('div');
+
+                probe.style.accentColor = 'var(--neo-color-text-accent)';
+                node.parentNode.appendChild(probe);
+
+                const result = {accent: getComputedStyle(probe).accentColor, used: getComputedStyle(node).accentColor};
+
+                probe.remove();
+                return result
+            });
+
+            expect(fill.accent, `${theme} declares an accent role`).not.toBe('auto');
+            expect(fill.used, 'the fill uses the accent role').toBe(fill.accent)
         })
     }
 });

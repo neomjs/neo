@@ -23,6 +23,9 @@ Everything a real application needs is already in the box, built on one class sy
 *   **The data layer**: stores, models, state providers, selection models and routing.
 *   **Themes** that nest, so one part of an application can carry its own look.
 
+The class count of every family, and the command that reproduces it, is in the
+[Codebase Overview](../../guides/fundamentals/CodebaseOverview.md#component-library-the-batteries).
+
 ## Multi-Window Applications
 
 Neo.mjs runs one application across several browser windows without a desktop shell like Electron. All windows share

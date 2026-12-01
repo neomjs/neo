@@ -1,4 +1,5 @@
-import Component from './Base.mjs';
+import Component                              from './Base.mjs';
+import {reapplyOnThemeMap, resolveThemeValue} from '../util/Theme.mjs';
 
 /**
  * @class Neo.component.Canvas
@@ -47,7 +48,7 @@ class Canvas extends Component {
          * Maps a Neo theme onto the light/dark hint a renderer needs.
          *
          * A map rather than a substring test on the theme name, because the name does not carry the
-         * answer: `neo-theme-cyberpunk` is dark — `--neo-background-color: #0d1117`, and its own
+         * answer: `neo-theme-cyberpunk` is dark — `--neo-global-background-color: #0d1117`, and its own
          * `--neo-color-scheme` says `dark` — and is named neither. Every theme declares that token,
          * but the main-thread reader for it is protected and absent from the app remote manifest, so
          * a component in the App Worker cannot ask, and a renderer registration needs the answer
@@ -56,11 +57,13 @@ class Canvas extends Component {
          * @member {Object} themeMap
          */
         themeMap: {
-            'neo-theme-cyberpunk': 'dark',
-            'neo-theme-dark'     : 'dark',
-            'neo-theme-light'    : 'light',
-            'neo-theme-neo-dark' : 'dark',
-            'neo-theme-neo-light': 'light'
+            'neo-theme-cyberpunk'     : 'dark',
+            'neo-theme-dark'          : 'dark',
+            'neo-theme-light'         : 'light',
+            'neo-theme-material-dark' : 'dark',
+            'neo-theme-material-light': 'light',
+            'neo-theme-neo-dark'      : 'dark',
+            'neo-theme-neo-light'     : 'light'
         },
         /**
          * @member {Object} _vdom={tag: 'canvas'}
@@ -70,12 +73,119 @@ class Canvas extends Component {
     }
 
     /**
+     * Worker-lifetime counter ensuring transfer tokens stay unique even if a destroyed Canvas ID is recreated.
+     * @member {Number} #nextTransferId=0
+     * @private
+     * @static
+     */
+    static #nextTransferId = 0
+    /**
+     * Transfer token of the currently confirmed offscreen surface, used to fence delayed `unregisterCanvas` calls.
+     * @member {String|null} #activeTransferId=null
+     * @private
+     */
+    #activeTransferId = null
+    /**
+     * Monotonic token invalidating in-flight offscreen transfer attempts across unmount, window move, or destroy.
+     * @member {Number} #mountGeneration=0
+     * @private
+     */
+    #mountGeneration = 0
+
+    /**
+     * @returns {String|null}
+     */
+    get activeTransferId() {
+        return this.#activeTransferId
+    }
+
+    /**
      * @summary Lets a worker-backed subclass refuse transfer while retaining the ordinary component mount lifecycle.
      * @returns {Boolean}
      * @protected
      */
     get canTransferOffscreenCanvas() {
         return true
+    }
+
+    /**
+     * @summary Settles any parked transfer callback as cancelled so a superseded mount attempt cannot hang.
+     * @param {String} [id=this.getCanvasId()]
+     * @private
+     */
+    #cancelPendingRegistration(id=this.getCanvasId()) {
+        const callback = this.registerCanvasCallbacks?.[id];
+
+        if (callback) {
+            delete this.registerCanvasCallbacks[id];
+            callback(false)
+        }
+    }
+
+    /**
+     * @summary Transfers the mounted `<canvas>` element in `this.windowId` to the Canvas Worker, retrying briefly if
+     * the destination window's DOM delta has not landed yet.
+     * @param {String} id
+     * @param {Number} generation
+     * @returns {Promise<void>}
+     * @private
+     */
+    async #transferOffscreenCanvas(id, generation) {
+        let me = this;
+
+        me.registerCanvasCallbacks ??= {};
+
+        for (let attempt = 0; attempt < 60; attempt++) {
+            if (me.isDestroyed || !me.mounted || generation !== me.#mountGeneration) {
+                return
+            }
+
+            let {windowId} = me,
+                transferId = `${me.id}:${++Canvas.#nextTransferId}`,
+                callback, outcome, promise;
+
+            promise = new Promise(resolve => {
+                callback = confirmed => {
+                    if (me.registerCanvasCallbacks?.[id] === callback) {
+                        delete me.registerCanvasCallbacks[id]
+                    }
+
+                    resolve(confirmed !== false)
+                };
+                callback.transferId            = transferId;
+                me.registerCanvasCallbacks[id] = callback
+            });
+
+            try {
+                outcome = await Neo.main.DomAccess.transferCanvasToWorker({
+                    componentId: me.id,
+                    nodeId     : id,
+                    transferId,
+                    windowId
+                })
+            } catch {
+                me.#cancelPendingRegistration(id);
+                return
+            }
+
+            if (outcome?.transferred === false) {
+                me.#cancelPendingRegistration(id);
+
+                if (outcome.reason === 'missing-node') {
+                    await me.timeout(30);
+                    continue
+                }
+
+                return
+            }
+
+            if (await promise && !me.isDestroyed && me.mounted && generation === me.#mountGeneration && me.windowId === windowId) {
+                me.#activeTransferId   = transferId;
+                me.offscreenRegistered = true
+            }
+
+            return
+        }
     }
 
     /**
@@ -102,14 +212,21 @@ class Canvas extends Component {
     async afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
 
-        let me                    = this,
-            id                    = me.getCanvasId(),
-            {offscreen, windowId} = me;
+        let me          = this,
+            generation  = ++me.#mountGeneration,
+            id          = me.getCanvasId(),
+            {offscreen} = me;
+
+        me.#cancelPendingRegistration(id);
 
         if (value) {
             if (offscreen && !me.canTransferOffscreenCanvas) return;
 
             await me.timeout(30); // next rAF tick
+
+            if (me.isDestroyed || !me.mounted || generation !== me.#mountGeneration) {
+                return
+            }
 
             if (me.monitorSize) {
                 me.addDomListeners([{
@@ -120,29 +237,20 @@ class Canvas extends Component {
             }
 
             if (offscreen && me.canTransferOffscreenCanvas) {
-                me.registerCanvasCallbacks ??= {};
-
-                let promise = new Promise(resolve => {
-                    me.registerCanvasCallbacks[id] = resolve;
-                });
-
-                Neo.main.DomAccess.transferCanvasToWorker({
-                    componentId: me.id,
-                    nodeId     : id,
-                    windowId
-                });
-
-                await promise;
-                me.offscreenRegistered = true;
+                await me.#transferOffscreenCanvas(id, generation)
             }
         } else {
             // an unmounted canvas shows nothing
             me.drawn = false;
 
             if (offscreen) {
+                let transferId = me.#activeTransferId;
+                me.#activeTransferId = null;
+
                 if (me.offscreenRegistered) {
                     Neo.worker.Canvas.unregisterCanvas({
                         nodeId  : id,
+                        ...(transferId ? {transferId} : {}),
                         windowId: me.windowId
                     })
                 }
@@ -154,7 +262,8 @@ class Canvas extends Component {
 
 
     /**
-     * Triggered after the windowId config got changed
+     * @summary Releases any prior window's offscreen registration when `windowId` moves to a new window, and schedules
+     * re-registration when a cross-window container move left the descendant mounted.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
@@ -162,22 +271,69 @@ class Canvas extends Component {
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
 
+        let me         = this,
+            generation = ++me.#mountGeneration,
+            id         = me.getCanvasId();
+
+        me.#cancelPendingRegistration(id);
+
         if (oldValue) {
-            let me = this;
+            let transferId = me.#activeTransferId;
+            me.#activeTransferId = null;
+
+            if (me.offscreen && me.offscreenRegistered) {
+                Neo.worker.Canvas.unregisterCanvas({
+                    nodeId  : id,
+                    ...(transferId ? {transferId} : {}),
+                    windowId: oldValue
+                })
+            }
 
             me.drawn               = false;
             me.offscreenRegistered = false
         }
+
+        if (value && oldValue && value !== oldValue && me.mounted && me.offscreen && me.canTransferOffscreenCanvas) {
+            me.timeout(30).then(() => {
+                if (!me.isDestroyed && me.mounted && generation === me.#mountGeneration && me.windowId === value) {
+                    return me.#transferOffscreenCanvas(id, generation)
+                }
+            })
+        }
+    }
+
+    /**
+     * @summary Sends the resolved color scheme to whatever renders this canvas. Subclasses with a renderer
+     * implement it; {@link #construct} has it called again once the theme map arrives.
+     * @protected
+     */
+    applyColorScheme() {}
+
+    /**
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+        reapplyOnThemeMap(this)
     }
 
     /**
      * @param {...*} args
      */
     destroy(...args) {
-        if (this.offscreenRegistered) {
+        let me         = this,
+            id         = me.getCanvasId(),
+            transferId = me.#activeTransferId;
+
+        me.#activeTransferId = null;
+        me.#mountGeneration++;
+        me.#cancelPendingRegistration(id);
+
+        if (me.offscreenRegistered) {
             Neo.worker.Canvas.unregisterCanvas({
-                nodeId  : this.getCanvasId(),
-                windowId: this.windowId
+                nodeId  : id,
+                ...(transferId ? {transferId} : {}),
+                windowId: me.windowId
             })
         }
 
@@ -221,13 +377,13 @@ class Canvas extends Component {
      * component's own theme first, so a canvas declaring one is not overruled by the scope it sits in.
      *
      * Pure and synchronous, so a renderer registration can carry the answer rather than correct it
-     * afterwards, and an unmapped theme yields `'light'` — adding a theme cannot silently repaint an
-     * existing app.
+     * afterwards. A theme {@link #themeMap} does not name answers with the scheme it declares
+     * (`--neo-color-scheme`, read by the theme build), and `'light'` until the theme map arrives.
      * @returns {'dark'|'light'}
      * @protected
      */
     resolveColorScheme() {
-        return this.themeMap[this.getTheme()] ?? 'light'
+        return resolveThemeValue(this.getTheme(), this.themeMap, {dark: 'dark', light: 'light'}) ?? 'light'
     }
 }
 

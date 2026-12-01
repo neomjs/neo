@@ -103,7 +103,11 @@ for (const [example, scroll] of [['zoom', 2400], ['basic', 300]]) {
             await expect.poll(() => inGantt(page, gantt => gantt.timeAxis.tickUnit)).toBe('day')
         }
 
-        await page.locator('.neo-grid-horizontal-scrollbar').evaluate((el, value) => {el.scrollLeft = value}, scroll);
+        const scrollbar = page.locator('.neo-grid-horizontal-scrollbar');
+
+        // The App Worker can report the new zoom before the browser applies its scrollbar width.
+        await expect.poll(() => scrollbar.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThanOrEqual(scroll);
+        await scrollbar.evaluate((el, value) => {el.scrollLeft = value}, scroll);
         await expect.poll(() => inGantt(page, gantt => gantt.timelineColumn.scrollLeft)).toBe(scroll);
 
         const {table, chart} = await regions(page);

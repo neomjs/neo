@@ -40,7 +40,7 @@ export default defineComponent({
                     bind        : {store: 'stores.emails'},
                     reference   : 'inbox',
                     wrapperStyle: {height: '100%', width: '100%'},
-                    viewConfig  : {selectionModel: {module: RowModel}},
+                    view        : {selectionModel: {module: RowModel}},
                     columns     : [
                         {dataField: 'sender', text: 'Sender', width: 160},
                         {dataField: 'title', text: 'Subject', flex: 1, minWidth: 180},

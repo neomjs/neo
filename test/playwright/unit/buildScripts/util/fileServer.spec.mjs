@@ -20,6 +20,243 @@ import {
 
 const SCRIPT = fileURLToPath(new URL('../../../../../buildScripts/util/fileServer.mjs', import.meta.url));
 
+test.describe('fileServer pathname mounts', () => {
+    let root, server, base;
+    const quiet = {onListening() {}, onRequest() {}},
+          write = (file, content) => {
+              fs.mkdirSync(path.dirname(path.join(root, file)), {recursive: true});
+              fs.writeFileSync(path.join(root, file), typeof content === 'string' ? content : JSON.stringify(content))
+          };
+
+    test.beforeAll(async () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-spa-server-'));
+        write('package.json', {neo: {spaRoot: 'apps/portal'}});
+        for (const folder of ['apps/route', 'apps/portal', 'dist/production/apps/route']) {
+            write(`${folder}/neo-config.json`, {routerMode: 'pathname', routerIgnorePaths: ['/examples/tree/']});
+            write(`${folder}/index.html`, `<!doctype html><head><base href="/${folder}/"></head><title>${folder}</title>`)
+        }
+        write('apps/hash/neo-config.json', {routerMode: 'hash'});
+        write('apps/hash/index.html', '<title>hash</title>');
+        write('docs/neo-config.json', {appPath: 'docs/app.mjs'});
+        write('docs/index.html', '<title>standalone-docs</title>');
+        write('examples/charts/neo-config.json', {appPath: 'examples/charts/app.mjs'});
+        write('examples/charts/index.html', '<title>standalone-charts</title>');
+        write('examples/dialog/neo-config.json', {appPath: 'examples/dialog/app.mjs'});
+        write('examples/dialog/index.html', '<title>standalone-dialog</title>');
+        write('apps/route/data.json', '{"real":true}');
+        write('apps/route/license', 'physical extensionless file');
+        write('examples/tree/item.txt', 'tree');
+        write('.env', 'secret');
+        server = createFileServer({root, freshness: quiet});
+        base = `http://localhost:${await listen(server, {port: 0, strict: true})}`
+    });
+    test.afterAll(() => {
+        server.closeAllConnections(); server.close();
+        fs.rmSync(root, {recursive: true, force: true})
+    });
+
+    test('GET and HEAD deep routes serve the nearest pathname shell, including dist mounts', async () => {
+        for (const mount of ['/apps/route', '/dist/production/apps/route']) {
+            const response = await fetch(`${base}${mount}/users/42?view=compact`),
+                  head     = await fetch(`${base}${mount}/users/42`, {method: 'HEAD'});
+            expect(response.status).toBe(200);
+            expect(response.headers.get('content-type')).toMatch(/^text\/html/);
+            expect(await response.text()).toContain(`<title>${mount.slice(1)}</title>`);
+            expect(head.status).toBe(200);
+            expect(await head.text()).toBe('')
+        }
+    });
+
+    test('real files win and missing static assets never become HTML', async () => {
+        expect(await (await fetch(`${base}/apps/route/license`)).text()).toBe('physical extensionless file');
+        expect(await (await fetch(`${base}/apps/route/data.json`)).json()).toEqual({real: true});
+        for (const file of ['Missing.mjs', 'Missing.CSS', 'photo.avif', 'archive.zip']) {
+            expect((await fetch(`${base}/apps/route/${file}`)).status, file).toBe(404)
+        }
+        expect((await fetch(`${base}/.env`)).status).toBe(404);
+        expect(await rawStatus(base, '/apps/route/%2e%2e/%2e%2e/.env')).toBe(404)
+    });
+
+    test('root app aliases redirect with 307 before the physical index can be served, preserving search', async () => {
+        for (const alias of ['/apps/portal', '/apps/portal/', '/apps/portal/index.html']) {
+            const response = await fetch(`${base}${alias}?view=compact`, {redirect: 'manual'});
+            expect(response.status, alias).toBe(307);
+            expect(response.headers.get('location')).toBe('/?view=compact')
+        }
+        expect(await (await fetch(`${base}/learn/Introduction`)).text()).toContain('<title>apps/portal</title>');
+        expect(await (await fetch(`${base}/`)).text()).toContain('<title>apps/portal</title>')
+    });
+
+    test('classifies the raw path before trimming slashes and keeps ignored directories and non-catalog standalone demos static', async () => {
+        write('apps/portal/neo-config.json', {
+            routerMode       : 'pathname',
+            routerIgnorePaths: ['^/examples/(?:[^/]+/|(?!(?:charts|dialogs|tree)$)[^/]+$)', '^/docs/']
+        });
+        const later = new Date(Date.now() + 500);
+        fs.utimesSync(path.join(root, 'apps/portal/neo-config.json'), later, later);
+
+        const ignored          = await fetch(`${base}/examples/tree/`),
+              managed          = await fetch(`${base}/examples/tree`, {redirect: 'manual'}),
+              portalCharts     = await fetch(`${base}/examples/charts`, {redirect: 'manual'}),
+              standaloneCharts = await fetch(`${base}/examples/charts/`, {redirect: 'manual'}),
+              missingCharts    = await fetch(`${base}/examples/charts/missing`),
+              portalDialogs    = await fetch(`${base}/examples/dialogs`, {redirect: 'manual'}),
+              dialogRedirect   = await fetch(`${base}/examples/dialog?theme=dark`, {redirect: 'manual'}),
+              standaloneDialog = await fetch(`${base}/examples/dialog/?theme=dark`, {redirect: 'manual'}),
+              portalDocs       = await fetch(`${base}/docs`, {redirect: 'manual'}),
+              standaloneDocs   = await fetch(`${base}/docs/`, {redirect: 'manual'}),
+              missingDocs      = await fetch(`${base}/docs/missing`),
+              canonical        = await fetch(`${base}/apps/route/users/42/?x=1`, {redirect: 'manual'});
+        expect(await ignored.text()).toContain('item.txt');
+        expect(await managed.text()).toContain('<title>apps/portal</title>');
+        expect(portalCharts.status).toBe(200);
+        expect(await portalCharts.text()).toContain('<title>apps/portal</title>');
+        expect(standaloneCharts.status).toBe(200);
+        expect(await standaloneCharts.text()).toContain('<title>standalone-charts</title>');
+        expect(missingCharts.status).toBe(404);
+        expect(portalDialogs.status).toBe(200);
+        expect(await portalDialogs.text()).toContain('<title>apps/portal</title>');
+        expect(dialogRedirect.status).toBe(301);
+        expect(dialogRedirect.headers.get('location')).toBe('/examples/dialog/?theme=dark');
+        expect(standaloneDialog.status).toBe(200);
+        expect(await standaloneDialog.text()).toContain('<title>standalone-dialog</title>');
+        expect(portalDocs.status).toBe(200);
+        expect(await portalDocs.text()).toContain('<title>apps/portal</title>');
+        expect(standaloneDocs.status).toBe(200);
+        expect(await standaloneDocs.text()).toContain('<title>standalone-docs</title>');
+        expect(missingDocs.status).toBe(404);
+        expect(canonical.status).toBe(307);
+        expect(canonical.headers.get('location')).toBe('/apps/route/users/42?x=1')
+    });
+
+    test('hash-mode spaRoot serves index.html at /, 307-redirects aliases preserving #/x to /#/x, and keeps deep paths 404', async () => {
+        write('apps/hashroot/neo-config.json', {appPath: 'apps/hashroot/app.mjs', mainPath: './main.mjs'});
+        write('apps/hashroot/app.mjs', 'export const booted = true;');
+        write('apps/hashroot/index.html', '<!doctype html><head><base href="/apps/hashroot/"></head><title>hashroot</title>');
+
+        const isolated = createFileServer({root, spaRoot: 'apps/hashroot', freshness: quiet}),
+              url      = `http://localhost:${await listen(isolated, {port: 0, strict: true})}`;
+        try {
+            const rootGet  = await fetch(url + '/'),
+                  rootHead = await fetch(url + '/', {method: 'HEAD'}),
+                  rootHtml = await rootGet.text();
+            expect(rootGet.status).toBe(200);
+            expect(rootHtml).toContain('<title>hashroot</title>');
+            expect(rootHead.status).toBe(200);
+            expect(await rootHead.text()).toBe('');
+
+            for (const alias of ['/apps/hashroot', '/apps/hashroot/', '/apps/hashroot/index.html']) {
+                const redirect = await fetch(`${url}${alias}?theme=dark`, {redirect: 'manual'});
+                expect(redirect.status, alias).toBe(307);
+                expect(redirect.headers.get('location')).toBe('/?theme=dark')
+            }
+
+            // Simulate browser navigation to /apps/hashroot/index.html#/x: HTTP 307 -> /, fragment preserved as /#/x,
+            // and MicroLoader resolves ./neo-config.json + appPath via <base href="/apps/hashroot/">.
+            const initial = new URL(`${url}/apps/hashroot/index.html#/x`),
+                  hop     = await fetch(initial, {redirect: 'manual'}),
+                  landed  = new URL(hop.headers.get('location'), initial);
+            landed.hash        = initial.hash;
+            const landedDoc    = await (await fetch(landed)).text(),
+                  baseHref     = landedDoc.match(/<base\s+href="([^"]+)"/i)?.[1],
+                  documentBase = new URL(baseHref, landed),
+                  bootConfig   = await (await fetch(new URL('./neo-config.json', documentBase))).json(),
+                  bootModule   = await (await fetch(new URL(bootConfig.appPath, landed.origin))).text();
+
+            expect(hop.status).toBe(307);
+            expect(landed.pathname + landed.hash).toBe('/#/x');
+            expect(landedDoc).toContain('<title>hashroot</title>');
+            expect(bootConfig.appPath).toBe('apps/hashroot/app.mjs');
+            expect(bootModule).toContain('export const booted = true;');
+            expect((await fetch(url + '/x')).status).toBe(404);
+            expect(await (await fetch(url + '/examples/tree/')).text()).toContain('item.txt')
+        } finally {
+            isolated.closeAllConnections();
+            isolated.close()
+        }
+    });
+
+    test('prints one startup warning naming <spaRoot>/index.html when <base href> is missing, and none when present', async () => {
+        write('apps/nobase/neo-config.json', {appPath: 'apps/nobase/app.mjs'});
+        write('apps/nobase/index.html', '<!doctype html><!-- <base href="/apps/nobase/"> --><title>nobase</title>');
+
+        const warnings     = [],
+              originalWarn = console.warn;
+        console.warn = (...args) => warnings.push(args.join(' '));
+        let missingServer, validServer;
+        try {
+            missingServer = createFileServer({root, spaRoot: 'apps/nobase', freshness: quiet});
+            await listen(missingServer, {port: 0, strict: true});
+            expect(warnings).toHaveLength(1);
+            expect(warnings[0]).toContain('apps/nobase/index.html');
+            expect(warnings[0]).toContain('<base href="/apps/nobase/">');
+
+            warnings.length = 0;
+            validServer = createFileServer({root, spaRoot: 'apps/portal', freshness: quiet});
+            await listen(validServer, {port: 0, strict: true});
+            expect(warnings).toEqual([])
+        } finally {
+            console.warn = originalWarn;
+            missingServer?.closeAllConnections(); missingServer?.close();
+            validServer?.closeAllConnections(); validServer?.close()
+        }
+    });
+
+    test('fallback retains native range, validator, method and Host behavior', async () => {
+        const first  = await fetch(`${base}/apps/route/home`),
+              tag    = first.headers.get('etag'),
+              range  = await fetch(`${base}/apps/route/home`, {headers: {Range: 'bytes=0-8'}}),
+              cached = await fetch(`${base}/apps/route/home`, {headers: {'If-None-Match': tag}});
+        expect(range.status).toBe(206);
+        expect(await range.text()).toBe('<!doctype');
+        expect(cached.status).toBe(304);
+        expect((await fetch(`${base}/apps/route/home`, {method: 'POST'})).status).toBe(405);
+        expect(await rawStatus(base, '/apps/route/home', 'rebind.example')).toBe(403)
+    });
+
+    test('no-spa-root disables only the root mount; hash apps never gain a fallback', async () => {
+        const isolated = createFileServer({root, spaRoot: false, freshness: quiet}),
+              url      = `http://localhost:${await listen(isolated, {port: 0, strict: true})}`;
+        try {
+            expect(await (await fetch(url + '/')).text()).toContain('<h1>/</h1>');
+            expect((await fetch(url + '/apps/hash/missing')).status).toBe(404);
+            expect((await fetch(url + '/apps/route/users/42')).status).toBe(200)
+        } finally {isolated.closeAllConnections(); isolated.close()}
+    });
+
+    test('config edits invalidate cached router mode and ignore paths', async () => {
+        const file     = 'apps/route/neo-config.json', target = path.join(root, file),
+              original = fs.readFileSync(target, 'utf8');
+        try {
+            write(file, {routerMode: 'hash'});
+            const later = new Date(Date.now() + 1000);
+            fs.utimesSync(target, later, later);
+            const isolated = createFileServer({root, spaRoot: false, freshness: quiet}),
+                  url      = `http://localhost:${await listen(isolated, {port: 0, strict: true})}`;
+            try {
+                expect((await fetch(url + '/apps/route/home')).status).toBe(404);
+                write(file, {routerMode: 'pathname', routerIgnorePaths: ['/blocked/']});
+                fs.utimesSync(target, new Date(+later + 1000), new Date(+later + 1000));
+                expect((await fetch(url + '/apps/route/home')).status).toBe(200);
+                expect((await fetch(url + '/apps/route/blocked/item')).status).toBe(404)
+            } finally {isolated.closeAllConnections(); isolated.close()}
+        } finally {write(file, original)}
+    });
+
+    test('CLI overrides the manifest and no-spa-root preserves the directory listing', async () => {
+        const argv = (...args) => ['node', SCRIPT, '--port', '0', '--no-open', ...args];
+        expect(parseOptions(argv('--spa-root', 'apps/route'), {}).spaRoot).toBe('apps/route');
+        expect(parseOptions(argv('--spa-root', 'apps/route', '--no-spa-root'), {}).spaRoot).toBe(false);
+        for (const flags of [['--spa-root', 'apps/route'], ['--no-spa-root']]) {
+            const active = await main({argv: argv(...flags), root, env: {}});
+            try {
+                const response = await fetch(`http://localhost:${active.address().port}/`), text = await response.text();
+                expect(text).toContain(flags[0] === '--spa-root' ? '<title>apps/route</title>' : '<h1>/</h1>')
+            } finally {active.closeAllConnections(); active.close()}
+        }
+    });
+});
+
 /**
  * @summary Resolves a port nothing listens on.
  * @returns {Promise<Number>}
@@ -365,4 +602,107 @@ test.describe('buildScripts/util/fileServer (#21215)', () => {
             }
         })
     }
+});
+
+/**
+ * @summary Pins a phone session: served pages carry the gesture recorder, and only a page of this
+ * server appends a trace, to a file outside the served root.
+ */
+test.describe('fileServer --record-gestures (#22869)', () => {
+    const quiet = {onListening() {}, onRequest() {}};
+
+    let base, outside, root, server, traceFile;
+
+    const post = (body, origin = base) => fetch(`${base}/__gesture-traces`, {
+        body, headers: {'Content-Type': 'application/json', ...(origin ? {Origin: origin} : {})}, method: 'POST'
+    });
+
+    test.beforeAll(async () => {
+        root      = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-record-root-'));
+        outside   = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-record-traces-'));
+        traceFile = path.join(outside, 'traces.ndjson');
+
+        fs.writeFileSync(path.join(root, 'index.html'), '<!DOCTYPE html>\n<html><head><title>page</title></head></html>');
+        fs.writeFileSync(path.join(root, 'bare.html'), '<p>bare</p>');
+        fs.writeFileSync(path.join(root, 'plain.txt'), 'plain');
+
+        server = createFileServer({root, freshness: quiet, gestureTraces: traceFile});
+        base   = `http://localhost:${await listen(server, {port: 0, strict: true})}`
+    });
+
+    test.afterAll(() => {
+        server.closeAllConnections();
+        server.close();
+        fs.rmSync(root, {force: true, recursive: true});
+        fs.rmSync(outside, {force: true, recursive: true})
+    });
+
+    test('inlines the recorder right after the doctype of every page, and into no other file', async () => {
+        for (const pathname of ['/', '/index.html']) {
+            const response = await fetch(base + pathname),
+                  html     = await response.text();
+
+            expect(html.startsWith('<!DOCTYPE html><script>(function recordGestures('), pathname).toBe(true);
+            expect(html).toContain('({"sink":"/__gesture-traces"})</script>\n<html><head><title>page</title></head></html>');
+            expect(response.headers.get('cache-control')).toBe('no-store');
+            expect(Number(response.headers.get('content-length'))).toBe(Buffer.byteLength(html))
+        }
+
+        const head = await fetch(`${base}/index.html`, {method: 'HEAD'});
+
+        expect(Number(head.headers.get('content-length'))).toBeGreaterThan(3000);
+        expect(await head.text()).toBe('');
+        expect((await (await fetch(`${base}/bare.html`)).text()).startsWith('<script>(function recordGestures(')).toBe(true);
+        expect(await (await fetch(`${base}/plain.txt`)).text()).toBe('plain')
+    });
+
+    test('appends each trace a page of this server POSTs as one JSON line', async () => {
+        const trace = {page: '/', target: 'stage', size: {width: 9, height: 9}, frames: [{t: 0, contacts: [{id: 'A', state: 'down', x: 1, y: 2}]}]};
+
+        expect((await post(JSON.stringify(trace))).status).toBe(204);
+        expect((await post(JSON.stringify({...trace, target: 'body'}))).status).toBe(204);
+        expect(fs.readFileSync(traceFile, 'utf8').split('\n')).toEqual([JSON.stringify(trace), JSON.stringify({...trace, target: 'body'}), ''])
+    });
+
+    test('refuses another origin, an oversized or malformed trace, and any trace while not recording', async () => {
+        const before = fs.existsSync(traceFile) ? fs.readFileSync(traceFile, 'utf8') : '',
+              frames = JSON.stringify({target: 'stage', frames: []});
+
+        expect((await post(frames, 'http://rebind.example')).status).toBe(403);
+        expect((await post(frames, null)).status).toBe(403);
+        expect((await post(JSON.stringify({target: 'stage', frames: [], pad: 'x'.repeat(1024 * 1024)}))).status).toBe(413);
+        expect((await post('not json')).status).toBe(400);
+        expect((await post(JSON.stringify({frames: []}))).status).toBe(400);
+        expect(fs.existsSync(traceFile) ? fs.readFileSync(traceFile, 'utf8') : '').toBe(before);
+
+        const plain     = createFileServer({root, freshness: quiet}),
+              plainBase = `http://localhost:${await listen(plain, {port: 0, strict: true})}`;
+
+        try {
+            const response = await fetch(`${plainBase}/__gesture-traces`, {body: frames, headers: {Origin: plainBase}, method: 'POST'});
+
+            expect(response.status).toBe(405);
+            expect(await (await fetch(`${plainBase}/index.html`)).text()).not.toContain('recordGestures')
+        } finally {
+            plain.closeAllConnections();
+            plain.close()
+        }
+    });
+
+    test('a trace file inside the served root fails at start; the flag reads into gestureTraces', () => {
+        const alias = path.join(outside, 'alias');
+
+        // A link that spells the root another way, and the filesystem root, which holds every path.
+        fs.rmSync(alias, {force: true});
+        fs.symlinkSync(root, alias);
+
+        for (const [served, inside] of [[root, root], [root, path.join(root, 'traces.ndjson')], [root, path.join(alias, 'traces.ndjson')], [path.parse(root).root, traceFile]]) {
+            expect(() => createFileServer({root: served, freshness: quiet, gestureTraces: inside}), inside).toThrow('outside the served root')
+        }
+
+        expect(() => createFileServer({root, freshness: quiet, gestureTraces: traceFile})).not.toThrow();
+
+        expect(parseOptions(['node', SCRIPT, '--record-gestures', traceFile], {})).toMatchObject({gestureTraces: traceFile});
+        expect(parseOptions(['node', SCRIPT], {})).not.toHaveProperty('gestureTraces')
+    });
 });

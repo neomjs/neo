@@ -1,0 +1,9 @@
+:where(.neo-theme-neo-light) {
+    --form-showcase-border-color    : #D3D7D2;
+    --form-showcase-muted-text-color: #454B42;
+}
+
+:where(.neo-theme-neo-dark) {
+    --form-showcase-border-color    : #43495C;
+    --form-showcase-muted-text-color: #989FB4;
+}

@@ -52,7 +52,7 @@ class MainView extends Viewport {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 In this example, we create a simple grid with two columns. The `dataField` in each column configuration maps to a
@@ -190,7 +190,7 @@ class MainView extends Viewport {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 This pattern is particularly beneficial for:
@@ -314,7 +314,7 @@ class MainView extends Viewport {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 Every column of such a grid gets a text field in its header, which keeps the rows whose value contains what you type
@@ -463,6 +463,28 @@ the header label follows without any per-column config.
 > The sort glyph, column-menu trigger, and inline filter field all stay inside the header regardless of `headerAlign`.
 > Setting `headerAlign` does not affect `cellAlign`; both configs are independent.
 
+## Value Typeface and Per-Column Fonts
+
+Grid data cells read `font-family: var(--neo-grid-cell-font-family)` from `resources/css/src/grid/Body.css`, bound to `inherit` in `theme-base/grid/Body.css` so grids preserve their surrounding container or theme typography by default. Setting `--neo-grid-cell-font-family: var(--neo-font-family-mono)` in a theme switches record text across the grid body while `.neo-grid-header-button` labels, `Neo.grid.column.Icon` glyphs, and `Neo.grid.column.Component` controls (such as `Neo.button.Base` or `Neo.component.StatusBadge`) keep their own configured fonts.
+
+When prose columns should remain proportional and only identifier, timestamp, or numeric columns should use monospace, scope `--neo-grid-cell-font-family` to chosen columns with `cellCls` on `Neo.grid.column.Base` (which accepts a class string, string array, or callback) or `[data-field]`:
+
+```javascript readonly
+columns: [
+    {dataField: 'orderCode', text: 'Order',    width: 120, cellCls: 'order-mono-cell'},
+    {dataField: 'customer',  text: 'Customer', width: 200},
+    {dataField: 'amount',    text: 'Amount',   width: 110, cellAlign: 'right', headerAlign: 'auto', cellCls: 'order-mono-cell'}
+]
+```
+
+```css readonly
+.neo-grid-body .neo-grid-cell.order-mono-cell {
+    --neo-grid-cell-font-family: var(--neo-font-family-mono);
+}
+```
+
+At the same `font-size`, fixed-advance monospace glyphs consume wider horizontal advance per character than proportional sans, so a dense fixed-width column fits fewer characters before `.neo-grid-cell` paint containment (`contain: layout paint style`) clips at the cell edge. Size fixed-width code and currency columns to their expected character count or pair `cellCls` with `text-overflow: ellipsis` on an inner span when values vary in length.
+
 ## Sorting
 
 Neo.mjs grids provide built-in support for sorting data by one or more columns. Sorting is primarily managed by the
@@ -507,7 +529,7 @@ class MainView extends Viewport {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 ### Initial Sorting
@@ -585,7 +607,7 @@ class MainView extends Viewport {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 Each filter object typically has:
@@ -646,7 +668,8 @@ const myGrid = Neo.create(GridContainer, {
 ## Selection Models
 
 The grid's selection behavior is controlled by one selection model, owned by the grid's view: configure it through
-`viewConfig` (a `RowModel` is the default; `null` selects nothing), and write `grid.view.selectionModel` at runtime.
+`view` (a `RowModel` is the default; `null` selects nothing), and write `grid.view.selectionModel` at runtime. The same
+`view` object takes the View's other configs, such as `stripedRows`.
 
 Available selection models in `Neo.selection.grid`:
 - `RowModel`: Selects entire rows.
@@ -659,7 +682,7 @@ import {RowModel} from '../../../src/selection/grid/_export.mjs';
 
 const myGrid = Neo.create(GridContainer, {
     // ...
-    viewConfig: {
+    view: {
         selectionModel: RowModel
     }
 });
@@ -729,7 +752,7 @@ class MainView extends Viewport {
             columnDefaults: {editable: true},
 
             // Enter and F2 edit the selected cell, so keyboard editing needs a model that selects cells
-            viewConfig: {selectionModel: CellModel},
+            view: {selectionModel: CellModel},
 
             store: {
                 keyProperty: 'githubId',
@@ -768,7 +791,7 @@ class MainView extends Viewport {
         }]
     }
 }
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 
 `editable` is reactive. Turning it off on a column while one of its cells is being edited cancels that edit.

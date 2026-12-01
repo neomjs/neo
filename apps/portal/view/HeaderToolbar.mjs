@@ -85,7 +85,12 @@ class HeaderToolbar extends BaseHeaderToolbar {
                     showDelay: 0
                 }
             }]
-        }]
+        }],
+        /**
+         * @member {Boolean} raised=true
+         * @reactive
+         */
+        raised: true
     }
 }
 

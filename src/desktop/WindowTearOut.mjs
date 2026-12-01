@@ -3,6 +3,7 @@ import NativeReturnTarget      from './NativeReturnTarget.mjs';
 import NativeVesselTransaction from '../dashboard/dock/window/NativeVesselTransaction.mjs';
 import VesselEmbodiment        from '../dashboard/dock/window/VesselEmbodiment.mjs';
 import {generateUUID}          from '../util/UUID.mjs';
+import {isThemeClass}          from '../util/Theme.mjs';
 
 const reconnectLease = 10_000;
 
@@ -81,7 +82,7 @@ class WindowTearOut extends Base {
             popupWidth < 1 || popupHeight < 1) return null;
 
         const popupName = generateUUID(),
-              entry     = {body, bodyTheme: body.theme !== owner.theme ? body.theme : null, gestureId, popupName, sourceId};
+              entry     = {body, gestureId, popupName, sourceId};
 
         me.#entry = entry;
         source.searchParams.forEach((value, key) => {
@@ -194,7 +195,7 @@ class WindowTearOut extends Base {
             const parent = owner.parent || root,
                   sync   = () => {
                       if (me.#entry !== entry || entry.view !== view || view.isDestroyed) return;
-                      const ownScope = owner.parent || owner.theme || owner.cls?.some(cls => cls.startsWith('neo-theme-'));
+                      const ownScope = owner.parent || owner.theme || owner.cls?.some(isThemeClass);
                       view.theme = (ownScope ? owner : root || owner).getTheme()
                   };
             sync();
@@ -225,6 +226,7 @@ class WindowTearOut extends Base {
                 return
             }
 
+            view.setAppRecord?.(owner.record);
             view.setReturnHandler?.(() => me.returnToDesktop({focus: true}));
             const workspace = Neo.getComponent(owner.boundaryContainerId);
             if (workspace) {
@@ -341,7 +343,10 @@ class WindowTearOut extends Base {
         entry.stopThemeSync?.();
         entry.stopThemeSync = null;
         if (target && !target.isDestroyed && keyListener) target.removeDomListeners(keyListener);
-        if (view && !view.isDestroyed) view.setReturnHandler?.(null)
+        if (view && !view.isDestroyed) {
+            view.setAppRecord?.(null);
+            view.setReturnHandler?.(null)
+        }
     }
 
     /** @summary Restores through the shared placeholder only while the original pane is still staged. @param {Object} entry */
@@ -351,7 +356,6 @@ class WindowTearOut extends Base {
         if (windowId && !this.#embodiment.restore({itemId, windowId})) return false;
 
         this.#releaseNativeReturn(entry);
-        if (windowId && !entry.body.isDestroyed) entry.body.theme = entry.bodyTheme || owner.theme;
         if (entry.target && !entry.target.isDestroyed) entry.target.parentComponent = null;
         owner.setTearOutSourceVisible?.(true);
         return true
@@ -359,8 +363,12 @@ class WindowTearOut extends Base {
 
     /**
      * @summary Returns the live body and retires just this admission. A refused close remains available for retry.
+     *
+     * A committed return fires `tearOutReturn` on the owner window, so whoever keeps the windows' order can draw it
+     * above the windows raised while it lived in the popup.
      * @param {Object} [options]
      * @param {Boolean} [options.focus=false] Give the opener focus for an explicit Back to desktop action.
+     * @fires tearOutReturn
      * @returns {Promise<Boolean>}
      */
     returnToDesktop({focus=false}={}) {
@@ -407,8 +415,13 @@ class WindowTearOut extends Base {
         if (closed && this.#entry === entry) {
             this.#entry = null;
             if (!result) NativeVesselTransaction.releaseClosedVessel(entry.route).catch(() => {});
-            if (focus && !owner.isDestroyed) owner.focus(owner.id, true)
+
+            if (!owner.isDestroyed) {
+                owner.fire('tearOutReturn', {focus});
+                focus && owner.focus(owner.id, true)
+            }
         } else if (entry.target && !this.isDestroyed) {
+            entry.view.setAppRecord?.(owner.record);
             entry.view.setReturnHandler?.(() => this.returnToDesktop({focus: true}))
         }
         return closed

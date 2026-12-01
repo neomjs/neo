@@ -1,0 +1,55 @@
+/* A desktop app window hosted in its own native popup: the app window's glass layered over the desktop's wallpaper,
+   with see-through child containers and a glass header bar matching `.neo-desktop-app-window`. */
+.neo-viewport.neo-desktop-popup-viewport {
+    --neo-container-background-color: transparent;
+
+    /* `Container#afterSetTheme` stamps `.neo-theme-*` onto child containers, which would otherwise
+       re-bind `--neo-container-background-color` from `:where(.neo-theme-*)` over the viewport's value. */
+    .neo-container {
+        --neo-container-background-color: transparent;
+    }
+
+    background:
+        linear-gradient(var(--neo-desktop-app-window-background-color), var(--neo-desktop-app-window-background-color)),
+        var(--neo-desktop-wallpaper);
+    color   : var(--neo-desktop-app-window-color);
+    overflow: hidden;
+
+    .neo-desktop-popup-toolbar {
+        --neo-desktop-popup-button-border    : color-mix(in srgb, var(--neo-desktop-app-window-color) 18%, var(--neo-desktop-app-window-border-color));
+        --neo-button-background-color        : transparent;
+        --neo-button-background-color-active : var(--neo-desktop-app-window-border-color);
+        --neo-button-background-color-hover  : var(--neo-desktop-app-window-border-color);
+        --neo-button-background-color-pressed: var(--neo-desktop-app-window-border-color);
+        --neo-button-border                  : 1px solid var(--neo-desktop-popup-button-border);
+        --neo-button-border-active           : 1px solid var(--neo-desktop-popup-button-border);
+        --neo-button-border-hover            : 1px solid var(--neo-desktop-popup-button-border);
+        --neo-button-border-pressed          : 1px solid var(--neo-desktop-popup-button-border);
+        --neo-button-glyph-color             : var(--neo-desktop-app-window-icon-color);
+        --neo-button-glyph-color-active      : var(--neo-desktop-app-window-color);
+        --neo-button-glyph-color-hover       : var(--neo-desktop-app-window-color);
+        --neo-button-glyph-color-pressed     : var(--neo-desktop-app-window-color);
+        --neo-button-color              : var(--neo-desktop-app-window-color);
+        --neo-button-color-active       : var(--neo-desktop-app-window-color);
+        --neo-button-color-hover        : var(--neo-desktop-app-window-color);
+        --neo-button-color-pressed      : var(--neo-desktop-app-window-color);
+        --neo-toolbar-background-color       : transparent;
+
+        align-items  : center;
+        border-bottom: 1px solid var(--neo-desktop-app-window-border-color);
+        min-height   : 41px;
+        padding      : 6px 12px;
+    }
+
+    .neo-desktop-popup-title {
+        color        : var(--neo-desktop-app-window-color);
+        font-size    : 16px;
+        font-weight  : 600;
+        line-height  : 1.25;
+        min-width    : 0;
+        overflow     : hidden;
+        text-overflow: ellipsis;
+        user-select  : none;
+        white-space  : nowrap;
+    }
+}

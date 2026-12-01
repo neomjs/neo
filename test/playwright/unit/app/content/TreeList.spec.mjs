@@ -361,7 +361,7 @@ test.describe('Portal learn API Docs link routing (#5574)', () => {
         }
     });
 
-    test('Retained Decisions in learn/tree.json shows all 7 substantive Engine ADRs and hides the 5 moved redirect stubs (#20526)', async () => {
+    test('Retained Decisions in learn/tree.json shows all 9 substantive Engine ADRs and hides the 5 moved redirect stubs (#20526)', async () => {
         const treeData            = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'learn/tree.json'), 'utf8')).data,
               usingTheseTopics    = fs.readFileSync(path.resolve(process.cwd(), 'learn/UsingTheseTopics.md'), 'utf8'),
               visibleEngineLeaves = treeData.filter(node => node.isLeaf !== false && !node.hidden),
@@ -369,9 +369,10 @@ test.describe('Portal learn API Docs link routing (#5574)', () => {
               visible             = decisions.filter(node => !node.hidden).map(node => node.id),
               hidden              = decisions.filter(node => node.hidden === true).map(node => node.id);
 
-        expect(visibleEngineLeaves).toHaveLength(127);
-        expect(usingTheseTopics).toContain('composes `222` visible topics across ten sections (`127` Engine topics plus `95` federated guides');
-        expect(usingTheseTopics).toContain('and `7` retained Architectural Decision Records (`77` topics).');
+        const engineCount = visibleEngineLeaves.length, federatedCount = 95;
+        expect(usingTheseTopics).toContain(`composes \`${engineCount + federatedCount}\` visible topics across ten sections (\`${engineCount}\` Engine topics plus \`${federatedCount}\` federated guides`);
+        const agentEngineCount = visibleEngineLeaves.filter(node => node.parentId?.startsWith('AgentInterfaces')).length, agentFederatedCount = 63;
+        expect(usingTheseTopics).toContain(`and \`${visible.length}\` retained Architectural Decision Records (\`${agentEngineCount + agentFederatedCount}\` topics).`);
 
         expect(visible).toEqual([
             'agentos/decisions/0004-github-content-architecture',
@@ -380,7 +381,9 @@ test.describe('Portal learn API Docs link routing (#5574)', () => {
             'agentos/decisions/0018-neo-identity-source-of-truth-model',
             'agentos/decisions/0021-extended-nl-multi-writer-write-enforcement',
             'agentos/decisions/0029-docking-design',
-            'agentos/decisions/0031-target-architecture-composition'
+            'agentos/decisions/0031-target-architecture-composition',
+            'agentos/decisions/0043-vdom-diff-placement',
+            'agentos/decisions/0045-touch-gesture-events'
         ]);
 
         expect(hidden).toEqual([
@@ -412,6 +415,7 @@ test.describe('Portal learn API Docs link routing (#5574)', () => {
             await tree.initVnode();
             expect(tree.getVdomChild(tree.getItemId('agentos/decisions/0004-github-content-architecture')).style.display).toBe('flex');
             expect(tree.getVdomChild(tree.getItemId('agentos/decisions/0007-agents-md-compaction-taxonomy')).style.display).toBe('flex');
+            expect(tree.getVdomChild(tree.getItemId('agentos/decisions/0045-touch-gesture-events')).style.display).toBe('flex');
             expect(tree.getVdomChild(tree.getItemId('agentos/decisions/0020-agent-harness-concept')).style.display).toBe('none');
             expect(tree.getVdomChild(tree.getItemId('agentos/decisions/0038-fm-client-topology')).style.display).toBe('none')
         } finally {

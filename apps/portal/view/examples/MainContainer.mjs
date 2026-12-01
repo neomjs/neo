@@ -120,9 +120,12 @@ class MainContainer extends Container {
         stateProvider: {
             module: StateProvider,
             data  : {
-                catalogMode: 'dist_prod',
-                findQuery  : '',
-                matchCounts: null
+                catalogMode    : 'dist_prod',
+                featuredCount  : 0,
+                featuredMatches: null,
+                findQuery      : '',
+                matchCounts    : null,
+                publishedCount : 0
             },
             stores: {
                 catalog: {module: ExampleStore, pipeline: {connection: {module: ExampleCatalog, url: '../../apps/portal/resources/data/examples/index.json'}}},
@@ -156,7 +159,8 @@ class MainContainer extends Container {
     }
 
     /**
-     * @summary Moves the overview and every group page's `catalogMode` filter to the new build, then republishes the groups.
+     * @summary Moves the overview and every group page's `catalogMode` filter to the new build, republishes the groups,
+     * and re-points the overview's actions.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
@@ -168,7 +172,9 @@ class MainContainer extends Container {
         if (me.isConstructed) {
             me.getOverview().getList().store.getFilter('catalogMode').value = value;
             me.getGroupPages().forEach(page => page.getLists().forEach(list => {list.store.getFilter('catalogMode').value = value}));
-            me.getController().publishGroups()
+            me.getController().publishGroups();
+            // A build whose groups equal the last build's reloads no group store, so the actions do not wait for one
+            me.getOverview().updateActions()
         }
     }
 
@@ -252,6 +258,7 @@ class MainContainer extends Container {
     createFindField(reference, flex='none') {
         return {
             module         : SearchField,
+            bind           : {placeholderText: data => data.publishedCount > 0 ? `Search ${data.publishedCount} examples…  /` : 'Search examples…  /'},
             clearable      : true,
             cls            : ['portal-examples-find-field'],
             domListeners   : {keydown: this.onFindFieldKeyDown, scope: this},
@@ -259,7 +266,7 @@ class MainContainer extends Container {
             flex,
             hideLabel      : true,
             listeners      : {change: 'onFindFieldChange'},
-            placeholderText: 'Find examples…  /',
+            placeholderText: 'Search examples…  /',
             reference,
             value          : this.findQuery || ''
         }
@@ -335,7 +342,7 @@ class MainContainer extends Container {
                     handler  : me.onGroupButtonClick.bind(me),
                     iconCls  : 'fa fa-table-cells-large',
                     reference: 'group-button',
-                    text     : 'All examples',
+                    text     : 'Start here',
                     ui       : 'secondary'
                 }]
             }, me.createFindField('mobile-find', '1 1 180px'), {
@@ -686,7 +693,7 @@ class MainContainer extends Container {
         me.down({reference: 'crumb-separator'}).hidden = !group;
         me.getGroupButton().set(group
             ? {iconCls: group.iconCls, text: group.title}
-            : {iconCls: 'fa fa-table-cells-large', text: total ? `All ${total} groups` : 'All examples'}
+            : {iconCls: 'fa fa-table-cells-large', text: total ? `All ${total} groups` : 'Start here'}
         )
     }
     /** @summary Registers `'/'` preventDefault on `document.body` only while mounted and active. */

@@ -15,7 +15,7 @@
     }
 
     .portal-examples-overview-eyebrow {
-        color         : var(--portal-examples-accent);
+        color         : var(--neo-portal-examples-accent-color);
         font-size     : 13px;
         font-weight   : 600;
         letter-spacing: 0.08em;
@@ -31,14 +31,18 @@
     }
 
     .portal-examples-overview-lead {
-        color      : var(--portal-examples-text-muted);
+        color      : var(--neo-portal-examples-muted-color);
         font-size  : 16.5px;
         line-height: 1.55;
         margin     : 0;
         max-width  : 740px;
     }
 
+    /* The hero's two calls to action keep a semibold label. Their width also decides whether they wrap
+       under the intro, and at 1280 px a medium label's few pixels would pull them beside it. */
     .portal-examples-overview-actions {
+        --neo-button-text-font-weight: var(--neo-font-weight-semibold, 600);
+
         gap      : 12px 20px;
         max-width: 100%;
         min-width: 0;
@@ -61,16 +65,20 @@
         margin     : 0;
 
         small {
-            color      : var(--portal-examples-text-muted);
+            color      : var(--neo-portal-examples-muted-color);
             font-size  : 14px;
             font-weight: 400;
         }
     }
 
-    .portal-examples-overview-cards.portal-examples-list.neo-list {
+    .portal-examples-overview-cards {
         margin-top: 14px;
         overflow  : visible;
-        padding   : 0;
+
+        > .portal-examples-list.neo-list {
+            overflow: visible;
+            padding : 0;
+        }
     }
 
     /* A phone shows the build control under the featured cards, so the first card moves up its first screen */
@@ -108,16 +116,16 @@
             gap: 8px 10px;
 
             .neo-button {
-                --button-margin: 0;
+                --neo-button-margin: 0;
             }
 
             .neo-button-primary {
-                --button-padding: 0 10px;
+                --neo-button-padding: 0 10px;
             }
 
             .neo-button-tertiary {
-                --button-min-width: 0;
-                --button-padding  : 0;
+                --neo-button-min-width: 0;
+                --neo-button-padding  : 0;
             }
         }
 

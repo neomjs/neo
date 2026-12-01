@@ -2,6 +2,66 @@
 
 This guide provides a comprehensive overview of how to style your Neo.mjs applications, from basic component styling to creating entirely new themes.
 
+## Find a theme hook
+
+Start with the part and state you want to change. In `resources/css/src/button/Base.css`, the hover rule reads a button variable. The `.neo-button-primary` variant gives that variable its primary value. The shared bindings in `resources/css/theme-base/button/Base.css` show the roles behind the component defaults.
+
+### One primary button
+
+Search for **primary** to find the Button variant. The **accent** roles supply its action colors. Set the variant's component variable on the button itself to change a single state.
+
+```javascript readonly
+{
+    ntype: 'button',
+    text : 'Publish',
+    ui   : 'primary',
+    style: {
+        '--neo-button-primary-background-color-hover': 'var(--neo-color-background-accent-active)'
+    }
+}
+```
+
+Hover Publish. Its fill changes from the resting accent to the active accent for the current scheme. In Neo, you’ll see the color normally used when pressing the button. Material uses the same color for hover and active.
+
+### A group of controls
+
+If you look for **focus-color**, the shared role is `--neo-color-focus-ring`. Set it on the container when related controls should share a focus color. The inline role gives that container a local CSS scope in its current theme.
+
+```javascript readonly
+{
+    ntype: 'container',
+    style: {'--neo-color-focus-ring': 'var(--neo-color-border-warning)'},
+    items: [
+        {ntype: 'button', text: 'Publish', ui: 'primary'},
+        {ntype: 'button', text: 'Preview'}
+    ]
+}
+```
+
+Tab through the two buttons to see the warning-colored outline. Set the role to `null` in the container's `style` config to restore its inherited value. A descendant with an explicitly assigned theme starts its own theme boundary.
+
+For defaults that apply throughout a theme, set roles in that theme's `Global.css`. Set widget-specific values in its component file, using its declared theme class.
+
+### Any other component
+
+Every component works the way the button does. Its stylesheet path mirrors its class (see [CSS File & Namespace Mapping](#4-css-file--namespace-mapping)): `Neo.component.Chip` reads its paint in `resources/css/src/component/Chip.css`, and each `var(--neo-chip-…)` there is a hook, such as `--neo-chip-background-color`. `resources/css/theme-base/component/Chip.css` binds each hook to its default role. The theme build also writes an index of every hook, `resources/theme-hooks.json`. To list one component's hooks:
+
+```bash readonly
+node -e "const {components} = require('./resources/theme-hooks.json'); console.log(components['component/Chip.css'].map(hook => hook.name))"
+```
+
+The index exists after a theme build (`npm run build-themes`). To change a hook for a whole theme, set it in that theme's sheet at the path the class mirrors, under the theme's classes. For a theme generated as `theme-acme` (see [Creating a New Theme](#7-creating-a-new-theme)):
+
+```css readonly
+/* resources/css/theme-acme/component/Chip.css */
+.neo-theme-acme-light,
+.neo-theme-acme-dark {
+    --neo-chip-background-color: var(--neo-color-background-accent-subtle);
+}
+```
+
+A role keeps the chip legible in both schemes; a literal color works too, if the text still reads on it.
+
 ## The Core Concepts
 
 Styling in Neo.mjs is a layered system designed for both performance and flexibility. It combines component-level styles, a plain-CSS theme engine, and a lazy-loading mechanism to ensure that only the necessary CSS is loaded at any given time.
@@ -92,13 +152,12 @@ To create your own `ui` variant, you simply add the corresponding CSS rule to yo
 }
 ```
 
-Then, in your theme's CSS file (e.g., `resources/css/theme-my-theme/button/Base.css`), you would add the style definition:
+Then, in your theme's CSS file (e.g., `resources/css/theme-my-theme/button/Base.css`), give the variant its component variables. The button's own rule reads them. A theme sheet sets variables, not properties: the engine's rules sit in a later cascade layer, so a `background-color` set here would lose to them (see [Cascade Layers Decide Who Wins](#cascade-layers-decide-who-wins)).
 
 ```css readonly
 .neo-button-success {
-    background-color: #28a745; /* Green for success */
-    color: white;
-    /* any other styles... */
+    --neo-button-background-color: #28a745; /* Green for success */
+    --neo-button-color           : white;
 }
 ```
 
@@ -167,14 +226,14 @@ Neo.mjs's theme sources are plain CSS, using native nesting. The source files ar
 The structure is typically:
 
 -   `resources/css/src/`: Contains the base structural styles for all components. These are the un-themed, core styles.
--   `resources/css/theme-light/`: Contains the styles for the light theme.
--   `resources/css/theme-dark/`: Contains the styles for the dark theme.
+-   `resources/css/theme-base/` contains the shared component variables and their role bindings.
+-   `resources/css/theme-classic/` contains the Classic Light and Dark palette, roles, and widget overrides. The theme classes are `neo-theme-light` and `neo-theme-dark`.
 
 Within each of these folders, the CSS files are organized to mirror the component's namespace in the `src` directory. For example, the styles for `Neo.button.Base` would be located at:
 
 -   `resources/css/src/button/Base.css`
--   `resources/css/theme-light/button/Base.css`
--   `resources/css/theme-dark/button/Base.css`
+-   `resources/css/theme-base/button/Base.css`
+-   `resources/css/theme-classic/button/Base.css`
 
 ### The Browser Reads a Build, Not Your Sources
 
@@ -209,7 +268,16 @@ Two things worth knowing about the failure mode itself:
 
 ## 4. CSS File & Namespace Mapping
 
-For the automatic lazy-loading of theme files to work, it is **critical** that the path of a CSS file mirrors the namespace of the JavaScript class it styles. The build process uses this convention to generate the `theme-map.json`.
+For the automatic lazy-loading of theme files to work, it is **critical** that the path of a CSS file mirrors the namespace of the JavaScript class it styles. The build process uses this convention — together with the theme class selectors declared in each theme folder's `Global.css` — to generate `resources/theme-map.json`.
+
+```mermaid
+flowchart TD
+    GlobalCss["Theme Global.css selectors (.neo-theme-*)"] --> ThemeBuild["build-themes / watch-themes"]
+    ComponentCss["src, theme-base & theme-* component sheets"] --> ThemeBuild
+    ThemeBuild --> ThemeMap["resources/theme-map.json (themes: class -> folders + class namespaces)"]
+    ThemeMap --> AppWorker["Neo.worker.App (resolves window themes & class chains)"]
+    AppWorker --> StylesheetAddon["Neo.main.addon.Stylesheet (requests src, theme-base & mapped folders once)"]
+```
 
 ### Engine Components
 
@@ -242,13 +310,13 @@ This approach has two major benefits:
 A theme file can therefore be very clean and focused:
 
 ```css readonly
-/* resources/css/theme-dark/button/Base.css */
+/* Dark section of resources/css/theme-classic/button/Base.css */
 
 /* No @import needed! */
 
 :root .neo-theme-dark {
-    --button-background-color: #3c3f41;
-    --button-text-color: #bbb;
+    --neo-button-background-color: #3c3f41;
+    --neo-button-color: #bbb;
 }
 ```
 
@@ -269,59 +337,72 @@ This principle is clearly demonstrated in the styling for `Neo.list.Base`.
 **Structure (`src/list/Base.css`):**
 ```css readonly
 .neo-list-wrapper {
-    background-color: var(--list-container-background-color);
-    border          : var(--list-container-border);
+    background-color: var(--neo-list-container-background-color);
+    border          : var(--neo-list-container-border);
     overflow        : hidden;
     position        : relative;
 }
 
 .neo-list-item {
-    background-color: var(--list-item-background-color);
-    padding         : var(--list-item-padding);
+    background-color: var(--neo-list-item-background-color);
+    padding         : var(--neo-list-item-padding);
     /* ... more structural styles */
 }
 ```
-This file sets up the rules. It says that a `.neo-list-wrapper` *can* have a `border`, and its value is determined by the `--list-container-border` variable.
+This file sets up the rules. It says that a `.neo-list-wrapper` *can* have a `border`, and its value is determined by the `--neo-list-container-border` variable.
 
-**Skin (`theme-dark/list/Base.css`):**
+The dark section of `theme-classic/list/Base.css` gives the list its border.
 ```css readonly
 :root .neo-theme-dark {
-    --list-container-border: 1px solid #282829;
+    --neo-list-container-border: 1px solid #282829;
     /* ... other dark theme variables */
 }
 ```
-The dark theme provides a value for the border variable.
-
-**Skin & Nullification (`theme-light/list/Base.css`):**
+The light section resets that value.
 ```css readonly
 :root .neo-theme-light {
-    --list-container-border: 0;
+    --neo-list-container-border: 0;
     /* ... other light theme variables */
 }
 ```
 The light theme explicitly sets the border variable to `0`. This is called **nullification**. It's critical for nesting. If a light-themed list is placed inside a dark-themed component, this rule ensures the list does not incorrectly inherit the dark theme's 1px border. It actively resets the property defined in the `src` structure.
 
-### Engine Value Sheets Declare at `:where()` Weight
+### Cascade Layers Decide Who Wins
 
-An application projects its own palette into an engine token family at theme-root — `:root .neo-theme-neo-dark { --tooltip-bg: var(--my-panel) }` — and expects to win. Whether it does is a specificity contest, not a load-order one, only if the engine's own value sheet weighs less than the projection. A value sheet that declares at `:root .neo-theme-neo-dark` has the same weight as the projection, (0,2,0), and the tie goes to whichever sheet the browser saw last; the engine appends its per-class theme sheets as components mount, after the application's own, so the engine wins and the projection appears to do nothing.
+The theme build puts every sheet into a cascade layer chosen by its folder, and starts each built sheet with the same order statement, so the order holds whichever sheet the browser loads first. Weakest first:
 
-The engine's value sheets therefore declare at `:where(.neo-theme-neo-dark)` weight — zero specificity — so a projection at theme-root outranks them wherever both match. A component that carries its own theme class (the shared tooltip stamps the hovered target's theme onto itself) is matched by both the engine sheet and the projection, so the contest is decided on that element as well, not left to inheritance.
+| Layer | Sheets |
+|---|---|
+| `neo.vendor` | CSS the engine loads from outside the theme build: Font Awesome, Highlight.js, an editor's or a map's own |
+| `neo.roles` | `theme-<name>/Global.css` |
+| `neo.base` | `theme-base/**` |
+| `neo.theme` | `theme-<name>/<pkg>/**`, a theme's per-widget value sheets |
+| `neo.rules` | `src/**`, the structural rules |
+| `neo.apps.base` | `theme-base/apps/**` and `theme-base/examples/**`, an application's defaults |
+| `neo.apps.theme` | `theme-<name>/apps/**` and `theme-<name>/examples/**`, a theme's values for an application |
+| `neo.apps.rules` | `src/apps/**` and `src/examples/**`, an application's own rules |
+
+A later layer wins over an earlier one whatever the selectors weigh. An application's projection therefore outranks the engine's value sheet at any weight, with no `:where()` arithmetic and no `!important`:
 
 ```css readonly
-/* engine: resources/css/theme-neo-dark/tooltip/Base.css */
-:where(.neo-theme-neo-dark) {
-    --tooltip-bg: var(--sem-color-surface-primary-default);
+/* engine: resources/css/theme-base/tooltip/Base.css, layer neo.base */
+[class*="neo-theme-"] {
+    --neo-tooltip-background-color: var(--neo-color-background-accent);
 }
 
-/* application: theme-neo-dark/apps/myapp/Viewport.css */
-:root .neo-theme-neo-dark {
-    --tooltip-bg: var(--myapp-panel-2);
+/* application: theme-neo/apps/myapp/Viewport.css, layer neo.apps.theme */
+.neo-theme-neo-dark {
+    --neo-tooltip-background-color: var(--myapp-panel-2);
 }
 ```
 
-Every neo value sheet declares at this weight, with one deliberate exception: `dialog/Base.css` nests a structural rule that must keep outranking the equal-weight button rules in `src/`, and says so in the file. Project into the dialog family with more specificity than the engine sheet — an element-scoped rule such as `body:has(.myapp-viewport) .neo-dialog` — rather than relying on load order; everywhere else, theme-root weight is enough.
+The three `neo.apps` positions follow the same rule, so a theme's value for an application outranks the application's default in `theme-base` whichever sheet arrives first. Inside one layer or position, specificity and source order still decide.
 
-Which families have moved is a property of the tree, not of this sentence: `grep -rl ':where(.neo-theme-neo-dark)' resources/css/theme-neo-dark` answers it, and stays right without an edit here.
+Three things sit outside the order:
+
+- **Unlayered CSS beats every layer.** Rules inserted at runtime (`util/Css.insertRules`) stay unlayered so they win, and so does a sheet an application links in its own `index.html`.
+- **`!important` inverts the order.** An important declaration in an earlier layer beats one in a later layer, and any layered important declaration beats an unlayered one. An engine `!important` is an invariant no application rule can override; only an inline style can.
+- **No sheet under `resources/css` writes `@layer`.** The build fails a sheet that does: the folder decides the layer, once, in the build.
 
 ### Bad Practice & The Right Way Forward
 
@@ -338,44 +419,72 @@ This process allows you to continue your work without being blocked, while also 
 
 If you are creating a one-off, custom theme that will never be nested, this rule is less critical. However, for creating robust, reusable themes, sticking to the "structure vs. skin" separation is essential.
 
+### Value Typography vs. Interface Chrome
+
+Data-heavy skins often pair a proportional sans face (`--neo-font-family-sans`) on labels, column headers, buttons, and navigation menus with a fixed-advance monospace face (`--neo-font-family-mono`) on stored record values and picker options. Because `theme-base` binds `--neo-grid-cell-font-family` and `--neo-combobox-option-font-family` to `inherit` (preserving surrounding app/container font inheritance by default) while exposing each value reader through its own component variable, a theme or scoped `cellCls` can opt into monospace values (such as `var(--neo-font-family-mono)`) without shifting surrounding chrome:
+
+| Hook | Value sheet | What it styles | What stays on its own font |
+|---|---|---|---|
+| `--neo-grid-cell-font-family` | `grid/Body.css` | `.neo-grid-cell` record text | `.neo-grid-header-button`, icon columns (`Neo.grid.column.Icon`), and component columns (`Neo.grid.column.Component`) |
+| `--neo-combobox-option-font-family` | `form/field/ComboBox.css` | `.neo-combobox-list .neo-list-item` option rows, including floating popups mounted on `document.body` | Ordinary `Neo.list.Base` navigation lists, `Neo.menu.List` command menus, and checkbox/icon glyphs |
+| `--neo-textfield-input-font-family` | `form/field/Text.css` | `<input>` / `<textarea>` text and `ComboBox` typeahead hints | `.neo-textfield-label`, `.neo-textfield-sublabel`, and `.neo-button-text` |
+| `--neo-selectfield-input-font-family` | `form/field/Select.css` | Native `<select>` and `<option>` values | `.neo-selectfield-label` |
+
+```css readonly
+/* resources/css/theme-my-ledger/grid/Body.css (layer neo.theme) */
+.neo-theme-my-ledger-light,
+.neo-theme-my-ledger-dark {
+    --neo-grid-cell-font-family: var(--neo-font-family-mono);
+}
+
+/* resources/css/theme-my-ledger/form/field/ComboBox.css (layer neo.theme) */
+.neo-theme-my-ledger-light,
+.neo-theme-my-ledger-dark {
+    --neo-combobox-option-font-family: var(--neo-font-family-mono);
+}
+```
+
+When a `ComboBox` or other `Neo.form.field.Picker` opens inside a nested themed container, `Picker` resolves the closest explicit `theme` config or `neo-theme-*` class along its component ancestry and stamps it onto the floating `.neo-picker-container` on `document.body`, so both `color-scheme` and `--neo-combobox-option-font-family` follow the inner container rather than the outer page.
+
 ## 7. Creating a New Theme
 
 Start from an existing theme with the theme generator. It gives you the base's value sheets under a new theme name, so you can change the palette without reconstructing every component's variables or editing the installed engine.
 
 1.  **Choose a Base Theme and Generate Your Source:**
-    From your application workspace, choose a base such as `theme-neo-light`, `theme-neo-dark`, `theme-light`, or `theme-dark`:
+    In a workspace generated by `neo-app`, install the selector parser as a development dependency once. Use the paired `theme-neo` base to copy Neo's Light and Dark schemes into one folder.
 
     ```bash readonly
-    node node_modules/neo.mjs/buildScripts/create/theme.mjs --name theme-my-awesome-theme --base theme-neo-light --noquestions
+    npm install --save-dev postcss-selector-parser@7.1.7
+    node node_modules/neo.mjs/buildScripts/create/theme.mjs --name theme-acme --base theme-neo --noquestions
     ```
 
-    Inside the Engine checkout, use `npm run create-theme` instead; omitting the flags opens the name and base-theme prompts. The generator creates `resources/css/theme-my-awesome-theme`, keeps the base's folder structure, and changes its exact theme selector to `.neo-theme-my-awesome-theme`. Selector weight is preserved, including the neo skins' `:where()` roots. Values every theme shares, such as the motion vocabulary, come from the Engine's `src/Global.css` for any `neo-theme-*` root, so the snapshot does not copy them.
+    Inside the Engine checkout, pass the same flags to `npm run create-theme --`. Omitting the flags opens the name and base-theme prompts. The generator creates `resources/css/theme-acme` and keeps the base's folder structure. It renames both selectors to `.neo-theme-acme-light` and `.neo-theme-acme-dark`, preserving their specificity. The snapshot includes the base's seven motion roles in `Global.css`.
 
     When the selected base has component-package or workspace overrides, the generated snapshot includes those effective files in the same precedence as the theme build. Existing destinations are refused. [Build-script usage](https://github.com/neomjs/neo/blob/dev/buildScripts/README.md#npm-run-create-theme) documents the command options and workspace invocation.
 
 2.  **Customize Your Theme's Variables:**
-    Now you can go through the `.css` files in your new `theme-my-awesome-theme` folder and adjust the CSS variable values to match your design requirements.
+    Adjust the CSS variables in `resources/css/theme-acme` to suit your application.
 
-    The generated value sheets are yours to edit. Later changes to the base theme are not copied automatically; shared values such as the motion vocabulary still come from `src/Global.css`.
+    The generated value sheets are yours to edit. Later changes to the base theme are not copied automatically. Keep the seven normal-motion role declarations in your theme's `Global.css`. The Engine's `src/Global.css` sets the duration roles to zero when reduced motion is enabled.
 
 3.  **Configure Your Application:**
-    In your `neo-config.json`, add your new theme to the `themes` array. The first theme in the array becomes the default theme for the application.
+    In your `neo-config.json`, add both generated class names to `themes`. The first class in this example starts the application in Light, and the theme switcher can select Dark.
 
     ```json readonly
     {
-        "themes": ["neo-theme-my-awesome-theme"]
+        "themes": ["neo-theme-acme-light", "neo-theme-acme-dark"]
     }
     ```
-    **Note:** The `neo-` prefix is required, and your folder name should not include it (e.g., folder `theme-foo` becomes `neo-theme-foo` in the config).
+    **Note:** Theme classes are resolved to folders through the `themes` map in `resources/theme-map.json`, derived directly from the selectors declared in each folder's `Global.css` rather than by stripping prefixes from the class name. A single folder whose `Global.css` declares both a light and a dark theme class serves both classes and is requested once.
 
 4.  **Build Your New Theme:**
     Run the full theme build process to copy your new theme's sheets into `dist` and, critically, to update the `theme-map.json` file to include it.
 
     ```bash readonly
-    node node_modules/neo.mjs/buildScripts/build/themes.mjs -n -e dev -t theme-my-awesome-theme
+    node node_modules/neo.mjs/buildScripts/build/themes.mjs -n -e dev -t theme-acme
     ```
 
-    Inside the Engine checkout, use `npm run build-themes -- -n -e dev -t theme-my-awesome-theme`. Rebuild after editing its CSS, or use the watcher described above.
+    Inside the Engine checkout, use `npm run build-themes -- -n -e dev -t theme-acme`. Rebuild after editing its CSS, or use the watcher described above.
 
 ## 8. Theming in a Workspace
 
@@ -391,7 +500,7 @@ The workspace's files act as an overlay, giving you fine-grained control.
 
 This enables several powerful workflows:
 
-1.  **Override an Existing Theme File:** A workspace file such as `my-workspace/resources/css/theme-dark/button/Base.css` replaces the Engine file at that path. Preserve the complete value family when doing this. For a few variable changes, an application theme-root projection, as described in section 6, avoids replacing the component's whole value sheet.
+1.  **Override an Existing Theme File.** A workspace file such as `my-workspace/resources/css/theme-classic/button/Base.css` replaces the Engine file at that path. If you are moving a Classic override from `theme-light` or `theme-dark`, start with the paired file, keep both selectors, and edit the declarations under the intended scheme. For a few variable changes, an application theme-root projection, as described in section 6, avoids replacing the component's whole value sheet.
 
 2.  **Create an Entirely New Theme:** You can create a brand new theme folder (e.g., `my-workspace/resources/css/theme-corporate`) inside your workspace. By creating CSS files that match the paths of the engine components, you can provide a complete set of CSS variable definitions for your theme. The build script will discover and copy your new theme, allowing you to build a unique look and feel from the ground up without ever touching the engine's source code.
 
@@ -411,11 +520,13 @@ To turn the CSS sources into the stylesheets the browser loads, Neo.mjs provides
 
 The `npm run build-themes` command is the main script for a full theme build. It:
 1.  Copies every `.css` source in `resources/css`, plus the root each declared package names in `"neo": {"css": "<dir>"}`. There is no compile step: the sources are already plain CSS with native nesting.
-2.  Passes each sheet through `postcss` on the way: `autoprefixer` adds vendor prefixes, and `cssnano` minifies the CSS for the esm and production builds.
+2.  Passes each sheet through `postcss` on the way: `autoprefixer` adds vendor prefixes, the layer plugin wraps the sheet in its folder's cascade layer (§6), and `cssnano` minifies the CSS for the esm and production builds. `watch-themes` runs the same plugin, so a watched save is layered exactly as the full build layers it.
 3.  Places the output into the `dist/<environment>/css/` directory.
 4.  Generates a critical file: `resources/theme-map.json`.
 
-The `theme-map.json` file creates a mapping between every class name and the themes that have custom styles for it. This file is the key to the lazy loading mechanism.
+The `theme-map.json` file records two things in one artifact:
+- **`themes` (`class → folders`):** Maps every `.neo-theme-*` class selector declared in a folder's `Global.css` to the folder(s) that serve it. A theme class with no entry in `themes` loads no theme sheets and logs a single warning.
+- **Class namespaces (`Neo.*`, `apps.*`):** Lists which folders (`src`, `theme-base`, and theme folders) provide a sheet for each component or view class.
 
 A full build **regenerates** the map from the effective CSS tree on every run — it does not merge the previous map, so deleting or renaming a CSS file removes its key on the next build. The one merge that remains is the workspace overlay (§8): a workspace build seeds from the *engine's* map so engine components stay resolvable, then overlays the workspace's own scan.
 
@@ -425,7 +536,7 @@ For development, you can use `npm run watch-themes`. Content changes to existing
 
 Run `npm run build-themes -- -n -e dev -t all` once before starting the watcher. The watcher refuses to start when the development CSS or generated map is missing, stale, incomplete, or borrowed through a symbolic link.
 
-Structural events use a wider source-census reconciliation. Adding or renaming an entry builds every newly discovered or stale output; deleting or renaming an entry removes retired CSS and source maps; and each structural pass replaces both development copies of `theme-map.json` from the effective framework-plus-workspace CSS tree. A sheet the build cannot parse fails loudly instead of silently retaining stale CSS.
+Structural events use a wider source-census reconciliation. Adding or renaming an entry builds every newly discovered or stale output; deleting or renaming an entry removes retired CSS and source maps; and each structural pass replaces both development copies of `theme-map.json` from the effective engine-plus-workspace CSS tree. A sheet the build cannot parse fails loudly instead of silently retaining stale CSS.
 
 ## 10. Lazy Loading in Action
 
@@ -433,9 +544,9 @@ You do not need to manually include any theme CSS files in your application's `i
 
 Here's how it works:
 
-1.  When the application starts, the `worker.App` loads the `theme-map.json` file.
-2.  When a component is about to be created, the engine checks the `theme-map.json` to see if the active theme has a specific CSS file for that component.
-3.  If it does, it sends a message to the `main.addon.Stylesheet` (in the main thread) to dynamically create a `<link>` tag for that CSS file and add it to the document's `<head>`.
+1.  When the application starts, `worker.App` loads `resources/theme-map.json`, syncs the `themes` (`class → folders`) table to `main.addon.Stylesheet`, and queues `Neo.Global` ahead of component stylesheets.
+2.  When a component is created, `worker.App` walks its prototype chain against `theme-map.json` and sends the available folders to `main.addon.Stylesheet#addThemeFiles`.
+3.  `Stylesheet` admits `src` and `theme-base` unconditionally and resolves the application's configured `themes` classes through the `themes` map, requesting each folder's `Global.css` and per-component sheet once. `Neo.setCssVariable` resolves target sheets through the same map, walks into `@layer` blocks, and skips inline `<style>` elements.
 4.  The browser then loads the CSS file.
 
 This process ensures that you only ever load the CSS that is actually needed for the components currently in your application, which can significantly improve initial load times.
@@ -449,3 +560,17 @@ Imagine you are showing a complex component, like a grid, for the first time. Th
 To prevent this, the `updateVdom()` method in `src/mixin/VdomLifecycle.mjs` contains a crucial check. It looks at the `Neo.worker.App` instance to see if any theme files are currently being loaded (`countLoadingThemeFiles > 0`). If they are, it will pause the VDOM update for the component and listen for a `themeFilesLoaded` event. Once all pending CSS files have been loaded, the VDOM update is automatically resumed.
 
 This elegant mechanism ensures that a component's DOM is only mounted or updated after its required styles are in place, leading to a smoother and more professional user experience.
+
+## 11. Verifying Paint Parity Across Theme Changes
+
+When refactoring token layers, renaming custom properties, or moving shared rules across theme folders, visual inspection alone misses subtle one-step colour shifts and hidden interaction states (`hover`, `active`, `focus`, `selected`, `pressed`, `disabled`, `invalid`, `readonly`). `npm run theme-equality` accepts either a **checkout or worktree root** (resolving `<root>/dist/<env>/css` and `<root>/resources/theme-map.json`) or a **portable built-CSS directory** (`<snapshot>/css` with `theme-map.json` copied beside it at `<snapshot>/theme-map.json` or `<snapshot>/css/theme-map.json` so mapped theme folders resolve identically):
+
+```bash
+# Compare two worktrees directly
+npm run theme-equality -- --base ../neo-base --head .
+
+# Or snapshot dist/development/css + resources/theme-map.json before editing, rebuild, and compare
+npm run theme-equality -- --base /tmp/neo-css-base/css --head . --expected expected-diffs.json
+```
+
+The runner fails fast if `src/Global.css` or any requested theme folder is missing, mounts the engine's component matrix across all five shipped themes in both `inherited` (`body`/viewport) and `scoped` (`component.Base#afterSetTheme` on each component's own root) passes, samples resolved `getComputedStyle` values across declared element and `::before`/`::after` pseudo-element parts, and exits non-zero on any undeclared difference or unmet expected rule (`{component, theme?, scope?, state?, part?, property?, base?, head?, reason?}`).

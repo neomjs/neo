@@ -231,6 +231,13 @@ test.describe('desktop window tear-out', () => {
 
             const back = popup.getByRole('button', {name: 'Back to desktop', exact: true});
             await expect(back).toBeVisible();
+            await expect(popup.locator('.neo-desktop-popup-title')).toHaveText('Notes');
+            await expect.poll(() => popup.evaluate(() => {
+                const vp = document.querySelector('.neo-viewport.neo-desktop-popup-viewport'),
+                      vs = vp && getComputedStyle(vp),
+                      bs = vp?.children[1] && getComputedStyle(vp.children[1]);
+                return vp ? {bodyBg: bs.backgroundColor, hasWallpaper: Boolean(vs.getPropertyValue('--neo-desktop-wallpaper').trim())} : null
+            })).toEqual({bodyBg: 'rgba(0, 0, 0, 0)', hasWallpaper: true});
             const closing = popup.waitForEvent('close', {timeout: 10000});
 
             await back.press('Enter');
@@ -238,6 +245,48 @@ test.describe('desktop window tear-out', () => {
             await expect(page.locator(notes + ' textarea')).toHaveValue(marker);
             await expect(page.locator(tasks)).toHaveCount(1);
             expect(context.pages()).toHaveLength(1);
+            await expectOriginalOwnership(worker)
+        } finally {
+            await worker.close()
+        }
+    });
+
+    test('a window back from its popup is drawn above a window raised while it was away (#22879)', async ({browser, page}) => {
+        const worker = await openNotes(browser, page);
+        try {
+            // While Notes lives in its popup, its window holds no Notes content: address it by id
+            const notesWindow = page.locator('#' + await page.locator(dialog).filter({has: page.locator(notes)}).getAttribute('id')),
+                  otherWindow = page.locator(dialog).filter({has: page.locator('.desktop-basic-calculator')}),
+                  birth       = page.waitForEvent('popup', {timeout: 10000});
+
+            await notesWindow.getByRole('button', {name: 'Pop out window', exact: true}).click();
+            const popup = await birth;
+            await expect(popup.locator(notes + ' textarea')).toHaveValue(marker);
+
+            await page.locator('.neo-desktop-launcher .neo-list-item').filter({hasText: 'Calculator'}).dblclick();
+            await expect(otherWindow).toBeVisible();
+            await otherWindow.locator('.neo-header-toolbar').click();
+
+            const closing = popup.waitForEvent('close', {timeout: 10000});
+            await popup.getByRole('button', {name: 'Back to desktop', exact: true}).click();
+            await closing;
+            await expect(notesWindow.locator('textarea')).toHaveValue(marker);
+
+            const zIndex = locator => locator.evaluate(node => Number(getComputedStyle(node).zIndex));
+            await expect.poll(async () => await zIndex(notesWindow) > await zIndex(otherWindow)).toBe(true);
+
+            const a      = await notesWindow.boundingBox(),
+                  b      = await otherWindow.boundingBox(),
+                  left   = Math.max(a.x, b.x),
+                  right  = Math.min(a.x + a.width, b.x + b.width),
+                  top    = Math.max(a.y, b.y),
+                  bottom = Math.min(a.y + a.height, b.y + b.height);
+
+            expect(right > left && bottom > top, 'the two windows overlap').toBe(true);
+            expect(await page.evaluate(({x, y, notes}) =>
+                Boolean(document.elementFromPoint(x, y)?.closest('.neo-desktop-app-window')?.querySelector(notes)),
+                {x: (left + right) / 2, y: (top + bottom) / 2, notes}
+            ), 'the overlap hits Notes').toBe(true);
             await expectOriginalOwnership(worker)
         } finally {
             await worker.close()

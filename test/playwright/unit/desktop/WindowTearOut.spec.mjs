@@ -50,7 +50,7 @@ test.describe('Desktop window tear-out admission and restoration', () => {
             windowOpen               : async data => {opened.push(data); return true}
         };
 
-        apps    = Neo.create(Apps, {data: [{id: 'notes', text: 'Notes'}]});
+        apps    = Neo.create(Apps, {data: [{id: 'notes', text: 'Notes', iconCls: 'fas fa-note-sticky', color: '#eab308'}]});
         tasks   = Neo.create(Tasks);
         manager = Neo.create(WindowManager, {
             appStore    : apps,
@@ -304,6 +304,29 @@ test.describe('Desktop window tear-out admission and restoration', () => {
         expect(lost).toEqual([])
     });
 
+    test('a window back from its popup comes to the front of the windows raised meanwhile (#22879)', async () => {
+        const {popupName} = await host.open({rect}),
+              returns     = [];
+
+        connect(popupName);
+        owner.on('tearOutReturn', data => returns.push(data));
+        apps.add({id: 'calc', text: 'Calc', iconCls: 'fas fa-calculator', color: '#0ea5e9'});
+
+        const other = await manager.openApp(apps.get('calc'));
+        expect(other.style.zIndex).toBeGreaterThan(owner.style.zIndex);
+
+        // A refused native close may already have restored the body, but the return is unconfirmed: no event, no stack move
+        nativeCloseAllowed = false;
+        expect(await host.returnToDesktop()).toBe(false);
+        expect(returns).toEqual([]);
+        expect(other.style.zIndex).toBeGreaterThan(owner.style.zIndex);
+
+        nativeCloseAllowed = true;
+        expect(await host.returnToDesktop({focus: true})).toBe(true);
+        expect(owner.style.zIndex).toBeGreaterThan(other.style.zIndex);
+        expect(returns).toEqual([{focus: true, source: owner.id}])
+    });
+
     for (const disconnectFirst of [true, false]) {
         test(`reload keeps the live body and task when ${disconnectFirst ? 'disconnect' : 'connect'} lands first`, async () => {
             const body         = owner.getItem('bodyContainer'),
@@ -351,4 +374,32 @@ test.describe('Desktop window tear-out admission and restoration', () => {
             expect(tasks.get('notes')).toBe(task)
         })
     }
+
+    test('PopupViewport declares desktop glass theme dependencies and mirrors the app header identity until return', async () => {
+        const {popupName} = await host.open({rect});
+
+        connect(popupName);
+
+        const view    = popups.get('child'),
+              toolbar = view.getReference('desktopPopupToolbar'),
+              icon    = toolbar.getReference('desktopPopupIcon'),
+              title   = toolbar.getReference('desktopPopupTitle'),
+              spacer  = toolbar.getReference('desktopPopupSpacer');
+
+        expect(view.cls).toContain('neo-desktop-popup-viewport');
+        expect(view.additionalThemeFiles).toEqual(['Neo.desktop.AppWindow', 'Neo.desktop.Container']);
+        await expect.poll(() => toolbar.hidden).toBe(false);
+        expect(icon.hidden).toBe(false);
+        expect(icon.cellIconCls).toEqual(['fas', 'fa-note-sticky']);
+        expect(icon.style).toEqual({'--neo-desktop-app-color': '#eab308'});
+        expect(title.hidden).toBe(false);
+        expect(title.text).toBe('Notes');
+        expect(spacer.hidden).toBe(false);
+
+        expect(await host.returnToDesktop()).toBe(true);
+        expect(toolbar.hidden).toBe(true);
+        expect(icon.hidden).toBe(true);
+        expect(title.hidden).toBe(true);
+        expect(spacer.hidden).toBe(true)
+    });
 });

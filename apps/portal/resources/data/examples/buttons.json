@@ -4,6 +4,7 @@
         "family": "buttons",
         "order": 520,
         "component": "Context Menu",
+        "environments": ["Desktop"],
         "feature": "A right-click on a project file opens its actions at the pointer, and every action changes the list.",
         "lookFor": "Right-click a file to move, star, duplicate or delete it; right-click the free space below the files for a new one.",
         "image": "devmode/context-menu-files-14.jpg",
@@ -22,6 +23,7 @@
         "family": "buttons",
         "order": 530,
         "component": "Breadcrumb",
+        "environments": ["Desktop"],
         "feature": "A breadcrumb over the engine repository's folders: a subfolder goes one level down, a crumb goes back up.",
         "lookFor": "Open grid under src, then press the neo crumb to return to the top; reload and the page keeps its folder.",
         "image": "devmode/breadcrumb-14.jpg",
@@ -41,6 +43,7 @@
         "family": "buttons",
         "order": 535,
         "component": "Toolbar",
+        "environments": ["Desktop", "Mobile"],
         "feature": "A split button, a font toggle, and an action group loaded from one JSON file",
         "lookFor": "Open Insert to add a checklist item. Toggle Monospace to change the draft’s font, or edit the JSON file and reload to change the toolbar.",
         "image": "devmode/toolbar-application-14.jpg",
@@ -51,6 +54,66 @@
             "dist_dev": "dist/development/examples/toolbar/application/index.html?theme=neo-theme-neo-dark",
             "dist_esm": "dist/esm/examples/toolbar/application/index.html?theme=neo-theme-neo-dark",
             "dist_prod": "dist/production/examples/toolbar/application/index.html?theme=neo-theme-neo-dark"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "adaptive-navigation",
+        "family": "buttons",
+        "order": 536,
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
+        "feature": "A phone navigation bar becomes a desktop rail without losing your draft",
+        "lookFor": "Open Schedule, type a draft, then narrow the window. The draft stays while navigation moves.",
+        "keywords": [
+            "bottom navigation",
+            "route",
+            "toolbar",
+            "responsive",
+            "rail"
+        ],
+        "featured": false,
+        "image": "devmode/adaptive-navigation-14.jpg",
+        "hasLightCover": true,
+        "name": "Adaptive Navigation",
+        "sourceUrl": "examples/toolbar/navigation",
+        "urls": {
+            "devmode": "examples/toolbar/navigation/index.html",
+            "dist_dev": "dist/development/examples/toolbar/navigation/index.html",
+            "dist_esm": "dist/esm/examples/toolbar/navigation/index.html",
+            "dist_prod": "dist/production/examples/toolbar/navigation/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "floating-action-button",
+        "family": "buttons",
+        "order": 537,
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
+        "feature": "Two floating actions respond differently as a task list scrolls",
+        "lookFor": "Scroll down until New task collapses and the filter hides. Scroll back up, then add a task or switch to open tasks.",
+        "keywords": [
+            "fab",
+            "scroll",
+            "filter",
+            "tasks",
+            "mobile"
+        ],
+        "featured": false,
+        "image": "devmode/floating-action-button-14.jpg",
+        "hasLightCover": true,
+        "name": "Floating Action Button",
+        "sourceUrl": "examples/button/floatingAction",
+        "urls": {
+            "devmode": "examples/button/floatingAction/index.html",
+            "dist_dev": "dist/development/examples/button/floatingAction/index.html",
+            "dist_esm": "dist/esm/examples/button/floatingAction/index.html",
+            "dist_prod": "dist/production/examples/button/floatingAction/index.html"
         },
         "hiddenIn": []
     },

@@ -3,6 +3,76 @@ import Neo              from '../../../../../src/Neo.mjs';
 import * as core        from '../../../../../src/core/_export.mjs';
 import ComponentService from '../../../../../src/ai/client/ComponentService.mjs';
 
+test.describe('Neo.ai.client.ComponentService.getComputedStyles', () => {
+    let original, service, reads, requests;
+
+    test.beforeEach(() => {
+        original = {fetch: globalThis.fetch, getComponent: Neo.getComponent, main: Neo.main, windowConfigs: Neo.windowConfigs};
+        reads    = [];
+        requests = [];
+        service  = Neo.create(ComponentService);
+
+        const component = Object.assign(Object.create({className: 'Neo.button.Base'}), {
+            additionalThemeFiles: ['Neo.menu.List'],
+            className           : 'Test.PublishButton',
+            id                  : 'publish',
+            windowId            : 'theme-hook-window'
+        });
+        Neo.getComponent = id => id === component.id ? component : null;
+        Neo.windowConfigs = {'theme-hook-window': {environment: 'development'}};
+        Neo.main = {DomAccess: {
+            getComputedStyle(data) {
+                reads.push(data);
+                return Object.fromEntries(data.style.map(name => [name, 'computed']))
+            }
+        }}
+    });
+
+    test.afterEach(() => {
+        globalThis.fetch = original.fetch;
+        Neo.getComponent = original.getComponent;
+        Neo.main = original.main;
+        Neo.windowConfigs = original.windowConfigs;
+        service.destroy()
+    });
+
+    test('discovers inherited and additional hooks only for an empty list', async () => {
+        globalThis.fetch = async path => {
+            requests.push(path);
+            return {ok: true, json: async () => ({
+                schemaVersion: 1,
+                components   : {
+                    'button/Base.css': [{name: '--neo-button-color'}],
+                    'menu/List.css'  : [{name: '--neo-menu-list-color'}]
+                }
+            })}
+        };
+
+        expect(await service.getComputedStyles({componentId: 'publish', variables: ['display']}))
+            .toEqual({styles: {display: 'computed'}});
+        expect(requests).toEqual([]);
+
+        expect(await service.getComputedStyles({componentId: 'publish', variables: []})).toEqual({
+            styles: {'--neo-button-color': 'computed', '--neo-menu-list-color': 'computed'}
+        });
+        await service.getComputedStyles({componentId: 'publish', variables: []});
+        expect(requests).toEqual(['../../resources/theme-hooks.json']);
+        expect(reads[1]).toEqual({
+            id      : 'publish',
+            style   : ['--neo-button-color', '--neo-menu-list-color'],
+            windowId: 'theme-hook-window'
+        })
+    });
+
+    test('keeps an empty result when the build has no manifest', async () => {
+        Neo.windowConfigs['theme-hook-window'].environment = 'dist/production';
+        globalThis.fetch = async () => ({ok: false});
+
+        expect(await service.getComputedStyles({componentId: 'publish', variables: []})).toEqual({styles: {}});
+        expect(reads).toEqual([])
+    })
+});
+
 test.describe('Neo.ai.client.ComponentService.serializeComponent', () => {
     let originalGetDirectChildren, service;
 

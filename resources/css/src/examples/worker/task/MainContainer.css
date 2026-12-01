@@ -1,6 +1,6 @@
 .neo-task-worker-example {
-    background: var(--sem-color-surface-neutral-default);
-    color: var(--sem-color-text-neutral-default);
+    background: var(--worker-task-surface-background-color);
+    color: var(--worker-task-text-color);
     gap: 16px;
     min-height: 100%;
     overflow: auto;
@@ -19,7 +19,7 @@
     }
 
     p {
-        color: var(--sem-color-text-neutral-subdued);
+        color: var(--worker-task-muted-text-color);
         line-height: 1.5;
         margin-block: 0;
     }
@@ -29,8 +29,8 @@
     }
 
     .neo-task-worker-card {
-        background: var(--sem-color-surface-neutral-highlighted);
-        border: 1px solid var(--sem-color-border-default);
+        background: var(--worker-task-raised-background-color);
+        border: 1px solid var(--worker-task-border-color);
         border-radius: 12px;
         gap: 12px;
         min-width: 0;
@@ -65,7 +65,7 @@
     }
 
     .neo-task-worker-readout {
-        color: var(--sem-color-text-neutral-subdued);
+        color: var(--worker-task-muted-text-color);
         font-size: 14px;
         font-variant-numeric: tabular-nums;
         line-height: 1.4;
@@ -75,10 +75,6 @@
     .neo-task-worker-input {
         height: auto;
         margin: 0;
-
-        input {
-            min-height: 36px;
-        }
     }
 
     .neo-progress-wrapper {
@@ -87,7 +83,7 @@
 
         progress {
             appearance: none;
-            background: var(--sem-color-surface-neutral-default);
+            background: var(--worker-task-surface-background-color);
             border: 0;
             border-radius: 6px;
             height: 10px;
@@ -95,15 +91,15 @@
             width: 100%;
 
             &::-webkit-progress-bar {
-                background: var(--sem-color-surface-neutral-default);
+                background: var(--worker-task-surface-background-color);
             }
 
             &::-webkit-progress-value {
-                background: var(--sem-color-surface-primary-default);
+                background: var(--worker-task-primary-background-color);
             }
 
             &::-moz-progress-bar {
-                background: var(--sem-color-surface-primary-default);
+                background: var(--worker-task-primary-background-color);
             }
         }
 

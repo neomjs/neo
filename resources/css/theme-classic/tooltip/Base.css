@@ -1,0 +1,21 @@
+:root .neo-theme-light { /* .neo-tooltip */
+    --neo-tooltip-background-color            : white;
+    --neo-tooltip-border        : 1px solid lightgrey;
+    --neo-tooltip-border-radius  : 4px;
+    --neo-tooltip-box-shadow     : none;
+    --neo-tooltip-color         : black;
+    --neo-tooltip-font-size      : 14px;
+    --neo-tooltip-height        : 24px;
+    --neo-tooltip-padding       : 2px 8px 0;
+}
+
+:root .neo-theme-dark { /* .neo-tooltip */
+    --neo-tooltip-background-color            : black;
+    --neo-tooltip-border        : 1px solid grey;
+    --neo-tooltip-border-radius  : 4px;
+    --neo-tooltip-box-shadow     : none;
+    --neo-tooltip-color         : white;
+    --neo-tooltip-font-size      : 14px;
+    --neo-tooltip-height        : 24px;
+    --neo-tooltip-padding       : 2px 8px 0;
+}

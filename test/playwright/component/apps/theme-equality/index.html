@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neo.mjs Theme Computed-Style Equality Stage</title>
+    <link rel="stylesheet" href="../../../../../examples/form/checkout/resources/fonts/roboto/roboto.css">
+    <link rel="stylesheet" href="./gallery.css">
+    <style>
+        body {
+            margin: 0;
+        }
+        .neo-eq-stage-grid {
+            display              : grid;
+            gap                  : 12px;
+            grid-template-columns: repeat(3, 440px);
+            padding              : 12px;
+        }
+        .neo-eq-cell {
+            contain   : layout style;
+            min-height: 48px;
+            overflow  : hidden;
+            padding   : 4px;
+            position  : relative;
+            width     : 440px;
+        }
+    </style>
+</head>
+<body>
+    <header id="gallery-header" hidden>
+        <h1>Theme comparison</h1>
+        <nav aria-label="Comparison theme">
+            <a href="?theme=neo-theme-material-light">Material Light</a>
+            <a href="?theme=neo-theme-material-dark">Material Dark</a>
+            <a href="?theme=neo-theme-neo-light">Neo Light</a>
+        </nav>
+    </header>
+    <script type="module">
+        const loader = new URL('../../../../../src/MicroLoader.mjs', document.baseURI),
+              theme  = new URLSearchParams(location.search).get('theme');
+
+        if (theme === null) {
+            // The comparator mounts each build's stylesheets itself.
+            await import(loader.href);
+        } else {
+            const header = document.getElementById('gallery-header');
+            try {
+                const {default: config} = await import('./neo-config.json', {with: {type: 'json'}});
+                const response = await fetch(new URL('../resources/theme-map.json', loader));
+                if (!response.ok) throw Error('Build the development themes to open the comparison gallery.');
+                const {themes} = await response.json();
+                if (!Object.hasOwn(themes, theme)) throw Error('Unknown comparison theme: ' + theme);
+
+                document.title = 'Neo Theme Comparison';
+                document.documentElement.classList.add('gallery');
+                header.hidden = false;
+                for (const link of header.querySelectorAll('a')) {
+                    if (new URL(link.href).searchParams.get('theme') === theme) link.setAttribute('aria-current', 'page');
+                }
+                globalThis.Neo = {config: {...config, themes: [theme]}};
+                await import(new URL(config.mainPath, loader).href);
+            } catch (error) {
+                header.hidden = false;
+                const message = document.createElement('p');
+                message.setAttribute('role', 'alert');
+                message.textContent = error.message;
+                header.append(message);
+            }
+        }
+    </script>
+</body>
+</html>

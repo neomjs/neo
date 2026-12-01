@@ -120,7 +120,14 @@ class Sparkline extends Canvas {
      */
     afterSetTheme(value, oldValue) {
         super.afterSetTheme(value, oldValue);
+        this.applyColorScheme()
+    }
 
+    /**
+     * @summary Sends the resolved color scheme to the renderer, once the canvas is registered.
+     * @protected
+     */
+    applyColorScheme() {
         let me = this;
 
         if (me.offscreenRegistered) {
@@ -130,6 +137,25 @@ class Sparkline extends Canvas {
                 windowId: me.windowId
             })
         }
+    }
+
+    /**
+     * @summary Unregisters the prior window's sparkline entry when `windowId` changes while still registered.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        let me = this;
+
+        if (oldValue && me.offscreenRegistered) {
+            me.renderer?.unregister({
+                canvasId: me.id,
+                windowId: oldValue
+            })
+        }
+
+        super.afterSetWindowId(value, oldValue)
     }
 
     /**

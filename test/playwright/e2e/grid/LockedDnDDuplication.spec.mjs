@@ -120,6 +120,41 @@ test.describe('Locked-grid DnD duplication net (#12939)', () => {
             }
         };
 
+        // A drag gesture's processing is asynchronous: the gesture's events round-trip to the
+        // App Worker and come back as vdom deltas, so a fixed sleep after a gesture only hopes
+        // the deltas landed before the oracles sample. This waits for the churn itself to
+        // drain — the grid's DOM signature (region-body count, every element id under the
+        // grid, the drag proxy's rect) identical across two consecutive samples — with the
+        // proxy's presence matching the gesture's phase: parked past the region edge while
+        // the drag is still held (`dragLive`), gone once the drop completed.
+        const awaitDragSettled = async dragLive => {
+            let previous = null;
+
+            await expect.poll(async () => {
+                const state = await page.evaluate(() => {
+                    const proxyRect = document.querySelector('.neo-dragproxy')?.getBoundingClientRect();
+
+                    return {
+                        bodies: document.querySelectorAll('.neo-grid-body').length,
+                        ids   : [...document.querySelectorAll('.neo-grid-container [id]')].map(el => el.id),
+                        proxy : proxyRect ? [proxyRect.x, proxyRect.y, proxyRect.width, proxyRect.height] : null
+                    };
+                });
+
+                const signature = JSON.stringify(state),
+                      settled   = previous === signature;
+
+                previous = signature;
+
+                return settled && (state.proxy !== null) === dragLive;
+            }, {
+                message: dragLive
+                    ? 'the overdrag walk settled with the drag still held'
+                    : 'the drop settled: proxy gone and the grid DOM stopped changing',
+                timeout: 30000
+            }).toBe(true);
+        };
+
         await assertClean('baseline');
 
         const headerBox = async (tbIdx, btnIdx) => page.evaluate(([t, b]) => {
@@ -135,11 +170,13 @@ test.describe('Locked-grid DnD duplication net (#12939)', () => {
             await page.mouse.move(g.x, g.y);
             await page.mouse.down();
             await page.mouse.move(Math.min(g.tbRight + 40, 1910), g.y, { steps: 30 });
-            await page.waitForTimeout(2000);
+            // The walk's processing is the wait: its drag:move round-trips return as vdom
+            // deltas, and the return leg must not start while they are still landing.
+            await awaitDragSettled(true);
             await page.mouse.move(g.tbLeft + 200, g.y, { steps: 30 });
             await page.waitForTimeout(800);
             await page.mouse.up();
-            await page.waitForTimeout(1000);
+            await awaitDragSettled(false);
             await assertClean(`round ${round}: overdrag walk`);
 
             // (b) cross-region re-home: centre column -> locked-start (the pool→permanent seam)
@@ -150,7 +187,7 @@ test.describe('Locked-grid DnD duplication net (#12939)', () => {
             await page.mouse.move(startTarget.x, startTarget.y, { steps: 30 });
             await page.waitForTimeout(600);
             await page.mouse.up();
-            await page.waitForTimeout(1200);
+            await awaitDragSettled(false);
             await assertClean(`round ${round}: re-home to locked-start`);
 
             // (c) reverse re-home: locked-start -> centre
@@ -161,7 +198,7 @@ test.describe('Locked-grid DnD duplication net (#12939)', () => {
             await page.mouse.move(centreTarget.x, centreTarget.y, { steps: 30 });
             await page.waitForTimeout(600);
             await page.mouse.up();
-            await page.waitForTimeout(1200);
+            await awaitDragSettled(false);
             await assertClean(`round ${round}: re-home back out`);
         }
     });

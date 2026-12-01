@@ -1,0 +1,9 @@
+/* A header action hovers like a tab and lights its glyph in the accent. The inline header's band ramps from the raised
+   surface down to the surface. */
+:where(.neo-theme-blue-slate-light, .neo-theme-blue-slate-dark) {
+    --neo-tab-header-action-background-color-active: color-mix(in srgb, var(--neo-color-background-accent) 12%, transparent);
+    --neo-tab-header-action-background-color-hover : color-mix(in srgb, var(--neo-color-background-accent) 8%, transparent);
+    --neo-tab-header-action-glyph-color-active     : var(--neo-color-text-accent);
+    --neo-tab-header-action-glyph-color-hover      : var(--neo-color-text-accent);
+    --neo-tab-header-inline-background-image       : linear-gradient(180deg, var(--neo-color-background-surface-raised), var(--neo-color-background-surface));
+}

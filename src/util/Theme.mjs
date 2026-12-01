@@ -4,6 +4,41 @@
  */
 
 /**
+ * The class that resolves component bindings against local roles in an enclosing theme.
+ * @type {String}
+ */
+export const THEME_SCOPE_CLASS = 'neo-theme-scope';
+
+/**
+ * The allowed category stems of theme role custom properties.
+ * @type {String[]}
+ */
+export const ROLE_CATEGORIES = Object.freeze([
+    'color', 'space', 'control', 'font', 'line-height', 'letter-spacing', 'radius',
+    'border-width', 'focus-ring', 'opacity', 'elevation', 'duration', 'ease'
+]);
+
+const roleName = new RegExp(`^--neo-(?:${ROLE_CATEGORIES.join('|')})-[a-z0-9]+(?:-[a-z0-9]+)*$`);
+
+/**
+ * @summary Identifies a named theme carrier. A role scope keeps the enclosing theme.
+ * @param {String} cls CSS class token.
+ * @returns {Boolean}
+ */
+export function isThemeClass(cls) {
+    return cls !== THEME_SCOPE_CLASS && cls.startsWith('neo-theme-')
+}
+
+/**
+ * @summary Identifies a role custom property using the same grammar as the theme build.
+ * @param {String} name CSS custom property name.
+ * @returns {Boolean}
+ */
+export function isThemeRole(name) {
+    return typeof name === 'string' && roleName.test(name)
+}
+
+/**
  * @summary Maps a class to its theme-map namespace, omitting only the leading application view segment.
  * @param {String} className Class name used by the theme loader.
  * @param {String|null} [appThemeFolder] Optional application theme-root projection.
@@ -17,6 +52,29 @@ export function getThemeNamespace(className, appThemeFolder) {
     if (parts[0] === 'view') parts.shift();
 
     return `apps.${appThemeFolder || root.toLowerCase()}.${parts.join('.')}`
+}
+
+/**
+ * @summary Converts a theme-map namespace into its CSS path below a theme folder.
+ * @param {String} namespace Resolved by {@link getThemeNamespace} for an app class.
+ * @returns {String} Stylesheet path, including its extension.
+ */
+export function getThemeSheetPath(namespace) {
+    return (namespace.startsWith('Neo.') ? namespace.substring(4) : namespace).replaceAll('.', '/') + '.css'
+}
+
+/**
+ * @summary Locates a theme resource relative to the App worker in the current build.
+ * @param {String} filename Resource filename.
+ * @param {Object} config Worker configuration.
+ * @returns {String} Worker-relative resource path.
+ */
+export function getThemeResourcePath(filename, {environment, workerBasePath}) {
+    let prefix = environment === 'development' || environment === 'dist/esm' ? '../../' : '';
+
+    if (workerBasePath?.includes('node_modules')) prefix += '../../';
+
+    return (prefix || './') + 'resources/' + filename
 }
 
 /**
@@ -49,4 +107,66 @@ export function resolveStartTheme({prefersDarkTheme, themes, url}) {
     if (prefersDarkTheme && themes.includes(dark)) return dark;
 
     return themes[0]
+}
+
+/**
+ * @summary The color scheme a theme declares: its `--neo-color-scheme`, which the theme build writes into
+ * `theme-map.json` as `schemes`. `null` until that map reaches the App worker, and for a theme the build never saw.
+ * @param {String|null} theme A theme class name.
+ * @returns {'dark'|'light'|null}
+ */
+export function declaredScheme(theme) {
+    return (theme && globalThis.Neo?.cssMap?.fileInfo?.schemes?.[theme]) || null
+}
+
+/**
+ * @summary Resolves a component's renderer value for a theme. An explicit `themeMap` entry wins, a `null` one
+ * included; otherwise the theme's declared scheme picks from `schemeMap`.
+ * @param {String|null} theme A theme class name.
+ * @param {Object} themeMap Theme class → renderer value.
+ * @param {Object} schemeMap `{dark, light}` → renderer value.
+ * @returns {*} `undefined` when neither answers.
+ */
+export function resolveThemeValue(theme, themeMap, schemeMap) {
+    if (theme && Object.hasOwn(themeMap, theme)) return themeMap[theme];
+
+    const scheme = declaredScheme(theme);
+    return scheme ? schemeMap[scheme] : undefined
+}
+
+/**
+ * @summary Re-applies a component's color scheme once the theme map arrives, if it has not yet. A component built
+ * before the map resolves a theme its `themeMap` does not name to its fallback; the declared scheme can only
+ * answer after `Neo.worker.App#createThemeMap` fires `themeMapLoaded`.
+ * @param {Neo.component.Base} component Offers `themeMap`, `getTheme()` and `applyColorScheme()`.
+ * @param {Function} [reapply] Replaces the default: `applyColorScheme()` for a theme `themeMap` does not name.
+ */
+export function reapplyOnThemeMap(component, reapply = () => {
+    Object.hasOwn(component.themeMap, component.getTheme() ?? '') || component.applyColorScheme()
+}) {
+    const {Neo} = globalThis;
+
+    !Neo?.cssMap?.fileInfo && Neo?.currentWorker?.on?.('themeMapLoaded', () => {
+        component.isDestroyed || reapply()
+    }, component, {once: true})
+}
+
+const themeHookRequests = new Map();
+
+/**
+ * @summary Loads the current build's CSS hook manifest once per resource path.
+ * @param {Object} config App worker configuration.
+ * @returns {Promise<Object|null>} Version 1 manifest, or null when the build has none.
+ */
+export function loadThemeHookManifest(config) {
+    const path = getThemeResourcePath('theme-hooks.json', config);
+
+    if (!themeHookRequests.has(path)) {
+        themeHookRequests.set(path, fetch(path)
+            .then(response => response.ok ? response.json() : null)
+            .then(manifest => manifest?.schemaVersion === 1 ? manifest : null)
+            .catch(() => null))
+    }
+
+    return themeHookRequests.get(path)
 }

@@ -2,7 +2,7 @@
     background-color: transparent;
 
     .portal-videos-searchfield {
-        transition: margin var(--portal-transition-duration) var(--ease-out-soft);
+        transition: margin var(--neo-portal-transition-duration) var(--neo-ease-out);
         width     : 240px;
 
         @media (max-height: 400px), (max-width: 600px) {
@@ -15,7 +15,7 @@
     }
 
     .portal-videos-toolbar {
-        background-color: var(--portal-videos-toolbar-background-color);
+        background-color: var(--neo-portal-videos-toolbar-background-color);
         box-shadow      : 0 5px 10px rgba(0, 0, 0, 0.3);
         z-index         : 2;
     }

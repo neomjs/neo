@@ -1,0 +1,9 @@
+:root .neo-theme-light {
+    --neo-trigger-time-background-color-hover: #1c60a0;
+    --neo-trigger-time-pointer-color         : #fff;
+}
+
+:root .neo-theme-dark {
+    --neo-trigger-time-background-color-hover: #64B5F6;
+    --neo-trigger-time-pointer-color         : #33343d;
+}

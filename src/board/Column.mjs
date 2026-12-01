@@ -126,8 +126,11 @@ class Column extends Container {
     measurementFlight = null
     /** @member {Object|null} pendingScroll=null Latest native scroll event. */
     pendingScroll = null
-    /** @member {Boolean} windowPinned=false Whether a drag's held card holds the window away from the scroll position. */
-    windowPinned = false
+    /**
+     * @member {Number} heldIndex=-1 The record index of a card the board's drag holds while the window renders it beside
+     * itself, outside its range; -1 otherwise
+     */
+    heldIndex = -1
     /** @member {Object|null} navigationToken=null Keeps a requested record rendered through native scroll alignment. */
     navigationToken = null
     /** @member {Number} navigationGeneration=0 Rejects native scroll samples emitted before a requested jump. */
@@ -224,43 +227,38 @@ class Column extends Container {
     }
 
     /**
-     * @summary Selects records before the board allocates their components. A sliced column's window always holds the
-     * record of a card the board's drag holds, so a scroll during the drag cannot unmount it.
+     * @summary Selects records before the board allocates their components. A card the board's drag holds stays a
+     * component of this body until the drop, so a sliced column whose window leaves its record renders it beside the
+     * window ({@link #heldIndex}), and the window goes where its scroll or the drag sends it.
      * @param {Object[]} records
      * @param {Number} [sourceCount=records.length] Canonical column size, keeping filtered retention bounded.
      * @returns {Object[]}
      */
     selectWindow(records, sourceCount=records.length) {
-        let me = this;
+        let me = this,
+            index, slice, zone;
 
         me.windowRecords = records;
         me.isSliced = me.maxRenderedCards !== null && sourceCount > me.maxRenderedCards;
         me.windowStart = me.isSliced ? Math.max(0, Math.min(me.windowStart, records.length - me.windowCapacity)) : 0;
-
-        // A card a drag holds stays a component of this body until the drop, so the window keeps its record, moving as
-        // little as it must: a window that lost it would unmount the card the drag still moves. Once the drag lets go,
-        // the window returns to the scroll position it was held away from, or the viewport would show its spacer.
-        if (me.isSliced) {
-            const
-                zone   = me.board?.sortZone,
-                index  = zone?.dragComponent ? records.indexOf(zone.dragRecord) : -1,
-                scroll = me.pendingScroll;
-
-            if (index > -1 && (index < me.windowStart || index >= me.windowStart + me.windowCapacity)) {
-                me.windowStart  = index < me.windowStart ? index : index - me.windowCapacity + 1;
-                me.windowPinned = true
-            } else if (index < 0 && me.windowPinned) {
-                me.windowPinned = false;
-
-                if (scroll) {
-                    me.windowStart = Math.max(0, Math.min(Math.floor((scroll.scrollTop + 1) / scroll.stride), records.length - me.windowCapacity))
-                }
-            }
-        }
+        me.heldIndex = -1;
 
         me.measurementRevision++;
 
-        return me.isSliced ? records.slice(me.windowStart, me.windowStart + me.windowCapacity) : records
+        if (!me.isSliced) {
+            return records
+        }
+
+        slice = records.slice(me.windowStart, me.windowStart + me.windowCapacity);
+        zone  = me.board?.sortZone;
+        index = zone?.dragComponent ? records.indexOf(zone.dragRecord) : -1;
+
+        if (index > -1 && (index < me.windowStart || index >= me.windowStart + me.windowCapacity)) {
+            me.heldIndex = index;
+            return index < me.windowStart ? [records[index], ...slice] : [...slice, records[index]]
+        }
+
+        return slice
     }
 
     /**
@@ -305,24 +303,50 @@ class Column extends Container {
         this.isSliced && this.applyBodyScroll()
     }
 
-    /** @summary Maps the native offset to a bounded rendered window, including the true end position. */
+    /**
+     * @summary Maps the native offset to a bounded rendered window, including the true end position. A window the
+     * board's card drag holds waits until the drag lets go of the column ({@link Neo.board.SortZone#holdsColumnWindow}).
+     */
     applyBodyScroll() {
         const me = this, data = me.pendingScroll;
-        if (!data || !me.isSliced || me.navigationToken) return;
+        if (!data || !me.isSliced || me.navigationToken || me.board?.sortZone?.holdsColumnWindow(me)) return;
         const start = Math.max(0, Math.min(Math.floor((data.scrollTop + 1) / data.stride), me.windowRecords.length - me.windowCapacity));
         if (start !== me.windowStart) me.setWindowStart(start)
+    }
+
+    /**
+     * @summary Moves the window so it renders as many cards above a viewport as below it: an edge scroll then crosses
+     * half a window either way before it reaches the window's end again.
+     * @param {Number} scrollTop The body's scroll offset
+     * @param {Number} height    The body's viewport height
+     */
+    centerWindow(scrollTop, height) {
+        let me = this;
+
+        me.setWindowStart((scrollTop + height / 2) / me.averageCardHeight - me.windowCapacity / 2)
+    }
+
+    /**
+     * @summary The records the two spacers stand for, before and after the rendered cards. A held card rendered beside
+     * the window ({@link #heldIndex}) is one of them, so the spacer on its side stands for one record less.
+     * @returns {Number[]}
+     */
+    getSpacerCounts() {
+        const me     = this,
+              before = me.isSliced ? me.windowStart - (me.heldIndex > -1 && me.heldIndex < me.windowStart ? 1 : 0) : 0;
+
+        return [before, me.isSliced ? Math.max(0, me.windowRecords.length - before - me.body.items.length) : 0]
     }
 
     /** @summary Updates the two non-component spacers after the board projects cards. */
     updateSpacers() {
         const me = this, {body} = me;
         if (!body) return;
-        const start = me.isSliced ? me.windowStart : 0,
-              end   = me.isSliced ? Math.max(0, me.windowRecords.length - start - body.items.length) : 0;
+        const [before, after] = me.getSpacerCounts();
         body.vdom['data-board-stride'] = String(me.averageCardHeight);
         body.vdom['data-board-navigation'] = String(me.navigationGeneration);
-        body.vdom.cn[0].style.height = `${start * me.averageCardHeight}px`;
-        body.vdom.cn[2].style.height = `${end * me.averageCardHeight}px`;
+        body.vdom.cn[0].style.height = `${before * me.averageCardHeight}px`;
+        body.vdom.cn[2].style.height = `${after * me.averageCardHeight}px`;
         body.updateDepth = -1;
         body.update();
         me.scheduleWindowMeasurement()
@@ -353,18 +377,21 @@ class Column extends Container {
         let me = this, {body} = me;
         await body.promiseUpdate();
         if (me.isDestroyed || revision !== me.measurementRevision || !body.mounted) return;
-        const cards = [...body.items],
+        // A card the board's drag holds sits where the drag puts it, outside the window's flow
+        const held  = me.board?.sortZone?.dragComponent,
+              cards = body.items.filter(card => card !== held),
               rects = await me.getDomRect(cards.map(card => card.id));
         if (me.isDestroyed || revision !== me.measurementRevision || !rects?.length || rects.some(rect => !rect || rect.height <= 0)) return;
         const gap     = rects.length > 1 ? Math.max(0, rects[1].y - rects[0].y - rects[0].height) : 0,
               average = rects.reduce((sum, rect) => sum + rect.height + gap, 0) / rects.length;
         if (Math.abs(average - me.averageCardHeight) < 0.5) return;
-        const offset = me.viewportScrollTop - me.windowStart * me.averageCardHeight;
+        const offset          = me.viewportScrollTop - me.windowStart * me.averageCardHeight,
+              [before, after] = me.getSpacerCounts();
         me.averageCardHeight = average;
         me.viewportScrollTop = Math.max(0, me.windowStart * average + offset);
         body.vdom['data-board-stride'] = String(average);
-        body.vdom.cn[0].style.height = `${me.windowStart * average}px`;
-        body.vdom.cn[2].style.height = `${Math.max(0, me.windowRecords.length - me.windowStart - cards.length) * average}px`;
+        body.vdom.cn[0].style.height = `${before * average}px`;
+        body.vdom.cn[2].style.height = `${after * average}px`;
         body.vdom.scrollTop = me.viewportScrollTop;
         await body.promiseUpdate();
     }
@@ -499,7 +526,7 @@ class Column extends Container {
     }
 
     /**
-     * @summary Paints `--neo-board-column-accent` from `color`.
+     * @summary Paints `--neo-board-column-accent-color` from `color`.
      */
     applyColor() {
         let me      = this,
@@ -507,9 +534,9 @@ class Column extends Container {
             {color} = me;
 
         if (color) {
-            style['--neo-board-column-accent'] = color
+            style['--neo-board-column-accent-color'] = color
         } else {
-            delete style['--neo-board-column-accent']
+            delete style['--neo-board-column-accent-color']
         }
 
         me.style = style

@@ -1,0 +1,7 @@
+/* Portal home/FooterContainer, every theme: role defaults. Theme Neo keeps its released values in theme-neo (#22873) */
+[class*="neo-theme-"] {
+    --neo-portal-footer-background-color             : var(--neo-color-background-surface);
+    --neo-portal-footer-color                        : var(--neo-color-text-default);
+    --neo-portal-footer-button-background-color-hover: var(--neo-color-background-neutral-hover);
+    --neo-portal-footer-highlight-color              : var(--neo-color-text-accent);
+}

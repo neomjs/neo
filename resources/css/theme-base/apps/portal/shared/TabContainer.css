@@ -1,0 +1,7 @@
+/* Portal shared/TabContainer, every theme: role defaults. Theme Neo keeps its released values in theme-neo (#22873) */
+[class*="neo-theme-"] {
+    --neo-portal-tab-indicator-background-color: var(--neo-color-background-inverse);
+    --neo-portal-tab-color                     : var(--neo-color-text-on-accent);
+    --neo-portal-tab-color-pressed             : var(--neo-color-text-on-accent);
+    --neo-portal-tab-toolbar-background-color  : var(--neo-color-background-accent);
+}

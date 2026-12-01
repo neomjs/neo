@@ -118,11 +118,13 @@ class Base extends Component {
         /**
          * Change the browser hash value on click
          * @member {String|null} route_=null
+         * @reactive
          */
         route_: null,
         /**
          * True adds an expanding circle on click
          * @member {Boolean} useRippleEffect_=true
+         * @reactive
          */
         useRippleEffect_: true,
         /**
@@ -208,6 +210,17 @@ export default Neo.setupClass(Base);
   - export statement
   - empty line
 
+Runtime classes extend `Neo.core.Base` or one of its subclasses and register with
+`Neo.setupClass` in the module or factory that defines them. This includes internal helpers,
+local class declarations, and class expressions. `src/core/Base.mjs` defines the class-system root.
+Use `Neo.create` to construct instances so their configs and lifecycle hooks run. Registered classes
+also support `Neo.overwrites`.
+
+`buildScripts/util/check-coding-guidelines.mjs` checks registration and locally
+detectable superclass violations in `src`, `apps`, `examples`, and `docs/app`.
+The baseline records existing findings by source path and class. The base-revision
+check rejects new findings recorded in the baseline.
+
 ## 5. Config order
 
 ## JSDoc for Configs
@@ -220,6 +233,10 @@ A config is considered **reactive** if its definition within the `static config`
 
 - The `@reactive` tag **MUST** be included in the JSDoc comment block for any config that is reactive.
 - This tag signals that the framework generates public `get()` and `set()` methods, along with `beforeGet`, `beforeSet`, and `afterSet` hooks.
+
+`npm run check-coding-guidelines` checks each locally declared `foo_` for a standalone `@reactive`
+tag line. A subclass may override it as `foo` and retain the tag. `npm run check-reactive-tags`
+checks inherited reactivity using the generated class documentation.
 
 **Correct Example:**
 ```javascript
@@ -263,11 +280,13 @@ static config = {
     /**
      * Change the browser hash value on click
      * @member {String|null} route_=null
+     * @reactive
      */
     route_: null,
     /**
      * True adds an expanding circle on click
      * @member {Boolean} useRippleEffect_=true
+     * @reactive
      */
     useRippleEffect_: true,
     /**
@@ -288,7 +307,7 @@ static config = {
   + className first
   + ntype second (if used)
   + All other configs are ordered alphabetically
-  + _vdom last
+  + `vdom` or `_vdom` last
   + configs use camel-case syntax
   + JSDoc comments are required
   + no empty lines between configs
@@ -435,9 +454,9 @@ adjustTotalHeight(data, silent=false) {
 
     for (; i < rowsPerItem; i++) {
         gradient.push(
-            `var(--c-w-background-color) ${i * rowHeight + i}px`,
-            `var(--c-w-background-color) ${(i + 1) * rowHeight + i}px`,
-            'var(--c-w-border-color) 0'
+            `var(--neo-calendar-week-background-color) ${i * rowHeight + i}px`,
+            `var(--neo-calendar-week-background-color) ${(i + 1) * rowHeight + i}px`,
+            'var(--neo-calendar-week-border-color) 0'
         );
     }
 
@@ -452,6 +471,15 @@ adjustTotalHeight(data, silent=false) {
 }
 ```
 * (29) Above every class method is one empty line
+* (29a) Put replaceable behavior in public or `@protected` methods so subclasses, mixins, and
+  `Neo.overwrites` can specialize it. A `#private` field may hold internal state. Reserve private
+  methods for non-replaceable class-system invariants and document the invariant in the method's
+  JSDoc. The guard exempts `#preDestroyHook` in `src/core/Base.mjs` because it ensures destruction runs once.
+* (29b) The four classes that implement construction-time `mergeConfig()` are `Neo.core.Base`,
+  `Neo.component.Base`, `Neo.container.Base`, and `Neo.form.field.Text`. Leaf classes declare their
+  defaults in `static config`. An inherited descriptor supplies its merge strategy. Use `[isDescriptor]` to
+  declare one and `[mergeFrom]` to apply a named child config. In `construct(config)`, delegate
+  the merge to the normal initialization path through `super.construct(config)`.
 * (30) Each class method has JSDoc comments.
   + **No empty line** allowed between the method description and the first `@param` tag.
   + `@returns` is used instead of `@return` for consistency.

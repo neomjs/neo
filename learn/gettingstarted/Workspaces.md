@@ -62,8 +62,10 @@ server whose doc root is the workspace.
 
 <img src="https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/images/apps/learnneo/ServerRoot.png" style="height: 400px;">
 
-If you drill down into the `src` directory you'll see your applications.
-The `docs` directory holds the Neo.mjs API docs.
+If you drill down into the `apps` directory you'll see your applications.
+A workspace created with `npx neo-app --docs` also has a `docs` directory with the Neo.mjs API docs.
+
+For `'pathname'` routing and `spaRoot` / `--no-spa-root` options on `npm run server-start`, see [Local Serving in the Routing tutorial](../tutorials/Routing.md#local-serving-fileservermjs-and-hosting-boundary).
 
 ## The structure of a simple app
 
@@ -181,6 +183,6 @@ class MainView extends Container {
     }
 }
 
-MainView = Neo.setupClass(MainView);
+export default Neo.setupClass(MainView);
 ```
 

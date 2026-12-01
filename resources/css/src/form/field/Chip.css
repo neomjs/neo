@@ -16,20 +16,47 @@
         > .neo-textfield-error-wrapper {grid-area: error;}
     }
 
+    /* A top or bottom label stacks the field in a column, where the input wrapper's 1px flex basis would hold it to
+       one row under the wrapped chips */
+    &:is(.label-top, .label-bottom) > .neo-input-wrapper {
+        flex-basis: auto;
+    }
+
+    /* With chips, the trigger strip keeps the box of the first row as chips wrap below it: flush with the field's top
+       and end, closed below by an edge in the dividers' colour and width. At one row that edge lies under the
+       field's own border, where the wrapper's clip hides it. The row is measured at the resting bottom border, so a
+       thicker focus border falls under the clip instead of moving the strip. */
+    &:has(.neo-chip-field-values > *) > .neo-input-wrapper > .neo-field-trigger {
+        align-self   : flex-start;
+        border-bottom: var(--neo-trigger-border-width) solid var(--neo-textfield-border-color);
+        height       : calc(max(
+            var(--neo-textfield-input-height) - var(--neo-textfield-top-edge) - var(--neo-textfield-border-bottom-width, var(--neo-textfield-border-width)),
+            2 * var(--neo-chipfield-flow-padding-block) + max(var(--neo-chipfield-input-min-height), var(--neo-chip-height, 0px))
+        ) + var(--neo-trigger-border-width));
+        margin-bottom: calc(-1 * var(--neo-trigger-border-width));
+
+        /* A sliding trigger's edges leave together */
+        &.neo-is-hidden {
+            border-bottom-color: transparent;
+        }
+    }
+
+    /* The triggers meet and reach the field's edges, as in every field; the chips keep their inset on the flow */
     .neo-input-wrapper {
-        align-items: center;
-        gap        : 4px;
-        overflow   : visible;
-        padding    : 2px 4px;
+        gap     : 0;
+        overflow: clip;
+        padding : 0;
 
         /* The chips and the input wrap here; the triggers stay at the wrapper's start and end */
         .neo-chipfield-flow {
-            align-items: center;
-            display    : flex;
+            align-content: flex-start; /* the first line stays beside the strip however tall the field is */
+            align-items  : center;
+            display      : flex;
             flex       : 1 1 auto;
             flex-wrap  : wrap;
             gap        : 4px;
             min-width  : 0;
+            padding    : var(--neo-chipfield-flow-padding-block) var(--neo-chipfield-flow-padding-inline);
         }
 
         .neo-chip-field-values {
@@ -52,9 +79,9 @@
         /* The 80 px basis wraps the input under the chips; a flow narrower than that shrinks it */
         .neo-textfield-input {
             flex      : 1 1 80px;
-            min-height: var(--textfield-input-height);
+            min-height: var(--neo-chipfield-input-min-height);
             min-width : 0;
-            padding   : var(--textfield-input-padding);
+            padding   : var(--neo-textfield-input-padding);
             width     : auto;
         }
     }

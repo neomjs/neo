@@ -1,0 +1,13 @@
+:where(.neo-theme-neo-light) {
+    --neo-portal-footer-background-color             : #fafafa;
+    --neo-portal-footer-color                        : #0E0F0D;
+    --neo-portal-footer-button-background-color-hover: rgba(0, 0, 0, 0.05);
+    --neo-portal-footer-highlight-color              : var(--neo-portal-headline-primary-color);
+}
+
+:where(.neo-theme-neo-dark) {
+    --neo-portal-footer-background-color             : #0D0F12;
+    --neo-portal-footer-color                        : #F0F1F4;
+    --neo-portal-footer-button-background-color-hover: rgba(255, 255, 255, .05);
+    --neo-portal-footer-highlight-color              : var(--neo-portal-headline-primary-color);
+}

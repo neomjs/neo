@@ -30,9 +30,10 @@ such as a ring or a glow around the splitter handle, ship as `none` for you to f
 **The theme values layer** lives in each theme tree, under `resources/css/theme-*/dashboard/`. It supplies the colours
 the structure layer reads: the drop-preview accents, the preview ground and line, the drag proxy, the arrival outline,
 and the placeholder a pane leaves behind while it lives in another window. Every shipped theme has one, and every one
-declares at `:where(.neo-theme-*)` weight — zero specificity — so nothing it states can win against a value you project.
+sits in the `neo.theme` cascade layer, below your application's `neo.apps`, so nothing it states can win against a value
+you project.
 
-**Your application layer** owns identity and density: your palette, projected into the `--dock-*` and `--agent-dock-*`
+**Your application layer** owns identity and density: your palette, projected into the `--neo-dock-*`
 tokens, and the spacing your product wants. The Workstation, for instance, sets its own reveal ground and tightens the gap
 between edge-zone items to seven pixels.
 
@@ -45,7 +46,7 @@ flowchart TD
     Projection["Your projection<br/>:root .neo-theme-*"]:::app
     Values["Theme values layer<br/>:where(.neo-theme-*), zero weight"]:::engine
     Carrier["Token carriers<br/>.neo-dashboard, under .neo-dock-workspace"]:::engine
-    Structure["Engine structure layer<br/>reads the --dock-* vocabulary"]:::engine
+    Structure["Engine structure layer<br/>reads the --neo-dock-* vocabulary"]:::engine
     InTree["In-tree chrome<br/>headers, splitters, rails, reveal"]:::engine
     Floating["Body-mounted chrome<br/>tooltip, overflow menu, drag proxy"]:::reach
     Bridge["Element-scoped rule<br/>body:has(.your-app) .neo-tooltip"]:::app
@@ -75,7 +76,7 @@ theme sheet when the class is first instantiated, so the order sheets arrive in 
 not your source files.
 
 The dock's values layer is written so that you never enter that race. A projection at theme-root, such as
-`:root .neo-theme-neo-dark { --dock-preview-ground: … }`, weighs (0,2,0). The layer's `:where(.neo-theme-neo-dark)`
+`:root .neo-theme-neo-dark { --neo-dock-preview-background: … }`, weighs (0,2,0). The layer's `:where(.neo-theme-neo-dark)`
 weighs nothing. Wherever both match, your value wins, whichever sheet loaded last.
 
 The chrome a dock composes is not all dock chrome, though. The inline header is a tab header, its actions are buttons,
@@ -100,26 +101,26 @@ The engine does not leave them unthemed. The tooltip resolves the theme of the c
 overflow plugin re-resolves the source toolbar's nearest theme onto its out-of-tree menu whenever a theme on that chain
 changes. The drag proxy is stamped with the theme class of the nearest ancestor of the tab you picked up — the nearest,
 not the document's, because an application can switch the theme of an inner root while `body` keeps the theme it booted
-with. In a Workstation drag, the proxy element carries `neo-theme-neo-dark` itself, and its ground resolves right there,
-at the body.
+with. In a Workstation drag, the proxy element carries `neo-theme-blue-slate-dark` itself, and its ground resolves right
+there, at the body.
 
-Values resolve on the floating element, then, as long as a rule reaches that element. The Workstation reaches all three
-the same way: it names the floating element under a condition that only its own documents meet.
+Values resolve on the floating element, then, as long as a rule reaches that element. A theme reaches it by
+construction: theme Blue Slate, the Workstation's look, declares its menu and tooltip values on the theme class each
+floating element carries, so the Workstation writes no rule for either. An application that skins a floating element
+itself names it under a condition only its own documents meet, as the Workstation does for its overflow control:
 
 ```css readonly
-body:has(.workstation-viewport) .neo-menu-list.neo-tab-overflow-menu {
-    --menu-list-background-color: var(--workstation-panel-2);
-    --menu-list-item-color      : var(--workstation-ink);
+body:has(.workstation-workspace) .neo-button.neo-tab-overflow-control {
+    --neo-button-glyph-color: var(--neo-color-text-accent);
+    --neo-button-border     : 1px solid color-mix(in srgb, var(--neo-color-border-accent) 42%, var(--neo-color-border-default));
 }
 ```
 
-That shape does two jobs. Its weight, (0,3,1) here, out-ranks a menu family that still declares at theme-root weight, so
-the menu takes the panel colour no matter which sheet loaded last. Measured in the Workstation, the menu sits at the body
-and its background resolves to exactly the palette's panel value. And because the declaration sits on the floating
-element itself, it follows that element's own theme class. That matters most for the tooltip, which wears the theme of
-whatever you hover: after a runtime theme switch its class can differ from `body`'s, and only a rule on the tooltip
-itself follows it. In the standalone dock example, which ships no application stylesheet, the same tooltip paints the neo
-themes' stock blue. In the Workstation it resolves to the panel colour of whichever palette is active.
+Because the declaration sits on the floating element itself, it follows that element's own theme class. That matters
+most for the tooltip, which wears the theme of whatever you hover: after a runtime theme switch its class can differ from
+`body`'s, and only a value declared on the tooltip's own class follows it. In the standalone dock example the tooltip
+paints the neo themes' stock blue. In the Workstation it paints theme Blue Slate's raised surface in whichever scheme is
+active, in the main window and in a popup alike.
 
 ### Panes that live in another window
 
@@ -150,7 +151,8 @@ A custom property's fallback is a default, not a reset: a property a theme leave
 theme's value instead of falling back. So every theme that has a `tab/` sheet states all three hooks, its flat values
 included. And the hairline is an inset shadow rather than a bottom border — the same line at no layout cost — so the
 header keeps exactly its density-tier height. In the neo themes that header is 32 pixels tall with a hairline; in the
-classic themes it is 25 pixels without one. The Workstation re-values the image hook with its own panel gradient.
+classic themes it is 25 pixels without one. Theme Blue Slate, the Workstation's look, re-values the image hook with a
+gradient from the raised surface down to the surface.
 
 The actions follow a fixed order. Your host actions come first, then the engine's set — lock, reload, pin, pop-out,
 maximize — and close is always last. The engine's set is revealed by focus: a header shows it while focus is anywhere
@@ -161,7 +163,7 @@ that enables lock, reload and maximize, the same header reads `close` alone befo
 
 When tabs overflow, the overflow control is projected into the action rail rather than floating over the tabs. In a
 Workstation header whose two tabs no longer fit, the rail reads `More tabs · close`. Whatever you do to your actions' look
-— the Workstation tints its overflow control and gives the menu behind it the panel colour — has to hold up with that
+— the Workstation tints its overflow control, and its theme gives the menu behind it the raised surface — has to hold up with that
 control standing in the same rail.
 
 ## The affordance floor
@@ -171,19 +173,19 @@ is why some defaults look plain:
 
 - **Splitters** paint a band mixed from the current ink at 9 percent, 16 on hover and 26 while dragging, with a 36-pixel
   handle. The shipped themes produce visibly different bands from that one rule, because their ink differs. Setting
-  `--dock-splitter-handle-size` to `0` is the sanctioned way to remove the handle.
+  `--neo-dock-splitter-handle-size` to `0` is the sanctioned way to remove the handle.
 - **Rail tabs** release the buttons' minimum-width floor, which would otherwise push a rotated label outside a
   fourteen-pixel rail.
 - **The reveal overlay** takes its surface from the host background on purpose, so a revealed pane sits on the same
   ground as the pane it covers. What separates the two is a border and an elevation shadow, both mixed from the ink. The
-  Workstation re-values the reveal ground with its own rail colour and adds a signal glow to the shadow.
+  Workstation re-values the reveal ground with the canvas and adds an accent glow to the shadow.
 - **The drop preview** positions itself over the dock host — absolute, inset zero, stacked above the panes. The host owes
   it only `position: relative`.
 
-## One failure, fixed three times
+## One failure, fixed four times
 
-The Workstation maps grid and tab tokens onto its own palette, and the history of that bridge is the clearest lesson this
-subsystem has to offer about dock styling.
+The Workstation used to map grid and tab tokens onto its own palette, and the history of that bridge is the clearest
+lesson this subsystem has to offer about dock styling.
 
 The bridge first sat on the root workspace element, `.workstation-workspace`. That scope never reached a popup vessel,
 which mounts the viewport but never the root workspace, so torn-out panes lost their mapping and fell back to stock
@@ -195,31 +197,36 @@ as colour. The two tokens no theme declares resolved correctly throughout, which
 well-formed and only out-ranked.
 
 Raising the viewport rule to (0,3,0) made the boot correct and failed again on the first runtime theme switch. Vega
-(`@neo-opus-vega`) wrote the reason into the comment that now sits above the bridge: which elements carry a theme class is
+(`@neo-opus-vega`) wrote the reason into the comment that sat above the bridge: which elements carry a theme class is
 runtime state, not structure. After a switch, the workspace element carries one too, between the viewport and every tab
 inside it, and for an inherited custom property the nearest declaring ancestor wins outright. Specificity never enters
 that comparison.
 
-The rule that holds mirrors the theme's own reach instead of guessing an element:
+The rule that held mirrored the theme's own reach instead of guessing an element. The Workstation still writes that
+shape wherever it re-values a family inside one of its own panes:
 
 ```css readonly
-:root .workstation-viewport[class*="neo-theme-"],
-:root .workstation-viewport [class*="neo-theme-"] {
-    --tab-button-glyph-color: var(--workstation-ink-dim);
+.workstation-gantt-pane,
+.workstation-gantt-pane [class*="neo-theme-"] {
+    --neo-timeline-bar-color: var(--neo-color-text-default);
 }
 ```
 
 `[class*="neo-theme-"]` is exactly the set of elements a theme rule can match, so the two rules always meet on the same
-elements, and the bridge wins on each of them by weight. If your application projects into a family that still declares
-at theme-root weight, this is the shape to copy.
+elements, and the application's rule wins on each of them. If your application re-values a family inside a subtree, this
+is the shape to copy.
+
+The fourth fix removed the bridge. The Workstation's look became a theme of its own, Blue Slate, whose per-widget sheets
+declare the values the bridge used to hold, on the theme class itself. A value a theme declares sits on every element that
+carries its class, so no nearer ancestor is left for it to lose to, and any application can select the look.
 
 ## Check the element, not the stylesheet
 
 Every failure above passed a check that looked reasonable. The bridge's selector existed the whole time. The token read
 off the viewport was correct while the tab below it resolved something else. So measure where the paint happens:
 
-- **Read computed values on the consuming element**, and compare each with the palette entry it should resolve to, never
-  with a literal. A palette retune stays green; a token that resolves to the theme goes red.
+- **Read computed values on the consuming element**, and compare each with the role it should resolve to, never with a
+  literal. A palette retune stays green; a token that falls back to another layer's value goes red.
 - **Pair each reading with a control that must move.** Two themes must resolve different ink before any colour comparison
   means something; a floor must be live before its release proves anything.
 - **When a change appears to do nothing, enumerate the declarations.** Walk `document.styleSheets` for every rule that

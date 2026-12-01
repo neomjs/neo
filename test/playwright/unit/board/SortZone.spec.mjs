@@ -688,29 +688,58 @@ test.describe('Neo.board.SortZone', () => {
         expect(ids('in-progress').slice(150, 154)).toEqual(['p150', 'p151', 'b0', 'p152'])
     });
 
-    test('a card held at the end of a sliced column stays rendered when the window moves back', async () => {
+    test('a card held at the end of a sliced column renders after its window when the window moves back, and leaves with the drag', async () => {
         store = slicedStore();
 
-        const zone = await startZone({columns: slicedColumns}), column = board.getColumn('backlog');
+        const zone = await startZone({columns: slicedColumns}), column = board.getColumn('backlog'), {body} = column;
 
         column.setWindowStart(296);
         expect(keys(column), 'control: the window ends at b299').toEqual(['b296', 'b297', 'b298', 'b299']);
 
         await drag(zone, 'b299', 100, 370);
-        // A scroll slides the window back, as moving the held card up a column scrolled to its end does
+        // A re-window under the drag sends the window back
         column.setWindowStart(290);
 
-        expect(column.body.items.includes(board.getCard('b299')), 'the held card stays in its column\'s body').toBe(true);
-        expect(keys(column), 'the window moves only as far as the held card needs').toEqual(['b296', 'b297', 'b298', 'b299']);
-
-        // The scroll that moved the window, as the body reported it
-        column.pendingScroll = {scrollTop: 290 * column.averageCardHeight, stride: column.averageCardHeight};
+        expect(keys(column), 'the window goes where it was sent, the held card after it').toEqual(['b290', 'b291', 'b292', 'b293', 'b299']);
+        expect(column.heldIndex).toBe(299);
+        expect([body.vdom.cn[0].style.height, body.vdom.cn[2].style.height], 'the spacer after the cards stands for b294…b298').toEqual(['29000px', '500px']);
+        expect(board.getCard('b299').vdom['aria-posinset']).toBe(300);
 
         await zone.onDragCancel({});
 
-        // Released without a drop, the window returns to that scroll position instead of leaving the viewport on its
-        // spacer: a cancel writes nothing, so nothing else re-projects the column
-        expect(keys(column), 'the window follows the scroll again').toEqual(['b290', 'b291', 'b292', 'b293'])
+        // A cancel writes nothing, so the zone re-projects the column itself
+        expect(keys(column), 'released, the window keeps its place without the held card').toEqual(['b290', 'b291', 'b292', 'b293']);
+        expect(column.heldIndex).toBe(-1)
+    });
+
+    test('a card held at the start of a sliced column renders before its window when the window moves on, the spacer before it one record shorter', async () => {
+        store = slicedStore();
+
+        const zone = await startZone({columns: slicedColumns}), column = board.getColumn('backlog'), {body} = column;
+
+        await drag(zone, 'b0', 100, 70);
+        column.setWindowStart(150);
+
+        expect(keys(column)).toEqual(['b0', 'b150', 'b151', 'b152', 'b153']);
+        expect([body.vdom.cn[0].style.height, body.vdom.cn[2].style.height], 'b1…b149 before the cards, b154…b299 after them').toEqual(['14900px', '14600px']);
+        expect(body.items.map(card => card.vdom['aria-posinset'])).toEqual([1, 151, 152, 153, 154]);
+
+        await zone.onDragCancel({})
+    });
+
+    test('a card that leaves its column and comes back goes home at the end: its node returns to its place in the tree', async () => {
+        store = createStore();
+
+        const zone = await startZone(), card = board.getCard('c1');
+
+        await drag(zone, 'c1', 100, 70);
+        await zone.onDragMove({clientX: 400, clientY: 160});
+        await zone.onDragMove({clientX: 100, clientY: 270});
+        expect(deltas.at(-1), 'the second entry puts the node after c2').toEqual({action: 'moveNode', id: card.id, index: 1, parentId: root('backlog')});
+
+        await zone.onDragCancel({});
+
+        expect(deltas.at(-1), 'the cancel returns it to its place among the items').toEqual({action: 'moveNode', id: card.id, index: 0, parentId: root('backlog')})
     });
 
     test('a window that moved under the drag cannot pass a real move off as a drop where the card started', async () => {
@@ -962,14 +991,14 @@ test.describe('Neo.board.SortZone', () => {
         expect(lead3.cls).not.toContain('neo-board-card-ghost');
         expect(stackCards3).toHaveLength(2);
         expect(badge3).toEqual({tag: 'span', cls: ['neo-board-stack-count'], text: '3'});
-        expect(stackCards3[0].style['--stack-angle']).toBe('3deg');
-        expect(stackCards3[1].style['--stack-angle']).toBe('-4deg');
-        expect(stackCards3[0].style['--stack-opacity']).toBe('0.9');
-        expect(stackCards3[1].style['--stack-opacity']).toBe('0.8');
-        expect(stackCards3[0].style['--flip-x']).toBe('300px');
-        expect(stackCards3[0].style['--flip-y']).toBe('0px');
-        expect(stackCards3[1].style['--flip-x']).toBe('300px');
-        expect(stackCards3[1].style['--flip-y']).toBe('100px');
+        expect(stackCards3[0].style['--neo-board-stack-angle']).toBe('3deg');
+        expect(stackCards3[1].style['--neo-board-stack-angle']).toBe('-4deg');
+        expect(stackCards3[0].style['--neo-board-stack-opacity']).toBe('0.9');
+        expect(stackCards3[1].style['--neo-board-stack-opacity']).toBe('0.8');
+        expect(stackCards3[0].style['--neo-board-stack-flip-x']).toBe('300px');
+        expect(stackCards3[0].style['--neo-board-stack-flip-y']).toBe('0px');
+        expect(stackCards3[1].style['--neo-board-stack-flip-x']).toBe('300px');
+        expect(stackCards3[1].style['--neo-board-stack-flip-y']).toBe('100px');
 
         await zone.onDragCancel({});
 
@@ -985,8 +1014,8 @@ test.describe('Neo.board.SortZone', () => {
 
         expect(stack7.cn[0].cls).toContain('neo-board-stack-lead');
         expect(stackCards7).toHaveLength(4);
-        expect(stackCards7.map(node => node.style['--stack-angle'])).toEqual(['3deg', '-4deg', '5deg', '-6deg']);
-        expect(stackCards7.map(node => node.style['--stack-opacity'])).toEqual(['0.9', '0.8', '0.7', '0.6']);
+        expect(stackCards7.map(node => node.style['--neo-board-stack-angle'])).toEqual(['3deg', '-4deg', '5deg', '-6deg']);
+        expect(stackCards7.map(node => node.style['--neo-board-stack-opacity'])).toEqual(['0.9', '0.8', '0.7', '0.6']);
         expect(badge7).toEqual({tag: 'span', cls: ['neo-board-stack-count'], text: '7'});
 
         await zone.onDragCancel({});
@@ -1332,5 +1361,250 @@ test.describe('Neo.board.SortZone', () => {
         expect(deltas).toEqual([{action: 'moveNode', id: card.id, index: 1, parentId: root('in-progress')}]);
         expect(zone.activeColumn).toBe(board.getColumn('in-progress'));
         expect(card.wrapperStyle.position).toBe('absolute')
+    });
+
+    test('single-card drag proxy vdom carries no pinned column-body offset while keeping the card root id and accent', async () => {
+        store = createStore(cards().map(record => record.id === 'c5' ? {...record, color: '#e5484d'} : record));
+
+        const
+            zone = await startZone(),
+            card = board.getCard('c5');
+
+        Neo.main.DomAccess.getAttributes = () => Promise.resolve({scrollTop: 40});
+
+        await drag(zone, 'c5', 400, 270);
+
+        expect(card.wrapperStyle.position, 'the live card in the column body is pinned out of flow').toBe('absolute');
+        expect(card.wrapperStyle.top).toBe('250px');
+        expect(zone.getDragElementRoot().id, 'root id stays bound to the dragged card').toBe(card.id);
+        expect(zone.dragProxyConfig.vdom, 'single-card drags keep dragProxyConfig.vdom unset').toBeUndefined();
+
+        const proxyCard = zone.getDragProxyVdom().cn[0];
+
+        expect(proxyCard.id).toBeUndefined();
+        expect(proxyCard.cls).not.toContain('neo-board-card-slot');
+        expect(proxyCard.cls).not.toContain('neo-board-card-ghost');
+        expect(proxyCard.style).toEqual({'--neo-board-card-accent-color': '#e5484d'});
+
+        await zone.onDragCancel({});
+        expectNothingPinned()
+    });
+
+    /**
+     * @summary A pointer held at an edge sends no moves: the zone steps the board and the active body itself, a frame
+     * at a time, until the pointer leaves, the scroller ends or the drag does. The fake board is 600px wide
+     * over 1200px of columns, and `scrollBy` moves its geometry.
+     */
+    test.describe('edge scroll', () => {
+        const
+            realScrollBy = Neo.main.DomAccess.scrollBy,
+            columnEvents = () => Neo.draggable.container.SortZone.activeTrace.events.filter(event => event.t === 'column').map(event => event.status),
+            scrollable   = ({clientHeight=550, scrollHeight=1150}={}) => {
+                const scroll = {left: 0, tops: {}},
+                      within = (value, max) => Math.max(0, Math.min(max, value));
+
+                Container.prototype.getDomRect = ids => Promise.resolve(ids.map(id => {
+                    if (id === board.id) return new Rectangle(0, 0, 600, 600);
+
+                    const rect = rectFor(id);
+
+                    rect.x -= scroll.left;
+                    return rect
+                }));
+
+                Neo.main.DomAccess.getAttributes = ({id}) => Promise.resolve(id === board.id
+                    ? {clientWidth: 600, scrollLeft: scroll.left, scrollWidth: 1200}
+                    : {clientHeight, scrollHeight, scrollTop: scroll.tops[id] || 0});
+
+                Neo.main.DomAccess.scrollBy = ({direction, id, value}) => {
+                    if (direction === 'left') {
+                        scroll.left = within(scroll.left + value, 600)
+                    } else {
+                        scroll.tops[id] = within((scroll.tops[id] || 0) + value, scrollHeight - clientHeight)
+                    }
+
+                    return Promise.resolve({id})
+                };
+
+                return scroll
+            };
+
+        test.afterEach(() => {
+            Neo.main.DomAccess.scrollBy = realScrollBy
+        });
+
+        test('a card held at the board\'s right edge scrolls it to its end, enters the columns it brings in, and drops in the last one', async () => {
+            store = createStore();
+
+            const zone = await startZone(), scroll = scrollable(), events = recordChanges(store);
+
+            await drag(zone, 'c1', 100, 70);
+            // Held 10px inside the right edge: the one move the pointer sends
+            await zone.onDragMove({clientX: 590, clientY: 160});
+            await zone.edgeScrollRun;
+
+            expect(scroll.left, 'the board scrolled to its end').toBe(600);
+            expect(zone.boardScroll.left, 'and the zone read it back').toBe(600);
+            expect(columnEvents(), 'every column the board brought under the pointer took the card in turn').toEqual(['review', 'done']);
+            expect(zone.edgeScrollRun, 'the loop ended at the board\'s end').toBe(null);
+
+            await zone.onDragMove({clientX: 440, clientY: 160});
+            await zone.onDragEnd({clientX: 440, clientY: 160});
+
+            expect(events).toEqual([{id: 'c1', names: ['order', 'status']}]);
+            expect(keys(board.getColumn('done'))).toEqual(['c6', 'c1']);
+            expectNothingPinned()
+        });
+
+        test('held at the left edge, the board scrolls back to its start and the drop lands in the first column', async () => {
+            store = createStore();
+
+            const zone = await startZone(), scroll = scrollable(), events = recordChanges(store);
+
+            scroll.left = 600;
+
+            await drag(zone, 'c6', 400, 70);
+            await zone.onDragMove({clientX: 10, clientY: 160});
+            await zone.edgeScrollRun;
+
+            expect(scroll.left, 'the board scrolled back to its start').toBe(0);
+            expect(columnEvents()).toEqual(['review', 'in-progress', 'backlog']);
+
+            await zone.onDragMove({clientX: 140, clientY: 270});
+            await zone.onDragEnd({clientX: 140, clientY: 270});
+
+            expect(events).toEqual([{id: 'c6', names: ['order', 'status']}]);
+            expect(keys(board.getColumn('backlog'))).toEqual(['c1', 'c2', 'c6'])
+        });
+
+        test('a card held near a long body\'s bottom edge scrolls the body, the sort reads the live scrollTop, and the top edge scrolls back', async () => {
+            store = createStore([...cards(), ...Array.from({length: 5}, (_, i) => ({id: `c${i + 7}`, title: `Card ${i + 7}`, status: 'in-progress', order: (i + 4) * 1000}))]);
+
+            const zone = await startZone(), column = board.getColumn('in-progress'), events = recordChanges(store),
+                  // Eight cards span 780px of the 550px body: 250px of scroll
+                  scroll = scrollable({scrollHeight: 800});
+
+            await drag(zone, 'c3', 400, 70);
+            await zone.onDragMove({clientX: 400, clientY: 590});
+            await zone.edgeScrollRun;
+
+            expect(scroll.tops[column.body.id], 'the body scrolled to its end').toBe(250);
+            expect(zone.scrollTop).toBe(250);
+            // Unscrolled, the pointer sits over the sixth slot; scrolled by 250px, past the eighth
+            expect(zone.currentIndex, 'the sort read the scrolled body').toBe(7);
+
+            await zone.onDragMove({clientX: 400, clientY: 60});
+            await zone.edgeScrollRun;
+
+            expect(scroll.tops[column.body.id], 'held at the top edge, the body scrolled back').toBe(0);
+            expect(zone.currentIndex).toBe(0);
+
+            await zone.onDragMove({clientX: 400, clientY: 590});
+            await zone.edgeScrollRun;
+            await zone.onDragEnd({clientX: 400, clientY: 590});
+
+            expect(events).toEqual([{id: 'c3', names: ['order']}]);
+            expect(keys(column).at(-1), 'the card lands where the scrolled body put it').toBe('c3')
+        });
+
+        test('a windowed column\'s edge scroll moves the window at its rendered cards\' end and scrolls on to the column\'s end, the held card rendered beside the window', async () => {
+            store = slicedStore();
+
+            const zone = await startZone({columns: slicedColumns}), column = board.getColumn('backlog'), card = board.getCard('b1'),
+                  // Four rendered cards span 380px of the 200px body, 296 cards more follow in its spacer
+                  scroll = scrollable({clientHeight: 200, scrollHeight: 30000}),
+                  center = column.centerWindow.bind(column),
+                  starts = [];
+
+            // The trace keeps its latest events only: the crossings are counted where the window moves
+            column.centerWindow = (...args) => {
+                center(...args);
+                starts.push(column.windowStart)
+            };
+
+            await drag(zone, 'b1', 100, 170);
+            await zone.onDragMove({clientX: 100, clientY: 590});
+            await zone.edgeScrollRun;
+
+            expect(scroll.tops[column.body.id], 'the body scrolled past its first window to its end').toBe(29800);
+            expect(zone.scrollTop).toBe(29800);
+            expect(starts.length, 'the window moved at every crossing').toBeGreaterThan(50);
+            expect(starts.every((start, i) => !i || start > starts[i - 1]), 'each time further down').toBe(true);
+            expect(keys(column), 'it ends at the column\'s end, the held card before it').toEqual(['b1', 'b296', 'b297', 'b298', 'b299']);
+            expect(column.body.items.includes(card)).toBe(true);
+
+            await zone.onDragEnd({clientX: 100, clientY: 400});
+
+            expect(ids('backlog').indexOf('b1'), 'the drop lands among the last cards').toBeGreaterThan(294);
+            expect(keys(column), 'and the window renders it there').toContain('b1');
+            expect(column.heldIndex).toBe(-1)
+        });
+
+        test('less than a pixel short of a window\'s fractional end is that end: the step asks for the window to move', async () => {
+            store = slicedStore();
+
+            const zone = await startZone({columns: slicedColumns});
+
+            scrollable({clientHeight: 200, scrollHeight: 30000});
+            await drag(zone, 'b1', 100, 170);
+
+            // Card rects end the range off the pixel grid; the body scrolls by whole pixels
+            Object.assign(zone, {bodyScroll: {after: true, before: true, max: 1000.25, min: 499.66}, scrollTop: 500});
+            expect(zone.getEdgeScrollStep({clientX: 100, clientY: 60}), 'at the top').toEqual({rewindow: true, x: 0, y: 0});
+
+            zone.scrollTop = 1000;
+            expect(zone.getEdgeScrollStep({clientX: 100, clientY: 590}), 'at the bottom').toEqual({rewindow: true, x: 0, y: 0});
+
+            await zone.onDragCancel({})
+        });
+
+        test('a windowed column the drag holds keeps its window through a body scroll, and follows the scroll once the drag lets go', async () => {
+            store = slicedStore();
+
+            const zone = await startZone({columns: slicedColumns}), column = board.getColumn('backlog');
+
+            await drag(zone, 'b1', 100, 170);
+
+            // The body reports a native scroll, as an edge scroll or a wheel does
+            column.onBodyScroll({scrollTop: 500, target: {id: column.body.id, data: {}}});
+
+            expect(zone.holdsColumnWindow(column)).toBe(true);
+            expect(keys(column), 'the window holds still under the drag').toEqual(['b0', 'b1', 'b2', 'b3']);
+
+            await zone.onDragCancel({});
+            // `applyBodyScroll` is throttled to a frame, and the scroll above took this one
+            await new Promise(resolve => setTimeout(resolve, 30));
+
+            expect(zone.holdsColumnWindow(column)).toBe(false);
+            expect(keys(column), 'released, it follows the scroll it waited out').toEqual(['b5', 'b6', 'b7', 'b8'])
+        });
+
+        [{name: 'a drop', end: zone => zone.onDragEnd({clientX: 590, clientY: 160})}, {name: 'Escape', end: zone => zone.onDragCancel({})}].forEach(({name, end}) => {
+            test(`${name} during an edge-scroll step waits for that step and ends the loop: nothing scrolls after it`, async () => {
+                store = createStore();
+
+                const zone = await startZone(), scroll = scrollable(), step = Neo.main.DomAccess.scrollBy, held = [];
+
+                // The first step hangs in the main thread until released
+                Neo.main.DomAccess.scrollBy = data => new Promise(resolve => held.push(() => resolve(step(data))));
+
+                await drag(zone, 'c1', 100, 70);
+                await zone.onDragMove({clientX: 590, clientY: 160});
+                await settle();
+                expect(held, 'one step is in flight').toHaveLength(1);
+
+                const ending = end(zone);
+
+                await settle();
+                held.splice(0).forEach(resume => resume());
+                await ending;
+                await settle();
+
+                expect(scroll.left, 'the step in flight landed, and no other followed').toBe(13);
+                expect(held).toHaveLength(0);
+                expect(zone.edgeScrollRun).toBe(null);
+                expectNothingPinned()
+            })
+        })
     })
 });

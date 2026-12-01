@@ -7,11 +7,16 @@ setup({
 });
 
 import {test, expect}    from '@playwright/test';
+import fs                from 'node:fs';
+import path              from 'node:path';
+import {fileURLToPath}   from 'node:url';
 import Neo               from '../../../../../../../src/Neo.mjs';
 import * as core         from '../../../../../../../src/core/_export.mjs';
 import ExamplesList      from '../../../../../../../apps/portal/view/examples/List.mjs';
 import ExamplesListModel from '../../../../../../../apps/portal/view/examples/ListModel.mjs';
 import ExamplesStore     from '../../../../../../../apps/portal/store/Examples.mjs';
+
+const listCssPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../../../resources/css/src/apps/portal/examples/List.css');
 
 const sampleRecords = [
     {id: 'workstation',   name: 'Workstation',      family: 'multi-window', image: 'devmode/ws.jpg',     feature: 'Web desktop',  lookFor: 'Drag windows', urls: {devmode: 'apps/workstation/index.html',                 dist_prod: 'dist/production/apps/workstation/index.html'},                 sourceUrl: 'apps/workstation',           sharedWorkers: true,  environments: ['Desktop']},
@@ -63,12 +68,41 @@ test.afterEach(() => {
 });
 
 test.describe('Portal.view.examples.ListModel', () => {
-    test('configures selectOnFocus: false and delegates all four arrow keys via navigator.workerKeys', async () => {
+    test('a compact tile keeps its direct 4:3 crop while the cover reflection and glint extend to tiles (#22122)', async () => {
+        const {list} = await createMountedList();
+
+        // The tile renderer is untouched: one direct .preview-image crop, no wrap, caption and launch icon below
+        await list.set({tiles: true});
+        const [tile] = list.createItemContent(store.get('grid-big-data'), 0);
+
+        expect(tile.cls).toEqual(['content', 'portal-example-tile']);
+        expect(tile.cn[0].cls).toEqual(['preview-image']);
+        expect(tile.cn[1].cls).toEqual(['portal-example-title-row']);
+
+        await list.set({tiles: false});
+
+        const css = fs.readFileSync(listCssPath, 'utf8');
+
+        // One shared rule carries the reflection and the glint for the card wrap and the tile crop
+        expect(css).toMatch(/\.preview-image-wrap,\s*&\.portal-examples-tiles \.neo-list-item \.preview-image \{/);
+        expect(css).toMatch(/\.neo-list-item:hover \.preview-image-wrap::after,\s*&\.portal-examples-tiles \.neo-list-item:hover \.preview-image::after \{/);
+        expect(css).toContain('animation: portal-examples-list-glint calc(var(--neo-duration-stage) * 1.5) var(--neo-ease-out) forwards');
+
+        // The tile crop keeps its 4:3 and blends into its own stacking context, never the page behind
+        const tileBranch = css.match(/&\.portal-examples-tiles \{[\s\S]*?\n    \}$/m)?.[0] ?? '',
+              tileImage  = tileBranch.match(/\.preview-image \{([\s\S]*?)\n            \}/)?.[1] ?? '';
+
+        expect(tileImage).toContain('aspect-ratio       : 4 / 3');
+        expect(tileImage).toContain('isolation          : isolate')
+    });
+
+    test('configures selectOnFocus: false, clickSelector: ".neo-title", and all four arrow keys via navigator.workerKeys', async () => {
         const {list, model} = await createMountedList();
 
         expect(model).toBeInstanceOf(ExamplesListModel);
         expect(list.selectOnFocus).toBe(false);
         expect(list.navigator.autoClick).toBe(false);
+        expect(list.navigator.clickSelector).toBe('.neo-title');
         expect(list.navigator.workerKeys).toEqual(['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp'])
     });
 
@@ -128,6 +162,31 @@ test.describe('Portal.view.examples.ListModel', () => {
             expect(model.items).toEqual([calId])
         } finally {
             Neo.config.environment = originalEnv
+        }
+    });
+
+    test('builds root-relative cover URLs on GitHub Pages in every environment, raw-host URLs elsewhere', async () => {
+        const {environment, isGitHubPages} = Neo.config,
+              record                       = {image: 'devmode/grid.jpg', hasLightCover: true},
+              raw                          = 'https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/examples';
+
+        try {
+            const {list} = await createMountedList();
+
+            Neo.config.isGitHubPages = true;
+
+            for (const env of ['development', 'dist/esm', 'dist/production']) {
+                Neo.config.environment = env;
+                expect(list.getBackgroundImageStyle(record)).toEqual({
+                    '--portal-example-cover'      : "url('/resources_pub/website/examples/devmode/grid.jpg')",
+                    '--portal-example-cover-light': "url('/resources_pub/website/examples/devmode/grid-light.jpg')"
+                })
+            }
+
+            Neo.config.isGitHubPages = false;
+            expect(list.getBackgroundImageStyle(record)['--portal-example-cover']).toBe(`url('${raw}/devmode/grid.jpg')`)
+        } finally {
+            Object.assign(Neo.config, {environment, isGitHubPages})
         }
     });
 
@@ -279,5 +338,59 @@ test.describe('Portal.view.examples.ListModel', () => {
         oneCol.model.select(idOf(oneCol, 'workstation'));
         await oneCol.model.onKeyDownDown({path: [{id: idOf(oneCol, 'workstation'), cls: ['neo-list-item']}]});
         expect(oneCol.model.items).toEqual([idOf(oneCol, 'grid-big-data')])
+    });
+
+    test('past the last or first row the card stays and the owner gets leaveRow with its span; enterRow() enters the facing row', async () => {
+        const box = (col, row, w=350, h=260) => {
+            const left = col * (w + 24),
+                  top  = row * (h + 14);
+            return {x: left, y: top, left, top, right: left + w, bottom: top + h, width: w, height: h}
+        };
+
+        // Two rows: three cards above, two below — the second row ends short, as a section's last row does
+        const {focusedIds, list, model, store} = await createMountedList({
+                  rectsByRecordId: {
+                      'workstation'  : box(0, 0),
+                      'grid-big-data': box(1, 0),
+                      'sprint-board' : box(2, 0),
+                      'garden-gantt' : box(0, 1),
+                      'calendar-main': box(1, 1)
+                  }
+              }),
+              idOf   = key => list.getItemId(list.getRecordId(store.get(key))),
+              leaves = [];
+
+        // The two records without a box measure zero-sized and take no part, like cards outside the layout
+        list.on('leaveRow', data => leaves.push(data));
+
+        // ArrowDown on the bottom row keeps the card and hands the step on, with the card's horizontal span
+        model.select(idOf('calendar-main'));
+        await model.onKeyDownDown({path: [{id: idOf('calendar-main'), cls: ['neo-list-item']}]});
+
+        expect(model.items).toEqual([idOf('calendar-main')]);
+        expect(leaves).toHaveLength(1);
+        expect(leaves[0]).toMatchObject({direction: 1, left: 374, right: 724, source: list.id});
+
+        // ArrowUp on the top row does the same in the other direction; a step inside the list hands nothing on
+        model.select(idOf('sprint-board'));
+        await model.onKeyDownUp({path: [{id: idOf('sprint-board'), cls: ['neo-list-item']}]});
+        expect(leaves.at(-1)).toMatchObject({direction: -1, left: 748, right: 1098});
+
+        await model.onKeyDownDown({path: [{id: idOf('sprint-board'), cls: ['neo-list-item']}]});
+        expect(leaves).toHaveLength(2);
+
+        // Entering from above takes the top row's card under the leaving span; from below, the bottom row's
+        model.deselectAll();
+        focusedIds.length = 0;
+        await model.enterRow(1, {left: 748, right: 1098});
+        expect(model.items).toEqual([idOf('sprint-board')]);
+        expect(focusedIds).toEqual([idOf('sprint-board')]);
+
+        // The bottom row has no card under x 748..1098, so the nearest one by center takes it
+        await model.enterRow(-1, {left: 748, right: 1098});
+        expect(model.items).toEqual([idOf('calendar-main')]);
+
+        await model.enterRow(-1, {left: 0, right: 350});
+        expect(model.items).toEqual([idOf('garden-gantt')])
     })
 });

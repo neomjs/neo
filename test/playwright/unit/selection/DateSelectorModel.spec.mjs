@@ -345,4 +345,67 @@ test.describe('Neo.selection.DateSelectorModel', () => {
 
         selector.destroy();
     });
+
+    test('refuses arrow navigation onto disabled days and prevents stayInMonth wraps across minValue/maxValue boundaries', async () => {
+        // 1st-of-month minValue: ArrowLeft must stay on Dec 1 rather than wrapping forward to Dec 31
+        const minFirst = Neo.create(DateSelector, {
+            appName,
+            minValue     : '2026-12-01',
+            useAnimations: false,
+            value        : '2026-12-01'
+        });
+
+        await minFirst.initVnode();
+        minFirst.mounted = true;
+
+        minFirst.selectionModel.onKeyDownLeft({});
+        minFirst.selectionModel.onKeyDownUp({});
+        expect(minFirst.value).toBe('2026-12-01');
+        expect(minFirst.selectionModel.items).toEqual([`${minFirst.id}__2026-12-01`]);
+        minFirst.destroy();
+
+        // Last-of-month maxValue: ArrowRight must stay on Nov 30 rather than wrapping back to Nov 1
+        const maxLast = Neo.create(DateSelector, {
+            appName,
+            maxValue     : '2026-11-30',
+            useAnimations: false,
+            value        : '2026-11-30'
+        });
+
+        await maxLast.initVnode();
+        maxLast.mounted = true;
+
+        maxLast.selectionModel.onKeyDownRight({});
+        maxLast.selectionModel.onKeyDownDown({});
+        expect(maxLast.value).toBe('2026-11-30');
+        expect(maxLast.selectionModel.items).toEqual([`${maxLast.id}__2026-11-30`]);
+        maxLast.destroy();
+
+        // Disabled-day selection refusal from selectDate, selectionModel.select, and onCellClick
+        const bounded = Neo.create(DateSelector, {
+            appName,
+            maxValue     : '2026-11-20',
+            minValue     : '2026-11-15',
+            useAnimations: false,
+            value        : '2026-11-15'
+        });
+
+        await bounded.initVnode();
+        bounded.mounted = true;
+
+        bounded.selectDate('2026-11-14');
+        bounded.selectDate('2026-11-21');
+        bounded.selectionModel.select(`${bounded.id}__2026-11-14`);
+        bounded.onCellClick({path: [{id: `${bounded.id}__2026-11-14`}]});
+        expect(bounded.value).toBe('2026-11-15');
+        expect(bounded.selectionModel.items).toEqual([`${bounded.id}__2026-11-15`]);
+
+        // Enter commits the active date even when selectOnNavigate is true
+        const changes = [];
+        bounded.on('change', opts => changes.push(opts.value));
+        bounded.selectionModel.onKeyDownEnter({path: [{id: `${bounded.id}__2026-11-15`}]});
+        expect(changes).toEqual(['2026-11-15']);
+
+        bounded.destroy()
+    });
 });

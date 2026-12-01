@@ -125,7 +125,7 @@ class View extends Base {
          * class (the default, instantiated once, here), a model config or instance (the explicit
          * model), and `null`: no selection at all, nothing instantiated, no row ever marked, no
          * selection handler installed. Selection state is keyed by recordId and spans all bodies.
-         * Consumers set it through `grid.Container#viewConfig` and write `grid.view.selectionModel`.
+         * Consumers set it through `grid.Container#view` and write `grid.view.selectionModel`.
          * @member {Neo.selection.grid.BaseModel|null} selectionModel_=RowModel
          * @reactive
          */
@@ -137,7 +137,15 @@ class View extends Base {
          * owner, never inside a body's render.
          * @member {String} selectedRecordField='annotations.selected'
          */
-        selectedRecordField: 'annotations.selected'
+        selectedRecordField: 'annotations.selected',
+        /**
+         * True paints every second row with the even-row fill. The View owns it: a set reaches the start, center and
+         * end bodies, and a body a later lock creates follows it. `grid.Container#view` configures it, and a 14.0
+         * `body: {stripedRows}` seeds it.
+         * @member {Boolean} stripedRows_=true
+         * @reactive
+         */
+        stripedRows_: true
     }
 
     /**
@@ -391,14 +399,14 @@ class View extends Base {
      *
      * Runs for both view-owned updates and structural ancestor updates (`updateDepth: -1`, e.g. `ariaWrapper`
      * after a yielded sort) whose full-tree payload absorbs this view and its bodies without emitting `View`
-     * as a standalone root. Initial mount (`deltas === null`) is skipped.
+     * as a standalone root. Initial mount (`deltas === null`) is skipped, and so is a batch that wrote nothing.
      * @param {Object[]|null} deltas
      * @protected
      */
     afterVnodeSync(deltas) {
         super.afterVnodeSync(deltas);
         this.#inFlightSilentBodies = null;
-        deltas && this.rowGeometry && this.scheduleRowMeasure()
+        deltas?.length > 0 && this.rowGeometry && this.scheduleRowMeasure()
     }
 
     /**
@@ -568,17 +576,31 @@ class View extends Base {
     }
 
     /**
+     * Triggered after the stripedRows config got changed. The initial value is applied in {@link #onConstructed},
+     * once the bodies exist.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetStripedRows(value, oldValue) {
+        this.isConstructed && this.bodies.forEach(body => {body.stripedRows = value})
+    }
+
+    /**
      * Registers the model the View's own configs created, once every config — `keys` and the
      * bodies included — is in place, and starts following the store for the selection field.
-     * Creates the {@link #scrollPages}.
+     * Creates the {@link #scrollPages} and gives the bodies the View's {@link #stripedRows}.
      */
     onConstructed() {
+        let me = this;
+
         super.onConstructed();
-        this.scrollPages = Neo.create(ScrollPages);
-        this.selectionModel?.register(this);
-        this.bindStore(this.store, null);
-        Neo.currentWorker.on('fontChange', this.onFontChange, this);
-        this.contentSizedRows && this.updateRowGeometry()
+        me.scrollPages = Neo.create(ScrollPages);
+        me.selectionModel?.register(me);
+        me.bindStore(me.store, null);
+        Neo.currentWorker.on('fontChange', me.onFontChange, me);
+        me.bodies.forEach(body => {body.stripedRows = me.stripedRows});
+        me.contentSizedRows && me.updateRowGeometry()
     }
 
     /**
@@ -1413,15 +1435,15 @@ class View extends Base {
     }
 
     /**
-     * Re-derives everything that depends on row heights after the {@link #rowGeometry} changed: each body's row
+     * Re-derives everything that depends on row heights after the fixed height or {@link #rowGeometry} changed: each body's row
      * pool, both scroll extents, and the rows' positions. A row whose record and index did not change finds
      * its moved geometry itself ({@link Neo.grid.Row#hasStaleGeometry}) and keeps its cells.
      *
      * The rows move in this view's update, whose meta carries the scroll correction, not in a body update of their
      * own. The vertical scrollbar mirrors the scroll offset, and a smaller extent clamps it: it grows before that
      * update and shrinks after it. A busy view defers its update, so the scrollbar waits for it to land.
-     * @param {Boolean} [force=false] Re-renders every row. A mode switch needs it: without a geometry, a row
-     * cannot tell that its content-sized height is stale.
+     * @param {Boolean} [force=false] Re-renders every row. Fixed-height changes and mode switches need it because
+     * rows without a {@link #rowGeometry} only detect stale page offsets.
      * @param {Boolean} [shrinks=false] The extent shrinks
      */
     refreshRowGeometry(force = false, shrinks = false) {
@@ -1641,8 +1663,8 @@ class View extends Base {
      *
      * Preserves the row/cell pooling invariant: each body recomputes view data for a fixed node pool
      * via the silent `createViewData(true)` path — never inserting, removing, or moving DOM nodes
-     * while scrolling. Starts a VDOM flight only when `force` is true, a scroll correction is queued, or at least
-     * one body latched {@link Neo.grid.Body#hasSilentVdomChanges} during the pass.
+     * while scrolling. Starts a VDOM flight when forced, when a scroll correction is queued, or when the rule
+     * geometry or a body's {@link Neo.grid.Body#hasSilentVdomChanges} changed during the pass.
      * In content-sized mode the start row and the last visible row come from the {@link #rowGeometry} instead of
      * dividing by `rowHeight`. Fixed rows past {@link #maxScrollHeight} pick their page first, see {@link #pageScroll}.
      * @param {Number} scrollTop The logical offset
@@ -1708,7 +1730,9 @@ class View extends Base {
             me.#inFlightSilentBodies = null
         }
 
-        if (!force && me.#scrollCorrection === 0 && !bodies.some(item => item.hasSilentVdomChanges)) {
+        const rulesChanged = me.updateEmptyRowRules();
+
+        if (!force && !rulesChanged && me.#scrollCorrection === 0 && !bodies.some(item => item.hasSilentVdomChanges)) {
             return
         }
 
@@ -1738,6 +1762,34 @@ class View extends Base {
         // The rows changed silently, so a body update merging into this cycle must not make it sparse
         me.denseUpdate = true;
         me.update()
+    }
+
+    /**
+     * @summary Stages the empty-area paint's origin and physical scroll bound for the caller's update.
+     * A page offset moves the rows and the rule origin together. Content-sized rows use their measured end
+     * and the configured minimum row height as the cadence. Themes opt in with `--neo-grid-empty-row-border-color`.
+     * @returns {Boolean} Whether the paint geometry changed.
+     * @protected
+     */
+    updateEmptyRowRules() {
+        let {body} = this.gridContainer;
+
+        if (!(body?.rowHeight > 0)) return false;
+
+        let root  = this.getVdomRoot(),
+            style = root.style ?? {},
+            rules = {
+                '--neo-grid-empty-row-start' : `${Math.max(0, body.getContentHeight() - this.pageOffset)}px`,
+                '--neo-grid-empty-row-extent': `${Math.min(body.getScrollExtent(), this.maxScrollHeight)}px`,
+                '--neo-grid-empty-row-height': `${Math.max(1, body.rowHeight)}px`
+            };
+
+        if (Object.keys(rules).some(key => style[key] !== rules[key])) {
+            root.style = {...style, ...rules};
+            return true
+        }
+
+        return false
     }
 
     /**
@@ -1783,7 +1835,7 @@ class View extends Base {
      */
     updateBodies() {
         let me                                                                                                                  = this,
-            {gridContainer}                                                                                                     = me,
+            {gridContainer, stripedRows}                                                                                        = me,
             {body, horizontalScrollbar, lockedEndColumns, lockedStartColumns, rowHeight, store, theme, useInternalId, windowId} = gridContainer,
             // A locked body is the center body's class with its configs, placed in this view
             lockedBody      = () => Neo.cloneNeoInstance(body, {
@@ -1793,6 +1845,7 @@ class View extends Base {
                 reference: null,
                 rowHeight,
                 store,
+                stripedRows,
                 theme,
                 useInternalId,
                 windowId

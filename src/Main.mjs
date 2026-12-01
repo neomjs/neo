@@ -1,6 +1,7 @@
 import Neo                   from './Neo.mjs';
 import * as core             from './core/_export.mjs';
-import {generateUUID}       from './util/UUID.mjs';
+import {parseQueryParams}    from './util/Route.mjs';
+import {generateUUID}        from './util/UUID.mjs';
 import ClassHierarchyManager from './manager/ClassHierarchy.mjs';
 import DomAccess             from './main/DomAccess.mjs'; // has to get imported before DeltaUpdates
 import DeltaUpdates          from './main/DeltaUpdates.mjs';
@@ -149,6 +150,7 @@ class Main extends core.Base {
                 'getWindowData',
                 'importAddon',
                 'log',
+                'nextAnimationFrame',
                 'redirectTo',
                 'reloadWindow',
                 'setNeoConfig',
@@ -263,10 +265,41 @@ class Main extends core.Base {
     }
 
     /**
-     * @summary Edits the key-value pairs of the route; a value of null removes its key.
+     * @summary Edits the key-value pairs of the active route (`#key=val` in `'hash'` mode, `?key=val` in `'pathname'` mode); `null` removes its key.
      * @param {Object|String} data
      */
     editRoute(data) {
+        if (Neo.config.routerMode === 'pathname') {
+            const
+                params  = new URLSearchParams(location.search),
+                updates = typeof data === 'string' ? parseQueryParams(data) : (data || {});
+
+            Object.entries(updates).forEach(([key, value]) => {
+                if (key === 'windowId' || key === '__proto__' || key === 'constructor' || key === 'prototype') {
+                    return
+                }
+
+                params.delete(key);
+
+                if (value !== null && value !== undefined) {
+                    if (Array.isArray(value)) {
+                        value.forEach(item => {
+                            if (item !== null && item !== undefined) {
+                                params.append(key, String(item))
+                            }
+                        })
+                    } else {
+                        params.set(key, String(value))
+                    }
+                }
+            });
+
+            const nextSearch = params.toString();
+
+            DomEvents.setRoute(DomEvents.getRoute() + (nextSearch ? `?${nextSearch}` : '') + (location.hash || ''));
+            return
+        }
+
         let hashObj = DomEvents.parseHash(DomEvents.getRoute()),
             hashArr = [];
 
@@ -630,7 +663,7 @@ class Main extends core.Base {
                         DeltaUpdates.update(operation)
                     }
 
-                    WorkerManager.resolveDomOperationPromise(operation.replyId)
+                    WorkerManager.resolveDomOperationPromise(operation.replyId, operation)
                 } catch (err) {
                     console.error('processQueue: DOM operation failed', mode, err, operation);
                     WorkerManager.rejectDomOperationPromise(operation.replyId, err)
@@ -665,6 +698,14 @@ class Main extends core.Base {
             me.running = true;
             me.scheduleRenderQueueDrain()
         }
+    }
+
+    /**
+     * @summary Waits for the next animation frame in the Main window that received the request.
+     * @returns {Promise<Number>} The browser's animation frame timestamp.
+     */
+    nextAnimationFrame() {
+        return new Promise(resolve => requestAnimationFrame(resolve))
     }
 
     /**
@@ -709,10 +750,22 @@ class Main extends core.Base {
     }
 
     /**
+     * @summary Navigates to `data.url`. Hash targets update `DomEvents#setRoute` (`'pathname'` `#/…`) or
+     * `location.hash` directly so `<base href>` never turns an internal fragment redirect into a document reload.
      * @param {Object} data
      * @param {String} data.url
      */
     redirectTo(data) {
+        if (Neo.config.routerMode === 'pathname' && data?.url?.startsWith('#/')) {
+            DomEvents.setRoute(data.url);
+            return
+        }
+
+        if (data?.url?.startsWith('#')) {
+            window.location.hash = data.url;
+            return
+        }
+
         window.location.href = data.url
     }
 
@@ -1426,7 +1479,7 @@ class Main extends core.Base {
      * @param {Boolean} [data.renewNativeRouteOnReload=false] Renew the exact same-origin popup's route after reload.
      * @param {'dark'|'light'} [data.stagedColorScheme] Admitted scheme for the temporary same-origin document.
      * Omitted callers inherit the opener's own theme through {@link Neo.Main#resolveThemeColorScheme}.
-     * @param {String}  data.url
+     * @param {String}  data.url A relative URL resolves against the document's base URL, as `window.open()` resolves it.
      * @param {Boolean} [data.useTotalHeight=true] Using this flag will set outerHeight to innerHeight, ignoring header tools
      * @param {String}  data.windowFeatures
      * @param {String}  data.windowName
@@ -1443,7 +1496,7 @@ class Main extends core.Base {
         stagedColorScheme ??= this.resolveThemeColorScheme();
 
         try {
-            const resolved = typeof url === 'string' && new URL(url, window.location.href);
+            const resolved = typeof url === 'string' && new URL(url, document.baseURI);
 
             if (resolved?.origin === window.location.origin) {
                 stagedUrl = resolved.href

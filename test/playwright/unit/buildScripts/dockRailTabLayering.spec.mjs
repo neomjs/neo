@@ -1,7 +1,7 @@
-import {test, expect}              from '@playwright/test';
-import {readFileSync, readdirSync} from 'node:fs';
-import {join}                      from 'node:path';
-import flattenCss                  from '../../util/flattenCss.mjs';
+import {test, expect}                          from '@playwright/test';
+import {existsSync, readFileSync, readdirSync} from 'node:fs';
+import {join}                                  from 'node:path';
+import flattenCss                              from '../../util/flattenCss.mjs';
 
 /**
  * The layering invariant for the dock rail tab: the ENGINE paints it, apps supply values.
@@ -29,14 +29,12 @@ test.describe('dock rail tab — the engine paints it, apps only set values', ()
     const
         CSS_ROOT    = 'resources/css',
         ENGINE_FILE = 'resources/css/src/dashboard/Container.css',
-        // Every root an application stylesheet can live under. The first version scanned only
-        // `src/apps` and would not have seen a rail tab repainted from `theme-neo-dark/apps`.
-        APP_ROOTS   = ['resources/css/src/apps',      'resources/css/theme-dark/apps',
-                       'resources/css/theme-light/apps', 'resources/css/theme-neo-dark/apps',
-                       'resources/css/theme-neo-light/apps'],
-        TOKENS      = ['--dock-rail-tab-background', '--dock-rail-tab-background-hover',
-                       '--dock-rail-tab-color',      '--dock-rail-tab-color-hover',
-                       '--dock-rail-tab-font-family'],
+        // Every root an application stylesheet can live under: `src/apps` and each theme folder's `apps`.
+        // The first version scanned only `src/apps` and would not have seen a rail tab repainted from a theme.
+        APP_ROOTS   = readdirSync(CSS_ROOT).map(dir => join(CSS_ROOT, dir, 'apps')).filter(dir => existsSync(dir)),
+        TOKENS      = ['--neo-dock-rail-tab-background', '--neo-dock-rail-tab-background-hover',
+                       '--neo-dock-rail-tab-color',      '--neo-dock-rail-tab-color-hover',
+                       '--neo-dock-rail-tab-font-family'],
         // Paint the engine owns. `padding` is deliberately absent from the app denylist: rail
         // orientation genuinely differs per app (the workstation's horizontal rails need caption
         // breathing room), so it stays an app concern and this guard must not forbid it.
@@ -263,10 +261,10 @@ test.describe('dock rail tab — the engine paints it, apps only set values', ()
         // whatever ground the host provides — a palette value here would be the engine guessing.
         const engine = readFileSync(ENGINE_FILE, 'utf8');
 
-        expect(engine).toMatch(/--dock-rail-tab-color\s*:\s*inherit/);
-        expect(engine).toMatch(/--dock-rail-tab-font-family\s*:\s*inherit/);
+        expect(engine).toMatch(/--neo-dock-rail-tab-color\s*:\s*inherit/);
+        expect(engine).toMatch(/--neo-dock-rail-tab-font-family\s*:\s*inherit/);
         expect(engine, 'resting ground stays transparent — a rail tab is navigation, not an action')
-            .toMatch(/--dock-rail-tab-background\s*:\s*transparent/)
+            .toMatch(/--neo-dock-rail-tab-background\s*:\s*transparent/)
     });
 
     test('an app token value cannot escape the app that sets it', () => {

@@ -316,9 +316,9 @@ class Component extends BaseComponent {
 
         for (; i < rowsPerItem; i++) {
             gradient.push(
-                `var(--c-w-background-color) ${i * rowHeight + i}px`,
-                `var(--c-w-background-color) ${(i + 1) * rowHeight + i}px`,
-                'var(--c-w-border-color) 0'
+                `var(--neo-calendar-week-background-color) ${i * rowHeight + i}px`,
+                `var(--neo-calendar-week-background-color) ${(i + 1) * rowHeight + i}px`,
+                'var(--neo-calendar-week-border-color) 0'
             )
         }
 
@@ -921,7 +921,7 @@ class Component extends BaseComponent {
             // console.log(data.scrollLeft, Math.round(data.scrollLeft / (data.clientWidth - timeAxisWidth) * 7));
 
             if (data.deltaX > 0 && Math.round(data.scrollLeft / width * columnsBuffer) > columnsBuffer + columnsVisible - 1) {
-                date = new Date(columns.cn[columns.cn.length - 1].flag);
+                date = DateUtil.convertFromyyyymmdd(columns.cn[columns.cn.length - 1].flag);
 
                 columns.cn.splice(0, columnsBuffer);
                 header .cn.splice(0, columnsBuffer);
@@ -945,7 +945,7 @@ class Component extends BaseComponent {
             }
 
             else if (data.deltaX < 0 && Math.round(data.scrollLeft / width * columnsBuffer) < 1) {
-                date = new Date(columns.cn[0].flag);
+                date = DateUtil.convertFromyyyymmdd(columns.cn[0].flag);
 
                 columns.cn.length = columnsBuffer + columnsVisible;
                 header .cn.length = columnsBuffer + columnsVisible;

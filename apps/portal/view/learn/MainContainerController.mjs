@@ -1,5 +1,6 @@
 import Controller        from '../../../../src/controller/Component.mjs';
 import CubeLayoutButton  from './CubeLayoutButton.mjs'; // required for the Portal App .md file
+import HashHistory       from '../../../../src/util/HashHistory.mjs';
 import SeoService        from '../../service/Seo.mjs';
 import {getSearchParams} from '../../Util.mjs';
 
@@ -126,10 +127,11 @@ class MainContainerController extends Controller {
         // through means an exact-lookup miss and a blank page — the id has to be separated from the
         // in-page anchor here. Route params are the app's to interpret; widening the shared router's
         // wildcard would change capture semantics for every routed app.
-        const request              = ++this.#learnRouteRequest,
-              [recordId, fragment] = itemId.split('#', 2),
-              route                = value?.hashString || `/learn/${recordId}`,
-              navigationId         = value?.hashString
+        const request                  = ++this.#learnRouteRequest,
+              [recordId, itemFragment] = itemId.split('#', 2),
+              fragment                 = itemFragment || value?.fragment,
+              route                    = value?.hashString || `/learn/${recordId}`,
+              navigationId             = value?.hashString
                   ? SeoService.registerNavigation({route: value.hashString, windowId: this.windowId})
                   : undefined;
 
@@ -151,7 +153,14 @@ class MainContainerController extends Controller {
                 return
             }
 
-            this.getReference('content')?.setRouteSection(record, fragment);
+            const currentTop       = HashHistory.first(this.windowId),
+                  resolvedFragment = itemFragment ?? (
+                      currentTop?.windowId === this.windowId && currentTop.hashString === route
+                          ? currentTop.fragment
+                          : fragment
+                  );
+
+            this.getReference('content')?.setRouteSection(record, resolvedFragment);
             stateProvider.data.currentPageRecord = record;
 
             if (record?.name) {

@@ -1,14 +1,15 @@
-import Abstract         from './Abstract.mjs';
-import ClassSystemUtil  from '../util/ClassSystem.mjs';
-import ComponentManager from '../manager/Component.mjs';
-import KeyNavigation    from '../util/KeyNavigation.mjs';
-import Logger           from '../util/Logger.mjs';
-import NeoArray         from '../util/Array.mjs';
-import Rectangle        from '../util/Rectangle.mjs';
-import Style            from '../util/Style.mjs';
-import VDomUpdate       from '../manager/VDomUpdate.mjs';
-import VDomUtil         from '../util/VDom.mjs';
-import {isDescriptor}   from '../core/ConfigSymbols.mjs';
+import Abstract                                       from './Abstract.mjs';
+import ClassSystemUtil                                from '../util/ClassSystem.mjs';
+import ComponentManager                               from '../manager/Component.mjs';
+import KeyNavigation                                  from '../util/KeyNavigation.mjs';
+import Logger                                         from '../util/Logger.mjs';
+import NeoArray                                       from '../util/Array.mjs';
+import Rectangle                                      from '../util/Rectangle.mjs';
+import Style                                          from '../util/Style.mjs';
+import VDomUpdate                                     from '../manager/VDomUpdate.mjs';
+import VDomUtil                                       from '../util/VDom.mjs';
+import {isDescriptor}                                 from '../core/ConfigSymbols.mjs';
+import {isThemeClass, isThemeRole, THEME_SCOPE_CLASS} from '../util/Theme.mjs';
 
 const
     addUnits          = value => value == null ? value : isNaN(value) ? value : `${value}px`,
@@ -141,6 +142,11 @@ class Component extends Abstract {
          */
         focusOnMount: true,
         /**
+         * @summary Preserves the scroll position when a departing component returns focus.
+         * @member {Boolean} focusReturnPreventScroll=false
+         */
+        focusReturnPreventScroll: false,
+        /**
          * Internal flag which will get set to true on mount
          * @member {Boolean} hasBeenMounted=false
          * @protected
@@ -267,6 +273,7 @@ class Component extends Abstract {
         scrollable_: false,
         /**
          * Style attributes added to this vdom root. see: getVdomRoot()
+         * Inline theme roles give that node a local CSS scope within its current theme.
          *
          * **Important:** When `vdom === vdomRoot` (single node component), the `wrapperStyle` mechanism
          * creates a persistent state loop to support runtime VDOM mutations.
@@ -282,8 +289,9 @@ class Component extends Abstract {
             value         : null
         },
         /**
-         * You can pass a used theme directly to any component,
-         * to style specific component trees differently from your main view.
+         * Assigning a theme to a container item gives its subtree its own theme, even when the value matches the container's current theme.
+         * Assigning `null` to the item resumes inheritance from its container.
+         * When the container switches themes, only inheriting items follow the switch.
          * @member {String|null} theme_=null
          * @reactive
          */
@@ -395,6 +403,25 @@ class Component extends Abstract {
     #tooltipSetupToken = null
 
     /**
+     * Whether a container item declares its theme. Other component owners manage their own propagation.
+     * @member {Boolean|null} ownsTheme=null
+     * @protected
+     */
+    ownsTheme = null
+    /**
+     * Distinguishes a parent update from an application's theme assignment.
+     * @member {Boolean} #applyingParentTheme=false
+     * @private
+     */
+    #applyingParentTheme = false
+
+    /**
+     * Tracks VDOM nodes whose scope class comes from inline roles rather than caller classes.
+     * @type {WeakSet|null}
+     */
+    #inlineThemeScopes = null
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -426,8 +453,8 @@ class Component extends Abstract {
     }
 
     /**
-     * Add a new cls to the vdomRoot
-     * @param {String} value
+     * @summary Adds one or more classes to the VDOM root.
+     * @param {String|String[]} value
      */
     addCls(value) {
         let {cls} = this;
@@ -453,8 +480,8 @@ class Component extends Abstract {
     }
 
     /**
-     * Add a new wrapperCls to the top level node
-     * @param {String} value
+     * @summary Adds one or more wrapper classes to the top-level node.
+     * @param {String|String[]} value
      */
     addWrapperCls(value) {
         let {wrapperCls} = this;
@@ -497,6 +524,8 @@ class Component extends Abstract {
             vdom.cls = cls
         }
 
+        me.syncInlineThemeScope(vdomRoot, value?.includes(THEME_SCOPE_CLASS) ||
+            (vdom === vdomRoot && me.wrapperCls.includes(THEME_SCOPE_CLASS)));
         me.update()
     }
 
@@ -964,19 +993,75 @@ class Component extends Abstract {
 
     /**
      * Triggered after the theme config got changed
-     * @summary Keeps a local theme carrier unless the logical parent is also the physical DOM parent.
+     * @summary Carries an explicitly chosen theme on this component, and an inherited one when its DOM parent cannot supply it.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
      */
     afterSetTheme(value, oldValue) {
+        this.syncThemeClass(value, oldValue)
+    }
+
+    /**
+     * @summary Applies a container's theme without turning its child into a new theme boundary.
+     * @param {String|null} theme
+     * @param {Object} [config] Additional configs in the same adoption batch
+     * @protected
+     */
+    applyParentTheme(theme, config) {
+        this.#applyingParentTheme = true;
+        try {
+            if (config) {
+                this.set({...config, theme})
+            } else {
+                this.theme = theme
+            }
+        } finally {
+            this.#applyingParentTheme = false
+        }
+    }
+
+    /**
+     * @summary Records who chose the theme even when its value matches the previous one.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @returns {String|null}
+     * @protected
+     */
+    beforeSetTheme(value, oldValue) {
+        if (this.ownsTheme === null) {
+            return value
+        }
+        if (this.isConfiguring) {
+            this.ownsTheme &&= Boolean(value)
+        } else {
+            const release = this.ownsTheme && !value && !this.#applyingParentTheme;
+            this.ownsTheme = Boolean(value) && !this.#applyingParentTheme;
+            this.#applyingParentTheme = false;
+            if (release) {
+                value = this.parent?.theme ?? value
+            }
+        }
+        if (value && value === oldValue) {
+            this.syncThemeClass(value, oldValue)
+        }
+        return value
+    }
+
+    /**
+     * @summary Keeps a class on explicit and physically detached theme boundaries.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    syncThemeClass(value, oldValue) {
         if (value || oldValue !== undefined) {
             let me            = this,
                 {cls, parent} = me,
-                inheritsTheme = value === parent?.theme && me.parentId === parent?.id,
+                inheritsTheme = !me.ownsTheme && value === parent?.theme && me.parentId === parent?.id,
                 needsUpdate   = false;
 
-            if (oldValue && cls.includes(oldValue)) {
+            if (oldValue && (oldValue !== value || inheritsTheme) && cls.includes(oldValue)) {
                 NeoArray.remove(cls, oldValue);
                 needsUpdate = true
             }
@@ -984,8 +1069,8 @@ class Component extends Abstract {
             // `parentComponent` can preserve logical focus / controller ancestry while `parentId`
             // roots a floating embodiment elsewhere. CSS inheritance crosses only the physical DOM
             // edge, so omit the local carrier exclusively when both parent roles are the same component.
-            if (!inheritsTheme) {
-                value && NeoArray.add(cls, value);
+            if (value && !inheritsTheme && !cls.includes(value)) {
+                NeoArray.add(cls, value);
                 needsUpdate = true
             }
 
@@ -1127,6 +1212,8 @@ class Component extends Abstract {
             vdom.cls = cls
         }
 
+        me.syncInlineThemeScope(vdom, value.includes(THEME_SCOPE_CLASS) ||
+            (vdom === vdomRoot && me.cls.includes(THEME_SCOPE_CLASS)));
         me.update()
     }
 
@@ -1673,25 +1760,26 @@ class Component extends Abstract {
      * the component chain, then the window's or app's default.
      *
      * The inherited theme travels as a config (`container.Base#afterSetTheme` propagates it), and a
-     * child inside a themed scope carries no theme class of its own by design, so the theme config
-     * is the first thing to read at every level; a class is read as well, for a component that
-     * carries a theme class without the config. The walk follows components, not vdom nodes: a
-     * parent's vdom holds its children as component references whose `cls` says nothing about the
-     * theme, so a vdom walk sees a nested scope as empty and answers the app default instead.
+     * child inside a themed scope carries no theme class of its own by design, so an explicitly
+     * owned `theme` config (`ownsTheme !== false`) is the first thing to read at every level;
+     * inherited `ownsTheme: false` copies are skipped before checking `cls` so a nested
+     * `neo-theme-*` container class beats an outer inherited `theme`, and then the walk continues
+     * up to the owning ancestor. The walk follows components, not vdom nodes: a parent's vdom holds
+     * its children as component references whose `cls` says nothing about the theme, so a vdom walk
+     * sees a nested scope as empty and answers the app default instead.
      * @returns {String}
      */
     getTheme() {
-        let me         = this,
-            themeMatch = 'neo-theme-',
-            component  = me;
+        let me        = this,
+            component = me;
 
         while (component) {
-            if (component.theme) {
+            if (component.theme && component.ownsTheme !== false) {
                 return component.theme
             }
 
             for (const item of component.cls || []) {
-                if (item.startsWith(themeMatch)) {
+                if (isThemeClass(item)) {
                     return item
                 }
             }
@@ -1936,8 +2024,8 @@ class Component extends Abstract {
     }
 
     /**
-     * Remove a cls from the vdomRoot
-     * @param {String} value
+     * @summary Removes one or more classes from the VDOM root.
+     * @param {String|String[]} value
      */
     removeCls(value) {
         let cls = this.cls;
@@ -1993,7 +2081,9 @@ class Component extends Abstract {
     revertFocusOnDeparture() {
         let me = this;
 
-        me.containsFocus && me.getFocusReturnTarget()?.focus(undefined, false, undefined, undefined, me.id)
+        me.containsFocus && me.getFocusReturnTarget()?.focus(
+            undefined, false, me.focusReturnPreventScroll || undefined, undefined, me.id
+        )
     }
 
     /**
@@ -2045,6 +2135,35 @@ class Component extends Abstract {
         me.mountFlight = attempt
             .finally(() => {me.mountFlight = null})
             .then(() => !me.isDestroyed && me.mounted && me._hidden && me.unmount())
+    }
+
+    /**
+     * @summary Projects an inline role scope on the node that carries the style.
+     * @param {Object} node VDOM node receiving the style.
+     * @param {Boolean} [explicitScope=false] The caller named the scope in its classes.
+     * @protected
+     */
+    syncInlineThemeScope(node, explicitScope = false) {
+        if (explicitScope) {
+            this.#inlineThemeScopes?.delete(node);
+            return
+        }
+
+        const {style} = node,
+              hasRole = Object.keys(style ?? {}).some(name => isThemeRole(name) && style[name] != null && style[name] !== ''),
+              managed = this.#inlineThemeScopes?.has(node);
+
+        if (hasRole || managed) {
+            const cls = typeof node.cls === 'string' ? node.cls.trim().split(/\s+/) : node.cls ?? [];
+
+            if (hasRole && !cls.includes(THEME_SCOPE_CLASS)) {
+                (this.#inlineThemeScopes ??= new WeakSet()).add(node);
+                node.cls = [...cls, THEME_SCOPE_CLASS]
+            } else if (!hasRole) {
+                this.#inlineThemeScopes.delete(node);
+                node.cls = cls.filter(cls => cls !== THEME_SCOPE_CLASS)
+            }
+        }
     }
 
     /**
@@ -2114,7 +2233,7 @@ class Component extends Abstract {
     }
 
     /**
-     *
+     * @summary Applies styles and local theme scopes to the matching VDOM nodes.
      */
     updateStyle() {
         let me       = this,
@@ -2123,11 +2242,13 @@ class Component extends Abstract {
 
         if (vdom !== vdomRoot) {
             vdom    .style = me.wrapperStyle;
-            vdomRoot.style = me.style
+            vdomRoot.style = me.style;
+            me.syncInlineThemeScope(vdomRoot)
         } else {
             vdom.style = {...me.wrapperStyle, ...me.style}
         }
 
+        me.syncInlineThemeScope(vdom);
         me.update()
     }
 

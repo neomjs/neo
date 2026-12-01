@@ -1,0 +1,29 @@
+:root .neo-theme-light { /* .neo-fileuploadfield */
+    --neo-fileuploadfield-background-color        : #fff;
+    --neo-fileuploadfield-border-color            : #d5d5d5;
+    --neo-fileuploadfield-color                   : #000;
+    --neo-fileuploadfield-downloadable-state-background-color: #d9d9d9;
+    --neo-fileuploadfield-error-color             : #f00;
+    --neo-fileuploadfield-border-color-focus             : #80d3f4;
+    --neo-fileuploadfield-background-color-hover             : #f0f0f0;
+    --neo-fileuploadfield-background-color-active           : #e0e0e0;
+    --neo-fileuploadfield-progress-color          : #5d94f3;
+    --neo-fileuploadfield-success-color           : rgb(112, 169, 112);
+    --neo-fileuploadfield-border-radius           : 2px;
+    --neo-fileuploadfield-border-radius-focus     : 3px;
+}
+
+:root .neo-theme-dark { /* .neo-fileuploadfield */
+    --neo-fileuploadfield-background-color         : rgb(62, 51, 51);
+    --neo-fileuploadfield-border-color             : #d5d5d5;
+    --neo-fileuploadfield-color                    : #fff;
+    --neo-fileuploadfield-downloadable-state-background-color : #181818;
+    --neo-fileuploadfield-error-color              : #f00;
+    --neo-fileuploadfield-border-color-focus              : #80d3f4;
+    --neo-fileuploadfield-background-color-hover              : #0f0f0f;
+    --neo-fileuploadfield-background-color-active            : #0e0e0e;
+    --neo-fileuploadfield-progress-color           : #fff;
+    --neo-fileuploadfield-success-color            : rgb(71, 226, 71);
+    --neo-fileuploadfield-border-radius            : 2px;
+    --neo-fileuploadfield-border-radius-focus      : 3px;
+}

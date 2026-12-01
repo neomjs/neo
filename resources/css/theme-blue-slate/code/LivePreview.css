@@ -1,0 +1,4 @@
+/* The released Light shadow stays clear of the editor's one-pixel border. */
+:where(.neo-theme-blue-slate-light) {
+    --neo-live-preview-container-box-shadow: 0 10px 15px -3px rgb(0 0 0 / .10), 0 4px 6px -2px rgb(0 0 0 / .05);
+}

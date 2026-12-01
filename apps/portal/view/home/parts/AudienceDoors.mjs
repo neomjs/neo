@@ -1,5 +1,6 @@
 import BaseContainer from './BaseContainer.mjs';
 import Button        from '../../../../../src/button/Base.mjs';
+import StringUtil    from '../../../../../src/util/String.mjs';
 import                    '../../../../../src/layout/Grid.mjs';
 
 /**
@@ -195,7 +196,7 @@ class AudienceDoors extends BaseContainer {
                                 cls: ['portal-door-proof'],
                                 cn : [{
                                     tag : 'a',
-                                    href: '#/news/pulls/15123',
+                                    href: '/news/pulls/15123',
                                     cn  : [
                                         {tag: 'span', text: 'Proof: cross-family PR #15123 record'},
                                         {tag: 'i', cls: ['fa', 'fa-arrow-right'], 'aria-hidden': true}
@@ -249,7 +250,7 @@ class AudienceDoors extends BaseContainer {
                                 cls: ['portal-door-proof'],
                                 cn : [{
                                     tag : 'a',
-                                    href: '#/learn/benefits/Introduction',
+                                    href: '/learn/benefits/Introduction',
                                     cn  : [
                                         {tag: 'span', text: 'Proof: architectural essay with primary receipts'},
                                         {tag: 'i', cls: ['fa', 'fa-arrow-right'], 'aria-hidden': true}
@@ -292,6 +293,20 @@ class AudienceDoors extends BaseContainer {
     }
 
     /**
+     * @summary Re-syncs runtime-resolved proof links when the container attaches to a window with its own config.
+     * @param {Number|String|null} value
+     * @param {Number|String|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        if (oldValue !== undefined && value != null && this.items?.length) {
+            this.syncProofLinks()
+        }
+    }
+
+    /**
      * @summary Moves focus to the stage's header without scrolling, so a keyboard visitor who arrived through the hero's
      * cue continues with Tab inside this stage instead of jumping back to the cue's siblings.
      */
@@ -300,17 +315,48 @@ class AudienceDoors extends BaseContainer {
     }
 
     /**
-     * @summary Syncs the runtime-resolved example proof link with the active Neo.config once child items exist.
+     * @summary Syncs the runtime-resolved proof links with the active window's `Neo.config` once child items exist.
      */
     onConstructed() {
         super.onConstructed();
+        this.syncProofLinks()
+    }
 
+    /**
+     * @summary Updates the three proof-link `href` targets against this window's `routerMode` and `basePath`.
+     */
+    syncProofLinks() {
         const
-            buildBody = this.getItem('door-build-body'),
-            proofLink = buildBody?.vdom?.cn?.[4]?.cn?.[0];
+            windowConfig = (this.windowId != null && Neo.windowConfigs?.[this.windowId]) || Neo.config,
+            buildBody    = this.getItem('door-build-body'),
+            agentsBody   = this.getItem('door-agents-body'),
+            studyBody    = this.getItem('door-study-body'),
+            buildProof   = buildBody?.vdom?.cn?.[4]?.cn?.[0],
+            agentsProof  = agentsBody?.vdom?.cn?.[4]?.cn?.[0],
+            studyProof   = studyBody?.vdom?.cn?.[4]?.cn?.[0];
 
-        if (proofLink) {
-            proofLink.href = AudienceDoors.resolveBigDataExampleUrl()
+        if (buildProof) {
+            const href = AudienceDoors.resolveBigDataExampleUrl(windowConfig);
+            if (buildProof.href !== href) {
+                buildProof.href = href;
+                buildBody.update()
+            }
+        }
+
+        if (agentsProof) {
+            const href = StringUtil.toRouteHref('/news/pulls/15123', this.windowId);
+            if (agentsProof.href !== href) {
+                agentsProof.href = href;
+                agentsBody.update()
+            }
+        }
+
+        if (studyProof) {
+            const href = StringUtil.toRouteHref('/learn/benefits/Introduction', this.windowId);
+            if (studyProof.href !== href) {
+                studyProof.href = href;
+                studyBody.update()
+            }
         }
     }
 

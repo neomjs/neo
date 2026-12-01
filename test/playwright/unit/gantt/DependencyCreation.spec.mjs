@@ -4,7 +4,9 @@ import Neo            from '../../../../src/Neo.mjs';
 import '../../../../src/core/_export.mjs';
 import '../../../../src/manager/Instance.mjs';
 import Gantt              from '../../../../src/gantt/Container.mjs';
+import DependencyStore    from '../../../../src/gantt/DependencyStore.mjs';
 import GanttEventDragZone from '../../../../src/gantt/EventDragZone.mjs';
+import TaskStore          from '../../../../src/gantt/TaskStore.mjs';
 
 const appName = 'GanttDependencyCreationTest';
 setup({neoConfig: {unitTestMode: true, allowVdomUpdatesInTests: false, useDomApiRenderer: false},
@@ -117,6 +119,41 @@ test('link feedback follows the live graph before the pointer is released', asyn
     }
 });
 
+test('a dependency store swapped mid-gesture stops feeding link feedback', async () => {
+    // An app-owned store outlives the swap, so only the unsubscribe can silence it.
+    const oldEdges  = Neo.create(DependencyStore, {data: []});
+    const gantt     = chart(['source', 'group', 'target'], [0, 6], true, {dependencyStore: oldEdges});
+    const zone      = gantt.eventDragZone;
+    const sourceBar = bar(gantt, 'source'), port = sourceBar.cn.find(node => node.data?.linkFrom);
+    const path      = [{...port, rect: {left: 10, top: 10, width: 10, height: 10}}, sourceBar, root(gantt)];
+    const data      = {clientX: 100, clientY: 80, path, targetPath: [bar(gantt, 'target'), root(gantt)]};
+    try {
+        await gantt.onBarDragStart({clientX: 15, clientY: 15, path});
+        zone.dragMove(data);
+        expect(zone.linkTarget).toBe(gantt.store.get('target'));
+
+        gantt.dependencyStore = {data: []};
+        const newEdges  = gantt.dependencyStore, refresh = zone.refreshLinkFeedback;
+        let   refreshes = 0;
+        expect(newEdges).not.toBe(oldEdges);
+        zone.refreshLinkFeedback = function(...args) {refreshes++; return refresh.apply(this, args)};
+
+        // The replaced store is unsubscribed: a cycle it gains no longer reaches the gesture.
+        oldEdges.add({id: 'stale-reverse', fromId: 'target', toId: 'source', type: 'FS'});
+        expect(refreshes).toBe(0);
+        expect(zone.linkTarget).toBe(gantt.store.get('target'));
+
+        // The current store still is subscribed.
+        newEdges.add({id: 'live-reverse', fromId: 'target', toId: 'source', type: 'FS'});
+        expect(refreshes).toBeGreaterThan(0);
+        expect(zone.linkTarget).toBeNull();
+        zone.dragEnd({...data, cancelled: true})
+    } finally {
+        oldEdges.isDestroyed || oldEdges.destroy();
+        gantt.destroy()
+    }
+});
+
 class CustomTerminalZone extends GanttEventDragZone {
     static config = {className: 'Test.gantt.CustomTerminalZone'}
 
@@ -149,6 +186,38 @@ test('the configured zone admits its custom finish terminal while task movement 
     } finally {
         gantt.destroy();store.destroy();dependencyStore.destroy();
         if (!timeAxis.isDestroyed) timeAxis.destroy()
+    }
+});
+
+test('an endpoint armed by config binds to its row once the row renders, as a later assignment does', () => {
+    // A stable body id makes the configured bar id the one the first row renders: `${row.id}__bar__${key}`
+    const store  = Neo.create(TaskStore, {data: [{id: 'a', title: 'Alpha', isLeaf: true, parentId: null, startDate: new Date('2026-11-12T08:00:00Z'), endDate: new Date('2026-11-12T16:00:00Z')}]}),
+          record = store.get('a'),
+          barId  = 'kbd-body__row-0__bar__a',
+          status = () => gantt.items.find(item => item.cls?.includes('neo-gantt-link-status')).text,
+          gantt  = Neo.create(Gantt, {appName, store, body: {id: 'kbd-body'}, dependencyStore: {data: []}, dependencyCreation: true,
+              keyboardLinkSource: {record, barId}, timeAxis: {start: '2026-11-11', end: '2026-11-19', pxPerMinute: 0.05}});
+
+    try {
+        expect(gantt.isKeyboardLinkSource(record, barId)).toBe(true);
+        expect(status()).toContain('Link from Alpha');
+        gantt.body.set({availableHeight: 300, containerWidth: 800});
+        expect(gantt.timelineColumn.getBarNodeId(gantt.body.items[0].vdom, 'a')).toBe(barId);
+        expect(gantt.keyboardLinkSource?.row).toBe(gantt.body.items[0]);
+        gantt.body.createViewData();
+        expect(gantt.isKeyboardLinkSource(record, barId)).toBe(true);
+        expect(status()).toContain('Link from Alpha');
+        gantt.onBarKeyDown({key: 'Escape'});
+        expect(gantt.isKeyboardLinkSource(record, barId)).toBe(false);
+        expect(status()).toBe('');
+        gantt.keyboardLinkSource = {record, barId};
+        expect(status()).toContain('Link from Alpha');
+        gantt.cancelKeyboardLink();
+        expect(status()).toBe('')
+    } finally {
+        const {dependencyStore, timeAxis} = gantt;
+        gantt.destroy();
+        for (const owned of [store, dependencyStore, timeAxis]) if (!owned.isDestroyed) owned.destroy()
     }
 });
 

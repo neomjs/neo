@@ -1,0 +1,93 @@
+:where(.neo-theme-light) {
+    --cascade-header-bg      : #fafaf9;
+    --cascade-status-bg      : #f5f5f4;
+    --cascade-border         : #d6d3d1;
+    --cascade-title          : #1c1917;
+    --cascade-muted          : #57534e;
+    --cascade-control-bg     : #f5f5f4;
+    --cascade-hover-bg       : #e7e5e4;
+    --cascade-focus          : #0284c7;
+
+    --cascade-cta-bg         : #fffbeb;
+    --cascade-cta-hover      : #fef3c7;
+    --cascade-cta-border     : #d97706;
+    --cascade-cta-text       : #78350f;
+
+    --cascade-goal-pill-bg   : #ecfdf5;
+    --cascade-goal-pill-text : #065f46;
+    --cascade-slip-pill-bg   : #fffbeb;
+    --cascade-slip-pill-text : #92400e;
+
+    --cascade-bar-text       : #1c1917;
+    --cascade-bar-shadow     : 0 1px 4px rgba(28, 25, 23, 0.12);
+
+    --cascade-upstream-bg    : #dbeafe;
+    --cascade-upstream-border: #3b82f6;
+    --cascade-upstream-accent: #1d4ed8;
+
+    --cascade-trigger-bg     : #fef3c7;
+    --cascade-trigger-border : #d97706;
+    --cascade-trigger-accent : #b45309;
+    --cascade-trigger-shadow : 0 0 0 1px rgba(217, 119, 6, 0.34), 0 2px 8px rgba(28, 25, 23, 0.14);
+
+    --cascade-chain-bg       : #cffafe;
+    --cascade-chain-border   : #0891b2;
+    --cascade-chain-accent   : #0369a1;
+
+    --cascade-goal-bg        : #d1fae5;
+    --cascade-goal-border    : #10b981;
+    --cascade-goal-accent    : #047857;
+    --cascade-goal-shadow    : 0 0 0 1px rgba(16, 185, 129, 0.34), 0 2px 8px rgba(28, 25, 23, 0.14);
+
+    --cascade-beside-bg      : #f5f5f4;
+    --cascade-beside-border  : #78716c;
+    --cascade-beside-accent  : #57534e;
+    --cascade-beside-text    : #292524;
+}
+
+:where(.neo-theme-dark) {
+    --cascade-header-bg      : #181c24;
+    --cascade-status-bg      : #1d222c;
+    --cascade-border         : #323b4c;
+    --cascade-title          : #f1f5f9;
+    --cascade-muted          : #9ca3af;
+    --cascade-control-bg     : #242b38;
+    --cascade-hover-bg       : #2f3848;
+    --cascade-focus          : #5eead4;
+
+    --cascade-cta-bg         : #3d260e;
+    --cascade-cta-hover      : #523312;
+    --cascade-cta-border     : #d97706;
+    --cascade-cta-text       : #fef3c7;
+
+    --cascade-goal-pill-bg   : #15362c;
+    --cascade-goal-pill-text : #6ee7b7;
+    --cascade-slip-pill-bg   : #3d240c;
+    --cascade-slip-pill-text : #fde68a;
+
+    --cascade-bar-text       : #f8fafc;
+    --cascade-bar-shadow     : 0 2px 6px rgba(0, 0, 0, 0.45);
+
+    --cascade-upstream-bg    : #213047;
+    --cascade-upstream-border: #4a668d;
+    --cascade-upstream-accent: #60a5fa;
+
+    --cascade-trigger-bg     : #44280c;
+    --cascade-trigger-border : #d97706;
+    --cascade-trigger-accent : #fbbf24;
+    --cascade-trigger-shadow : 0 0 0 1px rgba(251, 191, 36, 0.36), 0 3px 10px rgba(0, 0, 0, 0.52);
+
+    --cascade-chain-bg       : #133a4b;
+    --cascade-chain-border   : #297c9b;
+    --cascade-chain-accent   : #38bdf8;
+
+    --cascade-goal-bg        : #183d32;
+    --cascade-goal-border    : #10b981;
+    --cascade-goal-accent    : #34d399;
+    --cascade-goal-shadow    : 0 0 0 1px rgba(52, 211, 153, 0.36), 0 3px 10px rgba(0, 0, 0, 0.52);
+
+    --cascade-beside-bg      : #202634;
+    --cascade-beside-border  : #59657d;
+    --cascade-beside-accent  : #9ca3af;
+    --cascade-beside-text    : #d1d5db;
+}

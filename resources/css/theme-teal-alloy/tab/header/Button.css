@@ -1,0 +1,14 @@
+:where(.neo-theme-teal-alloy-light, .neo-theme-teal-alloy-dark) {
+    --neo-tab-button-background-color-hover   : var(--neo-color-background-surface);
+    --neo-tab-button-color-hover              : var(--neo-color-text-default);
+    --neo-tab-button-color-pressed            : var(--neo-color-text-default);
+    --neo-tab-button-glyph-color-hover        : var(--neo-color-text-default);
+    --neo-tab-button-glyph-color-pressed      : var(--neo-color-text-default);
+    --neo-tab-button-label-text-transform     : uppercase;
+    --neo-tab-button-text-font-family         : var(--neo-font-family-mono);
+    --neo-tab-button-text-font-size           : var(--neo-font-size-small);
+    --neo-tab-button-text-font-weight         : var(--neo-font-weight-regular);
+    --neo-tab-button-text-font-weight-pressed : var(--neo-font-weight-semibold);
+    --neo-tab-button-text-letter-spacing      : .08em;
+    --neo-tab-button-text-line-height          : 1;
+}

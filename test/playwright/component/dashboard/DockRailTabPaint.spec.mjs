@@ -8,14 +8,14 @@ import {test, expect} from '@playwright/test';
  * answers the one a compiled comparison cannot: what a browser actually computes once the theme
  * variables resolve.
  *
- * The regression it exists for is concrete. The neo themes floor every `.neo-button` at
- * `min-width: var(--cmp-button-height)` (48px). On a 14px vertical rail that floor pushes the
- * rotated label outside the clipped strip and the tab renders as an empty pill. Both consuming
- * apps had been carrying their own higher-specificity `min-width: 0` to escape it; the engine now
- * owns that release, so nothing app-side is left to prove it still works.
+ * The regression it exists for is concrete. `.neo-button` sets `min-width: var(--neo-button-min-width)`,
+ * which the neo themes value at `--neo-button-size-medium-height` (`32px`) by default. On a 14px vertical
+ * rail that floor pushes the rotated label outside the clipped strip and the tab renders as an empty
+ * pill. Both consuming apps had been carrying their own higher-specificity `min-width: 0` to escape
+ * it; the engine now owns that release, so nothing app-side is left to prove it still works.
  *
  * **The control is the point.** `min-width: 0px` on a rail tab only means the engine won if the
- * 48px floor was actually live in the same document — otherwise a theme stylesheet that simply
+ * `--neo-button-min-width` floor was actually live in the same document — otherwise a theme stylesheet that simply
  * failed to load reads as a pass. Every arm therefore measures a plain sibling button first and
  * requires it to be AT the floor.
  *
@@ -116,7 +116,7 @@ test.describe('Neo.dashboard.dock.interaction.Rail — rendered rail-tab paint',
                 `${theme} must actually floor a plain button — otherwise this arm is vacuous`)
                 .not.toBe('0px');
             expect(parseFloat(measured.controlMinWidth),
-                'the floor is the 48px button height').toBeGreaterThan(24);
+                'the floor is the 32px medium button height').toBeGreaterThan(24);
 
             // The measurement.
             expect(measured.tabMinWidth,
@@ -158,7 +158,7 @@ test.describe('Neo.dashboard.dock.interaction.Rail — rendered rail-tab paint',
             const before = read();
 
             style.textContent =
-                '.test-app-a .neo-button.neo-dashboard-dock-rail-tab { --dock-rail-tab-color: rgb(255, 0, 0) }';
+                '.test-app-a .neo-button.neo-dashboard-dock-rail-tab { --neo-dock-rail-tab-color: rgb(255, 0, 0) }';
             document.head.appendChild(style);
             dashboard.classList.add('test-app-a');
 
@@ -180,16 +180,17 @@ test.describe('Neo.dashboard.dock.interaction.Rail — rendered rail-tab paint',
     })
 
     /**
-     * The real Engine-owned consuming app, loaded as the compiled stylesheets it ships as.
+     * The real Engine-owned consuming app, loaded as the compiled stylesheets it ships as, in the theme it wears.
      * The synthetic arm proves token plumbing; this arm proves Workstation's shipped rule reaches it.
      */
     const APP_IDENTITIES = [{
-        inkHover  : '--workstation-ink',
-        inkResting: '--workstation-ink-dim',
+        inkHover  : '--neo-color-text-default',
+        inkResting: '--neo-color-text-muted',
         name      : 'workstation',
-        rootCls  : 'workstation-workspace',
-        rule     : '/dist/development/css/src/apps/workstation/Workspace.css',
-        tokens   : theme => `/dist/development/css/${theme.replace('neo-theme-', 'theme-')}/apps/workstation/Viewport.css`
+        rootCls   : 'workstation-workspace',
+        rule      : '/dist/development/css/src/apps/workstation/Workspace.css',
+        themes    : ['neo-theme-blue-slate-dark', 'neo-theme-blue-slate-light'],
+        tokens    : () => '/dist/development/css/theme-blue-slate/Global.css'
     }];
 
     /** Links stylesheets into the document, rejecting loudly when one is missing. */
@@ -257,7 +258,7 @@ test.describe('Neo.dashboard.dock.interaction.Rail — rendered rail-tab paint',
     }, {sel: selector, tokens});
 
     for (const identity of APP_IDENTITIES) {
-        for (const theme of THEMES) {
+        for (const theme of identity.themes) {
             test(`${identity.name} rail-tab paint, resting and hovered — ${theme}`, async ({page}) => {
                 await applyTheme(page, theme);
                 await loadStylesheets(page, [identity.tokens(theme), identity.rule]);
@@ -276,12 +277,12 @@ test.describe('Neo.dashboard.dock.interaction.Rail — rendered rail-tab paint',
 
                 const hovered = await readTabPaint(page, '.neo-dashboard-dock-rail-tab', inkTokens);
 
-                // PARITY, per state, against the app's OWN palette token — which is what these
+                // PARITY, per state, against the role the app's rule reads — which is what these
                 // tabs computed before the promotion, when the app declared `color` directly.
                 //
                 // An earlier version asserted only `resting.color !== hovered.color` and called
                 // that "the app's ink reaches the tab". It did not: deleting the engine's resting
-                // `color: var(--dock-rail-tab-color)` left the arm GREEN, because the separate
+                // `color: var(--neo-dock-rail-tab-color)` left the arm GREEN, because the separate
                 // hover rule still moved the value. Two states differing proves neither of them
                 // came from where the arm claims.
                 expect(resting.color, `${identity.name} resting ink is ${identity.inkResting}`)

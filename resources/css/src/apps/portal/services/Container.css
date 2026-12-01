@@ -17,7 +17,7 @@
         margin-bottom: 1em;
         margin-top   : 1em;
         text-align   : center;
-        text-shadow  : var(--portal-services-headline-shadow);
+        text-shadow  : var(--neo-portal-services-headline-text-shadow);
         width        : 100%;
     }
 

@@ -26,8 +26,8 @@ navigator.serviceWorker?.addEventListener('controllerchange', function() {
  * 2.  **Message Routing:** Acting as the hub for inter-worker communication. While standard messages are routed
  *     via the main thread, this manager also facilitates the initial handshake to establish direct
  *     **MessageChannel** connections between workers (e.g., App <-> Canvas) for high-performance,
- *     bi-directional communication. The VDOM update process is a notable exception, using a triangular
- *     flow (App -> VDom -> Main -> App) by design.
+ *     bi-directional communication. In worker-based VDOM updates, Main receives the DOM write set;
+ *     the VDom worker returns the VNode result to App directly.
  * 3.  **DOM Update Coordination:** intercepting VDOM update requests and synchronizing them with the
  *     browser's animation frame to ensure smooth rendering. This involves a complex promise-based
  *     mechanism to delay worker replies until the DOM changes are actually painted.
@@ -271,6 +271,9 @@ class Manager extends Base {
         isCanvas && worker.addEventListener('error', () => {
             me.sendMessage('app', {action: 'canvasStartFailed', group: canvasGroup})
         });
+        if (opts === me.workers.vdom) {
+            worker.addEventListener('error', () => me.sendMessage('app', {action: 'vdomWorkerFailed', windowId: me.windowId}))
+        }
 
         me.activeWorkers++;
 
@@ -425,7 +428,17 @@ class Manager extends Base {
 
         if (deltas?.length > 0 || Object.keys(payload.meta || {}).length > 0) {
             me.promiseForwardMessage(data).then(msgData => {
-                me.sendMessage(replyDest, forward ? msgData : {action: 'reply', replyId: msgData.id, success: true})
+                const payloadData = forward ? msgData?.data : msgData,
+                      reply       = forward ? msgData : {action: 'reply', replyId: msgData.id, success: true};
+
+                if (!forward && payloadData?.skippedInserts > 0) {
+                    reply.data = {inserted: false, skippedInserts: payloadData.skippedInserts}
+                } else if (forward && payloadData?.autoMount && payloadData.skippedInserts > 0) {
+                    reply.data   = {error: `Initial mount insertNode skipped for parentId "${deltas?.[0]?.parentId}"`};
+                    reply.reject = true
+                }
+
+                me.sendMessage(replyDest, reply)
             }).catch(({originalData, error}) => {
                 // A delta failed to apply (see Main.mjs#processQueue). The reply MUST still reach the
                 // originating worker — a dropped reply permanently wedges every component awaiting the
@@ -533,6 +546,12 @@ class Manager extends Base {
         const {action, destination: dest, replyId} = data;
 
         me.fire('message:'+action, data);
+
+        // The channel handshake is acknowledged on the transferred port. Main owns no reply promise.
+        if (action === 'registerPort' && data.origin === 'vdom' && dest === 'app') {
+            me.sendMessage(dest, data, [data.transfer]);
+            return
+        }
 
         if (action === 'updateVdom') {
             if (me.isForeignWindowId(dest)) {
@@ -775,14 +794,25 @@ class Manager extends Base {
 
     /**
      * @param {String} replyId
+     * @param {Object} [operation]
      */
-    resolveDomOperationPromise(replyId) {
+    resolveDomOperationPromise(replyId, operation) {
         if (replyId) {
             let {promises} = this,
                 promise    = promises[replyId];
 
             if (promise) {
-                promise.resolve(promise.data);
+                let result = promise.data;
+
+                if (operation?.skippedInserts > 0) {
+                    if (result === undefined) {
+                        result = {inserted: false, skippedInserts: operation.skippedInserts}
+                    } else if (result && typeof result === 'object' && !result.skippedInserts && !result.data?.skippedInserts) {
+                        result.skippedInserts = operation.skippedInserts
+                    }
+                }
+
+                promise.resolve(result);
                 delete promises[replyId]
             }
         }

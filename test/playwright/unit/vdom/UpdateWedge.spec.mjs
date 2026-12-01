@@ -288,32 +288,50 @@ test.describe('VdomLifecycle update wedge (#12946)', () => {
         expect(VDomUpdate.inFlightUpdateMap.has(container.id)).toBe(false);
     });
 
-    test('the wedge watchdog screams about an in-flight update that never settles', async () => {
-        const originalThreshold = VDomUpdate.watchdogThreshold;
-        const originalError     = console.error;
-        const errors            = [];
+    test('the wedge watchdog screams about an in-flight update that never settles', () => {
+        const errors               = [],
+              pending              = new Map(),
+              originalError        = console.error,
+              originalSetTimeout   = globalThis.setTimeout,
+              originalClearTimeout = globalThis.clearTimeout,
+              wedged               = 'wedged-component-x',
+              healthy              = 'healthy-component-y';
+        let nextId = 0;
 
-        console.error = (...args) => { errors.push(args.join(' ')) };
-        VDomUpdate.watchdogThreshold = 40;
+        console.error = (...args) => {errors.push(args.join(' '))};
+        globalThis.setTimeout = (callback, delay) => {
+            const id = ++nextId;
+            pending.set(id, {callback, delay});
+            return id
+        };
+        globalThis.clearTimeout = id => pending.delete(id);
 
         try {
-            // A registration that never unregisters = the wedge signature
-            VDomUpdate.registerInFlightUpdate('wedged-component-x', 1);
-            await new Promise(resolve => setTimeout(resolve, 120));
+            VDomUpdate.registerInFlightUpdate(wedged, 1);
+            const wedgeTimer = VDomUpdate.watchdogTimerMap.get(wedged),
+                  scheduled  = pending.get(wedgeTimer);
+            expect(scheduled?.delay).toBe(VDomUpdate.watchdogThreshold);
 
-            expect(errors.some(e => e.includes('wedged-component-x') && e.includes('12946'))).toBe(true);
+            pending.delete(wedgeTimer);
+            scheduled.callback();
+            expect(errors).toHaveLength(1);
+            expect(errors[0]).toContain(wedged);
+            expect(errors[0]).toContain('12946');
+            expect(VDomUpdate.watchdogTimerMap.has(wedged)).toBe(false);
 
-            // A healthy round-trip stays silent: unregister disarms the timer
-            errors.length = 0;
-            VDomUpdate.registerInFlightUpdate('healthy-component-y', 1);
-            VDomUpdate.unregisterInFlightUpdate('healthy-component-y');
-            await new Promise(resolve => setTimeout(resolve, 120));
+            VDomUpdate.registerInFlightUpdate(healthy, 1);
+            const healthyTimer = VDomUpdate.watchdogTimerMap.get(healthy);
+            expect(pending.has(healthyTimer)).toBe(true);
 
-            expect(errors.length).toBe(0);
+            VDomUpdate.unregisterInFlightUpdate(healthy);
+            expect(pending.has(healthyTimer)).toBe(false);
+            expect(VDomUpdate.watchdogTimerMap.has(healthy)).toBe(false)
         } finally {
-            VDomUpdate.unregisterInFlightUpdate('wedged-component-x');
-            VDomUpdate.watchdogThreshold = originalThreshold;
-            console.error = originalError;
+            VDomUpdate.unregisterInFlightUpdate(wedged);
+            VDomUpdate.unregisterInFlightUpdate(healthy);
+            console.error           = originalError;
+            globalThis.setTimeout   = originalSetTimeout;
+            globalThis.clearTimeout = originalClearTimeout
         }
     });
 });

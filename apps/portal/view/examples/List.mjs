@@ -108,31 +108,23 @@ class List extends BaseList {
     }
 
     /**
-     * Delegates all four arrow keys to {@link Portal.view.examples.ListModel} so multi-column row traversal and
-     * single-owner selection/focus stay synchronized without `Navigator` stepping `±1` independently.
-     * @member {Object} navigator={workerKeys:['ArrowDown','ArrowLeft','ArrowRight','ArrowUp']}
+     * Delegates arrow keys to {@link Portal.view.examples.ListModel} and clicks `.neo-title` synchronously on `Enter`.
+     * @member {Object} navigator={clickSelector:'.neo-title',workerKeys:['ArrowDown','ArrowLeft','ArrowRight','ArrowUp']}
      */
     navigator = {
-        workerKeys: ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp']
+        clickSelector: '.neo-title',
+        workerKeys   : ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp']
     }
 
     /**
+     * @summary Root of the catalog's cover images: on GitHub Pages the site's own `/resources_pub`, root-relative
+     * because every Portal build there shares it; the `neomjs/pages` raw host everywhere else.
      * @member {String} imageBasePath
      */
     get imageBasePath() {
-        let basePath;
-
-        if (Neo.config.isGitHubPages) {
-            basePath = '../../../../resources_pub/website/examples';
-
-            if (Neo.config.environment !== 'development') {
-                basePath = '../../' + basePath
-            }
-        } else {
-            basePath = 'https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/examples'
-        }
-
-        return basePath
+        return Neo.config.isGitHubPages
+            ? '/resources_pub/website/examples'
+            : 'https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/examples'
     }
 
     /**
@@ -244,7 +236,8 @@ class List extends BaseList {
     afterSetMounted(value, oldValue) {
         if (value) {
             this.navigator = Neo.merge({
-                workerKeys: ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp']
+                clickSelector: '.neo-title',
+                workerKeys   : ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp']
             }, this.navigator)
         }
 
@@ -266,9 +259,10 @@ class List extends BaseList {
      * from `.portal-example-footer` (`.portal-example-group-badge`, `.neo-title`, `.neo-github-image`,
      * `.portal-example-open-cue`, and `.portal-example-feature`), keeping every launch hitbox stationary across hover
      * and selection. The selection ring and neutral keyboard focus ring are independent. Progressive details
-     * (`lookFor`, `scope`, and positive `Mobile` qualification) sit in
-     * `.portal-example-more` with zero focusable descendants — opening in-frame (`<= 40%` height) in multi-column
-     * lists (`@container examples-list (min-width: 704px)`) and in-flow below the footer in single-column lists.
+     * (`lookFor`, `scope`, and positive `Desktop · Mobile` qualification) sit in
+     * `.portal-example-more` with zero focusable descendants — docked permanently below `.portal-example-footer` on
+     * `2 × 2` lead cards (`@container examples-list (min-width: 1100px)`), opening in-frame (`<= 40%` height) on `1 × 1`
+     * multi-column cards (`>= 704px`), and expanding in-flow below the footer in single-column lists.
      *
      * @param {Object} record
      * @param {Number} index
@@ -325,7 +319,7 @@ class List extends BaseList {
                         {tag: 'p', cls: ['portal-example-look-for'], removeDom: !record.lookFor, text: record.lookFor},
                         {tag: 'p', cls: ['portal-example-scope'],    removeDom: !record.scope,   text: record.scope},
                         {cls: ['portal-example-meta'], removeDom: !hasMobile, cn: [
-                            {tag: 'span', cls: ['portal-example-mobile'], text: 'Mobile'}
+                            {tag: 'span', cls: ['portal-example-mobile'], text: 'Desktop · Mobile'}
                         ]}
                     ]
                 }]

@@ -14,13 +14,13 @@ class Component extends ContentComponent {
          */
         className: 'Portal.view.news.blog.Component',
         /**
-         * @member {String} contentRoute='#/'
+         * @member {String} contentRoute='/'
          */
-        contentRoute: '#/',
+        contentRoute: '/',
         /**
-         * @member {String} issuesUrl='#/news/tickets/'
+         * @member {String} issuesUrl='/news/tickets/'
          */
-        issuesUrl: '#/news/tickets/'
+        issuesUrl: '/news/tickets/'
     }
 
     /**
@@ -61,7 +61,7 @@ class Component extends ContentComponent {
         html = super.rewriteLinks(html);
 
         // Less the base path, the fetch path is the file's path in the repository
-        return path ? rewriteRepoLinks(html, path.slice(Neo.config.basePath.length)) : html
+        return path ? rewriteRepoLinks(html, path.slice(Neo.config.basePath.length), me.windowId) : html
     }
 }
 

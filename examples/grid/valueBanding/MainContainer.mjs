@@ -68,9 +68,7 @@ class MainContainer extends ConfigurationViewport {
                 width: 150
             },
 
-            body: {
-                stripedRows: false
-            },
+            view: {stripedRows: false},
 
             columns: [
                 {dataField: 'country',    text: 'Country',    useValueBanding: true, width: 125},
@@ -86,7 +84,7 @@ class MainContainer extends ConfigurationViewport {
      * @param {Object} opts
      */
     onStripedRowsChange(opts) {
-        this.exampleComponent.body.stripedRows = opts.value
+        this.exampleComponent.view.stripedRows = opts.value
     }
 
     /**

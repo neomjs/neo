@@ -1,9 +1,21 @@
-import autoprefixer    from 'autoprefixer';
-import chalk           from 'chalk';
-import fs              from 'fs-extra';
-import path            from 'node:path';
-import postcss         from 'postcss';
-import isEntryModule   from '../util/isEntryModule.mjs';
+import autoprefixer                                                                  from 'autoprefixer';
+import chalk                                                                         from 'chalk';
+import fs                                                                            from 'fs-extra';
+import path                                                                          from 'node:path';
+import postcss                                                                       from 'postcss';
+import isEntryModule                                                                 from '../util/isEntryModule.mjs';
+import {createThemeHookManifest, publishThemeHookManifest, THEME_HOOK_MANIFEST_PATH} from '../util/themeHookManifest.mjs';
+import {
+    isCssTargetFolder,
+    readThemeMapFile,
+    resolveThemeClassMap,
+    resolveThemeSchemes
+}                      from '../util/themeCss.mjs';
+import {
+    cascadeLayer,
+    cascadeLayerPlugin,
+    themeBoundarySelectors
+}                      from '../util/themeCssLayers.mjs';
 import {themeCssRoots} from '../util/themeCssRoots.mjs';
 import {
     DEVELOPMENT_THEME_BUILD_COMMAND,
@@ -91,12 +103,14 @@ export function getThemeSourceCensus({repoRoot = REPO_ROOT} = {}) {
             })
     }
 
-    getThemeSourceRoots(repoRoot).forEach(cssRoot => {
+    const roots = getThemeSourceRoots(repoRoot);
+
+    roots.forEach(cssRoot => {
         fs.readdirSync(cssRoot, {withFileTypes: true})
             .filter(entry => (
                 entry.isDirectory() &&
                 !entry.isSymbolicLink() &&
-                (entry.name === 'src' || entry.name.includes('theme'))
+                isCssTargetFolder(roots, entry.name)
             ))
             .sort((a, b) => a.name.localeCompare(b.name))
             .forEach(entry => visit(path.join(cssRoot, entry.name), entry.name))
@@ -122,12 +136,17 @@ function addToThemeMap(themeMap, entry) {
 }
 
 /**
- * @summary Creates the exact nested class-to-theme map for an effective source census.
+ * @summary Creates the exact nested class-to-theme map plus `themes` (class → folders) and `schemes`
+ * (class → declared scheme) for an effective source census, as the full theme build writes them.
  * @param {Array} census Effective source census.
+ * @param {Object} [options]
+ * @param {String} [options.repoRoot] Repository root.
  * @returns {Object}
  */
-function createDevelopmentThemeMap(census) {
-    const themeMap = {};
+function createDevelopmentThemeMap(census, {repoRoot = REPO_ROOT} = {}) {
+    const cssRoots = getThemeSourceRoots(repoRoot),
+          themes   = resolveThemeClassMap({cssRoots, includeWorkspaceMap: false}),
+          themeMap = {themes, schemes: resolveThemeSchemes({cssRoots, themes})};
 
     census.forEach(entry => addToThemeMap(themeMap, entry));
 
@@ -154,15 +173,15 @@ function themeMapHasEntry(themeMap, entry) {
  * Retired source paths therefore disappear instead of surviving as additive ghost entries.
  * @param {Object} [options]
  * @param {Array} [options.census] Effective source census.
+ * @param {Object} [options.themeMap] Map already derived from that census.
  * @param {String} [options.repoRoot] Repository root.
  * @returns {Object} The generated theme map.
  */
 export function regenerateDevelopmentThemeMap({
     census,
-    repoRoot = REPO_ROOT
+    repoRoot = REPO_ROOT,
+    themeMap = createDevelopmentThemeMap(census ?? getThemeSourceCensus({repoRoot}), {repoRoot})
 } = {}) {
-    const themeMap = createDevelopmentThemeMap(census ?? getThemeSourceCensus({repoRoot}));
-
     const serialized = JSON.stringify(themeMap);
 
     for (const target of [
@@ -174,6 +193,17 @@ export function regenerateDevelopmentThemeMap({
     }
 
     return themeMap
+}
+
+/**
+ * @summary Publishes the effective hook index for source and compiled Development.
+ * @param {String} repoRoot Repository root.
+ */
+function regenerateDevelopmentThemeHooks(repoRoot) {
+    const serialized = JSON.stringify(createThemeHookManifest(getThemeSourceRoots(repoRoot)));
+
+    publishThemeHookManifest(path.join(repoRoot, THEME_HOOK_MANIFEST_PATH), serialized);
+    publishThemeHookManifest(path.join(repoRoot, 'dist/development', THEME_HOOK_MANIFEST_PATH), serialized)
 }
 
 /**
@@ -226,13 +256,30 @@ export function inspectThemeWatcherAssets({repoRoot = REPO_ROOT} = {}) {
             continue
         }
 
+        const expectedThemes = resolveThemeClassMap({
+            cssRoots           : getThemeSourceRoots(repoRoot),
+            includeWorkspaceMap: false
+        });
+
         census.forEach(entry => {
             if (!themeMapHasEntry(themeMap, entry)) {
                 mapMissing.push(
                     `${path.relative(repoRoot, mapPath)}: ${entry.className} (${entry.root})`
                 )
             }
-        })
+        });
+
+        for (const [themeClass, folders] of Object.entries(expectedThemes)) {
+            const mapped = themeMap?.themes?.[themeClass];
+
+            for (const folder of folders) {
+                if (!Array.isArray(mapped) || !mapped.includes(folder)) {
+                    mapMissing.push(
+                        `${path.relative(repoRoot, mapPath)}: themes.${themeClass} (${folder})`
+                    )
+                }
+            }
+        }
     }
 
     const symlinked = conservativeState.symlinked ?? [];
@@ -307,17 +354,23 @@ export function pruneDevelopmentThemeArtifacts({
 
 /**
  * @summary Copies one effective source entry to its development CSS and source-map targets,
- * through autoprefixer as the full theme build does.
+ * through autoprefixer and into its cascade layer, as the full theme build does.
  * @param {Object} entry Effective source census entry.
  * @param {Object} [options]
+ * @param {String[]} options.boundaries The current set of real theme boundary selectors.
  * @param {Object} [options.logger] Console-compatible logger.
  * @returns {Promise<String>} Absolute CSS output path.
  */
-async function buildEntry(entry, {logger = console} = {}) {
+async function buildEntry(entry, {boundaries, logger = console} = {}) {
     const startTime = Date.now();
 
     try {
-        const postcssResult = await postcss([autoprefixer]).process(fs.readFileSync(entry.sourcePath, 'utf8'), {
+        const plugins = [autoprefixer, cascadeLayerPlugin({
+            boundaries,
+            layer: cascadeLayer(entry.root, path.relative(entry.root, entry.filename))
+        })];
+
+        const postcssResult = await postcss(plugins).process(fs.readFileSync(entry.sourcePath, 'utf8'), {
             from: entry.sourcePath,
             to  : entry.outputPath,
             map : {inline: false}
@@ -370,7 +423,7 @@ export function buildFile(filename, {
         outputPath: path.join(repoRoot, 'dist/development/css', normalized),
         root      : normalized.split(path.sep)[0],
         sourcePath
-    }, {logger})
+    }, {logger, boundaries: themeBoundarySelectors(readThemeMapFile(path.join(repoRoot, 'resources/theme-map.json')))})
 }
 
 /**
@@ -391,6 +444,10 @@ export async function reconcileThemeStructure({
 } = {}) {
     const
         census      = getThemeSourceCensus({repoRoot}),
+        themeMap    = createDevelopmentThemeMap(census, {repoRoot}),
+        boundaries  = themeBoundarySelectors(themeMap.themes),
+        prior       = readThemeMapFile(path.join(repoRoot, 'dist/development/resources/theme-map.json')),
+        changed     = boundaries.join(',') !== themeBoundarySelectors(prior).join(','),
         forcedFiles = new Set(forceFiles.map(file => path.normalize(file))),
         built       = [];
 
@@ -403,6 +460,7 @@ export async function reconcileThemeStructure({
 
         const shouldBuild = (
             forcedFiles.has(entry.filename) ||
+            (changed && cascadeLayer(entry.root, path.relative(entry.root, entry.filename)) === 'neo.theme') ||
             !outputStat ||
             outputStat.isSymbolicLink() ||
             outputStat.mtimeMs < fs.statSync(entry.sourcePath).mtimeMs
@@ -411,21 +469,24 @@ export async function reconcileThemeStructure({
         if (shouldBuild) {
             if (outputStat?.isSymbolicLink()) fs.removeSync(entry.outputPath);
 
-            await build(entry, {logger});
+            await build(entry, {boundaries, logger});
             built.push(entry.filename)
         }
     }
 
+    regenerateDevelopmentThemeHooks(repoRoot);
+
     return {
         built,
         removed : pruneDevelopmentThemeArtifacts({census, repoRoot}),
-        themeMap: regenerateDevelopmentThemeMap({census, repoRoot})
+        themeMap: regenerateDevelopmentThemeMap({repoRoot, themeMap})
     }
 }
 
 /**
  * @summary Handles one fs.watch event. Ordinary entry-file changes stay on the one-file path;
- * structural events use the wider source-census reconciliation.
+ * structural events use the wider source-census reconciliation, and so does a change to a theme
+ * folder's own `Global.css`, which declares the theme classes and schemes the map carries.
  * @param {String} eventType fs.watch event type.
  * @param {String|Buffer} filename Path relative to `resources/css`.
  * @param {Object} [options]
@@ -445,12 +506,17 @@ export async function handleThemeWatchEvent(eventType, filename, {
 
     const normalized = path.normalize(String(filename));
 
-    if (!normalized.endsWith('.css')) return {action: 'ignored', reason: 'not-css'};
+    const themeFolderRename = eventType === 'rename' && !normalized.includes(path.sep) && !path.extname(normalized);
+    if (!normalized.endsWith('.css') && !themeFolderRename) return {action: 'ignored', reason: 'not-css'};
 
-    const exists = fs.existsSync(path.join(repoRoot, 'resources/css', normalized));
+    const
+        exists        = fs.existsSync(path.join(repoRoot, 'resources/css', normalized)),
+        folder        = normalized.split(path.sep)[0],
+        declaresTheme = normalized === path.join(folder, 'Global.css') && folder !== 'src' && folder !== 'theme-base';
 
-    if (eventType === 'change' && exists) {
+    if (eventType === 'change' && exists && !declaresTheme) {
         await build(normalized, {logger, repoRoot});
+        if (folder === 'src' || folder === 'theme-base') regenerateDevelopmentThemeHooks(repoRoot);
         return {action: 'built', built: [normalized], removed: []}
     }
 

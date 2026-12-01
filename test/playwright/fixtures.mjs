@@ -6,8 +6,9 @@ import {
     createBridgeAppConnection,
     runDedicatedWorkerNeuralLink
 } from './dedicatedWorkerNeuralLink.mjs';
-import { findBridgeScriptRoot } from './findBridgeScriptRoot.mjs';
-import * as RmaHelpers          from './util/RmaHelpers.mjs';
+import { findBridgeScriptRoot }             from './findBridgeScriptRoot.mjs';
+import {installBrowserGestureDeliveryClock} from './playwrightGestureReplay.mjs';
+import * as RmaHelpers                      from './util/RmaHelpers.mjs';
 
 // `Neo` plus the core class system, imported for their SIDE EFFECT and not for these bindings.
 //
@@ -180,6 +181,13 @@ export function assertUnnavigatedBeforeNeuralLinkRoute(page) {
 const MIRRORED_WORKER_ERROR = /^[A-Za-z]+ Worker: /;
 
 /**
+ * Config keys a measurement run sets for every Neural Link page (`NEO_E2E_NEO_CONFIG`, JSON, from the e2e dispatch's
+ * `neoConfig` input). They apply before a spec's own edits, so a spec that pins a key keeps it.
+ * @type {Object}
+ */
+const RUN_CONFIG = JSON.parse(process.env.NEO_E2E_NEO_CONFIG || '{}');
+
+/**
  * An App Worker id, which `connectToApp` binds exactly, as opposed to an app's name.
  * @type {RegExp}
  */
@@ -343,7 +351,8 @@ export const test = base.extend({
     neuralLink: async ({ browser, context, page }, use) => {
         if (!hasBrainRuntimeRoot()) {
             return runDedicatedWorkerNeuralLink({ browser, context, page }, use, {
-                assertUnnavigated: assertUnnavigatedBeforeNeuralLinkRoute
+                assertUnnavigated: assertUnnavigatedBeforeNeuralLinkRoute,
+                runConfig        : RUN_CONFIG
             })
         }
 
@@ -377,11 +386,14 @@ export const test = base.extend({
                 return route.fulfill({response})
             }
 
-            await route.fulfill({response, json: {...mutate(await response.json()), neuralLinkUrl: `ws://127.0.0.1:${aiConfig.port}`}})
+            await route.fulfill({response, json: {...mutate({...await response.json(), ...RUN_CONFIG}), neuralLinkUrl: `ws://127.0.0.1:${aiConfig.port}`}})
         });
 
         await routeConfig(context);
         assertUnnavigatedBeforeNeuralLinkRoute(page);
+        await installBrowserGestureDeliveryClock(context);
+
+        const ownedContexts = new Set([context]);
 
         // 2. Define the Neural Link Fixture object
         const nl = {
@@ -403,6 +415,9 @@ export const test = base.extend({
                 const created = await browser.newContext(options);
 
                 await routeConfig(created);
+                await installBrowserGestureDeliveryClock(created);
+                ownedContexts.add(created);
+                created.once('close', () => ownedContexts.delete(created));
 
                 return created
             },
@@ -449,7 +464,10 @@ export const test = base.extend({
                     NeuralLink_InstanceService,
                     NeuralLink_InteractionService,
                     NeuralLink_RuntimeService
-                }, sessionId)
+                }, sessionId, {
+                    pages: () => [...ownedContexts].flatMap(owner => owner.pages()),
+                    workerId
+                })
             }
         };
 

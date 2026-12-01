@@ -210,6 +210,12 @@ class DragDrop extends Base {
     }
 
     /**
+     * @member {WeakMap} terminalScrollByBatch
+     * @protected
+     */
+    terminalScrollByBatch = new WeakMap();
+
+    /**
      * @summary Subscribes the drop-zone hover events and the sensor events, and constructs the one
      * Pointer sensor for mouse, touch and pen. The device flags stay the gate: a window with neither
      * has no pointer input to sense.
@@ -226,6 +232,7 @@ class DragDrop extends Base {
             scope     : me
         });
 
+        Neo.main.DeltaUpdates.on({update: me.onDeltaUpdate, updated: me.onDeltaUpdated, scope: me});
         me.addGlobalEventListeners();
 
         if (Neo.config.hasMouseEvents || Neo.config.hasTouchEvents) {
@@ -234,6 +241,67 @@ class DragDrop extends Base {
 
                 return me.pointerSensor
             })
+        }
+    }
+
+    /**
+     * @summary Releases this addon's terminal-batch listeners.
+     */
+    destroy() {
+        Neo.main.DeltaUpdates.un({update: this.onDeltaUpdate, updated: this.onDeltaUpdated, scope: this});
+        super.destroy()
+    }
+
+    /**
+     * @summary Prepends a live SortZone's return and cleanup to its covering render batch.
+     * Descriptors remain opaque to the VDom worker. Clone them before Main's normal dispatch
+     * mutates them. Capture offsets only in the live subtree that this terminal returns.
+     * @param {Object} data The delta batch, including owner-keyed metadata.
+     * @protected
+     */
+    onDeltaUpdate(data) {
+        if (!data.meta) return;
+
+        const terminal = [];
+        for (const meta of Object.values(data.meta)) {
+            const prelude = meta?.sortZoneTerminal;
+            if (Array.isArray(prelude)) {
+                terminal.push(...structuredClone(prelude))
+            }
+        }
+        if (!terminal.length) return;
+
+        const offsets = [];
+        for (const {action, id} of terminal) {
+            if (action !== 'moveNode') continue;
+
+            const root = DomAccess.getElement(id);
+            if (!root) continue;
+
+            for (const node of [root, ...root.querySelectorAll('*')]) {
+                const {scrollLeft, scrollTop} = node;
+                if (scrollLeft || scrollTop) offsets.push({node, scrollLeft, scrollTop})
+            }
+        }
+        if (offsets.length) this.terminalScrollByBatch.set(data, offsets);
+        data.deltas.unshift(...terminal)
+    }
+
+    /**
+     * @summary Restores the dragged subtree's offsets after its final placement, before the next paint.
+     * The batch key keeps a failed apply's snapshot from affecting a later update.
+     * @param {Object} data The applied delta batch.
+     * @protected
+     */
+    onDeltaUpdated(data) {
+        const offsets = this.terminalScrollByBatch.get(data);
+        if (!offsets) return;
+
+        this.terminalScrollByBatch.delete(data);
+        for (const {node, scrollLeft, scrollTop} of offsets) {
+            if (!node.isConnected) continue;
+            if (node.scrollLeft !== scrollLeft) node.scrollLeft = scrollLeft;
+            if (node.scrollTop !== scrollTop) node.scrollTop = scrollTop
         }
     }
 
@@ -340,7 +408,8 @@ class DragDrop extends Base {
                         resizeAxis      : resize.axis,
                         resizeGeneration: resize.generation,
                         resizeSize      : resize.size,
-                        resizeTargetId  : resize.targetId
+                        resizeTargetId  : resize.targetId,
+                        resizeVelocity  : resize.velocity
                     } : {}),
                     dragZoneId: me.dragZoneId,
                     isDrop,
@@ -446,6 +515,8 @@ class DragDrop extends Base {
             initialScrollLeft     : 0,
             initialScrollTop      : 0,
             isWindowDragging      : false,
+            lastClientX           : null,
+            lastClientY           : null,
             moveHorizontal        : true,
             moveVertical          : true,
             popupHeight           : null,
@@ -460,6 +531,61 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Places `dragProxyElement` at the clamped coordinate for `clientX`/`clientY`.
+     * @param {Number} clientX
+     * @param {Number} clientY
+     * @param {Number|null} [resizedSize=null]
+     * @param {Boolean} [resizeLocally=false]
+     * @returns {{left: Number, top: Number}}
+     * @protected
+     */
+    applyProxyPosition(clientX, clientY, resizedSize=null, resizeLocally=false) {
+        let me        = this,
+            proxyRect = me.dragProxyRect,
+            rect      = me.boundaryContainerRect,
+            left      = clientX - (me.offsetX || 0),
+            top       = clientY - (me.offsetY || 0);
+
+        if (resizeLocally && Number.isFinite(resizedSize) && me.dragResize?.state) {
+            const
+                resizeState = me.dragResize.state,
+                resizeDelta = resizeState.resizeNext
+                    ? resizeState.startSize - resizedSize
+                    : resizedSize - resizeState.startSize;
+
+            if (resizeState.axis === 'width') {
+                left = resizeState.startCoordinate + resizeDelta - me.offsetX
+            } else if (resizeState.axis === 'height') {
+                top = resizeState.startCoordinate + resizeDelta - me.offsetY
+            }
+        }
+
+        if (rect && !me.allowOverdrag && proxyRect) {
+            if (left < rect.left) {
+                left = rect.left
+            } else if (left > rect.right - proxyRect.width) {
+                left = rect.right - proxyRect.width
+            }
+
+            if (top < rect.top) {
+                top = rect.top
+            } else if (top > rect.bottom - proxyRect.height) {
+                top = rect.bottom - proxyRect.height
+            }
+        }
+
+        if (me.moveHorizontal) {
+            me.dragProxyElement.style.left = `${left}px`
+        }
+
+        if (me.moveVertical) {
+            me.dragProxyElement.style.top = `${top}px`
+        }
+
+        return {left, top}
+    }
+
+    /**
      * @summary Moves the proxy or the popup window, and forwards the frame to the App Worker. The screen
      * point is the sensor's when it states one (its pixel rounding), otherwise the event's own.
      * @param {Event} event
@@ -469,7 +595,6 @@ class DragDrop extends Base {
             {detail}        = event,
             {originalEvent} = detail,
             proxyRect       = me.dragProxyRect,
-            rect            = me.boundaryContainerRect,
             screenX         = detail.screenX ?? originalEvent?.screenX,
             screenY         = detail.screenY ?? originalEvent?.screenY,
             data, left, resizeLocally, top;
@@ -510,49 +635,16 @@ class DragDrop extends Base {
             event.detail.clientY = data.clientY;
         }
 
+        if (Number.isFinite(event.detail.clientX) && Number.isFinite(event.detail.clientY)) {
+            me.lastClientX = event.detail.clientX;
+            me.lastClientY = event.detail.clientY
+        }
+
         resizeLocally = Boolean(me.dragResize?.active);
         const resizedSize = resizeLocally ? me.dragResize.apply(event.detail) : null;
 
         if (me.dragProxyElement) {
-            left = event.detail.clientX - me.offsetX;
-            top  = event.detail.clientY - me.offsetY;
-
-            if (resizeLocally && Number.isFinite(resizedSize) && me.dragResize.state) {
-                const
-                    resizeState = me.dragResize.state,
-                    resizeDelta = resizeState.resizeNext
-                        ? resizeState.startSize - resizedSize
-                        : resizedSize - resizeState.startSize;
-
-                if (resizeState.axis === 'width') {
-                    left = resizeState.startCoordinate + resizeDelta - me.offsetX
-                } else if (resizeState.axis === 'height') {
-                    top = resizeState.startCoordinate + resizeDelta - me.offsetY
-                }
-            }
-
-            if (rect && !me.allowOverdrag) {
-                if (left < rect.left) {
-                    left = rect.left
-                } else if (left > rect.right - proxyRect.width) {
-                    left = rect.right - proxyRect.width
-                }
-
-                if (top < rect.top) {
-                    top = rect.top
-                } else if (top > rect.bottom - proxyRect.height) {
-                    top = rect.bottom - proxyRect.height
-                }
-            }
-
-            if (me.moveHorizontal) {
-                me.dragProxyElement.style.left = `${left}px`
-            }
-
-
-            if (me.moveVertical) {
-                me.dragProxyElement.style.top = `${top}px`
-            }
+            ({left, top} = me.applyProxyPosition(event.detail.clientX, event.detail.clientY, resizedSize, resizeLocally))
         }
 
         if ((!me.dragProxyElement && !resizeLocally) || me.alwaysFireDragMove) {
@@ -598,6 +690,8 @@ class DragDrop extends Base {
             dragCancelled: false,
             dragProxyRect: rect,
             gestureId    : ++nextGestureId,
+            lastClientX  : Number.isFinite(event.detail?.clientX) ? event.detail.clientX : null,
+            lastClientY  : Number.isFinite(event.detail?.clientY) ? event.detail.clientY : null,
             offsetX      : event.detail.clientX - rect.left,
             offsetY      : event.detail.clientY - rect.top
         });
@@ -959,11 +1053,18 @@ class DragDrop extends Base {
     }
 
     /**
+     * @summary Binds the mounted proxy DOM element and syncs its position to any pointer move received during setup.
      * @param {Object} data
      * @param {String} data.id
      */
     setDragProxyElement(data) {
-        this.dragProxyElement = document.getElementById(data.id)
+        let me = this;
+
+        me.dragProxyElement = document.getElementById(data.id) || null;
+
+        if (me.dragProxyElement && !me.dragCancelled && !me.isWindowDragging && Number.isFinite(me.lastClientX) && Number.isFinite(me.lastClientY)) {
+            me.applyProxyPosition(me.lastClientX, me.lastClientY)
+        }
     }
 
     /**

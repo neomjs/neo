@@ -1,4 +1,5 @@
-import {test, expect} from '@playwright/test';
+import {test, expect}    from '@playwright/test';
+import {themeSheetHrefs} from '../../../util/themeSheets.mjs';
 
 let componentId, componentSequence = 0;
 
@@ -253,14 +254,7 @@ test.describe('Neo.form.field.Chip', () => {
     });
 
     test('neo-light and neo-dark both resolve chip tokens through the field layout', async ({page}) => {
-        await loadStylesheets(page, [
-            '/dist/development/css/theme-neo-light/Global.css',
-            '/dist/development/css/theme-neo-light/component/Chip.css',
-            '/dist/development/css/theme-neo-light/form/field/Text.css',
-            '/dist/development/css/theme-neo-dark/Global.css',
-            '/dist/development/css/theme-neo-dark/component/Chip.css',
-            '/dist/development/css/theme-neo-dark/form/field/Text.css'
-        ]);
+        await loadStylesheets(page, themeSheetHrefs(['neo-theme-neo-light', 'neo-theme-neo-dark'], ['component.Chip', 'form.field.Text']));
 
         await page.evaluate(id => Neo.worker.App.setConfigs({
             id,
@@ -280,7 +274,7 @@ test.describe('Neo.form.field.Chip', () => {
 
             await expect(field).toHaveClass(new RegExp(theme));
             await expect.poll(() => field.evaluate(element =>
-                getComputedStyle(element).getPropertyValue('--chip-text-color').trim()
+                getComputedStyle(element).getPropertyValue('--neo-chip-color').trim()
             )).not.toBe('');
 
             tokens[theme] = await field.evaluate(element => {
@@ -290,12 +284,13 @@ test.describe('Neo.form.field.Chip', () => {
                     valueList  = element.querySelector('.neo-chip-field-values'),
                     wrapper    = element.querySelector('.neo-input-wrapper');
 
+                // The painted colour, not the token: a role reads light-dark(), which only the scheme resolves
                 return {
-                    chipTextColor: fieldStyle.getPropertyValue('--chip-text-color').trim(),
+                    chipTextColor: getComputedStyle(valueList.querySelector('.neo-chip-text')).color,
                     flowWrap     : getComputedStyle(flow).flexWrap,
                     listDisplay  : getComputedStyle(valueList).display,
-                    textHeight   : fieldStyle.getPropertyValue('--textfield-input-height').trim(),
-                    textPadding  : fieldStyle.getPropertyValue('--textfield-input-padding').trim(),
+                    textHeight   : fieldStyle.getPropertyValue('--neo-textfield-input-height').trim(),
+                    textPadding  : fieldStyle.getPropertyValue('--neo-textfield-input-padding').trim(),
                     wrapperWrap  : getComputedStyle(wrapper).flexWrap
                 }
             });
@@ -312,11 +307,7 @@ test.describe('Neo.form.field.Chip', () => {
     });
 
     test('once the chips and the input fill the row, the triggers stay at its end rather than wrap', async ({page}) => {
-        await loadStylesheets(page, [
-            '/dist/development/css/theme-neo-light/Global.css',
-            '/dist/development/css/theme-neo-light/component/Chip.css',
-            '/dist/development/css/theme-neo-light/form/field/Text.css'
-        ]);
+        await loadStylesheets(page, themeSheetHrefs(['neo-theme-neo-light'], ['component.Chip', 'form.field.Text']));
 
         await page.evaluate(id => Neo.worker.App.setConfigs({id, theme: 'neo-theme-neo-light', value: ['alpha', 'beta']}), componentId);
 
@@ -354,11 +345,7 @@ test.describe('Neo.form.field.Chip', () => {
     });
 
     test('narrower than the input\'s 80 px, the input shrinks and stays clear of the triggers', async ({page}) => {
-        await loadStylesheets(page, [
-            '/dist/development/css/theme-neo-light/Global.css',
-            '/dist/development/css/theme-neo-light/component/Chip.css',
-            '/dist/development/css/theme-neo-light/form/field/Text.css'
-        ]);
+        await loadStylesheets(page, themeSheetHrefs(['neo-theme-neo-light'], ['component.Chip', 'form.field.Text']));
 
         const
             field = page.locator(`#${componentId}`),
@@ -409,5 +396,51 @@ test.describe('Neo.form.field.Chip', () => {
         expect(before.flowChildren).toEqual(['neo-chip-field-values', 'neo-textfield-input']);
         expect((await grouping()).flowChildren).toEqual(before.flowChildren);
         await expect(field.locator('.neo-chip')).toHaveCount(1)
+    });
+
+    // Rects read against a visual viewport that a focus zoom or the on-screen keyboard panned
+    test('the picker meets its field while rects are read against a panned visual viewport', async ({page}) => {
+        // Its own height, and low enough to stay inside the panned view, as the field iOS pans to does
+        await page.evaluate(id => Neo.worker.App.setConfigs({
+            id,
+            flex : 'none',
+            style: {left: '40px', position: 'relative', top: '300px'}
+        }), componentId);
+
+        await page.evaluate(() => {
+            const original = Element.prototype.getBoundingClientRect;
+
+            globalThis.visualPan = {x: 30, y: 120};
+
+            Element.prototype.getBoundingClientRect = function() {
+                const {x, y, width, height} = original.call(this);
+                return new DOMRect(x - globalThis.visualPan.x, y - globalThis.visualPan.y, width, height)
+            }
+        });
+
+        const field  = page.locator(`#${componentId}`),
+              picker = page.locator('.neo-picker-container'),
+              gap    = () => page.evaluate(id => {
+                  const wrapper = document.getElementById(id).querySelector('.neo-input-wrapper').getBoundingClientRect(),
+                        list    = document.querySelector('.neo-picker-container').getBoundingClientRect();
+
+                  // The picker opens below the field, or above it when the view has no room below
+                  return {
+                      x: Math.round(list.left - wrapper.left),
+                      y: Math.round(Math.min(Math.abs(list.top - wrapper.bottom), Math.abs(list.bottom - wrapper.top)))
+                  }
+              }, componentId);
+
+        await field.locator('input.neo-textfield-input').focus();
+        await page.keyboard.press('ArrowDown');
+        await expect(picker).toBeVisible();
+        await expect.poll(gap).toEqual({x: 0, y: 0});
+
+        // A pan without a document scroll, as the keyboard makes: the visual viewport's own event re-aligns
+        await page.evaluate(() => {
+            globalThis.visualPan = {x: 0, y: 200};
+            globalThis.visualViewport.dispatchEvent(new Event('scroll'))
+        });
+        await expect.poll(gap).toEqual({x: 0, y: 0})
     })
 });
