@@ -20,7 +20,7 @@ async function openKitchenSink(page, theme) {
 
     const view = page.locator('.neo-kitchen-sink');
 
-    await expect(view.locator('.neo-kitchen-sink-card')).toHaveCount(22);
+    await expect(view.locator('.neo-kitchen-sink-card')).toHaveCount(23);
 
     return {errors, view}
 }
@@ -137,7 +137,7 @@ test.describe('Theme kitchen sink', () => {
         await expect(visible).toHaveText(['Calendar', 'Gantt', 'Scheduler', 'Timeline'], {useInnerText: true});
 
         await filter.fill('');
-        await expect(visible).toHaveCount(22);
+        await expect(visible).toHaveCount(23);
         expect(errors).toEqual([])
     });
 
@@ -147,12 +147,12 @@ test.describe('Theme kitchen sink', () => {
         const {errors, view} = await openKitchenSink(page, LIGHT),
               cards          = view.locator('.neo-kitchen-sink-cards');
 
-        await expect(view.locator('.neo-kitchen-sink-card-span-2x2')).toHaveCount(5);
+        await expect(view.locator('.neo-kitchen-sink-card-span-2x2')).toHaveCount(7);
         await expect(view.locator('.neo-kitchen-sink-card-span-2x1')).toHaveCount(4);
-        await expect(view.locator('.neo-kitchen-sink-card-span-1x2')).toHaveCount(3);
-        await expect(view.locator('.neo-kitchen-sink-card-category')).toHaveCount(22);
-        await expect(view.locator('.neo-kitchen-sink-card-docs-link')).toHaveCount(22);
-        await expect(view.locator('.neo-kitchen-sink-card-workbench')).toHaveCount(22);
+        await expect(view.locator('.neo-kitchen-sink-card-span-1x2')).toHaveCount(4);
+        await expect(view.locator('.neo-kitchen-sink-card-category')).toHaveCount(23);
+        await expect(view.locator('.neo-kitchen-sink-card-docs-link')).toHaveCount(23);
+        await expect(view.locator('.neo-kitchen-sink-card-workbench')).toHaveCount(23);
 
         const surface = await cards.evaluate(node => {
             const card  = node.querySelector('.neo-kitchen-sink-card'),
@@ -198,35 +198,78 @@ test.describe('Theme kitchen sink', () => {
               filter         = view.getByPlaceholder('Filter by family or purpose'),
               visibleCards   = view.locator('.neo-kitchen-sink-card:visible');
 
-        await expect(count).toHaveText('22 of 22');
+        await expect(count).toHaveText('23 of 23');
         await expect(emptyState).toBeHidden();
         await expect(categoryBar.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
 
         await categoryBar.getByRole('button', {name: 'Scheduling', exact: true}).click();
         await expect(categoryBar.getByRole('button', {name: 'Scheduling', exact: true})).toHaveAttribute('aria-pressed', 'true');
         await expect(visibleCards).toHaveCount(4);
-        await expect(count).toHaveText('4 of 22');
+        await expect(count).toHaveText('4 of 23');
 
         await filter.fill('nonexistent-widget-xyz');
         await expect(visibleCards).toHaveCount(0);
-        await expect(count).toHaveText('0 of 22');
+        await expect(count).toHaveText('0 of 23');
         await expect(emptyState).toBeVisible();
 
         await emptyState.getByRole('button', {name: 'Clear filters'}).click();
         await expect(categoryBar.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
-        await expect(visibleCards).toHaveCount(22);
-        await expect(count).toHaveText('22 of 22');
+        await expect(visibleCards).toHaveCount(23);
+        await expect(count).toHaveText('23 of 23');
         await expect(emptyState).toBeHidden();
 
         await view.locator('.neo-kitchen-sink-card-category[data-category="Data"]').first().click();
         await expect(categoryBar.getByRole('button', {name: 'Data', exact: true})).toHaveAttribute('aria-pressed', 'true');
-        await expect(visibleCards).toHaveCount(5);
-        await expect(count).toHaveText('5 of 22');
+        await expect(visibleCards).toHaveCount(6);
+        await expect(count).toHaveText('6 of 23');
 
         // Clicking the same active card pill resets back to All
         await view.locator('.neo-kitchen-sink-card-category[data-category="Data"]').first().click();
         await expect(categoryBar.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
-        await expect(visibleCards).toHaveCount(22);
+        await expect(visibleCards).toHaveCount(23);
+        expect(errors).toEqual([])
+    });
+
+    test('defers below-the-fold heavy cards and hydrates them on scroll or filter without losing state across theme switches', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+
+        const {errors, view} = await openKitchenSink(page, LIGHT),
+              filter         = view.getByPlaceholder('Filter by family or purpose'),
+              treeGridCard   = view.locator('.neo-kitchen-sink-card', {has: page.locator('h2', {hasText: 'Tree Grid'})}),
+              gridCard       = view.locator('.neo-kitchen-sink-card', {has: page.locator('h2', {hasText: /^Grid$/})}),
+              calendarCard   = view.locator('.neo-kitchen-sink-card', {has: page.locator('h2', {hasText: 'Calendar'})});
+
+        // Heavy far-below-the-fold cards start deferred with a reserved body height
+        await expect(treeGridCard).toHaveAttribute('data-hydrated', 'false');
+        await expect(gridCard).toHaveAttribute('data-hydrated', 'false');
+
+        const reservedHeight = await treeGridCard.locator('.neo-kitchen-sink-card-body').evaluate(el => el.getBoundingClientRect().height);
+        expect(reservedHeight).toBeGreaterThanOrEqual(350);
+
+        // Filtering immediately hydrates matched lazy cards
+        await filter.fill('Tree Grid');
+        await expect(treeGridCard).toHaveAttribute('data-hydrated', 'true');
+        await expect(treeGridCard.locator('.neo-grid-container')).toBeVisible();
+        await expect(treeGridCard.getByRole('button', {name: 'Expand all'})).toBeVisible();
+
+        // Clearing filter and scrolling hydrates Grid via IntersectionObserver and preserves added rows across theme switches
+        await filter.fill('');
+        await gridCard.scrollIntoViewIfNeeded();
+        await expect(gridCard).toHaveAttribute('data-hydrated', 'true');
+        await expect(gridCard.locator('.neo-grid-container')).toBeVisible();
+
+        await gridCard.getByRole('button', {name: 'Add row'}).click();
+        await expect(gridCard.locator('.neo-grid-row', {hasText: 'Initiative #109'})).toBeAttached();
+
+        await switchTheme(page, DARK);
+        await expect(view).toHaveClass(new RegExp(`\\b${DARK}\\b`));
+        await expect(gridCard).toHaveAttribute('data-hydrated', 'true');
+        await expect(gridCard.locator('.neo-grid-row', {hasText: 'Initiative #109'})).toBeAttached();
+
+        // Calendar opens on month view once hydrated
+        await calendarCard.scrollIntoViewIfNeeded();
+        await expect(calendarCard).toHaveAttribute('data-hydrated', 'true');
+        await expect(calendarCard.locator('.neo-calendar-monthcomponent')).toBeVisible();
         expect(errors).toEqual([])
     });
 

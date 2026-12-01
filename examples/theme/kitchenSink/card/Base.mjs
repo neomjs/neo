@@ -45,6 +45,13 @@ class Card extends Container {
          */
         docsClass_: null,
         /**
+         * Tracks whether the card's `body` children have been instantiated.
+         * Always `true` immediately for eager cards (`lazy: false`).
+         * @member {Boolean} hydrated_=false
+         * @reactive
+         */
+        hydrated_: false,
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -88,6 +95,20 @@ class Card extends Container {
          */
         layout: 'base',
         /**
+         * When `true`, defers instantiating `body.items` until `hydrate()` is triggered by viewport
+         * intersection or an active filter match. Once hydrated, children remain mounted across theme switches.
+         * @member {Boolean} lazy_=false
+         * @reactive
+         */
+        lazy_: false,
+        /**
+         * Reserved `min-height` (px number or CSS length) held on the `body` shell before lazy hydration
+         * so scrollbar geometry stays stable.
+         * @member {Number|String|null} lazyHeight_=null
+         * @reactive
+         */
+        lazyHeight_: null,
+        /**
          * Bento grid span (`'1x1'`, `'1x2'`, `'2x1'`, `'2x2'`).
          * @member {String} span_='1x1'
          * @reactive
@@ -100,6 +121,13 @@ class Card extends Container {
          */
         workbenchUrl_: null
     }
+
+    /**
+     * Held child configs for `body` while a lazy card awaits hydration.
+     * @member {Object[]|null} deferredBodyItems=null
+     * @protected
+     */
+    deferredBodyItems = null
 
     /**
      * @summary Syncs the card header's category pill when `category` changes.
@@ -119,6 +147,30 @@ class Card extends Container {
      */
     afterSetDocsClass(value, oldValue) {
         this.isConstructed && this.syncHeadingLink()
+    }
+
+    /**
+     * @summary Projects hydration state onto the card root (`data-hydrated` and lazy observer class).
+     * @param {Boolean} value
+     * @param {Boolean|undefined} oldValue
+     * @protected
+     */
+    afterSetHydrated(value, oldValue) {
+        let me = this;
+
+        me.vdom['data-hydrated'] = value ? 'true' : 'false';
+        me.toggleCls('neo-kitchen-sink-card-lazy', !value && me.lazy);
+        me.update()
+    }
+
+    /**
+     * @summary Updates the lazy observer class if `lazy` is configured before hydration.
+     * @param {Boolean} value
+     * @param {Boolean|undefined} oldValue
+     * @protected
+     */
+    afterSetLazy(value, oldValue) {
+        this.toggleCls('neo-kitchen-sink-card-lazy', Boolean(value) && !this.hydrated)
     }
 
     /**
@@ -156,6 +208,32 @@ class Card extends Container {
     }
 
     /**
+     * @summary Stashes `body.items` before initial construction when `lazy` is enabled, reserving `lazyHeight`.
+     * @protected
+     */
+    createItems() {
+        let me = this;
+
+        if (me.lazy && !me.hydrated && Array.isArray(me.items)) {
+            let bodyConfig = me.items.find(item => item?.reference === 'body');
+
+            if (bodyConfig?.items?.length) {
+                me.deferredBodyItems = bodyConfig.items;
+                bodyConfig.items     = [];
+
+                if (me.lazyHeight) {
+                    bodyConfig.style = {
+                        ...bodyConfig.style,
+                        minHeight: typeof me.lazyHeight === 'number' ? `${me.lazyHeight}px` : me.lazyHeight
+                    }
+                }
+            }
+        }
+
+        super.createItems()
+    }
+
+    /**
      * @summary Returns the card's plain title text regardless of whether it wraps an API Docs anchor.
      * @returns {String}
      */
@@ -163,6 +241,33 @@ class Card extends Container {
         let heading = this.getReference('heading');
 
         return heading?.text || heading?.vdom?.cn?.[0]?.text || ''
+    }
+
+    /**
+     * @summary Instantiates deferred `body` children once and keeps them mounted for the session lifetime.
+     */
+    hydrate() {
+        let me = this;
+
+        if (me.hydrated) return;
+
+        let body  = me.getReference('body'),
+            items = me.deferredBodyItems;
+
+        me.deferredBodyItems = null;
+        me.hydrated          = true;
+
+        if (body) {
+            if (me.lazyHeight && body.style?.minHeight) {
+                let style = {...body.style};
+                delete style.minHeight;
+                body.style = style
+            }
+
+            if (items?.length) {
+                body.add(items)
+            }
+        }
     }
 
     /**
@@ -180,7 +285,7 @@ class Card extends Container {
     }
 
     /**
-     * @summary Wires card header links and category pill click handling once children exist.
+     * @summary Wires card header links, initial hydration status, and category pill click handling once children exist.
      * @protected
      */
     onConstructed() {
@@ -188,6 +293,10 @@ class Card extends Container {
 
         let me   = this,
             meta = me.getReference('meta');
+
+        if (!me.lazy || !me.deferredBodyItems) {
+            me.hydrated = true
+        }
 
         me.syncHeadingLink();
         me.syncHeaderMeta();

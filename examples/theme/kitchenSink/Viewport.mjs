@@ -32,6 +32,7 @@ import TimelineCard        from './card/Timeline.mjs';
 import ToolbarCard         from './card/Toolbar.mjs';
 import TooltipCard         from './card/Tooltip.mjs';
 import TreeCard            from './card/Tree.mjs';
+import TreeGridCard        from './card/TreeGrid.mjs';
 
 /**
  * @summary Mounts every component family with a theme sheet in a desktop 3-column bento stage under any registered theme.
@@ -95,7 +96,7 @@ class KitchenSinkViewport extends Viewport {
                     module   : Component,
                     cls      : ['neo-kitchen-sink-count'],
                     reference: 'match-count',
-                    text     : '22 of 22'
+                    text     : '23 of 23'
                 }, '->', {
                     module         : SearchField,
                     flex           : 'none',
@@ -213,6 +214,7 @@ class KitchenSinkViewport extends Viewport {
                 {module: ToolbarCard},
                 {module: TooltipCard},
                 {module: TreeCard},
+                {module: TreeGridCard},
                 {
                     module       : EmptyState,
                     actionHandler: 'onClearFilters',
