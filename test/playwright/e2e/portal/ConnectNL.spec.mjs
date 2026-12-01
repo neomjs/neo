@@ -131,5 +131,89 @@ test.describe('Portal Connect', () => {
         await expect(page).toHaveURL(/\/services$/);
         await expect(page.locator(ROOT).getByRole('heading', {level: 1})).toHaveText('Connect');
         await expect(page).toHaveTitle('Connect with Neo.mjs')
-    })
+    });
+
+    for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
+        test(`${viewport.width}px: Home closing invitation links to Connect maintainers and updates Features copy`, async ({page, neuralLink}) => {
+            await page.setViewportSize(viewport);
+            await page.goto('/apps/portal/index.html#/home');
+
+            const app = await neuralLink.connectToApp('Portal');
+
+            let homeView;
+            await expect.poll(async () => {
+                const matches = await app.queryComponent({className: 'Portal.view.home.MainContainer'}, ['id', 'mounted']);
+                homeView = Array.isArray(matches) ? matches[0] : matches;
+                return homeView?.id && (homeView.properties?.mounted ?? homeView.mounted)
+            }, {timeout: 15000}).toBe(true);
+
+            const features = page.locator('.portal-home-features');
+            await expect(features).toContainText('Built for multi-screen web apps, detachable workspaces, and live agent inspection.');
+            await expect(features).not.toContainText('Trading Platforms');
+
+            await app.callMethod(homeView.id, 'scrollToPart', ['home-agent-os']);
+
+            const
+                closingCta  = page.locator('.portal-home-closing-cta'),
+                closingLink = closingCta.getByRole('link', {name: 'Talk to the maintainers'}),
+                footer      = page.locator('.portal-home-footer-container'),
+                homeEl      = page.locator(`#${homeView.id}`);
+
+            await closingCta.scrollIntoViewIfNeeded();
+            await expect(closingCta).toContainText('Evaluating Neo.mjs for a product or an engineering team?');
+            await expect(closingLink).toBeVisible();
+
+            const
+                ctaBox    = await closingCta.boundingBox(),
+                footerBox = await footer.boundingBox();
+
+            expect(ctaBox).toBeTruthy();
+            expect(footerBox).toBeTruthy();
+            expect(ctaBox.y + ctaBox.height).toBeLessThanOrEqual(footerBox.y + 1);
+            expect(await homeEl.evaluate(node => node.scrollWidth <= node.clientWidth + 1),
+                'Home scroller has zero horizontal overflow').toBe(true);
+
+            await closingLink.click();
+            await expect(page).toHaveURL(/\/services#maintainers$/);
+            await expect(page).toHaveTitle('Connect with Neo.mjs');
+
+            let services;
+            await expect.poll(async () => {
+                const matches = await app.queryComponent({className: 'Portal.view.services.Container'}, ['id', 'mounted']);
+                services = Array.isArray(matches) ? matches[0] : matches;
+                return services?.id && (services.properties?.mounted ?? services.mounted)
+            }, {timeout: 15000}).toBe(true);
+
+            const cardMatches = await app.queryComponent({reference: 'connect-maintainers-card'}, ['id']);
+            const card        = Array.isArray(cardMatches) ? cardMatches[0] : cardMatches;
+
+            expect(card?.id).toBeTruthy();
+
+            const
+                cardEl   = page.locator(`#${card.id}`),
+                scroller = page.locator(`${ROOT} .portal-services-content-wrapper`),
+                header   = page.locator('.portal-header-toolbar');
+
+            await expect(cardEl.getByRole('heading', {level: 2, name: 'Talk to the maintainers'})).toBeInViewport({timeout: 10000});
+            await expect(cardEl.getByRole('link', {name: 'Ask in the discussions', exact: true})).toBeInViewport();
+            await expect(cardEl.getByRole('link', {name: 'Message Tobias Uhlig on LinkedIn', exact: true})).toBeInViewport();
+            await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+
+            // In-place fragment removal: plain header Connect link returns the mounted scroller to top (0 px)
+            await header.getByRole('link', {name: 'Connect', exact: true}).click();
+            await expect(page).toHaveURL(/\/services$/);
+            await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBe(0);
+            await expect(page.locator(ROOT).getByRole('heading', {level: 1, name: 'Connect'})).toBeInViewport();
+
+            // In-place fragment addition: adding #maintainers on mounted bare Connect scrolls back to the fourth card
+            await page.evaluate(() => {
+                window.location.hash = '#maintainers'
+            });
+            await expect(page).toHaveURL(/\/services#maintainers$/);
+            await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+            await expect(cardEl.getByRole('heading', {level: 2, name: 'Talk to the maintainers'})).toBeInViewport({timeout: 10000});
+            await expect(cardEl.getByRole('link', {name: 'Ask in the discussions', exact: true})).toBeInViewport();
+            await expect(cardEl.getByRole('link', {name: 'Message Tobias Uhlig on LinkedIn', exact: true})).toBeInViewport()
+        })
+    }
 });

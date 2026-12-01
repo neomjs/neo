@@ -1,6 +1,7 @@
-import Canvas     from './Canvas.mjs';
-import Container  from '../../../../src/container/Base.mjs';
-import StringUtil from '../../../../src/util/String.mjs';
+import Canvas      from './Canvas.mjs';
+import Container   from '../../../../src/container/Base.mjs';
+import HashHistory from '../../../../src/util/HashHistory.mjs';
+import StringUtil  from '../../../../src/util/String.mjs';
 
 /**
  * @summary Connects visitors with Neo's public tools, setup guides, development community and maintainers.
@@ -24,6 +25,25 @@ import StringUtil from '../../../../src/util/String.mjs';
  * @see Portal.canvas.ServicesCanvas
  */
 class ServicesContainer extends Container {
+    /**
+     * @summary Resolves the requested Connect subsection (`'maintainers'` or `null`) from route params or a history entry.
+     * @param {Object|null} entry
+     * @param {Object|null} [params=null]
+     * @returns {String|null}
+     */
+    static resolveTargetSection(entry, params=null) {
+        if (
+            params?.section === 'maintainers' ||
+            entry?.fragment === 'maintainers' ||
+            entry?.hashString === '/services/maintainers' ||
+            entry?.query?.section === 'maintainers'
+        ) {
+            return 'maintainers'
+        }
+
+        return null
+    }
+
     static config = {
         /**
          * @member {String} className='Portal.view.services.Container'
@@ -56,10 +76,11 @@ class ServicesContainer extends Container {
             reference: 'canvas',
             style    : {position: 'absolute', top: 0, left: 0, width: '100%', height: '100%'}
         }, {
-            ntype : 'container',
-            cls   : ['portal-services-content-wrapper'],
-            layout: {ntype: 'vbox', align: 'center'},
-            items : [{
+            ntype    : 'container',
+            cls      : ['portal-services-content-wrapper'],
+            layout   : {ntype: 'vbox', align: 'center'},
+            reference: 'connect-content-wrapper',
+            items    : [{
                 ntype: 'component',
                 cls  : ['neo-h1'],
                 tag  : 'h1',
@@ -139,9 +160,10 @@ class ServicesContainer extends Container {
                     ]}
                 }]
             }, {
-                ntype: 'container',
-                cls  : ['portal-glass-card'],
-                items: [{
+                ntype    : 'container',
+                cls      : ['portal-glass-card'],
+                reference: 'connect-maintainers-card',
+                items    : [{
                     ntype: 'component',
                     cls  : ['portal-content-box-headline'],
                     tag  : 'h2',
@@ -161,7 +183,25 @@ class ServicesContainer extends Container {
                     ]}
                 }]
             }]
-        }]
+        }],
+        /**
+         * @member {String} reference='services-container'
+         */
+        reference: 'services-container'
+    }
+
+    /**
+     * @summary Scrolls to the requested Connect subsection once the view mounts in the DOM.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetMounted(value, oldValue) {
+        super.afterSetMounted(value, oldValue);
+
+        if (value) {
+            this.syncRouteSection(HashHistory.first(this.windowId))
+        }
     }
 
     /**
@@ -179,11 +219,84 @@ class ServicesContainer extends Container {
     }
 
     /**
+     * @summary Registers the worker `fragmentChange` listener for in-place `'pathname'` section jumps.
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+
+        let me = this;
+
+        if (typeof Neo.currentWorker?.on === 'function') {
+            Neo.currentWorker.on('fragmentChange', me.onFragmentChange, me)
+        }
+    }
+
+    /**
+     * @summary Unregisters the worker `fragmentChange` listener on destruction.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        if (typeof Neo.currentWorker?.un === 'function') {
+            Neo.currentWorker.un('fragmentChange', me.onFragmentChange, me)
+        }
+
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Scrolls the Connect maintainers card into view inside the services scroller.
+     */
+    focusMaintainersCard() {
+        const card = this.getItem('connect-maintainers-card');
+
+        if (card) {
+            Neo.main?.DomAccess?.scrollIntoView?.({
+                behavior: 'auto',
+                block   : 'start',
+                id      : card.id,
+                windowId: this.windowId
+            })
+        }
+    }
+
+    /**
      * @summary Syncs the internal Examples link href with the active window's `routerMode`.
      */
     onConstructed() {
         super.onConstructed();
         this.syncExamplesLink()
+    }
+
+    /**
+     * @summary Synchronizes the mounted Connect scroller when only `#fragment` changes on `/services`.
+     * @param {Object} data
+     */
+    onFragmentChange(data) {
+        let me    = this,
+            route = data?.hashString?.replace(/\/+$/, '');
+
+        if (me.mounted && data?.windowId === me.windowId && route === '/services') {
+            me.syncRouteSection(data)
+        }
+    }
+
+    /**
+     * Delegates mouse leave events to the canvas controller to reset physics state.
+     * @param {Object} data
+     */
+    onMouseLeave(data) {
+        this.getItem('canvas').onMouseLeave(data)
+    }
+
+    /**
+     * Delegates mouse move events to the canvas controller to update physics interactions.
+     * @param {Object} data
+     */
+    onMouseMove(data) {
+        this.getItem('canvas').onMouseMove(data)
     }
 
     /**
@@ -204,19 +317,27 @@ class ServicesContainer extends Container {
     }
 
     /**
-     * Delegates mouse leave events to the canvas controller to reset physics state.
-     * @param {Object} data
+     * @summary Syncs the Connect scroller position with the requested route section.
+     * @param {Object|null} [entry=HashHistory.first(this.windowId)]
+     * @param {Object|null} [params=null]
      */
-    onMouseLeave(data) {
-        this.getItem('canvas').onMouseLeave(data)
-    }
+    syncRouteSection(entry=HashHistory.first(this.windowId), params=null) {
+        if (ServicesContainer.resolveTargetSection(entry, params) === 'maintainers') {
+            this.focusMaintainersCard();
+            return
+        }
 
-    /**
-     * Delegates mouse move events to the canvas controller to update physics interactions.
-     * @param {Object} data
-     */
-    onMouseMove(data) {
-        this.getItem('canvas').onMouseMove(data)
+        const wrapper = this.getItem('connect-content-wrapper');
+
+        if (wrapper) {
+            Neo.main?.DomAccess?.scrollTo?.({
+                behavior : 'auto',
+                direction: 'top',
+                id       : wrapper.id,
+                value    : 0,
+                windowId : this.windowId
+            })
+        }
     }
 }
 

@@ -1,6 +1,6 @@
-import Controller        from '../../../src/controller/Component.mjs';
-import CubeLayout        from '../../../src/layout/Cube.mjs';
-import SeoService        from '../service/Seo.mjs';
+import Controller from '../../../src/controller/Component.mjs';
+import CubeLayout from '../../../src/layout/Cube.mjs';
+import SeoService from '../service/Seo.mjs';
 
 /**
  * @summary The main controller for the portal's viewport.
@@ -52,17 +52,18 @@ class ViewportController extends Controller {
          * @member {Object} routes
          */
         routes: {
-            '/'                 : 'onHomeRoute',
-            '/about-us'         : 'onAboutUsRoute',
-            '/docs'             : 'onDocsRoute',
-            '/examples'         : 'onExamplesRoute',
-            '/examples/{itemId}': 'onExamplesRoute',
-            '/home'             : 'onHomeRoute',
-            '/learn'            : 'onLearnRoute',
-            '/learn/{*itemId}'  : 'onLearnRoute',
-            '/news'             : 'onNewsRoute',
-            '/news/{*itemId}'   : 'onNewsRoute',
-            '/services'         : 'onServicesRoute'
+            '/'                  : 'onHomeRoute',
+            '/about-us'          : 'onAboutUsRoute',
+            '/docs'              : 'onDocsRoute',
+            '/examples'          : 'onExamplesRoute',
+            '/examples/{itemId}' : 'onExamplesRoute',
+            '/home'              : 'onHomeRoute',
+            '/learn'             : 'onLearnRoute',
+            '/learn/{*itemId}'   : 'onLearnRoute',
+            '/news'              : 'onNewsRoute',
+            '/news/{*itemId}'    : 'onNewsRoute',
+            '/services'          : 'onServicesRoute',
+            '/services/{section}': 'onServicesRoute'
         },
         /**
          * Values are: large, medium, small, xSmall
@@ -273,9 +274,16 @@ class ViewportController extends Controller {
      * @param {Object} params
      * @param {Object} value
      * @param {Object} oldValue
+     * @returns {Promise<void>}
      */
-    onServicesRoute(params, value, oldValue) {
-        this.setMainContentIndex(3)
+    async onServicesRoute(params, value, oldValue) {
+        await this.setMainContentIndex(3);
+
+        const servicesView = this.getReference('services-container');
+
+        if (servicesView?.mounted) {
+            servicesView.syncRouteSection(value, params)
+        }
     }
 
     /**
