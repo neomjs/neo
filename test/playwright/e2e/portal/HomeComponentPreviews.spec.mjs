@@ -159,6 +159,15 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
         await expect(planning.locator('.neo-timeline-bar')).toHaveCount(11);
         await expect(planning.locator('.neo-board-column')).toHaveCount(4);
         await expect(planning.locator('.neo-board-card')).toHaveCount(8);
+        // The same store feeds both progress bars: Build's 30% roll-up and Data layer's 60%
+        const buildBar      = planning.locator('.neo-timeline-bar[data-event-id="4"]'),
+              buildProgress = buildBar.locator('.neo-timeline-bar-progress'),
+              dataLayerCard = planning.locator('.neo-board-card', {hasText: 'Data layer'});
+
+        await expect(buildProgress).toHaveAttribute('style', /width: 30%/);
+        await expect(planning.locator('.neo-timeline-bar[data-event-id="5"] .neo-timeline-bar-progress'))
+            .toHaveAttribute('style', /width: 60%/);
+        await expect(dataLayerCard.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '60');
 
         // No bar carries a label: the tree names the tasks, so no connector crosses a word
         expect(await planning.locator('.neo-timeline-bar-label').allTextContents()).toEqual(Array(11).fill(''));
@@ -172,7 +181,7 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
         expect(await highlighted()).toEqual(['3']);
 
         // A click on another card moves the highlight to that card's bar
-        await planning.locator('.neo-board-card', {hasText: 'Data layer'}).click({position: {x: 20, y: 12}});
+        await dataLayerCard.click({position: {x: 20, y: 12}});
 
         await expect(selected).toContainText('Data layer');
         await expect.poll(highlighted).toEqual(['5']);
@@ -247,7 +256,7 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
         await expect.poll(async () => (await readBars(planning))['4'].left).toBe(moved[6].left);
 
         // and its bar cannot be dragged away from them
-        const buildBox = await planning.locator('.neo-timeline-bar[data-event-id="4"]').boundingBox(),
+        const buildBox = await buildBar.boundingBox(),
               buildX   = buildBox.x + buildBox.width / 2,
               buildY   = buildBox.y + buildBox.height / 2;
 
@@ -256,6 +265,7 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
         await page.mouse.move(buildX + 60, buildY, {steps: 6});
         await page.mouse.up();
         await expect.poll(async () => (await readBars(planning))['4'].left).toBe(moved[6].left);
+        await expect(buildProgress).toHaveAttribute('style', /width: 30%/);
 
         // The wheel over the page's text moves the page on
         const home      = page.locator('.portal-home-maincontainer'),
