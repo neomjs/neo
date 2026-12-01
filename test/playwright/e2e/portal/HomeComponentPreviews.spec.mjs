@@ -243,6 +243,20 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
         expect(moved[6].left).toBe(atRest[6].left);
         await expect(planning.locator('.neo-board-card')).toHaveCount(8);
 
+        // A phase spans its children: Build now starts with Grid views, its earliest child after the move
+        await expect.poll(async () => (await readBars(planning))['4'].left).toBe(moved[6].left);
+
+        // and its bar cannot be dragged away from them
+        const buildBox = await planning.locator('.neo-timeline-bar[data-event-id="4"]').boundingBox(),
+              buildX   = buildBox.x + buildBox.width / 2,
+              buildY   = buildBox.y + buildBox.height / 2;
+
+        await page.mouse.move(buildX, buildY);
+        await page.mouse.down();
+        await page.mouse.move(buildX + 60, buildY, {steps: 6});
+        await page.mouse.up();
+        await expect.poll(async () => (await readBars(planning))['4'].left).toBe(moved[6].left);
+
         // The wheel over the page's text moves the page on
         const home      = page.locator('.portal-home-maincontainer'),
               scrollTop = await home.evaluate(node => node.scrollTop);
