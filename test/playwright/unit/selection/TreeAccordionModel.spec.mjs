@@ -37,7 +37,8 @@ class MockView extends Neo.core.Base {
         className: 'Test.Unit.Selection.TreeAccordionModel.MockView'
     }
 
-    fired = [];
+    domListeners = [];
+    fired        = [];
 
     getItemId(id) {
         return 'item-' + id
@@ -62,6 +63,8 @@ const records = {
     d  : {id: 'd',   parentId: null, isLeaf: false, collapsed: true}
 };
 
+const fixtures = [];
+
 /**
  * @param {Object[]} list Visible records in tree order
  * @returns {Object}
@@ -85,6 +88,8 @@ function createFixture(list) {
     model.selectAndScrollIntoView = itemId => {state.selection = [itemId]};
     model.toggleCollapsed         = (record, itemId, collapse) => state.toggled.push([record.id, collapse]);
 
+    fixtures.push({model, view});
+
     return {fired: view.fired, model, state}
 }
 
@@ -96,7 +101,15 @@ function selectRecord({state}, id) {
     state.selection = ['item-' + id]
 }
 
-test.describe('Neo.selection.TreeAccordionModel (#22970)', () => {
+test.describe('Neo.selection.TreeAccordionModel', () => {
+    test.afterEach(() => {
+        fixtures.splice(0).forEach(({model, view}) => {
+            model.destroy();
+            ComponentManager.unregister(view);
+            view.destroy()
+        })
+    });
+
     test('checkNextParentSibling climbs more than one level to the next ancestor sibling', () => {
         const {model} = createFixture([records.a, records.a1, records.a1a, records.b]);
 
