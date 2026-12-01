@@ -280,11 +280,6 @@
     }
 }
 
-body:has(.workshop-viewport) .neo-dragproxy > .neo-board-card {
-    border-color     : var(--workshop-focus);
-    border-left-color: var(--neo-board-card-accent-color, var(--workshop-focus));
-}
-
 @media (max-width: 720px) {
     .workshop-viewport.neo-viewport {
         .workshop-toolbar.neo-toolbar {
