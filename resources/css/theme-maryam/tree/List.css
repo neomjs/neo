@@ -1,0 +1,4 @@
+/* Floor Sheet tree hierarchy connectors: Saffron compass-gold drafting guides. */
+:where(.neo-theme-maryam-light, .neo-theme-maryam-dark) {
+    --neo-tree-helper-line-color: var(--neo-color-border-brand);
+}

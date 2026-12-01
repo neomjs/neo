@@ -132,6 +132,7 @@ test.describe('theme-census — the shape of the theme tree, as counts anyone ca
             ['neo-theme-blue-slate-dark',  'neo-theme-blue-slate-light'],
             ['neo-theme-dark',             'neo-theme-light'],
             ['neo-theme-julia-dark',       'neo-theme-julia-light'],
+            ['neo-theme-maryam-dark',      'neo-theme-maryam-light'],
             ['neo-theme-material-dark',    'neo-theme-material-light'],
             ['neo-theme-mnemosyne-dark',   'neo-theme-mnemosyne-light'],
             ['neo-theme-neo-dark',         'neo-theme-neo-light'],
