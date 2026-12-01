@@ -1,0 +1,210 @@
+import {setup} from '../../../setup.mjs';
+
+const appName = 'FormFieldNumberTest';
+
+setup({
+    neoConfig: {
+        allowVdomUpdatesInTests: true,
+        unitTestMode           : true,
+        useDomApiRenderer      : true,
+        useVdomWorker          : false
+    },
+    appConfig: {
+        name             : appName,
+        isMounted        : () => true,
+        vnodeInitialising: false
+    }
+});
+
+import {test, expect} from '@playwright/test';
+import Neo            from '../../../../../src/Neo.mjs';
+import * as core      from '../../../../../src/core/_export.mjs';
+import NumberField    from '../../../../../src/form/field/Number.mjs';
+
+test.describe('Neo.form.field.Number', () => {
+    const createField = (config={}) => Neo.create(NumberField, {appName, ...config});
+
+    let addedDomEventsStub = false;
+
+    // Number fields communicate with the main thread during initialization.
+    // Install a temporary stub only when the real service is unavailable.
+    test.beforeAll(() => {
+        const main = Neo.ns('Neo.main', true);
+
+        if (!main.DomEvents) {
+            main.DomEvents = {
+                registerDisabledInputChars() {},
+                unregisterDisabledInputChars() {}
+            };
+
+            addedDomEventsStub = true;
+        }
+    });
+
+    // Remove only the stub installed by this test suite.
+    test.afterAll(() => {
+        if (addedDomEventsStub) {
+            delete Neo.ns('Neo.main', true).DomEvents;
+        }
+    });
+
+    test('fitsStepSize returns true for null values', () => {
+        const field = createField({stepSize: 0.1});
+
+        expect(field.fitsStepSize(null)).toBe(true);
+    });
+
+    test('fitsStepSize validates integer step sizes accurately', () => {
+        const stepOne  = createField({minValue: 0, maxValue: 100, stepSize: 1});
+        const stepTwo  = createField({minValue: 0, maxValue: 100, stepSize: 2});
+        const stepFive = createField({minValue: 0, maxValue: 100, stepSize: 5});
+
+        expect(stepOne.fitsStepSize(0)).toBe(true);
+        expect(stepOne.fitsStepSize(42)).toBe(true);
+        expect(stepOne.fitsStepSize(1.5)).toBe(false);
+
+        expect(stepTwo.fitsStepSize(0)).toBe(true);
+        expect(stepTwo.fitsStepSize(4)).toBe(true);
+        expect(stepTwo.fitsStepSize(10)).toBe(true);
+        expect(stepTwo.fitsStepSize(1)).toBe(false);
+        expect(stepTwo.fitsStepSize(3)).toBe(false);
+        expect(stepTwo.fitsStepSize(2.5)).toBe(false);
+
+        expect(stepFive.fitsStepSize(0)).toBe(true);
+        expect(stepFive.fitsStepSize(15)).toBe(true);
+        expect(stepFive.fitsStepSize(12)).toBe(false);
+    });
+
+    test('fitsStepSize validates decimal and floating-point step sizes without drift', () => {
+        const stepPointOne   = createField({minValue: 0, maxValue: 10, stepSize: 0.1});
+        const stepPointZero1 = createField({minValue: 0, maxValue: 100, stepSize: 0.01});
+        const stepPointZero7 = createField({minValue: 0, maxValue: 10, stepSize: 0.07});
+        const stepPointThree = createField({minValue: 0, maxValue: 10, stepSize: 0.3});
+        const stepPointFive  = createField({minValue: 0, maxValue: 10, stepSize: 0.5});
+        const stepQuarter    = createField({minValue: 0, maxValue: 10, stepSize: 0.25});
+
+        for (const valid of [0, 0.1, 0.2, 0.3, 0.7, 1.0, 2.3]) {
+            expect(stepPointOne.fitsStepSize(valid)).toBe(true);
+        }
+
+        expect(stepPointOne.fitsStepSize(0.15)).toBe(false);
+        expect(stepPointOne.fitsStepSize(0.25)).toBe(false);
+
+        for (const valid of [0, 0.01, 0.07, 0.14, 1.23, 19.99]) {
+            expect(stepPointZero1.fitsStepSize(valid)).toBe(true);
+        }
+
+        expect(stepPointZero1.fitsStepSize(0.005)).toBe(false);
+        expect(stepPointZero1.fitsStepSize(1.234)).toBe(false);
+
+        for (const valid of [0, 0.07, 0.14, 0.21, 0.28, 0.35]) {
+            expect(stepPointZero7.fitsStepSize(valid)).toBe(true);
+        }
+
+        expect(stepPointZero7.fitsStepSize(0.08)).toBe(false);
+        expect(stepPointZero7.fitsStepSize(0.2)).toBe(false);
+
+        for (const valid of [0, 0.3, 0.6, 0.9, 1.2]) {
+            expect(stepPointThree.fitsStepSize(valid)).toBe(true);
+        }
+
+        expect(stepPointThree.fitsStepSize(0.1)).toBe(false);
+        expect(stepPointThree.fitsStepSize(0.4)).toBe(false);
+
+        for (const valid of [0, 0.5, 1, 1.5]) {
+            expect(stepPointFive.fitsStepSize(valid)).toBe(true);
+        }
+
+        expect(stepPointFive.fitsStepSize(0.25)).toBe(false);
+
+        for (const valid of [0, 0.25, 0.5, 0.75, 1]) {
+            expect(stepQuarter.fitsStepSize(valid)).toBe(true);
+        }
+
+        expect(stepQuarter.fitsStepSize(0.3)).toBe(false);
+    });
+
+    test('fitsStepSize supports scientific notation steps and values', () => {
+        const step1e4 = createField({minValue: 0, maxValue: 1, stepSize: 1e-4});
+        const step1e7 = createField({minValue: 0, maxValue: 1, stepSize: 1e-7});
+
+        expect(step1e4.fitsStepSize(0)).toBe(true);
+        expect(step1e4.fitsStepSize(0.0001)).toBe(true);
+        expect(step1e4.fitsStepSize(0.0003)).toBe(true);
+        expect(step1e4.fitsStepSize(1e-4)).toBe(true);
+        expect(step1e4.fitsStepSize(0.00015)).toBe(false);
+
+        expect(step1e7.fitsStepSize(1e-7)).toBe(true);
+        expect(step1e7.fitsStepSize(3e-7)).toBe(true);
+        expect(step1e7.fitsStepSize(1.5e-7)).toBe(false);
+    });
+
+    test('fitsStepSize aligns steps against non-zero and negative minValue', () => {
+        const offsetHalf  = createField({minValue: 1.5, maxValue: 10, stepSize: 0.5});
+        const offsetPoint = createField({minValue: 0.1, maxValue: 10, stepSize: 0.2});
+        const negMin      = createField({minValue: -0.5, maxValue: 10, stepSize: 0.25});
+
+        expect(offsetHalf.fitsStepSize(1.5)).toBe(true);
+        expect(offsetHalf.fitsStepSize(2)).toBe(true);
+        expect(offsetHalf.fitsStepSize(2.5)).toBe(true);
+        expect(offsetHalf.fitsStepSize(1.75)).toBe(false);
+
+        expect(offsetPoint.fitsStepSize(0.1)).toBe(true);
+        expect(offsetPoint.fitsStepSize(0.3)).toBe(true);
+        expect(offsetPoint.fitsStepSize(0.5)).toBe(true);
+        expect(offsetPoint.fitsStepSize(0.7)).toBe(true);
+        expect(offsetPoint.fitsStepSize(0.2)).toBe(false);
+        expect(offsetPoint.fitsStepSize(0.4)).toBe(false);
+
+        expect(negMin.fitsStepSize(-0.5)).toBe(true);
+        expect(negMin.fitsStepSize(-0.25)).toBe(true);
+        expect(negMin.fitsStepSize(0)).toBe(true);
+        expect(negMin.fitsStepSize(0.25)).toBe(true);
+        expect(negMin.fitsStepSize(-0.4)).toBe(false);
+    });
+
+    test('fitsStepSize supports null minValue and negative values', () => {
+        const field = createField({minValue: null, maxValue: 10, stepSize: 0.25});
+
+        expect(field.fitsStepSize(-0.5)).toBe(true);
+        expect(field.fitsStepSize(-0.25)).toBe(true);
+        expect(field.fitsStepSize(0)).toBe(true);
+        expect(field.fitsStepSize(0.25)).toBe(true);
+        expect(field.fitsStepSize(-0.3)).toBe(false);
+        expect(field.fitsStepSize(0.1)).toBe(false);
+    });
+
+    test('fitsStepSize returns false for non-finite or non-numeric values and invalid stepSize', () => {
+        const field = createField({minValue: 0, maxValue: 10, stepSize: 0.1});
+
+        expect(field.fitsStepSize(Number.NaN)).toBe(false);
+        expect(field.fitsStepSize(Number.POSITIVE_INFINITY)).toBe(false);
+        expect(field.fitsStepSize(Number.NEGATIVE_INFINITY)).toBe(false);
+        expect(field.fitsStepSize('0.1')).toBe(false);
+
+        field._stepSize = 0;
+        expect(field.fitsStepSize(0.1)).toBe(false);
+
+        field._stepSize = -0.1;
+        expect(field.fitsStepSize(0.1)).toBe(false);
+    });
+
+    test('isValid and validate reflect fitsStepSize accurately', () => {
+        const field = createField({
+            clean   : false,
+            maxValue: 10,
+            minValue: 0,
+            stepSize: 0.2,
+            value   : 0.6
+        });
+
+        expect(field.isValid()).toBe(true);
+        expect(field.validate(false)).toBe(true);
+        expect(field.error).toBe(null);
+
+        field.value = 0.3;
+        expect(field.isValid()).toBe(false);
+        expect(field.validate(false)).toBe(false);
+        expect(field.error).toBe('step-size violation: 0.3 / 0.2');
+    });
+});

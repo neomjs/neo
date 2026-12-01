@@ -263,6 +263,8 @@ class Number extends Text {
     }
 
     /**
+     * Checks whether value aligns with stepSize relative to minValue (or 0 when minValue is null).
+     * Scales inputs to integers so floating-point precision drift does not affect decimal steps.
      * @param {Number|null} value
      * @returns {Boolean}
      */
@@ -271,7 +273,45 @@ class Number extends Text {
             return true
         }
 
-        return (parseInt(value.toString().replace('.', '')) * (1 / this.stepSize)) % 1 === 0
+        let me                   = this,
+            {minValue, stepSize} = me,
+            base, digits, factor, scaledBase, scaledStep, scaledValue;
+
+        if (
+            !Neo.isNumber(value)    || !globalThis.Number.isFinite(value)    ||
+            !Neo.isNumber(stepSize) || !globalThis.Number.isFinite(stepSize) ||
+            stepSize <= 0
+        ) {
+            return false
+        }
+
+        base        = Neo.isNumber(minValue) && globalThis.Number.isFinite(minValue) ? minValue : 0;
+        digits      = Math.max(me.getDecimalPlaces(value), me.getDecimalPlaces(base), me.getDecimalPlaces(stepSize));
+        factor      = 10 ** digits;
+        scaledValue = Math.round(value    * factor);
+        scaledBase  = Math.round(base     * factor);
+        scaledStep  = Math.round(stepSize * factor);
+
+        if (scaledStep === 0) {
+            return false
+        }
+
+        return (scaledValue - scaledBase) % scaledStep === 0
+    }
+
+    /**
+     * Returns the number of decimal places of a finite number, accounting for scientific notation.
+     * @param {Number} value
+     * @returns {Number}
+     */
+    getDecimalPlaces(value) {
+        let match = String(value).match(/(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/);
+
+        if (!match) {
+            return 0
+        }
+
+        return Math.max(0, (match[1]?.length || 0) - parseInt(match[2] || '0', 10))
     }
 
     /**
