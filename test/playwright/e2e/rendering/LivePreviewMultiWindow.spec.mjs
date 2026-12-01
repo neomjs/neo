@@ -86,8 +86,7 @@ test.describe('LivePreview Multi-Window Functionality (Issue #9586)', () => {
 
         page.on('pageerror', error => errors.parent.push(error.message));
         try {
-            // A learn page's live preview opens on its source with the editor loaded; the home's load theirs lazily
-            await page.goto(`/apps/portal/index.html${formsEngineRoute}`);
+            await page.goto('/apps/portal/index.html#/home');
             const candidate = page.locator('.neo-code-live-preview').first();
 
             await expect(candidate).toBeVisible({timeout: 30000});

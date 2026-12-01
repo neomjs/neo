@@ -156,11 +156,10 @@ class FeatureSection extends Container {
      */
     afterSetContentItems(value, oldValue) {
         value ??= [{
-            module    : LivePreview,
-            cls       : ['page-live-preview'],
-            lazyEditor: true,
-            reference : 'live-preview',
-            value     : this.livePreviewCode
+            module   : LivePreview,
+            cls      : ['page-live-preview'],
+            reference: 'live-preview',
+            value    : this.livePreviewCode
         }];
 
         this.getItem('portal-content-wrapper').items = value

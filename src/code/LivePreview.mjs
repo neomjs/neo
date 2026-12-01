@@ -81,13 +81,6 @@ class LivePreview extends Container {
          */
         layout: 'fit',
         /**
-         * @summary Keeps the Monaco editor out of the DOM until a switch to the source view shows it.
-         * A preview that opens on its source view and moves to the preview by itself, as the Portal home's
-         * parts do, then loads Monaco only when a user opens the source.
-         * @member {Boolean} lazyEditor=false
-         */
-        lazyEditor: false,
-        /**
          * @member {Object[]} items
          */
         items: [{
@@ -457,11 +450,6 @@ class LivePreview extends Container {
             me.getReference('preview').removeAll()
         }
 
-        // A lazy editor joins the DOM the first time the source view shows
-        if (!isPreview) {
-            me.getItem('editor').hidden = false
-        }
-
         let popoutButton = me.tabContainer.getAction('popout');
 
         popoutButton && (popoutButton.hidden = !isPreview);
@@ -478,9 +466,7 @@ class LivePreview extends Container {
             items          = [],
             {tabContainer} = me;
 
-        if (me.lazyEditor) {
-            me.getItem('editor').hidden = true
-        }
+        me.editor
 
         if (me.enableFullscreen) {
             items.push({

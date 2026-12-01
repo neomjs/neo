@@ -65,24 +65,16 @@ function readBars(section) {
 }
 
 /**
- * @summary Asserts that a page's sub-headline counts the lines of the snippet in its Source tab, then returns to
- * the running preview. The home loads an editor only when its Source tab first shows.
+ * @summary Asserts that a page's sub-headline counts the lines of the snippet in its Source tab.
  * @param {import('@playwright/test').Page} page
  * @param {import('@playwright/test').Locator} section
- * @param {String} rendered A selector the running preview renders
  */
-async function expectLineCount(page, section, rendered) {
-    const subHeadline = await section.getByRole('heading', {level: 3}).textContent();
+async function expectLineCount(page, section) {
+    const subHeadline = await section.getByRole('heading', {level: 3}).textContent(),
+          editorId    = await section.locator('.neo-monaco-editor').getAttribute('id');
 
-    await section.getByText('Source', {exact: true}).click();
-
-    const editorId = await section.locator('.neo-monaco-editor').getAttribute('id');
-
-    await expect.poll(() => page.evaluate(id => Neo.main.addon.MonacoEditor.map[id]?.getModel()?.getLineCount(), editorId), {timeout: 30000})
-        .toBe(Number(subHeadline.match(/(\d+) Lines of Code/)[1]));
-
-    await section.getByText('Preview', {exact: true}).click();
-    await expect(section.locator(rendered).first()).toBeVisible({timeout: 30000})
+    await expect.poll(() => page.evaluate(id => Neo.main.addon.MonacoEditor.map[id]?.getModel()?.getLineCount(), editorId))
+        .toBe(Number(subHeadline.match(/(\d+) Lines of Code/)[1]))
 }
 
 /**
@@ -156,14 +148,13 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
 
         expectTextBesidePreview(layout, true);
 
-        // The page opened on its source and switched to the running result without loading an editor;
-        // the source stays one click away
-        await expect(planning.locator('.neo-monaco-editor')).toHaveCount(0);
+        // The page opened on its source and switched to the running result; the source stays one click away
+        await expect(planning.locator('.neo-monaco-editor')).toBeHidden();
         await expect(planning.getByText('Source', {exact: true})).toBeVisible();
 
         await expect(planning.getByRole('heading', {level: 2})).toHaveText('Gantt & Task Board');
         await expect(planning.getByRole('heading', {level: 3})).toHaveText('One Store · 48 Lines of Code');
-        await expectLineCount(page, planning, '.neo-timeline-bar');
+        await expectLineCount(page, planning);
         await expect(planning.getByRole('link', {name: 'The Gantt guide'})).toBeVisible();
         await expect(planning.locator('.neo-timeline-bar')).toHaveCount(11);
         await expect(planning.locator('.neo-board-column')).toHaveCount(4);
@@ -268,7 +259,7 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
 
         await expect(grid.getByRole('heading', {level: 2})).toHaveText('Data Grid');
         await expect(grid.getByRole('heading', {level: 3})).toHaveText('Live Data · 48 Lines of Code');
-        await expectLineCount(page, grid, '.neo-grid-row');
+        await expectLineCount(page, grid);
         await expect(grid.getByRole('link', {name: 'The grid guide'})).toBeVisible();
         await expect(grid.locator('.neo-grid-row').first()).toContainText('Novatek Energy');
 
