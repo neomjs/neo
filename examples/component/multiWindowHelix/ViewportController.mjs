@@ -3,7 +3,7 @@ import Controller from '../helix/ViewportController.mjs';
 /**
  * @class Neo.examples.component.multiWindowHelix.ViewportController
  * @extends Neo.examples.component.helix.ViewportController
- * @summary Synchronizes detached helix controls window lifecycle and theme changes across SharedWorker windows.
+ * @summary Synchronizes the detached HelixControls window lifecycle and theme with its owning helix viewport.
  */
 class ViewportController extends Controller {
     static config = {
@@ -18,6 +18,14 @@ class ViewportController extends Controller {
      * @member {String[]} connectedApps=[]
      */
     connectedApps = []
+    /**
+     * @member {Neo.container.Viewport|null} controlsView=null
+     */
+    controlsView = null
+    /**
+     * @member {Function|null} releaseControlsTheme=null
+     */
+    releaseControlsTheme = null
 
     /**
      *
@@ -65,6 +73,27 @@ class ViewportController extends Controller {
     }
 
     /**
+     * @summary Releases worker connect/disconnect listeners and detached-controls theme observation.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        me.releaseControlsTheme?.();
+        me.releaseControlsTheme = null;
+        me.controlsView         = null;
+
+        Neo.currentWorker.un({
+            connect   : me.onAppConnect,
+            disconnect: me.onAppDisconnect,
+            scope     : me
+        });
+
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Attaches the controls panel to the HelixControls popup and synchronizes theme only with that window.
      * @param {Object} data
      * @param {String} data.appName
      * @param {Number} data.windowId
@@ -73,18 +102,21 @@ class ViewportController extends Controller {
         let me        = this,
             {appName} = data;
 
-        if (appName === 'HelixControls') {
-            let controlsPanel = me.getReference('controls-panel'),
+        if (appName === 'HelixControls' && !me.isDestroyed && !me.component?.isDestroyed) {
+            let activeTheme   = me.component.getTheme(),
+                controlsPanel = me.getReference('controls-panel'),
                 {mainView}    = Neo.apps[data.windowId];
 
             me.connectedApps.push(appName);
+            me.releaseControlsTheme?.();
+            me.controlsView = mainView;
 
-            if (mainView.theme !== me.component.theme) {
-                mainView.theme = me.component.theme
+            if (activeTheme && mainView.theme !== activeTheme) {
+                mainView.theme = activeTheme
             }
 
-            me.observeConfig(mainView, 'theme', theme => {
-                if (!me.component.isDestroyed && me.component.theme !== theme) {
+            me.releaseControlsTheme = me.observeConfig(mainView, 'theme', theme => {
+                if (theme && !me.component.isDestroyed && me.component.theme !== theme) {
                     me.component.theme = theme
                 }
             });
@@ -96,6 +128,7 @@ class ViewportController extends Controller {
     }
 
     /**
+     * @summary Re-attaches the controls panel and clears detached-controls theme bindings when HelixControls closes.
      * @param {Object} data
      * @param {String} data.appName
      * @param {Number} data.windowId
@@ -105,16 +138,20 @@ class ViewportController extends Controller {
             {appName, windowId} = data;
 
         if (appName === 'HelixControls') {
+            me.releaseControlsTheme?.();
+            me.releaseControlsTheme = null;
+            me.controlsView         = null;
             me.component.add(me.getReference('controls-panel'));
             me.getReference('maximise-button').hidden = false
         }
         // Close popup windows when closing or reloading the main window
-        else if (appName === 'Neo.examples.component.multiWindowHelix') {
+        else if (appName === 'Neo.examples.component.multiWindowHelix' && windowId === me.windowId) {
             Neo.Main.windowClose({names: me.connectedApps, windowId})
         }
     }
+
     /**
-     *
+     * @summary Subscribes to SharedWorker window events and forwards main-viewport theme writes only to the active popup.
      */
     onConstructed() {
         super.onConstructed();
@@ -128,12 +165,10 @@ class ViewportController extends Controller {
         });
 
         me.observeConfig(me.component, 'theme', theme => {
-            for (const app of Object.values(Neo.apps || {})) {
-                const otherView = app?.mainView;
+            const {controlsView} = me;
 
-                if (otherView && !otherView.isDestroyed && otherView !== me.component && otherView.theme !== theme) {
-                    otherView.theme = theme
-                }
+            if (theme && controlsView && !controlsView.isDestroyed && controlsView.theme !== theme) {
+                controlsView.theme = theme
             }
         })
     }

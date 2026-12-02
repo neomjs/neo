@@ -5,9 +5,24 @@ import StateProvider       from '../../../src/state/Provider.mjs';
 /**
  * @class Neo.examples.stateProvider.multiWindow.ViewportController
  * @extends Neo.controller.Component
- * @summary Coordinates shared state provider bindings and cross-window theme synchronization.
+ * @summary Coordinates shared state provider bindings and theme synchronization strictly across this example's windows.
  */
 class MainContainerController extends ComponentController {
+    /**
+     * Companion app name handled alongside the primary window.
+     * @member {String} companionAppName='Neo.examples.stateProvider.multiWindow2'
+     * @protected
+     * @static
+     */
+    static companionAppName = 'Neo.examples.stateProvider.multiWindow2'
+    /**
+     * Primary app name owned by this controller.
+     * @member {String} primaryAppName='Neo.examples.stateProvider.multiWindow'
+     * @protected
+     * @static
+     */
+    static primaryAppName = 'Neo.examples.stateProvider.multiWindow'
+
     /**
      * @member {String[]} connectedApps=[]
      */
@@ -16,6 +31,16 @@ class MainContainerController extends ComponentController {
      * @member {Neo.state.Provider|null} mainStateProvider=null
      */
     mainStateProvider = null
+    /**
+     * Per-window `observeConfig` theme-subscription cleanups keyed by `windowId`.
+     * @member {Map} themeCleanups
+     */
+    themeCleanups = new Map()
+    /**
+     * Owned example viewports keyed by `windowId`.
+     * @member {Map} windowViews
+     */
+    windowViews = new Map()
 
     static config = {
         /**
@@ -26,7 +51,8 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * The App worker will receive connect & disconnect events inside the SharedWorkers context
+     * @summary Subscribes to SharedWorker window connect and disconnect events.
+     * @param {Object} config
      */
     construct(config) {
         super.construct(config);
@@ -41,15 +67,60 @@ class MainContainerController extends ComponentController {
     }
 
     /**
+     * @summary Releases SharedWorker listeners and per-window theme observers.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        for (const cleanup of me.themeCleanups.values()) {
+            cleanup?.()
+        }
+
+        me.themeCleanups.clear();
+        me.windowViews.clear();
+
+        Neo.currentWorker.un({
+            connect   : me.onAppConnect,
+            disconnect: me.onAppDisconnect,
+            scope     : me
+        });
+
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Determines whether a connecting SharedWorker window belongs to this controller's window group.
      * @param {Object} data
      * @param {String} data.appName
+     * @param {String|Number} data.windowId
+     * @returns {Boolean}
+     * @protected
+     */
+    isOwnedWindow(data) {
+        const me                                 = this,
+              {appName}                          = data,
+              ownerWindowId                      = me.windowId ?? me.component?.windowId,
+              {companionAppName, primaryAppName} = me.constructor;
+
+        return appName === companionAppName || (appName === primaryAppName && data.windowId === ownerWindowId)
+    }
+
+    /**
+     * @summary Mounts the shared MainContainer and binds theme sync only across this example's own windows.
+     * @param {Object} data
+     * @param {String} data.appName
+     * @param {String|Number} data.windowId
      */
     onAppConnect(data) {
-        let me   = this,
-            name = data.appName,
+        let me         = this,
+            name       = data.appName,
+            {windowId} = data,
             stateProvider, view;
 
-        console.log('onAppConnect', data);
+        if (me.isDestroyed || !me.isOwnedWindow(data)) {
+            return
+        }
 
         NeoArray.add(me.connectedApps, name);
 
@@ -69,22 +140,36 @@ class MainContainerController extends ComponentController {
         }
 
         import('../multiWindow/MainContainer.mjs').then(module => {
-            const mainView     = Neo.apps[data.windowId].mainView,
-                  primaryTheme = Object.values(Neo.apps || {}).find(app => app?.mainView && app.mainView !== mainView)?.mainView?.theme;
+            if (me.isDestroyed) {
+                return
+            }
+
+            const app          = Neo.apps[windowId],
+                  mainView     = app?.mainView,
+                  primaryTheme = mainView && mainView !== me.component ? me.component?.getTheme() : null;
+
+            if (!mainView || mainView.isDestroyed) {
+                return
+            }
+
+            me.themeCleanups.get(windowId)?.();
+            me.windowViews.set(windowId, mainView);
 
             if (primaryTheme && mainView.theme !== primaryTheme) {
                 mainView.theme = primaryTheme
             }
 
-            me.observeConfig(mainView, 'theme', theme => {
-                for (const app of Object.values(Neo.apps || {})) {
-                    const otherView = app?.mainView;
+            me.themeCleanups.set(windowId, me.observeConfig(mainView, 'theme', theme => {
+                if (!theme) {
+                    return
+                }
 
+                for (const otherView of me.windowViews.values()) {
                     if (otherView && !otherView.isDestroyed && otherView !== mainView && otherView.theme !== theme) {
                         otherView.theme = theme
                     }
                 }
-            });
+            }));
 
             view = mainView.add({
                 module: module.default,
@@ -98,16 +183,24 @@ class MainContainerController extends ComponentController {
     }
 
     /**
+     * @summary Cleans up tracked window references and theme subscriptions when an owned window disconnects.
      * @param {Object} data
      * @param {String} data.appName
+     * @param {String|Number} data.windowId
      */
     onAppDisconnect(data) {
-        let me   = this,
-            name = data.appName;
+        let me         = this,
+            name       = data.appName,
+            {windowId} = data;
 
-        NeoArray.remove(me.connectedApps, name);
+        if (!me.windowViews.has(windowId)) {
+            return
+        }
 
-        console.log('onAppDisconnect', data)
+        me.themeCleanups.get(windowId)?.();
+        me.themeCleanups.delete(windowId);
+        me.windowViews.delete(windowId);
+        NeoArray.remove(me.connectedApps, name)
     }
 }
 
