@@ -416,7 +416,7 @@ export function formatReport(result) {
  * @param {String} [spaRoot] The selected pathname app for explicit route comparisons.
  * @returns {Promise<{server: http.Server, port: Number}>}
  */
-function serveTree(root, spaRoot) {
+export function serveTree(root, spaRoot) {
     const types = {
         '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json',
         '.mjs': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2'
