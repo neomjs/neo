@@ -85,7 +85,11 @@ test.describe('Neo.dashboard.dock.projection.Cycle retention (#23105)', () => {
         await Promise.resolve();
 
         expect(lastCycle.isDestroyed).toBe(true);
-        expect(countLiveProjectionCycles()).toBe(baseline)
+        expect(countLiveProjectionCycles()).toBe(baseline);
+
+        // Late fire-and-forget callbacks (e.g. FLIP play settling after cycle retirement) must no-op cleanly
+        expect(() => lastCycle.stamp('flipPlayed')).not.toThrow();
+        expect(() => lastCycle.beginWait('late')()).not.toThrow()
     });
 
     test('destroying a Workspace with an in-flight projection still resolves adoption null and destroys the Cycle', async () => {

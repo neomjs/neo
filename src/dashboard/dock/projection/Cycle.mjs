@@ -121,11 +121,11 @@ class Cycle extends Base {
      * @param {Object|null} result The reconciler's outcome, or `null` for a cycle that never adopted.
      */
     adopt(result) {
-        if (result) {
+        if (result && this.timing) {
             this.timing.landedInPlace = result.landedInPlace === true
         }
 
-        this.resolveAdoption(result)
+        this.resolveAdoption?.(result)
     }
 
     /**
@@ -143,11 +143,13 @@ class Cycle extends Base {
 
         return me.promise = tail
             .then(() => {
-                me.predecessorTiming = null;
+                if (!me.isDestroyed) {
+                    me.predecessorTiming = null
+                }
                 return workspace.timeout(0).catch(error => {if (error !== Neo.isDestroyed) throw error})
             })
             .then(() => {
-                if (!workspace.isDestroyed) {
+                if (!workspace.isDestroyed && !me.isDestroyed) {
                     me.timing.startedAt = Date.now();
                     return refresh(me)
                 }
@@ -163,8 +165,13 @@ class Cycle extends Base {
      * @returns {Function} Ends this wait
      */
     beginWait(name) {
-        const me   = this,
-              wait = {name};
+        const me = this;
+
+        if (!me.timing) {
+            return () => {}
+        }
+
+        const wait = {name};
 
         me.currentWait     = wait;
         me.timing.awaiting = name;
@@ -172,7 +179,7 @@ class Cycle extends Base {
         return () => {
             if (me.currentWait === wait) {
                 me.currentWait = null;
-                delete me.timing.awaiting
+                me.timing && delete me.timing.awaiting
             }
         }
     }
@@ -192,10 +199,13 @@ class Cycle extends Base {
 
     /**
      * @summary Stamps one phase of the receipt, in epoch milliseconds.
+     * Late async callbacks (e.g. a fire-and-forget FLIP animation settling after the cycle retired) no-op safely.
      * @param {String} name
      */
     stamp(name) {
-        this.timing[name] = Date.now()
+        if (this.timing) {
+            this.timing[name] = Date.now()
+        }
     }
 }
 
