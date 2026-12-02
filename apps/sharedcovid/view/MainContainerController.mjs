@@ -232,7 +232,7 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     *
+     * @summary Loads country records while this controller owns the app view.
      */
     loadData() {
         let me     = this,
@@ -241,11 +241,15 @@ class MainContainerController extends ComponentController {
         fetch(apiUrl)
             .then(response => response.json())
             .catch(err => console.log('Can’t access ' + apiUrl, err))
-            .then(data => me.addStoreItems(data))
+            .then(data => {
+                if (data && !me.isDestroyed) {
+                    me.addStoreItems(data)
+                }
+            })
     }
 
     /**
-     *
+     * @summary Loads summary figures while this controller owns the app view.
      */
     loadSummaryData() {
         let me            = this,
@@ -254,7 +258,11 @@ class MainContainerController extends ComponentController {
         fetch(apiSummaryUrl)
             .then(response => response.json())
             .catch(err => console.log('Can’t access ' + apiSummaryUrl, err))
-            .then(data => me.applySummaryData(data));
+            .then(data => {
+                if (data && !me.isDestroyed) {
+                    me.applySummaryData(data)
+                }
+            });
 
         me.timeout(2000).then(() => {
             if (!me.summaryData) {
@@ -322,32 +330,24 @@ class MainContainerController extends ComponentController {
     }
 
     /**
+     * @summary Returns a detached view when its own child window disconnects.
      * @param {Object} data
      * @param {String} data.appName
+     * @param {String} data.windowId
      */
     onAppDisconnect(data) {
-        let me         = this,
-            name       = data.appName,
-            parentView = me.getMainView(name),
-            view       = parentView.items[0],
-            index, style, toolbar;
+        const me                       = this,
+              {appName: name, windowId} = data;
 
-        switch (name) {
-            case 'SharedCovid':
-                Neo.Main.windowClose({
-                    names   : me.connectedApps,
-                    windowId: me.windowId
-                });
-                break;
-            case 'SharedCovidChart':
-            case 'SharedCovidGallery':
-            case 'SharedCovidHelix':
-            case 'SharedCovidMap':
-                view = parentView.items[0];
-                break;
+        if (me.connectedAppWindows[name] !== windowId) {
+            return
         }
 
+        const view = me.getMainView(name)?.items[0];
+
         if (view) {
+            let index, style, toolbar;
+
             NeoArray.remove(me.connectedApps, name);
 
             switch (name) {

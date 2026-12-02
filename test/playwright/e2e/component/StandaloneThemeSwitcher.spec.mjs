@@ -127,6 +127,44 @@ test.describe('Standalone examples ThemeSwitcher', () => {
         expect(panelColors.panelBg).not.toBe(panelColors.labelText)
     });
 
+    for (const [requested, opposite] of [['light', 'dark'], ['dark', 'light']]) {
+        test(`SharedCovid starts in Classic ${requested} beside a live Portal`, async ({context, page, neuralLink}) => {
+            const portalTheme = `neo-theme-neo-${opposite}`,
+                  expectedTheme = `neo-theme-${requested}`,
+                  portalPattern = new RegExp(`\\b${portalTheme}\\b`),
+                  expectedPattern = new RegExp(`\\b${expectedTheme}\\b`);
+
+            await page.emulateMedia({colorScheme: 'light'});
+            await page.addInitScript(theme => localStorage.setItem('portalTheme', theme), portalTheme);
+            await page.goto(`/apps/portal/index.html?theme=${portalTheme}`);
+            await expect(page.locator('body')).toHaveClass(portalPattern);
+
+            const portalWorkerId = await readWorkerId(page, 10000),
+                  covid = await context.newPage();
+
+            expect(portalWorkerId).toBeTruthy();
+            await covid.emulateMedia({colorScheme: 'light'});
+            await covid.goto(`/apps/sharedcovid/index.html?theme=neo-theme-neo-${requested}`);
+            expect(await readWorkerId(covid, 10000)).toBe(portalWorkerId);
+            await expect(covid.locator('.covid-viewport')).toHaveClass(expectedPattern);
+            await expect(covid.locator('body')).toHaveClass(expectedPattern);
+
+            const app = await neuralLink.connectToApp('SharedCovid'),
+                  [viewport] = await app.queryComponent({className: 'SharedCovid.view.MainContainer'}, ['theme']);
+
+            expect(viewport.properties.theme).toBe(expectedTheme);
+            await expect(page.locator('body')).toHaveClass(portalPattern);
+            await covid.close()
+        })
+    }
+
+    test('SharedCovid keeps Classic Dark on a direct launch', async ({page}) => {
+        await page.emulateMedia({colorScheme: 'light'});
+        await page.goto('/apps/sharedcovid/index.html');
+        await expect(page.locator('.covid-viewport')).toHaveClass(/\bneo-theme-dark\b/);
+        await expect(page.locator('body')).toHaveClass(/\bneo-theme-dark\b/)
+    });
+
     test('stateProvider/multiWindow propagates ThemeSwitcher changes across primary and companion windows', async ({context, page}) => {
         await page.setViewportSize({width: 900, height: 600});
         await page.goto('/examples/stateProvider/multiWindow/index.html');
