@@ -339,7 +339,14 @@ class ViewportController extends Controller {
 
         if (!me.isDestroyed && me.themeRequest === request) {
             me.setTheme(newTheme);
-            await viewport.promiseUpdate();
+
+            try {
+                await viewport.promiseUpdate()
+            } catch (error) {
+                if (error === Neo.isDestroyed || Neo.currentWorker?.isDeparture?.(error, me.windowId)) return;
+
+                throw error
+            }
 
             if (!me.isDestroyed && me.themeRequest === request) {
                 await me.getReference('header-toolbar')?.getReference('header-canvas')?.updateNavRects()
