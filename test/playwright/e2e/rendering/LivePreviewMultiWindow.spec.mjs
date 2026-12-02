@@ -100,7 +100,20 @@ test.describe('LivePreview Multi-Window Functionality (Issue #9586)', () => {
         await appearance.focus();
         await page.keyboard.press('Enter');
         await expect(page.getByRole('menuitemradio', {name: 'Copper Threshold Dark'})).toBeVisible();
-        await page.getByRole('menuitemradio', {name: 'Copper Threshold Light'}).press('Enter');
+        const options     = page.getByRole('menuitemradio'),
+              copperLight = page.getByRole('menuitemradio', {name: 'Copper Threshold Light'}),
+              labels      = await options.allTextContents(),
+              target      = labels.findIndex(label => label.trim() === 'Copper Threshold Light');
+
+        expect(target).toBeGreaterThan(0);
+        await expect(options.first()).toBeFocused();
+        for (let index = 1; index <= target; index++) {
+            await page.keyboard.press('ArrowDown');
+            await expect(options.nth(index)).toBeFocused()
+        }
+        await expect(copperLight).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(appearance).toBeFocused();
         await expect(appearance).toHaveAccessibleName('Theme: Copper Threshold Light');
         await expect.poll(() => page.evaluate(() => localStorage.getItem('portalTheme'))).toBe('neo-theme-sophie-light');
         await page.reload();
