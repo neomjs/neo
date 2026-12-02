@@ -14,6 +14,8 @@
     --neo-dateselector-cell-color-disabled           : var(--neo-color-text-disabled);
     --neo-dateselector-cell-color-selected           : var(--neo-color-text-on-accent);
     --neo-dateselector-cell-today-border-color       : var(--neo-color-border-accent);
+    --neo-dateselector-day-border-radius             : 50%;
+    --neo-dateselector-cell-outline-color-focus      : initial;
 
     --neo-dateselector-header-background-color       : var(--neo-color-background-surface);
     --neo-dateselector-header-cell-background-color  : var(--neo-color-background-surface);

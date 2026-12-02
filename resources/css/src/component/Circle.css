@@ -23,7 +23,7 @@
         cursor           : default;
         display          : flex;
         flex-direction   : column;
-        font-family      : "Lato", var(--neo-global-font-family);
+        font-family      : var(--neo-circle-inner-font-family);
         font-size        : 12px;
         font-weight      : 300;
         justify-content  : center;
