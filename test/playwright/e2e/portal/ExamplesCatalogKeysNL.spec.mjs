@@ -856,6 +856,7 @@ test.describe('Portal examples phone index keys (#22061)', () => {
         await expect(page.locator(`${MOBILE_IX} a[tabindex="-1"]`)).toHaveCount(0);
 
         await page.goto(`${PORTAL}#/examples/scheduler`);
+        await expectOpenPage(page, 'Scheduler');
         await page.locator(`${CRUMB} .portal-examples-group-button`).click();
         await expect(page.locator(SHEET)).toBeVisible();
         await expect(page.locator(`${SHEET} a`).first()).toBeVisible();
