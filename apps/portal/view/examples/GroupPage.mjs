@@ -1,3 +1,4 @@
+import Button       from '../../../../src/button/Base.mjs';
 import Container    from '../../../../src/container/Base.mjs';
 import EmptyState   from '../../../../src/component/EmptyState.mjs';
 import ExampleGroup from '../../model/ExampleGroup.mjs';
@@ -109,13 +110,26 @@ class GroupPage extends Container {
             hidden       : true,
             reference    : 'group-empty'
         }, {
-            ntype    : 'component',
-            cls      : ['portal-examples-kind-heading'],
+            module   : Container,
+            cls      : ['portal-examples-section-intro'],
             flex     : 'none',
             hidden   : true,
             reference: 'cards-heading',
-            tag      : 'h2',
-            text     : 'Demonstrations'
+            layout   : {ntype: 'hbox', align: 'center'},
+            items    : [{
+                ntype: 'component',
+                cls  : ['portal-examples-kind-heading'],
+                flex : 1,
+                tag  : 'h2',
+                text : 'Demonstrations'
+            }, {
+                module   : Button,
+                cls      : ['portal-examples-jump-tiles'],
+                handler  : 'up.jumpToTiles',
+                iconCls  : 'fa fa-arrow-down',
+                reference: 'jump-tiles',
+                ui       : 'ghost'
+            }]
         }, {
             module        : List,
             bind          : {catalogMode: data => data.catalogMode, exampleTheme: data => data.theme},
@@ -133,6 +147,7 @@ class GroupPage extends Container {
             hidden   : true,
             reference: 'tiles-heading',
             tag      : 'h2',
+            vdom     : {tabIndex: -1},
             text     : me.group.tileHeading || 'Components'
         }, {
             module        : List,
@@ -190,6 +205,18 @@ class GroupPage extends Container {
     }
 
     /**
+     * @summary Brings the local tile heading to the top of the scroll area and makes it the keyboard starting point.
+     */
+    jumpToTiles() {
+        const heading = this.down({reference: 'tiles-heading'});
+
+        if (!heading.hidden) {
+            heading.focus(heading.id, false, true);
+            Neo.main.DomAccess.scrollIntoView({id: heading.id, behavior: 'instant', windowId: this.windowId})
+        }
+    }
+
+    /**
      * @summary Writes the group's title, count and sentence into the heading.
      */
     updateHeading() {
@@ -227,10 +254,12 @@ class GroupPage extends Container {
         emptyState && (emptyState.hidden = true);
 
         // Each kind gets its heading only when the page shows both
-        const both = group.tileCount > 0 && total > group.tileCount;
+        const both = group.tileCount > 0 && total > group.tileCount,
+              name = group.tileHeading || 'Components';
 
         me.down({reference: 'cards-heading'}).hidden = !both;
-        me.down({reference: 'tiles-heading'}).set({hidden: !both, text: group.tileHeading || 'Components'})
+        me.down({reference: 'tiles-heading'}).set({hidden: !both, text: name});
+        me.down({reference: 'jump-tiles'}).set({ariaLabel: 'Jump to ' + name, text: name})
     }
 }
 
