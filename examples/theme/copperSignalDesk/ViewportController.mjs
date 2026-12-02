@@ -64,7 +64,8 @@ class ViewportController extends ComponentController {
                 module   : Button,
                 ariaLabel: cue.name + ', ' + me.formatRange(cue),
                 cls      : ['signal-cue-button'],
-                handler  : () => me.selectCue(index),
+                handler  : 'onCueButtonClick',
+                modelData: {cueIndex: index},
                 text     : cue.name
             }, {
                 module: Component,
@@ -105,6 +106,14 @@ class ViewportController extends ComponentController {
         me.getReference('notes').value  = me.drafts.get(index) ?? cue.note;
         me.syncNoteStatus();
         me.renderWaveform(cue)
+    }
+
+    /**
+     * @summary Selects the cue associated with the activated button.
+     * @param {Object} data The button click event.
+     */
+    onCueButtonClick({component}) {
+        this.selectCue(component.modelData.cueIndex)
     }
 
     /**

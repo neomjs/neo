@@ -19,17 +19,7 @@ test.describe('Copper Signal Desk', () => {
             await expect(view).toHaveClass(new RegExp(`\\bneo-theme-sophie-${initial}\\b`));
             await expect(view.getByRole('img', {name: /Passing wake selected/})).toBeVisible();
             await expect(save).toBeDisabled();
-            const geometry = await view.evaluate(root => {
-                const range   = root.querySelector('.signal-wave-range').getBoundingClientRect(),
-                      active  = [...root.querySelectorAll('.signal-wave-bar-active')],
-                      aligned = active.every(bar => {
-                          const box = bar.getBoundingClientRect(), center = box.left + box.width / 2;
-                          return center >= range.left && center <= range.right
-                      });
-
-                return {aligned: active.length > 0 && aligned, overflow: root.scrollWidth > root.clientWidth}
-            });
-            expect(geometry).toEqual({aligned: true, overflow: false});
+            await expectGeometry(view);
 
             await notes.fill(wakeDraft);
             await expect(save).toBeEnabled();
@@ -56,6 +46,7 @@ test.describe('Copper Signal Desk', () => {
                 range    : [input.selectionStart, input.selectionEnd]
             }))).toEqual({sameInput: true, range: [5, 14]});
             await expect(view.getByRole('img', {name: /Passing wake selected/})).toBeVisible();
+            await expectGeometry(view);
 
             await save.click();
             await expect(save).toBeDisabled();
@@ -68,3 +59,37 @@ test.describe('Copper Signal Desk', () => {
         })
     }
 });
+
+async function expectGeometry(view) {
+    const {aligned, cues, overflow} = await view.evaluate(root => {
+        const range  = root.querySelector('.signal-wave-range').getBoundingClientRect(),
+              active = [...root.querySelectorAll('.signal-wave-bar-active')],
+              cues   = [...root.querySelectorAll('.signal-cue-row')].map(row => {
+                  const bounds = row.getBoundingClientRect(),
+                        button = row.querySelector('.signal-cue-button').getBoundingClientRect(),
+                        time   = row.querySelector('.signal-cue-time').getBoundingClientRect();
+
+                  return {
+                      fitsRow  : button.left >= bounds.left - 0.5 && button.right <= bounds.right + 0.5,
+                      timeInset: Math.min(time.top - button.top, button.bottom - time.bottom)
+                  }
+              });
+
+        return {
+            aligned: active.length > 0 && active.every(bar => {
+                const box = bar.getBoundingClientRect(), center = box.left + box.width / 2;
+                return center >= range.left && center <= range.right
+            }),
+            cues,
+            overflow: root.scrollWidth > root.clientWidth
+        }
+    });
+
+    expect(aligned).toBe(true);
+    expect(overflow).toBe(false);
+    expect(cues).toHaveLength(4);
+    for (const {fitsRow, timeInset} of cues) {
+        expect(fitsRow).toBe(true);
+        expect(timeInset).toBeGreaterThanOrEqual(3.5)
+    }
+}

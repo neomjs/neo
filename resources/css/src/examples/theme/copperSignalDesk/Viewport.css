@@ -77,13 +77,15 @@
         background   : var(--neo-signal-plot-background-color);
         border       : 1px solid var(--neo-signal-divider-border-color);
         border-radius: var(--neo-signal-control-border-radius);
-        gap          : 2px;
-        padding      : 3px;
+        gap          : 6px;
+        overflow     : visible;
+        padding      : 5px;
 
         > .neo-button {
             background   : transparent;
             border       : 1px solid transparent;
             color        : var(--neo-signal-muted-color);
+            margin       : 0;
             min-height   : 31px;
             padding      : 2px 10px;
 
@@ -249,10 +251,12 @@
         gap                  : 6px;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         margin-top           : 10px;
+        overflow             : visible;
     }
 
     .signal-cue-row {
         min-width: 0;
+        overflow : visible;
         position : relative;
     }
 
@@ -263,6 +267,7 @@
         box-sizing       : border-box;
         color            : var(--neo-signal-text-color);
         justify-content  : flex-start;
+        margin           : 0;
         min-height       : 38px;
         padding-inline   : 8px 75px;
         width            : 100%;
@@ -359,7 +364,7 @@
         }
 
         .signal-cue-time {
-            bottom            : 3px;
+            bottom            : 4px;
             inset-inline-end  : auto;
             inset-inline-start: 8px;
             top               : auto;
