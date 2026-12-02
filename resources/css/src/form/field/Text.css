@@ -587,6 +587,26 @@
 
         &.neo-focus {
             --neo-textfield-focus-extent: 50%;
+            --neo-textfield-focus-pattern: linear-gradient(to right, var(--neo-textfield-focus-indicator-stops));
+
+            &:dir(rtl) {
+                --neo-textfield-focus-pattern: linear-gradient(to left, var(--neo-textfield-focus-indicator-stops));
+            }
+
+            &:not(.label-inline) > :is(.neo-textfield-input, .neo-input-wrapper) {
+                /* Paint the pattern once, just inside the rounded bottom border. */
+                --neo-textfield-pattern-background: var(--neo-textfield-focus-pattern) bottom /
+                    100% var(--neo-textfield-bottom-edge) no-repeat var(--neo-textfield-input-background-color);
+                background: var(--neo-textfield-pattern-background, var(--neo-textfield-input-background-color));
+            }
+
+            &:not(.label-inline) > .neo-input-wrapper > .neo-textfield-input {
+                background-color: var(--neo-textfield-wrapped-input-background-color-focus, var(--neo-textfield-input-background-color));
+            }
+
+            &.label-inline > .neo-label-wrapper::after {
+                background-image: var(--neo-textfield-focus-pattern, var(--neo-textfield-focus-paint));
+            }
         }
     }
 

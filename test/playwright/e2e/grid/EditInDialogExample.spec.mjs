@@ -257,11 +257,11 @@ test.describe('Grid edit-in-a-dialog example', () => {
         await expect.poll(right).toBeLessThanOrEqual(700)
     });
 
-    test('an open dialog keeps its provider, focus, and composition through a sheet round trip', async ({browser, context, page}) => {
+    test('an open dialog keeps its provider, focus, and composition through theme and sheet changes', async ({browser, context, page}) => {
         await page.setViewportSize({width: 1200, height: 850});
 
         await runDedicatedWorkerNeuralLink({browser, context, page}, async adapter => {
-            await page.goto(URL);
+            await page.goto(URL + '?theme=neo-theme-sophie-light');
 
             const firstRow = page.locator('.neo-grid-row').first(),
                   edit     = firstRow.getByRole('button', {name: 'Edit', exact: true}),
@@ -270,20 +270,41 @@ test.describe('Grid edit-in-a-dialog example', () => {
 
             await edit.click();
             await expect(input).toBeFocused();
+            await expect(dialog).toHaveClass(/\bneo-theme-sophie-light\b/);
+            await expect(input).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 
-            const app        = await adapter.connectToApp('Neo.examples.grid.nestedRecordFields'),
-                  readEditor = async () => {
+            const app            = await adapter.connectToApp('Neo.examples.grid.nestedRecordFields'),
+                  readFocusPaint = () => input.evaluate(element => {
+                      const field = element.closest('.neo-textfield');
+
+                      if (field.classList.contains('label-inline')) {
+                          const label = field.querySelector(':scope > .neo-label-wrapper');
+
+                          return getComputedStyle(label, '::after').backgroundImage
+                      }
+
+                      const edge = field.querySelector(':scope > .neo-input-wrapper, :scope > .neo-textfield-input');
+
+                      return getComputedStyle(edge).backgroundImage
+                  }),
+                  readEditor     = async () => {
                       const [editor] = await app.queryComponent({className: 'Neo.examples.grid.nestedRecordFields.EditUserDialog'},
                           ['mounted', 'record.id', 'stateProvider.id']);
 
                       return {id: editor.id, ...editor.properties}
                   },
-                  original      = await readEditor(),
-                  desktopBounds = await getSettledDesktopBounds(dialog);
+                  [viewport]     = await app.queryComponent({className: 'Neo.examples.grid.nestedRecordFields.Viewport'}, ['theme']),
+                  original       = await readEditor(),
+                  desktopBounds  = await getSettledDesktopBounds(dialog);
 
             expect(original.id).toBeTruthy();
             expect(original['stateProvider.id']).toBeTruthy();
             expect(original).toMatchObject({mounted: true, 'record.id': 'p01'});
+
+            const twoStrokes = /^linear-gradient\(.*16px.*20px.*28px/;
+
+            await expect.poll(readFocusPaint, {message: 'the focused field paints both strokes'}).toMatch(twoStrokes);
+            const lightPaint = await readFocusPaint();
 
             await input.fill('Draft ');
             await input.evaluate(element => {
@@ -317,6 +338,15 @@ test.describe('Grid edit-in-a-dialog example', () => {
                     focused: true, sameInput: true, selection: [6, 7], value: 'Draft 漢字'
                 });
 
+                await app.setProperties(viewport.id, {theme: 'neo-theme-sophie-dark'});
+                await expect(dialog).toHaveClass(/\bneo-theme-sophie-dark\b/);
+                await expect(dialog).toHaveCSS('color-scheme', 'dark');
+                await expect.poll(readFocusPaint).toMatch(twoStrokes);
+                await expect.poll(readFocusPaint).not.toBe(lightPaint);
+                const darkPaint = await readFocusPaint();
+                expect(await readEditor()).toEqual(original);
+                expect(await readComposition()).toEqual(draft);
+
                 await page.setViewportSize({width: 390, height: 844});
                 await expect(dialog).toHaveClass(/\bneo-dialog-sheet\b/);
                 await expect.poll(() => dialog.evaluate(root => {
@@ -324,6 +354,14 @@ test.describe('Grid edit-in-a-dialog example', () => {
 
                     return {bottom, left, width}
                 })).toEqual({bottom: 844, left: 0, width: 390});
+                await expect.poll(readFocusPaint).toBe(darkPaint);
+                expect(await readEditor()).toEqual(original);
+                expect(await readComposition()).toEqual(draft);
+
+                await app.setProperties(viewport.id, {theme: 'neo-theme-sophie-light'});
+                await expect(dialog).toHaveClass(/\bneo-theme-sophie-light\b/);
+                await expect(dialog).toHaveCSS('color-scheme', 'light');
+                await expect.poll(readFocusPaint).toBe(lightPaint);
                 expect(await readEditor()).toEqual(original);
                 expect(await readComposition()).toEqual(draft);
 
