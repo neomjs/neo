@@ -99,11 +99,27 @@ class MainContainerController extends ComponentController {
      */
     isOwnedWindow(data) {
         const me                                 = this,
-              {appName}                          = data,
+              {appName, windowId}                = data,
               ownerWindowId                      = me.windowId ?? me.component?.windowId,
               {companionAppName, primaryAppName} = me.constructor;
 
-        return appName === companionAppName || (appName === primaryAppName && data.windowId === ownerWindowId)
+        if (appName === primaryAppName) {
+            return windowId === ownerWindowId
+        }
+
+        if (appName !== companionAppName) {
+            return false
+        }
+
+        const requestedOwner = new URLSearchParams(Neo.windowConfigs?.[windowId]?.url?.search).get('ownerWindowId');
+
+        if (requestedOwner) {
+            return requestedOwner === String(ownerWindowId)
+        }
+
+        const companionView = Neo.apps[windowId]?.mainView;
+
+        return Boolean(companionView && (!companionView.ownerWindowId || companionView.ownerWindowId === ownerWindowId))
     }
 
     /**
@@ -113,13 +129,18 @@ class MainContainerController extends ComponentController {
      * @param {String|Number} data.windowId
      */
     onAppConnect(data) {
-        let me         = this,
-            name       = data.appName,
-            {windowId} = data,
+        let me            = this,
+            name          = data.appName,
+            {windowId}    = data,
+            ownerWindowId = me.windowId ?? me.component?.windowId,
             stateProvider, view;
 
         if (me.isDestroyed || !me.isOwnedWindow(data)) {
             return
+        }
+
+        if (name === me.constructor.companionAppName && Neo.apps[windowId]?.mainView) {
+            Neo.apps[windowId].mainView.ownerWindowId = ownerWindowId
         }
 
         NeoArray.add(me.connectedApps, name);
