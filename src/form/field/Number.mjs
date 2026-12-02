@@ -264,7 +264,7 @@ class Number extends Text {
 
     /**
      * Checks whether value aligns with stepSize relative to minValue (or 0 when minValue is null).
-     * Scales inputs to integers so floating-point precision drift does not affect decimal steps.
+     * Uses exact BigInt decimal scaling so neither large offsets nor tiny exponents lose precision.
      * @param {Number|null} value
      * @returns {Boolean}
      */
@@ -275,7 +275,7 @@ class Number extends Text {
 
         let me                   = this,
             {minValue, stepSize} = me,
-            base, digits, factor, scaledBase, scaledStep, scaledValue;
+            base, baseDec, minExponent, scaledBase, scaledStep, scaledValue, stepDec, valueDec;
 
         if (
             !Neo.isNumber(value)    || !globalThis.Number.isFinite(value)    ||
@@ -286,32 +286,42 @@ class Number extends Text {
         }
 
         base        = Neo.isNumber(minValue) && globalThis.Number.isFinite(minValue) ? minValue : 0;
-        digits      = Math.max(me.getDecimalPlaces(value), me.getDecimalPlaces(base), me.getDecimalPlaces(stepSize));
-        factor      = 10 ** digits;
-        scaledValue = Math.round(value    * factor);
-        scaledBase  = Math.round(base     * factor);
-        scaledStep  = Math.round(stepSize * factor);
+        valueDec    = me.parseDecimal(value);
+        baseDec     = me.parseDecimal(base);
+        stepDec     = me.parseDecimal(stepSize);
+        minExponent = Math.min(valueDec.exponent, baseDec.exponent, stepDec.exponent);
+        scaledValue = valueDec.coefficient === 0n ? 0n : valueDec.coefficient * (10n ** BigInt(valueDec.exponent - minExponent));
+        scaledBase  = baseDec.coefficient  === 0n ? 0n : baseDec.coefficient  * (10n ** BigInt(baseDec.exponent  - minExponent));
+        scaledStep  = stepDec.coefficient  === 0n ? 0n : stepDec.coefficient  * (10n ** BigInt(stepDec.exponent  - minExponent));
 
-        if (scaledStep === 0) {
+        if (scaledStep === 0n) {
             return false
         }
 
-        return (scaledValue - scaledBase) % scaledStep === 0
+        return (scaledValue - scaledBase) % scaledStep === 0n
     }
 
     /**
-     * Returns the number of decimal places of a finite number, accounting for scientific notation.
+     * Parses a finite number into an exact `{coefficient, exponent}` BigInt decimal representation.
      * @param {Number} value
-     * @returns {Number}
+     * @returns {{coefficient: BigInt, exponent: Number}}
      */
-    getDecimalPlaces(value) {
-        let match = String(value).match(/(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/);
+    parseDecimal(value) {
+        let match = String(value).match(/^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/);
 
         if (!match) {
-            return 0
+            return {coefficient: 0n, exponent: 0}
         }
 
-        return Math.max(0, (match[1]?.length || 0) - parseInt(match[2] || '0', 10))
+        let [, sign, intPart, fracPart='', expPart='0'] = match,
+            exponent                                   = parseInt(expPart, 10) - fracPart.length,
+            coefficient                                = BigInt(intPart + fracPart);
+
+        if (sign === '-' && coefficient !== 0n) {
+            coefficient = -coefficient
+        }
+
+        return {coefficient, exponent}
     }
 
     /**

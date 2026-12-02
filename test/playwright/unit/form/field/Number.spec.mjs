@@ -125,8 +125,10 @@ test.describe('Neo.form.field.Number', () => {
     });
 
     test('fitsStepSize supports scientific notation steps and values', () => {
-        const step1e4 = createField({minValue: 0, maxValue: 1, stepSize: 1e-4});
-        const step1e7 = createField({minValue: 0, maxValue: 1, stepSize: 1e-7});
+        const step1e4   = createField({minValue: 0,     maxValue: 1, stepSize: 1e-4});
+        const step1e7   = createField({minValue: 0,     maxValue: 1, stepSize: 1e-7});
+        const step1e310 = createField({minValue: 0,     maxValue: 1, stepSize: 1e-310});
+        const tinyMin   = createField({minValue: 1e-17, maxValue: 1, stepSize: 0.1});
 
         expect(step1e4.fitsStepSize(0)).toBe(true);
         expect(step1e4.fitsStepSize(0.0001)).toBe(true);
@@ -137,6 +139,14 @@ test.describe('Neo.form.field.Number', () => {
         expect(step1e7.fitsStepSize(1e-7)).toBe(true);
         expect(step1e7.fitsStepSize(3e-7)).toBe(true);
         expect(step1e7.fitsStepSize(1.5e-7)).toBe(false);
+
+        expect(step1e310.fitsStepSize(0)).toBe(true);
+        expect(step1e310.fitsStepSize(1e-310)).toBe(true);
+        expect(step1e310.fitsStepSize(3e-310)).toBe(true);
+        expect(step1e310.fitsStepSize(1.5e-310)).toBe(false);
+
+        expect(tinyMin.fitsStepSize(1e-17)).toBe(true);
+        expect(tinyMin.fitsStepSize(0.3)).toBe(false);
     });
 
     test('fitsStepSize aligns steps against non-zero and negative minValue', () => {
