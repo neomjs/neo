@@ -105,7 +105,7 @@ test.describe('Global element typography — a nested classic scope declines, an
         ).toBe(UA_MARK_BG)
     });
 
-    test('selection uses the neo roles and the nested classic scope uses system highlight colors', async ({page}) => {
+    test('selection uses the neo roles and the nested classic and cyberpunk scopes use system highlight colors', async ({page}) => {
         const readSelection = (id, colors) => page.locator(`#${id}`).evaluate((node, styles) => {
             // Resolve light-dark() through real color properties in the same theme scope.
             const sample = document.createElement('span');
@@ -142,6 +142,39 @@ test.describe('Global element typography — a nested classic scope declines, an
             });
 
             expect(actual, 'Nested classic selection matches both system colors').toEqual(expected)
+        }).toPass({timeout: 5000})
+
+        // The fixture mounts no cyberpunk scope, so this test composes one itself: the
+        // built cyberpunk sheet, then a scope element nested inside the neo viewport,
+        // alongside the classic scope.
+        await page.addStyleTag({path: 'dist/development/css/theme-cyberpunk/Global.css'});
+        await page.evaluate(() => {
+            const scope = document.createElement('div');
+            scope.id = 'cyberpunk-scope';
+            scope.className = 'neo-theme-cyberpunk';
+
+            const heading = document.createElement('h1');
+            heading.id = 'inner-cyberpunk-h1';
+            heading.textContent = 'Heading';
+            scope.append(heading);
+
+            document.getElementById('global-typography-nesting-viewport').append(scope);
+        });
+
+        await expect.poll(() => page.locator('#cyberpunk-scope').evaluate(node => {
+            return getComputedStyle(node).getPropertyValue('--neo-global-selection-background-color').trim()
+        }), {message: 'Cyberpunk sheet composed and in effect'}).toBe('Highlight');
+
+        await expect(page.locator('#inner-cyberpunk-h1')).toBeVisible();
+        await expect(page.locator('#cyberpunk-scope')).toHaveClass(/neo-theme-cyberpunk/);
+
+        await expect(async () => {
+            const {actual, expected} = await readSelection('inner-cyberpunk-h1', {
+                backgroundColor: 'Highlight',
+                color          : 'HighlightText'
+            });
+
+            expect(actual, 'Nested cyberpunk selection matches both system colors').toEqual(expected)
         }).toPass({timeout: 5000})
     });
 
