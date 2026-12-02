@@ -5,7 +5,7 @@ import Card      from './Base.mjs';
 import Row       from './Row.mjs';
 
 /**
- * @summary Shows a bottom sheet with its handle and snap points; it docks to the window's lower edge.
+ * @summary Shows a bottom sheet with handle, structured summary items, and direct snap-point triggers.
  * @class Neo.examples.theme.kitchenSink.card.Sheet
  * @extends Neo.examples.theme.kitchenSink.card.Base
  */
@@ -32,18 +32,30 @@ class SheetCard extends Card {
          */
         items: {
             heading: {text: 'Sheet'},
-            purpose: {text: 'Holds secondary content at the lower edge: a handle, snap points and its body.'},
+            purpose: {text: 'Holds secondary content at the lower edge with drag handle, action list and snap controls.'},
             body   : {items: [{
                 module: Row,
-                items : [{module: Button, handler: 'onToggleSheet', iconCls: 'fa fa-arrow-up', text: 'Toggle sheet'}]
+                items : [
+                    {module: Button, handler: 'onToggleSheet', iconCls: 'fa-solid fa-arrow-up', text: 'Toggle sheet', ui: 'primary'},
+                    {module: Button, handler: 'onSnapSheet',   snapIndex: 0, text: 'Peek (96px)', ui: 'secondary'},
+                    {module: Button, handler: 'onSnapSheet',   snapIndex: 1, text: 'Half (40dvh)'}
+                ]
             }, {
                 module    : Sheet,
-                ariaLabel : 'Places nearby',
+                ariaLabel : 'Release checklist',
                 hidden    : true,
                 reference : 'sheet',
                 snapIndex : 1,
                 snapPoints: [96, '40dvh'],
-                items     : [{module: Component, cls: ['neo-kitchen-sink-text'], text: 'Thirty places nearby. Drag the handle to resize the sheet.'}]
+                items     : [{
+                    module: Component,
+                    cls   : ['neo-kitchen-sink-text'],
+                    text  : 'Drag the handle to resize between 96px peek and 40dvh expanded sheet height.'
+                }, {
+                    module: Component,
+                    cls   : ['neo-kitchen-sink-text'],
+                    text  : '17 palettes verified · 211 roles aligned · zero accessibility contrast regressions.'
+                }]
             }]}
         },
         /**

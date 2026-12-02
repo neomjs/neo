@@ -1,5 +1,6 @@
 import Button                  from '../../../../src/button/Base.mjs';
 import Container               from '../../../../src/container/Base.mjs';
+import EnvironmentControl      from './EnvironmentControl.mjs';
 import Example                 from '../../model/Example.mjs';
 import ExampleCatalog          from '../../connection/ExampleCatalog.mjs';
 import ExampleGroupStore       from '../../store/ExampleGroups.mjs';
@@ -33,8 +34,10 @@ class MainContainer extends Container {
          * @member {Object} bind
          */
         bind: {
-            catalogMode: data => data.catalogMode,
-            findQuery  : data => data.findQuery
+            catalogMode      : data => data.catalogMode,
+            environmentFilter: data => data.environmentFilter,
+            findQuery        : data => data.findQuery,
+            viewportSize     : data => data.size
         },
         /**
          * The builds the section can open its examples in. `text` names a build in the menu and, after
@@ -64,6 +67,12 @@ class MainContainer extends Container {
          * @reactive
          */
         controller: MainContainerController,
+        /**
+         * The selected device-environment filter, bound to the state provider's `environmentFilter`.
+         * @member {String} environmentFilter_='all'
+         * @reactive
+         */
+        environmentFilter_: 'all',
         /**
          * Live cross-group search query, bound to the state provider's `findQuery`. Stays out of URL history.
          * @member {String} findQuery_=''
@@ -120,18 +129,26 @@ class MainContainer extends Container {
         stateProvider: {
             module: StateProvider,
             data  : {
-                catalogMode    : 'dist_prod',
-                featuredCount  : 0,
-                featuredMatches: null,
-                findQuery      : '',
-                matchCounts    : null,
-                publishedCount : 0
+                catalogMode      : 'dist_prod',
+                environmentFilter: 'all',
+                featuredCount    : 0,
+                featuredMatches  : null,
+                filteredCount    : 0,
+                findQuery        : '',
+                matchCounts      : null,
+                publishedCount   : 0
             },
             stores: {
                 catalog: {module: ExampleStore, pipeline: {connection: {module: ExampleCatalog, url: '../../apps/portal/resources/data/examples/index.json'}}},
                 groups : {module: ExampleGroupStore}
             }
-        }
+        },
+        /**
+         * Current responsive Portal viewport size (`'x-small'`, `'small'`, `'medium'`, `'large'`, or `null`).
+         * @member {String|null} viewportSize_=null
+         * @reactive
+         */
+        viewportSize_: null
     }
 
     /** @summary Tracks whether `'/'` is registered with `Neo.main.DomEvents#registerPreventDefaultKeys`. */
@@ -174,6 +191,24 @@ class MainContainer extends Container {
             me.getGroupPages().forEach(page => page.getLists().forEach(list => {list.store.getFilter('catalogMode').value = value}));
             me.getController().publishGroups();
             // A build whose groups equal the last build's reloads no group store, so the actions do not wait for one
+            me.getOverview().updateActions()
+        }
+    }
+
+    /**
+     * @summary Updates the overview and every group page's `environmentFilter` filter, republishes the groups,
+     * and refreshes the overview's actions.
+     * @param {String} value
+     * @param {String|undefined} oldValue
+     * @protected
+     */
+    afterSetEnvironmentFilter(value, oldValue) {
+        let me = this;
+
+        if (me.isConstructed) {
+            me.getOverview().getList().store.getFilter('environmentFilter').value = value;
+            me.getGroupPages().forEach(page => page.getLists().forEach(list => {list.store.getFilter('environmentFilter').value = value}));
+            me.getController().publishGroups();
             me.getOverview().updateActions()
         }
     }
@@ -229,6 +264,16 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Delegates viewport size changes to the controller for mobile default device filtering.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetViewportSize(value, oldValue) {
+        this.isConstructed && this.getController().onViewportSizeChange(value)
+    }
+
+    /**
      * @summary The build control the overview and every group page show: one button whose menu selects the build,
      * labelled as the setting it is, "Examples open in:" and the selected build. On a phone (`size: 'x-small'`) the
      * label drops "Examples", so the control keeps its place beside the heading instead of taking a row of its own.
@@ -250,6 +295,17 @@ class MainContainer extends Container {
     }
 
     /**
+     * @summary Creates the device-environment filter control shared across the overview, group pages, and search results.
+     * @returns {Object}
+     */
+    createEnvironmentControl() {
+        return {
+            module: EnvironmentControl,
+            flex  : 'none'
+        }
+    }
+
+    /**
      * @summary Creates one synchronized find input shared between desktop sidebar and phone crumb surfaces.
      * @param {String} reference
      * @param {Number|String} [flex='none']
@@ -257,8 +313,17 @@ class MainContainer extends Container {
      */
     createFindField(reference, flex='none') {
         return {
-            module         : SearchField,
-            bind           : {placeholderText: data => data.publishedCount > 0 ? `Search ${data.publishedCount} examples…  /` : 'Search examples…  /'},
+            module: SearchField,
+            bind  : {placeholderText: data => {
+                const count   = data.filteredCount,
+                      isPhone = data.size === 'x-small',
+                      suffix  = isPhone ? '' : '  /',
+                      scope   = data.environmentFilter === 'phone'   ? 'phone-ready'
+                              : data.environmentFilter === 'desktop' ? 'desktop-only'
+                              : 'examples';
+
+                return count > 0 ? `Search ${count} ${scope}…${suffix}` : `Search ${scope}…${suffix}`
+            }},
             clearable      : true,
             cls            : ['portal-examples-find-field'],
             domListeners   : {keydown: this.onFindFieldKeyDown, scope: this},
@@ -286,18 +351,20 @@ class MainContainer extends Container {
               catalog = me.getCatalogStore();
 
         return {
-            module      : GroupPage,
-            buildControl: me.createBuildControl(),
-            family      : group.family,
+            module            : GroupPage,
+            buildControl      : me.createBuildControl(),
+            environmentControl: me.createEnvironmentControl(),
+            family            : group.family,
             group,
-            reference   : 'examples-' + group.route.slice('/examples/'.length) + '-page',
-            listStore   : {
+            reference         : 'examples-' + group.route.slice('/examples/'.length) + '-page',
+            listStore         : {
                 module  : ExampleStore,
                 model   : catalog.model,
                 sourceId: catalog.id,
                 filters : [
-                    {property: 'family',      fields: ['alsoIn', 'family'],                    value: group.family,   filterBy: ({item, value}) => !Example.belongsTo(item, value)},
-                    {property: 'catalogMode', fields: ['hidden', 'hiddenIn', 'image', 'urls'], value: me.catalogMode, filterBy: ({item, value}) => !Example.publishes(item, value)}
+                    {property: 'family',            fields: ['alsoIn', 'family'],                    value: group.family,         filterBy: ({item, value}) => !Example.belongsTo(item, value)},
+                    {property: 'catalogMode',       fields: ['hidden', 'hiddenIn', 'image', 'urls'], value: me.catalogMode,       filterBy: ({item, value}) => !Example.publishes(item, value)},
+                    {property: 'environmentFilter', fields: ['environments'],                        value: me.environmentFilter, filterBy: ({item, value}) => !Example.matchesEnvironment(item, value)}
                 ]
             }
         }
@@ -375,19 +442,29 @@ class MainContainer extends Container {
             layout   : {ntype: 'card', activeIndex: 0, removeInactiveCards: false},
             reference: 'examples-stage',
             items    : [{
-                module      : Overview,
-                buildControl: me.createBuildControl(),
-                catalogMode : me.catalogMode,
-                catalogStore: me.getCatalogStore(),
-                groupStore  : me.getGroupStore(),
+                module            : Overview,
+                buildControl      : me.createBuildControl(),
+                catalogMode       : me.catalogMode,
+                catalogStore      : me.getCatalogStore(),
+                environmentControl: me.createEnvironmentControl(),
+                environmentFilter : me.environmentFilter,
+                groupStore        : me.getGroupStore(),
                 groupTitles,
-                reference   : 'examples-overview'
+                reference         : 'examples-overview'
             }, {
-                module      : SearchResults,
-                buildControl: me.createBuildControl(),
-                catalogStore: me.getCatalogStore(),
-                reference   : 'examples-search-results'
+                module            : SearchResults,
+                buildControl      : me.createBuildControl(),
+                catalogStore      : me.getCatalogStore(),
+                environmentControl: me.createEnvironmentControl(),
+                reference         : 'examples-search-results'
             }]
+        }, {
+            ntype    : 'component',
+            cls      : ['portal-examples-sr-only'],
+            flex     : 'none',
+            reference: 'environment-status',
+            role     : 'status',
+            vdom     : {tag: 'p', 'aria-live': 'polite', 'aria-atomic': 'true', text: ''}
         }];
 
         super.createItems();

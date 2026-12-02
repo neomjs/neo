@@ -66,8 +66,7 @@
         .flip-card-front, .flip-card-back {
             position: absolute;
             width: 100%;
-            height: 100%;
-            -webkit-backface-visibility: hidden; /* Safari */
+            height             : 100%;
             backface-visibility: hidden;
         }
 

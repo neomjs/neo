@@ -57,6 +57,16 @@ class Overview extends Container {
          */
         compactLead_: false,
         /**
+         * The device-environment control config, from `Portal.view.examples.MainContainer#createEnvironmentControl()`.
+         * @member {Object|null} environmentControl=null
+         */
+        environmentControl: null,
+        /**
+         * Initial device-environment filter passed from `Portal.view.examples.MainContainer`.
+         * @member {String} environmentFilter='all'
+         */
+        environmentFilter: 'all',
+        /**
          * The theme the actions open their examples in: the Portal's theme on screen.
          * @member {String|null} exampleTheme_=null
          * @reactive
@@ -94,8 +104,8 @@ class Overview extends Container {
          * @member {Object[]} actions
          */
         actions: [
-            {record: 'grid-big-data', text: 'Open the 100,000 × 200 grid', iconCls: 'fa fa-play', ui: 'primary'},
-            {record: 'workstation',   text: 'or the Workstation',          iconCls: 'fa fa-arrow-right', iconPosition: 'right', ui: 'tertiary'}
+            {record: 'grid-big-data', text: 'Open the 100,000 × 200 grid', soloText: 'Open the 100,000 × 200 grid', iconCls: 'fa fa-play',        iconPosition: 'left',  ui: 'primary'},
+            {record: 'workstation',   text: 'or the Workstation',          soloText: 'Open the Workstation',        iconCls: 'fa fa-arrow-right', iconPosition: 'right', ui: 'tertiary'}
         ]
     }
 
@@ -155,7 +165,7 @@ class Overview extends Container {
                 cls   : ['portal-examples-overview-actions'],
                 flex  : 'none',
                 layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
-                items : me.actions.map(({record, ...action}) => ({
+                items : me.actions.map(({record, soloText, ...action}) => ({
                     module   : Button,
                     ...action,
                     flex     : 'none',
@@ -176,7 +186,10 @@ class Overview extends Container {
                     {tag: 'span',  text: 'Start here'},
                     {tag: 'small', text: 'featured live demonstrations'}
                 ]}
-            }, {
+            }, ...(me.environmentControl ? [{
+                ...me.environmentControl,
+                flex: 'none'
+            }] : []), {
                 ...me.buildControl,
                 flex: 'none'
             }]
@@ -196,8 +209,9 @@ class Overview extends Container {
                 model   : catalogStore.model,
                 sourceId: catalogStore.id,
                 filters : [
-                    {property: 'featured',    fields: ['featured'],                             value: true,        filterBy: ({item}) => !item.featured},
-                    {property: 'catalogMode', fields: ['hidden', 'hiddenIn', 'image', 'urls'], value: catalogMode, filterBy: ({item, value}) => !Example.publishes(item, value)}
+                    {property: 'featured',          fields: ['featured'],                             value: true,                 filterBy: ({item}) => !item.featured},
+                    {property: 'catalogMode',       fields: ['hidden', 'hiddenIn', 'image', 'urls'], value: catalogMode,          filterBy: ({item, value}) => !Example.publishes(item, value)},
+                    {property: 'environmentFilter', fields: ['environments'],                        value: me.environmentFilter, filterBy: ({item, value}) => !Example.matchesEnvironment(item, value)}
                 ]
             }
         }, {
@@ -258,16 +272,27 @@ class Overview extends Container {
      * and points the actions at the selected build.
      */
     onGroupsLoad() {
-        const me           = this,
-              {groupStore} = me,
-              intro        = me.down({reference: 'overview-intro'}),
-              indexHeading = me.down({reference: 'overview-index-heading'}),
-              groups       = groupStore.getCount();
-        let examples = 0;
+        const me                = this,
+              {groupStore}      = me,
+              intro             = me.down({reference: 'overview-intro'}),
+              indexHeading      = me.down({reference: 'overview-index-heading'}),
+              groups            = groupStore.getCount(),
+              environmentFilter = me.getStateProvider()?.getData('environmentFilter') || me.environmentFilter || 'all',
+              scope             = environmentFilter === 'phone'   ? 'phone-ready'
+                                : environmentFilter === 'desktop' ? 'desktop-only'
+                                : 'live';
+        let examples       = 0,
+            matchingGroups = 0;
 
-        groupStore.forEach(group => {examples += group.count});
+        groupStore.forEach(group => {
+            examples += group.count;
 
-        intro.vdom.cn[1].text = `${examples} live examples in ${groups} groups`;
+            if (group.count + group.crossCount > 0) {
+                matchingGroups++
+            }
+        });
+
+        intro.vdom.cn[1].text = `${examples} ${scope} examples in ${environmentFilter === 'all' ? groups : matchingGroups} groups`;
         intro.update();
 
         indexHeading.vdom.cn[0].text = `All ${groups} groups`;
@@ -277,21 +302,32 @@ class Overview extends Container {
     }
 
     /**
-     * @summary Points each action at its record in the selected build, opened in the Portal's theme, and hides an
-     * action whose record does not publish there.
+     * @summary Points each action at its record in the selected build, opened in the Portal's theme, hides an
+     * action whose record does not publish or match the active device filter, and promotes a sole visible action
+     * to primary styling with its `soloText`.
      */
     updateActions() {
-        const me          = this,
-              provider    = me.getStateProvider(),
-              catalogMode = provider.getData('catalogMode'),
-              catalog     = provider.getStore('catalog');
+        const me                = this,
+              provider          = me.getStateProvider(),
+              catalogMode       = provider.getData('catalogMode'),
+              environmentFilter = provider.getData('environmentFilter') || me.environmentFilter || 'all',
+              catalog           = provider.getStore('catalog'),
+              entries           = me.actions.map(action => {
+                  const item    = catalog.get(action.record),
+                        visible = Boolean(item && Example.publishes(item, catalogMode) && Example.matchesEnvironment(item, environmentFilter));
 
-        me.actions.forEach(({record}) => {
-            const item = catalog.get(record);
+                  return {action, item, visible}
+              }),
+              isSolo            = entries.filter(entry => entry.visible).length === 1;
 
-            me.down({reference: 'overview-action-' + record}).set({
-                hidden: !item || !Example.publishes(item, catalogMode),
-                url   : item ? Example.href(item, catalogMode, {theme: me.exampleTheme}) : null
+        entries.forEach(({action, item, visible}) => {
+            me.down({reference: 'overview-action-' + action.record}).set({
+                hidden      : !visible,
+                iconCls     : isSolo ? 'fa fa-play'                   : action.iconCls,
+                iconPosition: isSolo ? 'left'                         : action.iconPosition,
+                text        : isSolo ? action.soloText || action.text : action.text,
+                ui          : isSolo ? 'primary'                      : action.ui,
+                url         : item   ? Example.href(item, catalogMode, {theme: me.exampleTheme}) : null
             })
         })
     }

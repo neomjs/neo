@@ -409,11 +409,12 @@ test.describe('Portal Home AudienceDoors (Neural Link)', () => {
             const rect = node.getBoundingClientRect();
 
             return {
-                border      : getComputedStyle(node).borderTopColor,
-                motions     : Object.fromEntries(node.getAnimations({subtree: true}).filter(a => a.animationName?.startsWith('portal-glass-card-')).map(a => [a.animationName, a.effect.getComputedTiming().duration])),
-                light       : getComputedStyle(node, '::after').opacity,
-                position    : {left: rect.left, top: rect.top},
-                topBorderHit: node.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + 0.5))
+                border       : getComputedStyle(node).borderTopColor,
+                maskComposite: getComputedStyle(node, '::before').maskComposite,
+                motions      : Object.fromEntries(node.getAnimations({subtree: true}).filter(a => a.animationName?.startsWith('portal-glass-card-')).map(a => [a.animationName, a.effect.getComputedTiming().duration])),
+                light        : getComputedStyle(node, '::after').opacity,
+                position     : {left: rect.left, top: rect.top},
+                topBorderHit : node.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + 0.5))
             }
         });
 
@@ -432,6 +433,8 @@ test.describe('Portal Home AudienceDoors (Neural Link)', () => {
         expect(hovered.light).toBe('1');
         expect(Object.keys(hovered.motions).sort(), 'a glint crosses the glass and a lap runs the border').toEqual(['portal-glass-card-glint', 'portal-glass-card-sweep']);
         expect(Object.values(hovered.motions).every(duration => duration > 0)).toBe(true);
+        expect(hovered.maskComposite, 'the border sweep carves out the interior with standard exclude, not add or legacy xor').toMatch(/\bexclude\b/);
+        expect(hovered.maskComposite).not.toMatch(/\bxor\b/);
 
         // Keyboard focus inside the door gets the same treatment
         await page.mouse.move(5, 895);

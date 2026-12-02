@@ -119,26 +119,23 @@ test.describe('theme-census — the shape of the theme tree, as counts anyone ca
 
     test('shipped pairs are complete; a development pair can inherit only outstanding, recorded shared-package reads', async () => {
         const
-            {RUNTIME_PROPERTIES} = await import('../../../../buildScripts/util/themeCss.mjs'),
-            {generateTheme}      = await import('../../../../buildScripts/create/theme.mjs'),
-            census               = collect(),
-            project              = path.join(tmpRoot, 'reference-project'),
-            cssRoot              = path.join(project, 'resources/css'),
-            {version}            = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')),
-            inventory            = JSON.parse(fs.readFileSync(new URL('./fixtures/material-14.0-development-gaps.json', import.meta.url), 'utf8')),
-            known                = new Set(Object.entries(inventory).flatMap(([prefix, endings]) => endings.map(end => `--neo-${prefix}-${end}`)));
+            {RUNTIME_PROPERTIES, resolveThemeClassMap} = await import('../../../../buildScripts/util/themeCss.mjs'),
+            {generateTheme}                            = await import('../../../../buildScripts/create/theme.mjs'),
+            census                                     = collect(),
+            project                                    = path.join(tmpRoot, 'reference-project'),
+            cssRoot                                    = path.join(project, 'resources/css'),
+            {version}                                  = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')),
+            inventory                                  = JSON.parse(fs.readFileSync(new URL('./fixtures/material-14.0-development-gaps.json', import.meta.url), 'utf8')),
+            known                                      = new Set(Object.entries(inventory).flatMap(([prefix, endings]) => endings.map(end => `--neo-${prefix}-${end}`)));
 
-        expect(census.pairs.map(({dark, light}) => [dark, light])).toEqual([
-            ['neo-theme-blue-slate-dark',  'neo-theme-blue-slate-light'],
-            ['neo-theme-dark',             'neo-theme-light'],
-            ['neo-theme-euclid-dark',      'neo-theme-euclid-light'],
-            ['neo-theme-julia-dark',       'neo-theme-julia-light'],
-            ['neo-theme-maryam-dark',      'neo-theme-maryam-light'],
-            ['neo-theme-material-dark',    'neo-theme-material-light'],
-            ['neo-theme-mnemosyne-dark',   'neo-theme-mnemosyne-light'],
-            ['neo-theme-neo-dark',         'neo-theme-neo-light'],
-            ['neo-theme-teal-alloy-dark',  'neo-theme-teal-alloy-light']
-        ]);
+        const catalog = resolveThemeClassMap({cssRoots: [path.join(repoRoot, 'resources/css')], includeWorkspaceMap: false}),
+              pairs   = Object.keys(catalog).sort().flatMap(dark => {
+                  const light = dark.replace(/-dark$/, '-light');
+
+                  return dark !== light && Object.hasOwn(catalog, light) ? [[dark, light]] : []
+              });
+
+        expect(census.pairs.map(({dark, light}) => [dark, light])).toEqual(pairs);
         expect(Object.values(census.themes).flatMap(theme => Object.values(theme.unresolved).flat()).filter(name => name in RUNTIME_PROPERTIES)).toEqual([]);
 
         // Use the real generator to measure what a role-only theme receives at this revision.

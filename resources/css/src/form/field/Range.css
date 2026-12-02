@@ -6,8 +6,8 @@
     }
 
     input[type=range] {
-        background-color  : transparent;
-        -webkit-appearance: none;
+        appearance      : none;
+        background-color: transparent;
 
         &:focus {
             outline: none;

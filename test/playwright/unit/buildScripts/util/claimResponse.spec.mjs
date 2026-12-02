@@ -2901,5 +2901,241 @@ test.describe('buildScripts/util/claimResponse', () => {
                 else process.env.GITHUB_WORKSPACE = prevWorkspace
             }
         });
+
+        test('workflow 422 fallback resolves standing across issue_comment, issues.opened, and pull_request_target with zero-API floor on double failure', async () => {
+            const
+                workflowPath  = path.resolve(process.cwd(), '.github/workflows/claim-responder.yml'),
+                raw           = fs.readFileSync(workflowPath, 'utf8'),
+                scriptBlock   = raw.split('script: |\n')[1].split('\n').map(line => line.slice(12)).join('\n'),
+                AsyncFunction = Object.getPrototypeOf(async function () {}).constructor,
+                runStep       = new AsyncFunction('github', 'context', 'core', scriptBlock),
+                prevWorkspace = process.env.GITHUB_WORKSPACE,
+                error422      = Object.assign(new Error('Validation Failed: The listed users cannot be searched.'), {status: 422}),
+                error500      = Object.assign(new Error('Internal Server Error'), {status: 500});
+
+            const mergedItems = count => Array.from({length: count}, (_, i) => ({
+                number      : 22000 + i,
+                pull_request: {merged_at: `2026-11-${String(i + 1).padStart(2, '0')}T10:00:00Z`}
+            }));
+
+            const runHarness = async ({
+                commentsSeed = [],
+                eventName,
+                heldIssues = [],
+                issueSeed,
+                listForOrgImpl = async () => [{name: 'neo', private: false}],
+                listForRepoStandingImpl = async () => [],
+                payload,
+                searchAuthorImpl
+            }) => {
+                const
+                    liveIssue         = {...issueSeed, assignees: [...(issueSeed.assignees || [])]},
+                    assigned          = [],
+                    created           = [],
+                    warnings          = [],
+                    orgSearchQueries  = [],
+                    listForOrgCalls   = [],
+                    standingRepoCalls = [];
+
+                const github = {
+                    graphql : async () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                    paginate: async (fn, args) => {
+                        if (fn === github.rest.issues.listComments) return [...commentsSeed];
+                        if (fn === github.rest.issues.listEvents)   return [];
+                        if (fn === github.rest.repos.listForOrg) {
+                            listForOrgCalls.push(args);
+                            return listForOrgImpl(args)
+                        }
+                        if (fn === github.rest.issues.listForRepo) {
+                            if (args.assignee) return heldIssues;
+                            standingRepoCalls.push(args);
+                            return listForRepoStandingImpl(args)
+                        }
+                        throw new Error('unexpected paginate call')
+                    },
+                    rest: {
+                        issues: {
+                            addAssignees: async args => {
+                                assigned.push(args);
+                                liveIssue.assignees = args.assignees.map(login => ({id: 9001, login}));
+                                return {data: liveIssue}
+                            },
+                            createComment: async args => { created.push(args); return {data: {}} },
+                            get          : async () => ({data: liveIssue}),
+                            listComments : Symbol('listComments'),
+                            listEvents   : Symbol('listEvents'),
+                            listForRepo  : Symbol('listForRepo')
+                        },
+                        repos : {
+                            getCollaboratorPermissionLevel: async () => ({data: {permission: 'read'}}),
+                            listForOrg                    : Symbol('listForOrg')
+                        },
+                        search: {
+                            issuesAndPullRequests: async ({q}) => {
+                                if (q.startsWith('org:')) {
+                                    orgSearchQueries.push(q);
+                                    return searchAuthorImpl(q)
+                                }
+                                return {data: {items: []}}
+                            }
+                        }
+                    }
+                };
+
+                await runStep(
+                    github,
+                    {eventName, payload, repo: {owner: 'neomjs', repo: 'neo'}},
+                    {info: () => {}, warning: msg => warnings.push(msg)}
+                );
+
+                return {assigned, created, listForOrgCalls, orgSearchQueries, standingRepoCalls, warnings}
+            };
+
+            process.env.GITHUB_WORKSPACE = process.cwd();
+            try {
+                // 1a. issue_comment.created: Search 422 -> repo-scan returns 1 merged PR -> welcome back
+                const claimOne   = comment('Beehtrix', '2026-11-29T10:00:00Z', '/claim', {association: 'NONE', id: 9001});
+                const commentOne = await runHarness({
+                    commentsSeed           : [claimOne],
+                    eventName              : 'issue_comment',
+                    issueSeed              : gfiIssue({number: 19143, state: 'open'}),
+                    listForRepoStandingImpl: async () => mergedItems(1),
+                    payload                : {action: 'created', comment: claimOne, issue: {number: 19143, state: 'open'}},
+                    searchAuthorImpl       : async () => { throw error422 }
+                });
+                expect(commentOne.assigned).toHaveLength(1);
+                expect(commentOne.created[0].body).toContain('welcome back');
+                expect(commentOne.warnings).toEqual([]);
+
+                // 1b. issue_comment.created: Search 422 -> repo-scan returns 5 merged PRs -> claimLimit = 2 admits 2nd claim
+                const heldOne     = [{labels: [{name: 'good first issue'}], number: 20717}];
+                const commentFive = await runHarness({
+                    commentsSeed           : [claimOne],
+                    eventName              : 'issue_comment',
+                    heldIssues             : heldOne,
+                    issueSeed              : gfiIssue({number: 19143, state: 'open'}),
+                    listForRepoStandingImpl: async () => mergedItems(5),
+                    payload                : {action: 'created', comment: claimOne, issue: {number: 19143, state: 'open'}},
+                    searchAuthorImpl       : async () => { throw error422 }
+                });
+                expect(commentFive.assigned).toEqual([{assignees: ['Beehtrix'], issue_number: 19143, owner: 'neomjs', repo: 'neo'}]);
+                expect(commentFive.created[0].body).toContain('Assigned to you');
+                expect(commentFive.created[0].body).toContain('welcome back');
+                expect(commentFive.warnings).toEqual([]);
+
+                // 2. issues.opened: Search 422 -> repo-scan returns 1 merged PR -> welcome back (even when association is NONE)
+                const openedIssue = {
+                    assignees         : [],
+                    author_association: 'NONE',
+                    body              : "Bug details.\n\nI'd like to fix this myself.",
+                    created_at        : '2026-11-29T10:00:00Z',
+                    labels            : [],
+                    number            : 22995,
+                    state             : 'open',
+                    user              : {id: 9001, login: 'Beehtrix', type: 'User'}
+                };
+                const openedOne = await runHarness({
+                    eventName              : 'issues',
+                    issueSeed              : openedIssue,
+                    listForRepoStandingImpl: async () => mergedItems(1),
+                    payload                : {action: 'opened', issue: openedIssue},
+                    searchAuthorImpl       : async () => { throw error422 }
+                });
+                expect(openedOne.assigned).toHaveLength(1);
+                expect(openedOne.created[0].body).toContain('welcome back');
+                expect(openedOne.warnings).toEqual([]);
+
+                // 3. pull_request_target (readClaimLimit): Search 422 -> repo-scan returns 5 merged PRs -> assigns 2nd curated target
+                const prPayload = {
+                    action      : 'opened',
+                    pull_request: {
+                        author_association: 'CONTRIBUTOR',
+                        body              : 'Resolves #19143',
+                        created_at        : '2026-11-29T10:05:00Z',
+                        number            : 22996,
+                        state             : 'open',
+                        user              : {id: 9001, login: 'Beehtrix', type: 'User'}
+                    }
+                };
+                const prFive = await runHarness({
+                    eventName              : 'pull_request_target',
+                    heldIssues             : heldOne,
+                    issueSeed              : gfiIssue({number: 19143, state: 'open'}),
+                    listForRepoStandingImpl: async () => mergedItems(5),
+                    payload                : prPayload,
+                    searchAuthorImpl       : async () => { throw error422 }
+                });
+                expect(prFive.assigned).toEqual([{assignees: ['Beehtrix'], issue_number: 19143, owner: 'neomjs', repo: 'neo'}]);
+                expect(prFive.warnings).toEqual([]);
+
+                // 4. Double failure (Search 422 + repo-scan failure, and non-422 Search 500):
+                //    author_association === 'CONTRIBUTOR' keeps welcomeBack = true and claimLimit = 1; NONE keeps welcome!
+                for (const failureArm of [
+                    {listForOrgImpl: async () => { throw new Error('org scan failed') }, searchAuthorImpl: async () => { throw error422 }},
+                    {searchAuthorImpl: async () => { throw error500 }}
+                ]) {
+                    for (const [association, expectedGreeting, unexpectedGreeting] of [
+                        ['CONTRIBUTOR', 'welcome back', 'welcome!'],
+                        ['NONE', 'welcome!', 'welcome back']
+                    ]) {
+                        const failOpened = await runHarness({
+                            eventName: 'issues',
+                            issueSeed: {...openedIssue, author_association: association},
+                            payload  : {action: 'opened', issue: {...openedIssue, author_association: association}},
+                            ...failureArm
+                        });
+                        expect(failOpened.created[0].body).toContain(expectedGreeting);
+                        expect(failOpened.created[0].body).not.toContain(unexpectedGreeting);
+                        expect(failOpened.warnings).toHaveLength(1);
+
+                        const assocClaim        = comment('Beehtrix', '2026-11-29T10:00:00Z', '/claim', {association, id: 9001});
+                        const failCommentUnheld = await runHarness({
+                            commentsSeed: [assocClaim],
+                            eventName   : 'issue_comment',
+                            issueSeed   : gfiIssue({number: 19143, state: 'open'}),
+                            payload     : {action: 'created', comment: assocClaim, issue: {number: 19143, state: 'open'}},
+                            ...failureArm
+                        });
+                        expect(failCommentUnheld.created[0].body).toContain(expectedGreeting);
+                        expect(failCommentUnheld.created[0].body).not.toContain(unexpectedGreeting);
+                        expect(failCommentUnheld.warnings).toHaveLength(1);
+
+                        const failCommentCapped = await runHarness({
+                            commentsSeed: [assocClaim],
+                            eventName   : 'issue_comment',
+                            heldIssues  : heldOne,
+                            issueSeed   : gfiIssue({number: 19143, state: 'open'}),
+                            payload     : {action: 'created', comment: assocClaim, issue: {number: 19143, state: 'open'}},
+                            ...failureArm
+                        });
+                        expect(failCommentCapped.assigned).toEqual([]);
+                        expect(failCommentCapped.created[0].body).toContain('You already hold #20717');
+                        expect(failCommentCapped.warnings).toHaveLength(1)
+                    }
+                }
+
+                // 5. Ordinary searchable user performs ONLY 1 Search call and 0 listForOrg / standing listForRepo calls
+                for (const [eventName, payload, issueSeed] of [
+                    ['issue_comment', {action: 'created', comment: claimOne, issue: {number: 19143, state: 'open'}}, gfiIssue({number: 19143, state: 'open'})],
+                    ['issues', {action: 'opened', issue: openedIssue}, openedIssue],
+                    ['pull_request_target', prPayload, gfiIssue({number: 19143, state: 'open'})]
+                ]) {
+                    const happy = await runHarness({
+                        commentsSeed    : eventName === 'issue_comment' ? [claimOne] : [],
+                        eventName,
+                        issueSeed,
+                        payload,
+                        searchAuthorImpl: async () => ({data: {incomplete_results: false, total_count: 2}})
+                    });
+                    expect(happy.orgSearchQueries).toEqual(['org:neomjs is:public is:pr is:merged author:Beehtrix']);
+                    expect(happy.listForOrgCalls).toEqual([]);
+                    expect(happy.standingRepoCalls).toEqual([]);
+                    expect(happy.warnings).toEqual([])
+                }
+            } finally {
+                if (prevWorkspace === undefined) delete process.env.GITHUB_WORKSPACE;
+                else process.env.GITHUB_WORKSPACE = prevWorkspace
+            }
+        });
     });
 });

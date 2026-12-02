@@ -37,6 +37,7 @@
         --neo-trigger-border-width               : 0px;
         --neo-trigger-color                      : var(--neo-portal-examples-muted-color);
         --neo-trigger-color-hover                : var(--neo-portal-examples-color);
+        --neo-trigger-width                      : 28px;
 
         margin  : 0;
         position: relative;
@@ -54,10 +55,6 @@
         .neo-textfield-input {
             font-size   : 14px;
             padding-left: 30px;
-        }
-
-        .neo-field-trigger {
-            width: 28px;
         }
     }
 
@@ -175,11 +172,37 @@
         }
     }
 
+    .portal-examples-sr-only {
+        border     : 0;
+        clip-path  : inset(50%);
+        height     : 1px;
+        margin     : 0;
+        overflow   : hidden;
+        padding    : 0;
+        position   : absolute;
+        white-space: nowrap;
+        width      : 1px;
+    }
+
     @media (max-width: 640px) {
         grid-template-columns: minmax(0, 1fr);
 
         .portal-examples-group-crumb:not(.neo-hidden) {
             display: flex;
+        }
+
+        .portal-examples-group-crumb > .portal-examples-find-field.neo-searchfield.neo-textfield {
+            --neo-textfield-input-padding: 4px 6px;
+
+            &::before {
+                font-size: 13px;
+                left     : 8px;
+            }
+
+            .neo-textfield-input {
+                font-size   : 13px;
+                padding-left: 26px;
+            }
         }
 
         .portal-examples-sidebar {

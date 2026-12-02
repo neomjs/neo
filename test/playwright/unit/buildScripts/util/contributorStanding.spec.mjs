@@ -10,12 +10,15 @@ import {
     badgeFolder,
     badgeLine,
     claimLimit,
+    countMergedPrItems,
     decideMergeComment,
     headsUpMarker,
     invitation,
+    isUnsearchableUserError,
     mergeMarker,
     nextIssues,
     parseOptOut,
+    resolveOrgMergedPrCount,
     standing
 } from '../../../../../buildScripts/util/contributorStanding.mjs';
 
@@ -38,12 +41,12 @@ const BADGE_URL = 'https://neomjs.com/badges/outside-dev-4242/';
 /**
  * A REST-shaped pull request, merged and from an outside contributor unless told otherwise.
  */
-const pullRequest = ({association = 'CONTRIBUTOR', login = 'Outside-Dev', merged = true, type = 'User'} = {}) => ({
+const pullRequest = ({association = 'CONTRIBUTOR', id = 4242, login = 'Outside-Dev', merged = true, mergedAt = '2026-11-14T10:00:00Z', number = 20999, type = 'User'} = {}) => ({
     author_association: association,
     merged,
-    merged_at         : '2026-11-14T10:00:00Z',
-    number            : 20999,
-    user              : {id: 4242, login, type}
+    merged_at         : mergedAt,
+    number,
+    user              : {id, login, type}
 });
 
 const candidate = (number, ...labels) => ({number, labels: labels.map(name => ({name}))});
@@ -276,6 +279,234 @@ test.describe('buildScripts/util/contributorStanding', () => {
         });
     });
 
+    test.describe('isUnsearchableUserError', () => {
+        test('recognizes HTTP 422 search-hidden user errors from message or response errors payload', () => {
+            expect(isUnsearchableUserError(Object.assign(new Error('Validation Failed: The listed users cannot be searched'), {status: 422}))).toBe(true);
+            expect(isUnsearchableUserError({
+                message : 'Validation Failed',
+                response: {
+                    data  : {errors: [{code: 'invalid', field: 'q', message: 'The listed users cannot be searched because the users do not exist or their profile is hidden.', resource: 'Search'}]},
+                    status: 422
+                }
+            })).toBe(true);
+        });
+
+        test('rejects non-422 errors and unrelated 422 validation errors', () => {
+            expect(isUnsearchableUserError(null)).toBe(false);
+            expect(isUnsearchableUserError(undefined)).toBe(false);
+            expect(isUnsearchableUserError(Object.assign(new Error('The listed users cannot be searched'), {status: 500}))).toBe(false);
+            expect(isUnsearchableUserError(Object.assign(new Error('The listed users cannot be searched'), {status: 403}))).toBe(false);
+            expect(isUnsearchableUserError(Object.assign(new Error('Validation Failed'), {
+                response: {data: {errors: [{code: 'invalid', field: 'title', message: 'The listed users cannot be searched', resource: 'Search'}]}},
+                status  : 422
+            }))).toBe(false);
+            expect(isUnsearchableUserError(Object.assign(new Error('Unprocessable Entity'), {status: 422}))).toBe(false)
+        });
+    });
+
+    test.describe('countMergedPrItems', () => {
+        test('counts merged pull requests and enforces strict < mergedBeforeMs', () => {
+            const
+                cutoff = Date.parse('2026-11-14T10:00:00Z'),
+                items  = [
+                    {number: 1, pull_request: {merged_at: '2026-11-14T09:59:59Z'}},
+                    {number: 2, pull_request: {merged_at: '2026-11-14T10:00:00Z'}},
+                    {number: 3, pull_request: {merged_at: '2026-11-14T10:00:01Z'}},
+                    {number: 4, pull_request: {merged_at: null}},
+                    {number: 5, pull_request: {merged_at: 'not-a-date'}},
+                    {number: 6}
+                ];
+
+            expect(countMergedPrItems(items)).toBe(3);
+            expect(countMergedPrItems(items, {mergedBeforeMs: cutoff})).toBe(1);
+            expect(countMergedPrItems(null)).toBe(0);
+            expect(countMergedPrItems(undefined)).toBe(0);
+            expect(() => countMergedPrItems(items, {mergedBeforeMs: NaN})).toThrow(TypeError);
+            expect(() => countMergedPrItems(items, {mergedBeforeMs: '2026-11-14T10:00:00Z'})).toThrow(TypeError)
+        });
+    });
+
+    test.describe('resolveOrgMergedPrCount', () => {
+        const makeSearchHiddenError = () => Object.assign(
+            new Error('Validation Failed: The listed users cannot be searched.'),
+            {
+                response: {
+                    data  : {errors: [{code: 'invalid', field: 'q', message: 'The listed users cannot be searched.', resource: 'Search'}]},
+                    status: 422
+                },
+                status: 422
+            }
+        );
+
+        test('validates login and mergedBeforeMs', async () => {
+            const github = {paginate: async () => [], rest: {search: {issuesAndPullRequests: async () => ({data: {incomplete_results: false, total_count: 0}})}}};
+
+            await expect(resolveOrgMergedPrCount({github, login: ''})).rejects.toThrow(TypeError);
+            await expect(resolveOrgMergedPrCount({github, login: '   '})).rejects.toThrow(TypeError);
+            await expect(resolveOrgMergedPrCount({github, login: null})).rejects.toThrow(TypeError);
+            await expect(resolveOrgMergedPrCount({github, login: 'alice', mergedBeforeMs: NaN})).rejects.toThrow(TypeError);
+            await expect(resolveOrgMergedPrCount({github, login: 'alice', mergedBeforeMs: Infinity})).rejects.toThrow(TypeError)
+        });
+
+        test('uses 1 Search call and 0 repo calls on the happy path', async () => {
+            let   listForOrgCalls = 0;
+            const queries         = [];
+            const github          = {
+                paginate: async () => { listForOrgCalls++; return [] },
+                rest    : {
+                    repos : {listForOrg: Symbol('listForOrg')},
+                    search: {
+                        issuesAndPullRequests: async ({q}) => {
+                            queries.push(q);
+                            return {data: {incomplete_results: false, total_count: 7}}
+                        }
+                    }
+                }
+            };
+
+            await expect(resolveOrgMergedPrCount({github, login: 'alice'})).resolves.toEqual({count: 7, via: 'search'});
+            expect(queries).toEqual(['org:neomjs is:public is:pr is:merged author:alice']);
+            expect(listForOrgCalls).toBe(0);
+
+            // requireExplicitComplete: true rejects omitted incomplete_results, while default allows it
+            const omittedGithub = {
+                paginate: async () => [],
+                rest    : {search: {issuesAndPullRequests: async () => ({data: {total_count: 3}})}}
+            };
+            await expect(resolveOrgMergedPrCount({github: omittedGithub, login: 'alice'})).resolves.toEqual({count: 3, via: 'search'});
+            await expect(resolveOrgMergedPrCount({github: omittedGithub, login: 'alice', requireExplicitComplete: true})).rejects.toThrow('incomplete or invalid')
+        });
+
+        test('falls back to bounded public repo scan on 422, skips private repos, and honors mergedBeforeMs and 410 pulls.list', async () => {
+            const
+                cutoff        = Date.parse('2026-11-14T10:00:00Z'),
+                infoLogs      = [],
+                scannedRepos  = [],
+                pullsListArgs = [];
+            let
+                active = 0,
+                peak   = 0;
+
+            const closedByRepo = {
+                neo: [
+                    {number: 10, pull_request: {merged_at: '2026-11-10T10:00:00Z'}},
+                    {number: 11, pull_request: {merged_at: '2026-11-14T10:00:00Z'}},
+                    {number: 12, pull_request: {merged_at: '2026-11-15T10:00:00Z'}},
+                    {number: 13}
+                ],
+                pages: [
+                    {number: 20, pull_request: {merged_at: '2026-11-01T00:00:00Z'}},
+                    {number: 21, pull_request: {merged_at: null}}
+                ],
+                empty: []
+            };
+
+            const github = {
+                paginate: async (fn, args) => {
+                    if (fn === github.rest.repos.listForOrg) {
+                        expect(args).toEqual({org: 'neomjs', per_page: 100, type: 'public'});
+                        return [
+                            {name: 'neo', private: false},
+                            {name: 'pages', private: false},
+                            {name: 'secret', private: true},
+                            {name: 'no-issues', private: false},
+                            {name: 'empty', private: false},
+                            null
+                        ]
+                    }
+                    if (fn === github.rest.issues.listForRepo) {
+                        scannedRepos.push(args.repo);
+                        active++;
+                        peak = Math.max(peak, active);
+                        await Promise.resolve();
+                        active--;
+
+                        if (args.repo === 'no-issues') {
+                            throw Object.assign(new Error('Issues are disabled for this repo'), {status: 410})
+                        }
+                        return closedByRepo[args.repo] || []
+                    }
+                    if (fn === github.rest.pulls.list) {
+                        pullsListArgs.push(args);
+                        return [
+                            {merged_at: '2026-11-12T08:00:00Z', user: {login: 'Beehtrix'}},
+                            {merged_at: '2026-11-14T10:00:00Z', user: {login: 'beehtrix'}},
+                            {merged_at: '2026-11-11T08:00:00Z', user: {login: 'someone-else'}},
+                            {merged_at: null, user: {login: 'beehtrix'}}
+                        ]
+                    }
+                    throw new Error('unexpected paginate target')
+                },
+                rest: {
+                    issues: {listForRepo: Symbol('listForRepo')},
+                    pulls : {list: Symbol('pulls.list')},
+                    repos : {listForOrg: Symbol('listForOrg')},
+                    search: {
+                        issuesAndPullRequests: async () => {
+                            throw makeSearchHiddenError()
+                        }
+                    }
+                }
+            };
+
+            const result = await resolveOrgMergedPrCount({
+                concurrency   : 2,
+                github,
+                logger        : {info: msg => infoLogs.push(msg)},
+                login         : 'beehtrix',
+                mergedBeforeMs: cutoff
+            });
+
+            expect(result).toEqual({count: 3, via: 'repo-scan'});
+            expect(scannedRepos).not.toContain('secret');
+            expect(scannedRepos.sort()).toEqual(['empty', 'neo', 'no-issues', 'pages']);
+            expect(pullsListArgs).toEqual([{owner: 'neomjs', per_page: 100, repo: 'no-issues', state: 'closed'}]);
+            expect(peak).toBeLessThanOrEqual(2);
+            expect(infoLogs).toEqual(['Search rejected author:beehtrix with 422; falling back to public repository scan across neomjs.'])
+        });
+
+        test('rethrows non-422 errors and incomplete results without scanning, and rethrows mid-scan failures', async () => {
+            let listForOrgCalls = 0;
+
+            for (const responder of [
+                async () => { throw Object.assign(new Error('Forbidden'), {status: 403}) },
+                async () => { throw Object.assign(new Error('Server Error'), {status: 500}) },
+                async () => ({data: {incomplete_results: true, total_count: 0}})
+            ]) {
+                const github = {
+                    paginate: async () => { listForOrgCalls++; return [] },
+                    rest    : {
+                        repos : {listForOrg: Symbol('listForOrg')},
+                        search: {issuesAndPullRequests: responder}
+                    }
+                };
+
+                await expect(resolveOrgMergedPrCount({github, login: 'beehtrix'})).rejects.toThrow();
+                expect(listForOrgCalls).toBe(0)
+            }
+
+            const midScanGithub = {
+                paginate: async (fn, args) => {
+                    if (fn === midScanGithub.rest.repos.listForOrg) {
+                        return [{name: 'neo', private: false}, {name: 'pages', private: false}]
+                    }
+                    if (fn === midScanGithub.rest.issues.listForRepo) {
+                        if (args.repo === 'pages') throw Object.assign(new Error('rate limit'), {status: 502});
+                        return [{number: 1, pull_request: {merged_at: '2026-11-10T10:00:00Z'}}]
+                    }
+                    throw new Error('unexpected paginate')
+                },
+                rest: {
+                    issues: {listForRepo: Symbol('listForRepo')},
+                    repos : {listForOrg: Symbol('listForOrg')},
+                    search: {issuesAndPullRequests: async () => { throw makeSearchHiddenError() }}
+                }
+            };
+
+            await expect(resolveOrgMergedPrCount({github: midScanGithub, login: 'beehtrix'})).rejects.toThrow('rate limit')
+        });
+    });
+
     test.describe('.github/workflows/merge-comment.yml', () => {
         const
             raw           = fs.readFileSync(path.resolve(process.cwd(), '.github/workflows/merge-comment.yml'), 'utf8'),
@@ -286,22 +517,29 @@ test.describe('buildScripts/util/contributorStanding', () => {
         /**
          * Runs the workflow's script against a stand-in GitHub, recording every query, post and warning.
          */
-        const run = async ({author = {}, comments = [], eventName = 'pull_request_target', folderStatus = 404, incomplete = () => false, inputs, optOutText = '[]', paths = ENGINE, permission = 'read', repo = 'neo', searchError} = {}) => {
-            const calls = {contents: [], inFlight: 0, info: [], peakSearches: 0, permissions: [], posted: [], queries: [], summary: [], warnings: []};
+        const run = async ({author = {}, comments = [], eventName = 'pull_request_target', folderStatus = 404, incomplete = () => false, inputs, listClosedPulls = () => [], listForOrg = () => [], listForRepo = () => [], optOutText = '[]', paths = ENGINE, permission = 'read', repo = 'neo', searchAuthorError, searchError} = {}) => {
+            const
+                pr    = pullRequest(author),
+                calls = {contents: [], inFlight: 0, info: [], orgScans: [], peakSearches: 0, permissions: [], posted: [], queries: [], repoScans: [], summary: [], warnings: []};
 
             const github = {
                 graphql : async () => ({repository: {pullRequest: {closingIssuesReferences: {nodes: [{labels: {nodes: [{name: 'grid'}]}}]}}}}),
-                paginate: async fn => {
+                paginate: async (fn, args) => {
                     if (fn === github.rest.issues.listComments) return comments;
+                    if (fn === github.rest.repos.listForOrg) { calls.orgScans.push(args); return listForOrg(args) }
+                    if (fn === github.rest.issues.listForRepo) { calls.repoScans.push(args); return listForRepo(args) }
+                    if (fn === github.rest.pulls.list) return listClosedPulls(args);
                     throw new Error('unexpected paginate target')
                 },
                 rest    : {
                     issues: {
                         createComment: async args => { calls.posted.push(args); return {data: {}} },
-                        listComments : Symbol('listComments')
+                        listComments : Symbol('listComments'),
+                        listForRepo  : Symbol('listForRepo')
                     },
                     pulls : {
-                        get      : async () => ({data: pullRequest(author)}),
+                        get      : async () => ({data: pr}),
+                        list     : Symbol('pulls.list'),
                         listFiles: async () => ({data: paths.map(filename => ({filename}))})
                     },
                     repos : {
@@ -320,10 +558,11 @@ test.describe('buildScripts/util/contributorStanding', () => {
                                 if (optOutText === null) throw Object.assign(new Error('Not Found'), {status: 404});
                                 return {data: {content: Buffer.from(optOutText).toString('base64'), encoding: 'base64'}}
                             }
-                            if (file !== 'badges/outside-dev-4242') throw new Error(`Unexpected path: ${file}`);
+                            if (file !== `badges/${badgeFolder(pr.user.login, pr.user.id)}`) throw new Error(`Unexpected path: ${file}`);
                             if (folderStatus === 200) return {data: [{name: 'index.html', type: 'file'}]};
                             throw Object.assign(new Error(`Folder read returned ${folderStatus}`), {status: folderStatus})
-                        }
+                        },
+                        listForOrg: Symbol('listForOrg')
                     },
                     search: {
                         issuesAndPullRequests: async ({q}) => {
@@ -334,6 +573,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
                             calls.inFlight--;
 
                             if (searchError) throw new Error(searchError);
+                            if (q.startsWith('org:') && searchAuthorError) throw searchAuthorError;
 
                             const partial = incomplete(q) ? {incomplete_results: true} : {};
 
@@ -353,7 +593,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
 
             await runStep(
                 github,
-                {eventName, payload: {inputs, pull_request: pullRequest(author)}, repo: {owner: 'neomjs', repo}},
+                {eventName, payload: {inputs, pull_request: pr}, repo: {owner: 'neomjs', repo}},
                 {info: message => calls.info.push(message), summary, warning: message => calls.warnings.push(message)}
             );
 
@@ -601,6 +841,48 @@ test.describe('buildScripts/util/contributorStanding', () => {
             const posted = await run({eventName: 'workflow_dispatch', inputs: {pr: '20999', post: 'true'}});
 
             expect(posted.posted).toHaveLength(1)
+        });
+
+        test('422 Search fallback resolves mergedBefore=0 and mergedBefore=1 strictly before mergedAt, and fallback failure warns without posting', async () => {
+            const
+                mergedAt = '2026-11-14T10:00:00Z',
+                author   = {id: 990001, login: 'Beehtrix', mergedAt, number: 22972},
+                error422 = Object.assign(new Error('Validation Failed: The listed users cannot be searched.'), {status: 422});
+
+            const firstMerge = await run({
+                author,
+                listForOrg       : async () => [{name: 'neo', private: false}],
+                listForRepo      : async () => [{number: 22972, pull_request: {merged_at: mergedAt}}],
+                searchAuthorError: error422
+            });
+
+            expect(firstMerge.warnings).toEqual([]);
+            expect(firstMerge.info).toContain('Beehtrix had 0 merged before #22972.');
+            expect(firstMerge.posted).toHaveLength(1);
+            expect(firstMerge.posted[0].body).toBe(comment(0, {pullRequest: pullRequest(author)}));
+
+            const secondMerge = await run({
+                author,
+                listForOrg : async () => [{name: 'neo', private: false}, {name: 'pages', private: false}],
+                listForRepo: async ({repo}) => repo === 'neo'
+                    ? [{number: 22970, pull_request: {merged_at: '2026-11-10T10:00:00Z'}}, {number: 22972, pull_request: {merged_at: mergedAt}}]
+                    : [],
+                searchAuthorError: error422
+            });
+
+            expect(secondMerge.warnings).toEqual([]);
+            expect(secondMerge.info).toContain('Beehtrix had 1 merged before #22972.');
+            expect(secondMerge.posted).toHaveLength(1);
+            expect(secondMerge.posted[0].body).toBe(comment(1, {pullRequest: pullRequest(author)}));
+
+            const failedFallback = await run({
+                author,
+                listForOrg       : async () => { throw Object.assign(new Error('org list unavailable'), {status: 503}) },
+                searchAuthorError: error422
+            });
+
+            expect(failedFallback.posted).toEqual([]);
+            expect(failedFallback.warnings).toEqual(['No merge comment: org list unavailable'])
         });
     });
 });

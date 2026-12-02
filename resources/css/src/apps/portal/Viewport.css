@@ -147,9 +147,8 @@ body {
     }
 
     .portal-glass-card {
-        backdrop-filter        : blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        background             : var(--neo-portal-glass-card-background-color);
+        backdrop-filter: blur(12px);
+        background     : var(--neo-portal-glass-card-background-color);
         border                 : var(--neo-portal-glass-card-border);
         border-radius          : 16px;
         box-shadow             : var(--neo-portal-glass-card-box-shadow);
@@ -186,13 +185,14 @@ body {
             transition: opacity var(--neo-duration-base) var(--neo-ease-out);
         }
 
-        /* The border: one lap of light on entry, a conic ring masked down to the border, its head leading */
-        &::before {
-            background            : conic-gradient(from var(--portal-glass-card-sweep-angle), transparent 0turn 0.72turn, var(--neo-portal-glass-card-sweep-background-color) 0.96turn, var(--neo-portal-glass-card-sweep-head-background-color) 1turn);
-            mask                  : linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-            padding               : var(--neo-portal-glass-card-sweep-padding);
-            -webkit-mask          : linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-            -webkit-mask-composite: xor;
+        /* The border: one lap of light on entry, a conic ring masked down to the border, its head leading.
+           Guarded so engines without mask-composite: exclude never paint an unmasked full-card conic beam. */
+        @supports (mask-composite: exclude) {
+            &::before {
+                background: conic-gradient(from var(--portal-glass-card-sweep-angle), transparent 0turn 0.72turn, var(--neo-portal-glass-card-sweep-background-color) 0.96turn, var(--neo-portal-glass-card-sweep-head-background-color) 1turn);
+                mask      : linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+                padding   : var(--neo-portal-glass-card-sweep-padding);
+            }
         }
 
         &:hover,

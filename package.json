@@ -13,6 +13,13 @@
     "engines"        : {
         "node": ">=24.0.0"
     },
+    "browserslist"   : [
+        "Chrome >= 120",
+        "Edge >= 120",
+        "Firefox >= 117",
+        "Safari >= 17.2",
+        "iOS >= 17.2"
+    ],
     "scripts"        : {
         "add-config"                           : "node ./buildScripts/create/addConfig.mjs",
         "agent-push"                           : "node ./buildScripts/util/agent-push.mjs",
@@ -37,6 +44,7 @@
         "check-theme-surfaces"                 : "node ./buildScripts/util/check-theme-surfaces.mjs",
         "check-class-module-scope"             : "node ./buildScripts/util/check-class-module-scope.mjs",
         "check-coding-guidelines"              : "node ./buildScripts/util/check-coding-guidelines.mjs",
+        "check-css-vendor-prefixes"            : "node ./buildScripts/util/check-css-vendor-prefixes.mjs",
         "check-engine-brain-boundary"          : "node ./buildScripts/util/check-engine-brain-boundary.mjs",
         "check-examples-body-only"             : "node ./buildScripts/util/check-examples-body-only.mjs",
         "check-file-sizes"                     : "node ./buildScripts/util/check-file-sizes.mjs",
@@ -69,6 +77,7 @@
         "theme-contrast"                       : "node ./buildScripts/util/check-theme-palette.mjs --contrast",
         "theme-contrast-report"                : "node ./buildScripts/util/check-theme-palette.mjs --contrast-report",
         "theme-equality"                       : "node ./buildScripts/util/theme-equality.mjs",
+        "geometry-probe"                       : "node ./buildScripts/util/geometry-probe.mjs",
         "theme-release-compare"                : "node ./buildScripts/util/theme-release-compare.mjs",
         "watch-themes"                         : "node ./buildScripts/helpers/watchThemes.mjs"
     },
@@ -201,6 +210,7 @@
             "node ./buildScripts/util/check-coding-guidelines.mjs --staged"
         ],
         "resources/css/**/*.css": [
+            "node ./buildScripts/util/check-css-vendor-prefixes.mjs",
             "node ./buildScripts/util/check-theme-class-prefix.mjs",
             "node ./buildScripts/util/check-theme-property-prefix.mjs",
             "node ./buildScripts/util/check-theme-coverage.mjs",
