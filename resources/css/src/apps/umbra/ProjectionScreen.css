@@ -1,0 +1,5 @@
+.umbra-projection {background:var(--neo-color-background-surface); color:var(--neo-color-text-default); display:flex; flex-direction:column; gap:8px; padding:12px; min-height:0; overflow:auto}
+.umbra-projection img {background:#eee3c9; width:100%; flex:1 1 0; object-fit:contain; min-height:48px}
+.umbra-projection .umbra-register, .umbra-projection [role=status] {color:var(--neo-color-text-muted); font: 500 13px/1.4 var(--neo-font-family-mono)}
+.umbra-screen-modes {display:flex; gap:4px}
+.umbra-screen-modes .neo-button {margin:0; min-height:32px}
