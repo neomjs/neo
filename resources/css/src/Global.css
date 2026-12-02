@@ -420,6 +420,12 @@ mark {
     padding         : var(--neo-global-mark-padding, revert);
 }
 
+/* Nested themes that decline the role colors need explicit system colors because selection highlights inherit from their parent highlights. */
+::selection {
+    background-color: var(--neo-global-selection-background-color, revert);
+    color           : var(--neo-global-selection-color, revert);
+}
+
 html, .neo-body-viewport {
     align-items    : center;
     display        : flex;
