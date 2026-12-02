@@ -207,11 +207,13 @@ class SortZone extends BaseSortZone {
      *
      * @param {Object}  data
      * @param {Boolean} createComponent=true
+     * @param {AbortSignal} [signal]
+     * @param {Number} [boundaryGestureId]
      * @returns {Object|Neo.draggable.DragProxyComponent}
      */
-    async createDragProxy(data, createComponent = true) {
+    async createDragProxy(data, createComponent = true, signal, boundaryGestureId) {
         if (!this.moveColumnContent) {
-            return await super.createDragProxy(data, createComponent)
+            return await super.createDragProxy(data, createComponent, signal, boundaryGestureId)
         }
 
         let me         = this,
@@ -223,11 +225,13 @@ class SortZone extends BaseSortZone {
             buttons    = me.getDraggedButtons(),
             columns    = buttons.map(button => body.getColumnCells(button.dataField)),
             offsets    = buttons.map((button, index) => me.itemRects[me.startIndex + index].x - me.itemRects[me.startIndex].x),
-            config     = await super.createDragProxy(data, false),
+            config     = await super.createDragProxy(data, false, signal, boundaryGestureId),
             moveDeltas = [],
             header, rows;
 
+        if (!config) return;
         const [rect, bodyRect] = await Promise.all([grid.getDomRect(), body.getDomRect()]);
+        if (signal?.aborted) return;
 
         config.cls = ['neo-grid-container', me.owner.getTheme()];
 
