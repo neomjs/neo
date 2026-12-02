@@ -115,6 +115,16 @@ test('calendar month marks the local date and follows its nearest theme', async 
     }
 });
 
+test('calendar example keeps Amber Thread when switching schemes', async ({page}) => {
+    await page.goto('/examples/calendar/basic/index.html?theme=' + chalk);
+    const root = page.locator('.neo-viewport').first();
+    await expect(root).toHaveClass(/neo-theme-emmy-light/);
+    await page.getByRole('button', {name: 'Theme Dark'}).click();
+    await expect(root).toHaveClass(/neo-theme-emmy-dark/);
+    await page.getByRole('button', {name: 'Theme Light'}).click();
+    await expect(root).toHaveClass(/neo-theme-emmy-light/)
+});
+
 test('Circle keeps the local face and marks only the selected portrait', async ({page}) => {
     await page.goto('/examples/component/circle/index.html?theme=' + chalk);
 
