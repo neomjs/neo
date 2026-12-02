@@ -114,12 +114,14 @@ class AnimateRows extends Base {
         owner.store = null;
 
         me.#bodyHandlers = {
-            filter      : owner.onStoreFilter,
-            load        : owner.onStoreLoad,
-            recordChange: owner.onStoreRecordChange,
-            rowsChange  : owner.onStoreRowsChange
+            createViewData: owner.createViewData,
+            filter        : owner.onStoreFilter,
+            load          : owner.onStoreLoad,
+            recordChange  : owner.onStoreRecordChange,
+            rowsChange    : owner.onStoreRowsChange
         };
 
+        owner.createViewData      = me.onCreateViewData   .bind(me);
         owner.onStoreFilter       = me.onStoreFilter      .bind(me);
         owner.onStoreLoad         = me.onStoreLoad        .bind(me);
         owner.onStoreRecordChange = me.onStoreRecordChange.bind(me);
@@ -226,6 +228,7 @@ class AnimateRows extends Base {
 
         if (me.#bodyHandlers) {
             store && (owner.store = null);
+            owner.createViewData      = me.#bodyHandlers.createViewData;
             owner.onStoreFilter       = me.#bodyHandlers.filter;
             owner.onStoreLoad         = me.#bodyHandlers.load;
             owner.onStoreRecordChange = me.#bodyHandlers.recordChange;
@@ -355,6 +358,18 @@ class AnimateRows extends Base {
         me.#pending?.forEach(({from, record}, row) => {
             !row.isDestroyed && row.record === record && me.hold(row, from)
         })
+    }
+
+    /**
+     * @summary Keeps held first-step row offsets and opacity intact when a non-store render (`refreshColumns`,
+     * resize, striping, renderer updates) repaints the body before Step 2 dispatches.
+     * @param {Boolean} [silent=false]
+     * @param {Boolean} [force=false]
+     * @protected
+     */
+    onCreateViewData(silent=false, force=false) {
+        this.#bodyHandlers.createViewData.call(this.owner, silent, force);
+        this.holdPending()
     }
 
     /**

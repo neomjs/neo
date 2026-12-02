@@ -21,12 +21,14 @@ class AppearanceButton extends ThemeSwitcher {
          * @member {Object} themeLabels
          */
         themeLabels: {
-            'neo-theme-dark'       : 'Classic Dark',
-            'neo-theme-light'      : 'Classic Light',
-            'neo-theme-emmy-dark'  : 'Amber Thread Dark',
-            'neo-theme-emmy-light' : 'Amber Thread Light',
-            'neo-theme-julia-dark' : 'Campanile Dark',
-            'neo-theme-julia-light': 'Campanile Light',
+            'neo-theme-dark'        : 'Classic Dark',
+            'neo-theme-light'       : 'Classic Light',
+            'neo-theme-emmy-dark'   : 'Amber Thread Dark',
+            'neo-theme-emmy-light'  : 'Amber Thread Light',
+            'neo-theme-julia-dark'  : 'Campanile Dark',
+            'neo-theme-julia-light' : 'Campanile Light',
+            'neo-theme-sophie-dark' : 'Copper Threshold Dark',
+            'neo-theme-sophie-light': 'Copper Threshold Light',
             'neo-theme-euclid-dark' : 'Margin Rule Dark',
             'neo-theme-euclid-light': 'Margin Rule Light'
         }
