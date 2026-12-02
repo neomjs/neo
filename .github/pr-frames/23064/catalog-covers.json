@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-02T13:49:57.069Z",
+  "manifest": "buildScripts/docs/captureExamples.json",
+  "baseUrl": "http://localhost:23054/",
+  "inputs": {
+    "recipes": "b9387d5066ea81320f13ff2e758cee8f7707e14fec51e034aa7950014443566e",
+    "catalog": "f9268ca018229d024f87f6a8ef3953b31fcc7d4a1a84deaf76659bace55e57f1",
+    "producer": "1e4e210c42583c29d27952605f0888a096ca7922b7928bd4f25f760eefa1b3b5"
+  },
+  "git": {
+    "head": "b66ee32131033323080a1a751c9505e0f3c31702",
+    "dirty": false
+  },
+  "dependencyScope": "Declared public data URLs; no offline or byte-identical recapture claim.",
+  "results": [
+    {
+      "id": "pattern-room",
+      "name": "Pattern Room",
+      "url": "http://localhost:23054/examples/theme/patternRoom/index.html?theme=neo-theme-neo-dark",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      },
+      "deviceScaleFactor": 1.3333333333333333,
+      "theme": "dark",
+      "state": "The frame a visitor lands on.",
+      "dependencies": [],
+      "ready": [],
+      "steps": [],
+      "after": [],
+      "requestedRegion": "viewport",
+      "sharedWorkerStartups": [],
+      "openedTheme": "neo-theme-neo-dark",
+      "region": {
+        "x": 0,
+        "y": 0,
+        "width": 960,
+        "height": 540
+      },
+      "actualDevicePixelRatio": 1.3333333730697632,
+      "status": "captured",
+      "image": "devmode/pattern-room-14.jpg",
+      "quality": 90,
+      "width": 1280,
+      "height": 720,
+      "bytes": 130180,
+      "sha256": "1f3448a9c9e93cf1d9526239efd3c845e70c83ec965f4d78185658e4ddb0fcd0"
+    },
+    {
+      "id": "pattern-room",
+      "name": "Pattern Room",
+      "url": "http://localhost:23054/examples/theme/patternRoom/index.html?theme=neo-theme-neo-light",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      },
+      "deviceScaleFactor": 1.3333333333333333,
+      "theme": "default",
+      "state": "The frame a visitor lands on.",
+      "dependencies": [],
+      "ready": [],
+      "steps": [],
+      "after": [],
+      "requestedRegion": "viewport",
+      "sharedWorkerStartups": [],
+      "openedTheme": "neo-theme-neo-light",
+      "region": {
+        "x": 0,
+        "y": 0,
+        "width": 960,
+        "height": 540
+      },
+      "actualDevicePixelRatio": 1.3333333730697632,
+      "status": "captured",
+      "image": "devmode/pattern-room-14-light.jpg",
+      "quality": 90,
+      "width": 1280,
+      "height": 720,
+      "bytes": 132888,
+      "sha256": "6dcab700f5a3355667eb8dac21f231f23cc1fec60ee939307d91d62ee625586f"
+    }
+  ],
+  "browser": "159.0.8154.6",
+  "status": "captured"
+}

@@ -1,0 +1,42 @@
+[
+  {
+    "path": "/examples/theme/patternRoom/index.html?theme=neo-theme-emmy-dark",
+    "paint": true,
+    "errs": []
+  },
+  {
+    "path": "/examples/theme/patternRoom/index.html?theme=neo-theme-neo-light",
+    "paint": true,
+    "errs": []
+  },
+  {
+    "path": "/dist/development/examples/theme/patternRoom/index.html?theme=neo-theme-emmy-dark",
+    "paint": true,
+    "errs": []
+  },
+  {
+    "path": "/dist/development/examples/theme/patternRoom/index.html?theme=neo-theme-neo-light",
+    "paint": true,
+    "errs": []
+  },
+  {
+    "path": "/dist/esm/examples/theme/patternRoom/index.html?theme=neo-theme-emmy-dark",
+    "paint": true,
+    "errs": []
+  },
+  {
+    "path": "/dist/esm/examples/theme/patternRoom/index.html?theme=neo-theme-neo-light",
+    "paint": true,
+    "errs": []
+  },
+  {
+    "path": "/dist/production/examples/theme/patternRoom/index.html?theme=neo-theme-emmy-dark",
+    "paint": true,
+    "errs": []
+  },
+  {
+    "path": "/dist/production/examples/theme/patternRoom/index.html?theme=neo-theme-neo-light",
+    "paint": true,
+    "errs": []
+  }
+]
