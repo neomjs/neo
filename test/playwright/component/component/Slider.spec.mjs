@@ -144,11 +144,19 @@ test.describe('Neo.component.Slider browser contract (#23121)', () => {
             value    : 0
         });
 
-        const root  = page.locator(`#${id}`),
-              track = root.locator('.neo-slider-track'),
-              thumb = root.getByRole('slider', {name: 'Gain'});
+        const root   = page.locator(`#${id}`),
+              track  = root.locator('.neo-slider-track'),
+              thumb  = root.getByRole('slider', {name: 'Gain'}),
+              worker = page.workers().find(item => item.url().includes('/worker/App'));
 
         await expect(thumb).toBeVisible();
+        await worker.evaluate(cid => {
+            const cmp = Neo.getComponent(cid);
+
+            globalThis.__releaseChanges = [];
+            cmp.valueTextFormatter      = ({value}) => `${Math.round(value)}%`;
+            cmp.on('change', e => globalThis.__releaseChanges.push(e.value))
+        }, id);
 
         const box = await track.boundingBox();
 
@@ -157,17 +165,30 @@ test.describe('Neo.component.Slider browser contract (#23121)', () => {
         await page.mouse.down();
         await page.mouse.move(box.x + box.width * 0.62, box.y + box.height / 2, {steps: 10});
 
-        // While dragging in release mode, thumb moves visually past 55% while aria-valuenow stays at committed 0
+        // While dragging in release mode, committed model stays 0 while visual thumb, aria-valuenow, and aria-valuetext match live preview
         await expect.poll(async () => {
             const leftPct = await thumb.evaluate(el => parseFloat(el.style.insetInlineStart));
             return leftPct
         }).toBeGreaterThan(55);
-        await expect(thumb).toHaveAttribute('aria-valuenow', '0');
 
-        // Release snaps to nearest 25-step (50 or 75; 62% -> 50)
+        const previewState = await worker.evaluate(cid => ({
+                  changes: globalThis.__releaseChanges,
+                  value  : Neo.getComponent(cid).value
+              }), id),
+              previewNow   = Number(await thumb.getAttribute('aria-valuenow')),
+              previewText  = await thumb.getAttribute('aria-valuetext');
+
+        expect(previewState.value).toBe(0);
+        expect(previewState.changes).toEqual([]);
+        expect(previewNow).toBeGreaterThan(55);
+        expect(previewText).toBe(`${Math.round(previewNow)}%`);
+
+        // Release snaps to nearest 25-step (50 or 75; 62% -> 50) and commits once
         await page.mouse.up();
         await expect(thumb).toHaveAttribute('aria-valuenow', '50');
+        await expect(thumb).toHaveAttribute('aria-valuetext', '50%');
         expect(await thumb.evaluate(el => el.style.insetInlineStart)).toBe('50%');
+        expect(await worker.evaluate(() => globalThis.__releaseChanges)).toEqual([50]);
 
         // Switch to continuous mode and verify unquantized drag value commits live
         await page.evaluate(cid => Neo.worker.App.setConfigs({id: cid, snapMode: 'continuous'}), id);

@@ -183,6 +183,12 @@ class Slider extends Component {
      */
     isRtlDirection = false
     /**
+     * Active thumb index captured across an internal `updateThumbValue` write so `change` reports the moved thumb.
+     * @member {Number|null} pendingChangeThumbIndex=null
+     * @protected
+     */
+    pendingChangeThumbIndex = null
+    /**
      * Thumb DOM ids currently registered with `Neo.main.DomEvents.registerPreventDefaultKeys`.
      * @member {String[]} registeredThumbKeys=[]
      * @protected
@@ -337,12 +343,21 @@ class Slider extends Component {
     }
 
     /**
+     * @param {String} value
+     * @param {String} oldValue
+     * @protected
+     */
+    afterSetSnapMode(value, oldValue) {
+        oldValue !== undefined && this.reconcileValueWithBounds()
+    }
+
+    /**
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
      */
     afterSetStep(value, oldValue) {
-        oldValue !== undefined && this.syncVdom()
+        oldValue !== undefined && this.reconcileValueWithBounds()
     }
 
     /**
@@ -356,11 +371,15 @@ class Slider extends Component {
         me.syncVdom(!me.isConstructed);
 
         if (oldValue !== undefined && !Neo.isEqual(value, oldValue)) {
+            let thumbIndex = me.pendingChangeThumbIndex ?? me.activeDrag?.thumbIndex ?? (
+                Array.isArray(value) && Array.isArray(oldValue) && value[0] === oldValue[0] && value[1] !== oldValue[1] ? 1 : 0
+            );
+
             me.fire('change', {
-                component : me,
-                oldValue  : Array.isArray(oldValue) ? [...oldValue] : oldValue,
-                thumbIndex: me.activeDrag?.thumbIndex ?? 0,
-                value     : Array.isArray(value) ? [...value] : value
+                component: me,
+                oldValue : Array.isArray(oldValue) ? [...oldValue] : oldValue,
+                thumbIndex,
+                value    : Array.isArray(value) ? [...value] : value
             })
         }
     }
@@ -445,7 +464,7 @@ class Slider extends Component {
      * @protected
      */
     beforeSetValue(value, oldValue) {
-        return this.normalizeValue(value, this.snapMode === 'step')
+        return this.normalizeValue(value, this.isStepped())
     }
 
     /**
@@ -544,7 +563,7 @@ class Slider extends Component {
                 'aria-orientation'     : me.orientation,
                 'aria-valuemax'        : String(max),
                 'aria-valuemin'        : String(min),
-                'aria-valuenow'        : String(committedValue),
+                'aria-valuenow'        : String(displayValue),
                 cls                    : me.activeDrag?.thumbIndex === index ? ['neo-slider-thumb', 'neo-dragging'] : ['neo-slider-thumb'],
                 'data-neo-slider-thumb': String(index),
                 id                     : me.getThumbId(index),
@@ -691,6 +710,8 @@ class Slider extends Component {
 
     /**
      * Returns dynamic `[min, max]` ARIA and clamping bounds for a given thumb index.
+     * In stepped modes (`'step'` and `'release'` with `step > 0`), advertised bounds align to the
+     * reachable step grid so `Home`, `End`, and sibling separation always match `aria-valuemin`/`max`.
      * @param {Number}   thumbIndex
      * @param {Number[]} values
      * @returns {{max: Number, min: Number}}
@@ -698,17 +719,31 @@ class Slider extends Component {
      */
     getThumbBounds(thumbIndex, values) {
         let me               = this,
-            {max, min, span} = me.getEffectiveRange();
+            {max, min, span} = me.getEffectiveRange(),
+            stepped          = me.isStepped(),
+            effectiveMax     = stepped ? me.quantizeScalar(max, 'floor') : max;
 
         if (!me.isRange() || me.allowCross) {
-            return {max, min}
+            return {max: effectiveMax, min}
         }
 
         let dist = Math.max(0, Math.min(Number.isFinite(me.minDistance) ? me.minDistance : 0, span));
 
-        return thumbIndex === 0
-            ? {max: Math.max(min, values[1] - dist), min}
-            : {max, min: Math.min(max, values[0] + dist)}
+        if (thumbIndex === 0) {
+            let rawMax = values[1] - dist;
+
+            return {
+                max: rawMax <= min ? min : (stepped ? me.quantizeScalar(rawMax, 'floor') : rawMax),
+                min
+            }
+        }
+
+        let rawMin = values[0] + dist;
+
+        return {
+            max: effectiveMax,
+            min: rawMin >= effectiveMax ? effectiveMax : (stepped ? me.quantizeScalar(rawMin, 'ceil') : rawMin)
+        }
     }
 
     /**
@@ -813,6 +848,15 @@ class Slider extends Component {
     }
 
     /**
+     * Returns `true` when committed values quantize onto the positive {@link #step} grid (`'step'` or `'release'`).
+     * @returns {Boolean}
+     * @protected
+     */
+    isStepped() {
+        return this.snapMode !== 'continuous' && Number.isFinite(this.step) && this.step > 0
+    }
+
+    /**
      * Measures root/track bounds and horizontal text direction in one batched round-trip per gesture start.
      * @returns {Promise<{isRtl: Boolean, rect: Object|null, rootRect: Object|null}>}
      * @protected
@@ -888,6 +932,10 @@ class Slider extends Component {
 
     /**
      * Normalizes either a scalar or dual-thumb `[low, high]` value against bounds and `minDistance`.
+     * When `snap` is `true` with `step > 0`, separation keeps both thumbs on the step grid (pushing `high`
+     * up via `ceil`, or pulling `low` down via `floor`). If no stepped pair inside `[min, effectiveMax]`
+     * can satisfy `minDistance` (`effectiveMax - min < minDistance`), pins deterministically to the widest
+     * legal on-grid endpoints `[min, effectiveMax]` so ARIA bounds and values remain consistent.
      * @param {Number|Number[]} value
      * @param {Boolean}         snap=true
      * @returns {Number|Number[]}
@@ -895,8 +943,10 @@ class Slider extends Component {
      */
     normalizeValue(value, snap=true) {
         let me               = this,
-            mode             = snap ? 'round' : 'none',
-            {max, min, span} = me.getEffectiveRange();
+            hasStep          = snap && Number.isFinite(me.step) && me.step > 0,
+            mode             = hasStep ? 'round' : 'none',
+            {max, min, span} = me.getEffectiveRange(),
+            effectiveMax     = hasStep ? me.quantizeScalar(max, 'floor') : max;
 
         if (!Array.isArray(value)) {
             return me.quantizeScalar(value, mode)
@@ -913,10 +963,24 @@ class Slider extends Component {
             }
 
             if (high - low < dist) {
-                high = Math.min(max, me.roundToStepPrecision(low + dist));
+                if (hasStep) {
+                    if (effectiveMax - min < dist) {
+                        low  = min;
+                        high = effectiveMax
+                    } else {
+                        high = me.quantizeScalar(low + dist, 'ceil');
 
-                if (high - low < dist) {
-                    low = Math.max(min, me.roundToStepPrecision(high - dist))
+                        if (high - low < dist) {
+                            high = effectiveMax;
+                            low  = me.quantizeScalar(high - dist, 'floor')
+                        }
+                    }
+                } else {
+                    high = Math.min(effectiveMax, me.roundToStepPrecision(low + dist));
+
+                    if (high - low < dist) {
+                        low = Math.max(min, me.roundToStepPrecision(high - dist))
+                    }
                 }
             }
         }
@@ -932,7 +996,7 @@ class Slider extends Component {
         super.onConstructed();
 
         let me         = this,
-            normalized = me.normalizeValue(me.value, me.snapMode === 'step');
+            normalized = me.normalizeValue(me.value, me.isStepped());
 
         if (!Neo.isEqual(normalized, me.value)) {
             me._value = normalized
@@ -981,7 +1045,7 @@ class Slider extends Component {
             };
 
         if (Object.hasOwn(deltas, data.key)) {
-            me.updateThumbValue(thumbIndex, deltas[data.key], true)
+            me.updateThumbValue(thumbIndex, deltas[data.key], me.isStepped())
         }
     }
 
@@ -1140,25 +1204,26 @@ class Slider extends Component {
         let clamped = Math.min(max, Math.max(min, num));
 
         if (mode !== 'none' && Number.isFinite(me.step) && me.step > 0) {
-            let rawSteps = (clamped - min) / me.step,
+            let maxSteps = Math.max(0, Math.floor((max - min) / me.step + 1e-10)),
+                rawSteps = (clamped - min) / me.step,
                 steps    = mode === 'ceil'
                     ? Math.ceil(rawSteps - 1e-10)
                     : mode === 'floor' ? Math.floor(rawSteps + 1e-10) : Math.round(rawSteps),
-                snapped  = me.roundToStepPrecision(min + steps * me.step);
+                clampedSteps = Math.min(maxSteps, Math.max(0, steps));
 
-            return Math.min(max, Math.max(min, snapped))
+            return me.roundToStepPrecision(min + clampedSteps * me.step)
         }
 
         return clamped
     }
 
     /**
-     * Re-normalizes the live value when bounds, `minDistance`, or `allowCross` change dynamically.
+     * Re-normalizes the live value when bounds, `step`, `snapMode`, `minDistance`, or `allowCross` change.
      * @protected
      */
     reconcileValueWithBounds() {
         let me         = this,
-            normalized = me.normalizeValue(me.value, me.snapMode === 'step');
+            normalized = me.normalizeValue(me.value, me.isStepped());
 
         if (!Neo.isEqual(normalized, me.value)) {
             me.value = normalized
@@ -1408,20 +1473,26 @@ class Slider extends Component {
             values  = me.getValuesArray(),
             clamped = me.clampThumbValue(thumbIndex, nextValue, values, snap);
 
-        if (me.isRange()) {
-            let updated = [...values];
+        me.pendingChangeThumbIndex = thumbIndex;
 
-            updated[thumbIndex] = clamped;
+        try {
+            if (me.isRange()) {
+                let updated = [...values];
 
-            if (!Neo.isEqual(updated, me.value)) {
-                me.value = updated
+                updated[thumbIndex] = clamped;
+
+                if (!Neo.isEqual(updated, me.value)) {
+                    me.value = updated
+                } else {
+                    me.syncVdom()
+                }
+            } else if (clamped !== me.value) {
+                me.value = clamped
             } else {
                 me.syncVdom()
             }
-        } else if (clamped !== me.value) {
-            me.value = clamped
-        } else {
-            me.syncVdom()
+        } finally {
+            me.pendingChangeThumbIndex = null
         }
     }
 }

@@ -159,13 +159,14 @@ test.describe('Neo.component.Slider unit contract (#23121)', () => {
         slider.destroy()
     });
 
-    test('snapMode release tracks live drag visuals without committing change until release, and cancel restores', async () => {
+    test('snapMode release tracks live drag visuals and ARIA preview without committing change until release, and cancel restores', async () => {
         const slider = createSlider({
-            maxValue: 100,
-            minValue: 0,
-            snapMode: 'release',
-            step    : 25,
-            value   : 0
+            maxValue          : 100,
+            minValue          : 0,
+            snapMode          : 'release',
+            step              : 25,
+            value             : 0,
+            valueTextFormatter: ({value}) => `${value}%`
         });
 
         let changes = [],
@@ -176,29 +177,37 @@ test.describe('Neo.component.Slider unit contract (#23121)', () => {
         slider.on('change', e => changes.push(e.value));
         slider.on('drag',   e => drags.push({raw: e.rawValue, val: e.value}));
 
-        // Drag to 37% (between 25 and 50)
+        // Drag to 37% (between 25 and 50): model stays 0, both ARIA value attrs announce live 37%
         await slider.onMouseDown({button: 0, clientX: 0, clientY: 38, path: [{id: slider.getThumbId(0)}]});
 
         slider.onPanStart({deltaX: 20, deltaY: 0, x: 74, y: 38});
         expect(slider.value).toBe(0);
         expect(changes).toEqual([]);
         expect(slider.vdom.cn[0].cn[1].cn[0].style.insetInlineStart).toBe('37%');
+        expect(slider.vdom.cn[0].cn[1].cn[0]['aria-valuenow']).toBe('37');
+        expect(slider.vdom.cn[0].cn[1].cn[0]['aria-valuetext']).toBe('37%');
         expect(drags.at(-1)).toEqual({raw: 37, val: 0});
 
-        // Release at 37% -> snaps to 25 and emits change once
+        // Release at 37% -> snaps to 25, emits change once, and aligns both ARIA value attrs to 25
         slider.onPanEnd({x: 74, y: 38});
         expect(slider.value).toBe(25);
         expect(changes).toEqual([25]);
         expect(slider.vdom.cn[0].cn[1].cn[0].style.insetInlineStart).toBe('25%');
+        expect(slider.vdom.cn[0].cn[1].cn[0]['aria-valuenow']).toBe('25');
+        expect(slider.vdom.cn[0].cn[1].cn[0]['aria-valuetext']).toBe('25%');
 
         // Drag to 80% then cancel -> restores 25 without emitting change
         await slider.onPanStart({deltaX: 10, deltaY: 0, x: 160, y: 38});
         expect(slider.vdom.cn[0].cn[1].cn[0].style.insetInlineStart).toBe('80%');
+        expect(slider.vdom.cn[0].cn[1].cn[0]['aria-valuenow']).toBe('80');
+        expect(slider.vdom.cn[0].cn[1].cn[0]['aria-valuetext']).toBe('80%');
 
         slider.onPanCancel({});
         expect(slider.value).toBe(25);
         expect(changes).toEqual([25]);
         expect(slider.vdom.cn[0].cn[1].cn[0].style.insetInlineStart).toBe('25%');
+        expect(slider.vdom.cn[0].cn[1].cn[0]['aria-valuenow']).toBe('25');
+        expect(slider.vdom.cn[0].cn[1].cn[0]['aria-valuetext']).toBe('25%');
 
         slider.destroy()
     });
@@ -291,5 +300,88 @@ test.describe('Neo.component.Slider unit contract (#23121)', () => {
         expect(slider.vdom.cn[0].cn[1].cn[0]['data-custom-thumb']).toBe('yes');
 
         slider.destroy()
+    });
+
+    test('preserves actual thumbIndex on keyboard and release commits, and keeps endpoints and minDistance on step grid', async () => {
+        // Keyboard ArrowUp and release-mode drag commit on thumb 1 both report thumbIndex: 1
+        const range = createSlider({
+            maxValue: 100,
+            minValue: 0,
+            snapMode: 'release',
+            step    : 10,
+            value   : [20, 70]
+        });
+
+        let changes  = [],
+            dragEnds = [];
+
+        range.getDomRect = async () => ({bottom: 40, height: 4, left: 0, right: 200, top: 36, width: 200});
+        range.focus      = () => {};
+        range.on('change',  e => changes.push({thumbIndex: e.thumbIndex, value: e.value}));
+        range.on('dragEnd', e => dragEnds.push({thumbIndex: e.thumbIndex, value: e.value}));
+
+        range.onKeyDown({key: 'ArrowUp', path: [{id: range.getThumbId(1)}]});
+        expect(range.value).toEqual([20, 80]);
+        expect(changes.at(-1)).toEqual({thumbIndex: 1, value: [20, 80]});
+
+        await range.onMouseDown({button: 0, clientX: 160, clientY: 38, path: [{id: range.getThumbId(1)}]});
+        range.onPanStart({deltaX: 10, deltaY: 0, x: 180, y: 38});
+        range.onPanEnd({x: 180, y: 38});
+
+        expect(range.value).toEqual([20, 90]);
+        expect(changes.at(-1)).toEqual({thumbIndex: 1, value: [20, 90]});
+        expect(dragEnds.at(-1)).toEqual({thumbIndex: 1, value: [20, 90]});
+        range.destroy();
+
+        // Non-aligned bounds 0..90 with step 40 align aria-valuemax and End on 80 (stepped) and 90 (continuous)
+        const nonAligned = createSlider({
+            maxValue: 90,
+            minValue: 0,
+            snapMode: 'step',
+            step    : 40,
+            value   : 0
+        });
+
+        expect(nonAligned.vdom.cn[0].cn[1].cn[0]['aria-valuemax']).toBe('80');
+        nonAligned.onKeyDown({key: 'End', path: [{id: nonAligned.getThumbId(0)}]});
+        expect(nonAligned.value).toBe(80);
+        expect(nonAligned.vdom.cn[0].cn[1].cn[0]['aria-valuenow']).toBe('80');
+
+        nonAligned.snapMode = 'continuous';
+        expect(nonAligned.vdom.cn[0].cn[1].cn[0]['aria-valuemax']).toBe('90');
+        nonAligned.onKeyDown({key: 'End', path: [{id: nonAligned.getThumbId(0)}]});
+        expect(nonAligned.value).toBe(90);
+        nonAligned.destroy();
+
+        // Satisfiable minDistance stays on step grid; impossible stepped pair pins to widest on-grid endpoints
+        const steppedGap = createSlider({
+            maxValue   : 10,
+            minDistance: 2,
+            minValue   : 0,
+            snapMode   : 'step',
+            step       : 5,
+            value      : [5, 5]
+        });
+
+        expect(steppedGap.value).toEqual([5, 10]);
+        steppedGap.value = [10, 10];
+        expect(steppedGap.value).toEqual([5, 10]);
+        steppedGap.set({minDistance: 6, value: [5, 5]});
+        expect(steppedGap.value).toEqual([0, 10]);
+        steppedGap.destroy();
+
+        const impossibleGap = createSlider({
+            maxValue   : 10,
+            minDistance: 9,
+            minValue   : 0,
+            snapMode   : 'step',
+            step       : 8,
+            value      : [0, 0]
+        });
+
+        expect(impossibleGap.value).toEqual([0, 8]);
+        expect(impossibleGap.vdom.cn[0].cn[1].cn[0]['aria-valuemax']).toBe('0');
+        expect(impossibleGap.vdom.cn[0].cn[1].cn[1]['aria-valuemin']).toBe('8');
+        impossibleGap.destroy()
     })
 });
