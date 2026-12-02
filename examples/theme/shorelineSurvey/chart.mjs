@@ -56,9 +56,9 @@ export function chartMarkup(index = 1, showSoundings = true) {
         <g class="shore-transects">${lines}</g>
         <text class="shore-map-label" x="78" y="100">NORTH REACH</text>
         <text class="shore-map-caption" x="78" y="120">COASTAL SURVEY</text>
-        <text class="shore-water-label" x="756" y="65">OPEN WATER</text>
+        <text class="shore-water-label" x="690" y="31">OPEN WATER</text>
         <g class="shore-compass" transform="translate(905 100)"><path d="M 0 -21 L 0 18 M -6 -11 L 0 -21 L 6 -11"/><text x="0" y="-29">N</text></g>
-        <g class="shore-scale" transform="translate(755 526)"><path d="M 0 0 H 120 M 0 -5 V 5 M 60 -5 V 5 M 120 -5 V 5"/><text x="0" y="20">0</text><text x="60" y="20">1</text><text x="120" y="20">2 km</text></g>
+        <g class="shore-scale" transform="translate(540 531)"><path d="M 0 0 H 120 M 0 -5 V 5 M 60 -5 V 5 M 120 -5 V 5"/><text x="0" y="20">0</text><text x="60" y="20">1</text><text x="120" y="20">2 km</text></g>
     </svg>`
 }
 
