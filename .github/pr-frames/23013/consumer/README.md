@@ -7,7 +7,9 @@ A developer can create a paired theme in a generated app, change the shape of it
 | Registry `neo.mjs@14.1.0` | `theme-neo` | 8px → 9999px | Blue → blue |
 | Package built from [`d921634aa9`](https://github.com/neomjs/neo/commit/d921634aa9996cb56d892441198ec52aa086c771) | `theme-emmy` | 2px/14px alternating corners → 9999px | Dark amber → gold |
 
-Both workspaces were generated with published `neo-app@14.1.0`. Both installed Engine directories were regular package directories. Chrome 158 at 1100 × 680 booted each untouched starter before the sample was mounted. For each before/after pair, F2 edited record 102 and Enter committed `Beacon edit`. Light → dark → light retained the value, modified corner, selected cell, and the same focused Status input. The button action was invoked without a pointer focus transfer to isolate the repaint. The browser loaded the workspace's generated sheets and observed no page exceptions or unsuccessful resource requests other than the unneeded favicon.
+Both workspaces were generated with published `neo-app@14.1.0` and installed the Engine into regular package directories. Chrome 158 displayed the welcome text in each untouched starter at 1100 × 680.
+
+In the four mounted specimen runs, F2 edited record 102 and Enter committed `Beacon edit`. Light → dark → light retained the value, modified corner, selected cell, and the same focused Status input. The button action was invoked without a pointer focus transfer to isolate the repaint. Each run loaded workspace-generated theme sheets, recorded zero page exceptions, and received no HTTP error responses apart from the excluded favicon.
 
 ### Compare one change at a time
 
