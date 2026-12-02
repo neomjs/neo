@@ -29,6 +29,14 @@ class AnimateRows extends Base {
      * @static
      */
     static transitionEasings = ['ease', 'ease-in', 'ease-out', 'ease-in-out', 'linear']
+    /**
+     * Same-tick first-step cohorts keyed by owning `grid.View`, so sibling locked/center bodies wait for every
+     * participating body's first step and flush their second step in one View update.
+     * @member {WeakMap<Neo.grid.View, Object>} viewBatches
+     * @protected
+     * @static
+     */
+    static viewBatches = new WeakMap()
 
     static config = {
         /**
@@ -80,6 +88,13 @@ class AnimateRows extends Base {
      * @member {Map|null} #pending=null
      */
     #pending = null
+    /**
+     * Rows whose Step 2 target offsets were staged silently for a shared `grid.View` update that has not landed yet.
+     * Kept separate from `#pending` so `holdPending()` never pulls rows back to Step 1 while Step 2 is in flight,
+     * while `settle()` still forces a full-depth correction if the shared update fails or is interrupted.
+     * @member {Map|null} #unlanded=null
+     */
+    #unlanded = null
     /**
      * @member {Boolean} #warned=false
      */
@@ -143,6 +158,42 @@ class AnimateRows extends Base {
     }
 
     /**
+     * @summary Moves held rows to their target offsets, enables `neo-animate-rows-moving`, and arms settlement.
+     * @param {Map} moved
+     * @param {Number} change
+     * @param {Boolean} [silent=false] True when a shared `grid.View` update carries the second-step delta
+     * @protected
+     */
+    applyStep2(moved, change, silent=false) {
+        let me      = this,
+            {owner} = me;
+
+        me.#pending  = null;
+        me.#unlanded = silent ? moved : null;
+
+        moved.forEach(({record}, row) => {
+            row.record === record && me.place(row)
+        });
+
+        if (silent) {
+            let hadSilentChanges = owner.hasSilentVdomChanges;
+
+            owner.silentVdomUpdate = true;
+            owner.addCls('neo-animate-rows-moving');
+            owner.silentVdomUpdate     = false;
+            owner.hasSilentVdomChanges = hadSilentChanges
+        } else {
+            // The class and the new offsets reach the DOM in one update, so the browser transitions to them
+            owner.updateDepth = -1;
+            owner.addCls('neo-animate-rows-moving')
+        }
+
+        me.transitionTimeoutId = setTimeout(() => {
+            change === me.#change && me.settle()
+        }, me.transitionDuration)
+    }
+
+    /**
      * Triggered before the transitionEasing config gets changed
      * @param {String} value
      * @param {String} oldValue
@@ -150,6 +201,17 @@ class AnimateRows extends Base {
      */
     beforeSetTransitionEasing(value, oldValue) {
         return this.beforeSetEnumValue(value, oldValue, 'transitionEasing')
+    }
+
+    /**
+     * @summary Releases staged shared-View Step 2 recovery state once the owning `grid.View` update lands.
+     * @param {Number} change
+     * @protected
+     */
+    clearUnlanded(change) {
+        if (change === this.#change) {
+            this.#unlanded = null
+        }
     }
 
     /**
@@ -186,6 +248,82 @@ class AnimateRows extends Base {
         });
 
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Awaits every participating body's first step and one browser paint frame, then dispatches Step 2.
+     *
+     * When the frame barrier reports no frame (`false`), current entries settle immediately at their target offsets
+     * without adding `neo-animate-rows-moving`, while superseded entries are ignored. When multiple sibling bodies
+     * share a `grid.View`, their second-step updates travel in one dense View update whose settlement clears or
+     * recovers each participating body's staged row changes.
+     * @param {Object} batch
+     * @param {Neo.grid.View|null} [view=null]
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async flushStep2(batch, view=null) {
+        let {viewBatches} = this.constructor;
+
+        if (view && viewBatches.get(view) === batch) {
+            viewBatches.delete(view)
+        }
+
+        await Promise.all(batch.entries.map(entry => entry.step1));
+
+        let active = batch.entries.filter(({change, failed, plugin}) =>
+            !failed && !plugin.isDestroyed && !plugin.owner.isDestroyed && change === plugin.getChangeId());
+
+        if (active.length < 1) {
+            return
+        }
+
+        let framed = await active[0].plugin.waitForPaintFrame();
+
+        active = active.filter(({change, plugin}) =>
+            !plugin.isDestroyed && !plugin.owner.isDestroyed && change === plugin.getChangeId());
+
+        if (active.length < 1) {
+            return
+        }
+
+        if (!framed) {
+            active.forEach(({plugin}) => plugin.settle());
+            return
+        }
+
+        if (active.length > 1 && view && !view.isDestroyed && view.vnodeInitialized) {
+            active.forEach(({change, moved, plugin}) => {
+                plugin.applyStep2(moved, change, true)
+            });
+
+            // View (1) -> Body (2) -> Row (3) carries body cls and row transform/opacity in one atomic delta batch
+            view.denseUpdate = true;
+            view.updateDepth = view.updateDepth === -1 ? -1 : Math.max(view.updateDepth || 1, 3);
+            view.promiseUpdate().then(() => {
+                active.forEach(({change, plugin}) => {
+                    !plugin.isDestroyed && plugin.clearUnlanded(change)
+                })
+            }, reason => {
+                active.forEach(({change, plugin}) => {
+                    !plugin.isDestroyed && change === plugin.getChangeId() && plugin.settle()
+                });
+                reason !== Neo.isDestroyed && console.error('grid.plugin.AnimateRows: the second step failed', reason)
+            })
+        } else {
+            active.forEach(({change, moved, plugin}) => {
+                plugin.applyStep2(moved, change, false)
+            })
+        }
+    }
+
+    /**
+     * @summary Returns the active change generation counter used to discard stale second steps.
+     * @returns {Number}
+     * @protected
+     */
+    getChangeId() {
+        return this.#change
     }
 
     /**
@@ -301,6 +439,42 @@ class AnimateRows extends Base {
     }
 
     /**
+     * @summary Schedules the second step after Step 1 and a paint frame, batching sibling bodies under one `grid.View`.
+     * @param {Map} moved
+     * @param {Number} change
+     * @param {Promise} step1
+     * @protected
+     */
+    scheduleStep2(moved, change, step1) {
+        let me      = this,
+            {owner} = me,
+            view    = owner.parent,
+            entry   = {change, failed: false, moved, plugin: me, step1: null};
+
+        entry.step1 = step1.catch(reason => {
+            entry.failed = true;
+            // Only this change's rows are put back: a newer change owns the rows by now
+            change === me.#change && !me.isDestroyed && me.settle();
+            reason !== Neo.isDestroyed && console.error('grid.plugin.AnimateRows: the first step failed', reason)
+        });
+
+        if (view?.bodies?.length > 1) {
+            let {viewBatches} = me.constructor,
+                batch         = viewBatches.get(view);
+
+            if (!batch) {
+                batch = {entries: []};
+                viewBatches.set(view, batch);
+                Promise.resolve().then(() => me.flushStep2(batch, view))
+            }
+
+            batch.entries.push(entry)
+        } else {
+            me.flushStep2({entries: [entry]})
+        }
+    }
+
+    /**
      * @summary Ends any transition and puts every row the first step displaced back at its own offset.
      *
      * Also invalidates the second step of a pending change, so a late update neither moves a row that has been
@@ -311,10 +485,11 @@ class AnimateRows extends Base {
     settle() {
         let me      = this,
             {owner} = me,
-            pending = me.#pending;
+            pending = me.#pending || me.#unlanded;
 
         me.#change++;
-        me.#pending = null;
+        me.#pending  = null;
+        me.#unlanded = null;
 
         clearTimeout(me.transitionTimeoutId);
         me.transitionTimeoutId = null;
@@ -414,31 +589,27 @@ class AnimateRows extends Base {
         }
 
         me.#pending = moved;
+        me.scheduleStep2(moved, change, owner.promiseUpdate())
+    }
 
-        owner.promiseUpdate().then(() => {
-            // settle() has put the rows back, or a newer change owns them
-            if (me.isDestroyed || owner.isDestroyed || change !== me.#change) {
-                return
-            }
+    /**
+     * @summary Waits for one browser animation frame so Step 1's held row transforms commit before Step 2 arrives.
+     * @returns {Promise<Boolean>}
+     * @protected
+     */
+    async waitForPaintFrame() {
+        let {owner} = this,
+            fn      = Neo.main?.DomAccess?.waitForNextFrame;
 
-            me.#pending = null;
+        if (typeof fn !== 'function') {
+            return false
+        }
 
-            moved.forEach(({record}, row) => {
-                row.record === record && me.place(row)
-            });
-
-            // The class and the new offsets reach the DOM in one update, so the browser transitions to them
-            owner.updateDepth = -1;
-            owner.addCls('neo-animate-rows-moving');
-
-            me.transitionTimeoutId = setTimeout(() => {
-                change === me.#change && me.settle()
-            }, me.transitionDuration)
-        }, reason => {
-            // Only this change's rows are put back: a newer change owns the rows by now
-            change === me.#change && !me.isDestroyed && me.settle();
-            reason !== Neo.isDestroyed && console.error('grid.plugin.AnimateRows: the first step failed', reason)
-        })
+        try {
+            return await fn.call(Neo.main.DomAccess, {windowId: owner.windowId})
+        } catch {
+            return false
+        }
     }
 }
 
