@@ -29,6 +29,7 @@ class AppearanceButton extends ThemeSwitcher {
     }
 
     /**
+     * @summary Routes a menu choice through the same persisted appearance change as the scheme button.
      * @param {String} theme
      * @param {Object|null} [data]
      * @returns {Promise<void>}

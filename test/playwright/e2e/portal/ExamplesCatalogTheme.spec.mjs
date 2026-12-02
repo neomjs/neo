@@ -67,6 +67,17 @@ async function startThemeOf(context, href) {
 }
 
 test.describe('Examples catalog: an example opens on the catalog\'s theme', () => {
+    for (const scheme of ['light', 'dark']) {
+        test(`Amber Thread ${scheme} opens a Neo-only example in the matching scheme`, async ({page, neuralLink, context}) => {
+            const theme = 'neo-theme-emmy-' + scheme;
+            await bootCatalog(page, neuralLink, theme);
+            await openGroup(page, 'Grid & Table');
+            const link = page.locator(`${CARDS} [data-record-id="grid-countries"] a.neo-title`);
+            await expect(link).toHaveAttribute('href', new RegExp('theme=' + theme));
+            expect(await startThemeOf(context, await link.getAttribute('href'))).toBe('neo-theme-neo-' + scheme)
+        })
+    }
+
     for (const theme of THEMES) {
         test(`Overview and SearchResults lists keep overflow visible so bottom rings and shadows stay unclipped in ${theme}`, async ({page, neuralLink}) => {
             await page.setViewportSize({width: 1440, height: 900});

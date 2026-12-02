@@ -314,7 +314,7 @@ class ViewportController extends Controller {
             newTheme = theme || oldTheme.replace(/(dark|light)$/, scheme => scheme === 'light' ? 'dark' : 'light');
 
         const config = Neo.windowConfigs?.[me.windowId] || Neo.config;
-        if (theme && !config.themes?.includes(theme)) return;
+        if (!config.themes?.includes(newTheme)) return;
         const request = me.themeRequest = (me.themeRequest || 0) + 1;
         if (newTheme === oldTheme) {
             me.setTheme(newTheme);
