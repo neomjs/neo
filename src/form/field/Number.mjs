@@ -263,6 +263,8 @@ class Number extends Text {
     }
 
     /**
+     * Checks whether value aligns with stepSize relative to minValue (or 0 when minValue is null).
+     * Uses exact BigInt decimal scaling so neither large offsets nor tiny exponents lose precision.
      * @param {Number|null} value
      * @returns {Boolean}
      */
@@ -271,7 +273,55 @@ class Number extends Text {
             return true
         }
 
-        return (parseInt(value.toString().replace('.', '')) * (1 / this.stepSize)) % 1 === 0
+        let me                   = this,
+            {minValue, stepSize} = me,
+            base, baseDec, minExponent, scaledBase, scaledStep, scaledValue, stepDec, valueDec;
+
+        if (
+            !Neo.isNumber(value)    || !globalThis.Number.isFinite(value)    ||
+            !Neo.isNumber(stepSize) || !globalThis.Number.isFinite(stepSize) ||
+            stepSize <= 0
+        ) {
+            return false
+        }
+
+        base        = Neo.isNumber(minValue) && globalThis.Number.isFinite(minValue) ? minValue : 0;
+        valueDec    = me.parseDecimal(value);
+        baseDec     = me.parseDecimal(base);
+        stepDec     = me.parseDecimal(stepSize);
+        minExponent = Math.min(valueDec.exponent, baseDec.exponent, stepDec.exponent);
+        scaledValue = valueDec.coefficient === 0n ? 0n : valueDec.coefficient * (10n ** BigInt(valueDec.exponent - minExponent));
+        scaledBase  = baseDec.coefficient  === 0n ? 0n : baseDec.coefficient  * (10n ** BigInt(baseDec.exponent  - minExponent));
+        scaledStep  = stepDec.coefficient  === 0n ? 0n : stepDec.coefficient  * (10n ** BigInt(stepDec.exponent  - minExponent));
+
+        if (scaledStep === 0n) {
+            return false
+        }
+
+        return (scaledValue - scaledBase) % scaledStep === 0n
+    }
+
+    /**
+     * Parses a finite number into an exact `{coefficient, exponent}` BigInt decimal representation.
+     * @param {Number} value
+     * @returns {{coefficient: BigInt, exponent: Number}}
+     */
+    parseDecimal(value) {
+        let match = String(value).match(/^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/);
+
+        if (!match) {
+            return {coefficient: BigInt(0), exponent: 0}
+        }
+
+        let [, sign, intPart, fracPart='', expPart='0'] = match,
+            exponent                                   = parseInt(expPart, 10) - fracPart.length,
+            coefficient                                = BigInt(intPart + fracPart);
+
+        if (sign === '-' && coefficient !== 0n) {
+            coefficient = -coefficient
+        }
+
+        return {coefficient, exponent}
     }
 
     /**
