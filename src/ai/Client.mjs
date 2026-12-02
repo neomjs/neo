@@ -29,6 +29,12 @@ class Client extends Base {
          */
         className: 'Neo.ai.Client',
         /**
+         * @summary Maximum number of offline console/error log entries retained while the transport is started
+         * but disconnected; oldest entries are evicted once full.
+         * @member {Number} maxLogBufferSize=500
+         */
+        maxLogBufferSize: 500,
+        /**
          * @member {Boolean} singleton=true
          * @protected
          */
@@ -174,6 +180,28 @@ class Client extends Base {
     }
 
     /**
+     * @summary Buffers a console or error entry while the transport is started but disconnected,
+     * evicting the oldest entries once {@link #maxLogBufferSize} is reached.
+     * @param {Object} entry The structured log payload
+     * @protected
+     */
+    bufferLog(entry) {
+        let me   = this,
+            logs = me.#logs,
+            max  = me.maxLogBufferSize;
+
+        if (!logs || !(max > 0)) {
+            return
+        }
+
+        logs.push(entry);
+
+        if (logs.length > max) {
+            logs.splice(0, logs.length - max)
+        }
+    }
+
+    /**
      * @summary Starts the transport, a WebSocket to the Neural Link MCP Server. A second call keeps the first socket:
      * recovery belongs to the socket's own reconnect and to {@link #redial}.
      */
@@ -237,6 +265,7 @@ class Client extends Base {
         me.writeGuard.destroy();
         me.transactionService.destroy();
         me.socket?.destroy();
+        me.#logs = null;
 
         super.destroy(...args)
     }
