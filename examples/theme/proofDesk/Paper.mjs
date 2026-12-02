@@ -4,6 +4,7 @@ import Image                from '../../../src/component/Image.mjs';
 import StateProvider        from '../../../src/state/Provider.mjs';
 import {drawdown, shaftsAt} from './bookmark.mjs';
 import choice               from './choice.mjs';
+import {renderSVG}          from './resources/uqr/index.js';
 
 /**
  * @summary A paper proof shared by the embedded and detached views. Each paper can inspect either face.
@@ -45,6 +46,18 @@ class Paper extends Container {
                     {module: Component, text: '73–144  ·     3   2   1   4   × 18'}
                 ]
             }]
+        }, {
+            module: Container, cls: ['proof-handoff'], layout: 'base',
+            items : [
+                {module: Image, cls: ['loom-qr'], alt: 'Scan to open this Dog-ear design at the loom',
+                    bind: {src: data => data.loomLink && 'data:image/svg+xml;charset=utf-8,' +
+                        encodeURIComponent(renderSVG(data.loomLink, {border: 4, ecc: 'M'}))}},
+                {module: Container, layout: 'base', items: [
+                    {module: Component, tag: 'h3', text: 'Take this draft to the loom'},
+                    {module: Component, text: 'Scan to open the pick counter. Your place is saved on that device.'},
+                    {module: Component, cls: ['loom-address'], bind: {text: 'loomLink'}}
+                ]}
+            ]
         }, {
             module: Component, cls: ['proof-print-hint'], text: 'Use your browser’s Print command to print this sheet.'
         }],

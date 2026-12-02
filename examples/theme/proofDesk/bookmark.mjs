@@ -6,6 +6,36 @@ export const initialDraft = '1100011000111001';
 export const pickCount    = 144;
 export const warpYarns    = {Indigo: '#5c5fd0', Graphite: '#494656'};
 
+const defaultPosition = 'neo.examples.proofDesk.dog-ear.completed.v1';
+
+/**
+ * @summary Encodes the four tie-up rows in weaving order. Version 1 fixes the tracer ends,
+ * weft and treadling. The face is a way of viewing the same piece.
+ * @param {String} draft
+ * @param {String} yarn
+ * @returns {String}
+ */
+export function designCode(draft, yarn) {
+    return '1-' + parseInt(draft, 2).toString(16).padStart(4, '0') + '-' + (yarn === 'Indigo' ? 'i' : 'g')
+}
+
+/**
+ * @summary Restores a printed design and its device-local position key. A plain loom URL
+ * and a printed copy of the original draft both reopen the historical counter.
+ * @param {String|null} code
+ * @returns {Object|null}
+ */
+export function readDesign(code) {
+    const original = designCode(initialDraft, 'Indigo'),
+          token    = code ?? original;
+    if (!/^1-[0-9a-f]{4}-[ig]$/.test(token) || token.length !== 8) return null;
+    return {
+        draft      : parseInt(token.slice(2, 6), 16).toString(2).padStart(16, '0'),
+        yarn       : token.endsWith('i') ? 'Indigo' : 'Graphite',
+        positionKey: token === original ? defaultPosition : defaultPosition + '.' + token
+    }
+}
+
 /**
  * @summary Returns the treadle for a one-based pick. At the fold, treadle 4 steps back to 3.
  * @param {Number} pick
