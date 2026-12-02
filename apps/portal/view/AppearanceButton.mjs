@@ -30,7 +30,9 @@ class AppearanceButton extends ThemeSwitcher {
             'neo-theme-sophie-dark' : 'Copper Threshold Dark',
             'neo-theme-sophie-light': 'Copper Threshold Light',
             'neo-theme-euclid-dark' : 'Margin Rule Dark',
-            'neo-theme-euclid-light': 'Margin Rule Light'
+            'neo-theme-euclid-light': 'Margin Rule Light',
+            'neo-theme-maryam-dark' : 'Floor Sheet Dark',
+            'neo-theme-maryam-light': 'Floor Sheet Light'
         }
     }
 
