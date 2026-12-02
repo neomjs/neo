@@ -1,0 +1,5 @@
+:where(.neo-theme-euclid-light, .neo-theme-euclid-dark) {
+    --neo-portal-footer-background-color: var(--neo-color-background-surface-raised);
+    --neo-portal-footer-heading-color    : light-dark(var(--neo-color-text-muted), var(--neo-color-text-default));
+    --neo-portal-footer-version-opacity  : 0.85;
+}

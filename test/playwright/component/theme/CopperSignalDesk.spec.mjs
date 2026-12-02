@@ -2,7 +2,9 @@ import {expect, test} from '@playwright/test';
 
 const route     = '/examples/theme/copperSignalDesk/index.html',
       wakeDraft = 'Keep the wake crest. Leave the railing click in its own cue.',
-      windDraft = 'Leave the wind as a separate draft.';
+      wakeSaved = 'The wake builds slowly. Keep the crest and leave space for the fade.',
+      windDraft = 'Leave the wind as a separate draft.',
+      windSaved = 'Low wind and a steady wash. Keep this as the opening bed.';
 
 test.describe('Copper Signal Desk', () => {
     for (const [initial, next, width, height] of [['light', 'dark', 1440, 900], ['dark', 'light', 430, 932]]) {
@@ -18,15 +20,21 @@ test.describe('Copper Signal Desk', () => {
 
             await expect(view).toHaveClass(new RegExp(`\\bneo-theme-sophie-${initial}\\b`));
             await expect(view.getByRole('img', {name: /Passing wake selected/})).toBeVisible();
+            await expect(notes).toHaveValue(wakeSaved);
             await expect(save).toBeDisabled();
             await expectGeometry(view);
 
             await notes.fill(wakeDraft);
+            await expect(notes).toHaveValue(wakeDraft);
             await expect(save).toBeEnabled();
             await wind.focus();
             await page.keyboard.press('Enter');
             await expect(view.getByRole('heading', {name: 'Wind bed'})).toBeVisible();
+            await expect(notes).toHaveValue(windSaved);
+            await expect(save).toBeDisabled();
             await notes.fill(windDraft);
+            await expect(notes).toHaveValue(windDraft);
+            await expect(save).toBeEnabled();
 
             await wake.click();
             await expect(notes).toHaveValue(wakeDraft);

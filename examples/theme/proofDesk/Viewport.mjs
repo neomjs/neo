@@ -1,12 +1,12 @@
-import Button                    from '../../../src/button/Base.mjs';
-import Component                 from '../../../src/component/Base.mjs';
-import Container                 from '../../../src/container/Base.mjs';
-import StateProvider             from '../../../src/state/Provider.mjs';
-import ThemeSwitcher             from '../../../src/button/ThemeSwitcher.mjs';
-import BaseViewport              from '../../../src/container/Viewport.mjs';
-import Paper                     from './Paper.mjs';
-import choice                    from './choice.mjs';
-import {initialDraft, warpYarns} from './bookmark.mjs';
+import Button                                from '../../../src/button/Base.mjs';
+import Component                             from '../../../src/component/Base.mjs';
+import Container                             from '../../../src/container/Base.mjs';
+import StateProvider                         from '../../../src/state/Provider.mjs';
+import ThemeSwitcher                         from '../../../src/button/ThemeSwitcher.mjs';
+import BaseViewport                          from '../../../src/container/Viewport.mjs';
+import Paper                                 from './Paper.mjs';
+import choice                                from './choice.mjs';
+import {designCode, initialDraft, warpYarns} from './bookmark.mjs';
 
 /**
  * @summary Edits one Dog-ear tie-up. Each desk owns its state, including the parent provider for its proof window.
@@ -28,6 +28,7 @@ class Viewport extends BaseViewport {
                 {module: Component, tag: 'h1', text: 'Proof Desk'},
                 {module: ThemeSwitcher, showText: false},
                 {module: Button, text: 'At the loom', url: './index.html?view=loom',
+                    bind     : {url: 'loomLink'},
                     ariaLabel: 'At the loom (opens a new tab)'}
             ]
         }, {
@@ -63,7 +64,17 @@ class Viewport extends BaseViewport {
         /** @member {String} layout='base' */
         layout: 'base',
         /** @member {Object} stateProvider Owns the editable tie-up and yarn shared with this desk's proof. */
-        stateProvider: {module: StateProvider, data: {draft: initialDraft, yarn: 'Indigo', windowMessage: ''}}
+        stateProvider: {
+            module  : StateProvider, data: {draft: initialDraft, yarn: 'Indigo', loomPage: '', windowMessage: ''},
+            formulas: {loomLink: data => data.loomPage + '?view=loom&design=' + designCode(data.draft, data.yarn)}
+        }
+    }
+
+    /** @summary Gives both papers the public address of this desk in its own distribution. */
+    onConstructed() {
+        super.onConstructed();
+        const config = Neo.windowConfigs?.[this.windowId] || Neo.config;
+        this.getStateProvider().setData('loomPage', new URL('index.html', config.url.href).href)
     }
 
     /**

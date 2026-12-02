@@ -4,6 +4,7 @@ import Image                from '../../../src/component/Image.mjs';
 import StateProvider        from '../../../src/state/Provider.mjs';
 import {drawdown, shaftsAt} from './bookmark.mjs';
 import choice               from './choice.mjs';
+import {renderSVG}          from './resources/uqr/index.js';
 
 /**
  * @summary A paper proof shared by the embedded and detached views. Each paper can inspect either face.
@@ -20,9 +21,17 @@ class Paper extends Container {
         cls: ['loom-paper'],
         /** @member {Object[]} items Printable drawdown, tie-up and treadling. */
         items: [{
-            module: Component, tag: 'h2', text: 'Dog-ear'
-        }, {
-            module: Component, cls: ['proof-caption'], text: 'Four-shaft bookmark · 32 ends × 144 picks'
+            module: Container, cls: ['proof-handoff'], layout: 'base',
+            items : [{module: Container, layout: 'base', items: [
+                {module: Component, tag: 'h2', text: 'Dog-ear'},
+                {module: Component, cls: ['proof-caption'], text: 'Four-shaft bookmark · 32 ends × 144 picks'},
+                {module: Component, cls: ['proof-print-hint'], text: 'Print this sheet with your browser’s Print command.'}
+            ]}, {module: Container, cls: ['proof-loom-code'], layout: 'base', items: [
+                {module: Image, cls: ['loom-qr'], alt: 'Scan to open this Dog-ear design at the loom',
+                    bind: {src: data => data.loomLink && 'data:image/svg+xml;charset=utf-8,' +
+                        encodeURIComponent(renderSVG(data.loomLink, {border: 4, ecc: 'M'}))}},
+                {module: Component, text: 'Scan for pick counter'}
+            ]}]
         }, {
             module: Container, cls: ['proof-body'], layout: 'base',
             items : [{
@@ -46,7 +55,9 @@ class Paper extends Container {
                 ]
             }]
         }, {
-            module: Component, cls: ['proof-print-hint'], text: 'Use your browser’s Print command to print this sheet.'
+            module: Component, text: 'The pick counter saves your place on the device you use at the loom.'
+        }, {
+            module: Component, cls: ['loom-address'], bind: {text: 'loomLink'}
         }],
         /** @member {String} layout='base' */
         layout: 'base',

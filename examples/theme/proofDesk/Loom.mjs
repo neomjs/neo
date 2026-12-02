@@ -1,12 +1,10 @@
-import Button                 from '../../../src/button/Base.mjs';
-import Component              from '../../../src/component/Base.mjs';
-import Container              from '../../../src/container/Base.mjs';
-import ThemeSwitcher          from '../../../src/button/ThemeSwitcher.mjs';
-import StateProvider          from '../../../src/state/Provider.mjs';
-import Viewport               from '../../../src/container/Viewport.mjs';
-import {pickCount, treadleAt} from './bookmark.mjs';
-
-const storageKey = 'neo.examples.proofDesk.dog-ear.completed.v1';
+import Button                                         from '../../../src/button/Base.mjs';
+import Component                                      from '../../../src/component/Base.mjs';
+import Container                                      from '../../../src/container/Base.mjs';
+import ThemeSwitcher                                  from '../../../src/button/ThemeSwitcher.mjs';
+import StateProvider                                  from '../../../src/state/Provider.mjs';
+import Viewport                                       from '../../../src/container/Viewport.mjs';
+import {initialDraft, pickCount, shaftsAt, treadleAt} from './bookmark.mjs';
 
 /**
  * @summary Shows the next pick on a phone. Local storage records completed picks, so resuming at
@@ -22,6 +20,8 @@ class Loom extends Viewport {
          * @member {String[]} cls=['loom-counter']
          */
         cls: ['loom-counter'],
+        /** @member {Object|null} design Validated tie-up, warp yarn and device-local progress key. */
+        design: null,
         /** @member {Object[]} items Current treadle and one-pick controls. */
         items: [{
             module: Container, cls: ['loom-counter-mast'], layout: 'base',
@@ -33,23 +33,30 @@ class Loom extends Viewport {
             module: Container, cls: ['loom-counter-card'], layout: 'base',
             items : [
                 {module: Component, tag: 'h1', text: 'Dog-ear'},
+                {module: Component, bind: {text: data => data.yarn + ' warp · amber ends 4 and 8 · ivory weft'}},
                 {module: Component, cls: ['loom-pick'], bind: {text: data => !data.ready ? 'Loading position…' :
                     data.completed === pickCount ? '144 of 144 picks woven' : `Pick ${data.completed+1} of ${pickCount}`}},
                 {module: Component, cls: ['loom-treadle'], role: 'status', bind: {text: data => !data.ready ? '…' :
                     data.completed === pickCount ? 'Done' : String(treadleAt(data.completed+1))}},
                 {module: Component, cls: ['loom-action-caption'], bind: {text: data => data.completed === pickCount ?
-                    'Hemstitch both edges before cutting off.' : 'Treadle to press'}},
+                    'Hemstitch both edges before cutting off.' : 'Treadle to press · Raised shafts: ' +
+                    shaftsAt(data.draft, treadleAt(data.completed + 1))}},
                 {module: Button, ui: 'primary', text: 'Finish pick', handler: ({component}) => component.up('viewport').step(1),
                     bind: {disabled: data => !data.ready || data.saving || data.completed >= pickCount}},
                 {module: Button, text: 'Undo one pick', handler: ({component}) => component.up('viewport').step(-1),
                     bind: {disabled: data => !data.ready || data.saving || data.completed <= 0}},
-                {module: Component, role: 'status', cls: ['loom-notice'], bind: {text: 'notice'}}
+                {module: Component, role: 'status', cls: ['loom-notice'], bind: {text: 'notice'}},
+                {module: Component, tag: 'h2', text: 'Tie-up'},
+                ...[1, 2, 3, 4].map(treadle => ({
+                    module: Component, cls: ['loom-counter-tie'],
+                    bind  : {text: data => 'T' + treadle + '   /   ' + shaftsAt(data.draft, treadle)}
+                }))
             ]
         }],
         /** @member {String} layout='base' */
         layout: 'base',
         /** @member {Object} stateProvider Publishes a completed pick after its save settles. */
-        stateProvider: {module: StateProvider, data: {completed: 0, ready: false, saving: false, notice: ''}}
+        stateProvider: {module: StateProvider, data: {draft: initialDraft, yarn: 'Indigo', completed: 0, ready: false, saving: false, notice: ''}}
     }
 
     /**
@@ -57,11 +64,12 @@ class Loom extends Viewport {
      */
     async onConstructed() {
         super.onConstructed();
-        const {windowId} = this;
+        const {design, windowId} = this;
+        this.getStateProvider().setData({draft: design.draft, yarn: design.yarn});
         let   completed  = 0, notice = '';
         try {
             this.storage = await Neo.currentWorker.getAddon('LocalStorage', windowId);
-            const {value} = await this.storage.readLocalStorageItem({key: storageKey, windowId}),
+            const {value} = await this.storage.readLocalStorageItem({key: design.positionKey, windowId}),
                   count   = Number(value);
             if (value !== null) {
                 if (String(count) === value && Number.isInteger(count) && count >= 0 && count <= pickCount) {
@@ -89,7 +97,7 @@ class Loom extends Viewport {
         let notice = provider.getData('notice');
         if (this.storage) {
             try {
-                await this.storage.updateLocalStorageItem({key: storageKey, value: String(completed), windowId: this.windowId});
+                await this.storage.updateLocalStorageItem({key: this.design.positionKey, value: String(completed), windowId: this.windowId});
                 notice = ''
             } catch {
                 notice = 'Position could not be saved. Keep this page open.'

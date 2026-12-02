@@ -24,6 +24,33 @@ import {
  * @summary The overview, its banded index, the group pages and the phone's sheet over the canonical catalog.
  */
 test.describe('Portal examples section', () => {
+    test('a phone visitor can skip the demonstrations and continue from the first field tile', async ({page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto(`${PORTAL}?env=all#/examples/forms`);
+        const group = page.locator(PAGE),
+              jump  = group.getByRole('button', {name: 'Jump to Field types'}),
+              title = group.getByRole('heading', {name: 'Field types', exact: true}),
+              first = page.locator(`${TILES} .neo-list-item`).first();
+
+        await expect(jump).toBeInViewport();
+        await expect(title).not.toBeInViewport();
+        const route = page.url();
+        await jump.focus();
+        await page.keyboard.press('Enter');
+        await expect(title).toBeFocused();
+        await expect(first).toBeInViewport({ratio: 1});
+        await page.keyboard.press('Tab');
+        await expect(first).toBeFocused();
+        expect(page.url()).toBe(route);
+
+        await page.setViewportSize({width: 1440, height: 900});
+        await expect(jump).toBeHidden();
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto(`${PORTAL}?env=all#/examples/calendar`);
+        await expectOpenPage(page, 'Calendar');
+        await expect(page.locator(`${PAGE} .portal-examples-jump-tiles`)).toBeHidden()
+    });
+
     for (const viewport of [{width: 1440, height: 900}, {width: 1366, height: 768}, {width: 1280, height: 720}, {width: 390, height: 844}, {width: 390, height: 664}]) {
         test(`${viewport.width}×${viewport.height}: the overview names every published group in reach, without a menu`, async ({page, neuralLink}, testInfo) => {
             await page.setViewportSize(viewport);
@@ -35,9 +62,18 @@ test.describe('Portal examples section', () => {
                   links    = page.locator(`${navSel} ul a`),
                   featured = page.locator(FEATURED);
 
-            // the featured list's Store holds the count to show; the unit spec pins which examples it holds
-            await expect(featured.locator('.neo-list-item').first()).toBeVisible();
-            await expect(featured.locator('.neo-list-item')).toHaveCount((await readOverviewList(app)).properties.store.count);
+            // Read the featured Store after the phone filter is applied, then compare fresh counts while it renders.
+            const cards = featured.locator('.neo-list-item');
+
+            await expect(cards.first()).toBeVisible();
+            if (isPhone) {
+                await expect(page.getByRole('button', {name: 'Show: Phone-ready', exact: true})).toBeVisible()
+            }
+            await expect(async () => {
+                const {store} = (await readOverviewList(app)).properties;
+
+                expect(await cards.count()).toBe(store.count)
+            }).toPass({timeout: 5000});
             await expect.poll(() => links.locator('.portal-examples-group-index-title').allTextContents()).toEqual(GROUPS);
 
             // the build control is a setting, not a second action: beside the heading on a desktop, and under the featured
