@@ -1,0 +1,54 @@
+.loom-paper {
+    background: var(--neo-color-background-surface);
+    border: 1px solid var(--neo-color-border-default);
+    border-top: 3px solid var(--neo-color-border-brand);
+    color: var(--neo-color-text-default);
+    display: block;
+    min-width: 0;
+    overflow: visible;
+    padding: clamp(18px, 4vw, 48px);
+}
+.loom-paper h2 {
+    font: 500 clamp(42px, 6vw, 76px)/1 var(--neo-font-family-display);
+    letter-spacing: -.055em;
+    margin: 0 0 8px;
+}
+.proof-caption, .proof-print-hint {
+    color: var(--neo-color-text-muted);
+    font: 500 13px/1.5 var(--neo-font-family-mono);
+}
+.proof-body {
+    align-items: start;
+    border-block: 1px solid var(--neo-color-border-default);
+    display: grid;
+    gap: clamp(16px, 4vw, 48px);
+    grid-template-columns: minmax(64px, 1fr) minmax(135px, 1.5fr);
+    margin-block: 20px 14px;
+    overflow: visible;
+    padding-block: 22px;
+}
+.loom-drawdown {
+    align-self: start;
+    aspect-ratio: 32 / 144;
+    display: block;
+    height: auto;
+    justify-self: center;
+    max-width: 100%;
+    width: clamp(70px, 9.5vw, 116px);
+}
+.proof-instructions {display: grid; gap: 5px; line-height: 1.4; min-width: 0; overflow: visible}
+.proof-instructions h3 {font-size: 17px; margin: 12px 0 1px}
+.proof-tie {font: 500 14px/1.3 var(--neo-font-family-mono); white-space: pre}
+.proof-face {display: none}
+.loom-detached {background: var(--neo-color-background-canvas); display: block; overflow: auto; padding: clamp(10px, 3vw, 28px)}
+.loom-detached .loom-paper {margin-inline: auto; max-width: 840px}
+@media print {
+    @page {margin: 14mm}
+    .loom-detached, .loom-paper {background: transparent; border: 0; color: black; display: block; height: auto; margin: 0; max-width: none; overflow: visible; padding: 0; width: auto}
+    .loom-paper {break-inside: avoid}
+    .loom-paper h2 {font-size: 36pt}
+    .loom-paper .proof-body {gap: 12mm; grid-template-columns: 46mm 1fr; margin: 6mm 0; padding: 6mm 0}
+    .loom-paper .loom-drawdown {width: 34mm}
+    .loom-paper .proof-face {display: block; font-weight: bold}
+    .loom-choice-popup, .loom-paper .neo-combobox, .loom-paper .proof-print-hint {display: none}
+}
