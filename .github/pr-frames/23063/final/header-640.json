@@ -46,5 +46,10 @@
       ]
     ]
   },
-  "errors": []
+  "errors": [],
+  "lightCover": {
+    "src": "https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/examples/devmode/grid-big-data-14-light.jpg",
+    "width": 1280,
+    "theme": "neo-flex-container neo-flex-align-stretch neo-flex-direction-column neo-flex-wrap-nowrap neo-viewport neo-theme-emmy-light portal-size-x-small"
+  }
 }
