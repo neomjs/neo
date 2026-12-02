@@ -52,6 +52,20 @@ test.describe('Neo.core.Util style helpers', () => {
         expect(Util.createStyleObject(Util.createStyles(style))).toEqual(style)
     });
 
+    test('createStyleObject keeps custom property names as written', () => {
+        const style = Util.createStyleObject('--neo-color-focus-ring: red; background-color: blue');
+
+        expect(style).toEqual({'--neo-color-focus-ring': 'red', backgroundColor: 'blue'});
+        expect(Util.createStyles(style)).toBe('--neo-color-focus-ring:red;background-color:blue;')
+    });
+
+    test('createStyles keeps distinct custom property names apart', () => {
+        const style = Util.createStyleObject('--brandTint: red; --brand-tint: blue; background-color: white');
+
+        expect(style).toEqual({'--brandTint': 'red', '--brand-tint': 'blue', backgroundColor: 'white'});
+        expect(Util.createStyles(style)).toBe('--brandTint:red;--brand-tint:blue;background-color:white;')
+    });
+
     test('createStyleObject patterns are static members', () => {
         expect("a: url('x;y'); b: 1".split(Util.styleDeclarationRegEx)).toEqual(["a: url('x;y')", ' b: 1']);
         expect('a: http://x'.split(Util.stylePropertyRegEx)).toEqual(['a', ' http://x', '']);

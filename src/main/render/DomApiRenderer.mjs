@@ -102,16 +102,18 @@ const DomApiRenderer = {
             // Apply Styles
             if (Neo.isObject(vnode.style)) {
                 for (const key in vnode.style) {
-                    let value = vnode.style[key];
+                    // custom properties (--brandTint) are case-sensitive and keep their name
+                    let name  = key.startsWith('--') ? key : Neo.decamel(key),
+                        value = vnode.style[key];
                     let important;
 
                     if (Neo.isString(value) && value.includes('!important')) {
                         value = value.replace('!important', '').trim();
-                        domNode.style.setProperty(Neo.decamel(key), value, 'important');
+                        domNode.style.setProperty(name, value, 'important');
                         important = 'important'
                     }
 
-                    domNode.style.setProperty(Neo.decamel(key), value, important)
+                    domNode.style.setProperty(name, value, important)
                 }
             }
 
