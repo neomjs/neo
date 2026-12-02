@@ -82,12 +82,6 @@
     "compact-jsdoc-loss": ["WorkspaceContainer.cls"],
     "static-config-order": ["WorkspaceContainer.items"]
   },
-  "apps/finance/view/GridContainer.mjs": {
-    "static-config-order": ["GridContainer.columns"]
-  },
-  "apps/finance/view/Viewport.mjs": {
-    "static-config-order": ["Viewport.items"]
-  },
   "apps/legit/service/Legit.mjs": {
     "no-private-methods": ["Legit.#seedFileSystem"]
   },
