@@ -1,0 +1,30 @@
+{
+  "browser": "158.0.8127.89",
+  "observations": [
+    {
+      "scheme": "dark",
+      "sameInput": true,
+      "focused": true,
+      "value": "Beacon unfinished",
+      "textSelection": [
+        7,
+        17
+      ],
+      "cellSelected": true,
+      "record": "102"
+    },
+    {
+      "scheme": "light",
+      "sameInput": true,
+      "focused": true,
+      "value": "Beacon unfinished",
+      "textSelection": [
+        7,
+        17
+      ],
+      "cellSelected": true,
+      "record": "102"
+    }
+  ],
+  "valueAfterEscape": "Beacon"
+}

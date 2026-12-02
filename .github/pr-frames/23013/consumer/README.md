@@ -20,6 +20,15 @@ Both workspaces were generated with published `neo-app@14.1.0`. Both installed E
 
 Compare across the columns of one row to see the effect of the local radius. The theme-switcher and Show toast buttons change shape while the field edges and grid retain theirs. The blue corner marks the edited cell in Amber Thread. Each capture has its actual computed values and stylesheet request paths in the adjacent JSON.
 
+### Switch before committing the edit
+
+The second check leaves the F2 editor open on record 102 and selects the word `unfinished` in the draft `Beacon unfinished`. Switching to Dark and back to Light retained the same input element, keyboard focus, draft, selected row and text range (7–17) on both packages. Escape restored `Beacon` without a modified marker. This verifies the edit was still cancellable after both repaints.
+
+| Workspace | Dark | Light again |
+| --- | --- | --- |
+| Released base | ![Draft selected in the open editor in Dark](evidence/published/open-editor-dark.png) | ![The same selected draft in Light](evidence/published/open-editor-light.png) |
+| Amber Thread | ![Draft selected in the indigo editor](evidence/candidate/open-editor-dark.png) | ![The same draft selected on chalk](evidence/candidate/open-editor-light.png) |
+
 ### Reproduce in a new directory
 
 Set `PROOF` to the absolute path of this directory and `ROOT` to an empty working directory. The receipt used Node 25.9.0, npm 11.21.1 and installed Google Chrome. npm warned that two CSS dependencies declared other Node versions. Their builds completed.
@@ -52,6 +61,7 @@ Edit `resources/css/theme-thread-desk/button/Base.css` in the workspace. Inside 
 ```sh
 npm run build-themes -- -n -e dev -t theme-thread-desk
 node "$PROOF/verify.mjs" "$PWD" http://localhost:23131 "$ROOT/results/published" custom
+node "$PROOF/verify-open-editor.mjs" "$PWD" http://localhost:23131 "$ROOT/results/published"
 ```
 
 ### Repeat with the pinned Amber Thread candidate
