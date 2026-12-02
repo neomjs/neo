@@ -4,6 +4,7 @@ import path                       from 'node:path';
 import {expect, test}             from '../../fixtures.mjs';
 import {recordGestures}           from '../../gestureRecorder.mjs';
 import {createFileServer, listen} from '../../../../buildScripts/util/fileServer.mjs';
+import {normalizeGestureRequest}  from '../../../../src/ai/client/gestureTrace.mjs';
 
 test.use({hasTouch: true});
 
@@ -26,12 +27,54 @@ const planned = [
 
 /**
  * @summary Expects a recording to carry the planned contacts under arrival labels, at the planned times.
+ * Chromium may split one intended multi-contact `touchmove` across consecutive same-timestamp DOM events;
+ * only an expected multi-contact move frame absorbs split slices, while distinct single-contact frames at
+ * equal `t` stay 1-to-1 so intermediate snapshots cannot be collapsed.
  * @param {Object[]} frames
  * @param {Object[]} expected Frames with the labels the recording should carry.
  */
 function expectFrames(frames, expected) {
-    expect(frames.map(({contacts}) => contacts)).toEqual(expected.map(({contacts}) => contacts));
-    frames.forEach(({t}, index) => expect(t, `frame ${index}`).toBeCloseTo(expected[index].t, 0))
+    let cursor = 0;
+
+    expected.forEach((plan, index) => {
+        const isMultiMove = plan.contacts.length > 1 && plan.contacts.every(contact => contact.state === 'move');
+
+        if (!isMultiMove) {
+            expect(cursor, `frame ${index} missing`).toBeLessThan(frames.length);
+            expect(frames[cursor].contacts, `frame ${index} contacts`).toEqual(plan.contacts);
+            expect(frames[cursor].t, `frame ${index} timestamp`).toBeCloseTo(plan.t, 0);
+            cursor++;
+            return
+        }
+
+        const collected     = [],
+              seen          = new Set(),
+              expectedOrder = new Map(plan.contacts.map((contact, order) => [contact.id, order]));
+
+        while (cursor < frames.length && collected.length < plan.contacts.length) {
+            const next = frames[cursor];
+
+            if (!next.contacts.length || !next.contacts.every(contact => contact.state === 'move') || Math.abs(next.t - plan.t) >= 0.5) {
+                break
+            }
+
+            if (next.contacts.some(contact => seen.has(contact.id))) {
+                break
+            }
+
+            expect(next.t, `frame ${index} timestamp`).toBeCloseTo(plan.t, 0);
+            next.contacts.forEach(contact => {
+                seen.add(contact.id);
+                collected.push(contact)
+            });
+            cursor++
+        }
+
+        collected.sort((a, b) => (expectedOrder.get(a.id) ?? Infinity) - (expectedOrder.get(b.id) ?? Infinity));
+        expect(collected, `frame ${index} contacts`).toEqual(plan.contacts)
+    });
+
+    expect(cursor, 'unexpected trailing recorded frames').toBe(frames.length)
 }
 
 test('a recorded gesture replays through the Neural Link fixture as it was recorded (#22869)', async ({context, neuralLink, page}) => {
@@ -111,6 +154,77 @@ test('a trace keeps the target its contacts landed in, though a touched node mov
     expect(moved.frames.at(-1).contacts).toEqual([{id: 'A', state: 'up', x: 60, y: 50}]);
     expect(moved.frames.every(({contacts}) => contacts.every(({x, y}) => x >= 40 && x <= 60 && y === 50))).toBe(true);
     expect(mixed.target).toBe('body')
+});
+
+test('split same-timestamp multi-touch move delivery matches an expected multi-contact move while distinct same-time frames keep their intermediate snapshot (#22998)', async ({context, page}) => {
+    await context.addInitScript(recordGestures);
+    await page.goto('data:text/html,' + encodeURIComponent(`<!doctype html><body style="margin:0"><div id="stage" style="${stage}"></div></body>`));
+
+    await page.evaluate(() => {
+        globalThis.__moveEvents = 0;
+        window.addEventListener('touchmove', () => {globalThis.__moveEvents++}, {capture: true, passive: true})
+    });
+
+    const cdp  = await context.newCDPSession(page),
+          base = Date.now(),
+          send = (type, offsetMs, ...points) => cdp.send('Input.dispatchTouchEvent', {
+              timestamp  : (base + offsetMs) / 1000,
+              type,
+              touchPoints: points.map(([id, x, y]) => ({id, x, y}))
+          });
+
+    // 1. Two separate trusted touchmove DOM events at t=32 (contact B then contact A):
+    //    recordGestures preserves BOTH raw DOM frames (no heuristic collapse), while expectFrames
+    //    matches the split delivery against one expected multi-contact move frame at t=32.
+    await send('touchStart', 0,  [1, 30, 170]);
+    await send('touchStart', 16, [1, 30, 170], [2, 40, 170]);
+    await send('touchMove',  32, [1, 30, 170], [2, 50, 170]);
+    await expect.poll(() => page.evaluate(() => globalThis.__moveEvents)).toBe(1);
+    await send('touchMove',  32, [1, 35, 170], [2, 50, 170]);
+    await expect.poll(() => page.evaluate(() => globalThis.__moveEvents)).toBe(2);
+    await send('touchEnd',   48, [1, 35, 170]);
+    await send('touchEnd',   48, [2, 50, 170]);
+
+    await expect.poll(async () => (await traces(page))?.length).toBe(1);
+
+    const [recorded] = await traces(page);
+
+    // Split delivery against one intended multi-contact move frame at t=32 passes:
+    expectFrames(recorded.frames, [
+        {t: 0,  contacts: [{id: 'A', state: 'down', x: 0,  y: 50}]},
+        {t: 16, contacts: [{id: 'B', state: 'down', x: 10, y: 50}]},
+        {t: 32, contacts: [{id: 'A', state: 'move', x: 5,  y: 50}, {id: 'B', state: 'move', x: 20, y: 50}]},
+        {t: 48, contacts: [{id: 'A', state: 'up',   x: 5,  y: 50}]},
+        {t: 48, contacts: [{id: 'B', state: 'up',   x: 20, y: 50}]}
+    ]);
+
+    // Opposing control: the raw recording still preserves two distinct frames at t=32, so
+    // recompiling through normalizeGestureRequest keeps BOTH intermediate active pairs (0,20) then (5,20).
+    expectFrames(recorded.frames, [
+        {t: 0,  contacts: [{id: 'A', state: 'down', x: 0,  y: 50}]},
+        {t: 16, contacts: [{id: 'B', state: 'down', x: 10, y: 50}]},
+        {t: 32, contacts: [{id: 'B', state: 'move', x: 20, y: 50}]},
+        {t: 32, contacts: [{id: 'A', state: 'move', x: 5,  y: 50}]},
+        {t: 48, contacts: [{id: 'A', state: 'up',   x: 5,  y: 50}]},
+        {t: 48, contacts: [{id: 'B', state: 'up',   x: 20, y: 50}]}
+    ]);
+
+    const compiled   = normalizeGestureRequest({frames: recorded.frames, provider: 'browser', target: 'stage', windowId: '1'}),
+          movesAtT32 = compiled.frames
+              .filter(({t}) => Math.abs(t - 32) < 0.5)
+              .flatMap(({events}) => events.map(({active}) => active.map(({id, x}) => `${id}:${x}`)));
+
+    expect(movesAtT32).toEqual([['A:0', 'B:20'], ['A:5', 'B:20']]);
+
+    // Negative control: distinct same-time single-contact frames remain order-sensitive in expectFrames.
+    expect(() => expectFrames(recorded.frames, [
+        {t: 0,  contacts: [{id: 'A', state: 'down', x: 0,  y: 50}]},
+        {t: 16, contacts: [{id: 'B', state: 'down', x: 10, y: 50}]},
+        {t: 32, contacts: [{id: 'A', state: 'move', x: 5,  y: 50}]},
+        {t: 32, contacts: [{id: 'B', state: 'move', x: 20, y: 50}]},
+        {t: 48, contacts: [{id: 'A', state: 'up',   x: 5,  y: 50}]},
+        {t: 48, contacts: [{id: 'B', state: 'up',   x: 20, y: 50}]}
+    ])).toThrow()
 });
 
 test('--record-gestures appends a served page\'s gesture to its trace file (#22869)', async ({page}) => {

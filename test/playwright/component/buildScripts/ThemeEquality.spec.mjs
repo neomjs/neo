@@ -97,7 +97,7 @@ test.describe('comparison gallery', () => {
 
 /**
  * @summary End-to-end headless Chromium and CLI verification of `runThemeEquality`:
- * 1. Compares two independently produced theme builds across all registered matrix themes and both scopes (`0` differences).
+ * 1. Compares two independently produced theme builds across a role-backed + classic theme pair and both scopes (`0` differences; full 7-theme matrix coverage runs in `.github/workflows/theme-equality.yml`).
  * 2. Exercises both checkout-root (with JavaScript `src/`) and direct CSS-root inputs, plus multi-part text+glyph isolation.
  * 3. Exercises SwitchField knob (`::before`) + hovered track, Dialog header button hover, Chip close-button hover, Table row-ancestor hover, and classic `theme-dark` `scoped`-only flips.
  * 4. Verifies server cleanup and non-zero CLI exit without hanging when Chromium startup fails.
@@ -131,8 +131,9 @@ test.describe('theme-equality headless Chromium integration', () => {
         test.setTimeout(120000);
 
         // Snapshot the first build (`dist/development/css`), run a fresh independent `build-themes` pass for the second build,
-        // and compare the first build against the live checkout root `.`.
-        const buildOne = makeTempCheckout();
+        // and compare a representative role-backed + classic pair across both scopes (full 7-theme matrix runs in theme-equality.yml).
+        const buildOne = makeTempCheckout(),
+              themes   = ['neo-theme-neo-light', 'neo-theme-dark'];
 
         execFileSync(
             process.execPath,
@@ -144,13 +145,16 @@ test.describe('theme-equality headless Chromium integration', () => {
             base      : buildOne.root,
             baseSource: 'workspace',
             head      : REPO_ROOT,
-            repoRoot  : REPO_ROOT
+            repoRoot  : REPO_ROOT,
+            themes
         });
 
         expect(result.ok).toBe(true);
+        expect(result.themes).toEqual(themes);
+        expect(result.scopes).toEqual(['inherited', 'scoped']);
         expect(result.diffs).toEqual([]);
         expect(result.unexpectedDiffs).toEqual([]);
-        expect(result.totalComparisons).toBeGreaterThan(50000)
+        expect(result.totalComparisons).toBeGreaterThan(14000)
     });
 
     test('detects mutations equivalently via checkout-root and CSS-root inputs and isolates simultaneous multi-part changes', async () => {
