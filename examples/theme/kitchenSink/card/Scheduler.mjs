@@ -63,7 +63,7 @@ class SchedulerCard extends Card {
                 },
                 timeAxis: {
                     end        : '2026-11-30T20:00:00Z',
-                    pxPerMinute: 1.05,
+                    pxPerMinute: 1.25,
                     snapMinutes: 30,
                     start      : '2026-11-30T06:00:00Z',
                     tickStep   : 2,

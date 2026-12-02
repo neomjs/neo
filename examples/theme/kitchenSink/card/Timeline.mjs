@@ -63,7 +63,7 @@ class TimelineCard extends Card {
                     timeAxis  : {
                         module     : TimeAxis,
                         end        : '2026-11-30T19:00:00Z',
-                        pxPerMinute: 1.15,
+                        pxPerMinute: 1.48,
                         snapMinutes: 30,
                         start      : '2026-11-30T07:00:00Z',
                         tickStep   : 2,

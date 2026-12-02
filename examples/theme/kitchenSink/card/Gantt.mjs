@@ -73,9 +73,9 @@ class GanttCard extends Card {
                     width    : 80
                 }],
                 timeAxis: {
-                    end        : '2026-12-13',
+                    end        : '2026-12-14',
                     now        : '2026-12-03T12:00:00Z',
-                    pxPerMinute: 0.036,
+                    pxPerMinute: 0.048,
                     snapMinutes: 60,
                     start      : '2026-11-30',
                     tickUnit   : 'day',
