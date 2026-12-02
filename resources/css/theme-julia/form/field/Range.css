@@ -1,0 +1,5 @@
+/* Campanile Range: stepped architectural track bar with terracotta thumb rim. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-rangefield-thumb-border-color : var(--neo-color-border-brand);
+    --neo-rangefield-track-border-radius: var(--neo-radius-small);
+}

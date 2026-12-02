@@ -1,0 +1,5 @@
+/* Campanile month/year selector: stepped medium corners matching stone-tile date cells. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-dateselector-cell-border-radius: var(--neo-radius-medium);
+    --neo-dateselector-nav-border-radius : var(--neo-radius-medium);
+}
