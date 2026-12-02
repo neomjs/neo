@@ -30,6 +30,10 @@
     padding: 5px 5px 5px 15px;
 }
 
+.neo-markdown-component code:not(pre code) {
+    overflow-wrap: anywhere;
+}
+
 .neo-markdown-component details {
     interpolate-size: allow-keywords;
     margin: 1em 0 1em 0;
