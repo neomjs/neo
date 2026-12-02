@@ -144,7 +144,15 @@ test.describe('Workstation tab reorder (Neural Link)', () => {
         await app.callMethod(workspaceId, 'workspaceSet.commit', ['workstation-main', [{operation: 'moveItem', itemId: 'metrics', targetNodeId: NODE}], {cause: 'insert-probe'}]);
         await expect.poll(async () => (await app.callMethod(workspaceId, 'getDockTopologyWorkspaces'))['workstation-main'].nodes[NODE].items.includes('metrics'),
             {message: 'the insert committed', timeout: 10000}).toBe(true);
-        await overflowIdle(app, pluginId);
+
+        // The topology can commit before the inserted header reaches the width cache.
+        await expect.poll(async () => {
+            const chrome = await app.callMethod(workspaceId, 'getTabChromeIdentity', [NODE]),
+                  id     = chrome?.buttons?.metrics,
+                  state  = await app.getComponent(pluginId, ['measuring', 'naturalWidths', 'projectQueued']);
+
+            return Boolean(id && state.naturalWidths?.[id] > 0 && !state.measuring && !state.projectQueued)
+        }, {message: 'the inserted Metrics header is measured and its overflow projection is idle', timeout: 10000}).toBe(true);
 
         const settled = await hiddenIds();
 
