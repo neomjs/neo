@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test';
+import {readFile}     from 'node:fs/promises';
 
 const app = '/examples/theme/patternRoom/index.html';
 
@@ -86,4 +87,65 @@ test('a configured launch theme and a nested stock slider keep their own thumb s
     await expect.poll(read).toBe('50%');
     await worker.evaluate(id => {Neo.get(id).theme = null}, fieldId);
     await expect.poll(read).toBe('2px 8px')
+});
+
+test('a keyboard download hands off the edited repeat and actual yarns without exporting screen zoom', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 840});
+    await page.goto(app + '?theme=neo-theme-emmy-dark');
+
+    const draft  = '1000000011110101',
+          cells  = page.locator('.pattern-crossing'),
+          button = page.getByRole('button', {name: 'Download loom draft', exact: true});
+
+    await expect(cells).toHaveCount(16);
+    for (let index = 0; index < draft.length; index++) {
+        const cell = cells.nth(index),
+              want = String(draft[index] === '1');
+        if (await cell.getAttribute('aria-pressed') !== want) {
+            await cell.click();
+            await expect(cell).toHaveAttribute('aria-pressed', want)
+        }
+    }
+
+    await page.locator('input[type=checkbox]').check();
+    await expect(page.locator('.pattern-specimen-foot')).toHaveClass(/pattern-yarns-reversed/);
+    const [warp, weft, tracer] = await page.locator('.pattern-yarn-key').evaluateAll(keys => {
+        const canvas = document.createElement('canvas'),
+              ctx    = canvas.getContext('2d', {willReadFrequently: true});
+        canvas.width = canvas.height = 1;
+        return keys.map(key => {
+            ctx.fillStyle = getComputedStyle(key, '::before').backgroundColor;
+            ctx.fillRect(0, 0, 1, 1);
+            return Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3).join(',')
+        })
+    });
+
+    async function downloadText() {
+        await button.focus();
+        const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
+        expect(download.suggestedFilename()).toBe('pattern-room-edited-twill.wif');
+        return readFile(await download.path(), 'utf8')
+    }
+
+    const text     = await downloadText(),
+          sections = Object.fromEntries(text.trimEnd().split('\r\n\r\n').map(block => {
+              const [name, ...lines] = block.split('\r\n');
+              return [name, lines]
+          }));
+
+    expect(text.startsWith('[WIF]\r\nVersion=1.1\r\n')).toBe(true);
+    expect(sections['[WEAVING]']).toEqual(['Shafts=4', 'Treadles=4', 'Rising Shed=true']);
+    expect(sections['[THREADING]']).toEqual(['1=1', '2=2', '3=3', '4=4']);
+    expect(sections['[TIEUP]']).toEqual(['1=1', '3=1,2,3,4', '4=2,4']);
+    expect(sections['[TREADLING]']).toEqual(['1=1', '2=2', '3=3', '4=4']);
+    expect(sections['[COLOR TABLE]']).toEqual(['1=' + weft, '2=' + warp, '3=' + tracer]);
+    expect(sections['[WARP COLORS]']).toEqual(['1=2', '2=2', '3=2', '4=3']);
+    expect(sections['[WEFT]']).toContain('Color=1');
+    expect(text).not.toMatch(/^(?:Spacing|Thickness)=/m);
+
+    await page.getByRole('slider').focus();
+    await page.keyboard.press('End');
+    await expect(page.getByRole('slider')).toHaveValue('14');
+    expect(await downloadText()).toBe(text);
+    await expect(page.getByText('7 of 16 raised')).toBeVisible()
 });

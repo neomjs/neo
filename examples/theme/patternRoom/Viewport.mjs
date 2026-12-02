@@ -9,6 +9,8 @@ import Swatch        from './Swatch.mjs';
 import SwitchField   from '../../../src/form/field/Switch.mjs';
 import ThemeSwitcher from '../../../src/button/ThemeSwitcher.mjs';
 import Viewport      from '../../../src/container/Viewport.mjs';
+import {createWif}   from './wif.mjs';
+import '../../../src/component/Toast.mjs';
 
 const weaves = {
     plain : {name: 'Plain weave', draft: '1010010110100101'},
@@ -57,9 +59,20 @@ class PatternRoom extends Viewport {
                 cls   : ['pattern-specimen'],
                 layout: 'base',
                 items : [{
-                    module: Component,
-                    cls   : ['pattern-caption'],
-                    text  : 'Cloth sample'
+                    module: Container,
+                    cls   : ['pattern-caption-row'],
+                    layout: 'base',
+                    items : [{
+                        module: Component,
+                        cls   : ['pattern-caption'],
+                        text  : 'Cloth sample'
+                    }, {
+                        module : Button,
+                        handler: ({component}) => component.up('viewport').downloadDraft(),
+                        iconCls: 'fa fa-download',
+                        text   : 'Download loom draft',
+                        tooltip: {text: 'Save the four-shaft repeat as a Weaving Information File (.wif)'}
+                    }]
                 }, {
                     module: Component,
                     tag   : 'h2',
@@ -73,19 +86,12 @@ class PatternRoom extends Viewport {
                     module: Container,
                     bind  : {cls: data => ['pattern-specimen-foot', ...(data.reversed ? ['pattern-yarns-reversed'] : [])]},
                     layout: 'base',
-                    items : [{
-                        module: Component,
-                        cls   : ['pattern-yarn-key', 'pattern-warp-key'],
-                        text  : 'Warp yarn'
-                    }, {
-                        module: Component,
-                        cls   : ['pattern-yarn-key', 'pattern-weft-key'],
-                        text  : 'Weft yarn'
-                    }, {
-                        module: Component,
-                        cls   : ['pattern-yarn-key', 'pattern-tracer-key'],
-                        text  : 'Tracer yarn'
-                    }]
+                    items : [['warp', 'Warp yarn'], ['weft', 'Weft yarn'], ['tracer', 'Tracer yarn']].map(([key, text]) => ({
+                        module   : Component,
+                        cls      : ['pattern-yarn-key', `pattern-${key}-key`],
+                        reference: `pigment-${key}`,
+                        vdom     : {cn: [{tag: 'span', text}]}
+                    }))
                 }]
             }, {
                 module: Container,
@@ -160,6 +166,47 @@ class PatternRoom extends Viewport {
         stateProvider: {
             module: StateProvider,
             data  : {weave: 'twill', draft: weaves.twill.draft, pitch: 8, reversed: false}
+        }
+    }
+
+    /**
+     * @summary Saves the repeat being edited. The legend roots carry the three theme pigments independently
+     * of reversal. The receiving weaving program gets 8-bit RGB, with tracer on the fourth warp end.
+     * @returns {Promise<void>}
+     */
+    async downloadDraft() {
+        const me       = this,
+              provider = me.getStateProvider(),
+              draft    = provider.getData('draft'),
+              weave    = provider.getData('weave'),
+              reversed = provider.getData('reversed'),
+              edited   = draft !== weaves[weave].draft,
+              windowId = me.windowId;
+
+        try {
+            const colors = await Promise.all(['warp', 'weft', 'tracer'].map(key =>
+                Neo.main.DomAccess.getComputedStyle({id: me.getReference('pigment-' + key).id, style: 'color', windowId})));
+            const pixel   = new OffscreenCanvas(1, 1).getContext('2d', {colorSpace: 'srgb', willReadFrequently: true});
+            const palette = colors.map(({color}) => {
+                pixel.clearRect(0, 0, 1, 1);
+                pixel.fillStyle = 'transparent';
+                pixel.fillStyle = color;
+                pixel.fillRect(0, 0, 1, 1);
+                const [r, g, b, alpha] = pixel.getImageData(0, 0, 1, 1).data;
+                if (alpha !== 255) throw new Error('The yarn color could not be resolved to opaque RGB.');
+                return [r, g, b]
+            });
+            const content = createWif({draft, palette, reversed, title: 'Pattern Room - ' + (edited ? 'Edited ' : '') + weaves[weave].name}),
+                  addon   = await Neo.currentWorker.getAddon('FileDownload', windowId);
+
+            if (!me.isDestroyed) {
+                await addon.saveText({content, fileName: `pattern-room-${edited ? 'edited-' : ''}${weave}.wif`, mimeType: 'text/plain', windowId})
+            }
+        } catch (error) {
+            if (!me.isDestroyed) {
+                Neo.toast({appName: me.appName, msg: 'Could not download the weaving draft.', theme: me.getTheme(), windowId});
+                console.error('Pattern Room WIF export failed', error)
+            }
         }
     }
 
