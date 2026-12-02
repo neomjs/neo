@@ -1,0 +1,58 @@
+.umbra-app {
+    background: var(--neo-color-background-canvas);
+    color: var(--neo-color-text-default);
+    display: block;
+    overflow: auto;
+    padding: 0 clamp(16px, 3.8vw, 66px) 34px;
+}
+.umbra-mast, .umbra-pages {max-width: 1540px; margin-inline: auto}
+.umbra-mast {align-items: baseline; border-bottom: 1px solid var(--neo-color-border-strong); display: flex; gap: 12px 20px; padding-block: 16px}
+.umbra-mast h1, .umbra-pages h2, .umbra-pages h3 {font-family: Baskervville, Georgia, serif; font-weight: 500; margin: 0; letter-spacing: -.04em}
+.umbra-mast h1 {font-size: clamp(42px, 4.7vw, 76px); line-height: 1}
+.umbra-subtitle {color: var(--neo-color-text-muted); font: italic 21px Georgia, serif}
+.umbra-nav, .umbra-actions, .umbra-turn-controls {display: flex; flex-wrap: wrap; align-items: center; gap: 5px}
+.umbra-nav {margin-left: auto}
+.umbra-app .neo-button {margin: 0; min-height: 36px}
+.umbra-pages {padding-top: clamp(18px, 2.4vw, 34px)}
+.umbra-pages h2 {font-size: clamp(30px, 3.4vw, 54px); line-height: 1.1}
+.umbra-pages h3 {font-size: clamp(20px, 2vw, 31px)}
+.umbra-lede {color: var(--neo-color-text-muted); margin: 6px 0 20px; line-height: 1.5}
+.umbra-pair {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(16px, 3vw, 48px)}
+.umbra-commission, .umbra-archive-card {display: grid; align-content: start; gap: 11px; border-top: 2px solid var(--neo-color-border-brand); padding-top: 12px; line-height: 1.45}
+.umbra-commission .neo-button, .umbra-archive-card .neo-button {justify-self: start}
+.umbra-cover {background: #eee3c9; display: block; width: 100%; aspect-ratio: 136 / 80; object-fit: contain}
+.umbra-register, .umbra-caption, .umbra-plates > .neo-container > :last-child {color: var(--neo-color-text-muted); font: 500 12px/1.5 var(--neo-font-family-mono)}
+.umbra-workspace {display: grid; grid-template-columns: minmax(0, 2.8fr) minmax(235px, 1fr); align-items: start; gap: clamp(16px, 2.8vw, 42px)}
+.umbra-bench, .umbra-inspector, .umbra-turntable, .umbra-plates > * {min-width: 0}
+.umbra-desktop.neo-desktop {background: transparent; height: clamp(295px, calc(17vw + 155px), 445px); position: relative; overflow: hidden}
+.umbra-desktop .neo-desktop-workspace {background: transparent}
+.umbra-turntable {display: grid; align-content: start; gap: 10px; overflow: auto}
+.umbra-film {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); min-height: 0; border: 1px solid #554f43}
+.umbra-solid, .umbra-lamp {display: flex; flex-direction: column; min-width: 0; justify-content: center; position: relative; padding-top: 26px}
+.umbra-solid {background: radial-gradient(ellipse at 42% 60%,#434238,#232927); color: #f3e5c7}
+.umbra-lamp {background: #eee3c9; color: #40382b}
+.umbra-film-label {position: absolute; top: 10px; left: 12px; font: 500 12px/1.4 var(--neo-font-family-mono)}
+.umbra-film img {display: block; width: 100%; height: clamp(165px,17vw,300px); object-fit: contain}
+.umbra-solid img {cursor: grab; touch-action: pan-y; user-select: none}
+.umbra-turn-controls .neo-rangefield {flex: 1 1 150px; min-width: 130px; margin-right: 10px}
+.umbra-plates {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-top: 12px}
+.umbra-plates h3 {font-size: 19px; margin: 0 0 6px}
+.umbra-plates img {display: block; width: 100%; height: auto; aspect-ratio: 116/76; margin-bottom: 6px}
+.umbra-working {cursor: crosshair}
+.umbra-inspector {display: grid; align-content: start; gap: 12px; border-top: 3px solid var(--neo-color-border-brand); padding-top: 11px; line-height: 1.35}
+.umbra-verdict {background: var(--neo-color-background-accent-subtle); border-left: 3px solid var(--neo-color-border-brand); padding: 9px 12px; min-height: 36px}
+.umbra-trials {max-width: 1080px; line-height: 1.5}
+.umbra-trials .neo-button {margin-block: 14px}
+.umbra-trial-reading {border-left: 3px solid var(--neo-color-border-brand); padding: 8px 12px; margin-bottom: 12px; background:var(--neo-color-background-accent-subtle)}
+.umbra-trial-grid {width: 100%; margin-block: 6px}
+@media (max-width: 760px) {
+    .umbra-mast {align-items: center; flex-wrap: wrap; gap: 8px 14px}
+    .umbra-nav {margin: 0; flex-basis: 100%}
+    .umbra-pair, .umbra-workspace {grid-template-columns: minmax(0,1fr)}
+    .umbra-pair {gap: 28px}
+    .umbra-desktop.neo-desktop {height: 310px}
+    .umbra-film img {height: 145px}
+    .umbra-plates {gap: 6px}
+    .umbra-plates h3 {font-size: 15px}
+    .umbra-turn-controls .neo-rangefield {flex-basis: 100%}
+}
