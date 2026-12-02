@@ -24,6 +24,33 @@ import {
  * @summary The overview, its banded index, the group pages and the phone's sheet over the canonical catalog.
  */
 test.describe('Portal examples section', () => {
+    test('a phone visitor can skip the demonstrations and continue from the first field tile', async ({page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto(`${PORTAL}?env=all#/examples/forms`);
+        const group = page.locator(PAGE),
+              jump  = group.getByRole('button', {name: 'Jump to Field types'}),
+              title = group.getByRole('heading', {name: 'Field types', exact: true}),
+              first = page.locator(`${TILES} .neo-list-item`).first();
+
+        await expect(jump).toBeInViewport();
+        await expect(title).not.toBeInViewport();
+        const route = page.url();
+        await jump.focus();
+        await page.keyboard.press('Enter');
+        await expect(title).toBeFocused();
+        await expect(first).toBeInViewport({ratio: 1});
+        await page.keyboard.press('Tab');
+        await expect(first).toBeFocused();
+        expect(page.url()).toBe(route);
+
+        await page.setViewportSize({width: 1440, height: 900});
+        await expect(jump).toBeHidden();
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto(`${PORTAL}?env=all#/examples/calendar`);
+        await expectOpenPage(page, 'Calendar');
+        await expect(page.locator(`${PAGE} .portal-examples-jump-tiles`)).toBeHidden()
+    });
+
     for (const viewport of [{width: 1440, height: 900}, {width: 1366, height: 768}, {width: 1280, height: 720}, {width: 390, height: 844}, {width: 390, height: 664}]) {
         test(`${viewport.width}×${viewport.height}: the overview names every published group in reach, without a menu`, async ({page, neuralLink}, testInfo) => {
             await page.setViewportSize(viewport);
