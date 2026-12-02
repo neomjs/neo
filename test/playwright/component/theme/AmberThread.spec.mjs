@@ -67,6 +67,74 @@ test('selected day and keyboard destination keep the local date skin', async ({p
     expect(lightPaint.outline).not.toBe(darkPaint.outline)
 });
 
+for (const theme of [chalk, 'neo-theme-emmy-dark']) {
+    test(`today remains legible at phone width in ${theme}`, async ({page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto('/examples/component/dateSelector/index.html?theme=' + theme);
+        const picker = page.locator('.neo-dateselector:visible').first(),
+              today  = picker.locator('[aria-current="date"]'),
+              face   = today.locator('.neo-cell-content');
+
+        await expect(today).toHaveAttribute('aria-selected', 'true');
+        const centers = await picker.locator('.neo-center-region').evaluate(region => {
+            const center = box => box.top + box.height / 2;
+            return [...region.children].map(node => {
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                return center(range.getBoundingClientRect()) - center(region.getBoundingClientRect())
+            })
+        });
+        expect(centers).toHaveLength(2);
+        for (const center of centers) expect(Math.abs(center)).toBeLessThan(.25);
+        const worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
+        await worker.evaluate(id => {Neo.get(id).selectionModel.selectOnNavigate = false}, await picker.getAttribute('id'));
+        const back = (await today.textContent()).trim() === '1' ? 'ArrowRight' : 'ArrowLeft',
+              next = back === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
+        await today.focus();
+        await page.keyboard.press(back);
+        await page.keyboard.press(next);
+        await expect(today).toHaveClass(/neo-navigated/);
+        await expect(face).toHaveCSS('text-decoration-line', 'underline');
+        await expect(face).toHaveCSS('outline-style', 'solid');
+        await expect(face).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        await page.keyboard.press(back);
+        await expect(today).not.toHaveClass(/neo-navigated/);
+        await expect(today).toHaveAttribute('aria-selected', 'true');
+        await expect(face).toHaveCSS('text-decoration-line', 'underline');
+    })
+}
+
+test('calendar month marks the local date and follows its nearest theme', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto('/test/playwright/component/apps/calendar-month/index.html');
+    const month = page.locator('#calendar-month-view'),
+          today = month.locator('[aria-current="date"]');
+    await expect(month).toBeAttached();
+    const worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
+    const dateId = await worker.evaluate(() => {
+        const date = new Date();
+        Neo.get('calendar-month-view').setState('currentDate', date);
+        return [date.getFullYear(), String(date.getMonth()+1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
+    });
+    await expect(today).toHaveCount(1);
+    await expect(today).toHaveAttribute('id', 'calendar-month-view__day_number__' + dateId);
+    for (const scheme of [chalk, 'neo-theme-emmy-dark', night]) {
+        await worker.evaluate(theme => {Neo.get('calendar-month-view').theme = theme}, scheme);
+        await expect(today).toHaveCSS('text-decoration-line', scheme === night ? 'none' : 'underline');
+        await expect(month.locator('.neo-day-number:not([aria-current])').first()).toHaveCSS('text-decoration-line', 'none')
+    }
+});
+
+test('calendar example keeps Amber Thread when switching schemes', async ({page}) => {
+    await page.goto('/examples/calendar/basic/index.html?theme=' + chalk);
+    const root = page.locator('.neo-viewport').first();
+    await expect(root).toHaveClass(/neo-theme-emmy-light/);
+    await page.getByRole('button', {name: 'Theme Dark'}).click();
+    await expect(root).toHaveClass(/neo-theme-emmy-dark/);
+    await page.getByRole('button', {name: 'Theme Light'}).click();
+    await expect(root).toHaveClass(/neo-theme-emmy-light/)
+});
+
 test('Circle keeps the local face and marks only the selected portrait', async ({page}) => {
     await page.goto('/examples/component/circle/index.html?theme=' + chalk);
 

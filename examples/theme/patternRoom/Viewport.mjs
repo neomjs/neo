@@ -47,6 +47,11 @@ class PatternRoom extends Viewport {
                 tag   : 'h1',
                 text  : 'Pattern Room'
             }, {
+                module   : Button,
+                text     : 'Proof Desk',
+                url      : '../proofDesk/index.html',
+                urlTarget: '_self'
+            }, {
                 module     : ThemeSwitcher,
                 themeLabels: {'neo-theme-emmy-light': 'Amber Thread Light', 'neo-theme-emmy-dark': 'Amber Thread Dark'}
             }]

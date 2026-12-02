@@ -607,6 +607,76 @@ test.describe('Grid: locked bodies and header toolbars', () => {
         }
     });
 
+    test('a center-body refreshColumns during waitForNextFrame keeps locked and center Step 1 transforms synced through Step 2', async () => {
+        grid = await createGrid(store, {animatedRowSorting: true, pluginAnimateRowsConfig: {transitionDuration: 200}});
+
+        let {body, bodyEnd, bodyStart, headerWrapper, view} = grid,
+            bodies                                          = [bodyStart, body, bodyEnd],
+            often                                           = {intervals: [5]},
+            originalFrame                                   = Neo.main.DomAccess.waitForNextFrame,
+            originalUpdateBatch                             = VdomHelper.updateBatch,
+            step2Deltas                                     = null,
+            releaseFrame;
+
+        await expect.poll(() => bodies.every(item => !!item.getPlugin('grid-animate-rows'))).toBe(true);
+
+        grid.mounted = true;
+        await Promise.all([headerWrapper.headerStart, grid.headerToolbar, headerWrapper.headerEnd].map(item => item.passSizeToBody()));
+        bodies.forEach(item => item.set({availableHeight: 360, containerWidth: 600}));
+        await grid.timeout(50);
+
+        Neo.main.DomAccess.waitForNextFrame = () => new Promise(resolve => {
+            releaseFrame = resolve
+        });
+        VdomHelper.updateBatch = async function(data) {
+            let response = await originalUpdateBatch.call(this, data);
+
+            if (Object.keys(data.updates).includes(view.id)) {
+                step2Deltas = response.deltas || []
+            }
+
+            return response
+        };
+
+        try {
+            store.sort({direction: 'ASC', property: 'name'});
+            await expect.poll(() => typeof releaseFrame, often).toBe('function');
+
+            // Mirrors GridContainer#onResize -> headerToolbar.passSizeToBody() hitting only the center body mid-frame
+            body.refreshColumns(true);
+            await expect.poll(() => !body.isVdomUpdating && !body.needsVdomUpdate, often).toBe(true);
+
+            let [start, center, end] = bodies.map(vnodeRows);
+
+            expect([center[10], center[14]]).toEqual([{offset: 400, opacity: null, rowIndex: 2}, {offset: 240, opacity: 0, rowIndex: 6}]);
+            expect([start, end]).toEqual([center, center]);
+
+            releaseFrame(true);
+            await expect.poll(() => bodies.every(item => item.cls.includes('neo-animate-rows-moving')), often).toBe(true);
+            await expect.poll(() => step2Deltas !== null, often).toBe(true);
+
+            // Step 2 must still carry the center body's Row 10 transform delta alongside the locked bodies
+            bodies.forEach(item => {
+                let row10 = item.items.find(row => row.record?.id === 10),
+                    delta = step2Deltas.find(entry => entry.id === row10.id && entry.style?.transform);
+
+                expect(delta?.style?.transform, `Step 2 transform delta for ${item.id}`).toContain('calc(80px')
+            });
+
+            await expect.poll(() => bodies.some(item => item.cls.includes('neo-animate-rows-moving')), often).toBe(false);
+            await expect.poll(() => !view.isVdomUpdating && bodies.every(item => !item.isVdomUpdating && !item.needsVdomUpdate), often).toBe(true);
+
+            [start, center, end] = bodies.map(vnodeRows);
+            Object.values(center).forEach(({offset, opacity, rowIndex}) => {
+                expect({offset, opacity}).toEqual({offset: rowIndex * 40, opacity: null})
+            });
+            expect([start, end]).toEqual([center, center])
+        } finally {
+            VdomHelper.updateBatch              = originalUpdateBatch;
+            Neo.main.DomAccess.waitForNextFrame = originalFrame
+        }
+    });
+
     test('Neo.cloneNeoInstance applies the given configs over the original ones and drops the id', () => {
         let original = Neo.create(Button, {appName: 'GridLockedSubGridConfigsTest', iconCls: 'fa fa-home', id: 'clone-source', text: 'Home'}),
             clone    = Neo.cloneNeoInstance(original, {text: 'Away'});

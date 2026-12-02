@@ -1,0 +1,59 @@
+.loom-desk {
+    background: var(--neo-color-background-canvas);
+    color: var(--neo-color-text-default);
+    display: block;
+    overflow: auto;
+    padding: 0 clamp(16px, 4vw, 64px) 32px;
+}
+.loom-mast, .loom-workspace {
+    margin-inline: auto;
+    max-width: 1160px;
+    width: 100%;
+}
+.loom-mast {
+    align-items: center;
+    border-bottom: 1px solid var(--neo-color-border-strong);
+    display: flex;
+    gap: 12px;
+    min-height: 76px;
+}
+.loom-mast h1 {
+    flex: 1;
+    font: 600 clamp(24px, 4vw, 38px)/1.1 var(--neo-font-family-display);
+    letter-spacing: -.04em;
+    margin: 0;
+}
+.loom-workspace {
+    align-items: start;
+    display: grid;
+    gap: clamp(22px, 5vw, 76px);
+    grid-template-columns: minmax(210px, 270px) minmax(0, 1fr);
+    overflow: visible;
+    padding-block: 34px;
+}
+.loom-tools {
+    display: grid;
+    gap: 18px;
+    line-height: 1.45;
+    min-width: 0;
+    overflow: visible;
+}
+.loom-tools h2 {font-size: 23px; margin: 0}
+.loom-matrix {display: grid; gap: 4px}
+.loom-treadle-row {align-items: center; display: grid; gap: 5px; grid-template-columns: 2em repeat(4, 1fr)}
+.loom-treadle-name {color: var(--neo-color-text-muted); font: 500 13px var(--neo-font-family-mono)}
+.loom-shaft.neo-button {
+    --neo-button-background-color-pressed: var(--neo-color-background-inverse);
+    --neo-button-color-pressed: var(--neo-color-text-inverse);
+    border: 1px solid var(--neo-color-border-strong);
+    height: 42px;
+    margin: 0;
+}
+@media (max-width: 720px) {
+    .loom-workspace {grid-template-columns: minmax(0, 1fr)}
+    .loom-tools {max-width: 420px}
+}
+@media print {
+    .loom-desk, .loom-workspace {background: transparent; display: block; height: auto; margin: 0; max-width: none; overflow: visible; padding: 0; width: auto}
+    .loom-desk .loom-mast, .loom-desk .loom-tools {display: none}
+}

@@ -2,6 +2,7 @@
     --neo-calendar-month-border-color    : var(--neo-color-border-default);
     --neo-calendar-month-day-name-color  : var(--neo-color-text-muted);
     --neo-calendar-month-day-number-color: var(--neo-color-text-default);
+    --neo-calendar-month-today-decoration: none;
     --neo-calendar-month-month-name-color: var(--neo-color-text-default);
     --neo-calendar-month-year-color      : var(--neo-color-text-default);
     --neo-calendar-month-background-color: var(--neo-color-background-surface);
