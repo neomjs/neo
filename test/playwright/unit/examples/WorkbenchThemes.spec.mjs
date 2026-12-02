@@ -1,14 +1,12 @@
-import {expect, test}         from '@playwright/test';
-import fs                     from 'fs';
-import path                   from 'path';
-import {fileURLToPath}        from 'url';
-import {resolveThemeClassMap} from '../../../../buildScripts/util/themeCss.mjs';
+import {expect, test}                 from '@playwright/test';
+import fs                             from 'fs';
+import os                             from 'os';
+import path                           from 'path';
+import {fileURLToPath, pathToFileURL} from 'url';
+import {resolveThemeClassMap}         from '../../../../buildScripts/util/themeCss.mjs';
 
 /**
- * Every workbench example offers the whole theme catalog. The Inspector's ThemeSwitcher lists the themes its window
- * loads, and each example app declares those in its own `neo-config.json`, so a theme added to `resources/css`
- * fails here until every workbench declares it. The catalog is the one the theme build writes to the generated
- * `resources/theme-map.json`, derived from the committed sources so the check needs no build.
+ * Every workbench keeps a start theme and opts into the generated catalog before its Inspector mounts.
  */
 const
     repoRoot  = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'),
@@ -40,8 +38,8 @@ function workbenchApps(dir=path.join(repoRoot, 'examples'), found=new Set()) {
  * @param {String} app
  * @returns {String[]}
  */
-function themesOf(app) {
-    return JSON.parse(fs.readFileSync(path.join(repoRoot, app, 'neo-config.json'), 'utf8')).themes ?? []
+function configOf(app) {
+    return JSON.parse(fs.readFileSync(path.join(repoRoot, app, 'neo-config.json'), 'utf8'))
 }
 
 const apps = [...workbenchApps()].sort();
@@ -56,18 +54,53 @@ test('the catalog holds the shipped themes', () => {
     expect(catalog).toContain('neo-theme-teal-alloy-light')
 });
 
-test('every workbench example offers every theme in the catalog', () => {
-    const missing = apps.flatMap(app => catalog.filter(theme => !themesOf(app).includes(theme)).map(theme => `${app}: ${theme}`));
+test('every workbench opts into the catalog and configures one registered start theme', () => {
+    const invalid = apps.filter(app => {
+        const {themeCatalog, themes} = configOf(app);
 
-    expect(missing).toEqual([])
+        return themeCatalog !== true || themes?.length !== 1 || !catalog.includes(themes[0])
+    });
+
+    expect(invalid).toEqual([])
 });
 
-test('every workbench example lists each light and dark pair side by side', () => {
-    const family = theme => theme.replace(/-(light|dark)$/, ''),
-          split  = apps.filter(app => themesOf(app).some((theme, index, themes) => {
-              const mates = themes.filter(other => other !== theme && family(other) === family(theme));
-              return mates.length > 0 && mates.every(mate => Math.abs(themes.indexOf(mate) - index) !== 1)
-          }));
+test('MicroLoader resolves a new pair before Main and preserves the configured first theme', async () => {
+    const dir      = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'neo-workbench-themes-'))),
+          previous = {document: globalThis.document, fetch: globalThis.fetch, Neo: globalThis.Neo},
+          start    = ['neo-theme-fixture-dark'],
+          requests = [];
 
-    expect(split).toEqual([])
+    try {
+        const loader = path.join(dir, 'src', 'MicroLoader.mjs');
+
+        fs.mkdirSync(path.dirname(loader));
+        fs.copyFileSync(path.join(repoRoot, 'src/MicroLoader.mjs'), loader);
+        fs.writeFileSync(path.join(dir, 'neo-config.json'), JSON.stringify({mainPath: './Main.mjs', themeCatalog: true, themes: start}));
+        fs.writeFileSync(path.join(dir, 'src', 'Main.mjs'), 'globalThis.resolveWorkbenchBoot(globalThis.Neo.config.themes)');
+
+        globalThis.document = {baseURI: pathToFileURL(path.join(dir, 'index.html')).href, location: {search: ''}};
+        globalThis.fetch = async url => {
+            requests.push(url.href);
+
+            return {ok: true, json: async () => ({themes: {
+                'neo-theme-new-dark'     : ['theme-new'],
+                'neo-theme-fixture-light': ['theme-fixture'],
+                'neo-theme-new-light'    : ['theme-new'],
+                'neo-theme-fixture-dark' : ['theme-fixture'],
+                'neo-theme-single'       : ['theme-single']
+            }})}
+        };
+
+        const boot = new Promise(resolve => {globalThis.resolveWorkbenchBoot = resolve});
+
+        await import(pathToFileURL(loader).href);
+        expect(await boot).toEqual([
+            'neo-theme-fixture-dark', 'neo-theme-fixture-light', 'neo-theme-new-dark', 'neo-theme-new-light', 'neo-theme-single'
+        ]);
+        expect(requests).toEqual([pathToFileURL(path.join(dir, 'resources/theme-map.json')).href])
+    } finally {
+        Object.assign(globalThis, previous);
+        delete globalThis.resolveWorkbenchBoot;
+        fs.rmSync(dir, {recursive: true, force: true})
+    }
 });
