@@ -1158,7 +1158,7 @@ class SortZone extends DragZone {
             Object.assign(me, {
                 currentIndex           : index,
                 dragElement            : me.getDragElement(draggedItem, handleVdomNode),
-                dragProxyConfig        : {...me.getDragProxyConfig(), boundaryGestureId: me.enableProxyToPopup ? data.gestureId : null},
+                dragProxyConfig        : me.getDragProxyConfig(),
                 indexMap,
                 lastIntersectionRatio  : 1,
                 ownerItems             : [...owner.items],
