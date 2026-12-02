@@ -1,0 +1,290 @@
+[
+  {
+    "key": "hero",
+    "family": "sophie",
+    "scheme": "light",
+    "width": 1440,
+    "height": 900,
+    "filename": "hero-sophie-light-1440.png",
+    "details": {
+      "globalOverflow": false,
+      "body": {
+        "backgroundColor": "oklch(0.956 0.015 88)",
+        "borderColor": "oklch(0.172 0.023 250)",
+        "color": "oklch(0.172 0.023 250)",
+        "colorScheme": "light",
+        "textShadow": "none"
+      },
+      "bounds": {
+        "x": 100.796875,
+        "y": 385.75,
+        "width": 1238.390625,
+        "height": 80,
+        "top": 385.75,
+        "right": 1339.1875,
+        "bottom": 465.75,
+        "left": 100.796875
+      },
+      "target": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "borderColor": "oklch(0.956 0.015 88)",
+        "color": "oklch(0.956 0.015 88)",
+        "colorScheme": "dark",
+        "textShadow": "none"
+      },
+      "sample": null
+    }
+  },
+  {
+    "key": "hero",
+    "family": "sophie",
+    "scheme": "dark",
+    "width": 1440,
+    "height": 900,
+    "filename": "hero-sophie-dark-1440.png",
+    "details": {
+      "globalOverflow": false,
+      "body": {
+        "backgroundColor": "oklch(0.172 0.023 250)",
+        "borderColor": "oklch(0.956 0.015 88)",
+        "color": "oklch(0.956 0.015 88)",
+        "colorScheme": "dark",
+        "textShadow": "none"
+      },
+      "bounds": {
+        "x": 100.796875,
+        "y": 385.75,
+        "width": 1238.390625,
+        "height": 80,
+        "top": 385.75,
+        "right": 1339.1875,
+        "bottom": 465.75,
+        "left": 100.796875
+      },
+      "target": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "borderColor": "oklch(0.956 0.015 88)",
+        "color": "oklch(0.956 0.015 88)",
+        "colorScheme": "dark",
+        "textShadow": "none"
+      },
+      "sample": null
+    }
+  },
+  {
+    "key": "hero",
+    "family": "neo",
+    "scheme": "light",
+    "width": 1440,
+    "height": 900,
+    "filename": "hero-neo-light-1440.png",
+    "details": {
+      "globalOverflow": false,
+      "body": {
+        "backgroundColor": "oklch(0.985 0.002 270)",
+        "borderColor": "oklch(0.168 0.008 270)",
+        "color": "oklch(0.168 0.008 270)",
+        "colorScheme": "light",
+        "textShadow": "none"
+      },
+      "bounds": {
+        "x": 100.796875,
+        "y": 385.75,
+        "width": 1238.390625,
+        "height": 80,
+        "top": 385.75,
+        "right": 1339.1875,
+        "bottom": 465.75,
+        "left": 100.796875
+      },
+      "target": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "borderColor": "rgb(14, 15, 13)",
+        "color": "rgb(14, 15, 13)",
+        "colorScheme": "dark",
+        "textShadow": "none"
+      },
+      "sample": null
+    }
+  },
+  {
+    "key": "hero",
+    "family": "neo",
+    "scheme": "dark",
+    "width": 1440,
+    "height": 900,
+    "filename": "hero-neo-dark-1440.png",
+    "details": {
+      "globalOverflow": false,
+      "body": {
+        "backgroundColor": "oklch(0.168 0.008 270)",
+        "borderColor": "oklch(0.96 0.004 270)",
+        "color": "oklch(0.96 0.004 270)",
+        "colorScheme": "dark",
+        "textShadow": "none"
+      },
+      "bounds": {
+        "x": 100.796875,
+        "y": 385.75,
+        "width": 1238.390625,
+        "height": 80,
+        "top": 385.75,
+        "right": 1339.1875,
+        "bottom": 465.75,
+        "left": 100.796875
+      },
+      "target": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "borderColor": "rgb(240, 241, 244)",
+        "color": "rgb(240, 241, 244)",
+        "colorScheme": "dark",
+        "textShadow": "none"
+      },
+      "sample": null
+    }
+  },
+  {
+    "key": "hero",
+    "family": "sophie",
+    "scheme": "light",
+    "width": 390,
+    "height": 844,
+    "filename": "hero-sophie-light-390.png",
+    "details": {
+      "globalOverflow": false,
+      "body": {
+        "backgroundColor": "oklch(0.956 0.015 88)",
+        "borderColor": "oklch(0.172 0.023 250)",
+        "color": "oklch(0.172 0.023 250)",
+        "colorScheme": "light",
+        "textShadow": "none"
+      },
+      "bounds": {
+        "x": 41.09375,
+        "y": 254.859375,
+        "width": 307.796875,
+        "height": 140,
+        "top": 254.859375,
+        "right": 348.890625,
+        "bottom": 394.859375,
+        "left": 41.09375
+      },
+      "target": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "borderColor": "oklch(0.956 0.015 88)",
+        "color": "oklch(0.956 0.015 88)",
+        "colorScheme": "dark",
+        "textShadow": "none"
+      },
+      "sample": null
+    }
+  },
+  {
+    "key": "hero",
+    "family": "sophie",
+    "scheme": "dark",
+    "width": 390,
+    "height": 844,
+    "filename": "hero-sophie-dark-390.png",
+    "details": {
+      "globalOverflow": false,
+      "body": {
+        "backgroundColor": "oklch(0.172 0.023 250)",
+        "borderColor": "oklch(0.956 0.015 88)",
+        "color": "oklch(0.956 0.015 88)",
+        "colorScheme": "dark",
+        "textShadow": "none"
+      },
+      "bounds": {
+        "x": 41.09375,
+        "y": 254.859375,
+        "width": 307.796875,
+        "height": 140,
+        "top": 254.859375,
+        "right": 348.890625,
+        "bottom": 394.859375,
+        "left": 41.09375
+      },
+      "target": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "borderColor": "oklch(0.956 0.015 88)",
+        "color": "oklch(0.956 0.015 88)",
+        "colorScheme": "dark",
+        "textShadow": "none"
+      },
+      "sample": null
+    }
+  },
+  {
+    "key": "hero",
+    "family": "neo",
+    "scheme": "light",
+    "width": 390,
+    "height": 844,
+    "filename": "hero-neo-light-390.png",
+    "details": {
+      "globalOverflow": false,
+      "body": {
+        "backgroundColor": "oklch(0.985 0.002 270)",
+        "borderColor": "oklch(0.168 0.008 270)",
+        "color": "oklch(0.168 0.008 270)",
+        "colorScheme": "light",
+        "textShadow": "none"
+      },
+      "bounds": {
+        "x": 41.09375,
+        "y": 254.859375,
+        "width": 307.796875,
+        "height": 140,
+        "top": 254.859375,
+        "right": 348.890625,
+        "bottom": 394.859375,
+        "left": 41.09375
+      },
+      "target": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "borderColor": "rgb(14, 15, 13)",
+        "color": "rgb(14, 15, 13)",
+        "colorScheme": "dark",
+        "textShadow": "none"
+      },
+      "sample": null
+    }
+  },
+  {
+    "key": "hero",
+    "family": "neo",
+    "scheme": "dark",
+    "width": 390,
+    "height": 844,
+    "filename": "hero-neo-dark-390.png",
+    "details": {
+      "globalOverflow": false,
+      "body": {
+        "backgroundColor": "oklch(0.168 0.008 270)",
+        "borderColor": "oklch(0.96 0.004 270)",
+        "color": "oklch(0.96 0.004 270)",
+        "colorScheme": "dark",
+        "textShadow": "none"
+      },
+      "bounds": {
+        "x": 41.09375,
+        "y": 254.859375,
+        "width": 307.796875,
+        "height": 140,
+        "top": 254.859375,
+        "right": 348.890625,
+        "bottom": 394.859375,
+        "left": 41.09375
+      },
+      "target": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "borderColor": "rgb(240, 241, 244)",
+        "color": "rgb(240, 241, 244)",
+        "colorScheme": "dark",
+        "textShadow": "none"
+      },
+      "sample": null
+    }
+  }
+]
