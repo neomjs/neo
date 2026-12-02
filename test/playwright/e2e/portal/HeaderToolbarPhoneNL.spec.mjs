@@ -180,31 +180,35 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
         await expect.poll(() => page.evaluate(() => localStorage.getItem('portalTheme'))).toBe('neo-theme-emmy-light')
     });
 
-    test('appearance menu selects Campanile Light & Dark at 390px with reload persistence and desktop Switch Theme flips them', async ({neuralLink, page}) => {
-        await page.setViewportSize({width: 390, height: 844});
-        await page.goto('/apps/portal/index.html#/examples');
+    for (const [family, name] of [['julia', 'Campanile'], ['euclid', 'Margin Rule']]) {
+        test(`appearance menu selects ${name} Light & Dark at 390px with reload persistence and desktop Switch Theme flips them`, async ({neuralLink, page}) => {
+            await page.setViewportSize({width: 390, height: 844});
+            await page.goto('/apps/portal/index.html#/examples');
 
-        const app      = await neuralLink.connectToApp('Portal'),
-              themeBtn = page.locator('.portal-header-toolbar').getByRole('button', {name: /^Theme: /});
+            const app      = await neuralLink.connectToApp('Portal'),
+                  themeBtn = page.locator('.portal-header-toolbar').getByRole('button', {name: /^Theme: /});
 
-        await themeBtn.focus();
-        await page.keyboard.press('Enter');
-        await page.getByRole('menuitemradio', {name: 'Campanile Light'}).click();
+            await themeBtn.focus();
+            await page.keyboard.press('Enter');
+            const lightChoice = page.getByRole('menuitemradio', {name: `${name} Light`, exact: true});
+            await expect(lightChoice).toBeVisible();
+            await lightChoice.click();
 
-        await expect.poll(async () => {
-            const hit = await app.queryComponent({className: 'Portal.view.Viewport'}, ['theme']);
-            return (Array.isArray(hit) ? hit[0] : hit)?.properties?.theme
-        }, {timeout: 10000}).toBe('neo-theme-julia-light');
+            await expect.poll(async () => {
+                const hit = await app.queryComponent({className: 'Portal.view.Viewport'}, ['theme']);
+                return (Array.isArray(hit) ? hit[0] : hit)?.properties?.theme
+            }, {timeout: 10000}).toBe(`neo-theme-${family}-light`);
 
-        await themeBtn.click();
-        await page.getByRole('menuitemradio', {name: 'Campanile Dark'}).click();
-        await expect.poll(() => page.evaluate(() => localStorage.getItem('portalTheme'))).toBe('neo-theme-julia-dark');
-        await page.reload();
-        await expect(themeBtn).toHaveAccessibleName('Theme: Campanile Dark');
+            await themeBtn.click();
+            await page.getByRole('menuitemradio', {name: `${name} Dark`}).click();
+            await expect.poll(() => page.evaluate(() => localStorage.getItem('portalTheme'))).toBe(`neo-theme-${family}-dark`);
+            await page.reload();
+            await expect(themeBtn).toHaveAccessibleName(`Theme: ${name} Dark`);
 
-        await page.setViewportSize({width: 1440, height: 900});
-        await page.getByRole('button', {name: 'Switch Theme', exact: true}).click();
-        await expect(themeBtn).toHaveAccessibleName('Theme: Campanile Light');
-        await expect.poll(() => page.evaluate(() => localStorage.getItem('portalTheme'))).toBe('neo-theme-julia-light')
-    })
+            await page.setViewportSize({width: 1440, height: 900});
+            await page.getByRole('button', {name: 'Switch Theme', exact: true}).click();
+            await expect(themeBtn).toHaveAccessibleName(`Theme: ${name} Light`);
+            await expect.poll(() => page.evaluate(() => localStorage.getItem('portalTheme'))).toBe(`neo-theme-${family}-light`)
+        })
+    }
 });

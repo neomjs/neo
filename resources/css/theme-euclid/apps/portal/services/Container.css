@@ -1,0 +1,3 @@
+:where(.neo-theme-euclid-light, .neo-theme-euclid-dark) {
+    --neo-portal-services-headline-text-shadow: none;
+}

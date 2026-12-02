@@ -26,6 +26,7 @@
     --neo-portal-strong-color                           : var(--neo-color-text-strong);
     --neo-portal-strong-border-color                    : var(--neo-color-border-strong);
     --neo-portal-accent-color                           : var(--neo-color-text-accent);
+    --neo-portal-decorative-canvas-opacity              : 1;
     --neo-portal-feature-headline-color                 : var(--neo-color-text-accent);
     --neo-portal-raised-background-color                : var(--neo-color-background-surface-raised);
     --neo-portal-accent-subtle-background-color         : var(--neo-color-background-accent-subtle);
