@@ -105,7 +105,13 @@
 
         .neo-textfield-input {
             border-color: var(--neo-textfield-border-color-active);
-            outline     : var(--neo-textfield-outline-active) !important; /* important is needed, since the default &:focus selector would get a prio */
+        }
+
+        > .neo-textfield-input,
+        > .neo-textfield-input:focus,
+        > .neo-input-field-wrapper > .neo-textfield-input:not(.neo-typeahead-input),
+        > .neo-input-field-wrapper > .neo-textfield-input:not(.neo-typeahead-input):focus {
+            outline: var(--neo-textfield-outline-active);
         }
     }
 
@@ -479,7 +485,7 @@
         display         : flex;
         flex            : 1 1 1px;
         min-height      : var(--neo-textfield-input-height);
-        outline         : 0 solid var(--neo-textfield-outline-active);
+        outline         : 0 none;
         overflow        : hidden;
         transition      : outline-width .1s ease-out;
 
