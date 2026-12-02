@@ -3,6 +3,6 @@
     "basePath"        : "../../../",
     "environment"     : "development",
     "mainPath"        : "./Main.mjs",
-    "mainThreadAddons": ["DragDrop", "MonacoEditor", "Navigator", "ResizeObserver", "Stylesheet"],
+    "mainThreadAddons": ["DragDrop", "IntersectionObserver", "MonacoEditor", "Navigator", "Popover", "ResizeObserver", "Stylesheet"],
     "themes"          : ["neo-theme-neo-dark", "neo-theme-neo-light"]
 }
