@@ -1,0 +1,156 @@
+{
+  "browser": "158.0.8127.89",
+  "specimen": {
+    "emmy-light": {
+      "cell": "Beacon edit",
+      "cellClasses": "neo-grid-cell neo-selected neo-is-modified",
+      "selectedRecord": "102",
+      "selectedRowPaint": "oklch(0.39 0.17 278)",
+      "cellPaint": "oklch(0.79 0.1073 278)",
+      "cellFont": "\"Source Code Pro\", monospace",
+      "modifiedCorner": "oklch(0.544 0.1154 235)",
+      "focus": "specimen-picker__input",
+      "focusEdge": "oklch(0.47 0.0991 75)",
+      "outline": [
+        "oklch(0.47 0.0991 75)",
+        "1px"
+      ],
+      "buttonRadius": "2px 14px",
+      "fields": [
+        {
+          "id": "note",
+          "radius": "2px 14px",
+          "border": "oklch(0.544 0.07 277)",
+          "width": "1px",
+          "image": "linear-gradient(to right, oklch(0.544 0.07 277) 50%, oklch(0.47 0.0991 75) 0px, oklch(0.47 0.0991 75) 50%, oklch(0.544 0.07 277) 0px)",
+          "outline": "none",
+          "focus": false
+        },
+        {
+          "id": "picker",
+          "radius": "2px 14px",
+          "border": "oklch(0.47 0.0991 75)",
+          "width": "1px",
+          "image": "linear-gradient(to right, oklch(0.61 0.07 277) 0%, oklch(0.47 0.0991 75) 0px, oklch(0.47 0.0991 75) 100%, oklch(0.61 0.07 277) 0px)",
+          "outline": "solid",
+          "focus": true
+        },
+        {
+          "id": "disabled",
+          "radius": "2px 14px",
+          "border": "oklch(0.96 0.019 95)",
+          "width": "1px",
+          "image": "none",
+          "outline": "none",
+          "focus": false
+        }
+      ]
+    },
+    "emmy-dark": {
+      "cell": "Beacon edit",
+      "cellClasses": "neo-grid-cell neo-selected neo-is-modified",
+      "selectedRecord": "102",
+      "selectedRowPaint": "oklch(0.96 0.019 95)",
+      "cellPaint": "oklch(0.47 0.17 278)",
+      "cellFont": "\"Source Code Pro\", monospace",
+      "modifiedCorner": "oklch(0.7 0.13 235)",
+      "focus": "specimen-picker__input",
+      "focusEdge": "oklch(0.79 0.1666 75)",
+      "outline": [
+        "oklch(0.79 0.1666 75)",
+        "1px"
+      ],
+      "buttonRadius": "2px 14px",
+      "fields": [
+        {
+          "id": "note",
+          "radius": "2px 14px",
+          "border": "oklch(0.61 0.07 277)",
+          "width": "1px",
+          "image": "linear-gradient(to right, oklch(0.61 0.07 277) 50%, oklch(0.79 0.1666 75) 0px, oklch(0.79 0.1666 75) 50%, oklch(0.61 0.07 277) 0px)",
+          "outline": "none",
+          "focus": false
+        },
+        {
+          "id": "picker",
+          "radius": "2px 14px",
+          "border": "oklch(0.79 0.1666 75)",
+          "width": "1px",
+          "image": "linear-gradient(to right, oklch(0.544 0.07 277) 0%, oklch(0.79 0.1666 75) 0px, oklch(0.79 0.1666 75) 100%, oklch(0.544 0.07 277) 0px)",
+          "outline": "solid",
+          "focus": true
+        },
+        {
+          "id": "disabled",
+          "radius": "2px 14px",
+          "border": "oklch(0.28 0.07 277)",
+          "width": "1px",
+          "image": "none",
+          "outline": "none",
+          "focus": false
+        }
+      ]
+    },
+    "neo-dark": {
+      "cell": "Beacon edit",
+      "cellClasses": "neo-grid-cell neo-selected neo-is-modified",
+      "selectedRecord": "102",
+      "selectedRowPaint": "oklch(0.39 0.14 267)",
+      "cellPaint": "oklch(0.47 0.17 267)",
+      "cellFont": "\"Source Sans 3\", sans-serif",
+      "modifiedCorner": "oklch(0.7 0.152 70)",
+      "focus": "specimen-picker__input",
+      "focusEdge": "oklch(0.544 0.191 267)",
+      "outline": [
+        "oklch(0.96 0.004 270)",
+        "3px"
+      ],
+      "buttonRadius": "8px"
+    },
+    "neo-light": {
+      "cell": "Beacon edit",
+      "cellClasses": "neo-grid-cell neo-selected neo-is-modified",
+      "selectedRecord": "102",
+      "selectedRowPaint": "oklch(0.875 0.061 267)",
+      "cellPaint": "oklch(0.79 0.105 267)",
+      "cellFont": "\"Source Sans 3\", sans-serif",
+      "modifiedCorner": "oklch(0.544 0.118 70)",
+      "focus": "specimen-picker__input",
+      "focusEdge": "oklch(0.544 0.191 267)",
+      "outline": [
+        "oklch(0.168 0.008 270)",
+        "3px"
+      ],
+      "buttonRadius": "8px"
+    }
+  },
+  "kitchen": {
+    "light": {
+      "milestone": {
+        "fill": "oklch(0.39 0.17 278)",
+        "stroke": "oklch(0.544 0.1147 75)",
+        "width": 18
+      },
+      "email": {
+        "value": "atlas@",
+        "classes": "neo-textfield label-top neo-has-content neo-invalid",
+        "invalid": null
+      }
+    },
+    "dark": {
+      "milestone": {
+        "fill": "oklch(0.96 0.019 95)",
+        "stroke": "oklch(0.7 0.1476 75)",
+        "width": 18
+      },
+      "email": {
+        "value": "atlas@",
+        "classes": "neo-textfield label-top neo-has-content neo-invalid",
+        "invalid": null
+      }
+    }
+  },
+  "errors": [],
+  "retainedFocusAcrossRepaint": true,
+  "familyMenuSelectedEmmy": true
+}

@@ -5,7 +5,7 @@ A developer can create a paired theme in a generated app, change the shape of it
 | Installed Engine | Theme copied | Button radius before → after | Focus edge, light → dark |
 | --- | --- | --- | --- |
 | Registry `neo.mjs@14.1.0` | `theme-neo` | 8px → 9999px | Blue → blue |
-| Package built from [`561daeff2e`](https://github.com/neomjs/neo/commit/561daeff2e98d6ee1c90453767a9cf411e94cf46) | `theme-emmy` | 2px/14px alternating corners → 9999px | Dark amber → gold |
+| Package built from [`d921634aa9`](https://github.com/neomjs/neo/commit/d921634aa9996cb56d892441198ec52aa086c771) | `theme-emmy` | 2px/14px alternating corners → 9999px | Dark amber → gold |
 
 Both workspaces were generated with published `neo-app@14.1.0`. Both installed Engine directories were regular package directories. Chrome 158 at 1100 × 680 booted each untouched starter before the sample was mounted. For each before/after pair, F2 edited record 102 and Enter committed `Beacon edit`. Light → dark → light retained the value, modified corner, selected cell, and the same focused Status input. The button action was invoked without a pointer focus transfer to isolate the repaint. The browser loaded the workspace's generated sheets and observed no page exceptions or unsuccessful resource requests other than the unneeded favicon.
 
@@ -71,7 +71,7 @@ Use a second workspace and a tarball from the named commit. This reproduces the 
 ```sh
 cd "$ROOT"
 mkdir engine-source
-gh api repos/neomjs/neo/tarball/561daeff2e98d6ee1c90453767a9cf411e94cf46 |
+gh api repos/neomjs/neo/tarball/d921634aa9996cb56d892441198ec52aa086c771 |
     tar -xf - --strip-components=1 -C engine-source
 (cd engine-source && node buildScripts/util/npmIgnoreComposition.mjs compose &&
     npm pack --ignore-scripts --pack-destination "$ROOT")
@@ -86,4 +86,4 @@ npm run server-start -- --port 23132 --no-open
 
 Repeat the starter, inherited and custom steps using `$ROOT/candidate`, port `23132`, and `$ROOT/results/candidate`. Pass `'2px 14px'` to the inherited check. No browser extension or Neural Link service is required. The sample uses the Engine's existing specimen inside the generated app and the Playwright package installed by the workspace's build-tool step.
 
-Registry Engine integrity in the release workspace was `sha512-pspR1aVaHN3ET0tEDIeDIk15NiwbBNV/hrAqclJnV9EF7B6c5QqslElUmvibOWJ3hWXvz0Ki4cVYSvw6yDGvRQ==`. The candidate archive used for the captures had integrity `sha512-aW4nY7JrqU0eOqCSGQ2X5Q/e9qEwgYyirLjR5eeptd4gzDWxE1mH6km+maQ4wfJG7C22geV79fquBTa8KRjCWg==`.
+Registry Engine integrity in the release workspace was `sha512-pspR1aVaHN3ET0tEDIeDIk15NiwbBNV/hrAqclJnV9EF7B6c5QqslElUmvibOWJ3hWXvz0Ki4cVYSvw6yDGvRQ==`. The candidate archive used for the captures had integrity `sha512-i0erm8tYG32VXoox818CeCfN3PuI5apacC/V0E/qtWCIx6/aXuA769ytmprWNDrv7A5E5RRQ584acYtsJ01xSA==`.
