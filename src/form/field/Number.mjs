@@ -310,7 +310,7 @@ class Number extends Text {
         let match = String(value).match(/^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/);
 
         if (!match) {
-            return {coefficient: 0n, exponent: 0}
+            return {coefficient: BigInt(0), exponent: 0}
         }
 
         let [, sign, intPart, fracPart='', expPart='0'] = match,
