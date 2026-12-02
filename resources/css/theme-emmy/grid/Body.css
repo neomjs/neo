@@ -1,0 +1,10 @@
+:where(.neo-theme-emmy-light, .neo-theme-emmy-dark) {
+    --neo-grid-cell-border-bottom-color                       : var(--neo-color-border-subtle);
+    --neo-grid-cell-border-right-color                        : transparent;
+    --neo-grid-cell-font-family                               : var(--neo-font-family-mono);
+    --neo-grid-cell-ismodified-color                          : var(--neo-color-border-info);
+    --neo-grid-cellrowmodel-row-cell-background-color-selected: var(--neo-color-background-inverse);
+    --neo-grid-cellrowmodel-row-cell-color-selected           : var(--neo-color-text-inverse);
+    --neo-grid-rowmodel-cell-background-color-selected        : var(--neo-color-background-inverse);
+    --neo-grid-rowmodel-cell-color-selected                   : var(--neo-color-text-inverse);
+}

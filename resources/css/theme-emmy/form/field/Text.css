@@ -1,0 +1,4 @@
+:where(.neo-theme-emmy-light, .neo-theme-emmy-dark) {
+    --neo-textfield-border-color-active: var(--neo-color-focus-ring);
+    --neo-textfield-border-radius      : var(--neo-radius-small) var(--neo-radius-large);
+}
