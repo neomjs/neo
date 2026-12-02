@@ -394,5 +394,47 @@ test.describe('Grid AnimateRows: the two steps of a move', () => {
             body.addCls                         = originalAdd;
             Neo.main.DomAccess.waitForNextFrame = originalFn
         }
+    });
+
+    test('a refreshColumns / createViewData pass during the paint-frame wait keeps held Step 1 transforms intact and destroy restores createViewData', async () => {
+        grid = await createGrid(store);
+
+        let {body}        = grid,
+            plugin        = body.getPlugin('grid-animate-rows'),
+            originalFn    = Neo.main.DomAccess.waitForNextFrame,
+            originalProto = Object.getPrototypeOf(body).createViewData,
+            releaseFrame;
+
+        Neo.main.DomAccess.waitForNextFrame = () => new Promise(resolve => {releaseFrame = resolve});
+
+        try {
+            store.sort({direction: 'ASC', property: 'name'});
+            await expect.poll(() => typeof releaseFrame, often).toBe('function');
+
+            // A non-store full rebuild during the Step 1 -> Step 2 paint-frame wait must preserve held offsets & opacity
+            body.refreshColumns(true);
+            await expect.poll(() => !body.isVdomUpdating && !body.needsVdomUpdate, often).toBe(true);
+
+            expect(body.cls).not.toContain('neo-animate-rows-moving');
+            expect(offsetOf(rowOf(body, 10), 'vdom')).toBe(10 * rowHeight);
+            expect(offsetOf(rowOf(body, 10), 'vnode')).toBe(10 * rowHeight);
+            expect(rowOf(body, 100).vdom.style.opacity).toBe(0);
+            expect(rowOf(body, 100).vnode.style.opacity).toBe(0);
+
+            releaseFrame(true);
+            await expect.poll(() => body.cls.includes('neo-animate-rows-moving'), often).toBe(true);
+            expect(offsetOf(rowOf(body, 10), 'vdom')).toBe(2 * rowHeight);
+            expect(rowOf(body, 100).vdom.style.opacity ?? null).toBe(null);
+
+            await expect.poll(() => body.cls.includes('neo-animate-rows-moving'), often).toBe(false);
+            await expect.poll(() => !body.isVdomUpdating && !body.needsVdomUpdate, often).toBe(true);
+            expectSettled(body);
+
+            plugin.destroy();
+            expect(body.createViewData).toBe(originalProto);
+            expect(errors).toEqual([])
+        } finally {
+            Neo.main.DomAccess.waitForNextFrame = originalFn
+        }
     })
 });
