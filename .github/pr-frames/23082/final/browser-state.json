@@ -1,0 +1,219 @@
+{
+  "base": "3ea4810a389a22eff9fc40efac5714e1d54f6b82",
+  "shippingCode": "4974e3cece2d46be347c87b33da84066aae104ee",
+  "preFixCode": "cd6c87dbbd685603bbe2c7d4e9ea33f63a4dfc62",
+  "focusedPortalTests": 9,
+  "stockCopperRouteCaptures": 40,
+  "beforeSharedFix": [
+    {
+      "width": 1440,
+      "scheme": "Light",
+      "popup": "/dist/production/apps/portal/childapps/preview/index.html",
+      "style": {
+        "backdrop": "oklch(0.956 0.015 88)",
+        "scheme": "light",
+        "palette": "oklch(0.448 0.109 51)"
+      },
+      "heroContrast": {
+        "ratio": 1.0888465883269896,
+        "foreground": [
+          245,
+          240,
+          229,
+          255
+        ],
+        "background": [
+          252,
+          250,
+          244,
+          255
+        ],
+        "scheme": "dark"
+      }
+    },
+    {
+      "width": 1440,
+      "scheme": "Dark",
+      "popup": "/dist/production/apps/portal/childapps/preview/index.html",
+      "style": {
+        "backdrop": "oklch(0.172 0.023 250)",
+        "scheme": "dark",
+        "palette": "oklch(0.448 0.109 51)"
+      },
+      "heroContrast": {
+        "ratio": 14.649770142054429,
+        "foreground": [
+          245,
+          240,
+          229,
+          255
+        ],
+        "background": [
+          21,
+          31,
+          42,
+          255
+        ],
+        "scheme": "dark"
+      }
+    },
+    {
+      "width": 390,
+      "scheme": "Light",
+      "popup": "/dist/production/apps/portal/childapps/preview/index.html",
+      "style": {
+        "backdrop": "oklch(0.956 0.015 88)",
+        "scheme": "light",
+        "palette": "oklch(0.448 0.109 51)"
+      },
+      "heroContrast": {
+        "ratio": 1.0888465883269896,
+        "foreground": [
+          245,
+          240,
+          229,
+          255
+        ],
+        "background": [
+          252,
+          250,
+          244,
+          255
+        ],
+        "scheme": "dark"
+      }
+    },
+    {
+      "width": 390,
+      "scheme": "Dark",
+      "popup": "/dist/production/apps/portal/childapps/preview/index.html",
+      "style": {
+        "backdrop": "oklch(0.172 0.023 250)",
+        "scheme": "dark",
+        "palette": "oklch(0.448 0.109 51)"
+      },
+      "heroContrast": {
+        "ratio": 14.649770142054429,
+        "foreground": [
+          245,
+          240,
+          229,
+          255
+        ],
+        "background": [
+          21,
+          31,
+          42,
+          255
+        ],
+        "scheme": "dark"
+      }
+    }
+  ],
+  "afterSharedFix": [
+    {
+      "width": 1440,
+      "scheme": "Light",
+      "popup": "/dist/production/apps/portal/childapps/preview/index.html",
+      "style": {
+        "backdrop": "oklch(0.956 0.015 88)",
+        "scheme": "light",
+        "palette": "oklch(0.448 0.109 51)"
+      },
+      "heroContrast": {
+        "ratio": 18.20091255882979,
+        "foreground": [
+          8,
+          17,
+          26,
+          255
+        ],
+        "background": [
+          252,
+          250,
+          244,
+          255
+        ],
+        "scheme": "light"
+      }
+    },
+    {
+      "width": 1440,
+      "scheme": "Dark",
+      "popup": "/dist/production/apps/portal/childapps/preview/index.html",
+      "style": {
+        "backdrop": "oklch(0.172 0.023 250)",
+        "scheme": "dark",
+        "palette": "oklch(0.448 0.109 51)"
+      },
+      "heroContrast": {
+        "ratio": 14.649770142054429,
+        "foreground": [
+          245,
+          240,
+          229,
+          255
+        ],
+        "background": [
+          21,
+          31,
+          42,
+          255
+        ],
+        "scheme": "dark"
+      }
+    },
+    {
+      "width": 390,
+      "scheme": "Light",
+      "popup": "/dist/production/apps/portal/childapps/preview/index.html",
+      "style": {
+        "backdrop": "oklch(0.956 0.015 88)",
+        "scheme": "light",
+        "palette": "oklch(0.448 0.109 51)"
+      },
+      "heroContrast": {
+        "ratio": 18.20091255882979,
+        "foreground": [
+          8,
+          17,
+          26,
+          255
+        ],
+        "background": [
+          252,
+          250,
+          244,
+          255
+        ],
+        "scheme": "light"
+      }
+    },
+    {
+      "width": 390,
+      "scheme": "Dark",
+      "popup": "/dist/production/apps/portal/childapps/preview/index.html",
+      "style": {
+        "backdrop": "oklch(0.172 0.023 250)",
+        "scheme": "dark",
+        "palette": "oklch(0.448 0.109 51)"
+      },
+      "heroContrast": {
+        "ratio": 14.649770142054429,
+        "foreground": [
+          245,
+          240,
+          229,
+          255
+        ],
+        "background": [
+          21,
+          31,
+          42,
+          255
+        ],
+        "scheme": "dark"
+      }
+    }
+  ]
+}
