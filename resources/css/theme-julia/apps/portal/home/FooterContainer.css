@@ -1,0 +1,5 @@
+/* Campanile Portal footer: raised limestone/walnut plinth with terracotta keystone hover highlight. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-portal-footer-background-color: var(--neo-color-background-surface-raised);
+    --neo-portal-footer-highlight-color : var(--neo-color-text-brand);
+}

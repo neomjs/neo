@@ -25,6 +25,8 @@ class AppearanceButton extends ThemeSwitcher {
             'neo-theme-light'       : 'Classic Light',
             'neo-theme-emmy-dark'   : 'Amber Thread Dark',
             'neo-theme-emmy-light'  : 'Amber Thread Light',
+            'neo-theme-julia-dark'  : 'Campanile Dark',
+            'neo-theme-julia-light' : 'Campanile Light',
             'neo-theme-sophie-dark' : 'Copper Threshold Dark',
             'neo-theme-sophie-light': 'Copper Threshold Light'
         }
