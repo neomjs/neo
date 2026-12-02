@@ -1,0 +1,7 @@
+{
+  "reader": "PyWeaving 0.0.7",
+  "drafts": 65536,
+  "crossings": 1048576,
+  "yarnOrder": "normal on even masks, reversed on odd masks",
+  "seconds": 29.1
+}

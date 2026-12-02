@@ -1,0 +1,127 @@
+[
+  {
+    "name": "twill-light",
+    "scheme": "emmy-light",
+    "draft": "1100011000111001",
+    "reversed": false,
+    "marks": [
+      [
+        92,
+        95,
+        208
+      ],
+      [
+        251,
+        250,
+        244
+      ],
+      [
+        150,
+        100,
+        0
+      ]
+    ],
+    "file": "samples/twill-light.wif",
+    "errors": []
+  },
+  {
+    "name": "broken-twill",
+    "scheme": "emmy-light",
+    "draft": "1100011010010011",
+    "reversed": true,
+    "marks": [
+      [
+        251,
+        250,
+        244
+      ],
+      [
+        92,
+        95,
+        208
+      ],
+      [
+        150,
+        100,
+        0
+      ]
+    ],
+    "file": "samples/broken-twill.wif",
+    "errors": []
+  },
+  {
+    "name": "asymmetric-dark",
+    "scheme": "emmy-dark",
+    "draft": "1000000011110101",
+    "reversed": true,
+    "marks": [
+      [
+        246,
+        242,
+        228
+      ],
+      [
+        92,
+        95,
+        208
+      ],
+      [
+        150,
+        100,
+        0
+      ]
+    ],
+    "file": "samples/asymmetric-dark.wif",
+    "errors": []
+  },
+  {
+    "name": "all-down",
+    "scheme": "neo-light",
+    "draft": "0000000000000000",
+    "reversed": true,
+    "marks": [
+      [
+        249,
+        250,
+        251
+      ],
+      [
+        62,
+        99,
+        221
+      ],
+      [
+        62,
+        99,
+        221
+      ]
+    ],
+    "file": "samples/all-down.wif",
+    "errors": []
+  },
+  {
+    "name": "all-up",
+    "scheme": "emmy-dark",
+    "draft": "1111111111111111",
+    "reversed": false,
+    "marks": [
+      [
+        92,
+        95,
+        208
+      ],
+      [
+        246,
+        242,
+        228
+      ],
+      [
+        150,
+        100,
+        0
+      ]
+    ],
+    "file": "samples/all-up.wif",
+    "errors": []
+  }
+]
