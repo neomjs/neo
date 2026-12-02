@@ -27,10 +27,13 @@ import ViewportStateProvider from '../../../../../../apps/portal/view/ViewportSt
 test.describe('Portal.view.ViewportController — the theme switch survives its decorative reveal', () => {
     /**
      * Runs `onSwitchTheme` against a stubbed engine and reports what the theme did.
-     * @param {Object} config {bootTheme, data, reject, startResult, startingTheme}
+     * @param {Object} [options] Boot theme, reveal result and optional header layout callbacks.
      * @returns {Promise<Object>} {calls, themeAfter, threw}
      */
-    async function switchThemeWith({bootTheme = null, configuredThemes, data = {clientX: 40, clientY: 12}, noEvent = false, reject = false, startResult = true, startingTheme = 'neo-theme-neo-light'} = {}) {
+    async function switchThemeWith({
+        bootTheme = null, configuredThemes, data = {clientX: 40, clientY: 12}, noEvent = false, reject = false,
+        startResult = true, startingTheme = 'neo-theme-neo-light', updateHeader = () => {}, waitForLayout = async () => {}
+    } = {}) {
         const
             originalDomAccess = Neo.main.DomAccess,
             domAccess         = originalDomAccess ?? Neo.ns('Neo.main.DomAccess', true),
@@ -56,11 +59,17 @@ test.describe('Portal.view.ViewportController — the theme switch survives its 
         // lines, and the extra machinery would be noise this arm cannot fail on meaningfully.
         // The component carries the engine's real `getTheme()`, so a viewport whose `theme` is
         // still null resolves the boot theme exactly the way the shipped Portal does.
-        const context = {
-            component: {cls: [], getTheme: Component.prototype.getTheme, parent: null, theme: startingTheme, windowId: 1},
-            windowId : 1,
-            setTheme : theme => {themeAfter = theme}
-        };
+        const canvas  = {updateNavRects: updateHeader},
+              toolbar = {getReference: ref => ref === 'header-canvas' ? canvas : null},
+              context = {
+                  component: {
+                      cls  : [], getTheme: Component.prototype.getTheme, parent: null, promiseUpdate: waitForLayout,
+                      theme: startingTheme, windowId: 1
+                  },
+                  getReference: ref => ref === 'header-toolbar' ? toolbar : null,
+                  windowId    : 1,
+                  setTheme    : theme => {themeAfter = theme}
+              };
 
         Neo.config.themes = configuredThemes || [...new Set([bootTheme || startingTheme, 'neo-theme-neo-light', 'neo-theme-neo-dark'])];
 
@@ -101,6 +110,37 @@ test.describe('Portal.view.ViewportController — the theme switch survives its 
 
         expect(threw, 'a false return is the documented no-API answer, not a failure').toBeNull();
         expect(themeAfter, 'the pre-existing floor: the theme switches either way').toBe('neo-theme-neo-dark')
+    });
+
+    test('refreshes header geometry after the theme layout commits', async () => {
+        const layout    = Promise.withResolvers(),
+              started   = Promise.withResolvers(),
+              calls     = [],
+              switching = switchThemeWith({
+                  updateHeader : () => {calls.push('refreshed')},
+                  waitForLayout: () => {
+                      started.resolve();
+                      return layout.promise
+                  }
+              });
+
+        await started.promise;
+        expect(calls).toEqual([]);
+        layout.resolve();
+
+        expect(await switching).toMatchObject({themeAfter: 'neo-theme-neo-dark', threw: null});
+        expect(calls).toEqual(['refreshed'])
+    });
+
+    test('a viewport destroyed while awaiting its layout skips the geometry refresh', async () => {
+        const calls  = [],
+              result = await switchThemeWith({
+                  updateHeader : () => {calls.push('refreshed')},
+                  waitForLayout: async () => {throw Neo.isDestroyed}
+              });
+
+        expect(result).toMatchObject({themeAfter: 'neo-theme-neo-dark', threw: null});
+        expect(calls).toEqual([])
     });
 
     test('the pointer reaches the engine, which owns the reveal geometry', async () => {

@@ -66,6 +66,7 @@ class HeaderToolbar extends BaseHeaderToolbar {
             }, {
                 ariaLabel: 'Switch Theme',
                 bind     : {hidden: data => data.size === 'x-small'},
+                cls      : ['portal-header-scheme-toggle'],
                 handler  : 'onSwitchTheme',
                 iconCls  : 'fa-solid fa-moon',
                 reference: 'theme-switch-button',

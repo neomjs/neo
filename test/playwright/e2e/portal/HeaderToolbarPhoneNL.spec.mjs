@@ -35,7 +35,67 @@ async function readHeaderGeometry(page) {
     })
 }
 
+/**
+ * @summary Compares the header canvas's measured button rectangles with the visible controls.
+ * @param {import('@playwright/test').Page} page
+ * @param {Object} app Application-bound Neural Link client.
+ * @returns {Promise<Boolean>}
+ */
+async function headerWavesMatchButtons(page, app) {
+    const header = await page.locator('.portal-header-toolbar').evaluate(toolbar => {
+        const canvas = toolbar.querySelector('.app-header-canvas'),
+              origin = canvas.getBoundingClientRect(),
+              rects  = [...toolbar.querySelectorAll('a.neo-button, button.neo-button')].flatMap(button => {
+                  const {x, y, width, height} = button.getBoundingClientRect();
+
+                  return width && height ? [{id: button.id, x: x - origin.x, y: y - origin.y, width, height}] : []
+              });
+
+        return {id: canvas.id, rects}
+    });
+
+    const matches = await app.queryComponent({id: header.id}, ['navRects']),
+          canvas  = Array.isArray(matches) ? matches[0] : matches,
+          cached  = canvas?.properties?.navRects;
+
+    if (cached?.length !== header.rects.length) return false;
+
+    return header.rects.every(rect => {
+        const received = cached.find(item => item.id === rect.id);
+
+        return received && ['x', 'y', 'width', 'height'].every(key => Math.abs(received[key] - rect[key]) < 0.75)
+    })
+}
+
 test.describe('Portal phone header: single 58px row with Theme, GitHub and Discord (Neural Link)', () => {
+    test('keeps phone wave geometry aligned before viewport state catches up and after a theme change', async ({neuralLink, page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto('/apps/portal/index.html#/services');
+
+        const app      = await neuralLink.connectToApp('Portal'),
+              viewport = page.locator('.neo-viewport').first(),
+              toolbar  = page.locator('.portal-header-toolbar'),
+              switcher = toolbar.locator('[aria-label="Switch Theme"]');
+
+        await expect(viewport).toHaveClass(/portal-size-x-small/);
+
+        // Hold the App Worker in its pre-phone state while the CSS viewport is already phone-sized.
+        await app.setProperties(await viewport.getAttribute('id'), {size: 'medium'});
+        await expect(viewport).toHaveClass(/portal-size-medium/);
+        await expect(switcher).toBeAttached();
+        await expect(switcher).toBeHidden();
+        await expect.poll(() => headerWavesMatchButtons(page, app)).toBe(true);
+
+        await toolbar.getByRole('button', {name: /^Theme: /}).click();
+        await page.getByRole('menuitemradio', {name: 'Copper Threshold Light', exact: true}).click();
+        await expect(viewport).toHaveClass(/neo-theme-sophie-light/);
+        await expect.poll(() => headerWavesMatchButtons(page, app)).toBe(true);
+
+        await page.setViewportSize({width: 1440, height: 900});
+        await expect(switcher).toBeVisible();
+        await expect.poll(() => headerWavesMatchButtons(page, app)).toBe(true)
+    });
+
     for (const width of [360, 390, 640]) {
         test(`at ${width}px wide #/examples fits all 8 header targets (>=44px high) on one 58px row with zero horizontal scroll`, async ({neuralLink, page}) => {
             await page.setViewportSize({width, height: 844});
@@ -156,10 +216,16 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
         await page.goto('/apps/portal/index.html#/home');
         await expect(page.locator('.portal-home-hero-content .get-started-button')).toBeVisible({timeout: 20000});
 
-        const homeGeometry = await readHeaderGeometry(page);
-        expect(homeGeometry.height).toBe(58);
-        expect(homeGeometry.separateBarNode).toBe(0);
-        expect(homeGeometry.buttons.every(b => b.visible && b.top === 5)).toBe(true)
+        await expect.poll(async () => {
+            const {buttons, height, separateBarNode} = await readHeaderGeometry(page);
+
+            return {
+                buttonCount: buttons.length,
+                height,
+                separateBarNode,
+                singleRow  : buttons.every(button => button.visible && button.top === 5)
+            }
+        }, {timeout: 10000}).toEqual({buttonCount: 8, height: 58, separateBarNode: 0, singleRow: true})
     });
 
     test('at 1440x900 desktop header preserves the Neo.mjs wordmark', async ({neuralLink, page}) => {
