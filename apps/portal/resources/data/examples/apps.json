@@ -191,5 +191,27 @@
             "dist_prod": "dist/production/examples/list/onAir/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "pattern-room",
+        "family": "apps",
+        "order": 1345,
+        "alsoIn": ["forms"],
+        "component": "Theme",
+        "name": "Pattern Room",
+        "environments": ["Desktop", "Mobile"],
+        "image": "devmode/pattern-room-14.jpg",
+        "hasLightCover": true,
+        "feature": "A four-by-four loom draft controls a woven cloth sample in Amber Thread.",
+        "lookFor": "Choose a weave, lift one warp thread and reverse the yarn colors. Watch the change repeat across the cloth.",
+        "keywords": ["weave", "weaving", "textile", "theme", "Amber Thread", "range", "switch"],
+        "sourceUrl": "examples/theme/patternRoom",
+        "urls": {
+            "devmode": "examples/theme/patternRoom/index.html",
+            "dist_dev": "dist/development/examples/theme/patternRoom/index.html",
+            "dist_esm": "dist/esm/examples/theme/patternRoom/index.html",
+            "dist_prod": "dist/production/examples/theme/patternRoom/index.html"
+        },
+        "hiddenIn": []
     }
 ]
