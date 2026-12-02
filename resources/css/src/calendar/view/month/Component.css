@@ -42,6 +42,11 @@
             .neo-day-number {
                 margin-bottom: .2em;
                 text-align   : end;
+
+                &[aria-current="date"] {
+                    text-decoration: var(--neo-calendar-month-today-decoration, none);
+                    text-underline-offset: .15em;
+                }
             }
         }
 

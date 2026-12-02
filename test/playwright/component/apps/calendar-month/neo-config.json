@@ -3,5 +3,6 @@
     "basePath"   : "../../../../../",
     "environment": "development",
     "locale"     : "en-US",
-    "mainPath"   : "./Main.mjs"
+    "mainPath"   : "./Main.mjs",
+    "themes"     : ["neo-theme-light", "neo-theme-emmy-light", "neo-theme-emmy-dark", "neo-theme-neo-dark"]
 }

@@ -146,6 +146,8 @@
                     &.neo-today {
                         border       : 1px solid var(--neo-dateselector-cell-today-border-color);
                         border-radius: var(--neo-dateselector-day-border-radius);
+                        text-decoration: var(--neo-dateselector-today-decoration, none);
+                        text-underline-offset: .15em;
                     }
                 }
             }
