@@ -177,6 +177,28 @@ Neo.currentWorker.on('disconnect', (data) => {
 });
 ```
 
+### Reloading edited source with SharedWorkers
+
+Open the Tooltip example in two tabs and rename its **New ticket** button in the source. When you hard-reload one tab, the
+other tab keeps the App SharedWorker alive. The reloaded tab rejoins that worker with its live state and already-loaded
+JavaScript modules. The server can serve your edit while the shared worker continues running the earlier code.
+
+- **Refresh the shared session.** Close every tab and popup using that worker, then reopen the app. A fresh worker loads
+  the edited modules and starts with a fresh heap.
+- **Keep the old session open.** Start another development server on an unused port, for example:
+
+  ```sh
+  npm run server-start -- --port 8081 --no-open
+  ```
+
+  Open every test window for the new session at `http://localhost:8081`. The new port gives them a separate origin, so
+  they share a fresh worker with each other while the old windows keep their original worker and state.
+- **Iterate on a single window.** Set `useSharedWorkers: false` in the local app config. Each tab has its own App Worker,
+  and reloading that tab starts a fresh worker.
+
+A generated build with a new `buildId` also starts a fresh worker alongside one still serving the previous build.
+[DockLayouts across windows](../uibuildingblocks/DockLayoutsWindows.md) explains what state survives each kind of reload.
+
 ## Debugging & Error Handling
 
 Debugging multi-threaded applications might seem daunting, but modern tools make it manageable.

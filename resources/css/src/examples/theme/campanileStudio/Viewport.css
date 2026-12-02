@@ -1,0 +1,476 @@
+.campanile-studio {
+    background : var(--neo-campanile-canvas-background-color);
+    box-sizing : border-box;
+    color      : var(--neo-campanile-text-color);
+    font-family: var(--neo-campanile-font-family);
+    overflow   : auto;
+    padding    : 0 clamp(16px, 4vw, 56px) 40px;
+
+    .campanile-mast,
+    .campanile-workspace {
+        margin-inline: auto;
+        max-width    : 1180px;
+        width        : 100%;
+    }
+
+    .campanile-mast,
+    .campanile-workspace,
+    .campanile-layout,
+    .campanile-study,
+    .campanile-plate-heading,
+    .campanile-tier-list,
+    .campanile-tier-row,
+    .campanile-sliders,
+    .campanile-toggles,
+    .campanile-bench-actions {
+        background-color: transparent;
+        padding         : 0;
+    }
+
+    .campanile-mast {
+        align-items    : center;
+        border-bottom  : var(--neo-campanile-border-width) solid var(--neo-campanile-divider-border-color);
+        display        : flex;
+        gap            : 12px;
+        justify-content: space-between;
+        min-height     : 66px;
+    }
+
+    .campanile-brand,
+    .campanile-schemes {
+        align-items: center;
+        display    : flex;
+    }
+
+    .campanile-brand {
+        color      : var(--neo-campanile-strong-color);
+        font-size  : 0.94rem;
+        font-weight: 700;
+        gap        : 10px;
+        line-height: 1.15;
+    }
+
+    .campanile-brand-mark {
+        border-bottom: 2px solid var(--neo-campanile-active-border-color);
+        box-sizing   : border-box;
+        display      : inline-block;
+        flex         : 0 0 18px;
+        height       : 18px;
+        position     : relative;
+
+        &::before,
+        &::after {
+            content : '';
+            position: absolute;
+        }
+
+        &::before {
+            border       : 1.5px solid var(--neo-campanile-strong-border-color);
+            border-bottom: 0;
+            bottom       : 2px;
+            box-sizing   : border-box;
+            height       : 11px;
+            left         : 4px;
+            width        : 10px;
+        }
+
+        &::after {
+            background   : var(--neo-campanile-active-border-color);
+            border-radius: 1px 1px 0 0;
+            height       : 3px;
+            left         : 2px;
+            top          : 2px;
+            width        : 14px;
+        }
+    }
+
+    .campanile-schemes {
+        background   : var(--neo-campanile-plate-background-color);
+        border       : var(--neo-campanile-border-width) solid var(--neo-campanile-divider-border-color);
+        border-radius: var(--neo-campanile-control-border-radius);
+        gap          : 6px;
+        overflow     : visible;
+        padding      : 5px;
+
+        > .neo-button {
+            background: transparent;
+            border    : var(--neo-campanile-border-width) solid transparent;
+            color     : var(--neo-campanile-muted-color);
+            margin    : 0;
+            min-height: 31px;
+            padding   : 2px 10px;
+
+            &:is(.neo-pressed, [aria-pressed='true']) {
+                background  : var(--neo-campanile-surface-background-color);
+                border-color: var(--neo-campanile-divider-border-color);
+                color       : var(--neo-campanile-strong-color);
+            }
+        }
+    }
+
+    .campanile-heading {
+        margin-block: clamp(14px, 2vw, 24px) clamp(12px, 1.8vw, 20px);
+
+        h1 {
+            color         : var(--neo-campanile-strong-color);
+            font-size     : clamp(2rem, 4vw, 3.35rem);
+            font-weight   : 700;
+            letter-spacing: -0.04em;
+            line-height   : 1.02;
+            margin        : 6px 0 8px;
+        }
+    }
+
+    .campanile-caption,
+    .campanile-subtitle,
+    .campanile-ratio-readout,
+    .campanile-plate-legend,
+    .campanile-tier-band,
+    .campanile-tier-meta {
+        font-family: var(--neo-campanile-mono-font-family);
+        font-size  : 0.75rem;
+    }
+
+    .campanile-caption {
+        color         : var(--neo-campanile-brand-color);
+        font-weight   : 700;
+        letter-spacing: 0.09em;
+        margin        : 0;
+        text-transform: uppercase;
+    }
+
+    .campanile-subtitle {
+        color : var(--neo-campanile-muted-color);
+        margin: 0;
+    }
+
+    .campanile-layout {
+        align-items          : start;
+        display              : grid;
+        gap                  : 18px;
+        grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.85fr);
+    }
+
+    .campanile-study {
+        display  : grid;
+        gap      : 18px;
+        min-width: 0;
+    }
+
+    .campanile-surface {
+        background   : var(--neo-campanile-surface-background-color);
+        border       : var(--neo-campanile-border-width) solid var(--neo-campanile-divider-border-color);
+        border-radius: var(--neo-campanile-panel-border-radius);
+        box-shadow   : var(--neo-campanile-panel-box-shadow);
+        min-width    : 0;
+        padding      : clamp(14px, 2vw, 22px);
+
+        h2 {
+            color      : var(--neo-campanile-strong-color);
+            font-size  : 1.05rem;
+            font-weight: 700;
+            margin     : 0;
+        }
+    }
+
+    .campanile-plate-heading {
+        align-items    : baseline;
+        display        : flex;
+        flex-wrap      : wrap;
+        gap            : 8px 12px;
+        justify-content: space-between;
+        margin-bottom  : 12px;
+    }
+
+    .campanile-ratio-readout {
+        color: var(--neo-campanile-muted-color);
+    }
+
+    .campanile-elevation {
+        background   : var(--neo-campanile-plate-background-color);
+        border       : var(--neo-campanile-border-width) solid var(--neo-campanile-divider-border-color);
+        border-radius: var(--neo-campanile-control-border-radius);
+        overflow     : hidden;
+    }
+
+    .campanile-drawing {
+        display   : block;
+        height    : auto;
+        max-height: 320px;
+        width     : 100%;
+    }
+
+    .campanile-grid-line {
+        stroke          : var(--neo-campanile-divider-border-color);
+        stroke-dasharray: 3 4;
+        stroke-width    : 1;
+    }
+
+    .campanile-ground {
+        stroke      : var(--neo-campanile-strong-border-color);
+        stroke-width: 1.5;
+    }
+
+    .campanile-tier-highlight {
+        fill          : var(--neo-campanile-brand-subtle-background-color);
+        stroke        : var(--neo-campanile-active-border-color);
+        stroke-opacity: 0.4;
+        stroke-width  : 1;
+    }
+
+    .campanile-wall {
+        fill           : var(--neo-campanile-surface-background-color);
+        stroke         : var(--neo-campanile-strong-border-color);
+        stroke-linejoin: round;
+        stroke-width   : 1.5;
+    }
+
+    .campanile-arch {
+        fill        : var(--neo-campanile-plate-background-color);
+        stroke      : var(--neo-campanile-strong-border-color);
+        stroke-width: 1.25;
+    }
+
+    .campanile-course {
+        stroke      : var(--neo-campanile-divider-border-color);
+        stroke-width: 1;
+    }
+
+    .campanile-keystone {
+        fill: var(--neo-campanile-brand-background-color);
+    }
+
+    .campanile-seam {
+        stroke      : var(--neo-campanile-active-border-color);
+        stroke-width: 2;
+    }
+
+    .campanile-bell {
+        fill: var(--neo-campanile-brand-color);
+    }
+
+    .campanile-roof {
+        fill           : var(--neo-campanile-brand-subtle-background-color);
+        stroke         : var(--neo-campanile-active-border-color);
+        stroke-linejoin: round;
+        stroke-width   : 1.5;
+    }
+
+    .campanile-spire {
+        stroke      : var(--neo-campanile-active-border-color);
+        stroke-width: 1.5;
+    }
+
+    .campanile-spire-tip {
+        fill: var(--neo-campanile-active-border-color);
+    }
+
+    .campanile-dim-line {
+        stroke      : var(--neo-campanile-muted-color);
+        stroke-width: 1;
+    }
+
+    .campanile-dim-text {
+        fill       : var(--neo-campanile-muted-color);
+        font-family: var(--neo-campanile-mono-font-family);
+        font-size  : 12px;
+        font-weight: 500;
+    }
+
+    .campanile-plate-legend {
+        color          : var(--neo-campanile-muted-color);
+        display        : flex;
+        flex-wrap      : wrap;
+        gap            : 6px 14px;
+        justify-content: space-between;
+        margin-top     : 10px;
+    }
+
+    .campanile-plate-legend-band {
+        color      : var(--neo-campanile-brand-color);
+        font-weight: 600;
+    }
+
+    .campanile-tier-list {
+        display              : grid;
+        gap                  : 8px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        margin-top           : 12px;
+        overflow             : visible;
+    }
+
+    .campanile-tier-row {
+        min-width: 0;
+        overflow : visible;
+        position : relative;
+    }
+
+    .campanile-tier-row > .campanile-tier-button {
+        align-items    : flex-start;
+        background     : var(--neo-campanile-plate-background-color);
+        border         : var(--neo-campanile-border-width) solid var(--neo-campanile-divider-border-color);
+        border-radius  : var(--neo-campanile-control-border-radius);
+        box-sizing     : border-box;
+        color          : var(--neo-campanile-text-color);
+        justify-content: flex-start;
+        margin         : 0;
+        min-height     : 52px;
+        padding-block  : 7px 22px;
+        padding-inline : 10px;
+        width          : 100%;
+
+        &:hover {
+            background: var(--neo-campanile-control-background-color-hover);
+        }
+
+        &:is(.neo-pressed, [aria-pressed='true']) {
+            background               : var(--neo-campanile-brand-subtle-background-color);
+            border-color             : var(--neo-campanile-active-border-color);
+            border-inline-start-width: 3px;
+            padding-inline-start     : 8px;
+        }
+    }
+
+    .campanile-tier-band {
+        bottom            : 6px;
+        color             : var(--neo-campanile-muted-color);
+        inset-inline-start: 10px;
+        pointer-events    : none;
+        position          : absolute;
+    }
+
+    .campanile-tier-button:focus-visible,
+    .campanile-schemes > .neo-button:focus-visible {
+        outline       : 2px solid var(--neo-campanile-focus-outline-color);
+        outline-offset: 2px;
+    }
+
+    .campanile-bench h2 {
+        border-bottom : var(--neo-campanile-border-width) solid var(--neo-campanile-divider-border-color);
+        padding-bottom: 10px;
+    }
+
+    .campanile-tier-meta {
+        color : var(--neo-campanile-brand-color);
+        margin: 14px 0 4px;
+    }
+
+    .campanile-tier-title {
+        color      : var(--neo-campanile-strong-color);
+        font-size  : clamp(1.35rem, 2.4vw, 1.85rem);
+        line-height: 1.15;
+        margin     : 0 0 12px;
+    }
+
+    .campanile-sliders {
+        display  : grid;
+        gap      : 10px;
+        min-width: 0;
+        overflow : visible;
+
+        > .neo-rangefield {
+            min-width: 0;
+            width    : 100%;
+        }
+    }
+
+    .campanile-toggles {
+        display   : flex;
+        flex-wrap : wrap;
+        gap       : 10px 18px;
+        margin-top: 14px;
+        overflow  : visible;
+    }
+
+    .campanile-spec {
+        margin-top: 14px;
+        width     : 100%;
+
+        textarea {
+            box-sizing : border-box;
+            line-height: 1.5;
+            min-height : 86px;
+            padding    : 10px 12px;
+            resize     : vertical;
+            width      : 100%;
+        }
+    }
+
+    .campanile-bench-actions {
+        align-items    : center;
+        display        : flex;
+        flex-wrap      : wrap;
+        gap            : 10px;
+        justify-content: space-between;
+        margin-top     : 14px;
+        overflow       : visible;
+    }
+
+    .campanile-spec-state {
+        color    : var(--neo-campanile-muted-color);
+        font-size: 0.8rem;
+    }
+
+    @media (max-width: 760px) {
+        .campanile-heading {
+            margin-block: 10px;
+        }
+
+        .campanile-drawing {
+            max-height: 205px;
+        }
+
+        .campanile-layout {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .campanile-mast {
+            min-height: 54px;
+        }
+
+        .campanile-layout,
+        .campanile-study {
+            gap: 14px;
+        }
+
+        .campanile-tier-list {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .campanile-tier-row > .campanile-tier-button {
+            align-items   : center;
+            min-height    : 42px;
+            padding-block : 0;
+            padding-inline: 10px 84px;
+
+            &:is(.neo-pressed, [aria-pressed='true']) {
+                padding-inline-start: 8px;
+            }
+        }
+
+        .campanile-tier-band {
+            bottom            : auto;
+            inset-inline-end  : 10px;
+            inset-inline-start: auto;
+            top               : 50%;
+            transform         : translateY(-50%);
+        }
+
+        .campanile-plate-legend {
+            display              : grid;
+            gap                  : 6px 10px;
+            grid-template-columns: repeat(3, minmax(0, auto));
+            justify-content      : space-between;
+        }
+
+        .campanile-plate-legend-band {
+            border-top : var(--neo-campanile-border-width) solid var(--neo-campanile-divider-border-color);
+            grid-column: 1 / -1;
+            padding-top: 6px;
+        }
+
+        .campanile-spec textarea {
+            min-height: 78px;
+        }
+    }
+}

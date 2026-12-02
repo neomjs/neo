@@ -59,6 +59,26 @@
         "hiddenIn": []
     },
     {
+        "id": "marbling-room",
+        "family": "lists",
+        "order": 265,
+        "environments": ["Desktop", "Mobile"],
+        "feature": "240 original marbled endpapers in a 3D Gallery and Helix",
+        "lookFor": "Select a paper on the wall. The row beneath shows through its raised lower band. Switch to Helix to find the same paper on the coil.",
+        "featured": false,
+        "image": "devmode/marbling-room-14.jpg",
+        "hasLightCover": true,
+        "name": "Marbling Room",
+        "sourceUrl": "examples/component/marblingRoom",
+        "urls": {
+            "devmode": "examples/component/marblingRoom/index.html",
+            "dist_dev": "dist/development/examples/component/marblingRoom/index.html",
+            "dist_esm": "dist/esm/examples/component/marblingRoom/index.html",
+            "dist_prod": "dist/production/examples/component/marblingRoom/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "gallery",
         "family": "lists",
         "order": 270,
