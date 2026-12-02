@@ -1,0 +1,7 @@
+:where(.neo-theme-sophie-light, .neo-theme-sophie-dark) {
+    --neo-portal-examples-list-band-background-color    : var(--neo-color-background-surface-raised);
+    --neo-portal-examples-list-band-border-color        : var(--neo-color-border-strong);
+    --neo-portal-examples-list-box-shadow-hover         : var(--neo-elevation-1);
+    --neo-portal-examples-list-glow-box-shadow-selected : 0 0 0 1px var(--neo-color-border-strong);
+    --neo-portal-examples-list-border-color-selected    : var(--neo-color-border-strong);
+}
