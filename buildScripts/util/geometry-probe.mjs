@@ -98,30 +98,75 @@ export function parseViewport(value) {
 
 /**
  * @summary Evaluates raw probe measurements into the canonical JSON receipt and pass/fail verdict.
+ *
+ * Non-Linux runs retain all clipping observations in `clipped.items` with `clipped.status = 'unverified'`
+ * and exclude them from `failures` / `passed`, because clipping verdicts are certified on Linux only.
+ * Any HTTP error, unmatched explicit `--header` / `--expand` selector, or truncated disclosure scan
+ * marks `coverage.complete = false` and fails the run so an incomplete measurement never reports a clean pass.
+ *
  * @param {Object} input
  * @param {String} input.url Probed URL or path.
  * @param {String} [input.platform=process.platform] Host OS platform (`'linux'`, `'darwin'`, etc.).
- * @param {{width: Number, height: Number}} input.viewport Viewport dimensions.
- * @param {Object|'n/a'} input.headerRatio Result of `readHeaderRatio()`.
- * @param {Object|'n/a'} input.disclosures Result of `probeDisclosures()`.
- * @param {Object[]} input.clippedItems Items returned by `readClippedElements()`.
- * @returns {Object} `{url, platform, clippingCertified, viewport, passed, failures, headerRatio, disclosures, clipped}`
+ * @param {{width: Number, height: Number}} [input.viewport=DEFAULT_VIEWPORT] Viewport dimensions.
+ * @param {Number|null} [input.httpStatus=null] Navigation HTTP status when available.
+ * @param {String|null} [input.headerSelector=null] Explicit `--header` selector requested by caller.
+ * @param {Object|'n/a'} [input.headerRatio='n/a'] Result of `readHeaderRatio()`.
+ * @param {Object|'n/a'} [input.disclosures='n/a'] Result of `probeDisclosures()`.
+ * @param {Object[]} [input.clippedItems=[]] Items returned by `readClippedElements()`.
+ * @param {String[]} [input.unmatchedExpand=[]] Explicit `--expand` selectors that matched no visible element.
+ * @param {String[]} [input.incompleteReasons=[]] Additional coverage-gap reasons from navigation/probe execution.
+ * @returns {Object} `{url, platform, httpStatus, clippingCertified, coverage, viewport, passed, failures, headerRatio, disclosures, clipped}`
  */
 export function evaluateReport({
     url,
-    platform    = process.platform,
-    viewport    = DEFAULT_VIEWPORT,
-    headerRatio = 'n/a',
-    disclosures = 'n/a',
-    clippedItems = []
+    platform          = process.platform,
+    viewport          = DEFAULT_VIEWPORT,
+    httpStatus        = null,
+    headerSelector    = null,
+    headerRatio       = 'n/a',
+    disclosures       = 'n/a',
+    clippedItems      = [],
+    unmatchedExpand   = [],
+    incompleteReasons = []
 }) {
     const clippingCertified = platform === 'linux',
           clipped           = {
-              status   : clippedItems.length ? 'fail' : 'pass',
+              status   : !clippingCertified ? 'unverified' : clippedItems.length ? 'fail' : 'pass',
               certified: clippingCertified,
               items    : clippedItems
           },
+          coverageReasons   = [...incompleteReasons],
           failures          = [];
+
+    if (typeof httpStatus === 'number' && httpStatus >= 400) {
+        coverageReasons.push(`Navigation to "${url}" returned HTTP ${httpStatus}`)
+    }
+
+    if (headerSelector && headerRatio === 'n/a') {
+        coverageReasons.push(`Explicit --header selector "${headerSelector}" matched no visible element`)
+    }
+
+    const allUnmatchedExpand = new Set([
+        ...unmatchedExpand,
+        ...(disclosures !== 'n/a' && Array.isArray(disclosures.unmatchedExpand) ? disclosures.unmatchedExpand : [])
+    ]);
+
+    for (const selector of allUnmatchedExpand) {
+        coverageReasons.push(`Explicit --expand selector "${selector}" matched no visible element`)
+    }
+
+    if (disclosures !== 'n/a' && disclosures.truncated) {
+        coverageReasons.push(
+            `Disclosure scan stopped at limit ${disclosures.limit} with ${disclosures.remaining} eligible disclosure(s) remaining`
+        )
+    }
+
+    const coverage = {
+        complete: coverageReasons.length === 0,
+        reasons : coverageReasons
+    };
+
+    failures.push(...coverageReasons);
 
     if (headerRatio !== 'n/a' && headerRatio.status === 'fail') {
         failures.push(
@@ -130,23 +175,27 @@ export function evaluateReport({
     }
 
     if (disclosures !== 'n/a') {
-        for (const item of disclosures.items) {
+        for (const item of disclosures.items || []) {
             if (item.status === 'fail') {
                 failures.push(`Disclosure "${item.summary}" failed: ${item.reasons.join('; ')}`)
             }
         }
     }
 
-    for (const item of clippedItems) {
-        failures.push(
-            `Clipped element ${item.childSelector} inside ${item.ancestorSelector} on ${item.clippedSides.join(', ')} by ${item.clipPx}px`
-        )
+    if (clippingCertified) {
+        for (const item of clippedItems) {
+            failures.push(
+                `Clipped element ${item.childSelector} inside ${item.ancestorSelector} on ${item.clippedSides.join(', ')} by ${item.clipPx}px`
+            )
+        }
     }
 
     return {
         url,
         platform,
+        httpStatus,
         clippingCertified,
+        coverage,
         viewport,
         passed: failures.length === 0,
         failures,
@@ -484,15 +533,51 @@ function markNextVisibleDisclosure() {
 }
 
 /**
+ * @summary Counts unprobed eligible `<details>` elements remaining on the page after hitting `maxDisclosures`. Runs in the browser.
+ * @param {Object} [input]
+ * @param {Boolean} [input.openOnly=false] When `true`, only counts unprobed open `<details[open]>` elements (`--expand` mode).
+ * @returns {Number}
+ */
+export function countRemainingDisclosures({openOnly = false} = {}) {
+    let remaining = 0;
+
+    for (const det of document.querySelectorAll('details')) {
+        if (det.getAttribute('data-geometry-probed') === '1') continue;
+
+        if (det.open) {
+            remaining++;
+            continue
+        }
+
+        if (openOnly) continue;
+
+        const summary = det.querySelector(':scope > summary');
+
+        if (!summary) continue;
+
+        const style = getComputedStyle(summary),
+              rect  = summary.getBoundingClientRect();
+
+        if (style.display === 'none' || style.visibility === 'hidden' || rect.width <= 0 || rect.height <= 0) continue;
+
+        remaining++
+    }
+
+    return remaining
+}
+
+/**
  * @summary Probes page disclosures (`--expand` selectors or natural `<details>` elements).
  * @param {import('@playwright/test').Page} page
  * @param {Object} [options]
  * @param {String[]} [options.expandSelectors=[]] Optional explicit `--expand` selectors.
  * @param {Number} [options.maxDisclosures=MAX_DISCLOSURES] Maximum `<details>` items to inspect.
+ * @param {Number} [options.timeoutMs=10000] Wait timeout for explicit `--expand` selectors.
  * @returns {Promise<Object|'n/a'>}
  */
 export async function probeDisclosures(page, {expandSelectors = [], maxDisclosures = MAX_DISCLOSURES, timeoutMs = 10000} = {}) {
-    const items = [];
+    const items           = [],
+          unmatchedExpand = [];
 
     if (expandSelectors.length) {
         const waitMs = Math.min(timeoutMs, 10000);
@@ -502,15 +587,21 @@ export async function probeDisclosures(page, {expandSelectors = [], maxDisclosur
 
             await matches.first().waitFor({state: 'visible', timeout: waitMs}).catch(() => {});
 
-            const count = await matches.count();
+            const count   = await matches.count();
+            let   clicked = 0;
 
             for (let i = 0; i < count; i++) {
                 const target = matches.nth(i);
 
                 if (await target.isVisible()) {
                     await target.click();
-                    await page.waitForTimeout(50)
+                    await page.waitForTimeout(50);
+                    clicked++
                 }
+            }
+
+            if (clicked === 0) {
+                unmatchedExpand.push(selector)
             }
         }
     } else {
@@ -559,18 +650,104 @@ export async function probeDisclosures(page, {expandSelectors = [], maxDisclosur
         if (measured) items.push(measured)
     }
 
+    const remaining = items.length >= maxDisclosures
+        ? await page.evaluate(countRemainingDisclosures, {openOnly: expandSelectors.length > 0})
+        : 0;
+
     await page.evaluate(() => {
         for (const el of document.querySelectorAll('[data-geometry-probed]')) {
             el.removeAttribute('data-geometry-probed')
         }
     });
 
-    if (!items.length) return 'n/a';
+    if (!items.length && !unmatchedExpand.length && remaining === 0) return 'n/a';
+
+    const status = (items.some(item => item.status === 'fail') || unmatchedExpand.length > 0)
+        ? 'fail'
+        : (remaining > 0 ? 'incomplete' : 'pass');
 
     return {
-        status: items.some(item => item.status === 'fail') ? 'fail' : 'pass',
+        status,
+        truncated: remaining > 0,
+        limit    : maxDisclosures,
+        remaining,
+        ...(unmatchedExpand.length ? {unmatchedExpand} : {}),
         items
     }
+}
+
+/**
+ * @summary Navigates a Playwright page to `targetUrl`, verifies HTTP status and explicit targets, and returns the evaluated receipt.
+ * @param {import('@playwright/test').Page} page
+ * @param {Object} options
+ * @param {String} options.url Logical URL or tree-relative path recorded in the receipt.
+ * @param {String} [options.targetUrl=options.url] Concrete URL passed to `page.goto()`.
+ * @param {String|null} [options.header=null] Optional explicit header selector.
+ * @param {{width: Number, height: Number}} [options.viewport=DEFAULT_VIEWPORT] Viewport dimensions.
+ * @param {String[]} [options.expand=[]] Optional explicit `--expand` click selectors.
+ * @param {Number} [options.maxDisclosures=MAX_DISCLOSURES] Maximum `<details>` disclosures inspected per run.
+ * @param {Number} [options.settleMs=1500] Wait after page shell readiness before probing.
+ * @param {Number} [options.timeoutMs=30000] Navigation and readiness timeout.
+ * @param {String} [options.platform=process.platform] Host OS platform recorded in the receipt.
+ * @returns {Promise<Object>} JSON report matching the geometry-probe contract.
+ */
+export async function probePage(page, {
+    url,
+    targetUrl      = url,
+    header         = null,
+    viewport       = DEFAULT_VIEWPORT,
+    expand         = [],
+    maxDisclosures = MAX_DISCLOSURES,
+    settleMs       = 1500,
+    timeoutMs      = 30000,
+    platform       = process.platform
+}) {
+    const response   = await page.goto(targetUrl, {timeout: timeoutMs}),
+          httpStatus = response?.status?.() ?? null;
+
+    if (typeof httpStatus === 'number' && httpStatus >= 400) {
+        return evaluateReport({
+            url,
+            platform,
+            viewport,
+            httpStatus
+        })
+    }
+
+    await page.waitForFunction(() => {
+        const isNeo = Boolean(
+            window.Neo ||
+            document.querySelector('script[src*="main.mjs"], script[src*="Neo.mjs"], script[src*="app.mjs"]')
+        );
+
+        return isNeo
+            ? Boolean(window.Neo && document.querySelector('.neo-viewport, .neo-container'))
+            : document.readyState === 'complete'
+    }, null, {timeout: timeoutMs});
+    await page.waitForTimeout(settleMs);
+
+    const disclosures = await probeDisclosures(page, {
+              expandSelectors: expand,
+              maxDisclosures,
+              timeoutMs
+          }),
+          headerRatio = await page.evaluate(readHeaderRatio, {
+              selectors     : HEADER_SELECTORS,
+              headerSelector: header,
+              limit         : HEADER_RATIO_LIMIT
+          }),
+          clippedItems = await page.evaluate(readClippedElements, {epsilon: CLIP_EPSILON_PX});
+
+    return evaluateReport({
+        url,
+        platform,
+        viewport,
+        httpStatus,
+        headerSelector: header,
+        headerRatio,
+        disclosures,
+        clippedItems
+    })
 }
 
 /**
@@ -581,18 +758,22 @@ export async function probeDisclosures(page, {expandSelectors = [], maxDisclosur
  * @param {String} [options.header] Optional explicit header selector.
  * @param {{width: Number, height: Number}} [options.viewport=DEFAULT_VIEWPORT] Viewport dimensions.
  * @param {String[]} [options.expand=[]] Optional `--expand` click selectors.
+ * @param {Number} [options.maxDisclosures=MAX_DISCLOSURES] Maximum `<details>` disclosures inspected per run.
  * @param {Number} [options.settleMs=1500] Wait after page shell readiness before probing.
  * @param {Number} [options.timeoutMs=30000] Navigation and readiness timeout.
+ * @param {String} [options.platform=process.platform] Host OS platform recorded in the receipt.
  * @returns {Promise<Object>} JSON report matching the geometry-probe contract.
  */
 export async function runGeometryProbe({
     url,
     tree,
-    header    = null,
-    viewport  = DEFAULT_VIEWPORT,
-    expand    = [],
-    settleMs  = 1500,
-    timeoutMs = 30000
+    header         = null,
+    viewport       = DEFAULT_VIEWPORT,
+    expand         = [],
+    maxDisclosures = MAX_DISCLOSURES,
+    settleMs       = 1500,
+    timeoutMs      = 30000,
+    platform       = process.platform
 }) {
     const isHttp = /^https?:\/\//i.test(url);
 
@@ -622,33 +803,16 @@ export async function runGeometryProbe({
               page    = await context.newPage();
 
         try {
-            await page.goto(targetUrl, {timeout: timeoutMs});
-            await page.waitForFunction(() => {
-                const isNeo = Boolean(
-                    window.Neo ||
-                    document.querySelector('script[src*="main.mjs"], script[src*="Neo.mjs"], script[src*="app.mjs"]')
-                );
-
-                return isNeo
-                    ? Boolean(window.Neo && document.querySelector('.neo-viewport, .neo-container'))
-                    : document.readyState === 'complete'
-            }, null, {timeout: timeoutMs});
-            await page.waitForTimeout(settleMs);
-
-            const disclosures = await probeDisclosures(page, {expandSelectors: expand, timeoutMs}),
-                  headerRatio = await page.evaluate(readHeaderRatio, {
-                      selectors     : HEADER_SELECTORS,
-                      headerSelector: header,
-                      limit         : HEADER_RATIO_LIMIT
-                  }),
-                  clippedItems = await page.evaluate(readClippedElements, {epsilon: CLIP_EPSILON_PX});
-
-            return evaluateReport({
+            return await probePage(page, {
                 url,
+                targetUrl,
+                header,
                 viewport,
-                headerRatio,
-                disclosures,
-                clippedItems
+                expand,
+                maxDisclosures,
+                settleMs,
+                timeoutMs,
+                platform
             })
         } finally {
             await context.close()
@@ -674,19 +838,21 @@ export async function main(argv = process.argv) {
         .option('--header <selector>', 'explicit page header selector (default: auto-detect)')
         .option('--viewport <w>x<h>', 'viewport dimensions', `${DEFAULT_VIEWPORT.width}x${DEFAULT_VIEWPORT.height}`)
         .option('--expand <selector>', 'selector to click before probing (repeatable)', (value, list) => [...list, value], [])
+        .option('--max-disclosures <n>', 'maximum disclosures inspected before flagging incomplete coverage', String(MAX_DISCLOSURES))
         .option('--settle-ms <n>', 'wait after initial render before probing', '1500')
         .option('--timeout-ms <n>', 'navigation and readiness timeout', '30000')
         .parse(argv);
 
     const opts   = program.opts(),
           report = await runGeometryProbe({
-              url      : opts.url,
-              tree     : opts.tree,
-              header   : opts.header || null,
-              viewport : parseViewport(opts.viewport),
-              expand   : opts.expand,
-              settleMs : Number(opts.settleMs),
-              timeoutMs: Number(opts.timeoutMs)
+              url           : opts.url,
+              tree          : opts.tree,
+              header        : opts.header || null,
+              viewport      : parseViewport(opts.viewport),
+              expand        : opts.expand,
+              maxDisclosures: Number(opts.maxDisclosures),
+              settleMs      : Number(opts.settleMs),
+              timeoutMs     : Number(opts.timeoutMs)
           });
 
     console.log(JSON.stringify(report, null, 2));

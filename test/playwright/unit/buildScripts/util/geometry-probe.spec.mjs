@@ -9,6 +9,7 @@ import {
     HEADER_SELECTORS,
     evaluateReport,
     parseViewport,
+    probePage,
     runGeometryProbe
 } from '../../../../../buildScripts/util/geometry-probe.mjs';
 
@@ -41,7 +42,12 @@ test.describe('geometry-probe — viewport parsing, report evaluation and CLI', 
         expect(linuxReport).toEqual({
             url              : '/examples/grid/filtering/index.html',
             platform         : 'linux',
+            httpStatus       : null,
             clippingCertified: true,
+            coverage         : {
+                complete: true,
+                reasons : []
+            },
             viewport         : {width: 1440, height: 900},
             passed           : true,
             failures         : [],
@@ -61,8 +67,155 @@ test.describe('geometry-probe — viewport parsing, report evaluation and CLI', 
         });
 
         expect(darwinReport.clippingCertified).toBe(false);
-        expect(darwinReport.clipped.certified).toBe(false);
+        expect(darwinReport.clipped).toEqual({
+            status   : 'unverified',
+            certified: false,
+            items    : []
+        });
         expect(darwinReport.passed).toBe(true)
+    });
+
+    test('keeps non-Linux clipping observations in the receipt while certifying clipping verdict on Linux only (AC-6)', () => {
+        const clip = {
+            childSelector   : 'button.neo-button',
+            childText       : '>=',
+            childRect       : {left: 10, top: 0, width: 48, height: 48},
+            childFontFamily : 'system-ui, sans-serif',
+            ancestorSelector: 'div.neo-grid-header-button',
+            ancestorRect    : {left: 10, top: 3, width: 48, height: 42},
+            overflow        : {x: 'hidden', y: 'hidden'},
+            clippedSides    : ['top', 'bottom'],
+            clipPx          : 3
+        };
+
+        const linuxReport = evaluateReport({
+            url         : '/examples/grid/filtering/index.html',
+            platform    : 'linux',
+            viewport    : DEFAULT_VIEWPORT,
+            clippedItems: [clip]
+        });
+
+        const darwinReport = evaluateReport({
+            url         : '/examples/grid/filtering/index.html',
+            platform    : 'darwin',
+            viewport    : DEFAULT_VIEWPORT,
+            clippedItems: [clip]
+        });
+
+        expect(linuxReport.clippingCertified).toBe(true);
+        expect(linuxReport.clipped).toEqual({
+            status   : 'fail',
+            certified: true,
+            items    : [clip]
+        });
+        expect(linuxReport.passed).toBe(false);
+        expect(linuxReport.failures).toHaveLength(1);
+        expect(linuxReport.failures[0]).toContain('button.neo-button');
+
+        expect(darwinReport.clippingCertified).toBe(false);
+        expect(darwinReport.clipped).toEqual({
+            status   : 'unverified',
+            certified: false,
+            items    : [clip]
+        });
+        expect(darwinReport.passed).toBe(true);
+        expect(darwinReport.failures).toEqual([])
+    });
+
+    test('marks HTTP error status, unmatched explicit selectors, and truncated disclosure scans as incomplete failures', async () => {
+        const makeStubPage = ({status = 200, visibleExpand = [], headerResult = 'n/a'} = {}) => ({
+            goto           : async () => ({status: () => status}),
+            waitForFunction: async () => {},
+            waitForTimeout : async () => {},
+            locator        : selector => {
+                const isMatched = visibleExpand.includes(selector);
+
+                return {
+                    first: () => ({
+                        waitFor: async () => {
+                            if (!isMatched) throw new Error('timeout')
+                        }
+                    }),
+                    count: async () => isMatched ? 1 : 0,
+                    nth  : () => ({
+                        isVisible: async () => isMatched,
+                        click    : async () => {}
+                    })
+                }
+            },
+            evaluate: async fn => {
+                if (fn.name === 'readHeaderRatio') return headerResult;
+                if (fn.name === 'readClippedElements') return [];
+                return null
+            }
+        });
+
+        const httpFail = await probePage(makeStubPage({status: 404}), {
+            url     : 'http://127.0.0.1:8080/missing',
+            platform: 'linux',
+            settleMs: 0
+        });
+
+        expect(httpFail.httpStatus).toBe(404);
+        expect(httpFail.coverage.complete).toBe(false);
+        expect(httpFail.passed).toBe(false);
+        expect(httpFail.failures[0]).toContain('HTTP 404');
+
+        const httpPass = await probePage(makeStubPage({
+            status       : 200,
+            visibleExpand: ['.trigger'],
+            headerResult : {
+                status        : 'pass',
+                selector      : '.app-header',
+                height        : 56,
+                viewportHeight: 900,
+                ratio         : 0.0622,
+                limit         : HEADER_RATIO_LIMIT,
+                fontFamily    : 'sans-serif'
+            }
+        }), {
+            url     : 'http://127.0.0.1:8080/ok',
+            header  : '.app-header',
+            expand  : ['.trigger'],
+            platform: 'linux',
+            settleMs: 0
+        });
+
+        expect(httpPass.httpStatus).toBe(200);
+        expect(httpPass.coverage).toEqual({complete: true, reasons: []});
+        expect(httpPass.passed).toBe(true);
+
+        const missingTargets = await probePage(makeStubPage({status: 200}), {
+            url     : 'http://127.0.0.1:8080/ok',
+            header  : '.missing-header',
+            expand  : ['.missing-expand'],
+            platform: 'linux',
+            settleMs: 0
+        });
+
+        expect(missingTargets.coverage.complete).toBe(false);
+        expect(missingTargets.passed).toBe(false);
+        expect(missingTargets.failures).toEqual([
+            'Explicit --header selector ".missing-header" matched no visible element',
+            'Explicit --expand selector ".missing-expand" matched no visible element'
+        ]);
+
+        const truncated = evaluateReport({
+            url        : '/docs/index.html#/viewClass/Neo.button.Base',
+            platform   : 'linux',
+            viewport   : DEFAULT_VIEWPORT,
+            disclosures: {
+                status   : 'incomplete',
+                truncated: true,
+                limit    : 2,
+                remaining: 3,
+                items    : []
+            }
+        });
+
+        expect(truncated.coverage.complete).toBe(false);
+        expect(truncated.passed).toBe(false);
+        expect(truncated.failures[0]).toContain('limit 2 with 3 eligible disclosure(s) remaining')
     });
 
     test('fails when headerRatio, disclosures, or clipped items report failures', () => {
@@ -132,7 +285,7 @@ test.describe('geometry-probe — viewport parsing, report evaluation and CLI', 
         });
 
         expect(result.status).toBe(0);
-        for (const flag of ['--url', '--tree', '--header', '--viewport', '--expand', '--settle-ms', '--timeout-ms']) {
+        for (const flag of ['--url', '--tree', '--header', '--viewport', '--expand', '--max-disclosures', '--settle-ms', '--timeout-ms']) {
             expect(result.stdout).toContain(flag)
         }
     })

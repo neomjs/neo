@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import http           from 'node:http';
 import process        from 'node:process';
 
 import {
@@ -7,6 +8,7 @@ import {
     HEADER_SELECTORS,
     evaluateReport,
     probeDisclosures,
+    probePage,
     readClippedElements,
     readHeaderRatio
 } from '../../../../../buildScripts/util/geometry-probe.mjs';
@@ -204,9 +206,124 @@ test.describe('geometry-probe — Chromium DOM measurements', () => {
         expect(report.platform).toBe(process.platform);
         expect(report.clippingCertified).toBe(process.platform === 'linux');
         expect(report.clipped).toEqual({
-            status   : 'pass',
+            status   : process.platform === 'linux' ? 'pass' : 'unverified',
             certified: process.platform === 'linux',
             items    : []
         })
+    });
+
+    test('fails incomplete coverage on HTTP error status, missing/invisible explicit selectors, and disclosure scan cap with passing controls', async ({page}) => {
+        const server = http.createServer((req, res) => {
+            if (req.url === '/missing') {
+                res.writeHead(404, {'content-type': 'text/html'});
+                res.end('<html><body>Not Found</body></html>');
+                return
+            }
+
+            res.writeHead(200, {'content-type': 'text/html'});
+            res.end(`<!doctype html>
+                <html><head><style>
+                    body { margin: 0; font-family: Arial, sans-serif; }
+                    header { height: 56px; }
+                    .hidden-header, .hidden-trigger { display: none; }
+                    details summary { font-size: 16px; }
+                    details .detail { font-size: 14px; }
+                </style></head><body>
+                    <header>Header</header>
+                    <div class="hidden-header">Hidden header</div>
+                    <button class="hidden-trigger">Hidden</button>
+                    <button class="open-trigger" onclick="document.getElementById('d1').open = true">Open</button>
+                    <details id="d1"><summary>One</summary><div class="detail">Body 1</div></details>
+                    <details id="d2"><summary>Two</summary><div class="detail">Body 2</div></details>
+                    <details id="d3"><summary>Three</summary><div class="detail">Body 3</div></details>
+                </body></html>`)
+        });
+
+        await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+        const {port} = server.address();
+
+        try {
+            const baseUrl = `http://127.0.0.1:${port}`;
+
+            // 1. HTTP 404 fails incomplete coverage; HTTP 200 with visible explicit selectors passes
+            const notFound = await probePage(page, {
+                url      : `${baseUrl}/missing`,
+                platform : 'linux',
+                settleMs : 0,
+                timeoutMs: 5000
+            });
+
+            expect(notFound.httpStatus).toBe(404);
+            expect(notFound.coverage.complete).toBe(false);
+            expect(notFound.passed).toBe(false);
+
+            const okPassing = await probePage(page, {
+                url      : `${baseUrl}/ok`,
+                header   : 'header',
+                expand   : ['.open-trigger'],
+                platform : 'linux',
+                settleMs : 0,
+                timeoutMs: 5000
+            });
+
+            expect(okPassing.httpStatus).toBe(200);
+            expect(okPassing.coverage).toEqual({complete: true, reasons: []});
+            expect(okPassing.passed).toBe(true);
+            expect(okPassing.disclosures.items).toHaveLength(1);
+            expect(okPassing.disclosures.truncated).toBe(false);
+
+            // 2. Missing and invisible explicit --header / --expand selectors fail coverage
+            const missingAndHidden = await probePage(page, {
+                url      : `${baseUrl}/ok`,
+                header   : '.hidden-header',
+                expand   : ['.does-not-exist', '.hidden-trigger'],
+                platform : 'linux',
+                settleMs : 0,
+                timeoutMs: 300
+            });
+
+            expect(missingAndHidden.coverage.complete).toBe(false);
+            expect(missingAndHidden.passed).toBe(false);
+            expect(missingAndHidden.failures).toEqual([
+                'Explicit --header selector ".hidden-header" matched no visible element',
+                'Explicit --expand selector ".does-not-exist" matched no visible element',
+                'Explicit --expand selector ".hidden-trigger" matched no visible element'
+            ]);
+
+            // 3. Disclosure scan limit surfaces incomplete coverage when more eligible disclosures remain,
+            //    and passes when maxDisclosures covers all eligible disclosures
+            const truncated = await probePage(page, {
+                url           : `${baseUrl}/ok`,
+                header        : 'header',
+                maxDisclosures: 2,
+                platform      : 'linux',
+                settleMs      : 0,
+                timeoutMs     : 5000
+            });
+
+            expect(truncated.disclosures.truncated).toBe(true);
+            expect(truncated.disclosures.limit).toBe(2);
+            expect(truncated.disclosures.remaining).toBe(1);
+            expect(truncated.disclosures.status).toBe('incomplete');
+            expect(truncated.coverage.complete).toBe(false);
+            expect(truncated.passed).toBe(false);
+
+            const exactCap = await probePage(page, {
+                url           : `${baseUrl}/ok`,
+                header        : 'header',
+                maxDisclosures: 3,
+                platform      : 'linux',
+                settleMs      : 0,
+                timeoutMs     : 5000
+            });
+
+            expect(exactCap.disclosures.truncated).toBe(false);
+            expect(exactCap.disclosures.remaining).toBe(0);
+            expect(exactCap.disclosures.items).toHaveLength(3);
+            expect(exactCap.coverage).toEqual({complete: true, reasons: []});
+            expect(exactCap.passed).toBe(true)
+        } finally {
+            await new Promise(resolve => server.close(resolve))
+        }
     })
 });
