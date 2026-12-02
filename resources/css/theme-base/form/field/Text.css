@@ -17,6 +17,7 @@
     --neo-textfield-error-color                      : var(--neo-color-text-danger);
     --neo-textfield-focus-indicator-color            : initial;
     --neo-textfield-focus-indicator-duration         : 0s;
+    --neo-textfield-focus-indicator-stops            : initial;
     --neo-textfield-inline-input-padding             : initial;
     --neo-textfield-inline-label-offset              : initial;
     --neo-textfield-input-background-color           : var(--neo-color-background-field);
