@@ -76,6 +76,16 @@ for (const theme of [chalk, 'neo-theme-emmy-dark']) {
               face   = today.locator('.neo-cell-content');
 
         await expect(today).toHaveAttribute('aria-selected', 'true');
+        const centers = await picker.locator('.neo-center-region').evaluate(region => {
+            const center = box => box.top + box.height / 2;
+            return [...region.children].map(node => {
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                return center(range.getBoundingClientRect()) - center(region.getBoundingClientRect())
+            })
+        });
+        expect(centers).toHaveLength(2);
+        for (const center of centers) expect(Math.abs(center)).toBeLessThan(.25);
         const worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
         await worker.evaluate(id => {Neo.get(id).selectionModel.selectOnNavigate = false}, await picker.getAttribute('id'));
         const back = (await today.textContent()).trim() === '1' ? 'ArrowRight' : 'ArrowLeft',
