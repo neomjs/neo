@@ -1,0 +1,262 @@
+{
+  "reportedHead": "688ed4ff8c082de8d663c25fb52e17b8d9e38b53",
+  "candidate": "f9b1cbd814a7fd417b6868bbaf14def515600019",
+  "beforeReduced": [
+    {
+      "run": "neo-dark-cold-0",
+      "measuredFrames": 97,
+      "visibleNine": 4,
+      "cachedNineWithEightVisible": 1,
+      "anyEmptyCachedRects": 92
+    },
+    {
+      "run": "neo-dark-cold-1",
+      "measuredFrames": 97,
+      "visibleNine": 4,
+      "cachedNineWithEightVisible": 1,
+      "anyEmptyCachedRects": 92
+    },
+    {
+      "run": "neo-dark-cold-2",
+      "measuredFrames": 96,
+      "visibleNine": 4,
+      "cachedNineWithEightVisible": 1,
+      "anyEmptyCachedRects": 91
+    },
+    {
+      "run": "neo-light-cold-0",
+      "measuredFrames": 97,
+      "visibleNine": 4,
+      "cachedNineWithEightVisible": 1,
+      "anyEmptyCachedRects": 92
+    },
+    {
+      "run": "neo-light-cold-1",
+      "measuredFrames": 97,
+      "visibleNine": 4,
+      "cachedNineWithEightVisible": 1,
+      "anyEmptyCachedRects": 92
+    },
+    {
+      "run": "neo-light-cold-2",
+      "measuredFrames": 96,
+      "visibleNine": 3,
+      "cachedNineWithEightVisible": 2,
+      "anyEmptyCachedRects": 91
+    },
+    {
+      "run": "sophie-dark-cold-0",
+      "measuredFrames": 96,
+      "visibleNine": 4,
+      "cachedNineWithEightVisible": 1,
+      "anyEmptyCachedRects": 91
+    },
+    {
+      "run": "sophie-dark-cold-1",
+      "measuredFrames": 96,
+      "visibleNine": 3,
+      "cachedNineWithEightVisible": 2,
+      "anyEmptyCachedRects": 91
+    },
+    {
+      "run": "sophie-dark-cold-2",
+      "measuredFrames": 97,
+      "visibleNine": 4,
+      "cachedNineWithEightVisible": 1,
+      "anyEmptyCachedRects": 92
+    },
+    {
+      "run": "sophie-light-cold-0",
+      "measuredFrames": 97,
+      "visibleNine": 4,
+      "cachedNineWithEightVisible": 1,
+      "anyEmptyCachedRects": 92
+    },
+    {
+      "run": "sophie-light-cold-1",
+      "measuredFrames": 97,
+      "visibleNine": 4,
+      "cachedNineWithEightVisible": 1,
+      "anyEmptyCachedRects": 92
+    },
+    {
+      "run": "sophie-light-cold-2",
+      "measuredFrames": 97,
+      "visibleNine": 3,
+      "cachedNineWithEightVisible": 2,
+      "anyEmptyCachedRects": 92
+    }
+  ],
+  "afterNormal": [
+    {
+      "run": "neo-dark-cold-0",
+      "measuredFrames": 96,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "neo-dark-cold-1",
+      "measuredFrames": 98,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "neo-dark-cold-2",
+      "measuredFrames": 98,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "neo-light-cold-0",
+      "measuredFrames": 99,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "neo-light-cold-1",
+      "measuredFrames": 96,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "neo-light-cold-2",
+      "measuredFrames": 96,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "sophie-dark-cold-0",
+      "measuredFrames": 99,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "sophie-dark-cold-1",
+      "measuredFrames": 97,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "sophie-dark-cold-2",
+      "measuredFrames": 99,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "sophie-light-cold-0",
+      "measuredFrames": 98,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "sophie-light-cold-1",
+      "measuredFrames": 97,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "sophie-light-cold-2",
+      "measuredFrames": 98,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    }
+  ],
+  "afterReduced": [
+    {
+      "run": "neo-dark-cold-0",
+      "measuredFrames": 96,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "neo-dark-cold-1",
+      "measuredFrames": 98,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "neo-dark-cold-2",
+      "measuredFrames": 99,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "neo-light-cold-0",
+      "measuredFrames": 99,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "neo-light-cold-1",
+      "measuredFrames": 100,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "neo-light-cold-2",
+      "measuredFrames": 98,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "sophie-dark-cold-0",
+      "measuredFrames": 100,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "sophie-dark-cold-1",
+      "measuredFrames": 99,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "sophie-dark-cold-2",
+      "measuredFrames": 99,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "sophie-light-cold-0",
+      "measuredFrames": 99,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "sophie-light-cold-1",
+      "measuredFrames": 98,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    },
+    {
+      "run": "sophie-light-cold-2",
+      "measuredFrames": 100,
+      "visibleNine": 0,
+      "cachedNineWithEightVisible": 0,
+      "anyEmptyCachedRects": 0
+    }
+  ]
+}
