@@ -110,3 +110,39 @@ test('an invalid saved position gives the weaver a fresh first pick', async ({pa
     await expect(page.locator('.loom-pick')).toHaveText('Pick 2 of 144');
     expect(await page.evaluate(key => localStorage.getItem(key), position)).toBe('1')
 });
+
+test('a printed design opens independently and resumes only its own picks', async ({page, browser}) => {
+    await page.goto(deskPath);
+    const link = page.getByRole('link', {name: /At the loom/});
+    await expect(link).toHaveAttribute('href', /design=1-c639-i$/);
+    const original = await link.getAttribute('href');
+    await page.getByRole('button', {name: 'Treadle 1, shaft 1', exact: true}).click();
+    await expect(link).toHaveAttribute('href', /design=1-4639-i$/);
+    const indigo = await link.getAttribute('href');
+    await page.getByRole('combobox', {name: 'Warp yarn'}).click();
+    await page.getByRole('option', {name: 'Graphite'}).click();
+    await expect(link).toHaveAttribute('href', /design=1-4639-g$/);
+    const graphite = await link.getAttribute('href'), phone = await browser.newPage();
+    try {
+        await expect(page.locator('.loom-address')).toHaveText(graphite);
+        await phone.goto(graphite);
+        await expect(phone.getByText('Graphite warp · amber ends 4 and 8 · ivory weft')).toBeVisible();
+        await expect(phone.locator('.loom-counter-tie')).toHaveText(['T1 / 2', 'T2 / 2 + 3', 'T3 / 3 + 4', 'T4 / 1 + 4']);
+        await phone.getByRole('button', {name: 'Finish pick'}).click();
+        await expect(phone.locator('.loom-pick')).toHaveText('Pick 2 of 144');
+        await phone.goto(indigo);
+        await expect(phone.locator('.loom-pick')).toHaveText('Pick 1 of 144');
+        await phone.evaluate(key => localStorage.setItem(key, '72'), position);
+        await phone.goto(original);
+        await expect(phone.locator('.loom-pick')).toHaveText('Pick 73 of 144');
+        await phone.goto(original.replace('1-c639-i', 'invalid'));
+        await expect(phone.getByRole('heading', {name: 'Unrecognized Dog-ear design'})).toBeVisible();
+        await expect(phone.getByRole('button', {name: 'Finish pick'})).toHaveCount(0);
+        await phone.getByRole('link', {name: 'Open the original counter'}).click();
+        await expect(phone.locator('.loom-pick')).toHaveText('Pick 73 of 144');
+        await phone.goto(graphite);
+        await expect(phone.locator('.loom-pick')).toHaveText('Pick 2 of 144');
+    } finally {
+        await phone.context().close()
+    }
+});

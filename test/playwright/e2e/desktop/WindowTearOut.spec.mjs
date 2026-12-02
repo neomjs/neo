@@ -127,9 +127,11 @@ test.describe('desktop window tear-out', () => {
                     const keyTarget     = terminal === 'Escape in popup' ? popup : page;
                     const returnGesture = terminal === 'return before release'
                         ? page.mouse.move(press.x, press.y, {steps: 35})
-                        : keyTarget.keyboard.press('Escape');
+                        : keyTarget.keyboard.down('Escape');
 
                     await Promise.all([returnGesture, closing]);
+                    // Escape closes the popup on keydown. Its keyup belongs to the surviving window.
+                    if (terminal !== 'return before release') await page.keyboard.up('Escape');
                     await page.mouse.up()
                 } else {
                     await page.mouse.up();
