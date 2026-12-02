@@ -259,7 +259,7 @@ class GroupPage extends Container {
 
         me.down({reference: 'cards-heading'}).hidden = !both;
         me.down({reference: 'tiles-heading'}).set({hidden: !both, text: name});
-        me.down({reference: 'jump-tiles'}).set({ariaLabel: 'Jump to ' + name, text: name})
+        me.down({reference: 'jump-tiles'}).text = 'Jump to ' + name
     }
 }
 
