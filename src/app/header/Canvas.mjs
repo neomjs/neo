@@ -166,8 +166,7 @@ class Canvas extends MotionCanvas {
     pendingNavRectsUpdate = false
 
     /**
-     * Synchronizes the positions of the navigation buttons with the Shared Worker.
-     * This allows the physics engine to "divert" the energy streams around the buttons.
+     * @summary Sends visible navigation button bounds to the Canvas Worker so the waves clear the controls.
      *
      * @param {Boolean} [isFallback=false]
      * @returns {Promise<void>}
@@ -211,7 +210,7 @@ class Canvas extends MotionCanvas {
 
                 if (canvasRect) {
                     me.navRects = rects.map((r, index) => {
-                        if (!r) return null;
+                        if (!r?.width || !r.height) return null;
                         return {
                             id    : ids[index],
                             x     : r.x - canvasRect.x,

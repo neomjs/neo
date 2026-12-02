@@ -47,6 +47,11 @@
         --neo-button-padding       : 0 4px;
         --neo-button-text-font-size: 13px;
 
+        /* Apply the phone layout before the App Worker receives the first viewport resize. */
+        .portal-header-actions .portal-header-scheme-toggle {
+            display: none;
+        }
+
         .neo-button.neo-button-ghost {
             &:not(:first-child) {
                 margin-left: 2px;
