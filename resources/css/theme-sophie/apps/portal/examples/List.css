@@ -4,6 +4,7 @@
     --neo-portal-examples-list-band-border-color              : var(--neo-color-border-strong);
     --neo-portal-examples-list-border-color-selected          : var(--neo-color-border-strong);
     --neo-portal-examples-list-box-shadow-hover               : var(--neo-elevation-1);
-    --neo-portal-examples-list-glow-box-shadow-selected        : 0 3px 0 0 var(--neo-color-border-strong);
+    --neo-portal-examples-list-color-selected                 : var(--neo-color-text-strong);
+    --neo-portal-examples-list-glow-box-shadow-selected        : 0 5px 0 -1px var(--neo-color-border-strong);
     --neo-portal-examples-list-light-background-color-selected: color-mix(in srgb, var(--neo-color-border-strong) 12%, transparent);
 }
