@@ -963,7 +963,10 @@ class Overflow extends Plugin {
             });
 
             // 1. Natural widths — measured once while every button is visible, then cached.
-            if (recapture || !me.naturalWidths) {
+            //    Buttons that measured zero (pre-layout mount) stay uncached so the next extent pass recaptures them.
+            const hasUnmeasured = !me.naturalWidths || buttons.some(button => !(me.naturalWidths[button.id] > 0));
+
+            if (recapture || hasUnmeasured) {
                 // A cached width stays authoritative for a button the split withholds or caps. A reorder
                 // changes order, not widths, and restoring such a button to measure it again would paint it
                 // in the live strip (or past its cap) until the split re-applies. Only a withheld or capped
@@ -1018,16 +1021,24 @@ class Overflow extends Plugin {
 
                 if (signal?.aborted || !Array.isArray(rects)) break pass;
 
-                me.naturalWidths      = {};
-                me.naturalWidthLabels = {};
+                const nextWidths = {},
+                      nextLabels = {};
+
                 buttons.forEach((button, index) => {
                     // A kept button's live rect is zero (withheld) or capped, so its cached width answers.
-                    // Newly inserted buttons are visible on their first mutation pass and enter the cache.
-                    me.naturalWidths[button.id] = keptButtons.has(button)
+                    // Newly inserted buttons enter the cache once layout produces a positive main-axis extent.
+                    const width = keptButtons.has(button)
                         ? previousWidths[button.id]
                         : Math.ceil(rects[index]?.[geometry.dimension] || previousWidths[button.id] || 0);
-                    me.naturalWidthLabels[button.id] = Overflow.labelOf(button)
-                })
+
+                    if (width > 0) {
+                        nextWidths[button.id] = width;
+                        nextLabels[button.id] = Overflow.labelOf(button)
+                    }
+                });
+
+                me.naturalWidths      = Object.keys(nextWidths).length > 0 ? nextWidths : null;
+                me.naturalWidthLabels = Object.keys(nextLabels).length > 0 ? nextLabels : null
             }
 
             // 2. The strip extent — actions consume the same main axis but stay outside tab packing.
@@ -1135,7 +1146,7 @@ class Overflow extends Plugin {
                 // SortZone already reads for exactly this question — and it is read here, not acted on:
                 // the partition keeps the node so the browser never has to drop focus to the body.
                 focusedButton = buttons.find(button => button.containsFocus === true) || null,
-                items         = buttons.map(button => ({id: button.id, headerWidth: me.naturalWidths[button.id]}));
+                items         = buttons.map(button => ({id: button.id, headerWidth: me.naturalWidths?.[button.id] || 0}));
 
             if (controlRect?.[geometry.dimension] > 0) {
                 me.measuredControlWidth = Math.ceil(controlRect[geometry.dimension])
@@ -1169,7 +1180,7 @@ class Overflow extends Plugin {
                     // crossfade indicator, the label itself) ends where the control begins.
                     usable: hidden.length > 0
                         ? Math.max(0, extent - controlWidth)
-                        : activeButton && me.naturalWidths[activeButton.id] > extent ? extent : null
+                        : activeButton && me.naturalWidths?.[activeButton.id] > extent ? extent : null
                 });
 
                 // The split re-hid and re-capped what the measure restored: nothing is left to hand back.

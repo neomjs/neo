@@ -57,14 +57,14 @@ const overflowOf = async (app, page, containerId) => {
     throw new Error(`no ${OVERFLOW} is owned by ${toolbarId}`)
 };
 
-/** Resolves once the overflow plugin has no pass in flight or queued, and returns its hidden set. */
+/** Resolves once the overflow plugin has measured layout, has no pass in flight or queued, and returns its hidden set. */
 const settledHiddenIds = async (app, pluginId) => {
     let state;
 
     await expect.poll(async () => {
-        state = await app.getComponent(pluginId, ['measuring', 'projectQueued', 'appliedHiddenIds']);
-        return !state.measuring && !state.projectQueued
-    }, {message: 'the overflow projection is idle', timeout: 10000, intervals: [25, 50, 100]}).toBe(true);
+        state = await app.getComponent(pluginId, ['measuring', 'projectQueued', 'naturalWidths', 'appliedHiddenIds']);
+        return !state.measuring && !state.projectQueued && Object.keys(state.naturalWidths ?? {}).length > 0
+    }, {message: 'the overflow projection is idle with measured widths', timeout: 10000, intervals: [25, 50, 100]}).toBe(true);
 
     return [...state.appliedHiddenIds ?? []].sort()
 };
@@ -75,15 +75,17 @@ const flipSettled = (page, containerId) => page.waitForFunction(id => {
     return el && !el.style.transform && el.getAnimations().length === 0
 }, containerId, {timeout: 15000});
 
-/** Visible header ids, and how far the last one runs past the first action's start (0 = clear). */
+/** Visible header ids, and how far the last one runs past the first action or toolbar trailing edge (0 = clear). */
 const readStrip = (page, toolbarId) => page.evaluate(id => {
     const toolbar = document.getElementById(id),
           visible = [...toolbar.querySelectorAll('.neo-tab-header-button')]
               .filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'),
-          action  = [...toolbar.querySelectorAll('.neo-toolbar-action')].find(el => el.getBoundingClientRect().width > 0),
-          end     = Math.max(...visible.map(el => el.getBoundingClientRect().right));
+          action   = [...toolbar.querySelectorAll('.neo-toolbar-action')].find(el => el.getBoundingClientRect().width > 0),
+          right    = toolbar.getBoundingClientRect().right,
+          boundary = action ? Math.min(action.getBoundingClientRect().left, right) : right,
+          end      = visible.length ? Math.max(...visible.map(el => el.getBoundingClientRect().right)) : 0;
 
-    return {ids: visible.map(el => el.id).sort(), overlap: action ? Math.max(0, Math.round(end - action.getBoundingClientRect().left)) : 0}
+    return {ids: visible.map(el => el.id).sort(), overlap: visible.length ? Math.max(0, Math.round(end - boundary)) : 0}
 }, toolbarId);
 
 /**
