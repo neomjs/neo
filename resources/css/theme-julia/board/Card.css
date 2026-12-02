@@ -1,0 +1,6 @@
+/* Campanile board card: Romanesque small-radius masonry tags, badges, and progress tracks. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-board-badge-border-radius        : var(--neo-radius-small);
+    --neo-board-card-tag-border-radius     : var(--neo-radius-small);
+    --neo-board-card-progress-border-radius: var(--neo-radius-small);
+}

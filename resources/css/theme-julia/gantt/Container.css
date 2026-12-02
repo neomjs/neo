@@ -1,0 +1,8 @@
+/* Campanile Gantt: terracotta-bronze milestones and summary spans with warm masonry dependency arrows. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-gantt-arrow-color         : var(--neo-color-border-strong);
+    --neo-gantt-milestone-fill      : var(--neo-color-background-brand-subtle);
+    --neo-gantt-milestone-stroke    : var(--neo-color-border-brand);
+    --neo-gantt-summary-background  : var(--neo-color-background-brand-subtle);
+    --neo-gantt-summary-border-color: var(--neo-color-border-brand);
+}

@@ -1,8 +1,9 @@
-/* Campanile grid: quiet stone-course cell seams; a terracotta-bronze corner keystone marks
-   edited cells while preserving full text-default legibility over selected fills. */
+/* Campanile grid: quiet stone-course cell seams; a terracotta-bronze corner keystone and italic draft
+   slant mark edited cells while preserving full text-default legibility and pinned-safe opaque hover. */
 :where(.neo-theme-julia-light, .neo-theme-julia-dark) {
     --neo-grid-cell-border-bottom-color: var(--neo-color-border-subtle);
     --neo-grid-cell-border-right-color : var(--neo-color-border-subtle);
+    --neo-grid-cell-font-style-modified: italic;
     --neo-grid-cell-ismodified-color   : var(--neo-color-border-brand);
     --neo-grid-cell-ismodified-size    : var(--neo-space-3);
 }

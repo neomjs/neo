@@ -1,0 +1,5 @@
+/* Campanile date selector: terracotta-bronze marks today and the year header while plum-iris owns selection. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-dateselector-cell-today-border-color: var(--neo-color-border-brand);
+    --neo-dateselector-header-year-color      : var(--neo-color-text-brand);
+}

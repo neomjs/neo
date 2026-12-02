@@ -1,0 +1,6 @@
+/* Campanile tab headers: calm editorial sentence case with terracotta active icons. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-tab-button-glyph-color-pressed: var(--neo-color-text-brand);
+    --neo-tab-button-text-font-size     : var(--neo-font-size-small);
+    --neo-tab-button-text-transform     : none;
+}
