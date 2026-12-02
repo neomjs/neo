@@ -216,10 +216,16 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
         await page.goto('/apps/portal/index.html#/home');
         await expect(page.locator('.portal-home-hero-content .get-started-button')).toBeVisible({timeout: 20000});
 
-        const homeGeometry = await readHeaderGeometry(page);
-        expect(homeGeometry.height).toBe(58);
-        expect(homeGeometry.separateBarNode).toBe(0);
-        expect(homeGeometry.buttons.every(b => b.visible && b.top === 5)).toBe(true)
+        await expect.poll(async () => {
+            const {buttons, height, separateBarNode} = await readHeaderGeometry(page);
+
+            return {
+                buttonCount: buttons.length,
+                height,
+                separateBarNode,
+                singleRow  : buttons.every(button => button.visible && button.top === 5)
+            }
+        }, {timeout: 10000}).toEqual({buttonCount: 8, height: 58, separateBarNode: 0, singleRow: true})
     });
 
     test('at 1440x900 desktop header preserves the Neo.mjs wordmark', async ({neuralLink, page}) => {
