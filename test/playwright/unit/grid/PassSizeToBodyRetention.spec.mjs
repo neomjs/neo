@@ -79,6 +79,109 @@ test.describe('grid.header.Toolbar & grid.Container passSizeToBody retention (#2
         grid.destroy()
     });
 
+    test('Toolbar#passSizeToBody publishes zero positions and availableWidth when a visible grid hides its only flex column', async () => {
+        const store = Neo.create(Store, {
+            keyProperty: 'id',
+            model      : {fields: [{name: 'id', type: 'Integer'}]},
+            data       : [{id: 1}]
+        });
+        const grid = Neo.create(GridContainer, {
+            appName,
+            store,
+            columns: [{dataField: 'id', text: 'ID', flex: 1}]
+        });
+        const toolbar = grid.headerToolbar;
+
+        // First publish a positive width while the sole flex column is visible
+        toolbar.getLayoutRect = async () => [{height: 32, width: 200, x: 0, y: 0}];
+        await toolbar.passSizeToBody(true);
+        expect(grid.body.availableWidth).toBe(200);
+        expect(grid.body.columnPositions.getAt(0).width).toBe(200);
+
+        // Intentionally hiding the sole flex column on a visible grid must publish 0 width instead of bailing
+        toolbar.items[0].hidden = true;
+        await toolbar.passSizeToBody(true);
+
+        expect(grid.body.availableWidth).toBe(0);
+        expect(grid.body.columnPositions.getCount()).toBe(1);
+        expect(grid.body.columnPositions.getAt(0).width).toBe(0);
+        expect(grid.body.columnPositions.getAt(0).x).toBe(0);
+
+        grid.destroy()
+    });
+
+    test('Toolbar#passSizeToBody preserves pending forced repaint when a later ordinary resize supersedes its measurement', async () => {
+        const grid    = createGrid(),
+              toolbar = grid.headerToolbar,
+              body    = grid.body;
+
+        let projectCalls = 0,
+            refreshCalls = 0;
+
+        const origGroupRow = grid.headerWrapper.groupRow;
+
+        grid.headerWrapper.groupRow = {
+            project() {
+                projectCalls++
+            }
+        };
+        body.refreshColumns = () => {
+            refreshCalls++
+        };
+        body.items = [{}];
+
+        // Seed initial identical geometry
+        toolbar.getLayoutRect = async () => [
+            {height: 32, width: 100, x: 0, y: 0},
+            {height: 32, width: 200, x: 100, y: 0}
+        ];
+        await toolbar.passSizeToBody(false, true);
+        expect(projectCalls).toBe(1);
+        expect(refreshCalls).toBe(1);
+
+        projectCalls = 0;
+        refreshCalls = 0;
+
+        // Hold a forced read open while an ordinary passSizeToBody(false, false) supersedes it on identical widths
+        let releaseForcedRead,
+            readCount = 0;
+
+        toolbar.getLayoutRect = () => {
+            readCount++;
+            if (readCount === 1) {
+                return new Promise(resolve => {
+                    releaseForcedRead = () => resolve([
+                        {height: 32, width: 100, x: 0, y: 0},
+                        {height: 32, width: 200, x: 100, y: 0}
+                    ])
+                })
+            }
+            return Promise.resolve([
+                {height: 32, width: 100, x: 0, y: 0},
+                {height: 32, width: 200, x: 100, y: 0}
+            ])
+        };
+
+        const forcedPass   = toolbar.passSizeToBody(false, true),
+              ordinaryPass = toolbar.passSizeToBody(false, false);
+
+        await ordinaryPass;
+        releaseForcedRead();
+        await forcedPass;
+
+        expect(projectCalls).toBe(1);
+        expect(refreshCalls).toBe(1);
+
+        // Once the forced repaint has been honored, a subsequent ordinary pass on identical widths skips repainting
+        await toolbar.passSizeToBody(false, false);
+        expect(projectCalls).toBe(1);
+        expect(refreshCalls).toBe(1);
+
+        grid.headerWrapper.groupRow = origGroupRow;
+        body.items = [];
+        grid.destroy()
+    });
+
     test('Toolbar#passSizeToBody iterates bounded retries for slow CSS, caps at 20 attempts, and supersedes stale generations', async () => {
         const grid    = createGrid(),
               toolbar = grid.headerToolbar;

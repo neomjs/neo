@@ -5,6 +5,7 @@ import ListModel       from '../selection/ListModel.mjs';
 import NeoArray        from '../util/Array.mjs';
 import Store           from '../data/Store.mjs';
 import StringUtil      from '../util/String.mjs';
+import VDomUpdate      from '../manager/VDomUpdate.mjs';
 
 /**
  * @class Neo.list.Base
@@ -215,11 +216,12 @@ class List extends Component {
     }
 
     /**
-     * Tracks whether a non-silent {@link #createItems} call already queued a pending `promiseUpdate()` callback.
-     * @member {Boolean} createItemsUpdatePending=false
+     * Tracks the parked unclaimed `VDomUpdate.promiseCallbackMap` entry queued by {@link #createItems}
+     * while unmounted so repeated pre-collection refreshes coalesce without dropping subsequent flights.
+     * @member {Object|null} createItemsUpdateEntry=null
      * @protected
      */
-    createItemsUpdatePending = false
+    createItemsUpdateEntry = null
     /**
      * Tracks whether {@link #onStoreLoad} already attached a one-shot `mounted` listener while `isVnodeInitializing`.
      * @member {Boolean} pendingCreateItemsOnMount=false
@@ -688,17 +690,28 @@ class List extends Component {
 
             if (!silent) {
                 if (me.isConstructed && (!me.vnodeInitialized || !me.mounted)) {
-                    if (me.createItemsUpdatePending) {
+                    let callbacks = VDomUpdate.promiseCallbackMap.get(me.id),
+                        pending   = me.createItemsUpdateEntry;
+
+                    if (pending && callbacks?.includes(pending) && !pending.claimed) {
                         me.update()
                     } else {
-                        me.createItemsUpdatePending = true;
-                        me.promiseUpdate().then(
+                        let promise = me.promiseUpdate(),
+                            entries = VDomUpdate.promiseCallbackMap.get(me.id),
+                            entry   = entries?.[entries.length - 1] ?? null;
+
+                        me.createItemsUpdateEntry = entry;
+                        promise.then(
                             () => {
-                                me.createItemsUpdatePending = false;
+                                if (me.createItemsUpdateEntry === entry) {
+                                    me.createItemsUpdateEntry = null
+                                }
                                 me.fire('createItems')
                             },
                             () => {
-                                me.createItemsUpdatePending = false
+                                if (me.createItemsUpdateEntry === entry) {
+                                    me.createItemsUpdateEntry = null
+                                }
                             }
                         )
                     }

@@ -105,6 +105,13 @@ class Toolbar extends BaseToolbar {
      */
     #measureAfter = null
     /**
+     * Preserves a pending forced repaint when a later non-forced {@link #passSizeToBody} call
+     * supersedes an in-flight measurement on identical column widths.
+     * @member {Boolean} passSizeToBodyForceRefresh=false
+     * @protected
+     */
+    passSizeToBodyForceRefresh = false
+    /**
      * Monotonic generation counter for {@link #passSizeToBody} so newer measurements supersede pending retries.
      * @member {Number} passSizeToBodyGeneration=0
      * @protected
@@ -412,6 +419,10 @@ class Toolbar extends BaseToolbar {
             currentX        = 0,
             hasDynamicWidth, layoutFinished, body, items, i, len, item, rects, width;
 
+        if (forceRefresh) {
+            me.passSizeToBodyForceRefresh = true
+        }
+
         for (let attempt = 0; attempt < 20; attempt++) {
             ({body, items} = me);
 
@@ -430,7 +441,7 @@ class Toolbar extends BaseToolbar {
             hasDynamicWidth = false;
 
             for (i = 0; i < len; i++) {
-                if (me.isMeasuredWidth(items[i])) {
+                if (!items[i].hidden && me.isMeasuredWidth(items[i])) {
                     hasDynamicWidth = true;
                     break
                 }
@@ -445,7 +456,7 @@ class Toolbar extends BaseToolbar {
                     return
                 }
 
-                // A hidden / display:none grid measures 0x0 for every visible header; stop polling until ResizeObserver fires.
+                // A hidden / display:none grid measures 0x0 for every visible header (hasDynamicWidth guarantees >=1 visible column); stop polling until ResizeObserver fires.
                 if (len > 0 && items.every((col, idx) => col.hidden || (rects[idx]?.width === 0 && (rects[idx]?.height ?? 0) === 0))) {
                     return
                 }
@@ -505,8 +516,9 @@ class Toolbar extends BaseToolbar {
             currentX += width
         }
 
-        let existing  = body.columnPositions,
-            unchanged = !forceRefresh
+        let existing              = body.columnPositions,
+            effectiveForceRefresh = forceRefresh || me.passSizeToBodyForceRefresh,
+            unchanged             = !effectiveForceRefresh
                 && body.items.length > 0
                 && body.availableWidth === currentX
                 && existing.getCount() === columnPositions.length
@@ -521,6 +533,10 @@ class Toolbar extends BaseToolbar {
 
         if (unchanged) {
             return
+        }
+
+        if (!silent) {
+            me.passSizeToBodyForceRefresh = false
         }
 
         body.columnPositions.clear();

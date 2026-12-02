@@ -71,7 +71,7 @@ test.describe('Neo.list.Base#createItems unmounted callback retention (#23105)',
         await list.initVnode();
 
         expect(createItemsEvents).toBe(1);
-        expect(list.createItemsUpdatePending).toBe(false);
+        expect(list.createItemsUpdateEntry).toBeNull();
 
         // Initialized-but-unmounted refreshes also coalesce onto a single callback
         list.mounted = false;
@@ -133,6 +133,72 @@ test.describe('Neo.list.Base#createItems unmounted callback retention (#23105)',
 
         expect(list.pendingCreateItemsOnMount).toBe(false);
         expect(createItemsCalls).toBe(1);
+
+        list.destroy()
+    });
+
+    test('real Store filter after initial VDOM collection stays bounded and emits createItems for the later flight', async () => {
+        const list = createList({}, [
+            {id: 1, name: 'Alpha'},
+            {id: 2, name: 'Beta'}
+        ]);
+
+        await Promise.resolve();
+        await Promise.resolve();
+
+        let createItemsEvents = 0;
+
+        list.on('createItems', () => {
+            createItemsEvents++
+        });
+
+        list.vnodeInitialized    = false;
+        list.isVnodeInitializing = false;
+        list.createItems();
+
+        expect((VDomUpdate.promiseCallbackMap.get(list.id) ?? []).length).toBe(1);
+
+        // Gate Flight 1 inside createVnodeTree right after initVnode() claims Flight 1's callbacks
+        const origCreateVnodeTree = list.createVnodeTree.bind(list);
+        let   releaseFirstFlight,
+              flightOneEntered;
+
+        const firstFlightReady = new Promise(resolve => {
+            flightOneEntered = resolve
+        });
+
+        list.createVnodeTree = async (...args) => {
+            list.createVnodeTree = origCreateVnodeTree;
+            flightOneEntered();
+            await new Promise(resolve => {
+                releaseFirstFlight = resolve
+            });
+            return origCreateVnodeTree(...args)
+        };
+
+        const initPromise = list.initVnode(true);
+        await firstFlightReady;
+
+        // Apply real Store filters after Flight 1 claimed its callbacks; repeated mid-flight filters stay bounded
+        list.store.filters = [{property: 'name', value: 'Beta'}];
+        list.store.filters = [{property: 'name', value: 'Alpha'}];
+
+        const midFlightCallbacks = VDomUpdate.promiseCallbackMap.get(list.id) ?? [];
+
+        expect(midFlightCallbacks.length).toBe(2);
+        expect(midFlightCallbacks[0].claimed).toBe(true);
+        expect(midFlightCallbacks[1].claimed).toBeUndefined();
+
+        // Release Flight 1; Flight 1 emits once, then Flight 2 settles with the filtered item and emits again
+        releaseFirstFlight();
+        await initPromise;
+        await list.promiseUpdate();
+
+        expect(createItemsEvents).toBe(2);
+        expect(list.vdom.cn).toHaveLength(1);
+        expect(list.vdom.cn[0].html).toContain('Alpha');
+        expect(list.createItemsUpdateEntry).toBeNull();
+        expect(VDomUpdate.promiseCallbackMap.has(list.id)).toBe(false);
 
         list.destroy()
     });
