@@ -48,6 +48,7 @@ test('a narrow screen supports blade placement and invalid proof data recovers v
     await page.setViewportSize({width: 390, height: 844});
     await page.goto(route + '#/studio/cats-ear');
     await expect(page.locator('.umbra-studio h2')).toHaveText('The clipped ear');
+    await page.getByRole('button',{name:'Carve',exact:true}).click();
     const plate = page.locator('.umbra-working');
     await plate.scrollIntoViewIfNeeded();
     const rect = await plate.boundingBox();

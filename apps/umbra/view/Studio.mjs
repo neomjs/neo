@@ -26,6 +26,10 @@ class Studio extends Container {
         items: [
             {module: Component, tag: 'h2', bind: {text: 'title'}},
             {module: Component, cls: ['umbra-lede'], bind: {text: 'brief'}},
+            {module:Container,cls:['umbra-mobile-tools'],layout:'base',items:[
+                {module:Button,text:'Turntable',handler:'onShowTable',bind:{pressed:data=>data.panel==='table'}},
+                {module:Button,cls:['umbra-panel-carve'],text:'Carve',handler:'onShowBlade',bind:{pressed:data=>data.panel==='blade'}}
+            ]},
             {
                 module: Container,
                 cls   : ['umbra-workspace'],
@@ -75,7 +79,7 @@ class Studio extends Container {
                                             },
                                             {
                                                 module: Component,
-                                                text  : 'Rust shows excess stock. Blue shows missing stock.'
+                                                text  : 'Rust: excess. Blue: missing.'
                                             }
                                         ]
                                     },

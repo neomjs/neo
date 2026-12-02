@@ -37,12 +37,13 @@
 .umbra-turn-controls .neo-rangefield {flex: 1 1 150px; min-width: 130px; margin-right: 10px}
 .umbra-plates {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-top: 12px}
 .umbra-plates h3 {font-size: 19px; margin: 0 0 6px}
-.umbra-plates img {display: block; width: 100%; height: auto; aspect-ratio: 116/76; margin-bottom: 6px}
+.umbra-plates img {background:#eee3c9; display:block; object-fit:contain; width:100%; height:clamp(94px,9vw,140px); margin-bottom:6px}
+.umbra-mobile-tools {display:none}
 .umbra-working {cursor: crosshair}
 .umbra-inspector {display: grid; align-content: start; gap: 12px; border-top: 3px solid var(--neo-color-border-brand); padding-top: 11px; line-height: 1.35}
 .umbra-verdict {background: var(--neo-color-background-accent-subtle); border-left: 3px solid var(--neo-color-border-brand); padding: 9px 12px; min-height: 36px}
 .umbra-trials {max-width: 1080px; line-height: 1.5}
-.umbra-trials .neo-button {margin-block: 14px}
+.umbra-trials > .neo-button {margin-block: 14px}
 .umbra-trial-reading {border-left: 3px solid var(--neo-color-border-brand); padding: 8px 12px; margin-bottom: 12px; background:var(--neo-color-background-accent-subtle)}
 .umbra-trial-grid {width: 100%; margin-block: 6px}
 @media (max-width: 760px) {
@@ -52,7 +53,15 @@
     .umbra-pair {gap: 28px}
     .umbra-desktop.neo-desktop {height: 310px}
     .umbra-film img {height: 145px}
-    .umbra-plates {gap: 6px}
+    .umbra-mobile-tools {display:flex; gap:4px; margin-bottom:12px}
+    .umbra-studio:not(:has(.umbra-panel-carve[aria-pressed=true])) :is(.umbra-inspector,.umbra-plates) {display:none}
+    .umbra-studio:has(.umbra-panel-carve[aria-pressed=true]) .umbra-desktop {display:none}
+    .umbra-plates {gap: 8px; grid-template-columns: repeat(2,minmax(0,1fr)); margin:0}
+    .umbra-plates > :last-child {grid-column:1 / -1; display:grid; grid-template-columns:68px 1fr; column-gap:10px; align-items:center}
+    .umbra-plates > :last-child img {grid-column:1; grid-row:1 / span 2; height:45px; margin:0}
+    .umbra-plates > :last-child h3, .umbra-plates > :last-child > :last-child {grid-column:2; margin:0}
+    .umbra-plates img {height:105px}
+    .umbra-inspector {gap:8px}
     .umbra-plates h3 {font-size: 15px}
     .umbra-turn-controls .neo-rangefield {flex-basis: 100%}
 }

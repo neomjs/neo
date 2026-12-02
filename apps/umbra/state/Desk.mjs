@@ -17,6 +17,7 @@ class Desk extends Provider {
         /** @member {Object} data Studio controls and published readings. */
         data: {
             page          : 'commissions',
+            panel         : 'table',
             briefId       : 'cats-ear',
             title         : '',
             brief         : '',

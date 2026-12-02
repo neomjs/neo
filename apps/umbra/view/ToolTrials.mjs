@@ -38,7 +38,7 @@ class ToolTrials extends Container {
             {
                 module   : Grid,
                 cls      : ['umbra-trial-grid'],
-                height   : 185,
+                height   : 208,
                 rowHeight: 42,
                 sortable : false,
                 bind     : {store: 'stores.trials'},

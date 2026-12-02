@@ -10,6 +10,16 @@ class StudioController extends Controller {
         /** @member {String} className='Umbra.view.StudioController' */
         className: 'Umbra.view.StudioController'
     };
+    /** @summary Shows the sculpture and lamp on a narrow workbench. */
+    onShowTable() {
+        this.getStateProvider().setData('panel','table');
+    }
+
+    /** @summary Keeps the working plate and the cutter together on a narrow workbench. */
+    onShowBlade() {
+        this.getStateProvider().setData('panel','blade');
+    }
+
     /**
      * @summary Places one of the three blade parameters.
      * @param {Object} data
