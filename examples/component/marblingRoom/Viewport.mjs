@@ -47,9 +47,11 @@ class Viewport extends BaseViewport {
                                 text: data => data.panorama ? 'Restore view' : 'Enter panorama'}},
                             {module: Button, text: 'Flip cards', handler: 'up.flipCards',
                                 bind: {disabled: data => !data.coilReady, pressed: 'flipped'}},
-                            {module: Range, labelText: 'Far-side opacity (%)', labelPosition: 'top',
+                            ...['front', 'back'].map(side => ({
+                                module  : Range, name: side + 'Opacity', labelText: (side === 'front' ? 'Front' : 'Back') + ' opacity (%)', labelPosition: 'top',
                                 minValue: 0, maxValue: 100, stepSize: 5, showResultInLabel: true, useInputEvent: true,
-                                bind    : {value: 'farOpacity', disabled: data => !data.coilReady}, listeners: {change: 'up.setFarOpacity'}}
+                                bind    : {value: side + 'Opacity', disabled: data => !data.coilReady}, listeners: {change: 'up.setOpacity'}
+                            }))
                         ]},
                     {module: Component, cls: ['marbling-guide'], bind: {text: data => data.mode === 'helix' ?
                         'Scroll sideways or drag on touch to rotate. Wheel or pinch to zoom.' :
@@ -82,7 +84,7 @@ class Viewport extends BaseViewport {
         stateProvider: {module: StateProvider, data: {
             failed    : false, imageUrl: null, ink: '', inkStyle: {}, mode: '', note: '', description: '',
             plateLabel: '', ready: false, series: '', status: 'Loading the paper collection…',
-            coilReady : false, farOpacity: 30, flipped: false, panorama: false
+            coilReady : false, frontOpacity: 100, backOpacity: 30, flipped: false, panorama: false
         }}
     }
 
@@ -169,14 +171,15 @@ class Viewport extends BaseViewport {
     }
 
     /**
-     * @summary Edits the far end of Helix's rotation-dependent opacity gradient.
+     * @summary Edits either end of Helix's rotation-dependent opacity gradient. Inside the
+     * coil the front can fade almost completely while the far prints retain their ink.
      * @param {Object} data
      */
-    setFarOpacity({value}) {
+    setOpacity({component, value}) {
         const coil = this.scene;
         if (coil instanceof Helix && this.getStateProvider().getData('coilReady')) {
-            coil.minOpacity = value / 100;
-            this.getStateProvider().setData('farOpacity', value)
+            coil[component.name === 'frontOpacity' ? 'maxOpacity' : 'minOpacity'] = value / 100;
+            this.getStateProvider().setData(component.name, value)
         }
     }
 
@@ -190,12 +193,13 @@ class Viewport extends BaseViewport {
             coil.set(me.outsideView);
             me.outsideView = null
         } else {
-            const {translateZ, rotationAngle, flipped, minOpacity, followSelection} = coil;
-            me.outsideView = {translateZ, rotationAngle, flipped, minOpacity, followSelection};
+            const {translateZ, rotationAngle, flipped, minOpacity, maxOpacity, followSelection} = coil;
+            me.outsideView = {translateZ, rotationAngle, flipped, minOpacity, maxOpacity, followSelection};
             coil.set({translateZ: 1670, rotationAngle: rotationAngle - 180,
-                flipped: true, minOpacity: .90, followSelection: false})
+                flipped: true, maxOpacity: .05, minOpacity: .95, followSelection: false})
         }
-        provider.setData({panorama: Boolean(me.outsideView), flipped: coil.flipped, farOpacity: Math.round(coil.minOpacity * 100)})
+        provider.setData({panorama: Boolean(me.outsideView), flipped: coil.flipped,
+            frontOpacity: Math.round(coil.maxOpacity * 100), backOpacity: Math.round(coil.minOpacity * 100)})
     }
 
     /** @summary Advances within the print register, wrapping across its last leaf. */

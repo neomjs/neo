@@ -62,7 +62,7 @@ test('the inside panorama flips the print faces and restores the adjusted outsid
     await serveEdition(context);
     await page.goto(route + '?view=helix&paper=83');
     const coil  = page.locator('.neo-helix'), flip = page.getByRole('button', {name: 'Flip cards'}),
-          range = page.getByRole('slider', {name: /Far-side opacity/}),
+          range = page.getByRole('slider', {name: /Back opacity/}), front = page.getByRole('slider', {name: /Front opacity/}),
           pose  = () => coil.locator('.neo-helix-item').first().evaluate(node => node.style.transform);
     await expect(coil.locator('.neo-selected .marbling-slip-title span')).toHaveText('083');
     await range.focus();
@@ -77,10 +77,17 @@ test('the inside panorama flips the print faces and restores the adjusted outsid
     await expect.poll(pose).toBe(previous);
     await page.getByRole('button', {name: 'Enter panorama'}).click();
     await expect(flip).toHaveAttribute('aria-pressed', 'true');
-    await expect(range).toHaveValue('90');
+    await expect(front).toHaveValue('5');
+    await expect(range).toHaveValue('95');
+    await expect.poll(() => coil.locator('.neo-helix-item').evaluateAll(nodes => {
+        const sorted = nodes.map(node => ({z: new DOMMatrixReadOnly(node.style.transform).m43, ink: +node.style.opacity}))
+            .sort((a,b) => a.z-b.z);
+        return [Math.round(sorted[0].ink * 100), Math.round(sorted.at(-1).ink * 100)]
+    })).toEqual([95, 5]);
     await expect.poll(pose).not.toBe(previous);
     await page.getByRole('button', {name: 'Restore view'}).click();
     await expect(flip).toHaveAttribute('aria-pressed', 'false');
     await expect(range).toHaveValue('100');
+    await expect(front).toHaveValue('100');
     await expect.poll(pose).toBe(previous)
 });
