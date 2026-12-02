@@ -54,7 +54,7 @@ permissions:
 # theirs. It lives in the Brain and is read at the Brain's `dev`, never from the pull request under review.
 jobs:
   baseline:
-    uses: neomjs/neo-agent-skills/.github/workflows/reusable-pr-baseline.yml@v2.15.0
+    uses: neomjs/neo-agent-skills/.github/workflows/reusable-pr-baseline.yml@v2.16.0
     with:
       required_base: dev
       guides: true
@@ -73,6 +73,7 @@ jobs:
           {"name": "file sizes",                "run": "npm run check-file-sizes -- --base \"$BASE_SHA\" --pr-body-file \"$BODY_FILE\""},
           {"name": "JSDoc types",               "run": "node ./buildScripts/util/check-jsdoc-types.mjs"},
           {"name": "relative links",            "run": "npm run check-relative-links"},
+          {"name": "CSS vendor prefixes",       "run": "node ./buildScripts/util/check-css-vendor-prefixes.mjs"},
           {"name": "theme class prefix",        "run": "node ./buildScripts/util/check-theme-class-prefix.mjs"},
           {"name": "theme property prefix",     "run": "node ./buildScripts/util/check-theme-property-prefix.mjs"},
           {"name": "theme coverage",            "run": "node ./buildScripts/util/check-theme-coverage.mjs"},
@@ -85,5 +86,6 @@ jobs:
           {"name": "front door fingerprint",    "run": "node ./buildScripts/util/check-front-door-fingerprint.mjs"},
           {"name": "package contents",          "run": "npm run check-package-contents"},
           {"name": "spec retirement",           "run": "git fetch --no-tags origin \"+${GITHUB_REF}:refs/remotes/origin/pr\" +refs/heads/dev:refs/remotes/origin/dev && node ./buildScripts/util/check-spec-retirement.mjs < /dev/null"},
-          {"name": "class hierarchy freshness", "run": "npm run generate-docs-json && git diff --exit-code -- docs/output/class-hierarchy.json"}
+          {"name": "class hierarchy freshness", "run": "npm run generate-docs-json && git diff --exit-code -- docs/output/class-hierarchy.json"},
+          {"name": "rendered surface evidence", "run": "npm run build-themes -- -n -e dev -t all && npm run check-rendered-surfaces -- --base \"$BASE_SHA\" --pr-body-file \"$BODY_FILE\""}
         ]

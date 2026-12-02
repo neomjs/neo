@@ -1,0 +1,27 @@
+.connection-desk, .connection-detached {
+    background: var(--neo-color-background-canvas);
+    color: var(--neo-color-text-default);
+    display: block;
+    overflow: auto;
+    padding: 0 clamp(16px, 4vw, 72px) 32px;
+}
+.connection-mast, .connection-station, .connection-desk-body {margin-inline: auto; max-width: 1280px}
+.connection-mast {align-items: center; border-bottom: 1px solid var(--neo-color-border-strong); display: flex; justify-content: space-between; min-height: 84px}
+.connection-mast h1 {font: 600 clamp(30px, 4vw, 52px)/1 var(--neo-font-family-display); letter-spacing: -.05em; margin: 0}
+.connection-station {color: var(--neo-color-text-muted); font: 500 14px/1.5 var(--neo-font-family-mono); padding-block: 14px 28px}
+.connection-desk-body {display: grid; align-items: start; gap: clamp(20px, 3vw, 48px); grid-template-columns: minmax(340px, .82fr) minmax(0, 1fr); overflow: visible}
+.connection-plan {display: grid; gap: 16px; line-height: 1.45; min-width: 0}
+.connection-plan h2 {font: 600 26px/1.15 var(--neo-font-family-display); margin: 0}
+.connection-actions {display: flex; flex-wrap: wrap; gap: 8px; overflow: visible}
+.connection-actions .neo-button {margin: 0; min-height: 40px}
+.connection-plan .neo-scheduler-container {width: 100%}
+.connection-scroll-hint {display: none}
+.connection-plan .neo-grid-header-button .neo-button-glyph {display: none}
+@media (max-width: 820px) {
+    .connection-desk-body {grid-template-columns: minmax(0, 1fr)}
+    .connection-mast {min-height: 64px}
+    .connection-station {padding-block: 10px 18px}
+}
+@media (max-width: 640px) {
+    .connection-scroll-hint {color: var(--neo-color-text-muted); display: block; font-size: 13px}
+}

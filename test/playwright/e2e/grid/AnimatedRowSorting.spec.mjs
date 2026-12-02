@@ -38,6 +38,7 @@ async function openExample(page, {pause = true} = {}) {
     await page.goto(APP);
     await expect.poll(async () => (await displayedRows(page)).length).toBeGreaterThanOrEqual(20);
     rowsShown();
+    await expect(page.locator('.neo-grid-body.neo-animate-rows')).toHaveCount(2);
     await expect(page.locator('.neo-grid-body.neo-animate-rows', {has: page.locator('[data-field="firstname"]')})).toHaveCount(1)
       if (pause) {
         await page.locator('.neo-button', {hasText: /^\s*Pause\s*$/}).click();

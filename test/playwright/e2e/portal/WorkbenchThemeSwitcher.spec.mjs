@@ -6,25 +6,7 @@ import {expect, test} from '../../fixtures.mjs';
  */
 
 const
-    THEMES = [
-        ['neo-theme-light',            'Light'],
-        ['neo-theme-dark',             'Dark'],
-        ['neo-theme-neo-light',        'Neo Light'],
-        ['neo-theme-neo-dark',         'Neo Dark'],
-        ['neo-theme-material-light',   'Material Light'],
-        ['neo-theme-material-dark',    'Material Dark'],
-        ['neo-theme-blue-slate-light', 'Blue Slate Light'],
-        ['neo-theme-blue-slate-dark',  'Blue Slate Dark'],
-        ['neo-theme-mnemosyne-light',  'Mnemosyne Light'],
-        ['neo-theme-mnemosyne-dark',   'Mnemosyne Dark'],
-        ['neo-theme-teal-alloy-light', 'Teal Alloy Light'],
-        ['neo-theme-teal-alloy-dark',  'Teal Alloy Dark'],
-        ['neo-theme-julia-light',      'Julia Light'],
-        ['neo-theme-julia-dark',       'Julia Dark'],
-        ['neo-theme-maryam-light',     'Maryam Light'],
-        ['neo-theme-maryam-dark',      'Maryam Dark'],
-        ['neo-theme-cyberpunk',        'Cyberpunk']
-    ],
+    labelOf = theme => theme.slice('neo-theme-'.length).split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' '),
     // The theme a node's custom properties resolve against: the closest theme class at or above it
     themeOf = node => [...(node.closest('[class*="neo-theme-"]')?.classList ?? [])].find(cls => cls.startsWith('neo-theme-')) ?? null;
 
@@ -48,10 +30,31 @@ test.describe('Workbench Inspector ThemeSwitcher', () => {
         await expect(example).toBeVisible();
         await expect(switcher).toHaveText('Light');
 
-        await switcher.click();
-        await expect(menu.locator('[role="menuitemradio"]')).toHaveText(THEMES.map(([, label]) => label));
+        const response = await page.request.get('/resources/theme-map.json');
+        expect(response.ok()).toBe(true);
 
-        for (const [theme, label] of [THEMES[11], THEMES[4]]) {
+        const {themes} = await response.json(),
+              keys     = Object.keys(themes),
+              entries  = menu.getByRole('menuitemradio');
+
+        await switcher.click();
+        await expect(entries).toHaveCount(keys.length);
+
+        const labels = await entries.allTextContents();
+        expect(labels[0]).toBe('Light');
+        expect([...labels].sort()).toEqual(keys.map(labelOf).sort());
+
+        for (const dark of keys.filter(theme => theme.endsWith('-dark'))) {
+            const light = dark.replace(/-dark$/, '-light');
+
+            if (Object.hasOwn(themes, light)) {
+                expect(Math.abs(labels.indexOf(labelOf(dark)) - labels.indexOf(labelOf(light)))).toBe(1)
+            }
+        }
+
+        for (const theme of ['neo-theme-teal-alloy-dark', 'neo-theme-material-light']) {
+            const label = labelOf(theme);
+
             await menu.isVisible() || await switcher.click();
             await menu.getByRole('menuitemradio', {name: label, exact: true}).click();
 
@@ -65,6 +68,10 @@ test.describe('Workbench Inspector ThemeSwitcher', () => {
 
         // The class alone could be inert: the stage surface must repaint between a dark and a light theme
         expect(painted[0]).not.toBe(painted[1]);
+
+        await page.goto('/examples/form/field/text/index.html?theme=neo-theme-teal-alloy-dark');
+        await expect(switcher).toHaveText('Teal Alloy Dark');
+        await expect(page.locator('.neo-viewport').first()).toHaveClass(/\bneo-theme-teal-alloy-dark\b/);
         expect(errors).toEqual([])
     })
 });

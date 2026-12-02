@@ -35,7 +35,67 @@ async function readHeaderGeometry(page) {
     })
 }
 
+/**
+ * @summary Compares the header canvas's measured button rectangles with the visible controls.
+ * @param {import('@playwright/test').Page} page
+ * @param {Object} app Application-bound Neural Link client.
+ * @returns {Promise<Boolean>}
+ */
+async function headerWavesMatchButtons(page, app) {
+    const header = await page.locator('.portal-header-toolbar').evaluate(toolbar => {
+        const canvas = toolbar.querySelector('.app-header-canvas'),
+              origin = canvas.getBoundingClientRect(),
+              rects  = [...toolbar.querySelectorAll('a.neo-button, button.neo-button')].flatMap(button => {
+                  const {x, y, width, height} = button.getBoundingClientRect();
+
+                  return width && height ? [{id: button.id, x: x - origin.x, y: y - origin.y, width, height}] : []
+              });
+
+        return {id: canvas.id, rects}
+    });
+
+    const matches = await app.queryComponent({id: header.id}, ['navRects']),
+          canvas  = Array.isArray(matches) ? matches[0] : matches,
+          cached  = canvas?.properties?.navRects;
+
+    if (cached?.length !== header.rects.length) return false;
+
+    return header.rects.every(rect => {
+        const received = cached.find(item => item.id === rect.id);
+
+        return received && ['x', 'y', 'width', 'height'].every(key => Math.abs(received[key] - rect[key]) < 0.75)
+    })
+}
+
 test.describe('Portal phone header: single 58px row with Theme, GitHub and Discord (Neural Link)', () => {
+    test('keeps phone wave geometry aligned before viewport state catches up and after a theme change', async ({neuralLink, page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto('/apps/portal/index.html#/services');
+
+        const app      = await neuralLink.connectToApp('Portal'),
+              viewport = page.locator('.neo-viewport').first(),
+              toolbar  = page.locator('.portal-header-toolbar'),
+              switcher = toolbar.locator('[aria-label="Switch Theme"]');
+
+        await expect(viewport).toHaveClass(/portal-size-x-small/);
+
+        // Hold the App Worker in its pre-phone state while the CSS viewport is already phone-sized.
+        await app.setProperties(await viewport.getAttribute('id'), {size: 'medium'});
+        await expect(viewport).toHaveClass(/portal-size-medium/);
+        await expect(switcher).toBeAttached();
+        await expect(switcher).toBeHidden();
+        await expect.poll(() => headerWavesMatchButtons(page, app)).toBe(true);
+
+        await toolbar.getByRole('button', {name: /^Theme: /}).click();
+        await page.getByRole('menuitemradio', {name: 'Copper Threshold Light', exact: true}).click();
+        await expect(viewport).toHaveClass(/neo-theme-sophie-light/);
+        await expect.poll(() => headerWavesMatchButtons(page, app)).toBe(true);
+
+        await page.setViewportSize({width: 1440, height: 900});
+        await expect(switcher).toBeVisible();
+        await expect.poll(() => headerWavesMatchButtons(page, app)).toBe(true)
+    });
+
     for (const width of [360, 390, 640]) {
         test(`at ${width}px wide #/examples fits all 8 header targets (>=44px high) on one 58px row with zero horizontal scroll`, async ({neuralLink, page}) => {
             await page.setViewportSize({width, height: 844});
@@ -83,7 +143,7 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
 
             expect(geometry.buttons[0].text).toBe('');
             expect(geometry.buttons[0].ariaLabel).toBe('Neo.mjs Home');
-            expect(geometry.buttons[5].ariaLabel).toBe('Switch Theme');
+            expect(geometry.buttons[5].ariaLabel).toMatch(/^Theme: /);
             expect(geometry.buttons[6].ariaLabel).toBe('GitHub');
             expect(geometry.buttons[7].ariaLabel).toBe('Join Discord')
         })
@@ -130,33 +190,42 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
         }
     });
 
-    test('at 390x844 clicking the phone header theme button on #/examples flips the Portal theme and #/home has no floating separate-bar', async ({neuralLink, page}) => {
+    test('at 390x844 the appearance menu chooses either Amber Thread scheme and the choice survives reload', async ({neuralLink, page}) => {
         await page.setViewportSize({width: 390, height: 844});
         await page.goto('/apps/portal/index.html#/examples');
 
         const app = await neuralLink.connectToApp('Portal');
 
-        const themeBtn = page.locator('.portal-header-toolbar button[aria-label="Switch Theme"]');
-        await expect(themeBtn).toBeVisible({timeout: 20000});
-
-        const beforeViewport = await app.queryComponent({className: 'Portal.view.Viewport'}, ['theme']);
-        const initialTheme   = (Array.isArray(beforeViewport) ? beforeViewport[0] : beforeViewport)?.properties?.theme || 'neo-theme-neo-dark';
-        const expectedTheme  = initialTheme === 'neo-theme-neo-light' ? 'neo-theme-neo-dark' : 'neo-theme-neo-light';
-
-        await themeBtn.click();
+        const themeBtn = page.locator('.portal-header-toolbar').getByRole('button', {name: /^Theme: /});
+        await expect(page.getByRole('button', {name: 'Switch Theme', exact: true})).not.toBeVisible();
+        await themeBtn.focus();
+        await page.keyboard.press('Enter');
+        await page.getByRole('menuitemradio', {name: 'Amber Thread Light'}).click();
 
         await expect.poll(async () => {
             const hit = await app.queryComponent({className: 'Portal.view.Viewport'}, ['theme']);
             return (Array.isArray(hit) ? hit[0] : hit)?.properties?.theme
-        }, {timeout: 10000}).toBe(expectedTheme);
+        }, {timeout: 10000}).toBe('neo-theme-emmy-light');
+
+        await themeBtn.click();
+        await page.getByRole('menuitemradio', {name: 'Amber Thread Dark'}).click();
+        await expect.poll(() => page.evaluate(() => localStorage.getItem('portalTheme'))).toBe('neo-theme-emmy-dark');
+        await page.reload();
+        await expect(themeBtn).toHaveAccessibleName('Theme: Amber Thread Dark');
 
         await page.goto('/apps/portal/index.html#/home');
         await expect(page.locator('.portal-home-hero-content .get-started-button')).toBeVisible({timeout: 20000});
 
-        const homeGeometry = await readHeaderGeometry(page);
-        expect(homeGeometry.height).toBe(58);
-        expect(homeGeometry.separateBarNode).toBe(0);
-        expect(homeGeometry.buttons.every(b => b.visible && b.top === 5)).toBe(true)
+        await expect.poll(async () => {
+            const {buttons, height, separateBarNode} = await readHeaderGeometry(page);
+
+            return {
+                buttonCount: buttons.length,
+                height,
+                separateBarNode,
+                singleRow  : buttons.every(button => button.visible && button.top === 5)
+            }
+        }, {timeout: 10000}).toEqual({buttonCount: 8, height: 58, separateBarNode: 0, singleRow: true})
     });
 
     test('at 1440x900 desktop header preserves the Neo.mjs wordmark', async ({neuralLink, page}) => {
@@ -166,6 +235,46 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
         await neuralLink.connectToApp('Portal');
         const logo = page.locator('.portal-header-toolbar .logo');
         await expect(logo).toBeVisible({timeout: 20000});
-        await expect(logo).toContainText('Neo.mjs')
-    })
+        await expect(logo).toContainText('Neo.mjs');
+        const menu   = page.getByRole('button', {name: /^Theme: /}),
+              toggle = page.getByRole('button', {name: 'Switch Theme', exact: true});
+        await menu.click();
+        await page.getByRole('menuitemradio', {name: 'Amber Thread Dark'}).click();
+        await expect(menu).toHaveAccessibleName('Theme: Amber Thread Dark');
+        await toggle.click();
+        await expect(menu).toHaveAccessibleName('Theme: Amber Thread Light');
+        await expect.poll(() => page.evaluate(() => localStorage.getItem('portalTheme'))).toBe('neo-theme-emmy-light')
+    });
+
+    for (const [family, name] of [['julia', 'Campanile'], ['euclid', 'Margin Rule']]) {
+        test(`appearance menu selects ${name} Light & Dark at 390px with reload persistence and desktop Switch Theme flips them`, async ({neuralLink, page}) => {
+            await page.setViewportSize({width: 390, height: 844});
+            await page.goto('/apps/portal/index.html#/examples');
+
+            const app      = await neuralLink.connectToApp('Portal'),
+                  themeBtn = page.locator('.portal-header-toolbar').getByRole('button', {name: /^Theme: /});
+
+            await themeBtn.focus();
+            await page.keyboard.press('Enter');
+            const lightChoice = page.getByRole('menuitemradio', {name: `${name} Light`, exact: true});
+            await expect(lightChoice).toBeVisible();
+            await lightChoice.click();
+
+            await expect.poll(async () => {
+                const hit = await app.queryComponent({className: 'Portal.view.Viewport'}, ['theme']);
+                return (Array.isArray(hit) ? hit[0] : hit)?.properties?.theme
+            }, {timeout: 10000}).toBe(`neo-theme-${family}-light`);
+
+            await themeBtn.click();
+            await page.getByRole('menuitemradio', {name: `${name} Dark`}).click();
+            await expect.poll(() => page.evaluate(() => localStorage.getItem('portalTheme'))).toBe(`neo-theme-${family}-dark`);
+            await page.reload();
+            await expect(themeBtn).toHaveAccessibleName(`Theme: ${name} Dark`);
+
+            await page.setViewportSize({width: 1440, height: 900});
+            await page.getByRole('button', {name: 'Switch Theme', exact: true}).click();
+            await expect(themeBtn).toHaveAccessibleName(`Theme: ${name} Light`);
+            await expect.poll(() => page.evaluate(() => localStorage.getItem('portalTheme'))).toBe(`neo-theme-${family}-light`)
+        })
+    }
 });

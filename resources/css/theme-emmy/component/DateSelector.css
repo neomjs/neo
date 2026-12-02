@@ -1,0 +1,18 @@
+:where(.neo-theme-emmy-light, .neo-theme-emmy-dark) {
+    --neo-dateselector-cell-background-color-selected: var(--neo-color-background-inverse);
+    --neo-dateselector-cell-border-color-selected    : var(--neo-color-border-accent-hover);
+    --neo-dateselector-cell-color-selected           : var(--neo-color-text-inverse);
+    --neo-dateselector-cell-today-border-color       : var(--neo-color-border-accent-hover);
+    --neo-dateselector-today-decoration              : underline 2px;
+    --neo-dateselector-day-border-radius             : var(--neo-radius-small) var(--neo-radius-medium);
+    --neo-dateselector-header-background-color       : var(--neo-color-background-accent-subtle);
+    --neo-dateselector-header-border-bottom          : var(--neo-border-width-thick) solid var(--neo-color-border-brand);
+    --neo-dateselector-header-cell-background-color  : var(--neo-color-background-surface-raised);
+    --neo-dateselector-header-cell-color             : var(--neo-color-text-default);
+    --neo-dateselector-cell-outline-color-focus      : var(--neo-color-focus-ring);
+    --neo-dateselector-header-month-color            : var(--neo-color-text-strong);
+    --neo-dateselector-header-year-color             : var(--neo-color-text-accent);
+    --neo-dateselector-nav-button-background-color   : var(--neo-color-background-accent-subtle);
+    --neo-dateselector-nav-button-color              : var(--neo-color-text-default);
+    --neo-dateselector-nav-button-color-hover        : var(--neo-color-text-accent);
+}

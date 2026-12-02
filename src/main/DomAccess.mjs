@@ -100,6 +100,7 @@ class DomAccess extends Base {
                 'trapFocus',
                 'unalign',
                 'waitForAnimation',
+                'waitForNextFrame',
                 'windowScrollTo',
                 'writeClipboardText'
             ]
@@ -1582,6 +1583,7 @@ class DomAccess extends Base {
     }
 
     /**
+     * @summary Writes inline styles directly, preserving the spelling of CSS custom properties.
      * Not recommended to use => stick to vdom updates.
      * Can be handy for custom CSS based animations though.
      * @param {Object} data
@@ -1594,11 +1596,11 @@ class DomAccess extends Base {
 
         if (node) {
             Object.entries(data.style).forEach(([key, value]) => {
+                const name = key.startsWith('--') ? key : Neo.decamel(key);
                 if (Neo.isString(value) && value.includes('!important')) {
-                    value = value.replace('!important', '').trim();
-                    node.style.setProperty(Neo.decamel(key), value, 'important')
+                    node.style.setProperty(name, value.replace('!important', '').trim(), 'important')
                 } else {
-                    node.style[Neo.decamel(key)] = value
+                    node.style.setProperty(name, value)
                 }
             })
         }
@@ -1886,6 +1888,49 @@ class DomAccess extends Base {
                 transform: style.transform ?? ''
             })
         }
+    }
+
+    /**
+     * @summary Awaits one browser animation frame, bounded by a timer dam so rendering-starved documents never wedge.
+     *
+     * Used by two-step CSS transitions (such as `Neo.grid.plugin.AnimateRows`) after the first VDOM update resolves:
+     * resolving inside `requestAnimationFrame` lets the browser finish that frame's style recalculation and paint
+     * before the App Worker's second update arrives in a subsequent main-thread task.
+     * @param {Object} [data={}]
+     * @param {Number} [data.budgetMs=100] Timer fallback in ms when `requestAnimationFrame` is throttled or starved
+     * @returns {Promise<Boolean>} True when `requestAnimationFrame` serviced the wait; false when the timer dam fired
+     */
+    waitForNextFrame({budgetMs=100}={}) {
+        return new Promise(resolve => {
+            if (typeof globalThis.requestAnimationFrame !== 'function') {
+                resolve(false);
+                return
+            }
+
+            let frameId = null,
+                settled = false,
+                timer   = null;
+
+            const finish = framed => {
+                if (settled) return;
+
+                settled = true;
+
+                if (timer !== null) {
+                    clearTimeout(timer);
+                    timer = null
+                }
+
+                if (!framed && frameId !== null) {
+                    globalThis.cancelAnimationFrame?.(frameId)
+                }
+
+                resolve(framed)
+            };
+
+            timer   = setTimeout(() => finish(false), budgetMs);
+            frameId = globalThis.requestAnimationFrame(() => finish(true))
+        })
     }
 
     /**

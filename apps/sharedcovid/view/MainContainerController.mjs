@@ -232,7 +232,7 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     *
+     * @summary Loads country records while this controller owns the app view.
      */
     loadData() {
         let me     = this,
@@ -241,11 +241,15 @@ class MainContainerController extends ComponentController {
         fetch(apiUrl)
             .then(response => response.json())
             .catch(err => console.log('Can’t access ' + apiUrl, err))
-            .then(data => me.addStoreItems(data))
+            .then(data => {
+                if (data && !me.isDestroyed) {
+                    me.addStoreItems(data)
+                }
+            })
     }
 
     /**
-     *
+     * @summary Loads summary figures while this controller owns the app view.
      */
     loadSummaryData() {
         let me            = this,
@@ -254,7 +258,11 @@ class MainContainerController extends ComponentController {
         fetch(apiSummaryUrl)
             .then(response => response.json())
             .catch(err => console.log('Can’t access ' + apiSummaryUrl, err))
-            .then(data => me.applySummaryData(data));
+            .then(data => {
+                if (data && !me.isDestroyed) {
+                    me.applySummaryData(data)
+                }
+            });
 
         me.timeout(2000).then(() => {
             if (!me.summaryData) {
@@ -310,39 +318,36 @@ class MainContainerController extends ComponentController {
 
             Neo.apps[data.windowId].on('vnodeInitialized', () => {
                 me.timeout(100).then(() => {
-                    me.getMainView(name).add(view)
+                    const childView = me.getMainView(name);
+
+                    if (childView && !childView.isDestroyed && !me.component.isDestroyed) {
+                        childView.theme = me.component.getTheme();
+                        childView.add(view)
+                    }
                 })
             })
         }
     }
 
     /**
+     * @summary Returns a detached view when its own child window disconnects.
      * @param {Object} data
      * @param {String} data.appName
+     * @param {String} data.windowId
      */
     onAppDisconnect(data) {
-        let me         = this,
-            name       = data.appName,
-            parentView = me.getMainView(name),
-            view       = parentView.items[0],
-            index, style, toolbar;
+        const me                       = this,
+              {appName: name, windowId} = data;
 
-        switch (name) {
-            case 'SharedCovid':
-                Neo.Main.windowClose({
-                    names   : me.connectedApps,
-                    windowId: me.windowId
-                });
-                break;
-            case 'SharedCovidChart':
-            case 'SharedCovidGallery':
-            case 'SharedCovidHelix':
-            case 'SharedCovidMap':
-                view = parentView.items[0];
-                break;
+        if (me.connectedAppWindows[name] !== windowId) {
+            return
         }
 
+        const view = me.getMainView(name)?.items[0];
+
         if (view) {
+            let index, style, toolbar;
+
             NeoArray.remove(me.connectedApps, name);
 
             switch (name) {
@@ -380,10 +385,13 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     *
+     * @summary Projects the resolved theme to the app chrome and initializes the default route.
      */
     onComponentConstructed() {
         super.onComponentConstructed();
+
+        this.observeConfig(this.component, 'theme', () => this.syncThemeChrome());
+        this.syncThemeChrome();
 
         !Neo.config.hash && this.onHashChange({
             country   : 'all',
@@ -477,11 +485,6 @@ class MainContainerController extends ComponentController {
                     me.mapBoxView = me.getReference('mapboxglmap')
                 }
 
-                if (me.mapboxStyle) {
-                    me.mapBoxView.mapboxStyle = me.mapBoxView[me.mapboxStyle];
-                    delete me.mapboxStyle
-                }
-
                 if (!me.mapboxglMapHasData) {
                     me.mapBoxView.chartData = me.data;
                     me.mapboxglMapHasData = true
@@ -562,59 +565,45 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @param {Object} data
+     * @summary Switches the parent viewport between its two configured schemes.
      */
-    onSwitchThemeButtonClick(data) {
-        let me         = this,
-            button     = data.component,
-            component  = me.component,
-            logo       = me.getReference('logo'),
-            logoPath   = 'https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/images/apps/covid/',
-            themeLight = button.text === 'Theme Light',
-            buttonText, cls, iconCls, mapView, mapViewStyle, theme;
+    onSwitchThemeButtonClick() {
+        const {component} = this;
 
-        if (me.connectedApps.includes('SharedCovidMap')) {
-            mapView = me.getMainView('SharedCovidMap').items[0].items[0]
-        } else {
-            mapView = me.getReference('mapboxglmap')
+        component.theme = component.getTheme() === 'neo-theme-light' ? 'neo-theme-dark' : 'neo-theme-light'
+    }
+
+    /**
+     * @summary Keeps the header, mounted map, and connected windows aligned with the parent viewport.
+     */
+    syncThemeChrome() {
+        const me       = this,
+              theme    = me.component.getTheme(),
+              isLight  = theme === 'neo-theme-light',
+              logo     = me.getReference('logo'),
+              logoPath = 'https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/images/apps/covid/',
+              mapView  = me.getMainView('SharedCovidMap')?.items[0]?.items[0] ?? me.getReference('mapboxglmap');
+
+        if (logo) {
+            logo.vdom.src = logoPath + (isLight ? 'covid_logo_light.jpg' : 'covid_logo_dark.jpg');
+            logo.update()
         }
 
-        if (themeLight) {
-            buttonText   = 'Theme Dark';
-            iconCls      = 'fa fa-moon';
-            mapViewStyle = mapView?.mapboxStyleLight;
-            theme        = 'neo-theme-light';
-        } else {
-            buttonText   = 'Theme Light';
-            iconCls      = 'fa fa-sun';
-            mapViewStyle = mapView?.mapboxStyleDark;
-            theme        = 'neo-theme-dark';
-        }
-
-        logo.vdom.src = logoPath + (theme === 'neo-theme-dark' ? 'covid_logo_dark.jpg' : 'covid_logo_light.jpg');
-        logo.update();
-
-        [component.appName, ...me.connectedApps].forEach(appName => {
-            component = me.getMainView(appName);
-
-            cls = [...component.cls];
-
-            component.cls.forEach(item => {
-                if (item.includes('neo-theme')) {
-                    NeoArray.remove(cls, item)
-                }
-            });
-
-            NeoArray.add(cls, theme);
-            component.cls = cls
+        me.getReference('theme-button')?.set({
+            iconCls: isLight ? 'fa fa-moon' : 'fa fa-sun',
+            text   : isLight ? 'Theme Dark' : 'Theme Light'
         });
 
-        button.set({iconCls, text: buttonText});
+        me.connectedApps.forEach(name => {
+            const childView = me.getMainView(name);
+
+            if (childView && !childView.isDestroyed && childView.theme !== theme) {
+                childView.theme = theme
+            }
+        });
 
         if (mapView) {
-            mapView.mapboxStyle = mapViewStyle
-        } else {
-            me.mapboxStyle = themeLight ? 'mapboxStyleLight' : 'mapboxStyleDark'
+            mapView.mapboxStyle = isLight ? mapView.mapboxStyleLight : mapView.mapboxStyleDark
         }
     }
 

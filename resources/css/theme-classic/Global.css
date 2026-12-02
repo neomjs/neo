@@ -315,6 +315,8 @@
     --neo-global-paragraph-font-size   : initial;
     --neo-global-paragraph-font-weight : initial;
     --neo-global-paragraph-line-height : initial;
+    --neo-global-selection-background-color: Highlight;
+    --neo-global-selection-color           : HighlightText;
 }
 
 :root .neo-theme-light {

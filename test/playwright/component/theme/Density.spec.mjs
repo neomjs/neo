@@ -19,7 +19,13 @@ async function openKitchenSink(page, theme) {
 
     const view = page.locator('.neo-kitchen-sink');
 
-    await expect(view.locator('.neo-kitchen-sink-card')).toHaveCount(22);
+    await expect(view.locator('.neo-kitchen-sink-card')).toHaveCount(23);
+
+    // Ensure lazy Grid card is hydrated so flush gridHeaderGap is measurable
+    const gridCard = view.locator('.neo-kitchen-sink-card', {has: page.locator('h2', {hasText: /^Grid$/})});
+    await gridCard.scrollIntoViewIfNeeded();
+    await expect(gridCard).toHaveAttribute('data-hydrated', 'true');
+    await expect(gridCard.locator('.neo-grid-header-toolbar')).toBeVisible();
 
     return {errors, view}
 }

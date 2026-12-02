@@ -1,0 +1,6 @@
+:where(.neo-theme-emmy-light, .neo-theme-emmy-dark) {
+    --neo-chip-background-color: var(--neo-color-background-brand-subtle);
+    --neo-chip-border          : var(--neo-border-width-thin) solid var(--neo-color-border-brand);
+    --neo-chip-border-radius   : var(--neo-radius-small) var(--neo-radius-medium);
+    --neo-chip-color           : var(--neo-color-text-brand);
+}

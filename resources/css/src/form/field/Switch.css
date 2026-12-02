@@ -1,14 +1,13 @@
 .neo-switchfield {
     .neo-switchfield-input {
-        background-color: var(--neo-switchfield-off-background-color);
-        border-radius   : var(--neo-switchfield-track-border-radius);
-        flex-shrink     : 0;
-        height          : var(--neo-switchfield-height);
-        margin          : 0;
-        position        : relative;
-        width           : var(--neo-switchfield-width);
-
-        -webkit-appearance         : none;
+        appearance                 : none;
+        background-color           : var(--neo-switchfield-off-background-color);
+        border-radius              : var(--neo-switchfield-track-border-radius);
+        flex-shrink                : 0;
+        height                     : var(--neo-switchfield-height);
+        margin                     : 0;
+        position                   : relative;
+        width                      : var(--neo-switchfield-width);
         -webkit-tap-highlight-color: transparent;
 
         &:after,

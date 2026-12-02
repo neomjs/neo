@@ -1,0 +1,13 @@
+/* Campanile Portal Examples cards: Romanesque stone frames with terracotta band seams and plum-iris selection. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-portal-examples-list-band-background-color          : color-mix(in srgb, var(--neo-color-background-surface-raised) 96%, transparent);
+    --neo-portal-examples-list-band-border-color              : var(--neo-color-border-brand);
+    --neo-portal-examples-list-band-color                     : var(--neo-color-text-strong);
+    --neo-portal-examples-list-border-radius                  : var(--neo-radius-large);
+    --neo-portal-examples-list-box-shadow                     : var(--neo-elevation-1);
+    --neo-portal-examples-list-box-shadow-hover               : var(--neo-elevation-2);
+    --neo-portal-examples-list-glint-core-background-color    : transparent;
+    --neo-portal-examples-list-glint-edge-background-color    : transparent;
+    --neo-portal-examples-list-glow-box-shadow-selected       : 0 0 0 2px var(--neo-color-border-accent);
+    --neo-portal-examples-list-light-background-color-selected: var(--neo-color-background-accent-subtle);
+}

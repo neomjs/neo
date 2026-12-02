@@ -1,0 +1,4 @@
+/* Campanile accordion: Romanesque medium threshold corners aligned with sibling controls. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-accordion-item-border-radius: var(--neo-control-radius);
+}

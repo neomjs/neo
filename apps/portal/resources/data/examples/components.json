@@ -303,5 +303,23 @@
         "hiddenIn": [
             "devmode"
         ]
+    },
+    {
+        "id": "theme-kitchen-sink",
+        "family": "components",
+        "order": 600,
+        "feature": "Compare live component families across every Neo theme the app offers.",
+        "lookFor": "Switch a theme family or scheme and watch the same controls repaint while their values and selections stay in place.",
+        "image": "devmode/theme-kitchen-sink-14.jpg",
+        "hasLightCover": true,
+        "name": "Theme Kitchen Sink",
+        "sourceUrl": "examples/theme/kitchenSink",
+        "urls": {
+            "devmode": "examples/theme/kitchenSink/index.html",
+            "dist_dev": "dist/development/examples/theme/kitchenSink/index.html",
+            "dist_esm": "dist/esm/examples/theme/kitchenSink/index.html",
+            "dist_prod": "dist/production/examples/theme/kitchenSink/index.html"
+        },
+        "hiddenIn": []
     }
 ]

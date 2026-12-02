@@ -123,7 +123,7 @@ test.describe('Portal examples builds, card layout and live launch', () => {
             test(`${theme} ${viewport.width}px: Start here cards and Grid and Table features are visible and fit their cards`, async ({page, neuralLink}, testInfo) => {
                 await page.setViewportSize(viewport);
                 await page.addInitScript(theme => localStorage.setItem('portalTheme', theme), theme);
-                await page.goto(`${PORTAL}#/examples`);
+                await page.goto(`${PORTAL}${viewport.width <= 640 ? '?env=all' : ''}#/examples`);
                 const app = await neuralLink.connectToApp('Portal');
                 await expect(page.locator(`.neo-viewport.${theme}`)).toBeVisible();
 
@@ -360,7 +360,7 @@ test.describe('Portal examples builds, card layout and live launch', () => {
             body       : '<title>Launched</title>'
         }));
         const touchPage = await touchContext.newPage();
-        await touchPage.goto(`${PORTAL}#/examples/devmode`);
+        await touchPage.goto(`${PORTAL}?env=all#/examples/devmode`);
         await expect(touchPage.locator(FEATURED)).toBeVisible();
 
         const gridCard = touchPage.locator(`${FEATURED} .neo-list-item`, {hasText: 'Data Grid: 100k Rows & 200 Columns'});

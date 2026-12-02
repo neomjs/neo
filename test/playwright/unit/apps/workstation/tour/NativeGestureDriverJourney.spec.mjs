@@ -11,6 +11,42 @@ import Neo                 from '../../../../../../src/Neo.mjs';
 import * as core           from '../../../../../../src/core/_export.mjs';
 import NativeGestureDriver from '../../../../../../apps/workstation/tour/NativeGestureDriver.mjs';
 
+test.describe('apps/workstation/tour/NativeGestureDriver — return close observation', () => {
+    test('a detached source waits for the matching transfer acknowledgement', async () => {
+        const transfer  = {transactionId: 'return', closeRequested: false, topologyExited: true},
+              foreign   = {transactionId: 'foreign', closeRequested: true, topologyExited: true},
+              settled   = {...transfer, closeRequested: true},
+              workspace = {lastCrossWindowTransfer: transfer};
+        let waits = 0;
+
+        const driver = {async timeout() {
+            waits++;
+            workspace.lastCrossWindowTransfer = waits === 1 ? foreign : settled
+        }};
+
+        const result = await NativeGestureDriver.prototype.waitForNativeReturnClose.call(driver, transfer, {
+            attempts: 2, isSourceWindowGone: () => true, workspace, settle: false
+        });
+
+        expect(waits).toBe(2);
+        expect(result).toBe(settled)
+    });
+
+    test('a detached source with no acknowledgement remains incomplete after the bounded wait', async () => {
+        const transfer = {transactionId: 'return', closeRequested: false, topologyExited: true};
+        let   waits    = 0;
+
+        const workspace = {lastCrossWindowTransfer: transfer, async timeout() {waits++}};
+
+        const result = await NativeGestureDriver.prototype.waitForNativeReturnClose.call({}, transfer, {
+            attempts: 2, isSourceWindowGone: () => true, workspace, settle: true
+        });
+
+        expect(waits).toBe(2);
+        expect(result.closeRequested).toBe(false)
+    })
+});
+
 /**
  * @summary The journey executor's two derivations, pinned on their own: a hop's entry probe is
  * released on every exit (a settled hop, a rejected leg, a destroyed driver), and the every-hop

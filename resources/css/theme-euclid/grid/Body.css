@@ -1,0 +1,5 @@
+/* The record keeps its row rules, selection wash and unsaved corner. */
+.neo-theme-euclid-light, .neo-theme-euclid-dark {
+    --neo-grid-cell-border-bottom-color: var(--neo-color-border-subtle);
+    --neo-grid-cell-font-family        : var(--neo-font-family-mono);
+}

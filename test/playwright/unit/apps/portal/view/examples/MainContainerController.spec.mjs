@@ -137,7 +137,7 @@ function createView(records=catalog, catalogMode='dist_prod') {
         windowId     : 1,
         stateProvider: {
             ...defaults,
-            data  : {catalogMode},
+            data  : {...defaults.data, catalogMode},
             stores: {...defaults.stores, catalog: {...defaults.stores.catalog, data: structuredClone(records), isLoaded: true}}
         }
     })
@@ -260,6 +260,7 @@ test.describe('Portal examples overview and group pages', () => {
         expect(pageIds(view, 'components')).toEqual(shown('dist_prod').cards);
         expect(tileIds(view, 'components')).toEqual(shown('dist_prod').tiles);
         expect([heading('cards-heading').hidden, heading('tiles-heading').hidden, heading('tiles-heading').text]).toEqual([false, false, 'Components']);
+        expect(heading('jump-tiles').text).toBe('Jump to Components');
 
         // the same rule publishes a tile and a card: a build that cannot open the tile drops it from both counts
         view.getController().onSelectBuild({id: 'dist_esm'});
@@ -911,6 +912,244 @@ test.describe('Portal examples overview and group pages', () => {
         tiles.selectionModel.select(lastOf(tiles));
         expect(selected(cards)).toEqual([]);
         expect(selected(tiles)).toEqual([lastOf(tiles)])
+    });
+
+    test('environmentFilter filters Overview, GroupPage, GroupIndex, SearchResults, URL share links, storage, and x-small defaults', async () => {
+        const originalMain          = Neo.main,
+              originalNeoMain       = Neo.Main,
+              originalWindowConfigs = Neo.windowConfigs,
+              storage               = new Map(),
+              clipboard             = [];
+
+        Neo.windowConfigs = {
+            ...originalWindowConfigs,
+            1: {
+                routerMode: 'hash',
+                url       : new URL('https://neomjs.com/apps/portal/index.html#/examples')
+            }
+        };
+
+        Neo.main = {
+            ...originalMain,
+            DomAccess: {
+                ...originalMain?.DomAccess,
+                writeClipboardText: async ({text}) => {
+                    clipboard.push(text);
+                    return true
+                }
+            },
+            addon: {
+                ...originalMain?.addon,
+                LocalStorage: {
+                    ...originalMain?.addon?.LocalStorage,
+                    readLocalStorageItem  : async ({key}) => ({key, value: storage.get(key) ?? null}),
+                    updateLocalStorageItem: ({key, value}) => {storage.set(key, value)}
+                }
+            }
+        };
+
+        try {
+            const view          = createView(),
+                  controller    = view.getController(),
+                  overview      = view.getOverview(),
+                  index         = view.getGroupIndex(),
+                  searchResults = view.getSearchResults(),
+                  published     = catalog.filter(r => Example.publishes(r, 'dist_prod')),
+                  phone         = published.filter(r => Example.matchesEnvironment(r, 'phone')),
+                  desktop       = published.filter(r => Example.matchesEnvironment(r, 'desktop')),
+                  phoneGroups   = Object.keys(groupCounts).filter(f =>
+                      published.some(r => Example.belongsTo(r, f) && Example.matchesEnvironment(r, 'phone'))
+                  ),
+                  desktopGroups    = Object.keys(groupCounts).filter(f =>
+                      published.some(r => Example.belongsTo(r, f) && Example.matchesEnvironment(r, 'desktop'))
+                  ),
+                  zeroDesktopGroup = Object.keys(groupCounts).find(f => !desktopGroups.includes(f)),
+                  matchedIds       = () => searchResults.getGroupsContainer().items.flatMap(group =>
+                      group.items.filter(item => item instanceof ExamplesList).flatMap(list => list.store.items.map(r => r.id))
+                  ),
+                  findEntry        = (node, id) => node.id === id ? node : (node.cn || []).map(c => findEntry(c, id)).find(Boolean),
+                  findEntryLi      = (node, id) => node.tag === 'li' && node.cn?.[0]?.id === id ? node : (node.cn || []).map(c => findEntryLi(c, id)).find(Boolean);
+
+            expect(zeroDesktopGroup).toBeTruthy();
+            expect(view.environmentFilter).toBe('all');
+            expect(view.getStateProvider().getData('filteredCount')).toBe(published.length);
+
+            expect(overview.down({reference: 'overview-action-grid-big-data'}).hidden).toBe(false);
+            expect(overview.down({reference: 'overview-action-grid-big-data'}).text).toBe('Open the 100,000 × 200 grid');
+            expect(overview.down({reference: 'overview-action-grid-big-data'}).ui).toBe('primary');
+            expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(false);
+            expect(overview.down({reference: 'overview-action-workstation'}).text).toBe('or the Workstation');
+            expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('tertiary');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-arrow-right');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('right');
+
+            // Switching to phone-ready updates Overview, GroupPage stores, GroupIndex counts, and Storage
+            controller.onSelectEnvironment({component: {environmentValue: 'phone'}});
+            expect(view.environmentFilter).toBe('phone');
+            expect(storage.get('portalExamplesEnvironmentFilter')).toBe('phone');
+            expect(view.getStateProvider().getData('filteredCount')).toBe(phone.length);
+            expect(view.getSidebarFindField().placeholderText).toBe(`Search ${phone.length} phone-ready…  /`);
+            expect(overview.down({reference: 'overview-action-grid-big-data'}).hidden).toBe(false);
+            expect(overview.down({reference: 'overview-action-grid-big-data'}).text).toBe('Open the 100,000 × 200 grid');
+            expect(overview.down({reference: 'overview-action-grid-big-data'}).ui).toBe('primary');
+            expect(overview.down({reference: 'overview-action-grid-big-data'}).iconCls).toBe('fa fa-play');
+            expect(overview.down({reference: 'overview-action-grid-big-data'}).iconPosition).toBe('left');
+            expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(true);
+            expect(overview.down({reference: 'overview-intro'}).vdom.cn[1].text)
+                .toBe(`${phone.length} phone-ready examples in ${phoneGroups.length} groups`);
+            expect(overview.getList().store.items.map(r => r.id))
+                .toEqual(phone.filter(r => r.featured).map(r => r.id));
+
+            // Live announcement recorded in hoisted status region
+            expect(view.down({reference: 'environment-status'}).vdom.text)
+                .toBe(`Showing ${phone.length} phone-ready examples`);
+
+            // Switching to desktop-only via phone menu handler updates all surfaces + zero-match group
+            controller.onSelectEnvironmentMenu({id: 'desktop'});
+            expect(view.environmentFilter).toBe('desktop');
+            expect(storage.get('portalExamplesEnvironmentFilter')).toBe('desktop');
+            expect(view.getSidebarFindField().placeholderText).toBe(`Search ${desktop.length} desktop-only…  /`);
+            expect(overview.down({reference: 'overview-action-grid-big-data'}).hidden).toBe(true);
+            expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(false);
+            expect(overview.down({reference: 'overview-action-workstation'}).text).toBe('Open the Workstation');
+            expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('primary');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-play');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('left');
+            expect(overview.down({reference: 'overview-intro'}).vdom.cn[1].text)
+                .toBe(`${desktop.length} desktop-only examples in ${desktopGroups.length} groups`);
+
+            // Zero-match group remains in groupStore and reachable, dimmed in GroupIndex, with EmptyState on GroupPage
+            expect(view.getGroupStore().getCount()).toBe(groupCount);
+            expect(view.getGroupPage(zeroDesktopGroup)).toBeTruthy();
+            const zeroDesktopPage = view.getGroupPage(zeroDesktopGroup);
+            expect(zeroDesktopPage.down({reference: 'group-empty'}).hidden).toBe(false);
+            expect(zeroDesktopPage.down({reference: 'group-empty'}).text)
+                .toBe(`No desktop-only examples in ${view.getGroupStore().get(zeroDesktopGroup).title}.`);
+            expect(findEntryLi(index.vdom, `${index.id}__${zeroDesktopGroup}`).cls).toContain('portal-examples-group-index-zero');
+            expect(findEntry(index.vdom, `${index.id}__${zeroDesktopGroup}`)['aria-label'])
+                .toBe(`${view.getGroupStore().get(zeroDesktopGroup).title}, 0 live examples`);
+            expect(view.down({reference: 'environment-status'}).vdom.text)
+                .toBe(`Showing ${desktop.length} desktop-only examples`);
+
+            // On an open group page, the live announcement reports that group's visible count — including 0 for zero-match groups
+            const zeroDesktopRec   = view.getGroupStore().get(zeroDesktopGroup),
+                  zeroDesktopSlug  = zeroDesktopRec.route.slice('/examples/'.length),
+                  zeroDesktopTitle = zeroDesktopRec.title,
+                  zeroDesktopAll   = published.filter(r => Example.belongsTo(r, zeroDesktopGroup)).length,
+                  zeroDesktopNoun  = zeroDesktopAll === 1 ? 'example' : 'examples';
+
+            await controller.onExamplesRoute({itemId: zeroDesktopSlug});
+            controller.onShowAllEnvironments();
+            expect(view.down({reference: 'environment-status'}).vdom.text)
+                .toBe(`Showing all ${zeroDesktopAll} ${zeroDesktopNoun} in ${zeroDesktopTitle}`);
+
+            controller.onSelectEnvironment({component: {environmentValue: 'desktop'}});
+            expect(view.down({reference: 'environment-status'}).vdom.text)
+                .toBe(`Showing 0 desktop-only examples in ${zeroDesktopTitle}`);
+
+            // A group with zero phone-ready examples in a synthetic catalog shows the phone-ready empty state and dims
+            const noPhoneFunctional = structuredClone(catalog).map(r =>
+                Example.belongsTo(r, 'functional') ? {...r, environments: ['Desktop']} : r
+            );
+            const zeroPhoneView = Neo.create(ExamplesMainContainer, {
+                appName      : 'PortalExamplesMainControllerTest',
+                windowId     : 1,
+                stateProvider: {
+                    ...ExamplesMainContainer.config.stateProvider,
+                    data  : {...ExamplesMainContainer.config.stateProvider.data},
+                    stores: {
+                        ...ExamplesMainContainer.config.stateProvider.stores,
+                        catalog: {...ExamplesMainContainer.config.stateProvider.stores.catalog, data: noPhoneFunctional, isLoaded: true}
+                    }
+                }
+            });
+            try {
+                const functionalSlug = zeroPhoneView.getGroupStore().get('functional').route.slice('/examples/'.length);
+
+                await zeroPhoneView.getController().onExamplesRoute({itemId: functionalSlug});
+                zeroPhoneView.getController().onSelectEnvironment({component: {environmentValue: 'phone'}});
+                const zeroPhonePage = zeroPhoneView.getGroupPage('functional');
+                expect(zeroPhonePage.down({reference: 'group-empty'}).hidden).toBe(false);
+                expect(zeroPhonePage.down({reference: 'group-empty'}).text)
+                    .toBe('No phone-ready examples in Functional Components.');
+                expect(zeroPhoneView.down({reference: 'environment-status'}).vdom.text)
+                    .toBe('Showing 0 phone-ready examples in Functional Components');
+                expect(findEntryLi(zeroPhoneView.getGroupIndex().vdom, `${zeroPhoneView.getGroupIndex().id}__functional`).cls)
+                    .toContain('portal-examples-group-index-zero')
+            } finally {
+                zeroPhoneView.destroy()
+            }
+
+            // Returning to Overview restores whole-catalog announcements
+            await controller.onExamplesRoute({});
+            controller.onSelectEnvironment({component: {environmentValue: 'desktop'}});
+            expect(view.down({reference: 'environment-status'}).vdom.text)
+                .toBe(`Showing ${desktop.length} desktop-only examples`);
+
+            // Compose Find + Build + Environment, and verify Copy Search Link encodes env param
+            controller.onFindFieldChange({value: 'grid'});
+            const expectedDesktopGrid = published.filter(r =>
+                Example.matchesEnvironment(r, 'desktop') &&
+                Example.matchesQuery(r, Example.tokenizeSearchText('grid'),
+                    Object.fromEntries(ExamplesMainContainer.config.familyDefinitions.map(d => [d.family, d.title])))
+            ).map(r => r.id);
+            expect(matchedIds().sort()).toEqual(expectedDesktopGrid.sort());
+
+            await controller.onCopySearchLink();
+            expect(new URL(clipboard.at(-1)).searchParams.get('env')).toBe('desktop');
+            expect(new URL(clipboard.at(-1)).searchParams.get('find')).toBe('grid');
+
+            // Reset via Show all action clears environment filter and omits env param from copied search link
+            controller.onShowAllEnvironments();
+            expect(view.environmentFilter).toBe('all');
+            expect(overview.down({reference: 'overview-action-grid-big-data'}).hidden).toBe(false);
+            expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(false);
+            expect(overview.down({reference: 'overview-action-workstation'}).text).toBe('or the Workstation');
+            expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('tertiary');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-arrow-right');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('right');
+            expect(view.down({reference: 'environment-status'}).vdom.text)
+                .toMatch(/^Showing \d+ matching examples?$/);
+            await controller.onCopySearchLink();
+            expect(new URL(clipboard.at(-1)).searchParams.has('env')).toBe(false);
+            controller.clearFind();
+
+            // URL ?env= overrides stored preference; URL ?find= without ?env= forces 'all'
+            await controller.onExamplesRoute({itemId: 'grid'}, {search: 'env=phone'});
+            expect(view.environmentFilter).toBe('phone');
+            expect(controller.environmentFilterSource).toBe('url');
+
+            await controller.onExamplesRoute({itemId: 'grid'}, {search: 'find=drag'});
+            expect(view.environmentFilter).toBe('all');
+            expect(controller.environmentFilterSource).toBe('url');
+            controller.clearFind();
+
+            // Fresh instance with x-small viewport defaults to 'phone' when no storage/URL overrides it
+            storage.clear();
+            view.destroy();
+            exampleView = null;
+
+            const phoneView = createView();
+            phoneView.getStateProvider().setData({size: 'x-small'});
+            expect(phoneView.environmentFilter).toBe('phone');
+            expect(phoneView.getMobileFindField().placeholderText).toBe(`Search ${phone.length} phone-ready…`);
+            expect(phoneView.getController().environmentFilterSource).toBe('default');
+
+            // Explicit storage value restores on fresh view and beats x-small default
+            storage.set('portalExamplesEnvironmentFilter', 'desktop');
+            phoneView.destroy();
+            exampleView = null;
+
+            const storedView = createView();
+            await storedView.getController().restoreEnvironmentFilter();
+            storedView.getStateProvider().setData({size: 'x-small'});
+            expect(storedView.environmentFilter).toBe('desktop');
+            expect(storedView.getController().environmentFilterSource).toBe('storage')
+        } finally {
+            Neo.main          = originalMain;
+            Neo.Main          = originalNeoMain;
+            Neo.windowConfigs = originalWindowConfigs
+        }
     });
 });
 

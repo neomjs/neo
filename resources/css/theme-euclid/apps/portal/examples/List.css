@@ -1,0 +1,7 @@
+:where(.neo-theme-euclid-light, .neo-theme-euclid-dark) {
+    --neo-portal-examples-list-band-background-color      : var(--neo-color-background-surface);
+    --neo-portal-examples-list-band-border-color          : var(--neo-color-border-default);
+    --neo-portal-examples-list-glint-core-background-color: transparent;
+    --neo-portal-examples-list-glint-edge-background-color: transparent;
+    --neo-portal-examples-list-glow-box-shadow-selected   : none;
+}

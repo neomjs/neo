@@ -1,0 +1,14 @@
+/* Campanile button: raised carved limestone/walnut neutral plates with strengthened hover joints
+   and terracotta-bronze notification badges across all variants. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-button-background-color                  : var(--neo-color-background-surface-raised);
+    --neo-button-border-hover                      : var(--neo-control-border-width) solid var(--neo-color-border-strong);
+    --neo-button-badge-background-color            : var(--neo-color-background-brand);
+    --neo-button-badge-color                       : var(--neo-color-text-on-accent);
+    --neo-button-primary-badge-background-color    : var(--neo-color-background-brand);
+    --neo-button-primary-badge-color               : var(--neo-color-text-on-accent);
+    --neo-button-secondary-background-color        : var(--neo-color-background-surface-raised);
+    --neo-button-secondary-border-hover            : var(--neo-control-border-width) solid var(--neo-color-border-strong);
+    --neo-button-tertiary-badge-background-color   : var(--neo-color-background-brand);
+    --neo-button-tertiary-badge-color              : var(--neo-color-text-on-accent);
+}

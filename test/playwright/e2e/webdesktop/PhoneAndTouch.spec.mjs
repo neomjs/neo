@@ -40,7 +40,10 @@ function windows(page) {
  * @param {String} app
  * @returns {Object} The visible window of the app
  */
-const windowOf = (page, app) => page.locator(WINDOW).filter({hasText: app}).filter({visible: true});
+// Match the window's header toolbar, not body text (Mail's inbox includes a row from "Calendar").
+const windowOf = (page, app) => page.locator(WINDOW)
+    .filter({has: page.locator('.neo-header-toolbar', {hasText: app})})
+    .filter({visible: true});
 
 test.describe('web desktop on a phone', () => {
     test.use({hasTouch: true, isMobile: true, viewport: {width: 375, height: 812}});
@@ -56,6 +59,7 @@ test.describe('web desktop on a phone', () => {
         await page.locator(MENU_ITEM).filter({hasText: 'Communication'}).tap();
         await page.locator(MENU_ITEM).filter({hasText: 'Calendar'}).tap();
         await expect(windowOf(page, 'Calendar')).toBeVisible();
+        await expect(page.locator(TASK).filter({hasText: 'Calendar'})).toBeVisible();
 
         // The permission sheet opens above Calendar, and a row receives its tap
         await page.getByRole('button', {name: 'Permissions'}).tap();

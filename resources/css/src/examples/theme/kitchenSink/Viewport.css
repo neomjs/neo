@@ -231,11 +231,134 @@
         background-color: transparent;
         display         : flex;
         flex-direction  : column;
-        gap             : 14px;
+        gap             : 12px;
         grid-column     : 1 / -1;
         min-width       : 0;
         overflow        : visible;
         padding-top     : 4px;
+
+        .neo-board {
+            --neo-board-column-width: max(188px, calc((100% - 3 * var(--neo-board-gap)) / 4));
+        }
+
+        .neo-table-container {
+            width: 100%;
+        }
+    }
+
+    .neo-kitchen-sink-card-lazy {
+        .neo-kitchen-sink-card-body {
+            background   : var(--neo-kitchen-sink-pill-background-color);
+            border       : 1px dashed var(--neo-kitchen-sink-card-border-color);
+            border-radius: var(--neo-radius-medium);
+            opacity      : 0.6;
+        }
+    }
+
+    .neo-kitchen-sink-card-toolbar {
+        --neo-toolbar-background-color: transparent;
+        padding                       : 0;
+    }
+
+    .neo-kitchen-sink-toolbar-hint {
+        color    : var(--neo-kitchen-sink-muted-text-color);
+        font-size: 0.8rem;
+    }
+
+    .neo-kitchen-sink-dashboard {
+        background-color: transparent;
+        gap             : 12px;
+    }
+
+    .neo-kitchen-sink-kpi-panel {
+        border       : 1px solid var(--neo-kitchen-sink-card-border-color);
+        border-radius: var(--neo-radius-medium);
+        flex         : 1 1 0;
+        min-width    : 0;
+        overflow     : hidden;
+
+        .neo-kitchen-sink-kpi-header {
+            --neo-toolbar-background-color: transparent;
+            border-bottom                 : 1px solid var(--neo-kitchen-sink-card-border-color);
+            cursor                        : grab;
+            padding                       : 6px 10px;
+        }
+
+        .neo-kitchen-sink-kpi-grip {
+            color    : var(--neo-kitchen-sink-muted-text-color);
+            font-size: 0.75rem;
+        }
+
+        .neo-kitchen-sink-kpi-body {
+            gap    : 6px;
+            padding: 10px 12px 8px;
+        }
+
+        .neo-kitchen-sink-kpi-headline {
+            align-items    : baseline;
+            display        : flex;
+            gap            : 8px;
+            justify-content: space-between;
+        }
+
+        .neo-kitchen-sink-kpi-value {
+            font-size  : 1.25rem;
+            font-weight: 600;
+            line-height: 1.1;
+        }
+
+        .neo-kitchen-sink-kpi-delta {
+            color      : var(--neo-color-text-success);
+            font-size  : 0.78rem;
+            font-weight: 600;
+        }
+    }
+
+    .neo-kitchen-sink-tab-panel {
+        background-color: transparent;
+        display         : flex;
+        flex-direction  : column;
+        gap             : 10px;
+        padding         : 12px 14px;
+    }
+
+    .neo-kitchen-sink-tab-metrics {
+        display              : grid;
+        gap                  : 8px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .neo-kitchen-sink-tab-stat {
+        background    : var(--neo-kitchen-sink-pill-background-color);
+        border        : 1px solid var(--neo-kitchen-sink-pill-border-color);
+        border-radius : var(--neo-radius-small);
+        display       : flex;
+        flex-direction: column;
+        gap           : 2px;
+        padding       : 6px 8px;
+    }
+
+    .neo-kitchen-sink-tab-label {
+        color         : var(--neo-kitchen-sink-muted-text-color);
+        font-size     : 0.68rem;
+        text-transform: uppercase;
+    }
+
+    .neo-kitchen-sink-tab-value {
+        font-size  : 1rem;
+        font-weight: 600;
+    }
+
+    .neo-kitchen-sink-tab-note {
+        color      : var(--neo-kitchen-sink-muted-text-color);
+        font-size  : 0.8rem;
+        line-height: 1.4;
+        margin     : 0;
+    }
+
+    .neo-kitchen-sink-popover-copy {
+        max-width: 15em;
+        padding  : 10px 12px;
     }
 
     .neo-kitchen-sink-empty {
@@ -315,4 +438,8 @@
 /* The dialog mounts on the document body, outside the page's scope */
 .neo-kitchen-sink-dialog-body {
     padding: 16px;
+}
+
+.neo-kitchen-sink-dialog-copy {
+    line-height: 1.5;
 }

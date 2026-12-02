@@ -1,8 +1,21 @@
 import List from '../../../../src/list/Base.mjs';
 import Card from './Base.mjs';
 
+const DIRECTORY_ITEMS = [
+    {id: 'hdr-core',  isHeader: true,  name: 'Core Maintainers'},
+    {id: 'avery',                      name: 'Avery · Design Systems',     icon: 'fa-solid fa-palette'},
+    {id: 'blair',                      name: 'Blair · Grid & Data',        icon: 'fa-solid fa-table-cells'},
+    {id: 'casey',     disabled: true,  name: 'Casey · Docs (away)',        icon: 'fa-solid fa-book'},
+    {id: 'drew',                       name: 'Drew · Multi-Window Shell',  icon: 'fa-solid fa-window-restore'},
+    {id: 'hdr-ops',   isHeader: true,  name: 'Release & Verification'},
+    {id: 'elena',                      name: 'Elena · VDOM Runtime',       icon: 'fa-solid fa-microchip'},
+    {id: 'farid',                      name: 'Farid · E2E & Benchmarks',   icon: 'fa-solid fa-gauge-high'},
+    {id: 'gina',                       name: 'Gina · Accessibility QA',    icon: 'fa-solid fa-universal-access'},
+    {id: 'henrik',    disabled: true,  name: 'Henrik · 3D Stage (offline)', icon: 'fa-solid fa-cube'}
+];
+
 /**
- * @summary A list with a group header, an active item and a disabled item.
+ * @summary A grouped directory list with headers, icons, active selection, and disabled items.
  * @class Neo.examples.theme.kitchenSink.card.List
  * @extends Neo.examples.theme.kitchenSink.card.Base
  */
@@ -29,30 +42,30 @@ class ListCard extends Card {
          */
         items: {
             heading: {text: 'List'},
-            purpose: {text: 'Lists records to choose from: headers, the active item, selection and disabled items.'},
+            purpose: {text: 'Lists grouped directory entries with roles, active selection and disabled items.'},
             body   : {items: [{
                 module      : List,
                 activeIndex : 1,
                 displayField: 'name',
-                height      : 200,
+                height      : 320,
                 useHeaders  : true,
                 store       : {
                     model: {fields: [
                         {name: 'disabled', type: 'Boolean'},
-                        {name: 'id', type: 'String'},
+                        {name: 'icon',     type: 'String'},
+                        {name: 'id',       type: 'String'},
                         {name: 'isHeader', type: 'Boolean'},
-                        {name: 'name', type: 'String'}
+                        {name: 'name',     type: 'String'}
                     ]},
-                    data : [
-                        {id: 'team', isHeader: true, name: 'Team'},
-                        {id: 'avery', name: 'Avery'},
-                        {id: 'blair', name: 'Blair'},
-                        {id: 'casey', disabled: true, name: 'Casey (away)'},
-                        {id: 'drew', name: 'Drew'}
-                    ]
+                    data: DIRECTORY_ITEMS
                 }
             }]}
         },
+        /**
+         * @member {String} span='1x2'
+         * @reactive
+         */
+        span: '1x2',
         /**
          * @member {String} workbenchUrl='../../list/base/index.html'
          * @reactive

@@ -1,10 +1,13 @@
 .neo-examples-form-validation {
-    overflow-y: auto;
+    justify-content: safe center;
+    overflow-y     : auto;
 
     .signup-card {
         border-radius   : 12px;
         gap             : 16px;
         max-width       : calc(100vw - 32px);
+        /* The viewport scrolls when the card's content exceeds the available height. */
+        min-block-size  : max-content;
         padding         : 24px;
     }
 
@@ -103,6 +106,17 @@
         dd {
             margin     : 0;
             word-break : break-word;
+        }
+    }
+
+    @media (max-height: 640px) {
+        .signup-card {
+            gap    : 12px;
+            padding: 16px;
+        }
+
+        .signup-form {
+            gap: 8px;
         }
     }
 }

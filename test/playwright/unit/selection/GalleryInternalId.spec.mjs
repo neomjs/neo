@@ -28,7 +28,7 @@ import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs
 import VdomHelper         from '../../../../src/vdom/Helper.mjs';
 
 test.describe('Neo.component.Gallery InternalId Support', () => {
-    let gallery, store, testRun = 0;
+    let gallery, store, getComputedStyle, testRun = 0;
 
     // Define unique classes for this test file
     class TestModel extends Model {
@@ -50,6 +50,8 @@ test.describe('Neo.component.Gallery InternalId Support', () => {
 
     test.beforeEach(async () => {
         testRun++;
+        getComputedStyle = Neo.main.DomAccess.getComputedStyle;
+        Neo.main.DomAccess.getComputedStyle = async () => ({});
 
         store = Neo.create(TestStore, {
             autoInitRecords: true,
@@ -83,6 +85,7 @@ test.describe('Neo.component.Gallery InternalId Support', () => {
     test.afterEach(() => {
         gallery?.destroy();
         store?.destroy();
+        Neo.main.DomAccess.getComputedStyle = getComputedStyle;
     });
 
     test('Selection change should work with internalId', async () => {

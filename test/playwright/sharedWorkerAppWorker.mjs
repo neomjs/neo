@@ -19,9 +19,17 @@
 async function readPageAppWorkerUrl(page) {
     try {
         return await page.evaluate(() => {
-            const app = globalThis.Neo?.worker?.Manager?.workers?.app;
+            const neo = globalThis.Neo,
+                  app = neo?.worker?.Manager?.workers?.app;
 
-            return app ? new URL((app.basePath || globalThis.Neo.config.workerBasePath) + app.fileName, document.baseURI).href : null
+            if (!app) {
+                return null
+            }
+
+            const {buildId, workerBasePath} = neo.config,
+                  buildQuery                = buildId ? `?buildId=${encodeURIComponent(buildId)}` : '';
+
+            return new URL((app.basePath || workerBasePath) + app.fileName + buildQuery, document.baseURI).href
         })
     } catch {
         return null

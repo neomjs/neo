@@ -92,13 +92,13 @@ async function bootGallery(page, neuralLink) {
 /**
  * @summary Builds the same one-contact stroke for Engine and browser replay, in target-relative CSS pixels.
  * The finger rests for the last quarter of `duration` before its terminal, so the lift releases without velocity.
- * With `rest: false` it lifts while it still moves, sampled every `step` ms. At 32 ms, inside the swipe fit's
- * 40 ms sample gap, it is a flick; wider steps leave the fit without samples, so the stroke only drags.
+ * With `rest: false` it lifts while it still moves, sampled every `step` ms. At 16 ms (60 Hz cadence, well inside
+ * the swipe fit's 40 ms sample gap), it is a flick; wider steps leave the fit without samples, so the stroke only drags.
  * @param {Object} box
  * @param {Object} options
  * @returns {Object[]}
  */
-function stroke(box, {compact=false, direction='left', duration=64, rest=true, step=32, terminal='up'}={}) {
+function stroke(box, {compact=false, direction='left', duration=64, rest=true, step=16, terminal='up'}={}) {
     const vertical = direction === 'up',
           fromX    = vertical ? 0.5 : direction === 'left' ? 0.8 : 0.2,
           toX      = vertical ? 0.5 : 1 - fromX,
@@ -165,7 +165,7 @@ for (const provider of ['engine', 'browser']) {
               flick                                 = async direction => {
                   // The browser replay reads each move right after CDP's ack, and Chromium delivers a second,
                   // non-blocking touchmove after that read: its flick is the one-move stroke it can observe.
-                  const frames = stroke(box, provider === 'browser' ? {compact: true, direction} : {direction, duration: 160, rest: false});
+                  const frames = stroke(box, provider === 'browser' ? {compact: true, direction} : {direction, duration: 160, rest: false, step: 16});
 
                   expectReplay(await replay(provider, frames), provider, frames.length);
                   return Math.trunc(Math.abs(frames.at(-1).contacts[0].x - frames[0].contacts[0].x) / spacing)

@@ -8,6 +8,15 @@
         padding: 24px 0 8px;
     }
 
+    .portal-examples-group-controls {
+        gap     : 8px 12px;
+        overflow: visible;
+    }
+
+    .portal-examples-group-empty {
+        margin: 16px 0 32px;
+    }
+
     .portal-examples-list.neo-list {
         overflow: visible;
         padding : 14px 0 32px;
@@ -44,6 +53,10 @@
         margin     : 16px 0 0;
     }
 
+    .portal-examples-section-intro {margin-top: 16px}
+    .portal-examples-section-intro .portal-examples-kind-heading {margin: 0}
+    .portal-examples-jump-tiles {display: none}
+
     @media (max-width: 640px) {
         padding: 0 16px;
 
@@ -51,9 +64,17 @@
             padding: 14px 0 4px;
         }
 
+        .portal-examples-group-controls {
+            width: 100%;
+        }
+
         .portal-examples-kind-heading {
             margin: 12px 0 0;
         }
+
+        .portal-examples-section-intro {margin-top: 12px}
+        .portal-examples-jump-tiles {display: inline-flex; min-height: 44px}
+        .portal-examples-kind-heading[tabindex="-1"] {scroll-margin-block-start: 8px}
 
         .portal-examples-list.neo-list {
             padding: 10px 0 24px;

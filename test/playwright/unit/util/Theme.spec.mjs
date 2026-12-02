@@ -41,6 +41,16 @@ test.describe('Neo.util.Theme resolveStartTheme', () => {
         expect(resolveStartTheme({prefersDarkTheme: false, themes, url})).toBe('neo-theme-light');
     });
 
+    test('an unavailable peer theme opens a configured theme of the same scheme before the OS preference', () => {
+        for (const [family, scheme] of [['emmy', 'dark'], ['emmy', 'light'], ['another-family', 'dark']]) {
+            const url = new URL('https://neomjs.com/?theme=neo-theme-' + family + '-' + scheme);
+            for (const prefix of ['neo-theme-', 'neo-theme-neo-']) {
+                const opposite = scheme === 'light' ? 'dark' : 'light';
+                expect(resolveStartTheme({prefersDarkTheme: scheme === 'light', themes: [prefix + opposite, prefix + scheme], url})).toBe(prefix + scheme)
+            }
+        }
+    });
+
     test('opens a requested Neo Dark on the classic Dark when only that one is configured', () => {
         const url = new URL('https://neomjs.com/?theme=neo-theme-neo-dark');
 
