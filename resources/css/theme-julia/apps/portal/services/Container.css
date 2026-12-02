@@ -1,0 +1,4 @@
+/* Campanile Portal Services: crisp unblurred masonry headline without neon text shadow. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-portal-services-headline-text-shadow: none;
+}

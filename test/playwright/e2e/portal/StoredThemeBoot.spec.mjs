@@ -137,6 +137,36 @@ test.describe('portal stored theme at boot', () => {
         expect(await page.evaluate(key => localStorage.getItem(key), STORAGE_KEY)).toBe(LIGHT)
     });
 
+    test('an explicit Campanile Dark URL overrides stored portalTheme on both surfaces with readable contrast', async ({page}) => {
+        await seedStoredTheme(page, LIGHT);
+        await page.goto('/apps/portal/index.html?theme=neo-theme-julia-dark');
+        await booted(page);
+        const {body, viewport} = await readSurfaces(page);
+        expect(body.theme).toEqual(['neo-theme-julia-dark']);
+        expect(viewport.theme).toEqual(['neo-theme-julia-dark']);
+        expect(contrastRatio(viewport.background, viewport.color)).toBeGreaterThan(3);
+        expect(await page.evaluate(key => localStorage.getItem(key), STORAGE_KEY)).toBe(LIGHT)
+    });
+
+    test('Campanile Light keeps readable contrast on Portal Home hero MagicMoveText', async ({page}) => {
+        await seedStoredTheme(page, 'neo-theme-julia-light');
+        await page.goto(PORTAL);
+        await booted(page);
+        const hero = page.locator('.portal-home-hero-content .neo-magic-move-text');
+        await expect(hero).toBeVisible({timeout: 20000});
+        const {viewport} = await readSurfaces(page),
+              heroColor  = await hero.evaluate(el => {
+                  const canvas = document.createElement('canvas'),
+                        ctx    = canvas.getContext('2d', {willReadFrequently: true});
+                  canvas.width = canvas.height = 1;
+                  ctx.fillStyle = getComputedStyle(el).color;
+                  ctx.fillRect(0, 0, 1, 1);
+                  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+                  return `rgb(${r}, ${g}, ${b})`
+              });
+        expect(contrastRatio(viewport.background, heroColor)).toBeGreaterThan(4.5)
+    });
+
     test('an unconfigured stored class falls back to the normal boot appearance', async ({page}) => {
         await seedStoredTheme(page, 'neo-theme-retired');
         await page.goto(PORTAL);

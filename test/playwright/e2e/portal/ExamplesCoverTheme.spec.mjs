@@ -69,15 +69,17 @@ test.describe('Portal example cover themes', () => {
         await expect(item).toHaveClass(/neo-selected/)
     });
 
-    test('Amber Thread Light requests the light partner of a paired Portal cover', async ({page}) => {
-        await page.setViewportSize({width: 1440, height: 900});
-        await page.addInitScript(() => localStorage.setItem('portalTheme', 'neo-theme-emmy-light'));
-        const requests = await interceptPair(page);
-        await page.goto(`${PORTAL}#/examples/board`);
-        await expect(page.locator('.neo-viewport.neo-theme-emmy-light')).toBeVisible();
-        await expect.poll(() => url(image(card(page)))).toContain(LIGHT_IMAGE);
-        await expect.poll(() => requests).toContain(LIGHT_IMAGE)
-    });
+    for (const [label, theme] of [['Amber Thread Light', 'neo-theme-emmy-light'], ['Campanile Light', 'neo-theme-julia-light']]) {
+        test(`${label} requests the light partner of a paired Portal cover`, async ({page}) => {
+            await page.setViewportSize({width: 1440, height: 900});
+            await page.addInitScript(value => localStorage.setItem('portalTheme', value), theme);
+            const requests = await interceptPair(page);
+            await page.goto(`${PORTAL}#/examples/board`);
+            await expect(page.locator(`.neo-viewport.${theme}`)).toBeVisible();
+            await expect.poll(() => url(image(card(page)))).toContain(LIGHT_IMAGE);
+            await expect.poll(() => requests).toContain(LIGHT_IMAGE)
+        })
+    }
 
     test('a legacy catalog record keeps its base image across a theme change', async ({page, context}) => {
         await page.setViewportSize({width:1440, height:900});
