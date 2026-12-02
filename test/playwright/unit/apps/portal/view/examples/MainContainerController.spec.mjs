@@ -260,6 +260,7 @@ test.describe('Portal examples overview and group pages', () => {
         expect(pageIds(view, 'components')).toEqual(shown('dist_prod').cards);
         expect(tileIds(view, 'components')).toEqual(shown('dist_prod').tiles);
         expect([heading('cards-heading').hidden, heading('tiles-heading').hidden, heading('tiles-heading').text]).toEqual([false, false, 'Components']);
+        expect(heading('jump-tiles').text).toBe('Jump to Components');
 
         // the same rule publishes a tile and a card: a build that cannot open the tile drops it from both counts
         view.getController().onSelectBuild({id: 'dist_esm'});

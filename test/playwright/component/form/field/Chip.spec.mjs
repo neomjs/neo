@@ -133,6 +133,31 @@ test.describe('Neo.form.field.Chip', () => {
         await expect.poll(getValueLength).toBe(0)
     });
 
+    test('the inline outline admits a pointer to a chip and its text label still focuses the input', async ({page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+        await page.evaluate(id => Neo.worker.App.setConfigs({
+            id, labelPosition: 'inline', value: ['alpha', 'beta'], width: 300
+        }), componentId);
+
+        const field  = page.locator(`#${componentId}`),
+              remove = field.getByRole('button', {name: 'Remove Alpha'});
+
+        await expect(remove).toBeVisible();
+        await expect.poll(() => remove.evaluate(button => {
+            const box = button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+        })).toBe(true);
+
+        await remove.click();
+        await expect(remove).toHaveCount(0);
+        await expect(field.getByRole('button', {name: 'Remove Beta'})).toBeVisible();
+        const listId = await field.locator('.neo-chip-field-values').getAttribute('id');
+        await expect.poll(() => page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'selectedKeys'}), listId))
+            .toEqual(['beta']);
+        await field.locator('.neo-textfield-label').click();
+        await expect(field.getByRole('combobox')).toBeFocused()
+    });
+
     test('removing one chip updates and activates the recycled survivor', async ({page}) => {
         await page.evaluate(id => Neo.worker.App.setConfigs({
             id,
