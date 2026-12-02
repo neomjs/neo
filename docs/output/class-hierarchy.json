@@ -666,6 +666,7 @@
  "Portal.store.Tickets": "Neo.data.Store",
  "Portal.store.TimelineSections": "Portal.store.ContentSections",
  "Portal.store.Videos": "Neo.data.Store",
+ "Portal.view.AppearanceButton": "Neo.button.ThemeSwitcher",
  "Portal.view.HeaderToolbar": "Neo.app.header.Toolbar",
  "Portal.view.Viewport": "Neo.container.Viewport",
  "Portal.view.ViewportController": "Neo.controller.Component",

@@ -127,6 +127,26 @@ function contrastRatio(a, b) {
 }
 
 test.describe('portal stored theme at boot', () => {
+    test('an explicit supported URL beats storage for this visit and leaves the preference intact', async ({page}) => {
+        await seedStoredTheme(page, LIGHT);
+        await page.goto('/apps/portal/index.html?theme=neo-theme-emmy-dark');
+        await booted(page);
+        const {body, viewport} = await readSurfaces(page);
+        expect(body.theme).toEqual(['neo-theme-emmy-dark']);
+        expect(viewport.theme).toEqual(['neo-theme-emmy-dark']);
+        expect(await page.evaluate(key => localStorage.getItem(key), STORAGE_KEY)).toBe(LIGHT)
+    });
+
+    test('an unconfigured stored class falls back to the normal boot appearance', async ({page}) => {
+        await seedStoredTheme(page, 'neo-theme-retired');
+        await page.goto(PORTAL);
+        await booted(page);
+        await expect(page.getByRole('button', {name: 'Theme: Neo Dark', exact: true})).toBeVisible();
+        const {body, viewport} = await readSurfaces(page);
+        expect(body.theme).toEqual([DARK]);
+        expect(viewport.theme).not.toContain('neo-theme-retired')
+    });
+
     test('the no-preference default boots dark on both surfaces', async ({page}) => {
         await seedStoredTheme(page, null);
         await page.goto(PORTAL);

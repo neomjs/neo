@@ -1,7 +1,8 @@
+import AppearanceButton  from './AppearanceButton.mjs';
 import BaseHeaderToolbar from '../../../src/app/header/Toolbar.mjs';
 
 /**
- * @summary Portal top navigation bar keeping the logo, four section links, and Theme/GitHub/Discord actions on one 58px row across desktop and phone viewports.
+ * @summary Portal navigation with a theme menu on every screen and a separate one-click scheme toggle on desktop.
  * @class Portal.view.HeaderToolbar
  * @extends Neo.app.header.Toolbar
  */
@@ -58,7 +59,13 @@ class HeaderToolbar extends BaseHeaderToolbar {
             },
 
             items: [{
+                module   : AppearanceButton,
+                handler  : null,
+                reference: 'appearance-button',
+                tooltip  : {text: 'Choose appearance'}
+            }, {
                 ariaLabel: 'Switch Theme',
+                bind     : {hidden: data => data.size === 'x-small'},
                 handler  : 'onSwitchTheme',
                 iconCls  : 'fa-solid fa-moon',
                 reference: 'theme-switch-button',
