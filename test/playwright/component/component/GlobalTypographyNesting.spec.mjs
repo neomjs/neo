@@ -105,6 +105,46 @@ test.describe('Global element typography — a nested classic scope declines, an
         ).toBe(UA_MARK_BG)
     });
 
+    test('selection uses the neo roles and the nested classic scope uses system highlight colors', async ({page}) => {
+        const readSelection = (id, colors) => page.locator(`#${id}`).evaluate((node, styles) => {
+            // Resolve light-dark() through real color properties in the same theme scope.
+            const sample = document.createElement('span');
+            Object.assign(sample.style, styles);
+            node.append(sample);
+
+            const selection = getComputedStyle(node, '::selection'),
+                  expected  = getComputedStyle(sample),
+                  result    = {
+                      actual  : [selection.backgroundColor, selection.color],
+                      expected: [expected.backgroundColor, expected.color]
+                  };
+
+            sample.remove();
+            return result
+        }, colors);
+
+        await expect(async () => {
+            const {actual, expected} = await readSelection('outer-neo-h1', {
+                backgroundColor: 'var(--neo-color-background-selected)',
+                color          : 'var(--neo-color-text-default)'
+            });
+
+            expect(expected[0], 'Neo background role resolves to a painted color').not.toBe('rgba(0, 0, 0, 0)');
+            expect(actual, 'Neo selection matches both active roles').toEqual(expected)
+        }).toPass({timeout: 5000});
+
+        // Highlight pseudo-elements also inherit from ancestor highlights. Empty custom properties
+        // alone do not show that the nested scope stopped inheriting Neo's colors.
+        await expect(async () => {
+            const {actual, expected} = await readSelection('inner-classic-h1', {
+                backgroundColor: 'Highlight',
+                color          : 'HighlightText'
+            });
+
+            expect(actual, 'Nested classic selection matches both system colors').toEqual(expected)
+        }).toPass({timeout: 5000})
+    });
+
     // Both compositions are asserted, and keeping BOTH is the point. HighlightJs lazy-loads, so a
     // document without it is an ordinary state rather than an edge case — and a revision of this file
     // that composed the sheet into every specimen deleted the uncomposed arm and made a real
