@@ -603,9 +603,19 @@ class Collection extends Base {
 
         if (reset) {
             me.allItems?.clear();
+        } else if (me.allItems) {
+            // clear(false) must empty the filtered view without deleting those rows from the
+            // unfiltered snapshot — splice() would otherwise mirrorMutation() them out of allItems.
+            // Ordinary splice()/remove() still mirror.
+            me.skipAllItemsMirror = true
         }
 
-        me.splice(0, me.count);
+        try {
+            me.splice(0, me.count)
+        } finally {
+            delete me.skipAllItemsMirror
+        }
+
         me.initialIndexCounter = 0
     }
 
@@ -1736,7 +1746,8 @@ class Collection extends Base {
         // (the store's own synchronous `load` included) sees `allItems` holding the batch, and a
         // record hydrated inside a listener lands in both collections. The payload is the input
         // rows, because the projection filters nothing itself.
-        me.allItems?.mirrorMutation({addedItems: toAddArray, removedItems: toRemoveArray || removedItems});
+        // skipAllItemsMirror: set by clear(false) so a filtered-view clear keeps allItems intact.
+        !me.skipAllItemsMirror && me.allItems?.mirrorMutation({addedItems: toAddArray, removedItems: toRemoveArray || removedItems});
 
         if (me[updatingIndex] === 0) {
             me.count = me._items.length;
