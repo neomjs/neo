@@ -57,3 +57,30 @@ test('a failed edition load can be retried on a phone opening directly in Helix'
     await expect(page.locator('.marbling-register')).toContainText('Paper 017');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 });
+
+test('the inside panorama flips the print faces and restores the adjusted outside view', async ({page, context}) => {
+    await serveEdition(context);
+    await page.goto(route + '?view=helix&paper=83');
+    const coil  = page.locator('.neo-helix'), flip = page.getByRole('button', {name: 'Flip cards'}),
+          range = page.getByRole('slider', {name: /Far-side opacity/}),
+          pose  = () => coil.locator('.neo-helix-item').first().evaluate(node => node.style.transform);
+    await expect(coil.locator('.neo-selected .marbling-slip-title span')).toHaveText('083');
+    await range.focus();
+    await page.keyboard.press('End');
+    await expect.poll(() => coil.locator('.neo-helix-item').evaluateAll(nodes =>
+        nodes.every(node => Number(node.style.opacity) === 1))).toBe(true);
+    const previous = await pose();
+    await flip.click();
+    await expect(flip).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(pose).not.toBe(previous);
+    await flip.click();
+    await expect.poll(pose).toBe(previous);
+    await page.getByRole('button', {name: 'Enter panorama'}).click();
+    await expect(flip).toHaveAttribute('aria-pressed', 'true');
+    await expect(range).toHaveValue('90');
+    await expect.poll(pose).not.toBe(previous);
+    await page.getByRole('button', {name: 'Restore view'}).click();
+    await expect(flip).toHaveAttribute('aria-pressed', 'false');
+    await expect(range).toHaveValue('100');
+    await expect.poll(pose).toBe(previous)
+});

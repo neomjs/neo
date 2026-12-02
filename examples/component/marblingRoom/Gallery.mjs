@@ -10,8 +10,8 @@ class Gallery extends BaseGallery {
     static config = {
         /** @member {String} className='Neo.examples.component.marblingRoom.Gallery' */
         className: 'Neo.examples.component.marblingRoom.Gallery',
-        /** @member {Number} itemHeight=174 */
-        itemHeight: 174,
+        /** @member {Number} itemHeight=194 */
+        itemHeight: 194,
         /** @member {Number} itemWidth=168 */
         itemWidth: 168
     }

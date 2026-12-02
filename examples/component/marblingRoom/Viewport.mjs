@@ -1,13 +1,14 @@
-import Button            from '../../../src/button/Base.mjs';
-import ThemeSwitcher     from '../../../src/button/ThemeSwitcher.mjs';
-import Component         from '../../../src/component/Base.mjs';
-import Image             from '../../../src/component/Image.mjs';
-import Container         from '../../../src/container/Base.mjs';
-import BaseViewport      from '../../../src/container/Viewport.mjs';
-import StateProvider     from '../../../src/state/Provider.mjs';
-import Gallery           from './Gallery.mjs';
-import Helix             from './Helix.mjs';
-import {edition, number} from './paper.mjs';
+import Button                      from '../../../src/button/Base.mjs';
+import ThemeSwitcher               from '../../../src/button/ThemeSwitcher.mjs';
+import Component                   from '../../../src/component/Base.mjs';
+import Image                       from '../../../src/component/Image.mjs';
+import Container                   from '../../../src/container/Base.mjs';
+import BaseViewport                from '../../../src/container/Viewport.mjs';
+import Range                       from '../../../src/form/field/Range.mjs';
+import StateProvider               from '../../../src/state/Provider.mjs';
+import Gallery                     from './Gallery.mjs';
+import Helix                       from './Helix.mjs';
+import {edition, number, paperUrl} from './paper.mjs';
 
 /**
  * @class Neo.examples.component.marblingRoom.Viewport
@@ -40,8 +41,18 @@ class Viewport extends BaseViewport {
                             bind: {pressed: data => data.mode === 'helix', disabled: data => !data.ready}}
                     ]},
                     {module: Container, reference: 'stage', cls: ['marbling-stage'], layout: 'base'},
+                    {module: Container, cls: ['marbling-coil-controls'], layout: 'base',
+                        bind: {hidden: data => data.mode !== 'helix'}, items: [
+                            {module: Button, handler: 'up.togglePanorama', bind: {disabled: data => !data.coilReady,
+                                text: data => data.panorama ? 'Restore view' : 'Enter panorama'}},
+                            {module: Button, text: 'Flip cards', handler: 'up.flipCards',
+                                bind: {disabled: data => !data.coilReady, pressed: 'flipped'}},
+                            {module: Range, labelText: 'Far-side opacity (%)', labelPosition: 'top',
+                                minValue: 0, maxValue: 100, stepSize: 5, showResultInLabel: true, useInputEvent: true,
+                                bind    : {value: 'farOpacity', disabled: data => !data.coilReady}, listeners: {change: 'up.setFarOpacity'}}
+                        ]},
                     {module: Component, cls: ['marbling-guide'], bind: {text: data => data.mode === 'helix' ?
-                        'Drag to rotate. Pinch to zoom. Select a paper for a closer look.' :
+                        'Scroll sideways or drag on touch to rotate. Wheel or pinch to zoom.' :
                         'Swipe across the wall or use the arrow keys. Pinch to zoom.'}}
                 ]
             }, {
@@ -70,7 +81,8 @@ class Viewport extends BaseViewport {
         /** @member {Object} stateProvider Owns the reading desk independently in each open window. */
         stateProvider: {module: StateProvider, data: {
             failed    : false, imageUrl: null, ink: '', inkStyle: {}, mode: '', note: '', description: '',
-            plateLabel: '', ready: false, series: '', status: 'Loading the paper collection…'
+            plateLabel: '', ready: false, series: '', status: 'Loading the paper collection…',
+            coilReady : false, farOpacity: 30, flipped: false, panorama: false
         }}
     }
 
@@ -128,15 +140,16 @@ class Viewport extends BaseViewport {
                 ]}},
                 ...(gallery ? {amountRows: 4, selectOnMount: false, focusOnMount: false,
                     swipeNavigation: true, pinchZoom: {minimumZ: -2200, maximumZ: 200}, translateZ: -220} :
-                    {deltaY: .72, itemAngle: 10, radius: 1120, translateZ: -1420, followSelection: true,
-                        gestureBounds: {translateZ: [-3000, -580]}})
+                    {deltaY: .72, itemAngle: 10, radius: 1120, translateX: -245, translateY: -150,
+                        translateZ     : -1420, mouseWheelDeltaX: .8, mouseWheelDeltaY: 2, maxOpacity: 1,
+                        followSelection: true, gestureBounds: {translateZ: [-3500, 2300]}})
             });
             scene.vdom.tabIndex = 0;
             scene.on('select', ({record}) => {
                 if (record && scene === me.scene) me.showPaper(record.id)
             }, me);
             if (!gallery) scene.on('itemsMounted', () => {
-                me.helixReady = true;
+                provider.setData('coilReady', true);
                 if (scene === me.scene) scene.selectionModel.select(me.paperId)
             }, me, {once: true});
         } else {
@@ -144,6 +157,45 @@ class Viewport extends BaseViewport {
         }
         me.scene = scene;
         me.showPaper(me.paperId)
+    }
+
+    /** @summary Reverses the printed faces using Helix's native 180-degree flip. */
+    flipCards() {
+        const coil = this.scene;
+        if (coil instanceof Helix && this.getStateProvider().getData('coilReady')) {
+            coil.flipped = !coil.flipped;
+            this.getStateProvider().setData('flipped', coil.flipped)
+        }
+    }
+
+    /**
+     * @summary Edits the far end of Helix's rotation-dependent opacity gradient.
+     * @param {Object} data
+     */
+    setFarOpacity({value}) {
+        const coil = this.scene;
+        if (coil instanceof Helix && this.getStateProvider().getData('coilReady')) {
+            coil.minOpacity = value / 100;
+            this.getStateProvider().setData('farOpacity', value)
+        }
+    }
+
+    /** @summary Saves the current coil settings before stepping inside. Restore returns the
+     * visitor to their previous zoom, orientation, film opacity and face direction.
+     */
+    togglePanorama() {
+        const me = this, coil = me.scene, provider = me.getStateProvider();
+        if (!(coil instanceof Helix) || !provider.getData('coilReady')) return;
+        if (me.outsideView) {
+            coil.set(me.outsideView);
+            me.outsideView = null
+        } else {
+            const {translateZ, rotationAngle, flipped, minOpacity, followSelection} = coil;
+            me.outsideView = {translateZ, rotationAngle, flipped, minOpacity, followSelection};
+            coil.set({translateZ: 1670, rotationAngle: rotationAngle - 180,
+                flipped: true, minOpacity: .90, followSelection: false})
+        }
+        provider.setData({panorama: Boolean(me.outsideView), flipped: coil.flipped, farOpacity: Math.round(coil.minOpacity * 100)})
     }
 
     /** @summary Advances within the print register, wrapping across its last leaf. */
@@ -169,12 +221,12 @@ class Viewport extends BaseViewport {
         const me = this, paper = me.papers[id-1], code = number(id);
         if (!paper) return;
         me.paperId = id;
-        if ((me.helixReady || me.scene instanceof Gallery) && me.scene.selectionModel.items[0] !== id) {
+        if ((me.scene instanceof Gallery || me.getStateProvider().getData('coilReady')) && me.scene.selectionModel.items[0] !== id) {
             me.scene.selectionModel.select(id)
         }
         me.getStateProvider().setData({
             description: `${paper.series} in ${paper.ink}, pull ${paper.pull}`,
-            imageUrl   : edition + 'paper-' + code + '.webp', series: paper.series, ink: paper.ink,
+            imageUrl   : paperUrl(id), series: paper.series, ink: paper.ink,
             plateLabel : 'Paper ' + code + ' / ' + me.papers.length + '   ·   Pull ' + paper.pull + ' of 4',
             note       : paper.note, inkStyle: {backgroundImage: 'linear-gradient(90deg, ' +
                 paper.colors.map((color, i) => color + ' ' + i*20 + '% ' + (i+1)*20 + '%').join(', ') + ')'}

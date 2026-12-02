@@ -13,6 +13,13 @@ export const edition = 'https://raw.githubusercontent.com/neomjs/pages/c6cd0189a
 export const number = id => String(id).padStart(3, '0');
 
 /**
+ * @summary Returns the image shared by a raised slip and the reader's close-up.
+ * @param {Number} id
+ * @returns {String}
+ */
+export const paperUrl = id => edition + 'paper-' + number(id) + '.webp';
+
+/**
  * @summary Populates the native item wrapper without changing its perspective transform or selection id.
  * The thumbnail atlases each contain five ink columns by four pulls. Their full-resolution counterparts
  * are fetched individually by the detail view.
@@ -27,8 +34,9 @@ export function paperCard(item, paper, id) {
     item.cn = [{id: id + '_paper', cls: ['neo-item-wrapper', 'marbling-slip'], cn: [
         {cls: ['marbling-slip-title'], cn: [{tag: 'b', text: paper.series}, {tag: 'span', text: number(paper.id)}]},
         {cls: ['marbling-sample'], style: {
-            backgroundImage   : `url("${edition}${paper.sheet}")`,
-            backgroundPosition: `${paper.column * 25}% ${paper.row * 100 / 3}%`
+            '--marbling-atlas'   : `url("${edition}${paper.sheet}")`,
+            '--marbling-position': `${paper.column * 25}% ${paper.row * 100 / 3}%`,
+            '--marbling-original': `url("${paperUrl(paper.id)}")`
         }},
         {cls: ['marbling-slip-foot'], cn: [{tag: 'span', text: paper.ink}]}
     ]}];

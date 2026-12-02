@@ -25,14 +25,29 @@
 .marbling-ink-strip {height: 7px; width: 110px}
 .marbling-note {line-height: 1.5; max-width: 42ch}
 .marbling-paging {border-top: 1px solid var(--neo-color-border-default); padding: 12px 0 0}
-.marbling-stage .marbling-slip {box-sizing: border-box; height: 174px; overflow: hidden; width: 168px}
+.marbling-stage .marbling-slip {box-sizing: border-box; height: 194px; overflow: hidden; width: 168px}
 .marbling-slip-title {align-items: center; background: #f7eedc; color: #242927; display: flex; gap: 4px; height: 22px; justify-content: space-between; padding-inline: 8px}
-.marbling-slip-title b {font: 600 12px/1.2 Georgia, serif}
+.marbling-slip-title b {font: 600 13px/1.2 Georgia, serif}
 .marbling-slip-title span, .marbling-slip-foot span {font: 500 9px/1 var(--neo-font-family-mono)}
-.marbling-sample {background-repeat: no-repeat; background-size: 500% 400%; height: 112px}
-.marbling-slip-foot {background: color-mix(in srgb, var(--neo-color-border-brand) 28%, transparent); border: 1px solid rgb(237 216 163 / 55%); box-sizing: border-box; height: 40px; padding: 4px 7px; text-align: left}
-.marbling-slip-foot span {background: #f7eedc; color: #242927; display: inline-block; padding: 3px 4px}
-.marbling-stage .neo-helix .neo-helix-item {background: transparent; height: 174px; width: 168px}
+.marbling-sample {background: var(--marbling-atlas) var(--marbling-position) / 500% 400% no-repeat; height: 112px}
+.marbling-stage .neo-selected .marbling-sample {background: var(--marbling-original) center / cover no-repeat}
+.marbling-slip-foot {
+    align-items: end;
+    background: linear-gradient(110deg, color-mix(in srgb, var(--neo-color-border-brand) 36%, transparent), color-mix(in srgb, var(--neo-color-border-brand) 22%, transparent) 65%);
+    border: 1px solid rgb(248 231 186 / 82%);
+    border-bottom-width: 2px;
+    border-radius: 0 0 4px 4px;
+    box-sizing: border-box;
+    display: flex;
+    height: 60px;
+    justify-content: end;
+}
+.marbling-slip-foot span {background: #f7eedc; color: #242927; padding: 3px 5px}
+.marbling-stage .neo-helix .neo-helix-item {background: transparent; height: 194px; width: 168px}
+.marbling-stage .neo-helix > .container {left: 50%; top: 50%}
+.marbling-coil-controls {align-items: center; display: flex; flex-wrap: wrap; gap: 8px; overflow: visible; padding-top: 12px}
+.marbling-coil-controls .neo-button {margin: 0; min-height: 36px}
+.marbling-coil-controls .neo-rangefield {flex: 1 1 175px; min-width: 140px}
 .marbling-stage .neo-gallery .neo-selected .neo-item-wrapper {opacity: 1}
 @media (max-width: 760px) {
     .marbling-mast {column-gap: 8px; padding: 14px 0}
@@ -40,7 +55,8 @@
     .marbling-workspace {gap: 16px; grid-template-columns: minmax(0, 1fr); margin-top: 12px}
     .marbling-stage {height: clamp(260px, 47svh, 480px)}
     .marbling-detail {grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)}
-    .marbling-register, .marbling-note, .marbling-paging {grid-column: 1 / -1}
-    .marbling-proof {grid-column: 1; grid-row: 2 / span 3}
-    .marbling-detail h2, .marbling-ink, .marbling-ink-strip {align-self: center; grid-column: 2}
+    .marbling-register, .marbling-detail h2, .marbling-paging {grid-column: 1 / -1}
+    .marbling-detail h2 {grid-row: 2}
+    .marbling-proof {grid-column: 1; grid-row: 3 / span 3}
+    .marbling-ink, .marbling-ink-strip, .marbling-note {align-self: center; grid-column: 2}
 }
