@@ -14,6 +14,7 @@ import * as core       from '../../../../src/core/_export.mjs';
 import Collection      from '../../../../src/collection/Base.mjs';
 import Model           from '../../../../src/data/Model.mjs';
 import RecordFactory   from '../../../../src/data/RecordFactory.mjs';
+import Store           from '../../../../src/data/Store.mjs';
 import InstanceManager from '../../../../src/manager/Instance.mjs';
 
 /**
@@ -449,5 +450,152 @@ test.describe.serial('Neo.collection.Base', () => {
         expect(isFilteredCalls).toBe(2);
         expect(collection.count).toBe(2);
         expect(collection.allItems.count).toBe(4);
+    });
+});
+
+/**
+ * @summary clear(false) must empty the filtered view without deleting those rows from allItems.
+ * clear(true) still clears both; ordinary splice/remove still mirrors.
+ */
+test.describe('Neo.collection.Base — clear(false) preserves allItems', () => {
+    const created = [];
+
+    test.afterEach(() => {
+        created.splice(0).forEach(instance => instance.destroy())
+    });
+
+    function filteredCollection() {
+        const collection = Neo.create(Collection, {
+            keyProperty: 'id',
+            items      : [
+                {id: 1, group: 'a'},
+                {id: 2, group: 'a'},
+                {id: 3, group: 'b'}
+            ]
+        });
+
+        created.push(collection);
+        collection.filters = [{property: 'group', value: 'a'}];
+
+        expect(collection.count).toBe(2);
+        expect(collection.allItems.count).toBe(3);
+
+        return collection
+    }
+
+    test('clear(false) empties the filtered view, fires mutate, and leaves allItems intact', () => {
+        const collection    = filteredCollection();
+        let   mutatePayload = null;
+
+        collection.on('mutate', data => {
+            mutatePayload = data
+        });
+
+        collection.clear(false);
+
+        expect(collection.count).toBe(0);
+        expect(collection.map.size).toBe(0);
+        expect(collection.allItems.count).toBe(3);
+        expect(collection.allItems.items.map(item => item.id)).toEqual([1, 2, 3]);
+        expect(mutatePayload?.removedItems?.map(item => item.id)).toEqual([1, 2]);
+
+        collection.clearFilters();
+
+        expect(collection.count).toBe(3);
+        expect(collection.items.map(item => item.id)).toEqual([1, 2, 3])
+    });
+
+    test('clear(true) / clear() clears both the filtered view and allItems', () => {
+        const collection = filteredCollection();
+
+        collection.clear(true);
+
+        expect(collection.count).toBe(0);
+        expect(collection.map.size).toBe(0);
+        expect(collection.allItems.count).toBe(0);
+
+        const collection2 = filteredCollection();
+
+        collection2.clear();
+
+        expect(collection2.count).toBe(0);
+        expect(collection2.allItems.count).toBe(0)
+    });
+
+    test('clearSilent(false) preserves allItems; clearSilent(true) clears both; neither fires mutate', () => {
+        const collection  = filteredCollection();
+        let   mutateCount = 0;
+
+        collection.on('mutate', () => mutateCount++);
+
+        collection.clearSilent(false);
+
+        expect(collection.count).toBe(0);
+        expect(collection.map.size).toBe(0);
+        expect(collection.allItems.count).toBe(3);
+        expect(mutateCount).toBe(0);
+
+        const collection2 = filteredCollection();
+
+        collection2.on('mutate', () => mutateCount++);
+        collection2.clearSilent(true);
+
+        expect(collection2.count).toBe(0);
+        expect(collection2.allItems.count).toBe(0);
+        expect(mutateCount).toBe(0)
+    });
+
+    test('ordinary splice(0, count) / remove() on a filtered collection still mirrors into allItems', () => {
+        const collection = filteredCollection();
+
+        collection.splice(0, collection.count);
+
+        expect(collection.count).toBe(0);
+        expect(collection.allItems.count).toBe(1);
+        expect(collection.allItems.items.map(item => item.id)).toEqual([3]);
+
+        const collection2 = filteredCollection();
+
+        collection2.remove(collection2.get(1));
+
+        expect(collection2.count).toBe(1);
+        expect(collection2.allItems.count).toBe(2);
+        expect(collection2.allItems.map.has(1)).toBe(false);
+        expect(collection2.allItems.map.has(2)).toBe(true);
+        expect(collection2.allItems.map.has(3)).toBe(true)
+    });
+
+    test('clear(false) on a filtered Store leaves allItems intact for clearFilters()', () => {
+        const store = Neo.create(Store, {
+            keyProperty: 'id',
+            model      : {
+                module: Model,
+                fields: [
+                    {name: 'id',    type: 'Integer'},
+                    {name: 'group', type: 'String'}
+                ]
+            },
+            data: [
+                {id: 1, group: 'a'},
+                {id: 2, group: 'a'},
+                {id: 3, group: 'b'}
+            ]
+        });
+
+        created.push(store);
+        store.filters = [{property: 'group', value: 'a'}];
+
+        expect(store.count).toBe(2);
+        expect(store.allItems.count).toBe(3);
+
+        store.clear(false);
+
+        expect(store.count).toBe(0);
+        expect(store.allItems.count).toBe(3);
+
+        store.clearFilters();
+
+        expect(store.count).toBe(3);
+        expect(store.items.map(item => item.id)).toEqual([1, 2, 3])
     });
 });

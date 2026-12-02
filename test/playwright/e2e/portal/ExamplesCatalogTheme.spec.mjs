@@ -1,4 +1,5 @@
 import {expect, test} from '../../fixtures.mjs';
+import {selectBuild}  from '../utils/portalExamplesCatalog.mjs';
 
 /**
  * @summary An example opens on the theme of the catalog that launched it. Each launch link carries the
@@ -60,13 +61,29 @@ async function startThemeOf(context, href) {
     expect(response?.status(), href).toBe(200);
     await expect(viewport).toHaveClass(/\bneo-theme-/);
 
-    const theme = (await viewport.getAttribute('class')).split(/\s+/).find(cls => THEMES.includes(cls));
+    const theme = (await viewport.getAttribute('class')).split(/\s+/).find(cls => cls.startsWith('neo-theme-'));
 
     await example.close();
     return theme
 }
 
 test.describe('Examples catalog: an example opens on the catalog\'s theme', () => {
+    for (const [theme, width, height] of [['neo-theme-sophie-dark', 390, 844], [LIGHT, 1440, 900]]) {
+        test(`Copper Signal Desk opens in ${theme} at ${width}px`, async ({page, neuralLink, context}) => {
+            await page.setViewportSize({width, height});
+            await bootCatalog(page, neuralLink, theme);
+            await page.goto(`${PORTAL}#/examples/apps`);
+            await selectBuild(page, 'Dev mode');
+
+            const card = page.locator(`${CARDS} [data-record-id="copper-signal-desk"]`),
+                  link = card.getByRole('link', {name: 'Copper Signal Desk', exact: true});
+
+            await expect(card).toBeVisible();
+            await expect(link).toHaveAttribute('href', `https://neomjs.com/examples/theme/copperSignalDesk/index.html?theme=${theme}`);
+            expect(await startThemeOf(context, await link.getAttribute('href'))).toBe(theme)
+        })
+    }
+
     for (const [label, prefix] of [['Amber Thread', 'neo-theme-emmy-'], ['Campanile', 'neo-theme-julia-']]) {
         for (const scheme of ['light', 'dark']) {
             test(`${label} ${scheme} opens a Neo-only example in the matching scheme`, async ({page, neuralLink, context}) => {

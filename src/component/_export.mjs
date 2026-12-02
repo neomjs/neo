@@ -8,6 +8,7 @@ import Gallery           from './Gallery.mjs';
 import Helix             from './Helix.mjs';
 import Label             from './Label.mjs';
 import MonthYearSelector from './MonthYearSelector.mjs';
+import Slider            from './Slider.mjs';
 import Sparkline         from './Sparkline.mjs';
 
-export {Component, BoxLabel, Chip, Circle, DateSelector, EmptyState, Gallery, Helix, Label, MonthYearSelector, Sparkline};
+export {Component, BoxLabel, Chip, Circle, DateSelector, EmptyState, Gallery, Helix, Label, MonthYearSelector, Slider, Sparkline};

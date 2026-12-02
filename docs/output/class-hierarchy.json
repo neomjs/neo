@@ -201,6 +201,7 @@
  "Neo.component.MonthYearSelector": "Neo.component.Base",
  "Neo.component.Process": "Neo.component.Base",
  "Neo.component.Progress": "Neo.component.Base",
+ "Neo.component.Slider": "Neo.component.Base",
  "Neo.component.Sparkline": "Neo.component.Canvas",
  "Neo.component.Splitter": "Neo.component.Base",
  "Neo.component.StatusBadge": "Neo.component.Base",

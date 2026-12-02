@@ -61,6 +61,8 @@ class DragDrop extends Base {
          * @protected
          */
         gestureId: null,
+        /** @member {Object|null} unmeasuredMove=null Latest forwarded move awaiting its native proxy rectangle. */
+        unmeasuredMove: null,
         /**
          * @member {String} dragProxyCls='neo-dragproxy'
          */
@@ -446,6 +448,7 @@ class DragDrop extends Base {
 
         if (me.dragZoneId && !me.dragCancelled && (data?.gestureId == null || data.gestureId === me.gestureId)) {
             me.dragCancelled = true;
+            me.unmeasuredMove = null;
             me.dragResize?.cancel();
 
             DomEvents.sendMessageToApp({...data, dragZoneId: me.dragZoneId, type: 'drag:cancel'});
@@ -511,6 +514,7 @@ class DragDrop extends Base {
             dragProxyElement      : null,
             dragZoneId            : null,
             gestureId             : null,
+            unmeasuredMove        : null,
             dropZoneIdentifier    : null,
             initialScrollLeft     : 0,
             initialScrollTop      : 0,
@@ -655,7 +659,7 @@ class DragDrop extends Base {
                 proxyRect = new DOMRect(left, top, width, height);
             }
 
-            DomEvents.sendMessageToApp({
+            const move = {
                 ...me.getEventData(event),
                 dragZoneId: me.dragZoneId,
                 offsetX   : me.offsetX,
@@ -664,7 +668,9 @@ class DragDrop extends Base {
                 screenX,
                 screenY,
                 type      : 'drag:move'
-            })
+            };
+            me.unmeasuredMove = !proxyRect && !resizeLocally && me.gestureId != null ? move : null;
+            DomEvents.sendMessageToApp(move)
         }
     }
 
@@ -685,15 +691,16 @@ class DragDrop extends Base {
         me.dragZoneId = me.resolveDragZoneId(path);
 
         Object.assign(me, {
-            clientX      : event.detail.clientX,
-            clientY      : event.detail.clientY,
-            dragCancelled: false,
-            dragProxyRect: rect,
-            gestureId    : ++nextGestureId,
-            lastClientX  : Number.isFinite(event.detail?.clientX) ? event.detail.clientX : null,
-            lastClientY  : Number.isFinite(event.detail?.clientY) ? event.detail.clientY : null,
-            offsetX      : event.detail.clientX - rect.left,
-            offsetY      : event.detail.clientY - rect.top
+            clientX       : event.detail.clientX,
+            clientY       : event.detail.clientY,
+            dragCancelled : false,
+            dragProxyRect : rect,
+            gestureId     : ++nextGestureId,
+            unmeasuredMove: null,
+            lastClientX   : Number.isFinite(event.detail?.clientX) ? event.detail.clientX : null,
+            lastClientY   : Number.isFinite(event.detail?.clientY) ? event.detail.clientY : null,
+            offsetX       : event.detail.clientX - rect.left,
+            offsetY       : event.detail.clientY - rect.top
         });
 
         // Physical resize admission is Main-owned. An App listener is delivered only after this
@@ -1053,17 +1060,31 @@ class DragDrop extends Base {
     }
 
     /**
-     * @summary Binds the mounted proxy DOM element and syncs its position to any pointer move received during setup.
+     * @summary Positions the mounted proxy at the last pointer move. A popup-capable zone needs
+     * that move's measured bounds even when the pointer has already come to rest outside.
      * @param {Object} data
      * @param {String} data.id
+     * @param {Number} [data.gestureId] Only the matching live gesture can complete its boundary observation.
      */
-    setDragProxyElement(data) {
+    setDragProxyElement({id, gestureId}) {
         let me = this;
+        if (gestureId != null && (gestureId !== me.gestureId || me.dragCancelled || me.isWindowDragging)) return;
 
-        me.dragProxyElement = document.getElementById(data.id) || null;
+        me.dragProxyElement = document.getElementById(id) || null;
 
         if (me.dragProxyElement && !me.dragCancelled && !me.isWindowDragging && Number.isFinite(me.lastClientX) && Number.isFinite(me.lastClientY)) {
-            me.applyProxyPosition(me.lastClientX, me.lastClientY)
+            me.applyProxyPosition(me.lastClientX, me.lastClientY);
+            const move = me.unmeasuredMove;
+            if (gestureId != null && move && me.alwaysFireDragMove) {
+                me.unmeasuredMove = null;
+                DomEvents.sendMessageToApp({
+                    ...move,
+                    dragZoneId: me.dragZoneId,
+                    offsetX   : me.offsetX,
+                    offsetY   : me.offsetY,
+                    proxyRect : me.dragProxyElement.getBoundingClientRect()
+                })
+            }
         }
     }
 

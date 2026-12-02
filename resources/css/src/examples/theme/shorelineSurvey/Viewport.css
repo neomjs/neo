@@ -1,0 +1,311 @@
+.shore-desk {
+    background: var(--shore-canvas);
+    color: var(--shore-ink);
+    box-sizing: border-box;
+    overflow: auto;
+    padding: clamp(14px, 3vw, 40px);
+
+    & h1,
+    & h2,
+    & h3 { margin: 0; }
+
+    .shore-shell,
+    .shore-header,
+    .shore-workspace,
+    .shore-panel-header,
+    .shore-map-frame,
+    .shore-metrics {
+        background: transparent;
+    }
+
+    .shore-shell {
+        margin-inline: auto;
+        max-width: 1330px;
+    }
+
+    .shore-header > .neo-container {
+        background: transparent;
+        min-width: 0;
+    }
+
+    .shore-header {
+        align-items: flex-start;
+        border-bottom: 1px solid var(--shore-line);
+        display: flex;
+        gap: 16px;
+        justify-content: space-between;
+        margin-bottom: 20px;
+        padding-bottom: 18px;
+
+        h1 {
+            font-family: var(--shore-display-font);
+            font-size: clamp(2rem, 4vw, 3.8rem);
+            font-weight: 400;
+            letter-spacing: -.035em;
+            line-height: 1;
+        }
+    }
+
+    .shore-intro {
+        color: var(--shore-muted);
+        font-size: .94rem;
+        line-height: 1.45;
+        margin-top: 9px;
+        max-width: 420px;
+    }
+
+    .shore-workspace {
+        align-items: start;
+        display: grid;
+        gap: 14px;
+        grid-template-columns: minmax(0, 1fr) clamp(250px, 24vw, 320px);
+        grid-template-rows: min-content 1fr;
+    }
+
+    .shore-panel {
+        background: var(--shore-paper);
+        border: 1px solid var(--shore-rule);
+        border-radius: 12px;
+        box-shadow: var(--shore-elevation);
+        min-width: 0;
+        padding: 14px;
+    }
+
+    .shore-panel-header {
+        align-items: center;
+        display: flex;
+        gap: 10px;
+        justify-content: space-between;
+        margin-bottom: 10px;
+    }
+
+    h2,
+    h3 {
+        font-family: var(--shore-display-font);
+        font-size: 1.2rem;
+        font-weight: 600;
+    }
+
+    .shore-map-panel { grid-row: span 2; }
+
+    .shore-map-frame {
+        background: var(--shore-canvas);
+        border: 1px solid var(--shore-rule);
+        border-radius: 7px;
+        isolation: isolate;
+        overflow: hidden;
+        position: relative;
+    }
+
+    .shore-chart,
+    .shore-profile {
+        display: block;
+        height: auto;
+        width: 100%;
+    }
+
+    .shore-water { fill: var(--shore-water); }
+    .shore-land { fill: var(--shore-land); }
+
+    .shore-chart-grid {
+        fill: none;
+        stroke: color-mix(in oklab, var(--shore-rule) 70%, transparent);
+        stroke-width: 1;
+    }
+
+    .shore-coast,
+    .shore-contours,
+    .shore-transect,
+    .shore-compass path,
+    .shore-scale path,
+    .shore-profile-grid,
+    .shore-profile-line {
+        fill: none;
+    }
+
+    .shore-coast {
+        stroke: var(--shore-line);
+        stroke-width: 1.7;
+    }
+
+    .shore-contours {
+        stroke: var(--shore-contour);
+        stroke-width: 1.45;
+    }
+
+    .shore-transect {
+        stroke: var(--shore-line);
+        stroke-dasharray: 6 6;
+        stroke-width: 2;
+    }
+
+    .shore-transect-origin { fill: var(--shore-line); }
+    .shore-transect-origin.shore-transect-selected { fill: var(--shore-accent); }
+
+    .shore-transect.shore-transect-selected {
+        stroke: var(--shore-accent);
+        stroke-dasharray: none;
+        stroke-width: 4;
+    }
+
+    .shore-map-label {
+        fill: var(--shore-ink);
+        font-family: var(--shore-display-font);
+        font-size: 26px;
+        letter-spacing: .045em;
+    }
+
+    .shore-map-caption,
+    .shore-water-label,
+    .shore-sounding,
+    .shore-compass text,
+    .shore-scale text,
+    .shore-profile-label {
+        fill: var(--shore-muted);
+        font-family: var(--shore-mono-font);
+        font-size: 14px;
+    }
+
+    .shore-map-caption { letter-spacing: .13em; }
+    .shore-water-label { letter-spacing: .12em; }
+
+    .shore-sounding {
+        fill: var(--shore-ink);
+        font-weight: 600;
+    }
+
+    .shore-profile-label {
+        fill: var(--shore-ink);
+        font-size: 17px;
+    }
+
+    .shore-compass text,
+    .shore-scale text { text-anchor: middle; }
+
+    .shore-compass path,
+    .shore-scale path {
+        stroke: var(--shore-muted);
+        stroke-width: 1.8;
+    }
+
+    .shore-map-button {
+        background: var(--shore-paper);
+        border: 1px solid var(--shore-line);
+        border-radius: 50%;
+        color: var(--shore-ink);
+        font-family: var(--shore-mono-font);
+        font-weight: 700;
+        height: clamp(28px, 3vw, 36px);
+        justify-content: center;
+        min-width: 0;
+        padding: 0;
+        position: absolute;
+        translate: -50% -50%;
+        width: clamp(28px, 3vw, 36px);
+    }
+
+    .shore-soundings-button {
+        border-radius: 6px;
+        min-height: 34px;
+    }
+
+    .shore-map-note,
+    .shore-metric-caption {
+        color: var(--shore-muted);
+        font-size: .8rem;
+        line-height: 1.35;
+    }
+
+    .shore-map-note { margin-top: 8px; }
+
+    .shore-log {
+        display: grid;
+        gap: 7px;
+
+        h2 { margin-bottom: 4px; }
+    }
+
+    .shore-log-button {
+        background: var(--shore-paper);
+        border: 1px solid var(--shore-rule);
+        border-inline-start: 3px solid transparent;
+        border-radius: 6px;
+        color: var(--shore-ink);
+        justify-content: flex-start;
+        min-height: 44px;
+        padding-inline: 12px;
+        width: 100%;
+    }
+
+    .shore-map-button,
+    .shore-log-button,
+    .shore-soundings-button {
+        &:hover { background-color: var(--shore-hover); }
+
+        &[aria-pressed="true"] {
+            background: var(--shore-selection);
+            border-color: var(--shore-accent);
+            color: var(--shore-ink);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--shore-focus);
+            outline-offset: 3px;
+        }
+    }
+
+    .shore-active-name {
+        border-top: 1px solid var(--shore-rule);
+        margin-top: 5px;
+        padding-top: 10px;
+    }
+
+    .shore-metrics {
+        display: grid;
+        gap: 10px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .shore-metric {
+        color: var(--shore-accent);
+        font-family: var(--shore-mono-font);
+        font-size: 1.18rem;
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+    }
+
+    .shore-profile-name {
+        color: var(--shore-muted);
+        font-size: .8rem;
+        text-align: end;
+    }
+
+    .shore-profile-grid {
+        stroke: var(--shore-line);
+        stroke-dasharray: 3 4;
+    }
+
+    .shore-profile-area { fill: var(--shore-selection); }
+
+    .shore-profile-line {
+        stroke: var(--shore-accent);
+        stroke-width: 2.4;
+    }
+
+    .shore-profile-point { fill: var(--shore-accent); }
+
+    @media (max-width: 760px) {
+        .shore-workspace {
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-rows: none;
+        }
+
+        .shore-map-panel { grid-row: auto; }
+
+        .shore-header {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            margin-bottom: 12px;
+        }
+    }
+}

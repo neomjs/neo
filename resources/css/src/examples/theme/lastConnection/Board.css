@@ -1,0 +1,21 @@
+.connection-board {
+    background: var(--neo-color-background-surface);
+    border: 1px solid var(--neo-color-border-strong);
+    border-block-start: 4px solid var(--neo-color-border-brand);
+    color: var(--neo-color-text-default);
+    display: grid;
+    gap: 18px;
+    min-width: 0;
+    padding: clamp(16px, 2.4vw, 34px);
+}
+.connection-board h2 {font: 600 clamp(22px, 2.6vw, 36px)/1.12 var(--neo-font-family-display); margin: 0; letter-spacing: -.035em}
+.connection-board h3 {font-size: 16px; margin: 0}
+.connection-clocks {border-block: 1px solid var(--neo-color-border-default); display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-block: 14px}
+.connection-time {color: var(--neo-color-text-strong); font: 600 clamp(32px, 4vw, 57px)/1.1 var(--neo-font-family-mono); font-variant-numeric: tabular-nums; letter-spacing: -.06em}
+.connection-label {color: var(--neo-color-text-muted); font: 500 12px/1.5 var(--neo-font-family-mono)}
+.connection-verdict {background: var(--neo-color-background-accent-subtle); border-inline-start: 3px solid var(--neo-color-border-brand); display: grid; gap: 3px; padding: 12px 14px}
+.connection-verdict strong {font: 600 clamp(20px, 2.3vw, 30px)/1.15 var(--neo-font-family-display)}
+.connection-grid {min-width: 0; width: 100%}
+.connection-grid .neo-grid-header-button .neo-button-glyph {display: none}
+.connection-detached {background: var(--neo-color-background-canvas); display: block; overflow: auto; padding: 16px}
+.connection-detached .connection-board {margin-inline: auto; max-width: 640px}

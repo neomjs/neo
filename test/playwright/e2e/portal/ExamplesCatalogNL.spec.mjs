@@ -62,9 +62,18 @@ test.describe('Portal examples section', () => {
                   links    = page.locator(`${navSel} ul a`),
                   featured = page.locator(FEATURED);
 
-            // the featured list's Store holds the count to show; the unit spec pins which examples it holds
-            await expect(featured.locator('.neo-list-item').first()).toBeVisible();
-            await expect(featured.locator('.neo-list-item')).toHaveCount((await readOverviewList(app)).properties.store.count);
+            // Read the featured Store after the phone filter is applied, then compare fresh counts while it renders.
+            const cards = featured.locator('.neo-list-item');
+
+            await expect(cards.first()).toBeVisible();
+            if (isPhone) {
+                await expect(page.getByRole('button', {name: 'Show: Phone-ready', exact: true})).toBeVisible()
+            }
+            await expect(async () => {
+                const {store} = (await readOverviewList(app)).properties;
+
+                expect(await cards.count()).toBe(store.count)
+            }).toPass({timeout: 5000});
             await expect.poll(() => links.locator('.portal-examples-group-index-title').allTextContents()).toEqual(GROUPS);
 
             // the build control is a setting, not a second action: beside the heading on a desktop, and under the featured
