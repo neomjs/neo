@@ -47,6 +47,23 @@ class Cycle extends Base {
     }
 
     /**
+     * @summary Creates the next projection cycle for a Workspace and schedules retirement of the superseded cycle.
+     * @param {Neo.dashboard.dock.projection.Cycle|null} previousCycle The currently active cycle being superseded.
+     * @param {Promise|null} tail The Workspace's current refresh promise.
+     * @returns {Neo.dashboard.dock.projection.Cycle}
+     */
+    static replace(previousCycle, tail) {
+        const nextCycle = Neo.create(this, {
+            predecessorTiming: this.timingOf(previousCycle, tail),
+            waitedForTail    : Boolean(tail)
+        });
+
+        previousCycle?.retire();
+
+        return nextCycle
+    }
+
+    /**
      * The timing a cycle chained onto `tail` carries: the newest cycle's own when `tail` is the promise that cycle's
      * `run` returned, a marker when the tail is a refresh no cycle owns, `null` with no tail.
      * @param {Neo.dashboard.dock.projection.Cycle|null} cycle The newest cycle chained before the new one
@@ -157,6 +174,19 @@ class Cycle extends Base {
                 me.currentWait = null;
                 delete me.timing.awaiting
             }
+        }
+    }
+
+    /**
+     * @summary Destroys this cycle once its refresh promise settles so superseded cycles unregister from `Neo.manager.Instance`.
+     */
+    retire() {
+        const me = this;
+
+        if (!me.isDestroyed) {
+            Promise.resolve(me.promise).catch(() => {}).finally(() => {
+                !me.isDestroyed && me.destroy()
+            })
         }
     }
 

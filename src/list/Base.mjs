@@ -215,6 +215,18 @@ class List extends Component {
     }
 
     /**
+     * Tracks whether a non-silent {@link #createItems} call already queued a pending `promiseUpdate()` callback.
+     * @member {Boolean} createItemsUpdatePending=false
+     * @protected
+     */
+    createItemsUpdatePending = false
+    /**
+     * Tracks whether {@link #onStoreLoad} already attached a one-shot `mounted` listener while `isVnodeInitializing`.
+     * @member {Boolean} pendingCreateItemsOnMount=false
+     * @protected
+     */
+    pendingCreateItemsOnMount = false
+    /**
      * @member {String|null} itemRole=null
      */
     itemRole = null
@@ -647,6 +659,9 @@ class List extends Component {
     }
 
     /**
+     * @summary Rebuilds list VDOM items from the bound store and emits `createItems` once the update settles.
+     * Coalesces repeated unmounted calls onto one pending `promiseUpdate()` so `VDomUpdate.promiseCallbackMap`
+     * stays O(1) while the list is off-DOM.
      * @param {Boolean} silent=false
      */
     createItems(silent=false) {
@@ -671,9 +686,31 @@ class List extends Component {
                 listItem && vdom.cn.push(listItem)
             });
 
-            !silent && me.promiseUpdate().then(() => {
-                me.fire('createItems')
-            })
+            if (!silent) {
+                if (me.isConstructed && (!me.vnodeInitialized || !me.mounted)) {
+                    if (me.createItemsUpdatePending) {
+                        me.update()
+                    } else {
+                        me.createItemsUpdatePending = true;
+                        me.promiseUpdate().then(
+                            () => {
+                                me.createItemsUpdatePending = false;
+                                me.fire('createItems')
+                            },
+                            () => {
+                                me.createItemsUpdatePending = false
+                            }
+                        )
+                    }
+                } else {
+                    me.promiseUpdate().then(
+                        () => {
+                            me.fire('createItems')
+                        },
+                        () => {}
+                    )
+                }
+            }
         }
     }
 
@@ -970,15 +1007,19 @@ class List extends Component {
     }
 
     /**
-     *
+     * @summary Rebuilds list items on store load, deferring behind a single one-shot `mounted` listener while `isVnodeInitializing`.
      */
     onStoreLoad() {
         let me = this;
 
         if (!me.mounted && me.isVnodeInitializing) {
-            me.on('mounted', () => {
-                me.createItems()
-            }, me, {once: true});
+            if (!me.pendingCreateItemsOnMount) {
+                me.pendingCreateItemsOnMount = true;
+                me.on('mounted', () => {
+                    me.pendingCreateItemsOnMount = false;
+                    me.createItems()
+                }, me, {once: true})
+            }
         } else {
             me.createItems()
         }
