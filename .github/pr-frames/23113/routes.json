@@ -1,0 +1,231 @@
+{
+  "coverResponses": "Actual canonical JPEG bytes fulfilled locally from the Pages URL",
+  "results": [
+    {
+      "width": 1440,
+      "theme": "neo-theme-sophie-light",
+      "mode": "Dev mode",
+      "href": "https://neomjs.com/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 1440,
+      "theme": "neo-theme-sophie-light",
+      "mode": "Development build",
+      "href": "https://neomjs.com/dist/development/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 1440,
+      "theme": "neo-theme-sophie-light",
+      "mode": "ESM build",
+      "href": "https://neomjs.com/dist/esm/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 1440,
+      "theme": "neo-theme-sophie-light",
+      "mode": "Production build",
+      "href": "https://neomjs.com/dist/production/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 1440,
+      "theme": "neo-theme-sophie-dark",
+      "mode": "Dev mode",
+      "href": "https://neomjs.com/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    },
+    {
+      "width": 1440,
+      "theme": "neo-theme-sophie-dark",
+      "mode": "Development build",
+      "href": "https://neomjs.com/dist/development/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    },
+    {
+      "width": 1440,
+      "theme": "neo-theme-sophie-dark",
+      "mode": "ESM build",
+      "href": "https://neomjs.com/dist/esm/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    },
+    {
+      "width": 1440,
+      "theme": "neo-theme-sophie-dark",
+      "mode": "Production build",
+      "href": "https://neomjs.com/dist/production/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    },
+    {
+      "width": 1440,
+      "theme": "neo-theme-neo-light",
+      "mode": "Dev mode",
+      "href": "https://neomjs.com/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 1440,
+      "theme": "neo-theme-neo-light",
+      "mode": "Development build",
+      "href": "https://neomjs.com/dist/development/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 1440,
+      "theme": "neo-theme-neo-light",
+      "mode": "ESM build",
+      "href": "https://neomjs.com/dist/esm/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 1440,
+      "theme": "neo-theme-neo-light",
+      "mode": "Production build",
+      "href": "https://neomjs.com/dist/production/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 1440,
+      "theme": "neo-theme-neo-dark",
+      "mode": "Dev mode",
+      "href": "https://neomjs.com/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    },
+    {
+      "width": 1440,
+      "theme": "neo-theme-neo-dark",
+      "mode": "Development build",
+      "href": "https://neomjs.com/dist/development/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    },
+    {
+      "width": 1440,
+      "theme": "neo-theme-neo-dark",
+      "mode": "ESM build",
+      "href": "https://neomjs.com/dist/esm/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    },
+    {
+      "width": 1440,
+      "theme": "neo-theme-neo-dark",
+      "mode": "Production build",
+      "href": "https://neomjs.com/dist/production/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-sophie-light",
+      "mode": "Dev mode",
+      "href": "https://neomjs.com/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-sophie-light",
+      "mode": "Development build",
+      "href": "https://neomjs.com/dist/development/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-sophie-light",
+      "mode": "ESM build",
+      "href": "https://neomjs.com/dist/esm/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-sophie-light",
+      "mode": "Production build",
+      "href": "https://neomjs.com/dist/production/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-sophie-dark",
+      "mode": "Dev mode",
+      "href": "https://neomjs.com/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-sophie-dark",
+      "mode": "Development build",
+      "href": "https://neomjs.com/dist/development/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-sophie-dark",
+      "mode": "ESM build",
+      "href": "https://neomjs.com/dist/esm/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-sophie-dark",
+      "mode": "Production build",
+      "href": "https://neomjs.com/dist/production/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-neo-light",
+      "mode": "Dev mode",
+      "href": "https://neomjs.com/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-neo-light",
+      "mode": "Development build",
+      "href": "https://neomjs.com/dist/development/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-neo-light",
+      "mode": "ESM build",
+      "href": "https://neomjs.com/dist/esm/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-neo-light",
+      "mode": "Production build",
+      "href": "https://neomjs.com/dist/production/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-light",
+      "cover": "copper-signal-desk-14-light.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-neo-dark",
+      "mode": "Dev mode",
+      "href": "https://neomjs.com/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-neo-dark",
+      "mode": "Development build",
+      "href": "https://neomjs.com/dist/development/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-neo-dark",
+      "mode": "ESM build",
+      "href": "https://neomjs.com/dist/esm/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    },
+    {
+      "width": 390,
+      "theme": "neo-theme-neo-dark",
+      "mode": "Production build",
+      "href": "https://neomjs.com/dist/production/examples/theme/copperSignalDesk/index.html?theme=neo-theme-neo-dark",
+      "cover": "copper-signal-desk-14.jpg"
+    }
+  ],
+  "engineCode": "62045c90c8fa96e65ca9e540fba5a4200d52754a",
+  "pagesCode": "98e79b0ed2fb7bb6d391889a5f687d518a7770e1"
+}
