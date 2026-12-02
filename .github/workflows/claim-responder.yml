@@ -237,16 +237,12 @@ jobs:
               const readClaimLimit = async login => {
                 let claimLimit = 1;
                 try {
-                  const {claimLimit: limitForStanding} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
-                  if (typeof limitForStanding !== 'function') throw new Error('claim limit export unavailable');
-                  const {data} = await github.rest.search.issuesAndPullRequests({
-                    q: `org:neomjs is:public is:pr is:merged author:${login}`,
-                    per_page: 1
-                  });
-                  if (!data || data.incomplete_results !== false || !Number.isSafeInteger(data.total_count) || data.total_count < 0) {
-                    throw new Error('merged pull request count is incomplete or invalid')
+                  const {claimLimit: limitForStanding, resolveOrgMergedPrCount} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
+                  if (typeof limitForStanding !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
+                    throw new Error('claim limit export unavailable')
                   }
-                  const resolved = limitForStanding(data.total_count);
+                  const {count}  = await resolveOrgMergedPrCount({github, login, logger: core, owner, requireExplicitComplete: true});
+                  const resolved = limitForStanding(count);
                   if (![1, 2].includes(resolved)) throw new Error('claim limit is invalid');
                   claimLimit = resolved
                 } catch (error) {
@@ -553,20 +549,16 @@ jobs:
                 }
               }
 
-              let welcomeBack = false;
+              let welcomeBack = eventIssue.author_association === 'CONTRIBUTOR';
               try {
-                const {standing} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
-                if (typeof standing !== 'function') throw new Error('standing export unavailable');
-                const {data} = await github.rest.search.issuesAndPullRequests({
-                  q       : `org:neomjs is:public is:pr is:merged author:${eventIssue.user.login}`,
-                  per_page: 1
-                });
-                if (!data || data.incomplete_results !== false || !Number.isSafeInteger(data.total_count) || data.total_count < 0) {
-                  throw new Error('merged pull request count is incomplete or invalid')
+                const {resolveOrgMergedPrCount, standing} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
+                if (typeof standing !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
+                  throw new Error('standing export unavailable')
                 }
-                welcomeBack = standing(data.total_count).rung !== null
+                const {count} = await resolveOrgMergedPrCount({github, login: eventIssue.user.login, logger: core, owner, requireExplicitComplete: true});
+                welcomeBack = standing(count).rung !== null
               } catch (error) {
-                core.warning(`Could not resolve contributor standing; using first-time greeting: ${error.message}`)
+                core.warning(`Could not resolve contributor standing; using ${welcomeBack ? 'repository contributor' : 'first-time'} greeting: ${error.message}`)
               }
 
               const state    = await loadTargetState(eventIssue.number, {includeClosedPrs: false});
@@ -735,23 +727,19 @@ jobs:
               }
             }
 
-            // Count the contributor's public merged PRs once. Failure leaves the existing one-claim rule and the
-            // first-time greeting in force.
-            let claimLimit = 1, welcomeBack = false;
+            // Count the contributor's public merged PRs once. Failure leaves the existing one-claim rule and
+            // falls back to `author_association === 'CONTRIBUTOR'` for the greeting.
+            let claimLimit = 1, welcomeBack = comment.author_association === 'CONTRIBUTOR';
             try {
-              const {claimLimit: limitForStanding, standing} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
-              if (typeof limitForStanding !== 'function' || typeof standing !== 'function') throw new Error('claim limit export unavailable');
-              const {data} = await github.rest.search.issuesAndPullRequests({
-                q: `org:neomjs is:public is:pr is:merged author:${comment.user.login}`,
-                per_page: 1
-              });
-              if (!data || data.incomplete_results !== false || !Number.isSafeInteger(data.total_count) || data.total_count < 0) {
-                throw new Error('merged pull request count is incomplete or invalid')
+              const {claimLimit: limitForStanding, resolveOrgMergedPrCount, standing} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
+              if (typeof limitForStanding !== 'function' || typeof standing !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
+                throw new Error('claim limit export unavailable')
               }
-              const resolved = limitForStanding(data.total_count);
+              const {count}  = await resolveOrgMergedPrCount({github, login: comment.user.login, logger: core, owner, requireExplicitComplete: true});
+              const resolved = limitForStanding(count);
               if (![1, 2].includes(resolved)) throw new Error('claim limit is invalid');
               claimLimit  = resolved;
-              welcomeBack = standing(data.total_count).rung !== null
+              welcomeBack = standing(count).rung !== null
             } catch (error) {
               core.warning(`Could not resolve contributor standing; using one-claim limit: ${error.message}`)
             }
