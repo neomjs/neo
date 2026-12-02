@@ -551,7 +551,9 @@ test.describe('Portal examples section', () => {
               tiles = page.locator(`${TILES} .neo-list-item`);
 
         await expect(page.locator(`${PAGE} .portal-examples-kind-heading`)).toHaveText(['Demonstrations', 'Components']);
-        await expect(page.locator(`${CARDS} .neo-list-item .neo-title`)).toHaveText(['Markdown VDOM', 'Live Preview', 'Liquid Glass effect']);
+        await expect(page.locator(`${CARDS} .neo-list-item .neo-title`)).toHaveText([
+            'Markdown VDOM', 'Live Preview', 'Liquid Glass effect', 'Theme Kitchen Sink'
+        ]);
         // the Store behind the tiles holds the count to show, so a new tile changes only the unit spec's table
         await expect(tiles.first()).toBeVisible();
         await expect(tiles).toHaveCount((await readList(app, 'components', 'tile-list')).properties.store.count)
