@@ -139,4 +139,44 @@ test.describe('Form validation example', () => {
         await expect(page.locator(PROBLEMS)).toContainText('Not a valid email address');
         await expect(form.button).toBeDisabled()
     });
+
+    for (const scheme of ['light', 'dark']) {
+        for (const viewport of [{width: 960, height: 540}, {width: 390, height: 450}]) {
+            test(`Sign up is reachable in Neo ${scheme} at ${viewport.width} × ${viewport.height}`, async ({page}) => {
+                await page.setViewportSize(viewport);
+                await page.goto(`${URL}?theme=neo-theme-neo-${scheme}`);
+
+                const view = page.locator('.neo-examples-form-validation'),
+                      form = fields(page);
+
+                await expect(view).toHaveClass(new RegExp(`neo-theme-neo-${scheme}`));
+                await expect(page.locator(`${CARD} h1`)).toBeInViewport({ratio: 1});
+                await expect(form.button).toBeDisabled();
+
+                if (viewport.height === 540) {
+                    await expect(page.locator('.signup-actions')).toBeInViewport({ratio: 1});
+                    await expect(form.button).toBeInViewport({ratio: 1})
+                } else {
+                    expect(await view.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0)
+                }
+
+                await form.name.fill('Jane Doe');
+                await form.email.fill('jane.doe@example.com');
+                await form.password.fill('correct horse battery');
+                await form.repeat.fill('correct horse battery');
+                await form.terms.click();
+                await expect(form.button).toBeEnabled();
+
+                if (viewport.height === 450) {
+                    await page.mouse.move(viewport.width / 2, viewport.height / 2);
+                    await page.mouse.wheel(0, viewport.height);
+                    await expect.poll(() => view.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+                }
+
+                await expect(form.button).toBeInViewport({ratio: 1});
+                await form.button.click();
+                await expect(page.locator(RESULT)).toContainText('Sign-up complete')
+            })
+        }
+    }
 });
