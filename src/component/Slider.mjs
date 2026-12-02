@@ -1,0 +1,1429 @@
+import Component from './Base.mjs';
+import NeoArray  from '../util/Array.mjs';
+
+/**
+ * @summary Standalone, reactive, WAI-ARIA-compliant custom slider widget supporting single-thumb
+ * scalar values and dual-thumb `[low, high]` ranges.
+ *
+ * Renders custom track, active fill, optional labeled tick marks, and keyboard-focusable slider
+ * thumbs outside `Neo.form.field` so non-form surfaces can mount sliders without field chrome.
+ * Supports `continuous`, `step`, and `release` snap modes, horizontal (LTR/RTL) and vertical
+ * orientations, and off-main-thread pointer/touch dragging via `Neo.main.addon.Gesture` with
+ * single-shot track geometry measurement per gesture.
+ *
+ * @class Neo.component.Slider
+ * @extends Neo.component.Base
+ */
+class Slider extends Component {
+    /**
+     * Valid values for orientation
+     * @member {String[]} orientations=['horizontal','vertical']
+     * @protected
+     * @static
+     */
+    static orientations = ['horizontal', 'vertical']
+    /**
+     * Keys whose browser scroll default is suppressed while a thumb holds keyboard focus.
+     * @member {String[]} preventDefaultKeys
+     * @protected
+     * @static
+     */
+    static preventDefaultKeys = ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'End', 'Home', 'PageDown', 'PageUp']
+    /**
+     * Valid values for snapMode
+     * @member {String[]} snapModes=['continuous','release','step']
+     * @protected
+     * @static
+     */
+    static snapModes = ['continuous', 'release', 'step']
+
+    static config = {
+        /**
+         * @member {String} className='Neo.component.Slider'
+         * @protected
+         */
+        className: 'Neo.component.Slider',
+        /**
+         * @member {String} ntype='slider'
+         * @protected
+         */
+        ntype: 'slider',
+        /**
+         * Allows dual-thumb handles to pass each other when `true`. When `false`, each thumb is
+         * bounded by its sibling plus {@link #minDistance}.
+         * @member {Boolean} allowCross_=false
+         * @reactive
+         */
+        allowCross_: false,
+        /**
+         * Accessible name applied to each thumb (scalar string or `[lowLabel, highLabel]` tuple).
+         * @member {String|String[]|null} ariaLabel_=null
+         * @reactive
+         */
+        ariaLabel_: null,
+        /**
+         * ID reference(s) for `aria-labelledby` on each thumb (scalar string or 2-tuple).
+         * @member {String|String[]|null} ariaLabelledBy_=null
+         * @reactive
+         */
+        ariaLabelledBy_: null,
+        /**
+         * @member {String[]} baseCls=['neo-slider']
+         */
+        baseCls: ['neo-slider'],
+        /**
+         * Step delta for `PageUp` / `PageDown`. Defaults to 10% of the range (at least one {@link #step}).
+         * @member {Number|null} largeStep_=null
+         * @reactive
+         */
+        largeStep_: null,
+        /**
+         * Tick marks along the track: `false`, `true` (step intervals), or an array of numbers / `{value, label?}`.
+         * @member {Boolean|Array<Number|Object>} marks_=false
+         * @reactive
+         */
+        marks_: false,
+        /**
+         * Upper numeric bound of the slider range.
+         * @member {Number} maxValue_=100
+         * @reactive
+         */
+        maxValue_: 100,
+        /**
+         * Minimum allowed distance between dual thumbs when {@link #allowCross} is `false`.
+         * @member {Number} minDistance_=0
+         * @reactive
+         */
+        minDistance_: 0,
+        /**
+         * Lower numeric bound of the slider range.
+         * @member {Number} minValue_=0
+         * @reactive
+         */
+        minValue_: 0,
+        /**
+         * Track orientation: `'horizontal'` or `'vertical'`.
+         * @member {String} orientation_='horizontal'
+         * @reactive
+         */
+        orientation_: 'horizontal',
+        /**
+         * Keeps thumbs focusable while blocking pointer and keyboard mutations.
+         * @member {Boolean} readOnly_=false
+         * @reactive
+         */
+        readOnly_: false,
+        /**
+         * Renders the highlighted active fill segment along the track.
+         * @member {Boolean} showFill_=true
+         * @reactive
+         */
+        showFill_: true,
+        /**
+         * Drag quantization mode: `'step'`, `'continuous'`, or `'release'` (drag freely, snap on release).
+         * @member {String} snapMode_='step'
+         * @reactive
+         */
+        snapMode_: 'step',
+        /**
+         * Increment for keyboard navigation and snapped dragging. Non-positive values act continuously.
+         * @member {Number} step_=1
+         * @reactive
+         */
+        step_: 1,
+        /**
+         * Current value: scalar `Number` (single-thumb) or `[low, high]` array (dual-thumb range).
+         * @member {Number|Number[]} value_=0
+         * @reactive
+         */
+        value_: 0,
+        /**
+         * Optional formatter `({component, thumbIndex, value}) => String|null` for `aria-valuetext`.
+         * @member {Function|null} valueTextFormatter_=null
+         * @reactive
+         */
+        valueTextFormatter_: null,
+        /**
+         * @member {Object} _vdom
+         */
+        _vdom:
+        {cn: [
+            {cls: ['neo-slider-rail'], cn: [
+                {cls: ['neo-slider-track'], cn: [
+                    {cls: ['neo-slider-fill']},
+                    {cls: ['neo-slider-marks'], cn: []}
+                ]},
+                {cls: ['neo-slider-thumbs'], cn: []}
+            ]}
+        ]}
+    }
+
+    /**
+     * State for an active pointer/touch drag gesture, holding the single cached track `DOMRect`.
+     * @member {Object|null} activeDrag=null
+     * @protected
+     */
+    activeDrag = null
+    /**
+     * Transient un-snapped thumb values displayed while dragging in `snapMode: 'release'`.
+     * @member {Number[]|null} dragDisplayValues=null
+     * @protected
+     */
+    dragDisplayValues = null
+    /**
+     * Monotonic counter invalidating superseded async track measurements.
+     * @member {Number} dragGeneration=0
+     * @protected
+     */
+    dragGeneration = 0
+    /**
+     * Cached horizontal RTL direction resolved from computed styles on mount or drag start.
+     * @member {Boolean} isRtlDirection=false
+     * @protected
+     */
+    isRtlDirection = false
+    /**
+     * Thumb DOM ids currently registered with `Neo.main.DomEvents.registerPreventDefaultKeys`.
+     * @member {String[]} registeredThumbKeys=[]
+     * @protected
+     */
+    registeredThumbKeys = []
+
+    /**
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+
+        let me = this;
+
+        me.addDomListeners([
+            {keydown     : me.onKeyDown,   scope: me},
+            {mousedown   : me.onMouseDown, scope: me},
+            {mouseup     : me.onMouseUp,   scope: me},
+            {'pan:start' : {bubble: false, fn: me.onPanStart,  local: true, scope: me}},
+            {'pan:move'  : {bubble: false, fn: me.onPanMove,   local: true, scope: me}},
+            {'pan:end'   : {bubble: false, fn: me.onPanEnd,    local: true, scope: me}},
+            {'pan:cancel': {bubble: false, fn: me.onPanCancel, local: true, scope: me}}
+        ])
+    }
+
+    /**
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetAllowCross(value, oldValue) {
+        oldValue !== undefined && this.reconcileValueWithBounds()
+    }
+
+    /**
+     * @param {String|String[]|null} value
+     * @param {String|String[]|null} oldValue
+     * @protected
+     */
+    afterSetAriaLabel(value, oldValue) {
+        oldValue !== undefined && this.syncVdom()
+    }
+
+    /**
+     * @param {String|String[]|null} value
+     * @param {String|String[]|null} oldValue
+     * @protected
+     */
+    afterSetAriaLabelledBy(value, oldValue) {
+        oldValue !== undefined && this.syncVdom()
+    }
+
+    /**
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetDisabled(value, oldValue) {
+        super.afterSetDisabled(value, oldValue);
+        value && this.activeDrag && this.cancelActiveDrag();
+        oldValue !== undefined && this.syncVdom()
+    }
+
+    /**
+     * @param {Boolean|Array<Number|Object>} value
+     * @param {Boolean|Array<Number|Object>} oldValue
+     * @protected
+     */
+    afterSetMarks(value, oldValue) {
+        oldValue !== undefined && this.syncVdom()
+    }
+
+    /**
+     * @param {Number} value
+     * @param {Number} oldValue
+     * @protected
+     */
+    afterSetMaxValue(value, oldValue) {
+        oldValue !== undefined && this.reconcileValueWithBounds()
+    }
+
+    /**
+     * @param {Number} value
+     * @param {Number} oldValue
+     * @protected
+     */
+    afterSetMinDistance(value, oldValue) {
+        oldValue !== undefined && this.reconcileValueWithBounds()
+    }
+
+    /**
+     * @param {Number} value
+     * @param {Number} oldValue
+     * @protected
+     */
+    afterSetMinValue(value, oldValue) {
+        oldValue !== undefined && this.reconcileValueWithBounds()
+    }
+
+    /**
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetMounted(value, oldValue) {
+        super.afterSetMounted(value, oldValue);
+
+        if (oldValue !== undefined) {
+            this.registerThumbKeys(Boolean(value && !this.isDestroyed));
+            value && this.orientation === 'horizontal' && this.syncRtlDirection()
+        }
+    }
+
+    /**
+     * @param {String} value
+     * @param {String} oldValue
+     * @protected
+     */
+    afterSetOrientation(value, oldValue) {
+        let me    = this,
+            {cls} = me;
+
+        NeoArray.remove(cls, 'neo-horizontal', 'neo-vertical');
+        NeoArray.add(cls, `neo-${value}`);
+        me.cls = cls;
+
+        oldValue !== undefined && me.syncVdom()
+    }
+
+    /**
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetReadOnly(value, oldValue) {
+        let me    = this,
+            {cls} = me;
+
+        NeoArray.toggle(cls, 'neo-readonly', value);
+        me.cls = cls;
+        value && me.activeDrag && me.cancelActiveDrag();
+        oldValue !== undefined && me.syncVdom()
+    }
+
+    /**
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetShowFill(value, oldValue) {
+        oldValue !== undefined && this.syncVdom()
+    }
+
+    /**
+     * @param {Number} value
+     * @param {Number} oldValue
+     * @protected
+     */
+    afterSetStep(value, oldValue) {
+        oldValue !== undefined && this.syncVdom()
+    }
+
+    /**
+     * @param {Number|Number[]} value
+     * @param {Number|Number[]} oldValue
+     * @protected
+     */
+    afterSetValue(value, oldValue) {
+        let me = this;
+
+        me.syncVdom(!me.isConstructed);
+
+        if (oldValue !== undefined && !Neo.isEqual(value, oldValue)) {
+            me.fire('change', {
+                component : me,
+                oldValue  : Array.isArray(oldValue) ? [...oldValue] : oldValue,
+                thumbIndex: me.activeDrag?.thumbIndex ?? 0,
+                value     : Array.isArray(value) ? [...value] : value
+            })
+        }
+    }
+
+    /**
+     * @param {Function|null} value
+     * @param {Function|null} oldValue
+     * @protected
+     */
+    afterSetValueTextFormatter(value, oldValue) {
+        oldValue !== undefined && this.syncVdom()
+    }
+
+    /**
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+
+        if (oldValue && oldValue !== value) {
+            this.registerThumbKeys(false, oldValue);
+            this.registerThumbKeys(Boolean(this.mounted && !this.isDestroyed))
+        }
+    }
+
+    /**
+     * Applies one drag sample according to {@link #snapMode} and emits `drag`.
+     * @param {Number} thumbIndex
+     * @param {Number} rawValue
+     * @protected
+     */
+    applyDragValue(thumbIndex, rawValue) {
+        let me         = this,
+            values     = me.getValuesArray(),
+            clampedRaw = me.clampThumbValue(thumbIndex, rawValue, values, false);
+
+        if (me.snapMode === 'release') {
+            let display = me.dragDisplayValues ? [...me.dragDisplayValues] : [...values];
+
+            display[thumbIndex]  = clampedRaw;
+            me.dragDisplayValues = display;
+            me.syncVdom()
+        } else {
+            me.updateThumbValue(thumbIndex, rawValue, me.snapMode === 'step')
+        }
+
+        me.fire('drag', {
+            component: me,
+            rawValue : clampedRaw,
+            thumbIndex,
+            value    : Array.isArray(me.value) ? [...me.value] : me.value
+        })
+    }
+
+    /**
+     * @param {String} value
+     * @param {String} oldValue
+     * @returns {String}
+     * @protected
+     */
+    beforeSetOrientation(value, oldValue) {
+        return this.beforeSetEnumValue(value, oldValue, 'orientation')
+    }
+
+    /**
+     * @param {String} value
+     * @param {String} oldValue
+     * @returns {String}
+     * @protected
+     */
+    beforeSetSnapMode(value, oldValue) {
+        return this.beforeSetEnumValue(value, oldValue, 'snapMode')
+    }
+
+    /**
+     * Normalizes scalar or dual-thumb values and prevents external array aliasing.
+     * @param {Number|Number[]} value
+     * @param {Number|Number[]} oldValue
+     * @returns {Number|Number[]}
+     * @protected
+     */
+    beforeSetValue(value, oldValue) {
+        return this.normalizeValue(value, this.snapMode === 'step')
+    }
+
+    /**
+     * Cancels an in-flight drag, restoring committed visuals without emitting a `change` event.
+     * @protected
+     */
+    cancelActiveDrag() {
+        let me   = this,
+            drag = me.activeDrag;
+
+        if (!drag) {
+            return
+        }
+
+        me.dragGeneration++;
+        me.activeDrag        = null;
+        me.dragDisplayValues = null;
+        me.syncVdom();
+
+        drag.started && me.fire('dragEnd', {
+            component : me,
+            rawValue  : me.getValuesArray()[drag.thumbIndex],
+            thumbIndex: drag.thumbIndex,
+            value     : Array.isArray(me.value) ? [...me.value] : me.value
+        })
+    }
+
+    /**
+     * Clamps one thumb's candidate value within its legal bounds (respecting sibling and `minDistance`).
+     * @param {Number}   thumbIndex
+     * @param {Number}   rawValue
+     * @param {Number[]} values
+     * @param {Boolean}  snap=true
+     * @returns {Number}
+     * @protected
+     */
+    clampThumbValue(thumbIndex, rawValue, values, snap=true) {
+        let me         = this,
+            {max, min} = me.getThumbBounds(thumbIndex, values),
+            normalized = me.quantizeScalar(rawValue, snap ? 'round' : 'none');
+
+        if (normalized < min) {
+            normalized = snap ? me.quantizeScalar(min, 'ceil') : min
+        } else if (normalized > max) {
+            normalized = snap ? me.quantizeScalar(max, 'floor') : max
+        }
+
+        return Math.min(max, Math.max(min, normalized))
+    }
+
+    /**
+     * Builds the VDOM descriptor for one tick mark along the track.
+     * @param {Object}   mark
+     * @param {Number[]} activeRange
+     * @param {Boolean}  isVertical
+     * @returns {Object}
+     * @protected
+     */
+    createMarkVdom(mark, activeRange, isVertical) {
+        let me     = this,
+            pct    = me.getPercentForValue(mark.value),
+            active = me.showFill && mark.value >= activeRange[0] && mark.value <= activeRange[1],
+            cls    = active ? ['neo-slider-mark', 'neo-active'] : ['neo-slider-mark'],
+            cn     = [{cls: ['neo-slider-mark-dot']}];
+
+        if (mark.label !== undefined && mark.label !== null && mark.label !== '') {
+            cn.push({cls: ['neo-slider-mark-label'], tag: 'span', text: String(mark.label)})
+        }
+
+        return {
+            cls,
+            cn,
+            'data-neo-slider-mark-value': String(mark.value),
+            style                       : isVertical ? {insetBlockEnd: `${pct}%`} : {insetInlineStart: `${pct}%`}
+        }
+    }
+
+    /**
+     * Builds the VDOM descriptor for one interactive WAI-ARIA slider thumb.
+     * @param {Number}   index
+     * @param {Number}   displayValue
+     * @param {Number}   committedValue
+     * @param {Number[]} committedValues
+     * @param {Boolean}  isVertical
+     * @returns {Object}
+     * @protected
+     */
+    createThumbVdom(index, displayValue, committedValue, committedValues, isVertical) {
+        let me           = this,
+            pct          = me.getPercentForValue(displayValue),
+            {max, min}   = me.getThumbBounds(index, committedValues),
+            ariaLabel    = Array.isArray(me.ariaLabel) ? me.ariaLabel[index] : me.ariaLabel,
+            ariaLabelled = Array.isArray(me.ariaLabelledBy) ? me.ariaLabelledBy[index] : me.ariaLabelledBy,
+            valueText    = me.valueTextFormatter?.({component: me, thumbIndex: index, value: displayValue}),
+            node         = {
+                'aria-orientation'     : me.orientation,
+                'aria-valuemax'        : String(max),
+                'aria-valuemin'        : String(min),
+                'aria-valuenow'        : String(committedValue),
+                cls                    : me.activeDrag?.thumbIndex === index ? ['neo-slider-thumb', 'neo-dragging'] : ['neo-slider-thumb'],
+                'data-neo-slider-thumb': String(index),
+                id                     : me.getThumbId(index),
+                role                   : 'slider',
+                style                  : isVertical ? {insetBlockEnd: `${pct}%`} : {insetInlineStart: `${pct}%`},
+                tabIndex               : me.disabled ? -1 : 0
+            };
+
+        if (ariaLabel) {
+            node['aria-label'] = String(ariaLabel)
+        }
+        if (ariaLabelled) {
+            node['aria-labelledby'] = String(ariaLabelled)
+        }
+        if (valueText !== undefined && valueText !== null) {
+            node['aria-valuetext'] = String(valueText)
+        }
+        if (me.disabled) {
+            node['aria-disabled'] = 'true'
+        }
+        if (me.readOnly) {
+            node['aria-readonly'] = 'true'
+        }
+
+        return node
+    }
+
+    /**
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        me.dragGeneration++;
+        me.activeDrag        = null;
+        me.dragDisplayValues = null;
+        me.registerThumbKeys(false);
+
+        super.destroy(...args)
+    }
+
+    /**
+     * Ensures deterministic IDs on the track so geometry reads stay stable.
+     * @protected
+     */
+    ensureStableIds() {
+        super.ensureStableIds();
+
+        let track = this.vdom.cn[0]?.cn[0];
+
+        if (track) {
+            track.id = this.getTrackId()
+        }
+    }
+
+    /**
+     * Completes an active drag gesture, snapping and committing final value in `'release'` mode.
+     * @param {Object|null} [point=null] Optional final `{x, y}` coordinates.
+     * @protected
+     */
+    finishActiveDrag(point=null) {
+        let me   = this,
+            drag = me.activeDrag;
+
+        if (!drag) {
+            return
+        }
+
+        if (point && drag.rect) {
+            me.applyDragValue(drag.thumbIndex, me.getValueForPoint(point.x, point.y, drag.rect, drag.isRtl, point.local ? drag.rootRect : null))
+        }
+
+        let {thumbIndex} = drag,
+            rawValue     = me.dragDisplayValues?.[thumbIndex] ?? me.getValuesArray()[thumbIndex];
+
+        if (me.snapMode === 'release' && me.dragDisplayValues) {
+            let committed = me.dragDisplayValues[thumbIndex];
+
+            me.dragDisplayValues = null;
+            me.activeDrag        = null;
+            me.updateThumbValue(thumbIndex, committed, true)
+        } else {
+            me.dragDisplayValues = null;
+            me.activeDrag        = null;
+            me.syncVdom()
+        }
+
+        drag.started && me.fire('dragEnd', {
+            component: me,
+            rawValue,
+            thumbIndex,
+            value    : Array.isArray(me.value) ? [...me.value] : me.value
+        })
+    }
+
+    /**
+     * Returns `{max, min, span}` guarding against degenerate `maxValue <= minValue` ranges.
+     * @returns {{max: Number, min: Number, span: Number}}
+     * @protected
+     */
+    getEffectiveRange() {
+        let min  = Number.isFinite(this.minValue) ? this.minValue : 0,
+            max  = Number.isFinite(this.maxValue) ? this.maxValue : 100,
+            span = max > min ? max - min : 0;
+
+        return {max: span > 0 ? max : min, min, span}
+    }
+
+    /**
+     * Reads a custom `data-*` attribute from a DOM event path.
+     * @param {Object} data
+     * @param {String} datasetKey
+     * @param {String} attrName
+     * @returns {String|null}
+     * @protected
+     */
+    getPathAttr(data, datasetKey, attrName) {
+        if (!Array.isArray(data?.path)) {
+            return null
+        }
+
+        for (const node of data.path) {
+            let raw = node?.data?.[datasetKey] ?? node?.attributes?.[attrName];
+
+            if (raw !== undefined && raw !== null) {
+                return String(raw)
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * Converts a numeric value into a clamped `[0, 100]` track percentage.
+     * @param {Number} value
+     * @returns {Number}
+     * @protected
+     */
+    getPercentForValue(value) {
+        let {min, span} = this.getEffectiveRange();
+
+        return span > 0 ? Math.min(100, Math.max(0, ((value - min) / span) * 100)) : 0
+    }
+
+    /**
+     * Returns dynamic `[min, max]` ARIA and clamping bounds for a given thumb index.
+     * @param {Number}   thumbIndex
+     * @param {Number[]} values
+     * @returns {{max: Number, min: Number}}
+     * @protected
+     */
+    getThumbBounds(thumbIndex, values) {
+        let me               = this,
+            {max, min, span} = me.getEffectiveRange();
+
+        if (!me.isRange() || me.allowCross) {
+            return {max, min}
+        }
+
+        let dist = Math.max(0, Math.min(Number.isFinite(me.minDistance) ? me.minDistance : 0, span));
+
+        return thumbIndex === 0
+            ? {max: Math.max(min, values[1] - dist), min}
+            : {max, min: Math.min(max, values[0] + dist)}
+    }
+
+    /**
+     * Returns the stable DOM id for a thumb at `index`.
+     * @param {Number} index
+     * @returns {String}
+     * @protected
+     */
+    getThumbId(index) {
+        return `${this.id}__thumb-${index}`
+    }
+
+    /**
+     * Extracts the targeted thumb index from a DOM event path, or `null` if the event hit the track.
+     * @param {Object} data
+     * @returns {Number|null}
+     * @protected
+     */
+    getThumbIndexFromEvent(data) {
+        let me  = this,
+            raw = me.getPathAttr(data, 'neoSliderThumb', 'data-neo-slider-thumb');
+
+        if (raw !== null) {
+            let parsed = parseInt(raw, 10);
+
+            if (Number.isInteger(parsed)) {
+                return parsed
+            }
+        }
+
+        if (Array.isArray(data?.path)) {
+            for (const node of data.path) {
+                if (node?.id === me.getThumbId(0)) {
+                    return 0
+                }
+                if (node?.id === me.getThumbId(1)) {
+                    return 1
+                }
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * Returns the stable DOM id for the track element.
+     * @returns {String}
+     * @protected
+     */
+    getTrackId() {
+        return `${this.id}__track`
+    }
+
+    /**
+     * Projects viewport or owner-local `(x, y)` onto the cached track `DOMRect` as a raw value.
+     * `Neo.main.addon.Gesture` emits owner-local coordinates (`clientX - rootRect.left`), so passing
+     * `localTo = drag.rootRect` converts them without re-reading layout and stays scroll-invariant.
+     * @param {Number}      x
+     * @param {Number}      y
+     * @param {Object}      rect
+     * @param {Boolean}     isRtl=false
+     * @param {Object|null} localTo=null
+     * @returns {Number}
+     * @protected
+     */
+    getValueForPoint(x, y, rect, isRtl=false, localTo=null) {
+        let {min, span} = this.getEffectiveRange(),
+            clientX     = localTo ? localTo.left + x : x,
+            clientY     = localTo ? localTo.top  + y : y,
+            ratio;
+
+        if (!rect || span <= 0) {
+            return min
+        }
+
+        if (this.orientation === 'vertical') {
+            ratio = rect.height > 0 ? (rect.bottom - clientY) / rect.height : 0
+        } else {
+            ratio = rect.width > 0 ? (clientX - rect.left) / rect.width : 0;
+            ratio = isRtl ? 1 - ratio : ratio
+        }
+
+        return min + Math.min(1, Math.max(0, ratio)) * span
+    }
+
+    /**
+     * Returns the slider value normalized into a 1- or 2-element array for uniform rendering.
+     * @param {Number|Number[]} [value=this.value]
+     * @returns {Number[]}
+     * @protected
+     */
+    getValuesArray(value=this.value) {
+        return Array.isArray(value) ? value : [value]
+    }
+
+    /**
+     * Returns `true` when the slider operates in dual-thumb range mode.
+     * @returns {Boolean}
+     */
+    isRange() {
+        return Array.isArray(this.value)
+    }
+
+    /**
+     * Measures root/track bounds and horizontal text direction in one batched round-trip per gesture start.
+     * @returns {Promise<{isRtl: Boolean, rect: Object|null, rootRect: Object|null}>}
+     * @protected
+     */
+    async measureTrackGeometry() {
+        let me    = this,
+            isRtl = me.vdom?.dir === 'rtl',
+            rect, rootRect, styles;
+
+        if (me.orientation === 'horizontal' && Neo.main?.DomAccess?.getComputedStyle && me.windowId) {
+            [rect, styles] = await Promise.all([
+                me.getDomRect([me.id, me.getTrackId()]),
+                Neo.main.DomAccess.getComputedStyle({id: me.id, style: 'direction', windowId: me.windowId}).catch(() => null)
+            ])
+        } else {
+            rect = await me.getDomRect([me.id, me.getTrackId()])
+        }
+
+        if (Array.isArray(rect)) {
+            [rootRect, rect] = rect
+        }
+
+        isRtl             = isRtl || styles?.direction === 'rtl';
+        me.isRtlDirection = isRtl;
+
+        return {isRtl, rect: rect || null, rootRect: rootRect || null}
+    }
+
+    /**
+     * Resolves {@link #marks} into `{value, label?}` objects within range.
+     * @returns {Object[]}
+     * @protected
+     */
+    normalizeMarks() {
+        let me               = this,
+            {marks}          = me,
+            {max, min, span} = me.getEffectiveRange(),
+            result           = [];
+
+        if (!marks || span <= 0) {
+            return result
+        }
+
+        if (marks === true) {
+            let step  = Number.isFinite(me.step) && me.step > 0 ? me.step : span / 100,
+                count = Math.floor(span / step);
+
+            if (step > 0 && count <= 200) {
+                for (let i = 0; i <= count; i++) {
+                    let val = me.roundToStepPrecision(min + i * step);
+
+                    val <= max && result.push({value: val})
+                }
+                result.at(-1)?.value < max && result.push({value: max})
+            }
+
+            return result
+        }
+
+        if (Array.isArray(marks)) {
+            for (const entry of marks) {
+                let isObj = Neo.isObject(entry),
+                    raw   = isObj ? entry.value : entry;
+
+                if (Number.isFinite(raw) && raw >= min && raw <= max) {
+                    result.push(isObj ? {label: entry.label, value: raw} : {value: raw})
+                }
+            }
+        }
+
+        return result
+    }
+
+    /**
+     * Normalizes either a scalar or dual-thumb `[low, high]` value against bounds and `minDistance`.
+     * @param {Number|Number[]} value
+     * @param {Boolean}         snap=true
+     * @returns {Number|Number[]}
+     * @protected
+     */
+    normalizeValue(value, snap=true) {
+        let me               = this,
+            mode             = snap ? 'round' : 'none',
+            {max, min, span} = me.getEffectiveRange();
+
+        if (!Array.isArray(value)) {
+            return me.quantizeScalar(value, mode)
+        }
+
+        let low  = me.quantizeScalar(value[0], mode),
+            high = me.quantizeScalar(value[1] ?? value[0], mode);
+
+        if (!me.allowCross) {
+            let dist = Math.max(0, Math.min(Number.isFinite(me.minDistance) ? me.minDistance : 0, span));
+
+            if (low > high) {
+                [low, high] = [high, low]
+            }
+
+            if (high - low < dist) {
+                high = Math.min(max, me.roundToStepPrecision(low + dist));
+
+                if (high - low < dist) {
+                    low = Math.max(min, me.roundToStepPrecision(high - dist))
+                }
+            }
+        }
+
+        return [low, high]
+    }
+
+    /**
+     * Finalizes initial normalization and syncs VDOM once all construction configs have settled.
+     * @protected
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me         = this,
+            normalized = me.normalizeValue(me.value, me.snapMode === 'step');
+
+        if (!Neo.isEqual(normalized, me.value)) {
+            me._value = normalized
+        }
+
+        me.syncVdom(true)
+    }
+
+    /**
+     * Handles WAI-ARIA APG keyboard navigation (`Arrow*`, `PageUp`/`PageDown`, `Home`/`End`).
+     * @param {Object} data
+     * @protected
+     */
+    onKeyDown(data) {
+        let me = this;
+
+        if (me.disabled || me.readOnly) {
+            return
+        }
+
+        let thumbIndex = me.getThumbIndexFromEvent(data);
+
+        if (thumbIndex === null) {
+            return
+        }
+
+        let values    = me.getValuesArray(),
+            current   = values[thumbIndex],
+            {span}    = me.getEffectiveRange(),
+            hasStep   = Number.isFinite(me.step) && me.step > 0,
+            step      = hasStep ? me.step : (span > 0 ? span / 100 : 1),
+            largeStep = Number.isFinite(me.largeStep) && me.largeStep > 0
+                ? me.largeStep
+                : (span <= 0 ? step : (hasStep ? me.roundToStepPrecision(Math.max(step, Math.round((span / 10) / step) * step)) : span / 10)),
+            {max, min}       = me.getThumbBounds(thumbIndex, values),
+            rtlSign          = me.orientation === 'horizontal' && (me.vdom?.dir === 'rtl' || me.isRtlDirection) ? -1 : 1,
+            deltas           = {
+                ArrowDown : current - step,
+                ArrowLeft : current - step * rtlSign,
+                ArrowRight: current + step * rtlSign,
+                ArrowUp   : current + step,
+                End       : max,
+                Home      : min,
+                PageDown  : current - largeStep,
+                PageUp    : current + largeStep
+            };
+
+        if (Object.hasOwn(deltas, data.key)) {
+            me.updateThumbValue(thumbIndex, deltas[data.key], true)
+        }
+    }
+
+    /**
+     * Starts a mouse/track/mark interaction, measuring track bounds once and jumping immediately.
+     * @param {Object} data
+     * @protected
+     */
+    onMouseDown(data) {
+        let me = this;
+
+        if (me.disabled || me.readOnly || (data.button !== undefined && data.button !== 0)) {
+            return
+        }
+
+        me.activeDrag && me.finishActiveDrag();
+
+        let targetThumb = me.getThumbIndexFromEvent(data),
+            markRaw     = targetThumb === null ? me.getPathAttr(data, 'neoSliderMarkValue', 'data-neo-slider-mark-value') : null,
+            markValue   = markRaw !== null && Number.isFinite(Number(markRaw)) ? Number(markRaw) : null;
+
+        return me.startGesture({
+            isPanning : false,
+            markValue,
+            startPoint: {local: false, x: data.clientX, y: data.clientY},
+            targetThumb
+        })
+    }
+
+    /**
+     * Commits a press-and-release interaction that completed without invoking `pan:*`.
+     * @param {Object} data
+     * @protected
+     */
+    onMouseUp(data) {
+        let me   = this,
+            drag = me.activeDrag;
+
+        if (!drag || drag.isPanning) {
+            return
+        }
+
+        if (!drag.rect) {
+            drag.pendingEnd = {local: false, x: data.clientX, y: data.clientY};
+            return
+        }
+
+        me.finishActiveDrag()
+    }
+
+    /**
+     * Handles `Gesture` `pan:cancel`, aborting any active drag cleanly.
+     * @param {Object} data
+     * @protected
+     */
+    onPanCancel(data) {
+        this.cancelActiveDrag()
+    }
+
+    /**
+     * Handles `Gesture` `pan:end`, committing final pointer coordinates.
+     * @param {Object} data
+     * @protected
+     */
+    onPanEnd(data) {
+        let me   = this,
+            drag = me.activeDrag;
+
+        if (!drag) {
+            return
+        }
+
+        let point = Number.isFinite(data?.x) && Number.isFinite(data?.y) ? {local: true, x: data.x, y: data.y} : null;
+
+        if (!drag.rect) {
+            drag.pendingEnd = point || {};
+            return
+        }
+
+        me.finishActiveDrag(point)
+    }
+
+    /**
+     * Handles rAF-throttled `Gesture` `pan:move` events using the single cached track `DOMRect`.
+     * @param {Object} data
+     * @protected
+     */
+    onPanMove(data) {
+        let me   = this,
+            drag = me.activeDrag;
+
+        if (!drag || me.disabled || me.readOnly) {
+            return
+        }
+
+        if (!drag.rect) {
+            drag.pendingPoint = {local: true, x: data.x, y: data.y};
+            return
+        }
+
+        me.applyDragValue(drag.thumbIndex, me.getValueForPoint(data.x, data.y, drag.rect, drag.isRtl, drag.rootRect))
+    }
+
+    /**
+     * Handles `Gesture` `pan:start`, reusing an active mouse drag's rect or measuring once for touch.
+     * @param {Object} data
+     * @protected
+     */
+    onPanStart(data) {
+        let me = this;
+
+        if (me.disabled || me.readOnly) {
+            return
+        }
+
+        if (me.activeDrag) {
+            me.activeDrag.isPanning = true;
+
+            if (me.activeDrag.rect) {
+                me.applyDragValue(
+                    me.activeDrag.thumbIndex,
+                    me.getValueForPoint(data.x, data.y, me.activeDrag.rect, me.activeDrag.isRtl, me.activeDrag.rootRect)
+                )
+            } else {
+                me.activeDrag.pendingPoint = {local: true, x: data.x, y: data.y}
+            }
+
+            return
+        }
+
+        return me.startGesture({
+            isPanning   : true,
+            markValue   : null,
+            pendingPoint: {local: true, x: data.x, y: data.y},
+            startPoint  : {local: true, x: data.x - (data.deltaX || 0), y: data.y - (data.deltaY || 0)},
+            targetThumb : me.getThumbIndexFromEvent(data)
+        })
+    }
+
+    /**
+     * Clamps and optionally quantizes a scalar value with floating-point drift protection.
+     * @param {Number} value
+     * @param {String} mode='round' `'round' | 'ceil' | 'floor' | 'none'`
+     * @returns {Number}
+     * @protected
+     */
+    quantizeScalar(value, mode='round') {
+        let me         = this,
+            {max, min} = me.getEffectiveRange(),
+            num        = Number(value);
+
+        if (!Number.isFinite(num)) {
+            return min
+        }
+
+        let clamped = Math.min(max, Math.max(min, num));
+
+        if (mode !== 'none' && Number.isFinite(me.step) && me.step > 0) {
+            let rawSteps = (clamped - min) / me.step,
+                steps    = mode === 'ceil'
+                    ? Math.ceil(rawSteps - 1e-10)
+                    : mode === 'floor' ? Math.floor(rawSteps + 1e-10) : Math.round(rawSteps),
+                snapped  = me.roundToStepPrecision(min + steps * me.step);
+
+            return Math.min(max, Math.max(min, snapped))
+        }
+
+        return clamped
+    }
+
+    /**
+     * Re-normalizes the live value when bounds, `minDistance`, or `allowCross` change dynamically.
+     * @protected
+     */
+    reconcileValueWithBounds() {
+        let me         = this,
+            normalized = me.normalizeValue(me.value, me.snapMode === 'step');
+
+        if (!Neo.isEqual(normalized, me.value)) {
+            me.value = normalized
+        } else {
+            me.syncVdom()
+        }
+    }
+
+    /**
+     * Registers or unregisters `preventDefaultKeys` for active slider thumbs in Main.
+     * @param {Boolean}     register
+     * @param {Number|null} [windowId=this.windowId]
+     * @protected
+     */
+    registerThumbKeys(register, windowId=this.windowId) {
+        let me        = this,
+            domEvents = Neo.main?.DomEvents;
+
+        if (!domEvents || !windowId) {
+            !register && (me.registeredThumbKeys = []);
+            return
+        }
+
+        if (!register) {
+            me.registeredThumbKeys.forEach(id => domEvents.unregisterPreventDefaultKeys({id, windowId}));
+            me.registeredThumbKeys = [];
+            return
+        }
+
+        let target = Array.from({length: me.getValuesArray().length}, (_, i) => me.getThumbId(i));
+
+        me.registeredThumbKeys
+            .filter(id => !target.includes(id))
+            .forEach(id => domEvents.unregisterPreventDefaultKeys({id, windowId}));
+
+        target
+            .filter(id => !me.registeredThumbKeys.includes(id))
+            .forEach(id => domEvents.registerPreventDefaultKeys({id, keys: me.constructor.preventDefaultKeys, windowId}));
+
+        me.registeredThumbKeys = target
+    }
+
+    /**
+     * Picks the nearest thumb for a track/mark press, breaking ties outward so overlapping thumbs separate.
+     * @param {Number}   rawValue
+     * @param {Number[]} values
+     * @returns {Number}
+     * @protected
+     */
+    resolveNearestThumbIndex(rawValue, values) {
+        if (values.length < 2) {
+            return 0
+        }
+
+        let d0 = Math.abs(rawValue - values[0]),
+            d1 = Math.abs(rawValue - values[1]);
+
+        return d0 === d1 ? (rawValue >= values[0] ? 1 : 0) : (d0 < d1 ? 0 : 1)
+    }
+
+    /**
+     * Rounds a floating-point value to the decimal precision of {@link #step} (handles scientific notation).
+     * @param {Number} value
+     * @returns {Number}
+     * @protected
+     */
+    roundToStepPrecision(value) {
+        let {step} = this;
+
+        if (!Number.isFinite(step) || step <= 0) {
+            return Math.round(value * 1e10) / 1e10
+        }
+
+        let str = String(step).toLowerCase(),
+            exp = 0;
+
+        if (str.includes('e')) {
+            let parts = str.split('e');
+
+            str = parts[0];
+            exp = -parseInt(parts[1], 10)
+        }
+
+        let dotIndex  = str.indexOf('.'),
+            precision = Math.max(0, (dotIndex === -1 ? 0 : str.length - dotIndex - 1) + exp);
+
+        return precision === 0 ? Math.round(value * 1e10) / 1e10 : Number(value.toFixed(precision))
+    }
+
+    /**
+     * Initializes one mouse or touch drag session with a single cached track measurement.
+     * @param {Object} opts
+     * @protected
+     */
+    async startGesture({isPanning, markValue, pendingPoint=null, startPoint, targetThumb}) {
+        let me         = this,
+            generation = ++me.dragGeneration,
+            drag       = {
+                generation,
+                isPanning,
+                isRtl     : false,
+                pendingEnd: null,
+                pendingPoint,
+                rect      : null,
+                rootRect  : null,
+                started   : false,
+                thumbIndex: targetThumb ?? 0
+            },
+            emitStart  = rawValue => {
+                let clamped = me.clampThumbValue(drag.thumbIndex, rawValue, me.getValuesArray(), false);
+
+                drag.started = true;
+                me.fire('dragStart', {
+                    component : me,
+                    rawValue  : clamped,
+                    thumbIndex: drag.thumbIndex,
+                    value     : Array.isArray(me.value) ? [...me.value] : me.value
+                });
+                me.applyDragValue(drag.thumbIndex, rawValue)
+            };
+
+        me.activeDrag = drag;
+
+        if (markValue !== null) {
+            drag.thumbIndex = me.resolveNearestThumbIndex(markValue, me.getValuesArray());
+            me.focus(me.getThumbId(drag.thumbIndex));
+            emitStart(markValue)
+        }
+
+        let geometry = await me.measureTrackGeometry();
+
+        if (me.isDestroyed || me.activeDrag !== drag || generation !== me.dragGeneration || !geometry.rect) {
+            return
+        }
+
+        drag.rect     = geometry.rect;
+        drag.rootRect = geometry.rootRect;
+        drag.isRtl    = geometry.isRtl;
+
+        if (!drag.started) {
+            let startVal = me.getValueForPoint(startPoint.x, startPoint.y, drag.rect, drag.isRtl, startPoint.local ? drag.rootRect : null);
+
+            if (targetThumb === null) {
+                drag.thumbIndex = me.resolveNearestThumbIndex(startVal, me.getValuesArray())
+            }
+
+            me.focus(me.getThumbId(drag.thumbIndex));
+            emitStart(targetThumb === null ? startVal : me.getValuesArray()[drag.thumbIndex])
+        }
+
+        if (drag.pendingPoint) {
+            let point = drag.pendingPoint;
+
+            drag.pendingPoint = null;
+            me.applyDragValue(drag.thumbIndex, me.getValueForPoint(point.x, point.y, drag.rect, drag.isRtl, point.local ? drag.rootRect : null))
+        }
+
+        if (drag.pendingEnd) {
+            let endPoint = drag.pendingEnd;
+
+            drag.pendingEnd = null;
+            me.finishActiveDrag(Number.isFinite(endPoint.x) ? endPoint : null)
+        }
+    }
+
+    /**
+     * Caches horizontal RTL direction from computed styles once mounted.
+     * @protected
+     */
+    async syncRtlDirection() {
+        let me = this;
+
+        if (!Neo.main?.DomAccess?.getComputedStyle || !me.windowId) {
+            me.isRtlDirection = me.vdom?.dir === 'rtl';
+            return
+        }
+
+        let styles = await Neo.main.DomAccess.getComputedStyle({
+            id      : me.id,
+            style   : 'direction',
+            windowId: me.windowId
+        }).catch(() => null);
+
+        if (!me.isDestroyed) {
+            me.isRtlDirection = styles?.direction === 'rtl' || me.vdom?.dir === 'rtl'
+        }
+    }
+
+    /**
+     * Reconciles fill geometry, tick marks, and WAI-ARIA thumb nodes in `_vdom`.
+     * @param {Boolean} silent=false
+     * @protected
+     */
+    syncVdom(silent=false) {
+        let me              = this,
+            isVertical      = me.orientation === 'vertical',
+            committedValues = me.getValuesArray(),
+            displayValues   = me.dragDisplayValues || committedValues,
+            [track, thumbs] = me.vdom.cn[0].cn,
+            [fill, marksEl] = track.cn,
+            {min}           = me.getEffectiveRange(),
+            activeMin       = displayValues.length > 1 ? Math.min(displayValues[0], displayValues[1]) : min,
+            activeMax       = displayValues.length > 1 ? Math.max(displayValues[0], displayValues[1]) : displayValues[0],
+            startPct        = me.getPercentForValue(activeMin),
+            endPct          = me.getPercentForValue(activeMax),
+            sizePct         = Math.max(0, endPct - startPct),
+            marks           = me.normalizeMarks(),
+            nextCls         = [...me.cls];
+
+        NeoArray.toggle(nextCls, 'neo-dragging', Boolean(me.activeDrag));
+        NeoArray.toggle(nextCls, 'neo-has-mark-labels', marks.some(mark => mark.label !== undefined && mark.label !== null && mark.label !== ''));
+        NeoArray.toggle(nextCls, 'neo-range', displayValues.length > 1);
+
+        if (nextCls.length !== me.cls.length || nextCls.some((name, index) => name !== me.cls[index])) {
+            let prevSilent = me.silentVdomUpdate;
+
+            me.silentVdomUpdate = true;
+            me.cls              = nextCls;
+            me.silentVdomUpdate = prevSilent
+        }
+
+        fill.removeDom = !me.showFill;
+        fill.style     = isVertical
+            ? {blockSize: `${sizePct}%`, insetBlockEnd: `${startPct}%`}
+            : {inlineSize: `${sizePct}%`, insetInlineStart: `${startPct}%`};
+
+        marksEl.removeDom = marks.length === 0;
+        marksEl.cn        = marks.map(mark => me.createMarkVdom(mark, [activeMin, activeMax], isVertical));
+
+        thumbs.cn = displayValues.map((displayVal, index) =>
+            me.createThumbVdom(index, displayVal, committedValues[index], committedValues, isVertical)
+        );
+
+        me.mounted && me.registerThumbKeys(!me.isDestroyed);
+        !silent && me.update()
+    }
+
+    /**
+     * Commits one thumb's updated value onto {@link #value}.
+     * @param {Number}  thumbIndex
+     * @param {Number}  nextValue
+     * @param {Boolean} snap=true
+     * @protected
+     */
+    updateThumbValue(thumbIndex, nextValue, snap=true) {
+        let me      = this,
+            values  = me.getValuesArray(),
+            clamped = me.clampThumbValue(thumbIndex, nextValue, values, snap);
+
+        if (me.isRange()) {
+            let updated = [...values];
+
+            updated[thumbIndex] = clamped;
+
+            if (!Neo.isEqual(updated, me.value)) {
+                me.value = updated
+            } else {
+                me.syncVdom()
+            }
+        } else if (clamped !== me.value) {
+            me.value = clamped
+        } else {
+            me.syncVdom()
+        }
+    }
+}
+
+export default Neo.setupClass(Slider);
