@@ -234,5 +234,27 @@
             "dist_prod": "dist/production/examples/theme/copperSignalDesk/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "umbra",
+        "family": "apps",
+        "order": 1347,
+        "alsoIn": ["multi-window"],
+        "name": "Umbra",
+        "environments": ["Desktop", "Mobile"],
+        "image": "devmode/umbra-studio.jpg",
+        "hasLightCover": true,
+        "feature": "A routed shadow atelier for carving one solid against two measured silhouettes",
+        "lookFor": "Open a commission, preview a through-cut, and inspect its effect on the pinned shadow. Drag the projection's title bar out for a second display.",
+        "keywords": ["sculpture", "shadow", "projection", "multi-window", "desktop", "Amber Thread"],
+        "sharedWorkers": true,
+        "sourceUrl": "apps/umbra",
+        "urls": {
+            "devmode": "apps/umbra/index.html",
+            "dist_dev": "dist/development/apps/umbra/index.html",
+            "dist_esm": "dist/esm/apps/umbra/index.html",
+            "dist_prod": "dist/production/apps/umbra/index.html"
+        },
+        "hiddenIn": []
     }
 ]
