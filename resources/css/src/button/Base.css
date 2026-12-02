@@ -11,6 +11,7 @@
 
 .neo-button {
     align-items       : center;
+    appearance        : button;
     background-color  : var(--neo-button-background-color);
     background-image  : var(--neo-button-background-image);
     border            : var(--neo-button-border);
@@ -31,7 +32,6 @@
     transition        : outline-width .1s ease-out;
     user-select       : none;
     white-space       : nowrap;
-    -webkit-appearance: button;
 
     /* A floating button must keep the `.neo-floating` fixed positioning. The `.neo-button` `position:
        relative` above otherwise wins the cascade (equal single-class specificity, later source order) and
