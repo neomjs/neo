@@ -72,7 +72,7 @@ class MainContainerController extends Component {
     shareGeneration = 0
 
     /**
-     * @summary Announces the post-filter example count in the hoisted polite live region after a user-initiated filter change.
+     * @summary Announces the post-filter example count visible in the active Examples view (Find results, open group page, or Overview) in the hoisted polite live region after a user-initiated filter change.
      * @param {String} value Active device-environment filter id
      * @protected
      */
@@ -100,12 +100,16 @@ class MainContainerController extends Component {
                  : value === 'desktop' ? `Showing ${totalMatches} matching desktop-only ${noun}`
                  : `Showing ${totalMatches} matching ${noun}`
         } else {
-            const count = me.getStateProvider().getData('filteredCount') ?? 0,
-                  noun  = count === 1 ? 'example' : 'examples';
+            const activeGroup = me.openFamily ? view.getGroupStore().get(me.openFamily) : null,
+                  count       = activeGroup
+                      ? activeGroup.count + activeGroup.crossCount
+                      : (me.getStateProvider().getData('filteredCount') ?? 0),
+                  noun        = count === 1 ? 'example' : 'examples',
+                  scope       = activeGroup?.title ? ` in ${activeGroup.title}` : '';
 
-            text = value === 'phone'   ? `Showing ${count} phone-ready ${noun}`
-                 : value === 'desktop' ? `Showing ${count} desktop-only ${noun}`
-                 : `Showing all ${count} ${noun}`
+            text = value === 'phone'   ? `Showing ${count} phone-ready ${noun}${scope}`
+                 : value === 'desktop' ? `Showing ${count} desktop-only ${noun}${scope}`
+                 : `Showing all ${count} ${noun}${scope}`
         }
 
         if (status.vdom.text !== text) {

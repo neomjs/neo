@@ -1030,6 +1030,22 @@ test.describe('Portal examples overview and group pages', () => {
             expect(view.down({reference: 'environment-status'}).vdom.text)
                 .toBe(`Showing ${desktop.length} desktop-only examples`);
 
+            // On an open group page, the live announcement reports that group's visible count — including 0 for zero-match groups
+            const zeroDesktopRec   = view.getGroupStore().get(zeroDesktopGroup),
+                  zeroDesktopSlug  = zeroDesktopRec.route.slice('/examples/'.length),
+                  zeroDesktopTitle = zeroDesktopRec.title,
+                  zeroDesktopAll   = published.filter(r => Example.belongsTo(r, zeroDesktopGroup)).length,
+                  zeroDesktopNoun  = zeroDesktopAll === 1 ? 'example' : 'examples';
+
+            await controller.onExamplesRoute({itemId: zeroDesktopSlug});
+            controller.onShowAllEnvironments();
+            expect(view.down({reference: 'environment-status'}).vdom.text)
+                .toBe(`Showing all ${zeroDesktopAll} ${zeroDesktopNoun} in ${zeroDesktopTitle}`);
+
+            controller.onSelectEnvironment({component: {environmentValue: 'desktop'}});
+            expect(view.down({reference: 'environment-status'}).vdom.text)
+                .toBe(`Showing 0 desktop-only examples in ${zeroDesktopTitle}`);
+
             // A group with zero phone-ready examples in a synthetic catalog shows the phone-ready empty state and dims
             const noPhoneFunctional = structuredClone(catalog).map(r =>
                 Example.belongsTo(r, 'functional') ? {...r, environments: ['Desktop']} : r
@@ -1047,16 +1063,27 @@ test.describe('Portal examples overview and group pages', () => {
                 }
             });
             try {
+                const functionalSlug = zeroPhoneView.getGroupStore().get('functional').route.slice('/examples/'.length);
+
+                await zeroPhoneView.getController().onExamplesRoute({itemId: functionalSlug});
                 zeroPhoneView.getController().onSelectEnvironment({component: {environmentValue: 'phone'}});
                 const zeroPhonePage = zeroPhoneView.getGroupPage('functional');
                 expect(zeroPhonePage.down({reference: 'group-empty'}).hidden).toBe(false);
                 expect(zeroPhonePage.down({reference: 'group-empty'}).text)
                     .toBe('No phone-ready examples in Functional Components.');
+                expect(zeroPhoneView.down({reference: 'environment-status'}).vdom.text)
+                    .toBe('Showing 0 phone-ready examples in Functional Components');
                 expect(findEntryLi(zeroPhoneView.getGroupIndex().vdom, `${zeroPhoneView.getGroupIndex().id}__functional`).cls)
                     .toContain('portal-examples-group-index-zero')
             } finally {
                 zeroPhoneView.destroy()
             }
+
+            // Returning to Overview restores whole-catalog announcements
+            await controller.onExamplesRoute({});
+            controller.onSelectEnvironment({component: {environmentValue: 'desktop'}});
+            expect(view.down({reference: 'environment-status'}).vdom.text)
+                .toBe(`Showing ${desktop.length} desktop-only examples`);
 
             // Compose Find + Build + Environment, and verify Copy Search Link encodes env param
             controller.onFindFieldChange({value: 'grid'});

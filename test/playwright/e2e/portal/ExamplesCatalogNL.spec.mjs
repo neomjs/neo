@@ -698,9 +698,16 @@ test.describe('Portal examples section', () => {
         await expect(page.locator(`${CARDS} .neo-list-item`).first()).toBeVisible();
         await expect(page.locator(`${PAGE} .portal-examples-environment-group`).getByRole('radio', {name: 'All'}))
             .toHaveAttribute('aria-checked', 'true');
+        await expect(liveStatus).toHaveText(/^Showing all \d+ examples? in Grid & Table$/);
+
+        // Switching back to Desktop only inside the zero-match group announces 0 for that group, not the catalog aggregate
+        await page.locator(`${PAGE} .portal-examples-environment-group`).getByRole('radio', {name: 'Desktop only'}).click();
+        await expect(groupEmpty).toBeVisible();
+        await expect(liveStatus).toHaveText('Showing 0 desktop-only examples in Grid & Table');
 
         // 3. Composition with Find + Build mode + Copy search link (?env=phone)
         await page.locator(`${PAGE} .portal-examples-environment-group`).getByRole('radio', {name: 'Phone-ready'}).click();
+        await expect(liveStatus).toHaveText(/^Showing \d+ phone-ready examples? in Grid & Table$/);
         await findInput.fill('grid');
         const results = page.locator('.portal-examples-search-results:visible');
         await expect(results.getByRole('heading', {level: 1})).toContainText('matching examples');
