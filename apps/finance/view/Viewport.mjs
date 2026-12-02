@@ -46,7 +46,7 @@ class Viewport extends BaseViewport {
             items : [{
                 module: Label,
                 cls   : ['finance-title'],
-                text  : 'Nasdaq-100 Live Market Desk'
+                text  : 'Nasdaq-100 · Simulated Market Desk'
             }, {
                 module              : SearchField,
                 cls                 : ['finance-search'],
@@ -61,12 +61,13 @@ class Viewport extends BaseViewport {
                 cls      : ['finance-status'],
                 reference: 'status-label'
             }, {
-                disabled : true,
+                bind     : {disabled: data => data.feedRunning},
                 handler  : 'onStartButtonClick',
                 iconCls  : 'fa fa-play',
                 reference: 'start-button',
                 text     : 'Start'
             }, {
+                bind     : {disabled: data => !data.feedRunning},
                 handler  : 'onStopButtonClick',
                 iconCls  : 'fa fa-pause',
                 reference: 'stop-button',
