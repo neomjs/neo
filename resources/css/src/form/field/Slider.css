@@ -1,0 +1,89 @@
+.neo-sliderfield {
+    display       : flex;
+    flex-direction: column;
+    font-family   : var(--neo-sliderfield-label-font-family);
+    margin-bottom : 5px;
+    margin-top    : 5px;
+
+    .neo-sliderfield-body {
+        display: flex;
+        width  : 100%;
+    }
+
+    .neo-sliderfield-label {
+        color      : var(--neo-sliderfield-label-color);
+        flex-shrink: 0;
+        font-size  : var(--neo-sliderfield-label-font-size);
+        user-select: none;
+    }
+
+    .neo-sliderfield-control {
+        flex     : 1 1 0;
+        min-width: 0;
+    }
+
+    .neo-error-wrapper {
+        position: relative;
+    }
+
+    .neo-error {
+        color      : var(--neo-sliderfield-error-color);
+        font-size  : var(--neo-sliderfield-error-font-size);
+        margin-top : var(--neo-sliderfield-error-margin-top);
+        white-space: break-spaces;
+        word-break : break-word;
+
+        &.neo-absolute {
+            position: absolute;
+        }
+    }
+
+    &.neo-label-left {
+        .neo-sliderfield-body {
+            align-items   : center;
+            flex-direction: row;
+            gap           : var(--neo-sliderfield-label-gap);
+        }
+
+        .neo-sliderfield-label {
+            margin: 0;
+        }
+    }
+
+    &.neo-label-top {
+        .neo-sliderfield-body {
+            align-items   : stretch;
+            flex-direction: column;
+        }
+
+        .neo-sliderfield-label {
+            margin: var(--neo-sliderfield-label-top-margin);
+            width : auto;
+        }
+
+        .neo-sliderfield-control {
+            flex : none;
+            width: 100%;
+        }
+    }
+
+    &.neo-invalid:not(.neo-disabled) {
+        .neo-sliderfield-label {
+            color: var(--neo-sliderfield-error-color);
+        }
+    }
+
+    &.neo-disabled {
+        opacity: var(--neo-sliderfield-opacity-disabled);
+
+        .neo-sliderfield-label {
+            color: var(--neo-sliderfield-label-color-disabled);
+        }
+    }
+
+    &.neo-readonly:not(.neo-disabled) {
+        .neo-sliderfield-label {
+            color: var(--neo-sliderfield-label-color-readonly);
+        }
+    }
+}
