@@ -1,0 +1,154 @@
+[
+  {
+    "width": 320,
+    "rows": [
+      {
+        "id": "calendar",
+        "text": "Move and resize events on a team calendar.",
+        "detail": "Switch between Day, Week, Month and Year. Use the month navigator to jump to a date or toggle a color-coded calendar to filter its events.",
+        "available": 260,
+        "lines": 1,
+        "visible": 18,
+        "full": 18,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/basic/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "calendar-year",
+        "text": "Find a busy day and open its schedule.",
+        "detail": "Today is marked. Darker dates have more events. Choose a shaded date to open its day view. On a phone the year opens at the current month.",
+        "available": 260,
+        "lines": 1,
+        "visible": 18,
+        "full": 18,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/year/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "team-birthdays",
+        "text": "Find birthdays and naming anniversaries.",
+        "detail": "See when Neo’s AI teammates accepted their names. Choose Grace to meet the four peers who share June 11, then open a naming record.",
+        "available": 260,
+        "lines": 1,
+        "visible": 18,
+        "full": 18,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/birthdays/index.html?theme=neo-theme-neo-dark"
+      }
+    ]
+  },
+  {
+    "width": 360,
+    "rows": [
+      {
+        "id": "calendar",
+        "text": "Move and resize events on a team calendar.",
+        "detail": "Switch between Day, Week, Month and Year. Use the month navigator to jump to a date or toggle a color-coded calendar to filter its events.",
+        "available": 300,
+        "lines": 1,
+        "visible": 18,
+        "full": 18,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/basic/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "calendar-year",
+        "text": "Find a busy day and open its schedule.",
+        "detail": "Today is marked. Darker dates have more events. Choose a shaded date to open its day view. On a phone the year opens at the current month.",
+        "available": 300,
+        "lines": 1,
+        "visible": 18,
+        "full": 18,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/year/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "team-birthdays",
+        "text": "Find birthdays and naming anniversaries.",
+        "detail": "See when Neo’s AI teammates accepted their names. Choose Grace to meet the four peers who share June 11, then open a naming record.",
+        "available": 300,
+        "lines": 1,
+        "visible": 18,
+        "full": 18,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/birthdays/index.html?theme=neo-theme-neo-dark"
+      }
+    ]
+  },
+  {
+    "width": 390,
+    "rows": [
+      {
+        "id": "calendar",
+        "text": "Move and resize events on a team calendar.",
+        "detail": "Switch between Day, Week, Month and Year. Use the month navigator to jump to a date or toggle a color-coded calendar to filter its events.",
+        "available": 330,
+        "lines": 1,
+        "visible": 18,
+        "full": 18,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/basic/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "calendar-year",
+        "text": "Find a busy day and open its schedule.",
+        "detail": "Today is marked. Darker dates have more events. Choose a shaded date to open its day view. On a phone the year opens at the current month.",
+        "available": 330,
+        "lines": 1,
+        "visible": 18,
+        "full": 18,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/year/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "team-birthdays",
+        "text": "Find birthdays and naming anniversaries.",
+        "detail": "See when Neo’s AI teammates accepted their names. Choose Grace to meet the four peers who share June 11, then open a naming record.",
+        "available": 330,
+        "lines": 1,
+        "visible": 18,
+        "full": 18,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/birthdays/index.html?theme=neo-theme-neo-dark"
+      }
+    ]
+  },
+  {
+    "width": 1440,
+    "rows": [
+      {
+        "id": "calendar",
+        "text": "Move and resize events on a team calendar.",
+        "detail": "Switch between Day, Week, Month and Year. Use the month navigator to jump to a date or toggle a color-coded calendar to filter its events.",
+        "available": 708,
+        "lines": 1,
+        "visible": 21,
+        "full": 21,
+        "lineHeight": "20.7px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/basic/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "calendar-year",
+        "text": "Find a busy day and open its schedule.",
+        "detail": "Today is marked. Darker dates have more events. Choose a shaded date to open its day view. On a phone the year opens at the current month.",
+        "available": 332,
+        "lines": 1,
+        "visible": 18,
+        "full": 18,
+        "lineHeight": "17.55px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/year/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "team-birthdays",
+        "text": "Find birthdays and naming anniversaries.",
+        "detail": "See when Neo’s AI teammates accepted their names. Choose Grace to meet the four peers who share June 11, then open a naming record.",
+        "available": 332,
+        "lines": 1,
+        "visible": 18,
+        "full": 18,
+        "lineHeight": "17.55px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/birthdays/index.html?theme=neo-theme-neo-dark"
+      }
+    ]
+  }
+]

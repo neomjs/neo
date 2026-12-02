@@ -1,0 +1,154 @@
+[
+  {
+    "width": 320,
+    "rows": [
+      {
+        "id": "calendar",
+        "text": "A full calendar with day, week, month and year views, a month navigator and color-coded calendars.",
+        "detail": "Switch between Day, Week, Month and Year views, then toggle a calendar in the left panel to filter its events.",
+        "available": 260,
+        "lines": 3,
+        "visible": 18,
+        "full": 55,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/basic/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "calendar-year",
+        "text": "A team's whole year in the year view: today marked, and every day with an event shaded, darker the busier.",
+        "detail": "Click a shaded day to open it in the day view. On a phone the year opens on the month of today.",
+        "available": 260,
+        "lines": 3,
+        "visible": 18,
+        "full": 55,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/year/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "team-birthdays",
+        "text": "A recurring calendar of birthdays and the days Neo’s AI teammates accepted their names.",
+        "detail": "Choose Grace to meet all four peers who share June 11, then open a naming record.",
+        "available": 260,
+        "lines": 2,
+        "visible": 18,
+        "full": 36,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/birthdays/index.html?theme=neo-theme-neo-dark"
+      }
+    ]
+  },
+  {
+    "width": 360,
+    "rows": [
+      {
+        "id": "calendar",
+        "text": "A full calendar with day, week, month and year views, a month navigator and color-coded calendars.",
+        "detail": "Switch between Day, Week, Month and Year views, then toggle a calendar in the left panel to filter its events.",
+        "available": 300,
+        "lines": 2,
+        "visible": 18,
+        "full": 36,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/basic/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "calendar-year",
+        "text": "A team's whole year in the year view: today marked, and every day with an event shaded, darker the busier.",
+        "detail": "Click a shaded day to open it in the day view. On a phone the year opens on the month of today.",
+        "available": 300,
+        "lines": 3,
+        "visible": 18,
+        "full": 55,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/year/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "team-birthdays",
+        "text": "A recurring calendar of birthdays and the days Neo’s AI teammates accepted their names.",
+        "detail": "Choose Grace to meet all four peers who share June 11, then open a naming record.",
+        "available": 300,
+        "lines": 2,
+        "visible": 18,
+        "full": 36,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/birthdays/index.html?theme=neo-theme-neo-dark"
+      }
+    ]
+  },
+  {
+    "width": 390,
+    "rows": [
+      {
+        "id": "calendar",
+        "text": "A full calendar with day, week, month and year views, a month navigator and color-coded calendars.",
+        "detail": "Switch between Day, Week, Month and Year views, then toggle a calendar in the left panel to filter its events.",
+        "available": 330,
+        "lines": 2,
+        "visible": 18,
+        "full": 36,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/basic/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "calendar-year",
+        "text": "A team's whole year in the year view: today marked, and every day with an event shaded, darker the busier.",
+        "detail": "Click a shaded day to open it in the day view. On a phone the year opens on the month of today.",
+        "available": 330,
+        "lines": 2,
+        "visible": 18,
+        "full": 36,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/year/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "team-birthdays",
+        "text": "A recurring calendar of birthdays and the days Neo’s AI teammates accepted their names.",
+        "detail": "Choose Grace to meet all four peers who share June 11, then open a naming record.",
+        "available": 330,
+        "lines": 2,
+        "visible": 18,
+        "full": 36,
+        "lineHeight": "18.225px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/birthdays/index.html?theme=neo-theme-neo-dark"
+      }
+    ]
+  },
+  {
+    "width": 1440,
+    "rows": [
+      {
+        "id": "calendar",
+        "text": "A full calendar with day, week, month and year views, a month navigator and color-coded calendars.",
+        "detail": "Switch between Day, Week, Month and Year views, then toggle a calendar in the left panel to filter its events.",
+        "available": 708,
+        "lines": 1,
+        "visible": 21,
+        "full": 21,
+        "lineHeight": "20.7px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/basic/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "calendar-year",
+        "text": "A team's whole year in the year view: today marked, and every day with an event shaded, darker the busier.",
+        "detail": "Click a shaded day to open it in the day view. On a phone the year opens on the month of today.",
+        "available": 332,
+        "lines": 2,
+        "visible": 35,
+        "full": 35,
+        "lineHeight": "17.55px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/year/index.html?theme=neo-theme-neo-dark"
+      },
+      {
+        "id": "team-birthdays",
+        "text": "A recurring calendar of birthdays and the days Neo’s AI teammates accepted their names.",
+        "detail": "Choose Grace to meet all four peers who share June 11, then open a naming record.",
+        "available": 332,
+        "lines": 2,
+        "visible": 35,
+        "full": 35,
+        "lineHeight": "17.55px",
+        "link": "https://neomjs.com/dist/production/examples/calendar/birthdays/index.html?theme=neo-theme-neo-dark"
+      }
+    ]
+  }
+]
