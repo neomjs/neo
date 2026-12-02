@@ -34,10 +34,10 @@
     &[data-neo-align-anchor]::after {
         --neo-tooltip-pointer-half  : min(20%, var(--neo-tooltip-anchor-width) / 2);
         --neo-tooltip-pointer-inset : min(50%, var(--neo-tooltip-border-radius) + var(--neo-tooltip-pointer-half));
-        --neo-tooltip-pointer-center: clamp(var(--neo-tooltip-pointer-inset), var(--neo-align-anchor-offset), 100% - var(--neo-tooltip-pointer-inset));
+        --neo-tooltip-pointer-center: clamp(var(--neo-tooltip-pointer-inset), var(--neo-align-anchor-offset, 50%), 100% - var(--neo-tooltip-pointer-inset));
         --neo-tooltip-pointer-start : calc(var(--neo-tooltip-pointer-center) - var(--neo-tooltip-pointer-half));
         --neo-tooltip-pointer-end   : calc(var(--neo-tooltip-pointer-center) + var(--neo-tooltip-pointer-half));
-        --neo-tooltip-pointer-depth : min(var(--neo-align-anchor-gap), var(--neo-tooltip-anchor-depth));
+        --neo-tooltip-pointer-depth : min(var(--neo-align-anchor-gap, 0px), var(--neo-tooltip-anchor-depth));
 
         background    : var(--neo-tooltip-anchor-color, var(--neo-tooltip-background-color));
         content       : '';
@@ -53,11 +53,11 @@
 
     &[data-neo-align-anchor=bottom]::after {
         bottom   : 100%;
-        clip-path: polygon(var(--neo-tooltip-pointer-start) 100%, var(--neo-align-anchor-offset) 0, var(--neo-tooltip-pointer-end) 100%);
+        clip-path: polygon(var(--neo-tooltip-pointer-start) 100%, var(--neo-align-anchor-offset, 50%) 0, var(--neo-tooltip-pointer-end) 100%);
     }
 
     &[data-neo-align-anchor=top]::after {
-        clip-path: polygon(var(--neo-tooltip-pointer-start) 0, var(--neo-align-anchor-offset) 100%, var(--neo-tooltip-pointer-end) 0);
+        clip-path: polygon(var(--neo-tooltip-pointer-start) 0, var(--neo-align-anchor-offset, 50%) 100%, var(--neo-tooltip-pointer-end) 0);
         top      : 100%;
     }
 
@@ -68,12 +68,12 @@
     }
 
     &[data-neo-align-anchor=right]::after {
-        clip-path: polygon(100% var(--neo-tooltip-pointer-start), 0 var(--neo-align-anchor-offset), 100% var(--neo-tooltip-pointer-end));
+        clip-path: polygon(100% var(--neo-tooltip-pointer-start), 0 var(--neo-align-anchor-offset, 50%), 100% var(--neo-tooltip-pointer-end));
         right    : 100%;
     }
 
     &[data-neo-align-anchor=left]::after {
-        clip-path: polygon(0 var(--neo-tooltip-pointer-start), 100% var(--neo-align-anchor-offset), 0 var(--neo-tooltip-pointer-end));
+        clip-path: polygon(0 var(--neo-tooltip-pointer-start), 100% var(--neo-align-anchor-offset, 50%), 0 var(--neo-tooltip-pointer-end));
         left     : 100%;
     }
 }
