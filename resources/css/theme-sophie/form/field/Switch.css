@@ -1,0 +1,12 @@
+:where(.neo-theme-sophie-light, .neo-theme-sophie-dark) {
+    --neo-switchfield-width                        : 44px;
+    --neo-switchfield-track-border-radius          : var(--neo-radius-medium);
+    --neo-switchfield-knobsize                     : 18px;
+    --neo-switchfield-knob-background-color        : light-dark(var(--neo-palette-white), var(--neo-palette-neutral-950));
+    --neo-switchfield-icon-off-border-color        : var(--neo-switchfield-knob-background-color);
+    --neo-switchfield-icon-on-background-color     : var(--neo-switchfield-knob-background-color);
+    --neo-switchfield-on-background-color          : light-dark(var(--neo-palette-brand-700), var(--neo-palette-brand-500));
+    --neo-switchfield-on-background-color-hover    : light-dark(var(--neo-palette-brand-800), var(--neo-palette-brand-400));
+    --neo-switchfield-off-background-color-disabled: light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-600));
+    --neo-switchfield-on-background-color-disabled : var(--neo-switchfield-off-background-color-disabled);
+}
