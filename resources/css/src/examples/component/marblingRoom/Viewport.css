@@ -45,9 +45,11 @@
 .marbling-slip-foot span {background: #f7eedc; color: #242927; padding: 3px 5px}
 .marbling-stage .neo-helix .neo-helix-item {background: transparent; height: 194px; width: 168px}
 .marbling-stage .neo-helix > .container {left: 50%; top: 50%}
-.marbling-coil-controls {align-items: center; display: flex; flex-wrap: wrap; gap: 8px; overflow: visible; padding-top: 12px}
-.marbling-coil-controls .neo-button {margin: 0; min-height: 36px}
-.marbling-coil-controls .neo-rangefield {flex: 1 1 175px; min-width: 140px}
+.marbling-toolbar .marbling-tour-button {margin-left: auto}
+.marbling-stage .neo-helix.marbling-tour-motion .neo-helix-item {transition: opacity var(--marbling-tour-duration) ease, transform var(--marbling-tour-duration) ease-in-out !important}
+@media (prefers-reduced-motion: reduce) {
+    .marbling-stage .neo-helix .neo-helix-item {transition-duration: 0s !important}
+}
 .marbling-stage .neo-gallery .neo-selected .neo-item-wrapper {opacity: 1}
 @media (max-width: 760px) {
     .marbling-mast {column-gap: 8px; padding: 14px 0}

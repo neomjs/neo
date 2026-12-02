@@ -49,7 +49,7 @@ test('a failed edition load can be retried on a phone opening directly in Helix'
     await serveEdition(context, true);
     await page.setViewportSize({width: 390, height: 844});
     await page.goto(route + '?view=helix&paper=18');
-    await expect(page.getByRole('status')).toContainText('could not be opened');
+    await expect(page.getByText('The print collection could not be opened.')).toBeVisible();
     await page.getByRole('button', {name: 'Retry collection'}).click();
     await expect(page.locator('.marbling-register')).toContainText('Paper 018');
     await expect(page.locator('.neo-helix .neo-helix-item')).toHaveCount(240);
@@ -58,36 +58,39 @@ test('a failed edition load can be retried on a phone opening directly in Helix'
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 });
 
-test('the inside panorama flips the print faces and restores the adjusted outside view', async ({page, context}) => {
+test('one tour reverses the gradient, faces and depth, then restores the outside view', async ({page, context}) => {
     await serveEdition(context);
+    await page.emulateMedia({reducedMotion: 'reduce'});
     await page.goto(route + '?view=helix&paper=83');
-    const coil  = page.locator('.neo-helix'), flip = page.getByRole('button', {name: 'Flip cards'}),
-          range = page.getByRole('slider', {name: /Back opacity/}), front = page.getByRole('slider', {name: /Front opacity/}),
-          pose  = () => coil.locator('.neo-helix-item').first().evaluate(node => node.style.transform);
+    const coil = page.locator('.neo-helix'),
+          pose = () => coil.locator('.neo-helix-item').first().evaluate(node => node.style.transform);
     await expect(coil.locator('.neo-selected .marbling-slip-title span')).toHaveText('083');
-    await range.focus();
-    await page.keyboard.press('End');
-    await expect.poll(() => coil.locator('.neo-helix-item').evaluateAll(nodes =>
-        nodes.every(node => Number(node.style.opacity) === 1))).toBe(true);
     const previous = await pose();
-    await flip.click();
-    await expect(flip).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(pose).not.toBe(previous);
-    await flip.click();
-    await expect.poll(pose).toBe(previous);
-    await page.getByRole('button', {name: 'Enter panorama'}).click();
-    await expect(flip).toHaveAttribute('aria-pressed', 'true');
-    await expect(front).toHaveValue('5');
-    await expect(range).toHaveValue('95');
+    await page.getByRole('button', {name: 'Tour inside'}).click();
+    await expect(page.locator('.marbling-guide')).toContainText('Inside the coil');
     await expect.poll(() => coil.locator('.neo-helix-item').evaluateAll(nodes => {
         const sorted = nodes.map(node => ({z: new DOMMatrixReadOnly(node.style.transform).m43, ink: +node.style.opacity}))
             .sort((a,b) => a.z-b.z);
         return [Math.round(sorted[0].ink * 100), Math.round(sorted.at(-1).ink * 100)]
     })).toEqual([95, 5]);
     await expect.poll(pose).not.toBe(previous);
-    await page.getByRole('button', {name: 'Restore view'}).click();
-    await expect(flip).toHaveAttribute('aria-pressed', 'false');
-    await expect(range).toHaveValue('100');
-    await expect(front).toHaveValue('100');
+    await page.getByRole('button', {name: 'Return outside'}).click();
+    await expect(page.getByRole('button', {name: 'Tour inside'})).toHaveAttribute('aria-pressed', 'false');
     await expect.poll(pose).toBe(previous)
+});
+
+test('leaving during the animated tour restores the coil before a later visit', async ({page, context}) => {
+    await serveEdition(context);
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    await page.goto(route + '?view=helix&paper=83');
+    const first = page.locator('.neo-helix-item').first(), guide = page.locator('.marbling-guide');
+    await expect(page.locator('.neo-helix-item.neo-selected')).toHaveCount(1);
+    const outside = await first.evaluate(node => node.style.transform);
+    await page.getByRole('button', {name: 'Tour inside'}).click();
+    await expect(guide).toContainText('Turning the printed faces inward');
+    await page.getByRole('button', {name: 'Gallery', exact: true}).click();
+    await page.getByRole('button', {name: 'Helix', exact: true}).click();
+    await expect(page.getByRole('button', {name: 'Tour inside'})).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => first.evaluate(node => node.style.transform)).toBe(outside);
+    await expect(guide).toContainText('Wheel or pinch')
 });
