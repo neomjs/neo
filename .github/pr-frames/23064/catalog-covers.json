@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "capturedAt": "2026-12-02T13:49:57.069Z",
+  "capturedAt": "2026-12-02T13:53:45.923Z",
   "manifest": "buildScripts/docs/captureExamples.json",
   "baseUrl": "http://localhost:23054/",
   "inputs": {
@@ -9,7 +9,7 @@
     "producer": "1e4e210c42583c29d27952605f0888a096ca7922b7928bd4f25f760eefa1b3b5"
   },
   "git": {
-    "head": "b66ee32131033323080a1a751c9505e0f3c31702",
+    "head": "8ffc00bea1b62ae6685dd2556d43e70635d2575c",
     "dirty": false
   },
   "dependencyScope": "Declared public data URLs; no offline or byte-identical recapture claim.",
@@ -44,8 +44,8 @@
       "quality": 90,
       "width": 1280,
       "height": 720,
-      "bytes": 130180,
-      "sha256": "1f3448a9c9e93cf1d9526239efd3c845e70c83ec965f4d78185658e4ddb0fcd0"
+      "bytes": 130010,
+      "sha256": "cb0a6716e6d0a10a853746ace5b48a2364386e094b0c6cde3505f3c00285fb1e"
     },
     {
       "id": "pattern-room",
@@ -77,8 +77,8 @@
       "quality": 90,
       "width": 1280,
       "height": 720,
-      "bytes": 132888,
-      "sha256": "6dcab700f5a3355667eb8dac21f231f23cc1fec60ee939307d91d62ee625586f"
+      "bytes": 132799,
+      "sha256": "a37d0a09430edb08fb27de9cbe40791c7adeaafa697ec7be44c9b1b642219802"
     }
   ],
   "browser": "159.0.8154.6",
