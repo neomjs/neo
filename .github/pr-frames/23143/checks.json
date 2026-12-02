@@ -1,0 +1,32 @@
+[
+  {
+    "name": "overview-dark",
+    "body": "neo-mouse neo-body neo-theme-blue-slate-dark neo-body-viewport",
+    "instrument": "AAPL",
+    "price": "$89.11"
+  },
+  {
+    "name": "overview-1280",
+    "body": "neo-mouse neo-body neo-theme-blue-slate-dark neo-body-viewport",
+    "instrument": "AAPL",
+    "price": "$89.11"
+  },
+  {
+    "name": "research-light",
+    "body": "neo-mouse neo-body neo-body-viewport neo-theme-sophie-light",
+    "instrument": "AMD",
+    "price": "$197.98"
+  },
+  {
+    "name": "native-instrument",
+    "body": "neo-mouse neo-body neo-body-viewport neo-theme-sophie-light",
+    "instrument": "AMD",
+    "price": "$197.98"
+  },
+  {
+    "name": "phone",
+    "body": "neo-mouse neo-body neo-body-viewport neo-theme-maryam-light",
+    "instrument": "AAPL",
+    "price": "$92.29"
+  }
+]

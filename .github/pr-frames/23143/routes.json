@@ -1,0 +1,22 @@
+[
+  {
+    "path": "/apps/finance/index.html",
+    "selected": "NVDA",
+    "windowReturned": true
+  },
+  {
+    "path": "/dist/development/apps/finance/index.html",
+    "selected": "NVDA",
+    "windowReturned": true
+  },
+  {
+    "path": "/dist/esm/apps/finance/index.html",
+    "selected": "NVDA",
+    "windowReturned": true
+  },
+  {
+    "path": "/dist/production/apps/finance/index.html",
+    "selected": "NVDA",
+    "windowReturned": true
+  }
+]
