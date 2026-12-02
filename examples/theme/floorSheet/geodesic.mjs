@@ -12,8 +12,8 @@ export const DISTANCE_RINGS = [1, 2, 3];
 
 export const PRESETS = {
     pants: {
-        name     : 'Pants decomposition',
-        note     : 'Three pairwise-disjoint boundary geodesics cut the disk into one hyperbolic pair of pants with zero crossings.',
+        name     : 'Pants study',
+        note     : 'Three pairwise-disjoint geodesics divide the disk into simply connected regions with zero crossings, inspired by pair-of-pants seams.',
         geodesics: [
             {id: 'g1', label: 'γ₁', start: 15,  end: 105, pinned: true},
             {id: 'g2', label: 'γ₂', start: 135, end: 225, pinned: false},
@@ -31,7 +31,7 @@ export const PRESETS = {
     },
     web: {
         name     : 'Geodesic web',
-        note     : 'Two orthogonal diameters intersect at the origin at 90°, while two peripheral arcs cross the vertical axis.',
+        note     : 'Two orthogonal diameters meet at the origin at 90°, while two peripheral arcs cross γ₂ for three interior crossings.',
         geodesics: [
             {id: 'g1', label: 'γ₁', start: 20,  end: 200, pinned: true},
             {id: 'g2', label: 'γ₂', start: 110, end: 290, pinned: false},

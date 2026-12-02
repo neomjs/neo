@@ -19,7 +19,7 @@ import '../../../src/component/Toast.mjs';
 
 /**
  * @summary Floor Sheet hyperbolic geodesic workbench for Theme Maryam.
- * Pairs a reactive Poincaré disk drafting sheet with preset decompositions, boundary-angle sliders,
+ * Pairs a reactive Poincaré disk drafting sheet with preset geodesic studies, boundary-angle sliders,
  * Saffron landmark pinning, live topology/invariant readouts, margin notes, and standalone SVG export.
  * @class Neo.examples.theme.floorSheet.Viewport
  * @extends Neo.container.Viewport

@@ -65,6 +65,8 @@ for (const scheme of ['light', 'dark']) {
         await expect(page.locator('.floor-crossing-node')).toHaveCount(0);
         await expect(page.locator('.floor-disk-ring')).toHaveCount(3);
         await expect(page.getByText('Simple · 0 crossings')).toBeVisible();
+        await expect(page.getByRole('heading', {name: 'Pants study'})).toBeVisible();
+        await expect(noteField).toHaveValue(PRESETS.pants.note);
 
         const pantsPaths = await geodesicPaths(page);
 
@@ -122,7 +124,8 @@ for (const scheme of ['light', 'dark']) {
         await page.getByRole('button', {name: 'Restore preset'}).click();
         await expect(page.locator('.floor-geodesic-arc')).toHaveCount(3);
         await expect(page.locator('.floor-crossing-node')).toHaveCount(0);
-        await expect(page.getByRole('heading', {name: 'Pants decomposition'})).toBeVisible();
+        await expect(page.getByRole('heading', {name: 'Pants study'})).toBeVisible();
+        await expect(noteField).toHaveValue(PRESETS.pants.note);
 
         const overflow = await view.evaluate(node => node.scrollWidth - node.clientWidth);
         expect(overflow).toBeLessThanOrEqual(1)
