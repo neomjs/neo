@@ -37,6 +37,7 @@ class Viewport extends BaseViewport {
                 {module: Container, cls: ['connection-plan'], layout: 'base', items: [
                     {module: Component, tag: 'h2', text: 'Platform timetable'},
                     {module: Component, text: 'Bars show time at the platform. Move a bar with the arrow keys to shift it by one minute.'},
+                    {module: Component, cls: ['connection-scroll-hint'], text: 'Swipe the timetable sideways to see both sides of midnight.'},
                     {module: Scheduler, reference: 'schedule', height: 226, rowHeight: 46, minimumDuration: 1,
                         editable       : false, resizableBars: false, sortable: false,
                         resourceColumns: [{dataField: 'name', text: 'Track', width: 70, locked: 'start'}],

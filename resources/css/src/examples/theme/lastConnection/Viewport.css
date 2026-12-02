@@ -15,9 +15,13 @@
 .connection-actions {display: flex; flex-wrap: wrap; gap: 8px; overflow: visible}
 .connection-actions .neo-button {margin: 0; min-height: 40px}
 .connection-plan .neo-scheduler-container {width: 100%}
+.connection-scroll-hint {display: none}
 .connection-plan .neo-grid-header-button .neo-button-glyph {display: none}
 @media (max-width: 820px) {
     .connection-desk-body {grid-template-columns: minmax(0, 1fr)}
     .connection-mast {min-height: 64px}
     .connection-station {padding-block: 10px 18px}
+}
+@media (max-width: 640px) {
+    .connection-scroll-hint {color: var(--neo-color-text-muted); display: block; font-size: 13px}
 }
