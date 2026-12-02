@@ -10,10 +10,11 @@
  *
  * This guard parses every stylesheet with PostCSS and rejects:
  * 1. Any vendor-prefixed declaration appearing after its unprefixed sibling in the same rule block.
- * 2. Any hand-written vendor prefix owned by `autoprefixer` or Baseline standard CSS (`-webkit-mask*`,
- *    `-webkit-backdrop-filter`, `-webkit-backface-visibility`, `-webkit-user-select`, `-moz-user-select`,
- *    `-ms-user-select`, `-o-object-fit`, `-o-object-position`, `-moz-column-*`, `-webkit-transition`/`transform`/
- *    `animation`, and `-webkit-appearance` on non-`::-webkit-*` selectors).
+ * 2. Any hand-written vendor prefix owned by `autoprefixer` or Baseline standard CSS (all `-o-*`,
+ *    `-webkit-mask*`, and `-moz-column-*` families, plus `-webkit-backdrop-filter`, `-webkit-backface-visibility`,
+ *    `-webkit-user-select`, `-moz-user-select`, `-ms-user-select`, `-moz-columns`, `-moz`/`-webkit-transition`,
+ *    `transform`, `animation`, and `-webkit-appearance` unless every selector in the rule targets a `::-webkit-*`
+ *    pseudo-element).
  *
  * Genuinely non-standard vendor properties (`-webkit-line-clamp`, `-webkit-box-reflect`, `-webkit-tap-highlight-color`,
  * `-webkit-user-drag`, `-webkit-touch-callout`, `-webkit-font-smoothing`, `-webkit-overflow-scrolling`,
@@ -39,45 +40,203 @@ const
 export const SCAN_SURFACE = Object.freeze(['resources/css/**/*.css']);
 
 /**
- * Vendor-prefixed properties owned by `autoprefixer` or Baseline standard CSS that must not be hand-written
- * in `resources/css/` source files.
+ * Whole vendor-prefix property families owned by `autoprefixer` or obsolete engines that must never be
+ * hand-written in `resources/css/` source files.
+ * @type {String[]}
+ */
+export const PROHIBITED_PREFIX_FAMILIES = Object.freeze([
+    '-moz-column-',
+    '-o-',
+    '-webkit-mask'
+]);
+
+/**
+ * Individual vendor-prefixed properties owned by `autoprefixer` or Baseline standard CSS that must not be
+ * hand-written in `resources/css/` source files.
  * @type {Set<String>}
  */
 export const AUTOPREFIXED_PROPERTIES = Object.freeze(new Set([
     '-moz-animation',
-    '-moz-column-break-inside',
-    '-moz-column-count',
-    '-moz-column-gap',
     '-moz-columns',
     '-moz-transform',
     '-moz-transition',
     '-moz-user-select',
     '-ms-user-select',
-    '-o-object-fit',
-    '-o-object-position',
     '-webkit-animation',
     '-webkit-backdrop-filter',
     '-webkit-backface-visibility',
-    '-webkit-mask',
-    '-webkit-mask-border',
-    '-webkit-mask-border-outset',
-    '-webkit-mask-border-repeat',
-    '-webkit-mask-border-slice',
-    '-webkit-mask-border-source',
-    '-webkit-mask-border-width',
-    '-webkit-mask-clip',
-    '-webkit-mask-composite',
-    '-webkit-mask-image',
-    '-webkit-mask-origin',
-    '-webkit-mask-position',
-    '-webkit-mask-repeat',
-    '-webkit-mask-size',
     '-webkit-transform',
     '-webkit-transition',
     '-webkit-user-select'
 ]));
 
-const VENDOR_PREFIX_RE = /^-(?:webkit|moz|ms|o)-(.+)$/;
+const
+    NESTED_SELF_STATE_RE  = /^&(?::[a-z][a-z0-9-]*(?:\([^()]*\))?)*$/i,
+    VENDOR_PREFIX_RE      = /^-(?:webkit|moz|ms|o)-(.+)$/,
+    WEBKIT_PSEUDO_TAIL_RE = /^::-webkit-[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*(?:\([^()]*\))?)*$/i;
+
+/**
+ * @summary Returns true if a lowercased vendor-prefixed property belongs to a prohibited family or set.
+ * @param {String} prop Lowercased CSS property name
+ * @returns {Boolean}
+ */
+export function isProhibitedVendorProperty(prop) {
+    return AUTOPREFIXED_PROPERTIES.has(prop) ||
+        PROHIBITED_PREFIX_FAMILIES.some(prefix => prop.startsWith(prefix))
+}
+
+/**
+ * @summary Returns true if a single CSS selector targets a `::-webkit-*` pseudo-element at top level
+ * (not inside an attribute string, functional pseudo-class, or ancestor compound before a combinator).
+ * @param {String} selector Single trimmed selector from `rule.selectors`
+ * @returns {Boolean}
+ */
+export function selectorTargetsWebkitPseudo(selector) {
+    let bracketDepth = 0,
+        comment      = false,
+        parenDepth   = 0,
+        quote        = '',
+        subjectStart = 0;
+
+    // Strip comments and find the start of the trailing subject compound (after any top-level combinator).
+    let cleaned = '';
+
+    for (let i = 0; i < selector.length; i++) {
+        const ch   = selector[i],
+              next = selector[i + 1];
+
+        if (comment) {
+            if (ch === '*' && next === '/') {
+                comment = false;
+                i++
+            }
+            continue
+        }
+
+        if (quote) {
+            cleaned += ch;
+            if (ch === '\\' && i + 1 < selector.length) {
+                cleaned += selector[++i]
+            } else if (ch === quote) {
+                quote = ''
+            }
+            continue
+        }
+
+        if (ch === '/' && next === '*') {
+            comment = true;
+            i++;
+            continue
+        }
+
+        if (ch === '"' || ch === "'") {
+            quote = ch;
+            cleaned += ch;
+            continue
+        }
+
+        if (ch === '[') {
+            bracketDepth++;
+            cleaned += ch;
+            continue
+        }
+
+        if (ch === ']') {
+            bracketDepth = Math.max(0, bracketDepth - 1);
+            cleaned += ch;
+            continue
+        }
+
+        if (ch === '(') {
+            parenDepth++;
+            cleaned += ch;
+            continue
+        }
+
+        if (ch === ')') {
+            parenDepth = Math.max(0, parenDepth - 1);
+            cleaned += ch;
+            continue
+        }
+
+        cleaned += ch;
+
+        if (bracketDepth === 0 && parenDepth === 0 && (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '>' || ch === '+' || ch === '~')) {
+            subjectStart = cleaned.length
+        }
+    }
+
+    const subject = cleaned.slice(subjectStart).trim();
+
+    if (!subject) return false;
+
+    // Locate a top-level `::-webkit-` inside the subject compound (ignoring `[...]` and `(...)`).
+    bracketDepth = 0;
+    parenDepth   = 0;
+    quote        = '';
+
+    for (let i = 0; i < subject.length; i++) {
+        const ch = subject[i];
+
+        if (quote) {
+            if (ch === '\\') i++;
+            else if (ch === quote) quote = '';
+            continue
+        }
+
+        if (ch === '"' || ch === "'") {
+            quote = ch;
+            continue
+        }
+
+        if (ch === '[') {
+            bracketDepth++;
+            continue
+        }
+
+        if (ch === ']') {
+            bracketDepth = Math.max(0, bracketDepth - 1);
+            continue
+        }
+
+        if (ch === '(') {
+            parenDepth++;
+            continue
+        }
+
+        if (ch === ')') {
+            parenDepth = Math.max(0, parenDepth - 1);
+            continue
+        }
+
+        if (bracketDepth === 0 && parenDepth === 0 && subject.startsWith('::-webkit-', i)) {
+            return WEBKIT_PSEUDO_TAIL_RE.test(subject.slice(i))
+        }
+    }
+
+    return false
+}
+
+/**
+ * @summary Returns true only when every selector in `rule` targets a `::-webkit-*` pseudo-element
+ * (including nested `&:state` rules whose parent rule exclusively targets `::-webkit-*` pseudo-elements).
+ * @param {import('postcss').Rule} rule
+ * @returns {Boolean}
+ */
+function targetsOnlyWebkitPseudoElements(rule) {
+    const selectors = rule.selectors || [];
+
+    if (selectors.length === 0) return false;
+
+    const parentIsWebkitPseudo = rule.parent?.type === 'rule' && targetsOnlyWebkitPseudoElements(rule.parent);
+
+    return selectors.every(selector => {
+        const trimmed = selector.trim();
+
+        return selectorTargetsWebkitPseudo(trimmed) ||
+            (parentIsWebkitPseudo && NESTED_SELF_STATE_RE.test(trimmed))
+    })
+}
 
 /**
  * @summary Checks a single CSS stylesheet for prefix-after-standard ordering bugs and redundant vendor prefixes.
@@ -92,8 +251,8 @@ export function checkCssVendorPrefixes(css, file='<inline>') {
 
     root.walkRules(rule => {
         const
-            hasWebkitPseudo = /::-webkit-/.test(rule.selector || ''),
-            seenStandard    = new Map();
+            onlyWebkitPseudo = targetsOnlyWebkitPseudoElements(rule),
+            seenStandard     = new Map();
 
         rule.each(node => {
             if (node.type !== 'decl') return;
@@ -121,8 +280,8 @@ export function checkCssVendorPrefixes(css, file='<inline>') {
                 }
 
                 if (
-                    AUTOPREFIXED_PROPERTIES.has(prop) ||
-                    (prop === '-webkit-appearance' && !hasWebkitPseudo)
+                    isProhibitedVendorProperty(prop) ||
+                    (prop === '-webkit-appearance' && !onlyWebkitPseudo)
                 ) {
                     offences.push({
                         file,

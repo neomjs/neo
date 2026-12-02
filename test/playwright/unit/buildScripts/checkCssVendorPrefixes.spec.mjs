@@ -46,7 +46,54 @@ test.describe('check-css-vendor-prefixes', () => {
         ])
     });
 
-    test('allows genuinely non-standard vendor properties and vendor shadow pseudo-elements', () => {
+    test('rejects all -o-*, -webkit-mask*, and -moz-column-* family members', () => {
+        const offences = checkCssVendorPrefixes(`
+            .legacy {
+                -o-transform: rotate(0);
+                -o-border-image: none;
+                -webkit-mask-border-mode: alpha;
+                -webkit-mask-position-x: 0;
+                -moz-column-rule: 1px solid red;
+            }
+        `, 'fixture.css');
+
+        expect(offences.map(o => o.property).sort()).toEqual([
+            '-moz-column-rule',
+            '-o-border-image',
+            '-o-transform',
+            '-webkit-mask-border-mode',
+            '-webkit-mask-position-x'
+        ]);
+        expect(offences.every(o => o.kind === 'redundant-prefix')).toBe(true)
+    });
+
+    test('rejects -webkit-appearance on mixed selector lists and non-pseudo selectors', () => {
+        const offences = checkCssVendorPrefixes(`
+            .x, input::-webkit-slider-thumb {
+                -webkit-appearance: none;
+            }
+            [data-probe="::-webkit-slider-thumb"] {
+                -webkit-appearance: none;
+            }
+            input:not(::-webkit-slider-thumb) {
+                -webkit-appearance: none;
+            }
+            input::-webkit-slider-thumb .child {
+                -webkit-appearance: none;
+            }
+            input::-webkit- {
+                -webkit-appearance: none;
+            }
+            input:-webkit-autofill {
+                -webkit-appearance: none;
+            }
+        `, 'fixture.css');
+
+        expect(offences).toHaveLength(6);
+        expect(offences.every(o => o.kind === 'redundant-prefix' && o.property === '-webkit-appearance')).toBe(true)
+    });
+
+    test('allows genuinely non-standard vendor properties and genuine WebKit pseudo-elements', () => {
         const offences = checkCssVendorPrefixes(`
             .clamp {
                 -webkit-box-orient: vertical;
@@ -64,8 +111,12 @@ test.describe('check-css-vendor-prefixes', () => {
                 -moz-appearance: textfield;
             }
             input::-webkit-inner-spin-button,
-            input[type=range]::-webkit-slider-thumb {
+            input[type=range]::-webkit-slider-thumb,
+            input[type=range]::-webkit-slider-thumb:hover {
                 -webkit-appearance: none;
+                &:active {
+                    -webkit-appearance: none;
+                }
             }
         `, 'fixture.css');
 
