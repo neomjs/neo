@@ -1,7 +1,10 @@
-/* Campanile board: architectural terracotta-bronze column crown accents separate structural framing
-   from mineral plum-iris selection and drag states. */
+/* Campanile board: architectural terracotta-bronze column crown accents and grounded column headings
+   separate structural framing from mineral plum-iris selection and drag states. */
 :where(.neo-theme-julia-light, .neo-theme-julia-dark) {
-    --neo-board-accent-color       : var(--neo-color-border-brand);
-    --neo-board-column-accent-width: var(--neo-border-width-thick);
-    --neo-board-card-accent-width  : var(--neo-border-width-thick);
+    --neo-board-accent-color               : var(--neo-color-border-brand);
+    --neo-board-column-accent-width        : var(--neo-border-width-thick);
+    --neo-board-column-title-color         : var(--neo-color-text-strong);
+    --neo-board-column-title-letter-spacing: 0.02em;
+    --neo-board-card-accent-width          : var(--neo-border-width-thick);
+    --neo-board-card-drag-border-color     : var(--neo-color-focus-ring);
 }
