@@ -1695,7 +1695,7 @@ class GridContainer extends BaseContainer {
 
         me.view.bodies.forEach(body => body.updateMountedAndVisibleColumns());
 
-        await me.headerToolbar.passSizeToBody();
+        await me.headerToolbar.passSizeToBody(false, false);
 
         await me.restoreLostScroll()
     }

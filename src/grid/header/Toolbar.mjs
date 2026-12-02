@@ -394,10 +394,12 @@ class Toolbar extends BaseToolbar {
      *
      * Each button is measured at its outermost node, the box this toolbar lays out. A header with
      * a column menu wraps its button, and that wrapper is also the button's offset parent.
-     * @param {Boolean} silent=false
+     * @param {Boolean} [silent=false]
+     * @param {Boolean} [forceRefresh=true] Pass `false` on resize echoes so bit-for-bit identical column
+     *     geometry skips redundant full-body rebuilds while any sub-pixel delta still repaints.
      * @returns {Promise<void>}
      */
-    async passSizeToBody(silent = false) {
+    async passSizeToBody(silent = false, forceRefresh = true) {
         let me              = this,
             {body, items}   = me,
             columnPositions = [],
@@ -440,7 +442,7 @@ class Toolbar extends BaseToolbar {
         // Delay for slow connections, where the container-sizing is not done yet
         if (!layoutFinished) {
             await me.timeout(100);
-            await me.passSizeToBody(silent)
+            await me.passSizeToBody(silent, forceRefresh)
         } else {
             for (i = 0; i < len; i++) {
                 item = items[i];
@@ -462,6 +464,24 @@ class Toolbar extends BaseToolbar {
                 });
 
                 currentX += width
+            }
+
+            let existing  = body.columnPositions,
+                unchanged = !forceRefresh
+                    && body.items.length > 0
+                    && body.availableWidth === currentX
+                    && existing.getCount() === columnPositions.length
+                    && columnPositions.every((pos, index) => {
+                        let prev = existing.getAt(index);
+
+                        return prev
+                            && prev.dataField === pos.dataField
+                            && prev.width     === pos.width
+                            && prev.x         === pos.x
+                    });
+
+            if (unchanged) {
+                return
             }
 
             body.columnPositions.clear();
