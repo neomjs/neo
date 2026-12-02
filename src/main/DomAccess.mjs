@@ -1583,6 +1583,7 @@ class DomAccess extends Base {
     }
 
     /**
+     * @summary Writes inline styles directly, preserving the spelling of CSS custom properties.
      * Not recommended to use => stick to vdom updates.
      * Can be handy for custom CSS based animations though.
      * @param {Object} data
@@ -1595,11 +1596,11 @@ class DomAccess extends Base {
 
         if (node) {
             Object.entries(data.style).forEach(([key, value]) => {
+                const name = key.startsWith('--') ? key : Neo.decamel(key);
                 if (Neo.isString(value) && value.includes('!important')) {
-                    value = value.replace('!important', '').trim();
-                    node.style.setProperty(Neo.decamel(key), value, 'important')
+                    node.style.setProperty(name, value.replace('!important', '').trim(), 'important')
                 } else {
-                    node.style[Neo.decamel(key)] = value
+                    node.style.setProperty(name, value)
                 }
             })
         }
