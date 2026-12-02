@@ -6,6 +6,14 @@ import Model from '../../../src/data/Model.mjs';
  * @extends Neo.data.Model
  */
 class Example extends Model {
+    /**
+     * Valid device-environment filter values for the examples catalog.
+     * @member {String[]} environmentFilters=['all','phone','desktop']
+     * @protected
+     * @static
+     */
+    static environmentFilters = ['all', 'phone', 'desktop']
+
     static config = {
         /**
          * @member {String} className='Portal.model.Example'
@@ -154,6 +162,25 @@ class Example extends Model {
         params.set('theme', theme);
 
         return `${baseUrl}${path.slice(0, queryStart)}?${params}${url.slice(hashStart)}`
+    }
+
+    /**
+     * @summary Whether a record matches the active device-environment filter (`'all'`, `'phone'`, or `'desktop'`).
+     * Records without an explicit `'Mobile'` environment token are treated as desktop-only.
+     * @param {Object} record A catalog record or its raw row
+     * @param {String} [value='all'] Filter key from {@link #environmentFilters}
+     * @returns {Boolean}
+     */
+    static matchesEnvironment(record, value='all') {
+        if (value === 'phone') {
+            return Boolean(record?.environments?.includes('Mobile'))
+        }
+
+        if (value === 'desktop') {
+            return !record?.environments?.includes('Mobile')
+        }
+
+        return true
     }
 
     /**

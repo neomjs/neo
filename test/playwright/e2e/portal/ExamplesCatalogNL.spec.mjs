@@ -200,7 +200,7 @@ test.describe('Portal examples section', () => {
 
         await expect(button).toBeVisible();
         await expect(button).toHaveText(`All ${GROUPS.length} groups`);
-        await expect(page.locator(`${CRUMB} .portal-examples-find-field input`)).toHaveAttribute('placeholder', /^Search \d+ examples…  \/$/);
+        await expect(page.locator(`${CRUMB} .portal-examples-find-field input`)).toHaveAttribute('placeholder', /^Search \d+ phone-ready…$/);
         await button.click();
         await expect(sheet).toBeVisible();
         await expect(sheet.locator('[aria-current="page"]')).toHaveAccessibleName(/^Start here, \d+ live examples?$/);
@@ -415,7 +415,7 @@ test.describe('Portal examples section', () => {
     for (const [width, height, perRow] of [[1440, 900, 6], [390, 844, 2]]) {
         test(`${width}×${height}: Forms & Fields shows its tiles by name, ${perRow} per row, each a 4:3 crop over its name`, async ({page, neuralLink}) => {
             await page.setViewportSize({width, height});
-            await page.goto(`${PORTAL}#/examples/forms`);
+            await page.goto(`${PORTAL}${width <= 640 ? '?env=all' : ''}#/examples/forms`);
 
             const tiles = page.locator(`${TILES} .neo-list-item`),
                   image = tiles.first().locator('.preview-image');
@@ -590,5 +590,178 @@ test.describe('Portal examples section', () => {
         await page.goto(`${PORTAL}#/examples/unknown`);
         await expect(page.locator(FEATURED)).toBeVisible();
         await expect(page.locator(PAGE)).toHaveCount(0)
+    });
+
+    test('environment filter defaults by viewport, persists across reload, honors ?env=, dims zero-match groups with Show all recovery, composes with Find+Build, and supports keyboard/ARIA + 44px phone menu targets (#22936)', async ({page, context}) => {
+        // 1. Desktop defaults to All, exposes radiogroup ARIA semantics, keyboard navigation, and live announcement
+        await page.setViewportSize({width: 1440, height: 900});
+        await context.addInitScript(() => {
+            Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value       : {writeText: async text => {
+                    window.__copiedEnvUrl = text
+                }}
+            })
+        });
+
+        await page.goto(`${PORTAL}#/examples`);
+        const overview              = page.locator('.portal-examples-overview:visible'),
+              radiogroup            = overview.getByRole('radiogroup', {name: 'Filter examples by device'}),
+              allRadio              = radiogroup.getByRole('radio', {name: 'All'}),
+              phoneRadio            = radiogroup.getByRole('radio', {name: 'Phone-ready'}),
+              deskRadio             = radiogroup.getByRole('radio', {name: 'Desktop only'}),
+              liveStatus            = page.locator('.portal-examples-sr-only[role="status"]'),
+              headline              = overview.locator('.portal-examples-overview-headline'),
+              findInput             = page.locator('.portal-examples-sidebar:visible .portal-examples-find-field input'),
+              expectPlaceholderFits = async input => {
+                  const metrics = await input.evaluate(el => {
+                      const style  = getComputedStyle(el),
+                            canvas = document.createElement('canvas'),
+                            ctx    = canvas.getContext('2d'),
+                            padL   = parseFloat(style.paddingLeft)  || 0,
+                            padR   = parseFloat(style.paddingRight) || 0,
+                            avail  = el.clientWidth - padL - padR;
+
+                      ctx.font = style.font || `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+
+                      return {
+                          availableWidth  : avail,
+                          placeholder     : el.placeholder,
+                          placeholderWidth: ctx.measureText(el.placeholder).width
+                      }
+                  });
+
+                  expect(metrics.placeholderWidth, `placeholder "${metrics.placeholder}"`).toBeLessThanOrEqual(metrics.availableWidth)
+              };
+
+        await expect(radiogroup).toBeVisible();
+        await expect(allRadio).toHaveAttribute('aria-checked', 'true');
+        await expect(phoneRadio).toHaveAttribute('aria-checked', 'false');
+        await expect(deskRadio).toHaveAttribute('aria-checked', 'false');
+        await expect(allRadio).not.toHaveAttribute('aria-pressed', /.*/);
+        await expect(headline).toHaveText(/^\d+ live examples in \d+ groups$/);
+        await expect(overview.getByRole('link', {name: 'Open the 100,000 × 200 grid'})).toBeVisible();
+        await expect(overview.getByRole('link', {name: 'or the Workstation'})).toBeVisible();
+        const totalCount = Number((await headline.textContent()).split(' ')[0]);
+
+        // Keyboard-only: focus radiogroup, ArrowRight + Space -> Phone-ready; ArrowRight + Enter -> Desktop only
+        await allRadio.focus();
+        await expect(allRadio).toBeFocused();
+        await page.keyboard.press('ArrowRight');
+        await expect(phoneRadio).toBeFocused();
+        await page.keyboard.press('Space');
+        await expect(phoneRadio).toHaveAttribute('aria-checked', 'true');
+        await expect(headline).toHaveText(/^\d+ phone-ready examples in \d+ groups$/);
+        const phoneCount = Number((await headline.textContent()).split(' ')[0]);
+        expect(phoneCount).toBeLessThan(totalCount);
+        await expect(findInput).toHaveAttribute('placeholder', `Search ${phoneCount} phone-ready…  /`);
+        await expectPlaceholderFits(findInput);
+        await expect(overview.getByRole('link', {name: 'Open the 100,000 × 200 grid'})).toBeVisible();
+        await expect(overview.getByRole('link', {name: 'or the Workstation'})).toHaveCount(0);
+        await expect(overview.locator('[data-ref="overview-action-workstation"]')).toHaveCount(0);
+        await expect(liveStatus).toHaveText(`Showing ${phoneCount} phone-ready examples`);
+
+        // Reload persists Phone-ready via localStorage
+        await page.reload();
+        await expect(overview.getByRole('radiogroup', {name: 'Filter examples by device'}).getByRole('radio', {name: 'Phone-ready'}))
+            .toHaveAttribute('aria-checked', 'true');
+        await expect(headline).toHaveText(new RegExp(`^${phoneCount} phone-ready examples in \\d+ groups$`));
+
+        // Keyboard ArrowRight + Enter switches to Desktop only
+        await overview.getByRole('radio', {name: 'Phone-ready'}).focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(overview.getByRole('radio', {name: 'Desktop only'})).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(overview.getByRole('radio', {name: 'Desktop only'})).toHaveAttribute('aria-checked', 'true');
+        await expect(headline).toHaveText(/^\d+ desktop-only examples in \d+ groups$/);
+        const desktopCount = Number((await headline.textContent()).split(' ')[0]);
+        expect(phoneCount + desktopCount).toBe(totalCount);
+        await expect(findInput).toHaveAttribute('placeholder', `Search ${desktopCount} desktop-only…  /`);
+        await expectPlaceholderFits(findInput);
+        await expect(overview.locator('[data-ref="overview-action-grid-big-data"]')).toHaveCount(0);
+        await expect(overview.getByRole('link', {name: 'Open the Workstation'})).toBeVisible();
+        await expect(liveStatus).toHaveText(`Showing ${desktopCount} desktop-only examples`);
+
+        // 2. Zero-match group retention, dimming in sidebar, EmptyState, and Show all recovery
+        const zeroLi = page.locator(`${SIDEBAR} li.portal-examples-group-index-zero`).filter({hasText: 'Grid & Table'});
+        await expect(zeroLi).toBeVisible();
+        await expect(zeroLi.locator('.portal-examples-group-index-count')).toHaveText('0');
+        await zeroLi.locator('a').click();
+        await expectOpenPage(page, 'Grid & Table');
+        await expect(zeroLi.locator('a')).toHaveAttribute('aria-current', 'page');
+
+        const groupEmpty = page.locator(`${PAGE} .portal-examples-group-empty`);
+        await expect(groupEmpty).toBeVisible();
+        await expect(groupEmpty.locator('.neo-empty-state-title')).toHaveText('No desktop-only examples in Grid & Table.');
+        await groupEmpty.getByRole('button', {name: 'Show all'}).click();
+        await expect(groupEmpty).toHaveCount(0);
+        await expect(page.locator(`${CARDS} .neo-list-item`).first()).toBeVisible();
+        await expect(page.locator(`${PAGE} .portal-examples-environment-group`).getByRole('radio', {name: 'All'}))
+            .toHaveAttribute('aria-checked', 'true');
+
+        // 3. Composition with Find + Build mode + Copy search link (?env=phone)
+        await page.locator(`${PAGE} .portal-examples-environment-group`).getByRole('radio', {name: 'Phone-ready'}).click();
+        await findInput.fill('grid');
+        const results = page.locator('.portal-examples-search-results:visible');
+        await expect(results.getByRole('heading', {level: 1})).toContainText('matching examples');
+        await expect(results.getByRole('radio', {name: 'Phone-ready'})).toHaveAttribute('aria-checked', 'true');
+        await selectBuild(page, 'ESM build');
+        await expect(results.getByRole('radio', {name: 'Phone-ready'})).toHaveAttribute('aria-checked', 'true');
+        await results.getByRole('button', {name: 'Copy search link'}).click();
+        await expect(results.getByRole('status')).toHaveText('Copied');
+        const copiedUrl = new URL(await page.evaluate(() => window.__copiedEnvUrl));
+        expect(copiedUrl.searchParams.get('env')).toBe('phone');
+        expect(copiedUrl.searchParams.get('catalogMode')).toBe('dist_esm');
+        expect(copiedUrl.searchParams.get('find')).toBe('grid');
+
+        // Clearing search preserves Phone-ready on the open group page
+        await results.getByRole('button', {name: 'Clear (Esc)'}).click();
+        await expectOpenPage(page, 'Grid & Table');
+        await expect(page.locator(`${PAGE} .portal-examples-environment-group`).getByRole('radio', {name: 'Phone-ready'}))
+            .toHaveAttribute('aria-checked', 'true');
+
+        // Shared ?env=desktop overrides default on fresh page
+        const sharedPage = await context.newPage();
+        await sharedPage.setViewportSize({width: 1440, height: 900});
+        await sharedPage.goto(`${PORTAL}?env=desktop#/examples`);
+        await expect(sharedPage.locator('.portal-examples-overview:visible').getByRole('radio', {name: 'Desktop only'}))
+            .toHaveAttribute('aria-checked', 'true');
+        await sharedPage.close();
+
+        // 4. Phone 390×844 defaults to Phone-ready, collapses to menu button with >= 44px targets, and persists user selection
+        const phoneContext = await page.context().browser().newContext({baseURL: new URL(page.url()).origin, viewport: {width: 390, height: 844}});
+        try {
+            const phonePage = await phoneContext.newPage();
+            await phonePage.goto(`${PORTAL}#/examples`);
+
+            const phoneOverview  = phonePage.locator('.portal-examples-overview:visible'),
+                  menuBtn        = phoneOverview.locator('.portal-examples-environment-menu-button'),
+                  phoneFindInput = phonePage.locator(`${CRUMB} .portal-examples-find-field input`);
+
+            await expect(menuBtn).toBeVisible();
+            await expect(menuBtn).toHaveText('Show: Phone-ready');
+            await expect(phoneOverview.locator('.portal-examples-environment-group')).toHaveCount(0);
+            await expect(phoneFindInput).toHaveAttribute('placeholder', `Search ${phoneCount} phone-ready…`);
+            await expectPlaceholderFits(phoneFindInput);
+            await expect(phoneOverview.getByRole('link', {name: 'Open the 100,000 × 200 grid'})).toBeVisible();
+            await expect(phoneOverview.getByRole('link', {name: 'or the Workstation'})).toHaveCount(0);
+            await expect(phoneOverview.locator('[data-ref="overview-action-workstation"]')).toHaveCount(0);
+
+            await menuBtn.click();
+            const menuItems = phonePage.locator('.portal-examples-environment-menu:visible .neo-list-item');
+            await expect(menuItems).toHaveCount(3);
+            const heights = await menuItems.evaluateAll(items => items.map(el => el.getBoundingClientRect().height));
+            expect(heights.every(h => h >= 44), `phone menu item heights: ${heights.join(', ')}`).toBe(true);
+
+            await menuItems.filter({hasText: 'All'}).click();
+            await expect(menuBtn).toHaveText('Show: All');
+            await expect(phoneOverview.getByRole('link', {name: 'Open the 100,000 × 200 grid'})).toBeVisible();
+            await expect(phoneOverview.getByRole('link', {name: 'or the Workstation'})).toBeVisible();
+            await phonePage.reload();
+            await expect(phonePage.locator('.portal-examples-overview:visible .portal-examples-environment-menu-button'))
+                .toHaveText('Show: All')
+        } finally {
+            await phoneContext.close()
+        }
     });
 });
