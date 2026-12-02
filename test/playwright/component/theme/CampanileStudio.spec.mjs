@@ -25,11 +25,31 @@ test.describe('Campanile Drafting Studio', () => {
             await expect(specField).not.toHaveClass(/\bneo-is-dirty\b/);
             await expectGeometry(view);
 
-            // Adjust Bay span slider and confirm both readout and SVG dimension callout update
+            // Verify batter-only change widens the plinth wall while bay-span witness endpoints and label stay fixed
+            const batter       = view.getByRole('slider', {name: /Wall batter/});
+            const beforeBatter = await readHorizontalDimension(view);
+            expect(beforeBatter.label).toBe('20 ft');
+            expect(beforeBatter.x1).toBeCloseTo(182, 1);
+            expect(beforeBatter.x2).toBeCloseTo(278, 1);
+
+            await batter.fill('14');
+            await batter.dispatchEvent('input');
+            await expect(view.locator('.campanile-plate-legend')).toContainText('Batter 14 in');
+            const afterBatter = await readHorizontalDimension(view);
+            expect(afterBatter.label).toBe('20 ft');
+            expect(afterBatter.x1).toBeCloseTo(beforeBatter.x1, 3);
+            expect(afterBatter.x2).toBeCloseTo(beforeBatter.x2, 3);
+            expect(afterBatter.plinthBottomWidth).toBeGreaterThan(beforeBatter.plinthBottomWidth + 10);
+
+            // Adjust Bay span slider and confirm readout, witness endpoints and SVG dimension callout update together
             await span.fill('24');
             await span.dispatchEvent('input');
             await expect(view.locator('.campanile-ratio-readout')).toContainText('H/W 3.00');
             await expect(view.locator('.campanile-dim-text', {hasText: '24 ft'})).toBeVisible();
+            const afterSpan = await readHorizontalDimension(view);
+            expect(afterSpan.label).toBe('24 ft');
+            expect(afterSpan.x1).toBeCloseTo(172.4, 1);
+            expect(afterSpan.x2).toBeCloseTo(287.6, 1);
 
             // Toggle Dimension lines Switch off and back on
             await dims.click();
@@ -115,4 +135,23 @@ async function expectGeometry(view) {
         expect(fitsRow).toBe(true);
         expect(bandInset).toBeGreaterThanOrEqual(3.5)
     }
+}
+
+async function readHorizontalDimension(view) {
+    return view.evaluate(root => {
+        const line = [...root.querySelectorAll('.campanile-dim-line')]
+            .find(el => Number(el.getAttribute('y1')) === 286 && Number(el.getAttribute('y2')) === 286);
+        const label = [...root.querySelectorAll('.campanile-dim-text')]
+            .find(el => Number(el.getAttribute('y')) === 302)?.textContent?.trim() ?? null;
+        const plinth = root.querySelector('polygon.campanile-wall');
+        const pts    = (plinth?.getAttribute('points') ?? '').trim().split(/\s+/).map(p => p.split(',').map(Number));
+        const bottom = pts.filter(([, y]) => y === 272).map(([x]) => x);
+
+        return {
+            x1               : line ? Number(line.getAttribute('x1')) : NaN,
+            x2               : line ? Number(line.getAttribute('x2')) : NaN,
+            label,
+            plinthBottomWidth: bottom.length === 2 ? Math.abs(bottom[1] - bottom[0]) : NaN
+        }
+    })
 }

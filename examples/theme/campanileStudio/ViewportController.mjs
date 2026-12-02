@@ -288,7 +288,7 @@ class ViewportController extends ComponentController {
         });
         if (showDimensions) {
             me.addDimension(nodes, {x1: 76, y1: 56, x2: 76, y2: 272, lx: 68, ly: 168, anchor: 'end', label: '72 ft', vertical: true});
-            me.addDimension(nodes, {x1: cx - plinthBotHalf, y1: 286, x2: cx + plinthBotHalf, y2: 286, lx: cx, ly: 302, anchor: 'middle', label: `${baySpan} ft`, vertical: false});
+            me.addDimension(nodes, {x1: cx - halfShaft, y1: 286, x2: cx + halfShaft, y2: 286, lx: cx, ly: 302, anchor: 'middle', label: `${baySpan} ft`, vertical: false});
             me.addDimension(nodes, {x1: 384, y1: tier.y, x2: 384, y2: tier.y + tier.h, lx: 392, ly: tier.y + tier.h / 2 + 4, anchor: 'start', label: tier.len, vertical: true})
         }
 
