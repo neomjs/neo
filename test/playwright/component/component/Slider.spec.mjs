@@ -24,8 +24,9 @@ async function loadSliderStyles(page) {
         }
     }, [
         '/dist/development/css/theme-base/Global.css',
-        ...themeSheetHrefs(['neo-theme-neo-light', 'neo-theme-neo-dark'], ['component.Slider']),
-        '/dist/development/css/src/component/Slider.css'
+        ...themeSheetHrefs(['neo-theme-neo-light', 'neo-theme-neo-dark'], ['component.Slider', 'tooltip.Base']),
+        '/dist/development/css/src/component/Slider.css',
+        '/dist/development/css/src/tooltip/Base.css'
     ])
 }
 
@@ -307,5 +308,198 @@ test.describe('Neo.component.Slider browser contract (#23121)', () => {
             expect(styles.thumbBdr).not.toBe('rgba(0, 0, 0, 0)');
             expect(styles.thumbSize).toBe('20px')
         }
+    })
+});
+
+test.describe('Neo.component.Slider tooltip browser contract', () => {
+    test.beforeEach(async ({page}) => {
+        await page.evaluate(() => {
+            document.body.className = 'neo-theme-neo-light'
+        })
+    });
+
+    test('never mode omits bubble DOM and active mode reveals on hover, keyboard focus, and drag', async ({page}) => {
+        const id = await mountSlider(page, {
+            ariaLabel  : 'Level',
+            maxValue   : 100,
+            minValue   : 0,
+            step       : 5,
+            style      : {margin: '48px', width: '240px'},
+            tooltipMode: 'never',
+            value      : 35
+        });
+
+        const root   = page.locator(`#${id}`),
+              thumb  = root.getByRole('slider', {name: 'Level'}),
+              bubble = root.locator('.neo-slider-tooltip');
+
+        await expect(bubble).toHaveCount(0);
+
+        // Switch to active mode: node exists in DOM, hidden by default
+        await page.evaluate(cid => Neo.worker.App.setConfigs({id: cid, tooltipMode: 'active'}), id);
+        await expect(bubble).toHaveCount(1);
+        await expect(bubble).toHaveText('35');
+        await expect(bubble).toBeHidden();
+
+        // Hover reveals bubble; leaving hides it
+        await thumb.hover();
+        await expect(bubble).toBeVisible();
+        await page.mouse.move(5, 5);
+        await expect(bubble).toBeHidden();
+
+        // Keyboard Tab + ArrowRight reveals and updates bubble; blur hides it
+        await page.keyboard.press('Tab');
+        await expect(thumb).toBeFocused();
+        await expect(bubble).toBeVisible();
+        await page.keyboard.press('ArrowRight');
+        await expect(bubble).toHaveText('40');
+
+        await thumb.evaluate(el => el.blur());
+        await expect(bubble).toBeHidden();
+
+        // Dragging reveals bubble during drag; blur after release hides it
+        const box = await thumb.boundingBox();
+
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + box.width / 2 + 48, box.y + box.height / 2, {steps: 6});
+        await expect(bubble).toBeVisible();
+        await page.mouse.up();
+        await page.mouse.move(5, 5);
+        await thumb.evaluate(el => el.blur());
+        await expect(bubble).toBeHidden()
+    });
+
+    test('snapMode release updates lockstep bubble continuously mid-drag and snaps on release', async ({page}) => {
+        const id = await mountSlider(page, {
+            ariaLabel  : 'Gain',
+            maxValue   : 100,
+            minValue   : 0,
+            snapMode   : 'release',
+            step       : 25,
+            style      : {margin: '48px', width: '200px'},
+            tooltipMode: 'active',
+            value      : 0
+        });
+
+        const root   = page.locator(`#${id}`),
+              track  = root.locator('.neo-slider-track'),
+              bubble = root.locator('.neo-slider-tooltip'),
+              worker = page.workers().find(item => item.url().includes('/worker/App'));
+
+        await worker.evaluate(cid => {
+            Neo.getComponent(cid).tooltipFormatter = ({rawValue}) => `${Math.round(rawValue)}%`
+        }, id);
+
+        const box = await track.boundingBox();
+
+        await page.mouse.move(box.x + 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + box.width * 0.62, box.y + box.height / 2, {steps: 10});
+
+        await expect(bubble).toBeVisible();
+        await expect.poll(async () => parseInt(await bubble.innerText(), 10)).toBeGreaterThan(55);
+
+        const midText = await bubble.innerText();
+
+        expect(midText).not.toBe('50%');
+        expect(midText).not.toBe('0%');
+
+        await page.mouse.up();
+        await expect(bubble).toHaveText('50%')
+    });
+
+    test('renders rich VDOM tooltipFormatter nodes safely without innerHTML', async ({page}) => {
+        const id = await mountSlider(page, {
+            ariaLabel  : 'Temperature',
+            maxValue   : 100,
+            minValue   : 0,
+            style      : {margin: '48px', width: '240px'},
+            tooltipMode: 'always',
+            value      : 65
+        });
+
+        const root   = page.locator(`#${id}`),
+              bubble = root.locator('.neo-slider-tooltip'),
+              worker = page.workers().find(item => item.url().includes('/worker/App'));
+
+        await worker.evaluate(cid => {
+            Neo.getComponent(cid).tooltipFormatter = ({value}) => [
+                {cls: ['test-swatch'], style: {backgroundColor: '#3e63dd', borderRadius: '50%', display: 'inline-block', height: '8px', width: '8px'}, tag: 'span'},
+                {cls: ['test-reading'], tag: 'span', text: `${value}°C`}
+            ]
+        }, id);
+
+        await expect(bubble).toBeVisible();
+        await expect(bubble.locator('.test-swatch')).toHaveCount(1);
+        await expect(bubble.locator('.test-reading')).toHaveText('65°C')
+    });
+
+    test('staggers dual-thumb closely spaced bubbles with zero bounding-box overlap', async ({page}) => {
+        const id = await mountSlider(page, {
+            ariaLabel                : ['Min', 'Max'],
+            maxValue                 : 100,
+            minValue                 : 0,
+            style                    : {margin: '72px 48px', width: '260px'},
+            tooltipCollisionThreshold: 12,
+            tooltipMode              : 'always',
+            value                    : [48, 52]
+        });
+
+        const root    = page.locator(`#${id}`),
+              bubbles = root.locator('.neo-slider-tooltip');
+
+        await expect(bubbles).toHaveCount(2);
+        await expect(bubbles.nth(0)).toBeVisible();
+        await expect(bubbles.nth(1)).toBeVisible();
+        await expect(bubbles.nth(1)).toHaveClass(/neo-slider-tooltip-stagger/);
+
+        const [rect0, rect1] = await bubbles.evaluateAll(nodes => nodes.map(node => {
+                  const r = node.getBoundingClientRect();
+                  return {bottom: r.bottom, left: r.left, right: r.right, top: r.top}
+              })),
+              noOverlap      = rect0.right <= rect1.left || rect1.right <= rect0.left || rect0.bottom <= rect1.top || rect1.bottom <= rect0.top;
+
+        expect(noOverlap).toBe(true)
+    });
+
+    test('mounts opt-in tooltipConfig rich Neo.tooltip.Base, updates live on key/drag, and cleans up on destroy', async ({page}) => {
+        const id = await mountSlider(page, {
+            ariaLabel    : 'Frequency',
+            maxValue     : 100,
+            minValue     : 0,
+            step         : 10,
+            style        : {margin: '64px', width: '240px'},
+            tooltipConfig: {
+                hideDelay: 0,
+                showDelay: 0
+            },
+            value        : 30
+        });
+
+        const root    = page.locator(`#${id}`),
+              thumb   = root.getByRole('slider', {name: 'Frequency'}),
+              tooltip = page.locator('.neo-tooltip'),
+              worker  = page.workers().find(item => item.url().includes('/worker/App'));
+
+        await worker.evaluate(cid => {
+            Neo.getComponent(cid).tooltipFormatter = ({value}) => `${value} Hz`
+        }, id);
+
+        // Wait for lazy import + delegation setup on the slider
+        await expect.poll(async () => worker.evaluate(cid => Boolean(Neo.getComponent(cid).richTooltip), id)).toBe(true);
+
+        await thumb.hover();
+        await expect(tooltip).toBeVisible();
+        await expect(tooltip).toHaveText('30 Hz');
+
+        await thumb.focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(tooltip).toHaveText('40 Hz');
+
+        // Destroy removes the owned floating .neo-tooltip cleanly from the DOM
+        await page.evaluate(cid => Neo.worker.App.destroyNeoInstance(cid), id);
+        componentIds = componentIds.filter(item => item !== id);
+        await expect(tooltip).toHaveCount(0)
     })
 });
