@@ -102,7 +102,7 @@ class PatternRoom extends Viewport {
                 }, {
                     module: Component,
                     cls   : ['pattern-instruction'],
-                    text  : 'Each filled cell brings a warp thread to the surface.'
+                    text  : 'Columns are warp threads. Each filled cell lifts the warp over that row’s weft.'
                 }, {
                     module: Container,
                     cls   : ['pattern-repeat'],
