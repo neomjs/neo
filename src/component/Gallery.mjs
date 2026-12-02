@@ -21,6 +21,8 @@ class Gallery extends Component {
     #lifecycleMounted = false
     /** @summary One mount's initial selection waits for a visible record, then retires. */
     #pendingInitialSelection = false
+    /** @summary Only the latest selection may commit a measured camera turn. */
+    #selectionGeneration = 0
 
     static config = {
         /**
@@ -962,85 +964,84 @@ class Gallery extends Component {
     }
 
     /**
+     * @summary Turns the camera from the current dolly position while the selection still owns its render window.
      * @param {Array} value
+     * @returns {Promise<void>}
      */
-    onSelectionChange(value) {
-        let me       = this,
-            selected = value?.[0] || 0,
-            record   = me.store.get(selected),
-            index    = me.store.indexOf(record);
+    async onSelectionChange(value) {
+        const me             = this,
+              worker         = Neo.currentWorker,
+              {id, windowId} = me,
+              mount          = me.#mountGeneration,
+              selection      = ++me.#selectionGeneration,
+              current        = () => !me.isDestroying && !me.isDestroyed && me.windowId === windowId &&
+                  me.#mountGeneration === mount && me.#selectionGeneration === selection,
+              record         = me.store.get(value?.[0] || 0),
+              index          = Math.max(0, me.store.indexOf(record)),
+              dolly          = id + '__dolly',
+              dollyTransform = me.getCameraTransformForCell(index),
+              spacing        = me.getColumnSpacing();
+        let transform;
 
-        if (index === -1) {
-            index = 0
+        try {
+            await Neo.applyDeltas(windowId, {
+                id   : dolly,
+                style: {transform: me.translate3d(...dollyTransform)}
+            });
+
+            if (!current()) {
+                return
+            }
+
+            ({transform} = await Neo.main.DomAccess.getComputedStyle({id: dolly, style: 'transform', windowId}))
+        } catch (error) {
+            if (error !== Neo.isDestroyed && !worker.isDeparture(error, windowId)) {
+                throw error
+            }
+
+            return
         }
 
-        let {appName, id, windowId} = me,
-            camera                  = me.vdom.cn[0].cn[0],
-            cameraStyle             = camera.style,
-            dollyTransform          = me.getCameraTransformForCell(index),
-            spacing                 = me.getColumnSpacing(),
-            timeoutId;
+        if (!current() || !transform?.startsWith('matrix')) {
+            return
+        }
 
+        const matrix3d    = transform.startsWith('matrix3d('),
+              translation = parseFloat(transform.slice(matrix3d ? 9 : 7, -1).split(',')[matrix3d ? 12 : 4]),
+              angle       = Math.min(Math.max((translation - dollyTransform[0]) / (spacing * 3), -1), 1) * 45;
+
+        if (!Number.isFinite(angle)) {
+            return
+        }
+
+        // A pending selection may lose its render window. Replace the reset only when its new turn can commit.
         me.transitionTimeouts.forEach(item => {
             clearTimeout(item)
         });
 
         me.transitionTimeouts.splice(0, me.transitionTimeouts.length);
 
-        Neo.applyDeltas(windowId, {
-            id   : id + '__dolly',
-            style: {
-                transform: me.translate3d(...dollyTransform)
+        const cameraStyle = me.vdom.cn[0].cn[0].style;
+
+        cameraStyle.transform          = `rotateY(${angle}deg)`;
+        cameraStyle.transitionDuration = '330ms';
+
+        me.update();
+
+        const timeoutId = setTimeout(() => {
+            if (me.isDestroying || me.isDestroyed) {
+                return
             }
-        }).then(() => {
-            Neo.currentWorker.promiseMessage(windowId, {
-                action : 'readDom',
-                appName,
-                vnodeId: id,
-                windowId,
 
-                functions: [{
-                    fn            : 'getComputedStyle',
-                    params        : [id + '__dolly', null],
-                    paramIsDomNode: [true, false],
-                    scope         : 'defaultView',
-                    returnFnName  : 'transform',
-                    returnValue   : 'transform'
-                }]
-            }).then(data => {
-                let transform = data.functions.transform,
-                    translateX, angle;
+            NeoArray.remove(me.transitionTimeouts, timeoutId);
 
-                if (transform.indexOf('matrix3d') === 0) {
-                    transform  = transform.substring(9, transform.length - 1); // remove matrix3d( ... )
-                    transform  = transform.split(',').map(e => parseFloat(e));
-                    translateX = transform[12] // bottom left element of the 4x4 matrix
-                } else {
-                    transform  = transform.substring(7, transform.length - 1); // remove matrix( ... )
-                    transform  = transform.split(',').map(e => parseFloat(e));
-                    translateX = transform[4] // bottom left element of the 2x3 matrix
-                }
+            cameraStyle.transform          = 'rotateY(0deg)';
+            cameraStyle.transitionDuration = '5000ms';
 
-                translateX = translateX - dollyTransform[0];
-                angle      = Math.min(Math.max(translateX / (spacing * 3), -1), 1) * 45;
+            me.update()
+        }, 330);
 
-                cameraStyle.transform          = `rotateY(${angle}deg)`;
-                cameraStyle.transitionDuration = '330ms';
-
-                me.update();
-
-                timeoutId = setTimeout(() => {
-                    NeoArray.remove(me.transitionTimeouts, timeoutId);
-
-                    cameraStyle.transform          = 'rotateY(0deg)';
-                    cameraStyle.transitionDuration = '5000ms';
-
-                    me.update()
-                }, 330);
-
-                me.transitionTimeouts.push(timeoutId)
-            })
-        })
+        me.transitionTimeouts.push(timeoutId)
     }
 
     /**
