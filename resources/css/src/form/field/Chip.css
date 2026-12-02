@@ -8,8 +8,12 @@
         grid-template-columns: minmax(0, 1fr);
 
         > .neo-label-wrapper {
-            grid-area: input;
-            height   : 100%;
+            grid-area     : input;
+            height        : 100%;
+            pointer-events: none;
+
+            /* The outline overlays the chips; only the real label should handle a tap. */
+            .neo-textfield-label {pointer-events: auto}
         }
 
         > .neo-input-wrapper {grid-area: input;}
