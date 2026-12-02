@@ -949,7 +949,7 @@ class Collection extends Base {
                 matchArray = [];
 
                 propertiesArray.forEach(([key, value]) => {
-                    if (Neo.ns(key, false, item) === value) {
+                    if (Sorter.getValue(item, key) === value) {
                         matchArray.push(true)
                     }
                 });
@@ -961,7 +961,7 @@ class Collection extends Base {
 
                     items.push(item)
                 }
-            } else if (Neo.ns(property, false, item) === value) {
+            } else if (Sorter.getValue(item, property) === value) {
                 if (returnFirstMatch) {
                     return item
                 }
