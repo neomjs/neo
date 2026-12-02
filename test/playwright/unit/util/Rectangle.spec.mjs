@@ -14,6 +14,17 @@ import * as core      from '../../../../src/core/_export.mjs';
 import Rectangle      from '../../../../src/util/Rectangle.mjs';
 
 test.describe('Rectangle', () => {
+    test('an arrow leans to the common span and disappears if no edge faces the target', () => {
+        const pageTarget = new Rectangle(80, 10, 70, 18),
+              subject    = Object.assign(new Rectangle(140, 38, 90, 50), {position: 'bottom'});
+        expect(Rectangle.anchorBetween(pageTarget, subject)).toEqual({offset: 0, gap: 10, vertical: true});
+        subject.x = 155;
+        expect(Rectangle.anchorBetween(pageTarget, subject)).toBeNull();
+        subject.x = 100;
+        subject.y = 25;
+        expect(Rectangle.anchorBetween(pageTarget, subject)).toBeNull()
+    });
+
     test('contains', () => {
         expect(new Rectangle(0, 0, 100, 100).contains(new Rectangle(10, 10, 80, 80))).toBe(true);
         expect(new Rectangle(0, 0, 100, 100).contains(new Rectangle(10, 10, 80, 110))).toBe(false);

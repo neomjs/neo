@@ -167,28 +167,16 @@ class DomAccess extends Base {
             me                                           = this,
             {id}                                         = alignSpec,
             aligns                                       = me._aligns || (me._aligns = new Map()),
-            resizeObserver                               = me._alignResizeObserver || (me._alignResizeObserver = new ResizeObserver(me.syncAligns)),
             {constrainToElement, subject, targetElement} = alignSpec;
 
-        // Set up listeners which monitor for changes
-        if (!aligns.has(id)) {
-            // The subject size participates in every alignment, including coordinate targets.
-            resizeObserver.observe(subject);
-
-            // Realign when the target's layout-controlling element changes size. `align()` stores
-            // `alignSpec.offsetParent = targetElement.offsetParent` — the TARGET's layout parent, which is
-            // null when the target is position:fixed (or the body/root). Guard against observing null —
-            // `ResizeObserver.observe(null)` throws "parameter 1 is not of type 'Element'".
-            alignSpec.offsetParent && resizeObserver.observe(alignSpec.offsetParent);
-
-            // Element targets can resize. Serialized viewport Rectangles have no physical node to observe.
-            targetElement && resizeObserver.observe(targetElement);
-
-            // Realign when constraining element changes size
-            if (constrainToElement) {
-                resizeObserver.observe(constrainToElement)
-            }
+        // A shared tooltip can change targets while staying mounted. Keep the inputs observed for
+        // that particular alignment even when syncAligns passes the previous record itself.
+        const previous = aligns.get(id)?.resizeTargets || [],
+              next     = [subject, targetElement, alignSpec.offsetParent, constrainToElement];
+        if (next.some((node, i) => node !== previous[i])) {
+            me.updateAlignObservers(previous, next)
         }
+        alignSpec.resizeTargets = next;
 
         if (!me.hasDocumentScrollListener) {
             document.addEventListener('scroll', me.syncAligns, {
@@ -253,6 +241,7 @@ class DomAccess extends Base {
      * @param {String|HTMLElement|{x:Number,y:Number,width:Number,height:Number}} [data.target]
      * @param {String|HTMLElement} [data.constrainTo]
      * @param {Boolean} [data.exposeGap] Writes the gap to the target on the subject, see {@link #writeGap}
+     * @param {Boolean} [data.exposeAnchor] Places the arrow using the target and resolved subject rectangles
      * @returns {Promise<void>}
      */
     async align(data) {
@@ -295,6 +284,7 @@ class DomAccess extends Base {
         align.target = data.targetRect || (data.targetElement && me.getClippedRect({id: data.targetElement}));
 
         if (!align.target) {
+            lastAlign?.exposeAnchor && me.writeAnchor(subject, null);
             // Set the Component with id data.id to hidden : true
             return Neo.worker.App.setConfigs({id: data.id, hidden: true})
         }
@@ -338,6 +328,13 @@ class DomAccess extends Base {
         }
 
         data.exposeGap && me.writeGap(subject, Rectangle.gapBetween(align.target, result));
+        if (data.exposeAnchor || lastAlign?.exposeAnchor) {
+            const win     = subject.ownerDocument.defaultView,
+                  view    = win.visualViewport,
+                  visible = new Rectangle((view?.offsetLeft || 0) + origin.x, (view?.offsetTop || 0) + origin.y,
+                      view?.width ?? win.innerWidth, view?.height ?? win.innerHeight);
+            me.writeAnchor(subject, data.exposeAnchor && Rectangle.getIntersection(align.target, visible), result)
+        }
 
         // Register an alignment to be kept in sync
         me.addAligned(data)
@@ -1352,19 +1349,11 @@ class DomAccess extends Base {
      * @protected
      */
     removeAligned(align) {
-        const
-            me                                           = this,
-            {_alignResizeObserver}                       = me,
-            {constrainToElement, subject, targetElement} = align;
+        const me = this, {subject} = align;
 
-        // `align.offsetParent` is the TARGET's layout parent (null when the target is position:fixed or the
-        // body/root) — never observed in that case, and unobserve(null) throws just like observe(null).
-        _alignResizeObserver.unobserve(subject);
-        align.offsetParent && _alignResizeObserver.unobserve(align.offsetParent);
-        targetElement && _alignResizeObserver.unobserve(targetElement);
-        constrainToElement && _alignResizeObserver.unobserve(constrainToElement);
-
+        me.updateAlignObservers(align.resizeTargets, []);
         subject.classList.remove(`neo-aligned-${align.result?.position}`);
+        align.exposeAnchor && me.writeAnchor(subject, null);
         align.exposeGap && me.writeGap(subject, null);
 
         me._aligns.delete(align.id)
@@ -1945,6 +1934,61 @@ class DomAccess extends Base {
             left    : data.left     || 0,
             top     : data.top      || 0
         })
+    }
+
+    /**
+     * @summary Changes the resize subscriptions of one alignment. A node shared by multiple alignments stays
+     * observed until its last user leaves. Coordinate targets and fixed targets can have absent DOM inputs.
+     * @param {Array<HTMLElement|null>} previous
+     * @param {Array<HTMLElement|null>} next
+     * @protected
+     */
+    updateAlignObservers(previous, next) {
+        const me       = this,
+              users    = me._alignResizeUsers ||= new WeakMap(),
+              observer = me._alignResizeObserver ||= new ResizeObserver(me.syncAligns);
+
+        for (const node of new Set(previous)) {
+            if (node && !next.includes(node)) {
+                const count = users.get(node) - 1;
+                if (count) {
+                    users.set(node, count)
+                } else {
+                    users.delete(node);
+                    observer.unobserve(node)
+                }
+            }
+        }
+        for (const node of new Set(next)) {
+            if (node && !previous.includes(node)) {
+                const count = users.get(node) || 0;
+                if (!count) observer.observe(node);
+                users.set(node, count + 1)
+            }
+        }
+    }
+
+    /**
+     * @summary Writes the tip's cross-axis offset on the edge facing the visible target. Suppresses it if the
+     * final offset or constraint leaves the boxes overlapping or with no common span on that edge.
+     * @param {HTMLElement} subject
+     * @param {Neo.util.Rectangle|null} target Clipped target in viewport coordinates
+     * @param {Neo.util.Rectangle} [box] Final aligned border box in the same coordinates
+     * @protected
+     */
+    writeAnchor(subject, target, box) {
+        const anchor = target && Rectangle.anchorBetween(target, box);
+
+        if (anchor) {
+            const offset = anchor.offset - (anchor.vertical ? subject.clientLeft : subject.clientTop);
+            subject.style.setProperty('--neo-align-anchor-offset', `${offset}px`);
+            subject.style.setProperty('--neo-align-anchor-gap', `${anchor.gap}px`);
+            subject.dataset.neoAlignAnchor = box.position
+        } else {
+            delete subject.dataset.neoAlignAnchor;
+            subject.style.removeProperty('--neo-align-anchor-offset');
+            subject.style.removeProperty('--neo-align-anchor-gap')
+        }
     }
 
     /**
