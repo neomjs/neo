@@ -1,0 +1,17 @@
+[class*="neo-theme-"] {
+    --pattern-paper       : var(--neo-color-background-canvas);
+    --pattern-card        : var(--neo-color-background-surface-raised);
+    --pattern-ink         : var(--neo-color-text-strong);
+    --pattern-note        : var(--neo-color-text-muted);
+    --pattern-rule        : var(--neo-color-border-default);
+    --pattern-strong-rule : var(--neo-color-border-strong);
+    --pattern-focus       : var(--neo-color-focus-ring);
+    --pattern-ruling      : color-mix(in srgb, var(--neo-color-border-strong) 17%, transparent);
+    --pattern-indigo      : var(--neo-color-background-accent);
+    --pattern-linen       : light-dark(var(--neo-color-background-surface), var(--neo-color-text-default));
+    --pattern-tracer      : var(--neo-color-background-brand);
+    --pattern-draft-up    : var(--neo-color-background-inverse);
+    --pattern-draft-mark  : var(--neo-color-text-inverse);
+    --pattern-display-font: var(--neo-font-family-display);
+    --pattern-mono-font   : var(--neo-font-family-mono);
+}

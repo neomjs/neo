@@ -345,33 +345,39 @@ test.describe('Portal examples section', () => {
         await page.goto(`${PORTAL}#/examples/apps`);
         const app = await neuralLink.connectToApp('Portal');
         await expectOpenPage(page, 'Apps');
-        // Matching environment hides Portal App (11 -> 10 cards), reproducing live neomjs.com's 3n + 4 row on On Air at Eight
         await selectBuild(page, 'Dev mode');
         await page.evaluate(() => document.fonts.ready);
 
-        const list  = page.locator(CARDS),
-              cards = await expectCardLayout(list, 1440),
-              last  = cards.at(-1);
+        const list = page.locator(CARDS);
+        let cards, family, title;
 
-        expect(cards.length).toBe(10);
-        expect(last.title).toBe('On Air at Eight');
+        // Adding a demo changes which group has a lone final card. Choose the fixture by cardinality,
+        // independently of the position and keyboard behavior under test.
+        for ([family, title] of [['apps', 'Apps'], ['grid-table', 'Grid & Table'], ['scheduler', 'Scheduler']]) {
+            await openGroup(page, title);
+            cards = await expectCardLayout(list, 1440);
+            if (cards.length >= 10 && (cards.length - 4) % 3 === 0) break
+        }
+        expect(cards.length).toBeGreaterThanOrEqual(10);
+        expect((cards.length - 4) % 3, 'a real group must exercise a lone trailing card').toBe(0);
+        const last = cards.at(-1);
         expect(Math.abs(last.left - cards[0].left), 'trailing card aligns to column 1').toBeLessThan(1.5);
         expect(Math.abs(last.width - cards[1].width), 'trailing card keeps single-column 1×1 width').toBeLessThan(1.5);
 
-        // ArrowDown from column 1 above (Multi-Step Account Form, visible index 6) selects and focuses On Air at Eight (visible index 9)
-        const items = list.locator('.neo-list-item:visible');
-        await expect(items.nth(6).locator('.neo-title')).toHaveText('Multi-Step Account Form');
-        await expect(items.nth(9).locator('.neo-title')).toHaveText('On Air at Eight');
-        await items.nth(6).locator('.preview-image-wrap').click({position: {x: 32, y: 32}});
-        await items.nth(6).locator('.neo-title').focus();
-        await expect(items.nth(6)).toHaveClass(/\bneo-selected\b/);
+        const items = list.locator('.neo-list-item:visible'),
+              above = items.nth(cards.length - 4),
+              tail  = items.last();
+        await expect(tail.locator('.neo-title')).toHaveText(last.title);
+        await above.locator('.preview-image-wrap').click({position: {x: 32, y: 32}});
+        await above.locator('.neo-title').focus();
+        await expect(above).toHaveClass(/\bneo-selected\b/);
         await page.keyboard.press('ArrowDown');
-        await expect(items.nth(9)).toHaveClass(/\bneo-selected\b/);
-        await expect.poll(() => items.nth(9).evaluate(node => node.contains(document.activeElement))).toBe(true);
-        const listState = await readList(app, 'apps');
+        await expect(tail).toHaveClass(/\bneo-selected\b/);
+        await expect.poll(() => tail.evaluate(node => node.contains(document.activeElement))).toBe(true);
+        const listState = await readList(app, family);
         expect(listState.properties.catalogMode).toBe('devmode');
 
-        const more = await items.nth(9).evaluate(node => {
+        const more = await tail.evaluate(node => {
             const wrap   = node.querySelector('.preview-image-wrap').getBoundingClientRect(),
                   footer = node.querySelector('.portal-example-footer').getBoundingClientRect(),
                   band   = node.querySelector('.portal-example-more').getBoundingClientRect();
@@ -405,8 +411,9 @@ test.describe('Portal examples section', () => {
         expect(columns, 'the catalog groups exercise all three trailing columns').toEqual(new Set([1, 2, 3]));
 
         await page.setViewportSize({width: 1366, height: 768});
+        await openGroup(page, title);
         const twoCol = await expectCardLayout(list, 1366);
-        expect(twoCol.length).toBe(10);
+        expect(twoCol.length).toBe(cards.length);
         expect(twoCol[0].width, '1366×768 keeps two >= 340 px columns on GroupPage').toBeGreaterThanOrEqual(340);
         expect(Math.abs(twoCol[8].top - twoCol[9].top), 'cards 9 and 10 share row 5 in two-column mode').toBeLessThan(1.5);
         expect(Math.abs(twoCol[8].width - twoCol[9].width), 'cards 9 and 10 share equal two-column width').toBeLessThan(1.5)
