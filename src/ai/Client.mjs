@@ -29,6 +29,13 @@ class Client extends Base {
          */
         className: 'Neo.ai.Client',
         /**
+         * @summary Maximum number of offline console/error log entries retained while the transport is started
+         * but disconnected; oldest entries are evicted once full or when lowered.
+         * @member {Number} maxLogBufferSize_=500
+         * @reactive
+         */
+        maxLogBufferSize_: 500,
+        /**
          * @member {Boolean} singleton=true
          * @protected
          */
@@ -174,6 +181,40 @@ class Client extends Base {
     }
 
     /**
+     * @summary Trims already-buffered offline logs whenever {@link #maxLogBufferSize} is lowered.
+     * @param {Number} value
+     * @param {Number} oldValue
+     * @protected
+     */
+    afterSetMaxLogBufferSize(value, oldValue) {
+        this.trimLogBuffer(value)
+    }
+
+    /**
+     * @summary Buffers a console or error entry while the transport is started but disconnected,
+     * evicting the oldest entries once {@link #maxLogBufferSize} is reached.
+     * @param {Object} entry The structured log payload
+     * @protected
+     */
+    bufferLog(entry) {
+        let me   = this,
+            logs = me.#logs,
+            max  = me.maxLogBufferSize;
+
+        if (!logs) {
+            return
+        }
+
+        if (!(max > 0)) {
+            logs.length = 0;
+            return
+        }
+
+        logs.push(entry);
+        me.trimLogBuffer(max)
+    }
+
+    /**
      * @summary Starts the transport, a WebSocket to the Neural Link MCP Server. A second call keeps the first socket:
      * recovery belongs to the socket's own reconnect and to {@link #redial}.
      */
@@ -237,6 +278,7 @@ class Client extends Base {
         me.writeGuard.destroy();
         me.transactionService.destroy();
         me.socket?.destroy();
+        me.#logs = null;
 
         super.destroy(...args)
     }
@@ -581,6 +623,30 @@ class Client extends Base {
                 id,
                 result
             })
+        }
+    }
+
+    /**
+     * @summary Evicts the oldest buffered offline logs so retained entries never exceed `limit`.
+     * @param {Number} [limit=this.maxLogBufferSize]
+     * @protected
+     */
+    trimLogBuffer(limit=this.maxLogBufferSize) {
+        let logs = this.#logs;
+
+        if (!logs) {
+            return
+        }
+
+        if (!(limit > 0)) {
+            logs.length = 0;
+            return
+        }
+
+        let max = Number.isFinite(limit) ? Math.floor(limit) : limit;
+
+        if (logs.length > max) {
+            logs.splice(0, logs.length - max)
         }
     }
 }

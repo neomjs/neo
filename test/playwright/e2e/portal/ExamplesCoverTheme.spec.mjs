@@ -21,6 +21,25 @@ async function interceptPair(page, stem='board-swimlanes-14') {
 }
 
 test.describe('Portal example cover themes', () => {
+    test('a paired cover follows its local theme inside the opposite Portal scheme', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.addInitScript(() => localStorage.setItem('portalTheme', 'neo-theme-neo-light'));
+        await interceptPair(page);
+        await page.goto(`${PORTAL}#/examples/board`);
+
+        const cover = image(card(page)),
+              list  = page.locator(`${PAGE} .portal-examples-list`).filter({has: page.locator('[data-record-id="board-swimlanes"]')});
+
+        await expect.poll(() => url(cover)).toContain(LIGHT_IMAGE);
+        await list.evaluate((node, theme) => node.classList.add(theme), DARK);
+        await expect.poll(() => url(cover)).toContain(BASE);
+        await switchTheme(page);
+        await list.evaluate((node, themes) => node.classList.replace(...themes), [DARK, LIGHT]);
+        await expect.poll(() => url(cover)).toContain(LIGHT_IMAGE);
+        await list.evaluate((node, theme) => node.classList.remove(theme), LIGHT);
+        await expect.poll(() => url(cover)).toContain(BASE)
+    });
+
     test('a visible group card follows both switches without replacement or losing selection', async ({page}) => {
         await page.setViewportSize({width:1440, height:900});
         await page.addInitScript(() => localStorage.setItem('portalTheme', 'neo-theme-neo-dark'));

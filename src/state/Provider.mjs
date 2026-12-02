@@ -145,6 +145,13 @@ class Provider extends Base {
     }
 
     /**
+     * Tracks per-binding `isDestroying` config observer cleanups keyed by `mapKey` so re-binds,
+     * bound component teardown, and provider destruction release every observer immediately.
+     * @member {Map.<String, Function>} #bindingCleanups
+     * @private
+     */
+    #bindingCleanups = new Map()
+    /**
      * @member {Map} #bindingEffects=new Map()
      * @private
      */
@@ -451,6 +458,8 @@ class Provider extends Base {
             oldEffect = me.#bindingEffects.get(mapKey);
 
         if (oldEffect) {
+            me.#bindingCleanups.get(mapKey)?.();
+            me.#bindingCleanups.delete(mapKey);
             oldEffect.destroy()
         }
 
@@ -479,13 +488,19 @@ class Provider extends Base {
 
         me.#bindingEffects.set(mapKey, effect);
 
-        // The effect observes the component's destruction to clean itself up.
-        me.observeConfig(componentId, 'isDestroying', (value) => {
+        // The effect observes the component's destruction to clean itself up and detach its observer.
+        let cleanup;
+
+        cleanup = me.observeConfig(componentId, 'isDestroying', value => {
             if (value) {
+                cleanup?.();
+                me.#bindingCleanups.delete(mapKey);
                 effect.destroy();
                 me.#bindingEffects.delete(mapKey)
             }
         });
+
+        me.#bindingCleanups.set(mapKey, cleanup);
 
         // The effect is returned to be managed by the component.
         return effect
@@ -539,6 +554,9 @@ class Provider extends Base {
 
         me.#formulaEffects.forEach(effect => effect.destroy());
         me.#formulaEffects.clear();
+
+        me.#bindingCleanups.forEach(cleanup => cleanup());
+        me.#bindingCleanups.clear();
 
         me.#bindingEffects.forEach(effect => effect.destroy());
         me.#bindingEffects.clear();

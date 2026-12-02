@@ -124,6 +124,7 @@ class Container extends BaseContainer {
             }
         });
 
+        map.mapboxStyle = me.getTheme() === 'neo-theme-light' ? map.mapboxStyleLight : map.mapboxStyleDark;
         me.items.unshift(map);
     }
 

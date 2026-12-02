@@ -1,10 +1,11 @@
-import {expect, test} from '../../fixtures.mjs';
+import {expect, readWorkerId, test} from '../../fixtures.mjs';
 
 /**
  * @summary Whitebox E2E verification for `Neo.button.ThemeSwitcher` across standalone Form,
  * Component/Wrapper, StateProvider, and 3D Gallery examples, covering live App Worker `theme`
  * toggling via Neural Link, Mermaid diagram redraw, light-theme panel legibility on 3D stages,
- * mobile `390 × 844` fit, and cross-window theme synchronization in `stateProvider/multiWindow`.
+ * mobile `390 × 844` fit, and cross-window theme synchronization in `stateProvider/multiWindow`
+ * and the Multi-Window Country Gallery.
  */
 test.describe('Standalone examples ThemeSwitcher', () => {
     test.setTimeout(90000);
@@ -152,3 +153,89 @@ test.describe('Standalone examples ThemeSwitcher', () => {
         await companion.close({runBeforeUnload: true})
     })
 });
+
+test.describe('Multi-Window Country Gallery launch themes', () => {
+    const galleryApp = 'Neo.examples.component.multiWindowCoronaGallery',
+          galleryView = {className: galleryApp + '.Viewport'},
+          childView = {className: galleryApp + '.childapp.Viewport'};
+
+    test.use({colorScheme: 'light'});
+
+    for (const [requested, opposite] of [['light', 'dark'], ['dark', 'light']]) {
+        test(`starts in ${requested} beside a live Portal and returns the same controls`, async ({context, page, neuralLink}) => {
+            const portal = await context.newPage();
+
+            await portal.goto(`/apps/portal/index.html?theme=neo-theme-neo-${opposite}`);
+            await expect(portal.locator('.neo-viewport').first()).toBeVisible();
+
+            const portalWorkerId = await readWorkerId(portal, 10000);
+            expect(portalWorkerId).toBeTruthy();
+
+            await page.goto(`/examples/component/multiWindowCoronaGallery/index.html?theme=neo-theme-neo-${requested}`);
+            expect(await readWorkerId(page, 10000)).toBe(portalWorkerId);
+
+            const app = await neuralLink.connectToApp(galleryApp),
+                  controls = page.locator('.neo-controls-panel'),
+                  maximise = page.locator('.neo-button:has(.fa-window-maximize)');
+
+            await expect(controls).toBeVisible();
+            await expectTheme(page, app, galleryView, requested);
+
+            const panelId = await controls.getAttribute('id'),
+                  [original] = await app.queryComponent({id: panelId}, ['windowId']),
+                  [popup] = await Promise.all([context.waitForEvent('page'), maximise.click()]),
+                  popupControls = popup.locator('.neo-controls-panel');
+
+            await expect(popupControls).toHaveAttribute('id', panelId);
+            await expect(controls).toHaveCount(0);
+            await expectTheme(popup, app, childView, requested);
+
+            const [child] = await app.queryComponent(childView, ['windowId']),
+                  [moved] = await app.queryComponent({id: panelId}, ['windowId']);
+
+            expect(child.properties.windowId).not.toBe(original.properties.windowId);
+            expect(moved.properties.windowId).toBe(child.properties.windowId);
+
+            for (const scheme of [opposite, requested]) {
+                await popup.getByRole('button', {name: `Switch to ${scheme === 'light' ? 'Light' : 'Dark'}`}).click();
+                await expectTheme(page, app, galleryView, scheme);
+                await expectTheme(popup, app, childView, scheme)
+            }
+
+            await popup.close();
+            await expect(controls).toHaveAttribute('id', panelId);
+            await expect(maximise).toBeVisible();
+            await expectTheme(page, app, galleryView, requested);
+
+            const [returned] = await app.queryComponent({id: panelId}, ['windowId']);
+            expect(returned.properties.windowId).toBe(original.properties.windowId)
+        })
+    }
+
+    test('a direct start keeps Classic Dark', async ({page, neuralLink}) => {
+        await page.goto('/examples/component/multiWindowCoronaGallery/index.html');
+        const app = await neuralLink.connectToApp(galleryApp);
+
+        await expectTheme(page, app, galleryView, 'dark')
+    })
+});
+
+/**
+ * @summary Checks the painted theme and the corresponding Gallery viewport in the App Worker.
+ * @param {Object} page
+ * @param {Object} app
+ * @param {Object} selector
+ * @param {String} scheme
+ * @returns {Promise<void>}
+ */
+async function expectTheme(page, app, selector, scheme) {
+    const theme = `neo-theme-${scheme}`,
+          pattern = new RegExp(`\\b${theme}\\b`);
+
+    await expect(page.locator('body')).toHaveClass(pattern);
+    await expect(page.locator('.neo-viewport')).toHaveClass(pattern);
+    await expect.poll(async () => {
+        const [view] = await app.queryComponent(selector, ['theme']);
+        return view?.properties?.theme
+    }).toBe(theme)
+}

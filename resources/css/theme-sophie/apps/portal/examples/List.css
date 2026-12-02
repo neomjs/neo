@@ -1,0 +1,11 @@
+:where(.neo-theme-sophie-light, .neo-theme-sophie-dark) {
+    --neo-portal-examples-list-background-color-selected      : transparent;
+    --neo-portal-examples-list-band-background-color          : var(--neo-color-background-surface-raised);
+    --neo-portal-examples-list-band-border-color              : var(--neo-color-border-strong);
+    --neo-portal-examples-list-border-color-selected          : var(--neo-color-text-strong);
+    --neo-portal-examples-list-box-shadow-color-focus         : color-mix(in srgb, var(--neo-color-focus-ring) 76%, transparent);
+    --neo-portal-examples-list-box-shadow-hover               : var(--neo-elevation-1);
+    --neo-portal-examples-list-color-selected                 : var(--neo-color-text-strong);
+    --neo-portal-examples-list-glow-box-shadow-selected        : -7px 0 0 -1px var(--neo-color-border-strong);
+    --neo-portal-examples-list-light-background-color-selected: color-mix(in srgb, var(--neo-color-border-strong) 30%, transparent);
+}
