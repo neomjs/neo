@@ -1697,6 +1697,14 @@ class GridContainer extends BaseContainer {
 
         await me.headerToolbar.passSizeToBody(false, false);
 
+        if (me.isDestroyed) {
+            return
+        }
+
+        // Showing a previously hidden grid at its original widths skips refreshColumns(true), so resume
+        // any pending content-sized row measurement (e.g. a font refresh deferred while 0x0) directly.
+        me.view.rowGeometry && me.view.scheduleRowMeasure();
+
         await me.restoreLostScroll()
     }
 
