@@ -82,14 +82,18 @@ export function recordGestures({sink} = {}) {
         if (!trace) {
             if (state !== 'down' || event.touches.length !== event.changedTouches.length) return;
 
-            trace = {candidates: candidates(event.changedTouches[0].target), events: [], labels: new Map(), next: 0, start: event.timeStamp}
+            trace = {candidates: candidates(event.changedTouches[0].target), events: [], labels: new Map(), next: 0, order: new Map(), start: event.timeStamp}
         }
 
         const changed = [];
 
         for (const touch of event.changedTouches) {
             if (state === 'down') {
-                trace.labels.set(touch.identifier, label(trace.next++));
+                const index = trace.next++,
+                      id    = label(index);
+
+                trace.labels.set(touch.identifier, id);
+                trace.order.set(id, index);
 
                 // Membership is decided as the contact lands: a node moved before the lift keeps the target it landed in.
                 for (const candidate of trace.candidates) {
@@ -106,7 +110,18 @@ export function recordGestures({sink} = {}) {
             changed.push({id, x: touch.clientX, y: touch.clientY})
         }
 
-        if (changed.length) trace.events.push({changed, state, t: event.timeStamp - trace.start});
+        if (changed.length) {
+            const t    = event.timeStamp - trace.start,
+                  prev = trace.events.at(-1);
+
+            if (state === 'move' && prev?.state === 'move' && round(prev.t) === round(t) &&
+                !changed.some(({id}) => prev.changed.some(contact => contact.id === id))) {
+                prev.changed.push(...changed);
+                prev.changed.sort((a, b) => trace.order.get(a.id) - trace.order.get(b.id))
+            } else {
+                trace.events.push({changed, state, t})
+            }
+        }
         if (!event.touches.length) finish()
     };
 

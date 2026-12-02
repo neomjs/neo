@@ -113,6 +113,55 @@ test('a trace keeps the target its contacts landed in, though a touched node mov
     expect(mixed.target).toBe('body')
 });
 
+test('split same-timestamp multi-touch move events coalesce into one ordered frame (#22998)', async ({context, page}) => {
+    await context.addInitScript(recordGestures);
+    await page.goto('data:text/html,' + encodeURIComponent(`<!doctype html><body style="margin:0"><div id="stage" style="${stage}"></div></body>`));
+
+    await page.evaluate(() => {
+        globalThis.__moveEvents = 0;
+        window.addEventListener('touchmove', () => {globalThis.__moveEvents++}, {capture: true, passive: true})
+    });
+
+    const cdp  = await context.newCDPSession(page),
+          base = Date.now(),
+          send = (type, offsetMs, ...points) => cdp.send('Input.dispatchTouchEvent', {
+              timestamp  : (base + offsetMs) / 1000,
+              type,
+              touchPoints: points.map(([id, x, y]) => ({id, x, y}))
+          });
+
+    await send('touchStart', 0,  [1, 70, 170]);
+    await send('touchStart', 16, [1, 70, 170], [2, 150, 170]);
+
+    // Deliver contact B then contact A as two separate trusted touchmove DOM events sharing t=32.
+    await send('touchMove', 32, [1, 70, 170], [2, 160, 180]);
+    await expect.poll(() => page.evaluate(() => globalThis.__moveEvents)).toBe(1);
+    await send('touchMove', 32, [1, 80, 175], [2, 160, 180]);
+    await expect.poll(() => page.evaluate(() => globalThis.__moveEvents)).toBe(2);
+
+    // A later timestamp, a repeated same-contact move at that timestamp, and same-timestamp touchends stay separate.
+    await send('touchMove', 48, [1, 90, 175], [2, 160, 180]);
+    await expect.poll(() => page.evaluate(() => globalThis.__moveEvents)).toBe(3);
+    await send('touchMove', 48, [1, 95, 175], [2, 160, 180]);
+    await expect.poll(() => page.evaluate(() => globalThis.__moveEvents)).toBe(4);
+    await send('touchEnd', 64, [1, 95, 175]);
+    await send('touchEnd', 64, [2, 160, 180]);
+
+    await expect.poll(async () => (await traces(page))?.length).toBe(1);
+
+    const [recorded] = await traces(page);
+
+    expectFrames(recorded.frames, [
+        {t: 0,  contacts: [{id: 'A', state: 'down', x: 40,  y: 50}]},
+        {t: 16, contacts: [{id: 'B', state: 'down', x: 120, y: 50}]},
+        {t: 32, contacts: [{id: 'A', state: 'move', x: 50,  y: 55}, {id: 'B', state: 'move', x: 130, y: 60}]},
+        {t: 48, contacts: [{id: 'A', state: 'move', x: 60,  y: 55}]},
+        {t: 48, contacts: [{id: 'A', state: 'move', x: 65,  y: 55}]},
+        {t: 64, contacts: [{id: 'A', state: 'up',   x: 65,  y: 55}]},
+        {t: 64, contacts: [{id: 'B', state: 'up',   x: 130, y: 60}]}
+    ])
+});
+
 test('--record-gestures appends a served page\'s gesture to its trace file (#22869)', async ({page}) => {
     const root      = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-recorder-root-')),
           outside   = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-recorder-traces-')),
