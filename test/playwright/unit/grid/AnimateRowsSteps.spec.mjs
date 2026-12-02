@@ -282,5 +282,47 @@ test.describe('Grid AnimateRows: the two steps of a move', () => {
 
         await expect.poll(() => body.cls.includes('neo-animate-rows-moving'), often).toBe(false);
         expectSettled(body)
+    });
+
+    test('the second step waits for the paint-frame barrier, and a scroll during that wait cancels it', async () => {
+        grid = await createGrid(store);
+
+        let {body}     = grid,
+            originalFn = Neo.main.DomAccess.waitForNextFrame,
+            releaseFrame;
+
+        Neo.main.DomAccess.waitForNextFrame = () => new Promise(resolve => {releaseFrame = resolve});
+
+        try {
+            store.sort({direction: 'ASC', property: 'name'});
+            await expect.poll(() => typeof releaseFrame, often).toBe('function');
+
+            // Step 1 landed, but Step 2 stays held until the browser frame commits
+            expect(body.cls).not.toContain('neo-animate-rows-moving');
+            expect(offsetOf(rowOf(body, 10))).toBe(10 * rowHeight);
+
+            releaseFrame(true);
+            await expect.poll(() => body.cls.includes('neo-animate-rows-moving'), often).toBe(true);
+            expect(offsetOf(rowOf(body, 10))).toBe(2 * rowHeight);
+
+            await expect.poll(() => body.cls.includes('neo-animate-rows-moving'), often).toBe(false);
+            await expect.poll(() => !body.isVdomUpdating, often).toBe(true);
+            expectSettled(body);
+
+            // A scroll settling while waitForNextFrame is pending cancels Step 2 cleanly
+            releaseFrame = null;
+            store.sort({direction: 'DESC', property: 'name'});
+            await expect.poll(() => typeof releaseFrame, often).toBe('function');
+
+            body.isScrolling = true;
+            expectSettled(body);
+
+            releaseFrame(true);
+            await grid.timeout(duration * 2);
+            expectSettled(body);
+            expect(errors).toEqual([])
+        } finally {
+            Neo.main.DomAccess.waitForNextFrame = originalFn
+        }
     })
 });

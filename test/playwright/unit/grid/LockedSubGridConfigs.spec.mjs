@@ -322,6 +322,66 @@ test.describe('Grid: locked bodies and header toolbars', () => {
         expect([start, end]).toEqual([center, center])
     });
 
+    test('sibling locked and center bodies synchronize Step 1, share one paint frame, and flush Step 2 in one View update', async () => {
+        grid = await createGrid(store, {animatedRowSorting: true, pluginAnimateRowsConfig: {transitionDuration: 200}});
+
+        let {body, bodyEnd, bodyStart, headerWrapper, view} = grid,
+            bodies                                          = [bodyStart, body, bodyEnd],
+            often                                           = {intervals: [5]},
+            originalFrame                                   = Neo.main.DomAccess.waitForNextFrame,
+            originalCenterStep1                             = body.promiseUpdate.bind(body),
+            originalViewUpdate                              = view.update.bind(view),
+            frameCalls                                      = 0,
+            viewUpdates                                     = 0,
+            releaseCenterStep1, releaseFrame;
+
+        await expect.poll(() => bodies.every(item => !!item.getPlugin('grid-animate-rows'))).toBe(true);
+
+        grid.mounted = true;
+        await Promise.all([headerWrapper.headerStart, grid.headerToolbar, headerWrapper.headerEnd].map(item => item.passSizeToBody()));
+        bodies.forEach(item => item.set({availableHeight: 360, containerWidth: 600}));
+        await grid.timeout(50);
+
+        body.promiseUpdate = () => new Promise(resolve => {
+            releaseCenterStep1 = () => originalCenterStep1().then(resolve)
+        });
+        Neo.main.DomAccess.waitForNextFrame = () => {
+            frameCalls++;
+            return new Promise(resolve => {releaseFrame = resolve})
+        };
+        view.update = (...args) => {
+            viewUpdates++;
+            return originalViewUpdate(...args)
+        };
+
+        try {
+            store.sort({direction: 'ASC', property: 'name'});
+            delete body.promiseUpdate;
+
+            // Locked bodies finished Step 1 immediately, but stay held until center Step 1 also completes
+            await grid.timeout(30);
+            expect(frameCalls).toBe(0);
+            expect(bodies.some(item => item.cls.includes('neo-animate-rows-moving'))).toBe(false);
+
+            releaseCenterStep1();
+            await expect.poll(() => typeof releaseFrame, often).toBe('function');
+            expect(frameCalls).toBe(1);
+            expect(bodies.some(item => item.cls.includes('neo-animate-rows-moving'))).toBe(false);
+
+            viewUpdates = 0;
+            releaseFrame(true);
+            await expect.poll(() => bodies.every(item => item.cls.includes('neo-animate-rows-moving')), often).toBe(true);
+            expect(frameCalls).toBe(1);
+            expect(viewUpdates).toBe(1);
+
+            await expect.poll(() => bodies.some(item => item.cls.includes('neo-animate-rows-moving')), often).toBe(false)
+        } finally {
+            delete body.promiseUpdate;
+            view.update = originalViewUpdate;
+            Neo.main.DomAccess.waitForNextFrame = originalFrame
+        }
+    });
+
     test('Neo.cloneNeoInstance applies the given configs over the original ones and drops the id', () => {
         let original = Neo.create(Button, {appName: 'GridLockedSubGridConfigsTest', iconCls: 'fa fa-home', id: 'clone-source', text: 'Home'}),
             clone    = Neo.cloneNeoInstance(original, {text: 'Away'});

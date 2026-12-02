@@ -74,6 +74,7 @@ test.describe('grid: AnimateRows moves a record its own change re-sorts', () => 
 
         const app = await neuralLink.connectToApp('Neo.examples.grid.animatedRowSorting');
 
+        await expect(page.locator('.neo-grid-body.neo-animate-rows')).toHaveCount(2);
         await expect(page.locator('.neo-grid-body.neo-animate-rows', {has: page.locator('[data-field="firstname"]')})).toHaveCount(1);
 
         const grids      = await app.findInstances({className: 'Neo.grid.Container'}, ['id']),

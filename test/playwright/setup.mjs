@@ -233,7 +233,8 @@ export function setup(options = {}) {
         getMaxScrollHeight: async () => 33554428,
         scrollIntoView    : async () => {},
         scrollTo          : async () => {},
-        setStyle          : async ({id}) => ({id})
+        setStyle          : async ({id}) => ({id}),
+        waitForNextFrame  : async () => true
     };
 
     // Production's App Worker always exposes the Stylesheet addon. Component-composition unit
