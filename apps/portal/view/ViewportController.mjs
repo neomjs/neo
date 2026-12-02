@@ -301,6 +301,7 @@ class ViewportController extends Controller {
     }
 
     /**
+     * @summary Switches appearance and refreshes the header geometry once the new layout lands.
      * @param {Object} data
      * @param {String} [theme] Explicit choice from the appearance menu. Otherwise flip the current scheme.
      */
@@ -337,7 +338,12 @@ class ViewportController extends Controller {
         }).catch(() => {});
 
         if (!me.isDestroyed && me.themeRequest === request) {
-            me.setTheme(newTheme)
+            me.setTheme(newTheme);
+            await viewport.promiseUpdate();
+
+            if (!me.isDestroyed && me.themeRequest === request) {
+                await me.getReference('header-toolbar')?.getReference('header-canvas')?.updateNavRects()
+            }
         }
     }
 
