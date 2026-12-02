@@ -232,7 +232,7 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     *
+     * @summary Loads country records while this controller owns the app view.
      */
     loadData() {
         let me     = this,
@@ -241,11 +241,15 @@ class MainContainerController extends ComponentController {
         fetch(apiUrl)
             .then(response => response.json())
             .catch(err => console.log('Can’t access ' + apiUrl, err))
-            .then(data => me.addStoreItems(data))
+            .then(data => {
+                if (data && !me.isDestroyed) {
+                    me.addStoreItems(data)
+                }
+            })
     }
 
     /**
-     *
+     * @summary Loads summary figures while this controller owns the app view.
      */
     loadSummaryData() {
         let me            = this,
@@ -254,7 +258,11 @@ class MainContainerController extends ComponentController {
         fetch(apiSummaryUrl)
             .then(response => response.json())
             .catch(err => console.log('Can’t access ' + apiSummaryUrl, err))
-            .then(data => me.applySummaryData(data));
+            .then(data => {
+                if (data && !me.isDestroyed) {
+                    me.applySummaryData(data)
+                }
+            });
 
         me.timeout(2000).then(() => {
             if (!me.summaryData) {
