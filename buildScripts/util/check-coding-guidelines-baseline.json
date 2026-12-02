@@ -116,13 +116,6 @@
   "apps/portal/view/Viewport.mjs": {
     "static-config-order": ["Viewport.items"]
   },
-  "apps/portal/view/about/Container.mjs": {
-    "compact-jsdoc-loss": ["Container.cls"]
-  },
-  "apps/portal/view/about/MemberContainer.mjs": {
-    "compact-jsdoc-loss": ["MemberContainer.cls"],
-    "static-config-order": ["MemberContainer.items"]
-  },
   "apps/portal/view/content/TimelineCanvas.mjs": {
     "redundant-vdom-div": ["TimelineCanvas.config._vdom"]
   },
