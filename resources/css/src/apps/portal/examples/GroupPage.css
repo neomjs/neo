@@ -8,6 +8,15 @@
         padding: 24px 0 8px;
     }
 
+    .portal-examples-group-controls {
+        gap     : 8px 12px;
+        overflow: visible;
+    }
+
+    .portal-examples-group-empty {
+        margin: 16px 0 32px;
+    }
+
     .portal-examples-list.neo-list {
         overflow: visible;
         padding : 14px 0 32px;
@@ -49,6 +58,10 @@
 
         .portal-examples-group-header {
             padding: 14px 0 4px;
+        }
+
+        .portal-examples-group-controls {
+            width: 100%;
         }
 
         .portal-examples-kind-heading {

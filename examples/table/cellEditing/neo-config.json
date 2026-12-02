@@ -4,15 +4,6 @@
     "environment": "development",
     "mainPath"   : "./Main.mjs",
     "seo"        : false,
-    "themes"     : [
-        "neo-theme-light",            "neo-theme-dark",
-        "neo-theme-neo-light",        "neo-theme-neo-dark",
-        "neo-theme-material-light",   "neo-theme-material-dark",
-        "neo-theme-blue-slate-light", "neo-theme-blue-slate-dark",
-        "neo-theme-mnemosyne-light",  "neo-theme-mnemosyne-dark",
-        "neo-theme-teal-alloy-light", "neo-theme-teal-alloy-dark",
-        "neo-theme-julia-light",      "neo-theme-julia-dark",
-        "neo-theme-maryam-light",     "neo-theme-maryam-dark",
-        "neo-theme-cyberpunk"
-    ]
+    "themeCatalog": true,
+    "themes"      : ["neo-theme-light"]
 }

@@ -95,3 +95,29 @@ test.describe('Portal.model.Example matchesQuery', () => {
         }, ['mobile'])).toBe(false)
     })
 });
+
+test.describe('Portal.model.Example matchesEnvironment', () => {
+    test('filters phone-ready, desktop-only, and omitted environments against the canonical catalog', () => {
+        const published = examples.filter(rec => Example.publishes(rec, 'dist_prod')),
+              phone     = published.filter(rec => rec.environments?.includes('Mobile')),
+              desktop   = published.filter(rec => !rec.environments?.includes('Mobile'));
+
+        expect(Example.environmentFilters).toEqual(['all', 'phone', 'desktop']);
+        expect(phone.length).toBeGreaterThan(0);
+        expect(desktop.length).toBeGreaterThan(0);
+        expect(phone.length + desktop.length).toBe(published.length);
+
+        expect(published.filter(rec => Example.matchesEnvironment(rec, 'all'))).toHaveLength(published.length);
+        expect(published.filter(rec => Example.matchesEnvironment(rec))).toHaveLength(published.length);
+        expect(published.filter(rec => Example.matchesEnvironment(rec, 'unknown'))).toHaveLength(published.length);
+        expect(published.filter(rec => Example.matchesEnvironment(rec, 'phone'))).toEqual(phone);
+        expect(published.filter(rec => Example.matchesEnvironment(rec, 'desktop'))).toEqual(desktop);
+
+        // Omitted environments default to desktop-only, never phone-ready
+        const omitted = {id: 'omitted-env-probe'};
+
+        expect(Example.matchesEnvironment(omitted, 'all')).toBe(true);
+        expect(Example.matchesEnvironment(omitted, 'phone')).toBe(false);
+        expect(Example.matchesEnvironment(omitted, 'desktop')).toBe(true)
+    })
+});

@@ -1,9 +1,10 @@
-import Button from '../../../../src/button/Base.mjs';
-import Card   from './Base.mjs';
-import Row    from './Row.mjs';
+import Button        from '../../../../src/button/Base.mjs';
+import PopoverPlugin from '../../../../src/plugin/Popover.mjs';
+import Card          from './Base.mjs';
+import Row           from './Row.mjs';
 
 /**
- * @summary Buttons with tooltips that show on hover or focus.
+ * @summary Buttons with hover/focus tooltips and an anchored interactive popover.
  * @class Neo.examples.theme.kitchenSink.card.Tooltip
  * @extends Neo.examples.theme.kitchenSink.card.Base
  */
@@ -30,12 +31,30 @@ class TooltipCard extends Card {
          */
         items: {
             heading: {text: 'Tooltip'},
-            purpose: {text: 'Explains a control on hover or focus: hover or tab to a button.'},
+            purpose: {text: 'Explains controls on hover or focus and anchors interactive popovers to buttons.'},
             body   : {items: [{
                 module: Row,
                 items : [
-                    {module: Button, iconCls: 'fa fa-floppy-disk', text: 'Save', tooltip: 'Saves the draft'},
-                    {module: Button, ariaLabel: 'Share', iconCls: 'fa fa-share-nodes', tooltip: 'Shares a link to this page', ui: 'ghost'}
+                    {module: Button, iconCls: 'fa-solid fa-floppy-disk', text: 'Save', tooltip: 'Saves the active draft'},
+                    {module: Button, ariaLabel: 'Share', iconCls: 'fa-solid fa-share-nodes', tooltip: 'Copies a direct share link', ui: 'ghost'},
+                    {
+                        module : Button,
+                        iconCls: 'fa-solid fa-comment-dots',
+                        text   : 'Popover',
+                        ui     : 'secondary',
+                        plugins: [{
+                            module: PopoverPlugin,
+                            align : 'bc-tc',
+                            items : [{
+                                ntype  : 'panel',
+                                headers: [{dock: 'top', html: 'Anchored popover'}],
+                                items  : [{
+                                    cls : ['neo-kitchen-sink-popover-copy'],
+                                    text: 'Opens above its trigger button and tracks theme switches automatically.'
+                                }]
+                            }]
+                        }]
+                    }
                 ]
             }]}
         },

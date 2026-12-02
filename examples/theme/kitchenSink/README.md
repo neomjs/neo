@@ -13,7 +13,7 @@ Open [the kitchen sink](./index.html). The page loads every theme class in the g
 
 To start on one theme, add `?theme=<class>`, for example `index.html?theme=neo-theme-material-light`. Filter cards by keyword, the header category segmented control, or any card's category pill, follow each card's title to its API documentation or its workbench icon to its dedicated example, and open Display Settings (gear icon) to preview right-to-left (`dir="rtl"`) layout and live Engine density (`Compact`, `Default`, `Comfortable`).
 
-The cards' own frame reads the theme's roles (`--neo-color-background-surface-raised`, `--neo-elevation-1`). Classic themes without role elevation fall back cleanly to their canvas border.
+The cards' own frame reads the theme's roles (`--neo-color-background-surface-raised`, `--neo-elevation-1`). Classic themes without role elevation fall back cleanly to their canvas border. Heavy below-the-fold cards (`Calendar`, `Code`, `Gantt`, `Grid`, `Scheduler`, `Table`, `Timeline`, `Tree Grid`) defer body instantiation via `Neo.main.addon.IntersectionObserver` (`rootMargin: '300px'`) or filter match, keeping their height placeholder stable and retaining live state once hydrated across theme, scheme, and density switches.
 
 ## Author a theme against it
 

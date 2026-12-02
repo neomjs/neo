@@ -674,6 +674,7 @@
  "Portal.view.content.CanvasWrapper": "Neo.container.Base",
  "Portal.view.content.Component": "Neo.app.content.Component",
  "Portal.view.content.TimelineCanvas": "Neo.app.SharedCanvas",
+ "Portal.view.examples.EnvironmentControl": "Neo.container.Base",
  "Portal.view.examples.GroupIndex": "Neo.component.Base",
  "Portal.view.examples.GroupPage": "Neo.container.Base",
  "Portal.view.examples.List": "Neo.list.Base",

@@ -57,11 +57,18 @@ class GroupIndex extends Component {
          * @member {Object} bind
          */
         bind: {
-            featuredCount  : data => data.featuredCount,
-            featuredMatches: data => data.featuredMatches,
-            matchCounts    : data => data.matchCounts,
-            store          : 'stores.groups'
+            environmentFilter: data => data.environmentFilter,
+            featuredCount    : data => data.featuredCount,
+            featuredMatches  : data => data.featuredMatches,
+            matchCounts      : data => data.matchCounts,
+            store            : 'stores.groups'
         },
+        /**
+         * Active device-environment filter (`'all'`, `'phone'`, or `'desktop'`).
+         * @member {String} environmentFilter_='all'
+         * @reactive
+         */
+        environmentFilter_: 'all',
         /**
          * Number of curated `featured: true` items published in the selected build (`"Start here"` on `/examples`).
          * @member {Number} featuredCount_=0
@@ -154,6 +161,16 @@ class GroupIndex extends Component {
      * @protected
      */
     afterSetFeaturedCount(value, oldValue) {
+        this.store && this.createEntries()
+    }
+
+    /**
+     * @summary Re-renders index counts, zero-match dimming, and footer scope note when `environmentFilter` changes.
+     * @param {String} value
+     * @param {String|undefined} oldValue
+     * @protected
+     */
+    afterSetEnvironmentFilter(value, oldValue) {
         this.store && this.createEntries()
     }
 
@@ -277,7 +294,10 @@ class GroupIndex extends Component {
               startAria   = isFiltering
                   ? `Start here, ${startCount === 1 ? '1 matching example' : `${startCount} matching examples`}`
                   : `Start here, ${ExampleGroup.countLabel({count: startCount, crossCount: 0})}`,
-              startCls    = ['portal-examples-group-index-all', ...(isFiltering && startCount === 0 ? ['portal-examples-group-index-zero'] : [])];
+              startCls    = ['portal-examples-group-index-all', ...(startCount === 0 ? ['portal-examples-group-index-zero'] : [])],
+              scope       = me.environmentFilter === 'phone'   ? 'phone-ready '
+                          : me.environmentFilter === 'desktop' ? 'desktop-only '
+                          : '';
 
         me.vdom.cn = [
             {
@@ -305,7 +325,7 @@ class GroupIndex extends Component {
                 ]
             })),
             {tag: 'p', cls: ['portal-examples-group-index-note'], removeDom: !borrowing || !!me.matchCounts,
-                text: `${published} examples in all. Some appear in more than one group.`}
+                text: `${published} ${scope}examples in all. Some appear in more than one group.`}
         ];
 
         me.update()
@@ -330,8 +350,11 @@ class GroupIndex extends Component {
             ariaLabel = `${group.title}, ${total === 1 ? '1 matching example' : `${total} matching examples`}`;
             liCls     = total === 0 ? ['portal-examples-group-index-zero'] : null
         } else {
+            const total = group.count + group.crossCount;
+
             countText = ExampleGroup.countText(group);
-            ariaLabel = `${group.title}, ${ExampleGroup.countLabel(group)}`
+            ariaLabel = `${group.title}, ${ExampleGroup.countLabel(group)}`;
+            liCls     = total === 0 ? ['portal-examples-group-index-zero'] : null
         }
 
         return {tag: 'li', ...(liCls ? {cls: liCls} : {}), cn: [{

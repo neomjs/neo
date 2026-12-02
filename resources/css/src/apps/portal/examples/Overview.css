@@ -130,11 +130,19 @@
         }
 
         .portal-examples-overview-start {
-            margin-top: 16px;
+            margin-top: 12px;
+
+            .portal-examples-overview-heading small {
+                display: none;
+            }
 
             > .portal-examples-build-control {
                 display: none;
             }
+        }
+
+        .portal-examples-overview-cards {
+            margin-top: 10px;
         }
 
         .portal-examples-overview-mobile-index {
