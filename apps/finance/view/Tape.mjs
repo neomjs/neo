@@ -101,7 +101,7 @@ class Tape extends Container {
                         module   : Label,
                         cls      : ['finance-tape-status'],
                         reference: 'status-label',
-                        text     : 'All market · 0 prints · Live simulated'
+                        text     : 'All market · 0 prints · Live'
                     }]
                 },
                 rows: {
@@ -418,7 +418,7 @@ class Tape extends Container {
             scopeText   = isSelected
                 ? (me.selectedSymbol ? `Selected: ${me.selectedSymbol}` : 'Selected symbol')
                 : 'All market',
-            feedText    = me.feedRunning ? 'Live simulated' : 'Paused';
+            feedText    = me.feedRunning ? 'Live' : 'Paused';
 
         if (allBtn) {
             allBtn.pressed = !isSelected
@@ -496,11 +496,6 @@ class Tape extends Container {
                 role        : 'region',
                 'aria-label': `${scopeText} simulated prints`,
                 cn          : bodyNodes
-            },
-            {
-                tag : 'footer',
-                cls : ['finance-tape-footer'],
-                text: `Select any print row to follow its equity · Simulated USD (${me.timeZone})`
             }
         ];
         rowsCmp.update()

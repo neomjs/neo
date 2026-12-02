@@ -235,8 +235,8 @@ class Instrument extends Component {
                 tag            : 'line',
                 cls            : ['finance-chart-prior-close'],
                 'vector-effect': 'non-scaling-stroke',
-                x1             : 0,
-                x2             : 100,
+                x1             : PLOT_LEFT,
+                x2             : PLOT_RIGHT,
                 y1             : priorCloseY,
                 y2             : priorCloseY
             })
@@ -288,7 +288,7 @@ class Instrument extends Component {
                 ? 'Single observation'
                 : mode === 'flat'
                     ? 'Flat trace'
-                    : 'Observed price trace',
+                    : 'Price (USD)',
             legendBar = {
                 cls: ['finance-instrument-chart-bar'],
                 cn : [{
@@ -296,7 +296,7 @@ class Instrument extends Component {
                     cls: ['finance-chart-legend-item'],
                     cn : [{
                         tag: 'span',
-                        cls: ['finance-chart-legend-swatch', `finance-tone-${tone}`]
+                        cls: ['finance-chart-legend-swatch', `finance-tone-${tone}`, ...(mode === 'single' ? ['is-point'] : [])]
                     }, {
                         tag : 'span',
                         text: modeLabel
@@ -599,20 +599,28 @@ class Instrument extends Component {
      * @summary Rebuilds the Instrument pane VDOM from current reactive quote, history, and feed state.
      */
     renderContent() {
-        let me          = this,
-            quote       = me.selectedQuote,
-            history     = me.selectedHistory,
-            symbol      = quote?.symbol || me.selectedSymbol,
-            change      = quote?.change ?? 0,
-            pct         = quote?.changePercent ?? 0,
-            dir         = me.describeDirection(change),
-            geometry    = me.computeChartGeometry(history, quote),
-            feedState   = me.feedRunning ? 'Live simulated' : 'Paused',
-            feedGlyph   = me.feedRunning ? '●' : '❚❚',
-            lastTime    = geometry.lastPoint ? `${me.formatTime(geometry.lastPoint.time)} ${me.timeZone}` : '—',
+        let me        = this,
+            quote     = me.selectedQuote,
+            history   = me.selectedHistory,
+            symbol    = quote?.symbol || me.selectedSymbol,
+            change    = quote?.change ?? 0,
+            pct       = quote?.changePercent ?? 0,
+            dir       = me.describeDirection(change),
+            geometry  = me.computeChartGeometry(history, quote),
+            feedState = me.feedRunning ? 'Live' : 'Paused',
+            feedGlyph = me.feedRunning ? '●' : '❚❚',
+            lastTime  = geometry.lastPoint ? `${me.formatTime(geometry.lastPoint.time)} ${me.timeZone}` : '—',
+            metaParts = quote
+                ? [
+                    ...(geometry.priorCloseY == null ? [`Prev ${me.formatPrice(quote.priorClose)}`] : []),
+                    `Vol ${me.formatVolume(quote.volume)}`,
+                    lastTime
+                ]
+                : ['Simulated USD feed'],
             moveSummary = change === 0
                 ? 'Unchanged vs prior close'
                 : `${dir.word} ${Math.abs(pct).toFixed(2)}% vs prior close`,
+            sampleText  = `${geometry.count} sample${geometry.count === 1 ? '' : 's'}`,
             vdom        = me.getVdomRoot();
 
         vdom.cn = [{
@@ -650,9 +658,7 @@ class Instrument extends Component {
                     text: quote ? `${dir.arrow} ${me.formatDelta(change)} (${me.formatPercent(pct)})` : '—'
                 }, {
                     cls : ['finance-instrument-meta'],
-                    text: quote
-                        ? `Prior close ${me.formatPrice(quote.priorClose)} · Vol ${me.formatVolume(quote.volume)} · ${lastTime}`
-                        : 'Simulated USD feed'
+                    text: metaParts.join(' · ')
                 }]
             }]
         }, me.buildChartVdom(geometry, quote, dir.tone), {
@@ -665,14 +671,7 @@ class Instrument extends Component {
                     : 'Range —'
             }, {
                 cls : ['finance-instrument-stat'],
-                text: geometry.count > 0
-                    ? `Last ${me.formatPrice(geometry.lastPoint.price)} · ${geometry.count} sample${geometry.count === 1 ? '' : 's'}`
-                    : '0 samples'
-            }, {
-                cls : ['finance-instrument-stat'],
-                text: quote
-                    ? `${moveSummary} · Simulated USD (${me.timeZone})`
-                    : `Simulated USD (${me.timeZone})`
+                text: quote ? `${sampleText} · ${moveSummary}` : sampleText
             }]
         }];
 

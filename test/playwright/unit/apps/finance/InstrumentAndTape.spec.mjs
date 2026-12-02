@@ -6,17 +6,20 @@ setup({
     }
 });
 
-import {test, expect} from '@playwright/test';
-import Neo            from '../../../../../src/Neo.mjs';
-import * as core      from '../../../../../src/core/_export.mjs';
-import CompaniesStore from '../../../../../apps/finance/store/Companies.mjs';
-import Instrument     from '../../../../../apps/finance/view/Instrument.mjs';
-import StateProvider  from '../../../../../src/state/Provider.mjs';
-import Tape           from '../../../../../apps/finance/view/Tape.mjs';
+import {test, expect}        from '@playwright/test';
+import fs                    from 'node:fs';
+import Neo                   from '../../../../../src/Neo.mjs';
+import * as core             from '../../../../../src/core/_export.mjs';
+import CompaniesStore        from '../../../../../apps/finance/store/Companies.mjs';
+import Instrument            from '../../../../../apps/finance/view/Instrument.mjs';
+import StateProvider         from '../../../../../src/state/Provider.mjs';
+import Tape                  from '../../../../../apps/finance/view/Tape.mjs';
+import ViewportStateProvider from '../../../../../apps/finance/view/ViewportStateProvider.mjs';
 
 const
-    T0               = Date.UTC(2026, 11, 2, 14, 30, 0),
-    SAMPLE_COMPANIES = [{
+    COMPANIES_FIXTURES = JSON.parse(fs.readFileSync(new URL('../../../../../apps/finance/resources/data/companies.json', import.meta.url))),
+    T0                 = Date.UTC(2026, 11, 2, 14, 30, 0),
+    SAMPLE_COMPANIES   = [{
         change       : 4.4,
         changePercent: 2.38,
         name         : 'Apple Inc.',
@@ -237,7 +240,7 @@ test.describe('Finance.view.Instrument and Finance.view.Tape', () => {
 
         expect(downDelta.text).toBe('▼ −$3.50 (−1.89%)');
         expect(downDelta.cls).toContain('finance-tone-negative');
-        expect(footer[2].text).toContain('Down 1.89% vs prior close');
+        expect(footer[1].text).toContain('Down 1.89% vs prior close');
     });
 
     test('selecting a symbol from Tape updates Instrument history and survives watchlist filter changes', () => {
@@ -333,8 +336,8 @@ test.describe('Finance.view.Instrument and Finance.view.Tape', () => {
 
         const liveBadge = findVdomNodes(instrument.vdom, n => n.cls?.includes('finance-instrument-feed'))[0];
         expect(liveBadge.cls).toContain('is-live');
-        expect(liveBadge.text).toBe('● Live simulated');
-        expect(tape.getReference('status-label').text).toContain('Live simulated');
+        expect(liveBadge.text).toBe('● Live');
+        expect(tape.getReference('status-label').text).toContain('Live');
     });
 
     test('switches Tape scope explicitly between all-market and selected-symbol without mutating source prints', () => {
@@ -347,7 +350,7 @@ test.describe('Finance.view.Instrument and Finance.view.Tape', () => {
         expect(tape.scope).toBe('all');
         expect(tape.getReference('scope-all-btn').pressed).toBe(true);
         expect(tape.getReference('scope-selected-btn').pressed).toBe(false);
-        expect(tape.getReference('status-label').text).toBe('All market · 4 prints · Live simulated');
+        expect(tape.getReference('status-label').text).toBe('All market · 4 prints · Live');
 
         const allRows = findVdomNodes(rowsCmp.vdom, n => n.cls?.includes('finance-tape-row'));
         expect(allRows).toHaveLength(4);
@@ -362,7 +365,7 @@ test.describe('Finance.view.Instrument and Finance.view.Tape', () => {
         expect(tape.scope).toBe('selected');
         expect(tape.getReference('scope-all-btn').pressed).toBe(false);
         expect(tape.getReference('scope-selected-btn').pressed).toBe(true);
-        expect(tape.getReference('status-label').text).toBe('Selected: AAPL · 2 prints · Live simulated');
+        expect(tape.getReference('status-label').text).toBe('Selected: AAPL · 2 prints · Live');
 
         const aaplRows = findVdomNodes(rowsCmp.vdom, n => n.cls?.includes('finance-tape-row'));
         expect(aaplRows).toHaveLength(2);
@@ -431,5 +434,78 @@ test.describe('Finance.view.Instrument and Finance.view.Tape', () => {
         harness.market.setData('feedRunning', true);
         expect(harness.market.getData('feedRunning')).toBe(true);
         expect(harness.market.getData('selectedSymbol')).toBe('NVDA')
+    });
+
+    test('integrates live with Finance.view.ViewportStateProvider across ticks, selection, pause/resume, and teardown', async () => {
+        const
+            storeConfig = ViewportStateProvider.config.stores.companies,
+            market      = Neo.create(ViewportStateProvider, {
+                component: {getController: () => null},
+                stores   : {
+                    companies: {
+                        ...storeConfig,
+                        autoLoad : false,
+                        data     : structuredClone(COMPANIES_FIXTURES.slice(0, 4)),
+                        listeners: {...storeConfig.listeners},
+                        url      : null
+                    }
+                }
+            });
+
+        await expect.poll(() => market.intervalId !== null).toBe(true);
+        market.stop();
+
+        const
+            instrument = Neo.create(Instrument, {market}),
+            tape       = Neo.create(Tape, {market});
+
+        try {
+            const
+                openingQuote = market.getData('selectedQuote'),
+                priceNode    = findVdomNodes(instrument.vdom, n => n.cls?.includes('finance-instrument-price'))[0],
+                rowsCmp      = tape.getReference('rows'),
+                firstRow     = findVdomNodes(rowsCmp.vdom, n => n.cls?.includes('finance-tape-row'))[0],
+                otherSymbol  = COMPANIES_FIXTURES.slice(0, 4).find(item => item.symbol !== openingQuote.symbol).symbol;
+
+            expect(instrument.selectedSymbol).toBe(openingQuote.symbol);
+            expect(priceNode.text).toBe(`$${openingQuote.value.toFixed(2)}`);
+            expect(firstRow.data.symbol).toBe(market.getData('prints')[0].symbol);
+            expect(tape.getReference('status-label').text).toBe('All market · 32 prints · Paused');
+
+            // Select a second equity through Tape click delegation
+            tape.onRowClick({path: [{data: {symbol: otherSymbol}}]});
+            expect(instrument.selectedSymbol).toBe(otherSymbol);
+            expect(market.getData('selectedSymbol')).toBe(otherSymbol);
+
+            // Live tick on the real ViewportStateProvider updates Tape and keeps Instrument synced
+            const prevTopId = market.getData('prints')[0].id;
+            market.tick();
+            expect(market.getData('prints')[0].id).toBe(prevTopId + 1);
+            expect(findVdomNodes(rowsCmp.vdom, n => n.cls?.includes('finance-tape-row'))[0].id).toContain(`__print-${prevTopId + 1}`);
+
+            // Resume & pause propagate to both panes
+            market.start();
+            expect(findVdomNodes(instrument.vdom, n => n.cls?.includes('finance-instrument-feed'))[0].text).toBe('● Live');
+            expect(tape.getReference('status-label').text).toBe('All market · 32 prints · Live');
+
+            market.stop();
+            expect(findVdomNodes(instrument.vdom, n => n.cls?.includes('finance-instrument-feed'))[0].text).toBe('❚❚ Paused');
+
+            // Destroying panes preserves the root ViewportStateProvider
+            instrument.destroy();
+            tape.destroy();
+            expect(market.isDestroyed).toBeFalsy();
+            expect(market.getData('selectedSymbol')).toBe(otherSymbol)
+        } finally {
+            if (!instrument.isDestroyed) {
+                instrument.destroy()
+            }
+            if (!tape.isDestroyed) {
+                tape.destroy()
+            }
+            if (!market.isDestroyed) {
+                market.destroy()
+            }
+        }
     })
 });
