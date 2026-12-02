@@ -1,0 +1,47 @@
+{
+  "url": "http://localhost:23132/apps/threaddesk/index.html?light=neo-theme-thread-desk-light&dark=neo-theme-thread-desk-dark",
+  "browser": "158.0.8127.89",
+  "samples": [
+    {
+      "scheme": "light",
+      "record": "102",
+      "radius": "9999px",
+      "cell": "Beacon edit",
+      "selected": true,
+      "modified": true,
+      "active": "specimen-picker__input",
+      "focusEdge": "oklch(0.47 0.0991 75)",
+      "rowFill": "oklch(0.39 0.17 278)"
+    },
+    {
+      "scheme": "dark",
+      "record": "102",
+      "radius": "9999px",
+      "cell": "Beacon edit",
+      "selected": true,
+      "modified": true,
+      "active": "specimen-picker__input",
+      "focusEdge": "oklch(0.79 0.1666 75)",
+      "rowFill": "oklch(0.96 0.019 95)"
+    },
+    {
+      "scheme": "light",
+      "record": "102",
+      "radius": "9999px",
+      "cell": "Beacon edit",
+      "selected": true,
+      "modified": true,
+      "active": "specimen-picker__input",
+      "focusEdge": "oklch(0.47 0.0991 75)",
+      "rowFill": "oklch(0.39 0.17 278)"
+    }
+  ],
+  "sheets": [
+    "/dist/development/css/theme-thread-desk/Global.css",
+    "/dist/development/css/theme-thread-desk/button/Base.css",
+    "/dist/development/css/theme-thread-desk/form/field/Text.css",
+    "/dist/development/css/theme-thread-desk/grid/Body.css"
+  ],
+  "errors": [],
+  "failedRequests": []
+}

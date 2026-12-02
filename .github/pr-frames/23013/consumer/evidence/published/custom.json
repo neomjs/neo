@@ -1,0 +1,46 @@
+{
+  "url": "http://localhost:23131/apps/threaddesk/index.html?light=neo-theme-thread-desk-light&dark=neo-theme-thread-desk-dark",
+  "browser": "158.0.8127.89",
+  "samples": [
+    {
+      "scheme": "light",
+      "record": "102",
+      "radius": "9999px",
+      "cell": "Beacon edit",
+      "selected": true,
+      "modified": true,
+      "active": "specimen-picker__input",
+      "focusEdge": "oklch(0.544 0.191 267)",
+      "rowFill": "oklch(0.875 0.061 267)"
+    },
+    {
+      "scheme": "dark",
+      "record": "102",
+      "radius": "9999px",
+      "cell": "Beacon edit",
+      "selected": true,
+      "modified": true,
+      "active": "specimen-picker__input",
+      "focusEdge": "oklch(0.544 0.191 267)",
+      "rowFill": "oklch(0.39 0.14 267)"
+    },
+    {
+      "scheme": "light",
+      "record": "102",
+      "radius": "9999px",
+      "cell": "Beacon edit",
+      "selected": true,
+      "modified": true,
+      "active": "specimen-picker__input",
+      "focusEdge": "oklch(0.544 0.191 267)",
+      "rowFill": "oklch(0.875 0.061 267)"
+    }
+  ],
+  "sheets": [
+    "/dist/development/css/theme-thread-desk/Global.css",
+    "/dist/development/css/theme-thread-desk/button/Base.css",
+    "/dist/development/css/theme-thread-desk/toolbar/Base.css"
+  ],
+  "errors": [],
+  "failedRequests": []
+}
