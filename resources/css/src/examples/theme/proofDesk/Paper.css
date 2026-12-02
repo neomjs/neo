@@ -40,8 +40,9 @@
 .proof-instructions h3 {font-size: 17px; margin: 12px 0 1px}
 .proof-tie {font: 500 14px/1.3 var(--neo-font-family-mono); white-space: pre}
 .proof-face {display: none}
-.proof-handoff {align-items: center; display: grid; gap: 14px; grid-template-columns: auto minmax(0, 1fr); margin: 12px 0}
-.proof-handoff h3 {font-size: 17px; margin: 0 0 4px}
+.proof-handoff {align-items: start; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) auto}
+.proof-loom-code {align-items: center; display: flex; flex-direction: column; font: 500 12px/1.35 var(--neo-font-family-mono); text-align: center; width: 106px}
+.proof-print-hint {margin-top: 8px}
 .loom-qr {display: block; height: 100px; width: 100px}
 .loom-address {font: 12px/1.35 var(--neo-font-family-mono); margin-top: 6px; overflow-wrap: anywhere}
 .loom-detached {background: var(--neo-color-background-canvas); display: block; overflow: auto; padding: clamp(10px, 3vw, 28px)}
@@ -54,6 +55,7 @@
     .loom-paper .proof-body {gap: 12mm; grid-template-columns: 46mm 1fr; margin: 6mm 0; padding: 6mm 0}
     .loom-paper .loom-drawdown {width: 34mm}
     .loom-paper .loom-qr {height: 32mm; width: 32mm}
+    .proof-loom-code {width: 36mm}
     .loom-paper .proof-face {display: block; font-weight: bold}
     .loom-choice-popup, .loom-paper .neo-combobox, .loom-paper .proof-print-hint {display: none}
 }
