@@ -322,32 +322,24 @@ class MainContainerController extends ComponentController {
     }
 
     /**
+     * @summary Returns a detached view when its own child window disconnects.
      * @param {Object} data
      * @param {String} data.appName
+     * @param {String} data.windowId
      */
     onAppDisconnect(data) {
-        let me         = this,
-            name       = data.appName,
-            parentView = me.getMainView(name),
-            view       = parentView.items[0],
-            index, style, toolbar;
+        const me                       = this,
+              {appName: name, windowId} = data;
 
-        switch (name) {
-            case 'SharedCovid':
-                Neo.Main.windowClose({
-                    names   : me.connectedApps,
-                    windowId: me.windowId
-                });
-                break;
-            case 'SharedCovidChart':
-            case 'SharedCovidGallery':
-            case 'SharedCovidHelix':
-            case 'SharedCovidMap':
-                view = parentView.items[0];
-                break;
+        if (me.connectedAppWindows[name] !== windowId) {
+            return
         }
 
+        const view = me.getMainView(name)?.items[0];
+
         if (view) {
+            let index, style, toolbar;
+
             NeoArray.remove(me.connectedApps, name);
 
             switch (name) {
