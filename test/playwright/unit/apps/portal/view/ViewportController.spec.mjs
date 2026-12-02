@@ -30,7 +30,7 @@ test.describe('Portal.view.ViewportController — the theme switch survives its 
      * @param {Object} config {bootTheme, data, reject, startResult, startingTheme}
      * @returns {Promise<Object>} {calls, themeAfter, threw}
      */
-    async function switchThemeWith({bootTheme = null, data = {clientX: 40, clientY: 12}, noEvent = false, reject = false, startResult = true, startingTheme = 'neo-theme-neo-light'} = {}) {
+    async function switchThemeWith({bootTheme = null, configuredThemes, data = {clientX: 40, clientY: 12}, noEvent = false, reject = false, startResult = true, startingTheme = 'neo-theme-neo-light'} = {}) {
         const
             originalDomAccess = Neo.main.DomAccess,
             domAccess         = originalDomAccess ?? Neo.ns('Neo.main.DomAccess', true),
@@ -62,9 +62,7 @@ test.describe('Portal.view.ViewportController — the theme switch survives its 
             setTheme : theme => {themeAfter = theme}
         };
 
-        if (bootTheme) {
-            Neo.config.themes = [bootTheme]
-        }
+        Neo.config.themes = configuredThemes || [...new Set([bootTheme || startingTheme, 'neo-theme-neo-light', 'neo-theme-neo-dark'])];
 
         try {
             // `noEvent` calls with NO argument, which is the real shape. Passing `data: undefined`
@@ -90,6 +88,12 @@ test.describe('Portal.view.ViewportController — the theme switch survives its 
 
         expect(threw, 'a decorative reveal must never take the theme switch down with it').toBeNull();
         expect(themeAfter, 'the theme switches even when the transition never happened').toBe('neo-theme-neo-dark')
+    });
+
+    test('a toggle with no configured opposite keeps the current scheme', async () => {
+        const {calls, themeAfter} = await switchThemeWith({configuredThemes: ['neo-theme-neo-light']});
+        expect(calls).toEqual([]);
+        expect(themeAfter).toBeNull()
     });
 
     test('a browser without the View Transition API still switches the theme', async () => {

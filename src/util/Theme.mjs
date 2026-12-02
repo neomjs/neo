@@ -128,17 +128,8 @@ export function getThemeResourcePath(filename, {environment, workerBasePath}) {
 }
 
 /**
- * @summary The classic theme of the same scheme, for a requested Neo theme an app does not configure.
- * @type {Object<String, String>}
- */
-const sameSchemeTheme = {
-    'neo-theme-neo-dark' : 'neo-theme-dark',
-    'neo-theme-neo-light': 'neo-theme-light'
-};
-
-/**
  * @summary Resolves the theme an app starts in: the theme `?theme=` names when it is configured, else
- * the classic theme of the requested Neo theme's scheme when that one is configured, else
+ * the first configured theme with the requested light or dark suffix, else
  * `neo-theme-neo-dark` when the system prefers dark and that theme is configured, else the first
  * configured theme. An explicit request outranks the system preference.
  * @param {Object} config
@@ -149,11 +140,14 @@ const sameSchemeTheme = {
  */
 export function resolveStartTheme({prefersDarkTheme, themes, url}) {
     const requested = new URLSearchParams(url?.search).get('theme'),
-          fallback  = sameSchemeTheme[requested],
           dark      = 'neo-theme-neo-dark';
 
     if (themes.includes(requested)) return requested;
-    if (themes.includes(fallback))  return fallback;
+
+    const scheme   = /^neo-theme-(?:[\w-]+-)?(light|dark)$/.exec(requested)?.[1],
+          fallback = scheme && themes.find(theme => theme.startsWith('neo-theme-') && theme.endsWith('-' + scheme));
+
+    if (fallback) return fallback;
     if (prefersDarkTheme && themes.includes(dark)) return dark;
 
     return themes[0]

@@ -23,6 +23,13 @@ class ViewportController extends Controller {
      */
     static mainContentLayouts = ['card', 'cube', 'mixed']
 
+    /**
+     * Identifies the latest appearance choice while a reveal or the initial storage read is pending.
+     * @member {Number} themeRequest=0
+     * @protected
+     */
+    themeRequest = 0
+
     static config = {
         /**
          * @member {String} className='Portal.view.ViewportController'
@@ -191,13 +198,20 @@ class ViewportController extends Controller {
             scope     : me
         });
 
+        const config    = Neo.windowConfigs?.[me.windowId] || Neo.config,
+              requested = new URLSearchParams(config.url?.search).get('theme');
+
         Neo.main.addon.LocalStorage.readLocalStorageItem({
             key     : 'portalTheme',
             windowId: me.windowId
         }).then(({value}) => {
-            if (value) {
+            if (me.isDestroyed || me.themeRequest) return;
+
+            if (config.themes?.includes(requested)) {
+                me.setTheme(requested, false)
+            } else if (config.themes?.includes(value)) {
                 me.setTheme(value, false)
-            } else if (Neo.config.prefersDarkTheme) {
+            } else if (config.prefersDarkTheme && config.themes?.includes('neo-theme-neo-dark')) {
                 me.setTheme('neo-theme-neo-dark', false)
             } else {
                 // Nothing stored and no dark preference: the Portal keeps the theme it booted with
@@ -288,15 +302,24 @@ class ViewportController extends Controller {
 
     /**
      * @param {Object} data
+     * @param {String} [theme] Explicit choice from the appearance menu. Otherwise flip the current scheme.
      */
-    async onSwitchTheme(data) {
+    async onSwitchTheme(data, theme) {
         // `viewport.theme` stays null until the first switch, while the screen already shows the boot
         // theme (`themes[0]`). `getTheme()` answers what is actually on screen, so the first click
         // toggles away from it instead of assuming light and "switching" to the dark theme already shown.
         let me       = this,
             viewport = me.component,
             oldTheme = viewport.getTheme(),
-            newTheme = oldTheme === 'neo-theme-neo-light' ? 'neo-theme-neo-dark' : 'neo-theme-neo-light';
+            newTheme = theme || oldTheme.replace(/(dark|light)$/, scheme => scheme === 'light' ? 'dark' : 'light');
+
+        const config = Neo.windowConfigs?.[me.windowId] || Neo.config;
+        if (!config.themes?.includes(newTheme)) return;
+        const request = me.themeRequest = (me.themeRequest || 0) + 1;
+        if (newTheme === oldTheme) {
+            me.setTheme(newTheme);
+            return
+        }
 
         // The reveal geometry belongs to the realm that owns the DOM: the App worker knows where
         // the pointer was, not how a pseudo-element resolves a length. Passing the raw coordinates
@@ -313,7 +336,9 @@ class ViewportController extends Controller {
             windowId: me.windowId
         }).catch(() => {});
 
-        me.setTheme(newTheme)
+        if (!me.isDestroyed && me.themeRequest === request) {
+            me.setTheme(newTheme)
+        }
     }
 
     /**
@@ -429,7 +454,7 @@ class ViewportController extends Controller {
         let btn = this.getReference('theme-switch-button');
 
         if (btn) {
-            btn.iconCls = theme === 'neo-theme-neo-dark' ? 'fa-solid fa-sun' : 'fa-solid fa-moon'
+            btn.iconCls = theme?.endsWith('-dark') ? 'fa-solid fa-sun' : 'fa-solid fa-moon'
         }
     }
 }

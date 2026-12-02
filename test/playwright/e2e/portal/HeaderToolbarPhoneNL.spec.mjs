@@ -83,7 +83,7 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
 
             expect(geometry.buttons[0].text).toBe('');
             expect(geometry.buttons[0].ariaLabel).toBe('Neo.mjs Home');
-            expect(geometry.buttons[5].ariaLabel).toBe('Switch Theme');
+            expect(geometry.buttons[5].ariaLabel).toMatch(/^Theme: /);
             expect(geometry.buttons[6].ariaLabel).toBe('GitHub');
             expect(geometry.buttons[7].ariaLabel).toBe('Join Discord')
         })
@@ -130,25 +130,28 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
         }
     });
 
-    test('at 390x844 clicking the phone header theme button on #/examples flips the Portal theme and #/home has no floating separate-bar', async ({neuralLink, page}) => {
+    test('at 390x844 the appearance menu chooses either Amber Thread scheme and the choice survives reload', async ({neuralLink, page}) => {
         await page.setViewportSize({width: 390, height: 844});
         await page.goto('/apps/portal/index.html#/examples');
 
         const app = await neuralLink.connectToApp('Portal');
 
-        const themeBtn = page.locator('.portal-header-toolbar button[aria-label="Switch Theme"]');
-        await expect(themeBtn).toBeVisible({timeout: 20000});
-
-        const beforeViewport = await app.queryComponent({className: 'Portal.view.Viewport'}, ['theme']);
-        const initialTheme   = (Array.isArray(beforeViewport) ? beforeViewport[0] : beforeViewport)?.properties?.theme || 'neo-theme-neo-dark';
-        const expectedTheme  = initialTheme === 'neo-theme-neo-light' ? 'neo-theme-neo-dark' : 'neo-theme-neo-light';
-
-        await themeBtn.click();
+        const themeBtn = page.locator('.portal-header-toolbar').getByRole('button', {name: /^Theme: /});
+        await expect(page.getByRole('button', {name: 'Switch Theme', exact: true})).not.toBeVisible();
+        await themeBtn.focus();
+        await page.keyboard.press('Enter');
+        await page.getByRole('menuitemradio', {name: 'Amber Thread Light'}).click();
 
         await expect.poll(async () => {
             const hit = await app.queryComponent({className: 'Portal.view.Viewport'}, ['theme']);
             return (Array.isArray(hit) ? hit[0] : hit)?.properties?.theme
-        }, {timeout: 10000}).toBe(expectedTheme);
+        }, {timeout: 10000}).toBe('neo-theme-emmy-light');
+
+        await themeBtn.click();
+        await page.getByRole('menuitemradio', {name: 'Amber Thread Dark'}).click();
+        await expect.poll(() => page.evaluate(() => localStorage.getItem('portalTheme'))).toBe('neo-theme-emmy-dark');
+        await page.reload();
+        await expect(themeBtn).toHaveAccessibleName('Theme: Amber Thread Dark');
 
         await page.goto('/apps/portal/index.html#/home');
         await expect(page.locator('.portal-home-hero-content .get-started-button')).toBeVisible({timeout: 20000});
@@ -166,6 +169,14 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
         await neuralLink.connectToApp('Portal');
         const logo = page.locator('.portal-header-toolbar .logo');
         await expect(logo).toBeVisible({timeout: 20000});
-        await expect(logo).toContainText('Neo.mjs')
+        await expect(logo).toContainText('Neo.mjs');
+        const menu   = page.getByRole('button', {name: /^Theme: /}),
+              toggle = page.getByRole('button', {name: 'Switch Theme', exact: true});
+        await menu.click();
+        await page.getByRole('menuitemradio', {name: 'Amber Thread Dark'}).click();
+        await expect(menu).toHaveAccessibleName('Theme: Amber Thread Dark');
+        await toggle.click();
+        await expect(menu).toHaveAccessibleName('Theme: Amber Thread Light');
+        await expect.poll(() => page.evaluate(() => localStorage.getItem('portalTheme'))).toBe('neo-theme-emmy-light')
     })
 });
