@@ -548,9 +548,9 @@ class Circle extends Component {
         for (; i < countItems; i++) {
             frontEl.cn.push({
                 id      : me.getItemId(i),
-                cls     : itemCls,
+                cls     : [...itemCls],
                 tabIndex: -1,
-                style: {
+                style   : {
                     height: itemSize              + 'px',
                     left  : itemPositions[i].left + 'px',
                     top   : itemPositions[i].top  + 'px',

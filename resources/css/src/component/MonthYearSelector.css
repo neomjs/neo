@@ -89,7 +89,7 @@
         }
 
         &:focus-visible {
-            outline       : 2px solid var(--neo-dateselector-cell-today-border-color);
+            outline       : 2px solid var(--neo-dateselector-cell-outline-color-focus, var(--neo-dateselector-cell-today-border-color));
             outline-offset: -2px;
         }
 
