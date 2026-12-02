@@ -54,6 +54,13 @@
         overflow: visible;
     }
 
+    .pattern-caption-row {
+        align-items: center;
+        display: flex;
+        gap: 12px;
+        justify-content: space-between;
+        overflow: visible;
+    }
     .pattern-caption {
         color: var(--pattern-note);
         font: 500 13px/1.5 var(--pattern-mono-font);
@@ -87,23 +94,24 @@
 
     .pattern-yarn-key {
         align-items: center;
-        color: var(--pattern-note);
+        color: var(--pattern-indigo);
         display: inline-flex;
         font: 500 12px/1.5 var(--pattern-mono-font);
         gap: 7px;
     }
     .pattern-yarn-key::before {
-        background: var(--pattern-indigo);
+        background: currentColor;
         border: 1px solid var(--pattern-strong-rule);
         border-radius: 100%;
         content: '';
         height: 10px;
         width: 10px;
     }
-    .pattern-weft-key::before,
+    .pattern-yarn-key > span {color: var(--pattern-note)}
+    .pattern-weft-key {color: var(--pattern-linen)}
+    .pattern-tracer-key {color: var(--pattern-tracer)}
     .pattern-yarns-reversed .pattern-warp-key::before {background: var(--pattern-linen)}
     .pattern-yarns-reversed .pattern-weft-key::before {background: var(--pattern-indigo)}
-    .pattern-tracer-key::before {background: var(--pattern-tracer)}
 
     .pattern-editor {
         border-inline-start: 1px solid var(--pattern-rule);
