@@ -203,7 +203,7 @@ class Model extends Base {
 
             if (field.fields) {
                 me.hasNestedFields = true;
-                me.updateFieldsMap(field.fields, false, field.name + '.')
+                me.updateFieldsMap(field.fields, false, fieldName + '.')
             } else {
                 fieldsMap.set(fieldName, field);
 
