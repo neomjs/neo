@@ -2,6 +2,10 @@
     position  : relative;
     background: transparent !important;
 
+    .portal-services-canvas {
+        opacity: var(--neo-portal-decorative-canvas-opacity);
+    }
+
     .portal-services-content-wrapper {
         background-color: transparent !important; /* Force transparent to reveal canvas */
         box-sizing: border-box;
