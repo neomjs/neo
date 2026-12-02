@@ -27,7 +27,8 @@ class Viewport extends BaseViewport {
             items : [
                 {module: Component, tag: 'h1', text: 'Proof Desk'},
                 {module: ThemeSwitcher, showText: false},
-                {module: Button, text: 'At the loom', url: './index.html?view=loom', urlTarget: '_self'}
+                {module: Button, text: 'At the loom', url: './index.html?view=loom',
+                    ariaLabel: 'At the loom (opens a new tab)'}
             ]
         }, {
             module: Container, cls: ['loom-workspace'], layout: 'base',

@@ -75,7 +75,7 @@ test('Dog-ear paper follows only its own desk and prints the edited crossings', 
 test('phone counter restores the fold, undoes a pick and stops at 144', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await page.goto(loomPath);
-    const next = page.getByRole('button', {name: 'Pick woven'}),
+    const next = page.getByRole('button', {name: 'Finish pick'}),
           undo = page.getByRole('button', {name: 'Undo one pick'}),
           pick = page.locator('.loom-pick'), treadle = page.locator('.loom-treadle');
     await expect(undo).toBeDisabled();
@@ -106,7 +106,7 @@ test('an invalid saved position gives the weaver a fresh first pick', async ({pa
     await page.goto(loomPath);
     await expect(page.locator('.loom-pick')).toHaveText('Pick 1 of 144');
     await expect(page.locator('.loom-notice')).toContainText('Starting at pick 1');
-    await page.getByRole('button', {name: 'Pick woven'}).click();
+    await page.getByRole('button', {name: 'Finish pick'}).click();
     await expect(page.locator('.loom-pick')).toHaveText('Pick 2 of 144');
     expect(await page.evaluate(key => localStorage.getItem(key), position)).toBe('1')
 });

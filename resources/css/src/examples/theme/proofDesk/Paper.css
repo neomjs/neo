@@ -34,7 +34,7 @@
     height: auto;
     justify-self: center;
     max-width: 100%;
-    width: clamp(70px, 9.5vw, 116px);
+    width: clamp(70px, 9vw, 98px);
 }
 .proof-instructions {display: grid; gap: 5px; line-height: 1.4; min-width: 0; overflow: visible}
 .proof-instructions h3 {font-size: 17px; margin: 12px 0 1px}

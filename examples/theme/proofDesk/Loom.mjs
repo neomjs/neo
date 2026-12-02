@@ -39,7 +39,7 @@ class Loom extends Viewport {
                     data.completed === pickCount ? 'Done' : String(treadleAt(data.completed+1))}},
                 {module: Component, cls: ['loom-action-caption'], bind: {text: data => data.completed === pickCount ?
                     'Hemstitch both edges before cutting off.' : 'Treadle to press'}},
-                {module: Button, ui: 'primary', text: 'Pick woven', handler: ({component}) => component.up('viewport').step(1),
+                {module: Button, ui: 'primary', text: 'Finish pick', handler: ({component}) => component.up('viewport').step(1),
                     bind: {disabled: data => !data.ready || data.saving || data.completed >= pickCount}},
                 {module: Button, text: 'Undo one pick', handler: ({component}) => component.up('viewport').step(-1),
                     bind: {disabled: data => !data.ready || data.saving || data.completed <= 0}},

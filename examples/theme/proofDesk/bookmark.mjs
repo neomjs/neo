@@ -35,8 +35,9 @@ export function shaftsAt(draft, treadle) {
  * @returns {String} Printable image URL
  */
 export function drawdown(draft, yarn, face) {
-    const tiles = [], panels = [], warp = warpYarns[yarn] || warpYarns.Indigo;
+    const definitions = [], strips = [], warp = warpYarns[yarn] || warpYarns.Indigo;
     for (const top of [0, 72]) {
+        const band = [];
         for (const left of [0, 8]) {
             const id = 'tile-' + top + '-' + left, marks = [];
             for (let y = 0; y < 4; y++) {
@@ -48,10 +49,16 @@ export function drawdown(draft, yarn, face) {
                     }
                 }
             }
-            tiles.push(`<pattern id="${id}" patternUnits="userSpaceOnUse" width="4" height="4">${marks.join('')}</pattern>`);
-            panels.push(`<rect x="${left}" y="${top}" width="${left ? 24 : 8}" height="72" fill="url(#${id})"/>`)
+            definitions.push(`<g id="${id}">${marks.join('')}</g>`);
+            for (let x = left; x < (left === 0 ? 8 : 32); x += 4) {
+                band.push(`<use href="#${id}" x="${x}"/>`)
+            }
+        }
+        definitions.push(`<g id="band-${top}">${band.join('')}</g>`);
+        for (let y = top; y < top + 72; y += 4) {
+            strips.push(`<use href="#band-${top}" y="${y}"/>`)
         }
     }
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="144" viewBox="0 0 32 144" shape-rendering="crispEdges"><defs>${tiles.join('')}</defs><rect width="32" height="144" fill="#fbfaf4"/>${panels.join('')}</svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="144" viewBox="0 0 32 144" shape-rendering="crispEdges"><defs>${definitions.join('')}</defs><rect width="32" height="144" fill="#fbfaf4"/>${strips.join('')}</svg>`;
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
 }
