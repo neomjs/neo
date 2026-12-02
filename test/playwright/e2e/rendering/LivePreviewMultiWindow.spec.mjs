@@ -71,9 +71,72 @@ async function verifyLivePreviewPopout(page, livePreviewLocatorOptions = undefin
     await popup.close();
 }
 
+/**
+ * @summary Checks that a mounted Neo window paints its body and viewport in the same theme.
+ * @param {import('@playwright/test').Page} page
+ * @param {String} theme
+ */
+async function expectWindowTheme(page, theme) {
+    const themeClass = new RegExp(`\\b${theme}\\b`);
+
+    await expect(page.locator('body')).toHaveClass(themeClass);
+    await expect(page.locator('.neo-viewport').first()).toHaveClass(themeClass)
+}
+
 test.describe('LivePreview Multi-Window Functionality (Issue #9586)', () => {
     // Shared Worker environments inherently involve background processes that may take time to spool up
     test.setTimeout(90000); // Increased timeout for sequential tests
+
+    test('Portal keeps Copper Threshold through reload and opens a detached preview in either scheme', async ({neo, page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto('/apps/portal/index.html#/home');
+
+        const appearance = page.locator('.portal-header-toolbar').getByRole('button', {name: /^Theme: /}),
+              live       = page.locator('.neo-code-live-preview').first(),
+              popout     = live.getByRole('button', {name: 'Open preview in a separate window'});
+
+        await expect(appearance).toHaveAccessibleName('Theme: Neo Dark');
+        await expect(page.locator('body')).toHaveClass(/\bneo-theme-neo-dark\b/);
+        await appearance.focus();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('menuitemradio', {name: 'Copper Threshold Dark'})).toBeVisible();
+        await page.getByRole('menuitemradio', {name: 'Copper Threshold Light'}).press('Enter');
+        await expect(appearance).toHaveAccessibleName('Theme: Copper Threshold Light');
+        await expect.poll(() => page.evaluate(() => localStorage.getItem('portalTheme'))).toBe('neo-theme-sophie-light');
+        await page.reload();
+
+        for (const scheme of ['Light', 'Dark']) {
+            const theme = `neo-theme-sophie-${scheme.toLowerCase()}`;
+
+            if (scheme === 'Dark') {
+                await page.getByRole('button', {name: 'Switch Theme', exact: true}).click()
+            }
+
+            await expect(appearance).toHaveAccessibleName(`Theme: Copper Threshold ${scheme}`);
+            await expectWindowTheme(page, theme);
+            const viewportId = await page.locator('.neo-viewport').first().getAttribute('id');
+            await expect.poll(() => neo.getConfig(viewportId, ['theme'])).toEqual([theme]);
+
+            await expect(live).toBeVisible();
+            const previewId = await live.getAttribute('id');
+            await live.getByText('Preview', {exact: true}).click();
+
+            const opened = page.waitForEvent('popup');
+            await popout.click();
+            const popup    = await opened,
+                  backdrop = await page.locator('body').evaluate(body => getComputedStyle(body).backgroundColor);
+
+            try {
+                await popup.waitForURL(/\/apps\/portal\/childapps\/preview\/index.html\?id=/);
+                await expectWindowTheme(popup, theme);
+                await expect(popup.locator('body')).toHaveCSS('background-color', backdrop);
+                await expectWindowTheme(page, theme)
+            } finally {
+                await popup.close({runBeforeUnload: true})
+            }
+            await expect.poll(() => neo.getConfig(previewId, ['connectedWindowId'])).toEqual([null])
+        }
+    });
 
     /**
      * @summary A Mermaid preview keeps its window's renderer while Source edits cross the shared worker,
