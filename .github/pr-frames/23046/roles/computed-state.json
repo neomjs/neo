@@ -1,0 +1,419 @@
+{
+  "states": [
+    {
+      "theme": "neo-theme-neo-light",
+      "off": {
+        "checked": false,
+        "backdrop": "rgb(255, 255, 255)",
+        "width": "40px",
+        "height": "24px",
+        "radius": "9999px",
+        "track": "oklch(0.61 0.04 270)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "20px",
+        "knobLeft": "2px",
+        "mark": "oklch(0.61 0.04 270)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "none",
+        "outlineColor": "rgb(0, 0, 0)"
+      },
+      "offHover": {
+        "checked": false,
+        "backdrop": "rgb(255, 255, 255)",
+        "width": "40px",
+        "height": "24px",
+        "radius": "9999px",
+        "track": "oklch(0.544 0.042 270)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "20px",
+        "knobLeft": "2px",
+        "mark": "oklch(0.61 0.04 270)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "none",
+        "outlineColor": "rgb(0, 0, 0)"
+      },
+      "on": {
+        "checked": true,
+        "backdrop": "rgb(255, 255, 255)",
+        "width": "40px",
+        "height": "24px",
+        "radius": "9999px",
+        "track": "oklch(0.544 0.191 267)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "20px",
+        "knobLeft": "14.2344px",
+        "mark": "rgb(255, 255, 255)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "solid",
+        "outlineColor": "oklch(0.544 0.191 267)"
+      },
+      "hover": {
+        "checked": true,
+        "backdrop": "rgb(255, 255, 255)",
+        "width": "40px",
+        "height": "24px",
+        "radius": "9999px",
+        "track": "oklch(0.47 0.17 267)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "20px",
+        "knobLeft": "28.7188px",
+        "mark": "rgb(255, 255, 255)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "solid",
+        "outlineColor": "oklch(0.544 0.191 267)"
+      },
+      "disabled": null,
+      "secondary": {
+        "border": "oklch(0.875 0.012 270)",
+        "backdrop": "rgb(255, 255, 255)"
+      },
+      "roleScope": null
+    },
+    {
+      "theme": "neo-theme-sophie-light",
+      "off": {
+        "checked": false,
+        "backdrop": "rgb(255, 255, 255)",
+        "width": "44px",
+        "height": "24px",
+        "radius": "5px",
+        "track": "oklch(0.528 0.031 250)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "18px",
+        "knobLeft": "2px",
+        "mark": "oklch(0.956 0.015 88)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "none",
+        "outlineColor": "rgb(0, 0, 0)"
+      },
+      "offHover": {
+        "checked": false,
+        "backdrop": "rgb(255, 255, 255)",
+        "width": "44px",
+        "height": "24px",
+        "radius": "5px",
+        "track": "oklch(0.448 0.034 250)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "18px",
+        "knobLeft": "2px",
+        "mark": "oklch(0.956 0.015 88)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "none",
+        "outlineColor": "rgb(0, 0, 0)"
+      },
+      "on": {
+        "checked": true,
+        "backdrop": "rgb(255, 255, 255)",
+        "width": "44px",
+        "height": "24px",
+        "radius": "5px",
+        "track": "oklch(0.448 0.109 51)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "18px",
+        "knobLeft": "21.5469px",
+        "mark": "rgb(255, 255, 255)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "solid",
+        "outlineColor": "oklch(0.448 0.109 51)"
+      },
+      "hover": {
+        "checked": true,
+        "backdrop": "rgb(255, 255, 255)",
+        "width": "44px",
+        "height": "24px",
+        "radius": "5px",
+        "track": "color(srgb 0.512096 0.248759 0.0529857 / 0.82)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "18px",
+        "knobLeft": "35.75px",
+        "mark": "rgb(255, 255, 255)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "solid",
+        "outlineColor": "oklch(0.448 0.109 51)"
+      },
+      "disabled": {
+        "scheme": "neo-theme-sophie-dark",
+        "checked": true,
+        "backdrop": "oklch(0.315 0.032 250)",
+        "width": "44px",
+        "height": "24px",
+        "radius": "5px",
+        "track": "oklch(0.172 0.023 250)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "18px",
+        "knobLeft": "42px",
+        "mark": "rgb(255, 255, 255)",
+        "markDisplay": "block",
+        "disabled": true,
+        "outline": "none",
+        "outlineColor": "rgb(170, 170, 170)"
+      },
+      "secondary": {
+        "border": "oklch(0.875 0.017 88)",
+        "backdrop": "rgb(255, 255, 255)"
+      },
+      "roleScope": {
+        "before": "oklch(0.448 0.109 51)",
+        "scoped": "rgb(49, 99, 55)",
+        "restored": "oklch(0.448 0.109 51)"
+      }
+    },
+    {
+      "theme": "neo-theme-neo-dark",
+      "off": {
+        "checked": false,
+        "backdrop": "oklch(0.28 0.022 270)",
+        "width": "40px",
+        "height": "24px",
+        "radius": "9999px",
+        "track": "oklch(0.544 0.042 270)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "20px",
+        "knobLeft": "2px",
+        "mark": "oklch(0.544 0.042 270)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "none",
+        "outlineColor": "rgb(255, 255, 255)"
+      },
+      "offHover": {
+        "checked": false,
+        "backdrop": "oklch(0.28 0.022 270)",
+        "width": "40px",
+        "height": "24px",
+        "radius": "9999px",
+        "track": "oklch(0.61 0.04 270)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "20px",
+        "knobLeft": "2px",
+        "mark": "oklch(0.544 0.042 270)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "none",
+        "outlineColor": "rgb(255, 255, 255)"
+      },
+      "on": {
+        "checked": true,
+        "backdrop": "oklch(0.28 0.022 270)",
+        "width": "40px",
+        "height": "24px",
+        "radius": "9999px",
+        "track": "oklch(0.544 0.191 267)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "20px",
+        "knobLeft": "14.2188px",
+        "mark": "rgb(255, 255, 255)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "solid",
+        "outlineColor": "oklch(0.7 0.15 267)"
+      },
+      "hover": {
+        "checked": true,
+        "backdrop": "oklch(0.28 0.022 270)",
+        "width": "40px",
+        "height": "24px",
+        "radius": "9999px",
+        "track": "oklch(0.47 0.17 267)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "20px",
+        "knobLeft": "28.7188px",
+        "mark": "rgb(255, 255, 255)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "solid",
+        "outlineColor": "oklch(0.7 0.15 267)"
+      },
+      "disabled": null,
+      "secondary": {
+        "border": "oklch(0.39 0.034 270)",
+        "backdrop": "oklch(0.28 0.022 270)"
+      },
+      "roleScope": null
+    },
+    {
+      "theme": "neo-theme-sophie-dark",
+      "off": {
+        "checked": false,
+        "backdrop": "oklch(0.315 0.032 250)",
+        "width": "44px",
+        "height": "24px",
+        "radius": "5px",
+        "track": "oklch(0.61 0.026 250)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "18px",
+        "knobLeft": "2px",
+        "mark": "oklch(0.235 0.026 250)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "none",
+        "outlineColor": "rgb(255, 255, 255)"
+      },
+      "offHover": {
+        "checked": false,
+        "backdrop": "oklch(0.315 0.032 250)",
+        "width": "44px",
+        "height": "24px",
+        "radius": "5px",
+        "track": "color(srgb 0.469612 0.520599 0.574951 / 0.88)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "18px",
+        "knobLeft": "2px",
+        "mark": "oklch(0.235 0.026 250)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "none",
+        "outlineColor": "rgb(255, 255, 255)"
+      },
+      "on": {
+        "checked": true,
+        "backdrop": "oklch(0.315 0.032 250)",
+        "width": "44px",
+        "height": "24px",
+        "radius": "5px",
+        "track": "oklch(0.448 0.109 51)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "18px",
+        "knobLeft": "15.6094px",
+        "mark": "rgb(255, 255, 255)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "solid",
+        "outlineColor": "oklch(0.785 0.105 51)"
+      },
+      "hover": {
+        "checked": true,
+        "backdrop": "oklch(0.315 0.032 250)",
+        "width": "44px",
+        "height": "24px",
+        "radius": "5px",
+        "track": "color(srgb 0.512096 0.248759 0.0529857 / 0.82)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "18px",
+        "knobLeft": "35.75px",
+        "mark": "rgb(255, 255, 255)",
+        "markDisplay": "block",
+        "disabled": false,
+        "outline": "solid",
+        "outlineColor": "oklch(0.785 0.105 51)"
+      },
+      "disabled": {
+        "scheme": "neo-theme-sophie-light",
+        "checked": true,
+        "backdrop": "rgb(255, 255, 255)",
+        "width": "44px",
+        "height": "24px",
+        "radius": "5px",
+        "track": "oklch(0.875 0.017 88)",
+        "knob": "rgb(255, 255, 255)",
+        "knobHeight": "18px",
+        "knobLeft": "42px",
+        "mark": "rgb(255, 255, 255)",
+        "markDisplay": "block",
+        "disabled": true,
+        "outline": "none",
+        "outlineColor": "rgb(84, 84, 84)"
+      },
+      "secondary": {
+        "border": "oklch(0.61 0.026 250)",
+        "backdrop": "oklch(0.315 0.032 250)"
+      },
+      "roleScope": {
+        "before": "oklch(0.448 0.109 51)",
+        "scoped": "rgb(49, 99, 55)",
+        "restored": "oklch(0.448 0.109 51)"
+      }
+    }
+  ],
+  "contrast": [
+    {
+      "theme": "neo-theme-sophie-light",
+      "pairs": {
+        "off": [
+          5.30705857763092,
+          4.670164693238798
+        ],
+        "offHover": [
+          7.47912244657112,
+          6.581561721140539
+        ],
+        "on": [
+          7.820733070018718,
+          7.820733070018718
+        ],
+        "hover": [
+          5.051707864165674,
+          5.051707864165674
+        ]
+      },
+      "secondary": 1.4580105375250436
+    },
+    {
+      "theme": "neo-theme-sophie-dark",
+      "pairs": {
+        "off": [
+          3.7802150990391192,
+          4.40466450253914
+        ],
+        "offHover": [
+          4.328675614623989,
+          3.846575890890924
+        ],
+        "on": [
+          7.820733070018718,
+          7.820733070018718
+        ],
+        "hover": [
+          8.764596036442313,
+          8.764596036442313
+        ]
+      },
+      "secondary": 3.410242927307061
+    }
+  ],
+  "disabledByScheme": {
+    "neo-theme-sophie-dark": {
+      "scheme": "neo-theme-sophie-dark",
+      "checked": true,
+      "backdrop": "oklch(0.315 0.032 250)",
+      "width": "44px",
+      "height": "24px",
+      "radius": "5px",
+      "track": "oklch(0.172 0.023 250)",
+      "knob": "rgb(255, 255, 255)",
+      "knobHeight": "18px",
+      "knobLeft": "42px",
+      "mark": "rgb(255, 255, 255)",
+      "markDisplay": "block",
+      "disabled": true,
+      "outline": "none",
+      "outlineColor": "rgb(170, 170, 170)"
+    },
+    "neo-theme-sophie-light": {
+      "scheme": "neo-theme-sophie-light",
+      "checked": true,
+      "backdrop": "rgb(255, 255, 255)",
+      "width": "44px",
+      "height": "24px",
+      "radius": "5px",
+      "track": "oklch(0.875 0.017 88)",
+      "knob": "rgb(255, 255, 255)",
+      "knobHeight": "18px",
+      "knobLeft": "42px",
+      "mark": "rgb(255, 255, 255)",
+      "markDisplay": "block",
+      "disabled": true,
+      "outline": "none",
+      "outlineColor": "rgb(84, 84, 84)"
+    }
+  },
+  "minimum": 3.7802150990391192
+}
