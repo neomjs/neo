@@ -1,0 +1,200 @@
+.finance-tape {
+    background-color: var(--neo-color-background-surface);
+    box-sizing      : border-box;
+    color           : var(--neo-color-text-default);
+    container-type  : inline-size;
+    font-family     : var(--neo-font-family-sans);
+    min-height      : 0;
+    min-width       : 0;
+    overflow        : hidden;
+
+    .finance-tape-header {
+        background-color: var(--neo-color-background-surface-raised);
+        border-bottom   : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+        gap             : 6px var(--neo-space-2);
+        padding         : var(--neo-space-2) var(--neo-space-3);
+    }
+
+    .finance-tape-status {
+        color               : var(--neo-color-text-muted);
+        font-size           : 11.5px;
+        font-variant-numeric: tabular-nums;
+        margin-left         : auto;
+        white-space         : nowrap;
+    }
+
+    .finance-tape-body {
+        display       : flex;
+        flex-direction: column;
+        min-height    : 0;
+        min-width     : 0;
+        overflow      : hidden;
+    }
+
+    .finance-tape-columns,
+    .finance-tape-row {
+        align-items          : center;
+        box-sizing           : border-box;
+        display              : grid;
+        gap                  : var(--neo-space-2);
+        grid-template-columns: minmax(62px, 0.9fr) minmax(52px, 0.8fr) minmax(66px, 1fr) minmax(74px, 1.1fr) minmax(56px, 0.85fr);
+        padding              : 6px var(--neo-space-3);
+        width                : 100%;
+    }
+
+    .finance-tape-columns {
+        background-color: var(--neo-color-background-surface-raised);
+        border-bottom   : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+        color           : var(--neo-color-text-muted);
+        flex            : 0 0 auto;
+        font-size       : 11px;
+        font-weight     : var(--neo-font-weight-semibold);
+        letter-spacing  : 0.02em;
+        text-transform  : uppercase;
+    }
+
+    .finance-tape-list {
+        background-color: var(--neo-color-background-field);
+        display         : flex;
+        flex            : 1 1 auto;
+        flex-direction  : column;
+        min-height      : 0;
+        overflow-x      : hidden;
+        overflow-y      : auto;
+    }
+
+    .finance-tape-row {
+        appearance          : none;
+        background-color    : transparent;
+        border              : 0;
+        border-bottom       : var(--neo-border-width-thin) solid var(--neo-color-border-subtle);
+        color               : var(--neo-color-text-default);
+        cursor              : pointer;
+        font                : inherit;
+        font-family         : var(--neo-font-family-mono);
+        font-size           : 12px;
+        font-variant-numeric: tabular-nums;
+        text-align          : left;
+        transition          : background-color var(--neo-duration-fast) var(--neo-ease-out);
+
+        &:hover {
+            background-color: var(--neo-color-background-neutral-hover);
+        }
+
+        &:focus-visible {
+            outline       : var(--neo-focus-ring-width) solid var(--neo-color-focus-ring);
+            outline-offset: var(--neo-focus-ring-offset);
+        }
+
+        &.is-selected {
+            background-color: var(--neo-color-background-accent-subtle);
+            border-left     : 3px solid var(--neo-color-border-accent);
+            padding-left    : 9px;
+        }
+    }
+
+    .finance-tape-col,
+    .finance-tape-cell {
+        min-width    : 0;
+        overflow     : hidden;
+        text-overflow: ellipsis;
+        white-space  : nowrap;
+    }
+
+    .finance-tape-col.is-price,
+    .finance-tape-col.is-delta,
+    .finance-tape-col.is-size,
+    .finance-tape-cell.is-price,
+    .finance-tape-cell.is-delta,
+    .finance-tape-cell.is-size {
+        text-align: right;
+    }
+
+    .finance-tape-cell.is-time {
+        color: var(--neo-color-text-muted);
+    }
+
+    .finance-tape-cell.is-symbol {
+        color         : var(--neo-color-text-strong);
+        font-weight   : var(--neo-font-weight-bold);
+        letter-spacing: 0.03em;
+    }
+
+    .finance-tape-cell.is-price {
+        color      : var(--neo-color-text-strong);
+        font-weight: var(--neo-font-weight-semibold);
+    }
+
+    .finance-tape-cell.is-delta {
+        font-weight: var(--neo-font-weight-semibold);
+    }
+
+    .finance-tape-cell.is-size {
+        color: var(--neo-color-text-muted);
+    }
+
+    .finance-tone-positive {
+        color: var(--neo-color-text-success);
+    }
+
+    .finance-tone-negative {
+        color: var(--neo-color-text-danger);
+    }
+
+    .finance-tone-flat {
+        color: var(--neo-color-text-muted);
+    }
+
+    .finance-tape-empty {
+        color     : var(--neo-color-text-muted);
+        font-size : var(--neo-font-size-caption);
+        padding   : var(--neo-space-5) 14px;
+        text-align: center;
+    }
+
+    .finance-tape-footer {
+        background-color: var(--neo-color-background-surface);
+        border-top      : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+        color           : var(--neo-color-text-muted);
+        flex            : 0 0 auto;
+        font-size       : 11.5px;
+        padding         : var(--neo-space-2) var(--neo-space-3);
+    }
+
+    @container (max-width: 390px) {
+        .finance-tape-header {
+            padding: var(--neo-space-2) 10px;
+        }
+
+        .finance-tape-status {
+            flex       : 1 1 100%;
+            margin-left: 0;
+        }
+
+        .finance-tape-columns,
+        .finance-tape-row {
+            gap                  : 6px;
+            grid-template-columns: 54px 44px minmax(52px, 1fr) minmax(64px, 1.15fr) 56px;
+            padding              : 7px 10px;
+        }
+
+        .finance-tape-row {
+            font-family: var(--neo-font-family-sans);
+            font-size  : 11.5px;
+
+            &.is-selected {
+                padding-left: 7px;
+            }
+        }
+
+        .finance-tape-footer {
+            padding: var(--neo-space-2) 10px;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .finance-tape-row {
+            transition: none;
+        }
+    }
+}
