@@ -126,14 +126,17 @@ class Viewport extends BaseViewport {
                     {name: 'id', type: 'Integer'}, {name: 'series'}, {name: 'ink'}, {name: 'sheet'},
                     {name: 'row', type: 'Integer'}, {name: 'column', type: 'Integer'}
                 ]}},
-                listeners: {select: 'up.onPaperSelect'},
                 ...(gallery ? {amountRows: 4, selectOnMount: false, focusOnMount: false,
                     swipeNavigation: true, pinchZoom: {minimumZ: -2200, maximumZ: 200}, translateZ: -220} :
                     {deltaY: .72, itemAngle: 10, radius: 1120, translateZ: -1420, followSelection: true,
                         gestureBounds: {translateZ: [-3000, -580]}})
             });
             scene.vdom.tabIndex = 0;
+            scene.on('select', ({record}) => {
+                if (record && scene === me.scene) me.showPaper(record.id)
+            }, me);
             if (!gallery) scene.on('itemsMounted', () => {
+                me.helixReady = true;
                 if (scene === me.scene) scene.selectionModel.select(me.paperId)
             }, me, {once: true});
         } else {
@@ -141,14 +144,6 @@ class Viewport extends BaseViewport {
         }
         me.scene = scene;
         me.showPaper(me.paperId)
-    }
-
-    /**
-     * @summary Updates the close-up when the native Gallery or Helix selects a record.
-     * @param {Object} data
-     */
-    onPaperSelect({record}) {
-        if (record) this.showPaper(record.id)
     }
 
     /** @summary Advances within the print register, wrapping across its last leaf. */
@@ -174,7 +169,9 @@ class Viewport extends BaseViewport {
         const me = this, paper = me.papers[id-1], code = number(id);
         if (!paper) return;
         me.paperId = id;
-        if (me.scene.selectionModel.items[0] !== id) me.scene.selectionModel.select(id);
+        if ((me.helixReady || me.scene instanceof Gallery) && me.scene.selectionModel.items[0] !== id) {
+            me.scene.selectionModel.select(id)
+        }
         me.getStateProvider().setData({
             description: `${paper.series} in ${paper.ink}, pull ${paper.pull}`,
             imageUrl   : edition + 'paper-' + code + '.webp', series: paper.series, ink: paper.ink,

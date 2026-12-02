@@ -34,6 +34,7 @@ test('one projection per print and selection survives changing 3D arrangement', 
     await page.getByRole('button', {name: 'Helix', exact: true}).click();
     await expect(coil.locator('.neo-helix-item')).toHaveCount(240);
     await expect(coil.locator('.neo-selected .marbling-slip-title span')).toHaveText('001');
+    await expect.poll(() => coil.locator('.neo-helix-item').first().evaluate(node => node.style.transform)).toMatch(/^matrix3d\(/);
     await coil.focus();
     await page.keyboard.press('ArrowRight');
     await expect(label).toContainText('Paper 002 / 240');
