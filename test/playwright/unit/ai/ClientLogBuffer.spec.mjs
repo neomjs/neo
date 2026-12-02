@@ -64,15 +64,41 @@ async function logBufferProbe() {
         };
         client.onSocketOpen({});
 
-        report.flushedMessages = flushed;
+        report.flushedMessages = [...flushed];
         report.logsAfterFlush  = client.logs.length;
 
-        // 4. Zero cap drops entries even while connected-transport is closed
+        // 4. Positive shrink on a populated disconnected buffer immediately trims and flushes only the newest entries
+        client.maxLogBufferSize = 5;
+
+        for (let i = 1; i <= 5; i++) {
+            client.bufferLog?.({type: 'log', message: 'shrink-' + i})
+        }
+
+        client.maxLogBufferSize = 2;
+        report.shrunkBufferedMessages = client.logs.map(entry => entry.message);
+
+        flushed.length = 0;
+        client.onSocketOpen({});
+        report.shrunkFlushedMessages = [...flushed];
+
+        // 5. Zero cap on a populated disconnected buffer drops retained entries immediately and flushes none
+        client.maxLogBufferSize = 5;
+
+        for (let i = 1; i <= 3; i++) {
+            client.bufferLog?.({type: 'log', message: 'zero-' + i})
+        }
+
         client.maxLogBufferSize = 0;
-        client.bufferLog?.({type: 'log', message: 'zero-cap'});
+        report.logsAfterZeroShrink = client.logs.length;
+
+        flushed.length = 0;
+        client.onSocketOpen({});
+        report.zeroCapFlushedMessages = [...flushed];
+
+        client.bufferLog?.({type: 'log', message: 'zero-cap-after'});
         report.logsWithZeroCap = client.logs.length;
 
-        // 5. WorkerBase#interceptConsole and globalThis.onerror route through bounded bufferLog
+        // 6. WorkerBase#interceptConsole and globalThis.onerror route through bounded bufferLog
         class ProbeWorker extends WorkerBase {
             static config = {
                 className: 'Test.Unit.Ai.ClientLogBuffer.ProbeWorker'
@@ -100,7 +126,7 @@ async function logBufferProbe() {
         report.workerBufferedLength   = client.logs.length;
         report.workerBufferedMessages = client.logs.map(entry => entry.message);
 
-        // 6. destroy() releases #logs and drops subsequent bufferLog calls
+        // 7. destroy() releases #logs and drops subsequent bufferLog calls
         client.destroy();
         report.logsAfterDestroy = client.logs.length;
         client.bufferLog?.({type: 'log', message: 'after-destroy'});
@@ -134,7 +160,14 @@ test.describe('Neo.ai.Client bounded offline log buffer (#23051)', () => {
         expect(report.cappedLength).toBe(3);
         expect(report.cappedMessages).toEqual(['msg-3', 'msg-4', 'msg-5']);
         expect(report.flushedMessages).toEqual(['msg-3', 'msg-4', 'msg-5']);
-        expect(report.logsAfterFlush).toBe(0);
+        expect(report.logsAfterFlush).toBe(0)
+    });
+
+    test('enforces maxLogBufferSize immediately on already-buffered entries for positive shrinks and zero caps', () => {
+        expect(report.shrunkBufferedMessages).toEqual(['shrink-4', 'shrink-5']);
+        expect(report.shrunkFlushedMessages).toEqual(['shrink-4', 'shrink-5']);
+        expect(report.logsAfterZeroShrink).toBe(0);
+        expect(report.zeroCapFlushedMessages).toEqual([]);
         expect(report.logsWithZeroCap).toBe(0)
     });
 
