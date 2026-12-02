@@ -782,27 +782,13 @@ class Slider extends Component {
                 tabIndex               : me.disabled ? -1 : 0
             };
 
-        if (ariaDescribed) {
-            node['aria-describedby'] = String(ariaDescribed)
-        }
-        if (me.ariaInvalid) {
-            node['aria-invalid'] = 'true'
-        }
-        if (ariaLabel) {
-            node['aria-label'] = String(ariaLabel)
-        }
-        if (ariaLabelled) {
-            node['aria-labelledby'] = String(ariaLabelled)
-        }
-        if (valueText !== undefined && valueText !== null) {
-            node['aria-valuetext'] = String(valueText)
-        }
-        if (me.disabled) {
-            node['aria-disabled'] = 'true'
-        }
-        if (me.readOnly) {
-            node['aria-readonly'] = 'true'
-        }
+        ariaDescribed  && (node['aria-describedby'] = String(ariaDescribed));
+        me.ariaInvalid && (node['aria-invalid']     = 'true');
+        ariaLabel      && (node['aria-label']       = String(ariaLabel));
+        ariaLabelled   && (node['aria-labelledby']  = String(ariaLabelled));
+        valueText !== undefined && valueText !== null && (node['aria-valuetext'] = String(valueText));
+        me.disabled    && (node['aria-disabled']    = 'true');
+        me.readOnly    && (node['aria-readonly']    = 'true');
 
         return node
     }
@@ -1484,6 +1470,34 @@ class Slider extends Component {
     }
 
     /**
+     * Keeps the opt-in {@link #richTooltip} pinned when a moving thumb exits the pointer during focus or drag.
+     * @param {Object} event
+     * @param {Object} event.data
+     * @protected
+     */
+    onRichTooltipTargetOut({data}) {
+        let me         = this,
+            thumbIndex = me.getThumbIndexFromId(data?.currentTarget) ?? me.getThumbIndexFromEvent(data);
+
+        if (thumbIndex !== null && (me.focusedThumbIndex === thumbIndex || me.activeDrag?.thumbIndex === thumbIndex)) {
+            Promise.resolve().then(() => {
+                let tooltip = me.richTooltip;
+
+                if (!me.isDestroyed && tooltip && !tooltip.isDestroyed &&
+                    (me.focusedThumbIndex === thumbIndex || me.activeDrag?.thumbIndex === thumbIndex)) {
+                    let target = me.getThumbId(thumbIndex);
+
+                    tooltip.clearTimeout('hide');
+                    tooltip.activeTargetId = target;
+                    Object.assign(tooltip.align, {exposeGap: true, target, targetMargin: 10});
+                    tooltip.show();
+                    tooltip.alignTo({target})
+                }
+            })
+        }
+    }
+
+    /**
      * Reconfigures the opt-in {@link #richTooltip} when a thumb target becomes active.
      * @param {Object} event
      * @param {Object} event.data
@@ -1783,10 +1797,14 @@ class Slider extends Component {
 
         me.richTooltip = Neo.create(Tooltip, {
             appName  : me.appName, componentId: me.id, delegate: '.neo-slider-thumb',
-            hideDelay: 0, showDelay: 0, stayOnHover: false, windowId: me.windowId, ...cfg
+            showDelay: 0, stayOnHover: false, windowId: me.windowId, ...cfg
         });
 
-        me.richTooltip.on('targetOver', me.onRichTooltipTargetOver, me);
+        me.richTooltip.on({
+            scope     : me,
+            targetOut : me.onRichTooltipTargetOut,
+            targetOver: me.onRichTooltipTargetOver
+        });
         me.updateRichTooltip(me.activeDrag?.thumbIndex ?? me.focusedThumbIndex ?? me.hoveredThumbIndex ?? 0)
     }
 
@@ -1909,12 +1927,7 @@ class Slider extends Component {
                 let text = String(formatted);
 
                 child?.reference === 'sliderTooltipContent' && tooltip.removeAll(true, true);
-
-                if (text === '' && tooltip.items?.[0]?.ntype === 'label') {
-                    tooltip.items[0].text = ''
-                } else {
-                    tooltip.text = text
-                }
+                text === '' && tooltip.items?.[0]?.ntype === 'label' ? (tooltip.items[0].text = '') : (tooltip.text = text)
             }
         }
 

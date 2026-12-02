@@ -493,8 +493,11 @@ test.describe('Neo.component.Slider tooltip browser contract', () => {
         await expect(tooltip).toBeVisible();
         await expect(tooltip).toHaveText('30 Hz');
 
+        // Keyboard movement shifts the thumb out from under the cursor; tooltip stays pinned while focused
         await thumb.focus();
+        await page.mouse.move(5, 5);
         await page.keyboard.press('ArrowRight');
+        await expect(tooltip).toBeVisible();
         await expect(tooltip).toHaveText('40 Hz');
 
         // Destroy removes the owned floating .neo-tooltip cleanly from the DOM
