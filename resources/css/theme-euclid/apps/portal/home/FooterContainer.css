@@ -1,0 +1,3 @@
+:where(.neo-theme-euclid-light, .neo-theme-euclid-dark) {
+    --neo-portal-footer-background-color: var(--neo-color-background-surface-raised);
+}

@@ -23,6 +23,8 @@ class AppearanceButton extends ThemeSwitcher {
         themeLabels: {
             'neo-theme-dark'      : 'Classic Dark',
             'neo-theme-light'     : 'Classic Light',
+            'neo-theme-euclid-dark' : 'Margin Rule Dark',
+            'neo-theme-euclid-light': 'Margin Rule Light',
             'neo-theme-emmy-dark' : 'Amber Thread Dark',
             'neo-theme-emmy-light': 'Amber Thread Light'
         }
