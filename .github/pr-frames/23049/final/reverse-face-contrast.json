@@ -1,0 +1,69 @@
+{
+  "icons": {
+    "flip": [
+      60,
+      124,
+      135
+    ],
+    "pencil": [
+      60,
+      124,
+      135
+    ],
+    "trash": [
+      60,
+      124,
+      135
+    ]
+  },
+  "record": {
+    "circle-light": {
+      "rgb": [
+        238,
+        241,
+        255
+      ],
+      "ratios": {
+        "flip": 4.22,
+        "pencil": 4.22,
+        "trash": 4.22
+      }
+    },
+    "circle-dark": {
+      "rgb": [
+        33,
+        2,
+        121
+      ],
+      "ratios": {
+        "flip": 3.28,
+        "pencil": 3.28,
+        "trash": 3.28
+      }
+    },
+    "list-light": {
+      "rgb": [
+        238,
+        241,
+        255
+      ],
+      "ratios": {
+        "flip": 4.22,
+        "pencil": 4.22,
+        "trash": 4.22
+      }
+    },
+    "list-dark": {
+      "rgb": [
+        33,
+        2,
+        121
+      ],
+      "ratios": {
+        "flip": 3.28,
+        "pencil": 3.28,
+        "trash": 3.28
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # Amber Thread in use
 
-The `base` and `final` directories contain full Chromium screenshots at 1280 × 840 and their computed-style measurements. The base is `d00bb2c47f`. The candidate is `df62a7fecd`. All captures use a fresh browser context with reduced motion.
+The `base` and `final` directories contain full Chromium screenshots at 1280 × 840 and their computed-style measurements. The base is `d00bb2c47f`. The candidate is `df62a7fecd`, with the four reverse-face images refreshed at `ac3fe95cef`. All captures use a fresh browser context with reduced motion. The repaired action icons measure 4.22:1 in light and 3.28:1 in dark in both Circle workbenches.
 
 - **Date and month.** In the Kitchen Sink, filter for Date. The fixture starts on December 9 and limits selection to December 3–22. The capture enables the picker's public `selectOnNavigate: false` option so December 9 stays selected as ArrowRight moves focus to December 10. December 2 is today and disabled in these frames. The separate `container` frames show December 15 selected on the composite date workbench.
 - **Circle and list.** Both examples use their real records. The capture enables the optional selection model and uses the pointer and arrow key on a portrait. The base marks 12 portraits and the candidate marks one. The reverse side opens through the component's context-menu action.
