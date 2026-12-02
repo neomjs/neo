@@ -1,0 +1,50 @@
+[
+  {
+    "stage": "base",
+    "engine": "chromium",
+    "scheme": "light",
+    "hit": "neo-right-border",
+    "box": [
+      114.546875,
+      105,
+      17.5,
+      14
+    ]
+  },
+  {
+    "stage": "base",
+    "engine": "chromium",
+    "scheme": "dark",
+    "hit": "neo-right-border",
+    "box": [
+      114.546875,
+      105,
+      17.5,
+      14
+    ]
+  },
+  {
+    "stage": "base",
+    "engine": "webkit",
+    "scheme": "light",
+    "hit": "neo-right-border",
+    "box": [
+      114.546875,
+      105,
+      17.5,
+      14
+    ]
+  },
+  {
+    "stage": "base",
+    "engine": "webkit",
+    "scheme": "dark",
+    "hit": "neo-right-border",
+    "box": [
+      114.546875,
+      105,
+      17.5,
+      14
+    ]
+  }
+]

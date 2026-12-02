@@ -1,0 +1,50 @@
+[
+  {
+    "stage": "candidate",
+    "engine": "chromium",
+    "scheme": "light",
+    "hit": "neo-chip-close-button far fa-times-circle",
+    "box": [
+      114.546875,
+      105,
+      17.5,
+      14
+    ]
+  },
+  {
+    "stage": "candidate",
+    "engine": "chromium",
+    "scheme": "dark",
+    "hit": "neo-chip-close-button far fa-times-circle",
+    "box": [
+      114.546875,
+      105,
+      17.5,
+      14
+    ]
+  },
+  {
+    "stage": "candidate",
+    "engine": "webkit",
+    "scheme": "light",
+    "hit": "neo-chip-close-button far fa-times-circle",
+    "box": [
+      114.546875,
+      105,
+      17.5,
+      14
+    ]
+  },
+  {
+    "stage": "candidate",
+    "engine": "webkit",
+    "scheme": "dark",
+    "hit": "neo-chip-close-button far fa-times-circle",
+    "box": [
+      114.546875,
+      105,
+      17.5,
+      14
+    ]
+  }
+]
