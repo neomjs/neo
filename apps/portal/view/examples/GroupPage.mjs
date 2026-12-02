@@ -1,4 +1,5 @@
 import Container    from '../../../../src/container/Base.mjs';
+import EmptyState   from '../../../../src/component/EmptyState.mjs';
 import ExampleGroup from '../../model/ExampleGroup.mjs';
 import List         from './List.mjs';
 
@@ -28,6 +29,11 @@ class GroupPage extends Container {
          * @reactive
          */
         cls: ['portal-examples-group-page'],
+        /**
+         * The device-environment control config, from `Portal.view.examples.MainContainer#createEnvironmentControl()`.
+         * @member {Object|null} environmentControl=null
+         */
+        environmentControl: null,
         /**
          * The id of the group this page shows.
          * @member {String|null} family=null
@@ -81,9 +87,27 @@ class GroupPage extends Container {
                 reference: 'group-heading',
                 vdom     : {tag: 'header', cn: [{tag: 'h1'}, {tag: 'p'}]}
             }, {
-                ...me.buildControl,
-                flex: 'none'
+                module: Container,
+                cls   : ['portal-examples-group-controls'],
+                flex  : 'none',
+                layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
+                items : [...(me.environmentControl ? [{
+                    ...me.environmentControl,
+                    flex: 'none'
+                }] : []), {
+                    ...me.buildControl,
+                    flex: 'none'
+                }]
             }]
+        }, {
+            module       : EmptyState,
+            actionHandler: 'onShowAllEnvironments',
+            actionIconCls: 'fa fa-layer-group',
+            actionText   : 'Show all',
+            cls          : ['portal-examples-group-empty'],
+            flex         : 'none',
+            hidden       : true,
+            reference    : 'group-empty'
         }, {
             ntype    : 'component',
             cls      : ['portal-examples-kind-heading'],
@@ -169,17 +193,41 @@ class GroupPage extends Container {
      * @summary Writes the group's title, count and sentence into the heading.
      */
     updateHeading() {
-        const me            = this,
-              {group}       = me,
-              heading       = me.down({reference: 'group-heading'}),
-              [title, line] = heading.vdom.cn;
+        const me                = this,
+              {group}           = me,
+              heading           = me.down({reference: 'group-heading'}),
+              emptyState        = me.down({reference: 'group-empty'}),
+              [title, line]     = heading.vdom.cn,
+              total             = group.count + group.crossCount,
+              environmentFilter = me.getStateProvider()?.getData('environmentFilter') || 'all';
 
         title.text = group.title;
         line.text  = [ExampleGroup.countLabel(group), group.sentence].filter(Boolean).join(' · ');
         heading.update();
 
+        if (total === 0) {
+            const scope = environmentFilter === 'phone' ? 'phone-ready' : 'desktop-only',
+                  other = environmentFilter === 'phone' ? 'desktop-only' : 'phone-ready';
+
+            emptyState?.set({
+                description: environmentFilter === 'all'
+                    ? 'Switch to All to see available examples.'
+                    : `All examples in this group are ${other}. Switch to All to see them.`,
+                hidden: false,
+                text  : environmentFilter === 'all'
+                    ? `No examples in ${group.title}.`
+                    : `No ${scope} examples in ${group.title}.`
+            });
+
+            me.down({reference: 'cards-heading'}).hidden = true;
+            me.down({reference: 'tiles-heading'}).hidden = true;
+            return
+        }
+
+        emptyState && (emptyState.hidden = true);
+
         // Each kind gets its heading only when the page shows both
-        const both = group.tileCount > 0 && group.count + group.crossCount > group.tileCount;
+        const both = group.tileCount > 0 && total > group.tileCount;
 
         me.down({reference: 'cards-heading'}).hidden = !both;
         me.down({reference: 'tiles-heading'}).set({hidden: !both, text: group.tileHeading || 'Components'})
