@@ -1,9 +1,118 @@
 .portal-about-container {
     overflow-y: auto;
-    padding   : 0 3em 3em 3em;
+    padding   : 0 3em 4em 3em;
+
+    > * {
+        flex-shrink: 0;
+    }
+
+    > h1 {
+        margin: 0.6em 0 0.35em;
+    }
 
     .portal-about-story {
+        margin    : 0;
         max-width : 760px;
         text-align: center;
+    }
+
+    .portal-about-section-heading {
+        margin    : 1.1em 0 0.25em;
+        text-align: center;
+    }
+
+    .portal-about-section-heading-secondary {
+        margin-top: 2.25em;
+    }
+
+    .portal-about-roster-note {
+        color     : var(--neo-portal-muted-color);
+        font-size : 0.95rem;
+        margin    : 0 0 1em;
+        max-width : 780px;
+        text-align: center;
+    }
+
+    .portal-about-grid {
+        display              : grid;
+        flex                 : none;
+        gap                  : 1.25em;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-top           : 1.5em;
+        max-width            : 1120px;
+        width                : 100%;
+
+        > .portal-about-member-container {
+            margin    : 0;
+            max-width : none;
+            min-height: 0;
+            min-width : 0;
+            padding   : 1.25em 1.5em;
+            width     : 100%;
+
+            .portal-profile-component {
+                align-items: center;
+
+                .portal-profile-picture {
+                    height      : 92px;
+                    margin-right: 1.25em;
+                    width       : 92px;
+                }
+
+                .portal-profile-content {
+                    margin-top: 0;
+                    min-width : 0;
+                }
+
+                .portal-profile-header {
+                    padding-right: 3em;
+                }
+
+                h2.portal-profile-name {
+                    font-size     : 1.35rem;
+                    margin        : 0;
+                    padding-bottom: 0;
+                }
+            }
+
+            .portal-profiles {
+                right: 0.5em;
+                top  : 0.5em;
+
+                .portal-profile {
+                    font-size: 1.5em;
+                }
+            }
+        }
+    }
+
+    @media (max-width: 820px) {
+        .portal-about-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    @media (max-width: 600px) {
+        padding: 0 1em 3em 1em;
+
+        .portal-about-grid > .portal-about-member-container {
+            min-height: 0;
+            padding   : 1em 1.15em;
+
+            .portal-profile-component {
+                align-items   : center;
+                flex-direction: row;
+
+                .portal-profile-picture {
+                    height      : 68px;
+                    margin-right: 1em;
+                    width       : 68px;
+                }
+
+                .portal-profile-content {
+                    margin-top: 0;
+                }
+            }
+        }
     }
 }
