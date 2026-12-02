@@ -1,4 +1,5 @@
 :where(.neo-theme-euclid-light, .neo-theme-euclid-dark) {
+    --neo-portal-accent-color                            : light-dark(var(--neo-color-text-accent), var(--neo-color-text-default));
     --neo-portal-glass-card-background-color            : var(--neo-color-background-surface-raised);
     --neo-portal-glass-card-border                      : var(--neo-border-width-thin) solid var(--neo-color-border-default);
     --neo-portal-glass-card-border-color-hover          : var(--neo-color-border-accent);
