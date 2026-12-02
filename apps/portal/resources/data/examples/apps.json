@@ -213,5 +213,26 @@
             "dist_prod": "dist/production/examples/theme/patternRoom/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "copper-signal-desk",
+        "family": "apps",
+        "order": 1346,
+        "component": "Theme",
+        "name": "Copper Signal Desk",
+        "environments": ["Desktop", "Mobile"],
+        "image": "devmode/copper-signal-desk-14.jpg",
+        "hasLightCover": true,
+        "feature": "A synthetic field-recording waveform with timed cues and independent notes.",
+        "lookFor": "Select a cue to highlight its range, then switch schemes with an unsaved note in the editor.",
+        "keywords": ["waveform", "cue", "field recording", "notes", "theme", "Copper Threshold"],
+        "sourceUrl": "examples/theme/copperSignalDesk",
+        "urls": {
+            "devmode": "examples/theme/copperSignalDesk/index.html",
+            "dist_dev": "dist/development/examples/theme/copperSignalDesk/index.html",
+            "dist_esm": "dist/esm/examples/theme/copperSignalDesk/index.html",
+            "dist_prod": "dist/production/examples/theme/copperSignalDesk/index.html"
+        },
+        "hiddenIn": []
     }
 ]
