@@ -508,7 +508,7 @@ test.describe('Tests scope classifier — the outputs the changes job actually d
 
             expect(gate.name).toBe(tier.context);
             expect(gate.needs).toEqual(['changes', tier.job]);
-            expect(String(gate.if)).toContain('always()');
+            expect(String(gate.if)).toBe("${{ always() && !cancelled() && github.event_name != 'workflow_dispatch' }}");
             expect(step.env).toEqual({
                 CLASSIFIER    : '${{ needs.changes.result }}',
                 [tier.verdict]: `\${{ needs.changes.outputs.${tier.output} }}`,
