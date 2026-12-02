@@ -1,0 +1,381 @@
+.signal-desk {
+    background : var(--neo-signal-canvas-background-color);
+    box-sizing : border-box;
+    color      : var(--neo-signal-text-color);
+    font-family: var(--neo-signal-font-family);
+    overflow   : auto;
+    padding    : 0 clamp(16px, 5vw, 72px) 40px;
+
+    .signal-mast,
+    .signal-workspace {
+        margin-inline: auto;
+        max-width    : 1240px;
+        width        : 100%;
+    }
+
+    .signal-mast,
+    .signal-workspace,
+    .signal-layout,
+    .signal-recording,
+    .signal-cue-list,
+    .signal-cue-row,
+    .signal-editor-actions {
+        background-color: transparent;
+        padding          : 0;
+    }
+
+    .signal-mast {
+        align-items    : center;
+        border-bottom  : 1px solid var(--neo-signal-divider-border-color);
+        display        : flex;
+        gap            : 12px;
+        justify-content: space-between;
+        min-height     : 68px;
+    }
+
+    .signal-brand,
+    .signal-schemes {
+        align-items: center;
+        display    : flex;
+    }
+
+    .signal-brand {
+        font-size  : 0.94rem;
+        font-weight: 700;
+        gap        : 10px;
+        line-height: 1.15;
+    }
+
+    .signal-brand-mark {
+        display     : inline-block;
+        flex        : 0 0 18px;
+        height      : 13px;
+        position    : relative;
+
+        &::before,
+        &::after {
+            background   : var(--neo-signal-active-border-color);
+            border-radius: 2px;
+            content      : '';
+            height       : 2px;
+            inset-inline-start: 0;
+            position     : absolute;
+        }
+
+        &::before {
+            top  : 3px;
+            width: 18px;
+        }
+
+        &::after {
+            top  : 9px;
+            width: 11px;
+        }
+    }
+
+    .signal-schemes {
+        background   : var(--neo-signal-plot-background-color);
+        border       : 1px solid var(--neo-signal-divider-border-color);
+        border-radius: var(--neo-signal-control-border-radius);
+        gap          : 2px;
+        padding      : 3px;
+
+        > .neo-button {
+            background   : transparent;
+            border       : 1px solid transparent;
+            color        : var(--neo-signal-muted-color);
+            min-height   : 31px;
+            padding      : 2px 10px;
+
+            &:is(.neo-pressed, [aria-pressed='true']) {
+                background : var(--neo-signal-surface-background-color);
+                border-color: var(--neo-signal-divider-border-color);
+                color       : var(--neo-signal-text-color);
+            }
+        }
+    }
+
+    .signal-heading {
+        margin-block: clamp(24px, 4vw, 58px) clamp(18px, 3vw, 34px);
+
+        h1 {
+            font-size     : clamp(2.6rem, 5.2vw, 4.85rem);
+            font-weight   : 700;
+            letter-spacing: -0.052em;
+            line-height   : 0.98;
+            margin        : 8px 0 12px;
+        }
+    }
+
+    .signal-caption,
+    .signal-recording-info,
+    .signal-axis,
+    .signal-cue-time,
+    .signal-cue-meta,
+    .signal-chart-heading > span {
+        font-family: var(--neo-signal-clock-font-family);
+        font-size  : 0.75rem;
+    }
+
+    .signal-caption {
+        color         : var(--neo-signal-brand-color);
+        font-weight   : 700;
+        letter-spacing: 0.09em;
+        margin        : 0;
+        text-transform: uppercase;
+    }
+
+    .signal-recording-info {
+        color : var(--neo-signal-muted-color);
+        margin: 0;
+    }
+
+    .signal-layout {
+        align-items          : start;
+        display              : grid;
+        gap                  : 18px;
+        grid-template-columns: minmax(0, 1fr) minmax(285px, 365px);
+    }
+
+    .signal-recording {
+        display: grid;
+        gap    : 18px;
+        min-width: 0;
+    }
+
+    .signal-surface {
+        background   : var(--neo-signal-surface-background-color);
+        border       : 1px solid var(--neo-signal-divider-border-color);
+        border-radius: var(--neo-signal-panel-border-radius);
+        box-shadow   : var(--neo-signal-panel-box-shadow);
+        min-width    : 0;
+        padding      : clamp(12px, 2vw, 20px);
+
+        h2 {
+            font-size  : 1.1rem;
+            font-weight: 700;
+            margin     : 0;
+        }
+    }
+
+    .signal-chart-heading {
+        align-items    : center;
+        display        : flex;
+        justify-content: space-between;
+        margin-bottom  : 12px;
+
+        > span {
+            color: var(--neo-signal-muted-color);
+        }
+    }
+
+    .signal-waveform {
+        background   : var(--neo-signal-plot-background-color);
+        background-image: repeating-linear-gradient(to right, transparent 0 calc(25% - 1px), var(--neo-signal-divider-border-color) calc(25% - 1px) 25%);
+        border       : 1px solid var(--neo-signal-divider-border-color);
+        border-radius: var(--neo-signal-control-border-radius);
+        height       : clamp(134px, 19.5vw, 232px);
+        overflow     : hidden;
+        position     : relative;
+
+        &::before {
+            background: var(--neo-signal-divider-border-color);
+            content   : '';
+            height    : 1px;
+            inset     : 50% 0 auto;
+            position  : absolute;
+        }
+    }
+
+    .signal-wave-range {
+        background         : var(--neo-signal-range-background-color);
+        border-inline      : 1px solid var(--neo-signal-active-border-color);
+        box-sizing         : border-box;
+        inset-block        : 0;
+        position           : absolute;
+
+        &::before,
+        &::after {
+            background: var(--neo-signal-active-border-color);
+            content   : '';
+            height    : 2px;
+            inset-inline-start: 4px;
+            position  : absolute;
+        }
+
+        &::before {
+            top  : 7px;
+            width: 14px;
+        }
+
+        &::after {
+            top  : 12px;
+            width: 8px;
+        }
+    }
+
+    .signal-wave-bars {
+        align-items          : center;
+        display              : grid;
+        gap                  : clamp(1px, 0.16vw, 3px);
+        grid-template-columns: repeat(var(--neo-signal-sample-count, 1), minmax(0, 1fr));
+        inset                : 12px 0;
+        position             : absolute;
+    }
+
+    .signal-wave-bar {
+        background   : var(--neo-signal-sample-background-color);
+        border-radius: 2px;
+        box-sizing   : border-box;
+        min-width    : 0;
+        opacity      : 0.64;
+    }
+
+    .signal-wave-bar-active {
+        background: var(--neo-signal-sample-background-color-selected);
+        border    : 1px solid var(--neo-signal-active-border-color);
+        opacity   : 1;
+    }
+
+    .signal-axis {
+        color          : var(--neo-signal-muted-color);
+        display        : flex;
+        justify-content: space-between;
+        margin-top     : 8px;
+    }
+
+    .signal-cue-list {
+        display              : grid;
+        gap                  : 6px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-top           : 10px;
+    }
+
+    .signal-cue-row {
+        min-width: 0;
+        position : relative;
+    }
+
+    .signal-cue-row > .signal-cue-button {
+        background       : var(--neo-signal-plot-background-color);
+        border           : 1px solid var(--neo-signal-divider-border-color);
+        border-radius    : var(--neo-signal-control-border-radius);
+        box-sizing       : border-box;
+        color            : var(--neo-signal-text-color);
+        justify-content  : flex-start;
+        min-height       : 38px;
+        padding-inline   : 8px 75px;
+        width            : 100%;
+
+        &:hover {
+            background: var(--neo-signal-control-background-color-hover);
+        }
+
+        &:is(.neo-pressed, [aria-pressed='true']) {
+            background               : var(--neo-signal-range-background-color);
+            border-inline-start-color: var(--neo-signal-active-border-color);
+            border-inline-start-width: 3px;
+            padding-inline-start     : 6px;
+        }
+    }
+
+    .signal-cue-time {
+        color              : var(--neo-signal-muted-color);
+        inset-inline-end   : 7px;
+        pointer-events     : none;
+        position           : absolute;
+        top                : 50%;
+        transform          : translateY(-50%);
+    }
+
+    .signal-cue-button:focus-visible,
+    .signal-schemes > .neo-button:focus-visible {
+        outline       : 2px solid var(--neo-signal-focus-outline-color);
+        outline-offset: 2px;
+    }
+
+    .signal-editor h2 {
+        border-bottom: 1px solid var(--neo-signal-divider-border-color);
+        padding-bottom: 12px;
+    }
+
+    .signal-cue-meta {
+        color : var(--neo-signal-brand-color);
+        margin: 16px 0 5px;
+    }
+
+    .signal-cue-title {
+        font-size  : clamp(1.5rem, 2.8vw, 2.25rem);
+        line-height: 1.12;
+        margin     : 0 0 15px;
+    }
+
+    .signal-notes {
+        width: 100%;
+
+        textarea {
+            box-sizing : border-box;
+            min-height : 146px;
+            resize     : vertical;
+            width      : 100%;
+        }
+    }
+
+    .signal-editor-actions {
+        align-items    : center;
+        display        : flex;
+        flex-wrap      : wrap;
+        gap            : 8px;
+        justify-content: space-between;
+        margin-top     : 12px;
+    }
+
+    .signal-note-state {
+        color    : var(--neo-signal-muted-color);
+        font-size: 0.8rem;
+    }
+
+    @media (max-width: 815px) {
+        .signal-layout {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .signal-mast {
+            min-height: 54px;
+        }
+    }
+
+    @media (max-width: 520px) {
+        .signal-layout,
+        .signal-recording {
+            gap: 12px;
+        }
+
+        .signal-cue-row > .signal-cue-button {
+            align-items  : flex-start;
+            min-height   : 46px;
+            padding-block: 4px 16px;
+            padding-inline-end: 8px;
+        }
+
+        .signal-cue-time {
+            bottom            : 3px;
+            inset-inline-end  : auto;
+            inset-inline-start: 8px;
+            top               : auto;
+            transform         : none;
+        }
+
+        .signal-editor h2 {
+            padding-bottom: 7px;
+        }
+
+        .signal-cue-meta {
+            margin-top: 9px;
+        }
+
+        .signal-notes textarea {
+            min-height: 94px;
+        }
+    }
+}
