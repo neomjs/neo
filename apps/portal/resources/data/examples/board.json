@@ -115,6 +115,7 @@
     {
         "id": "board-card-editor",
         "image": "devmode/board-card-editor-14.jpg",
+        "hasLightCover": true,
         "name": "Edit a card",
         "sourceUrl": "examples/board/cardEditor",
         "urls": {
@@ -133,6 +134,7 @@
     {
         "id": "board-multi-select",
         "image": "devmode/board-multi-select-14.jpg",
+        "hasLightCover": true,
         "name": "Select many, move once",
         "sourceUrl": "examples/board/multiSelect",
         "urls": {

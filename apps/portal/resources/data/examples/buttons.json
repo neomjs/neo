@@ -8,6 +8,7 @@
         "feature": "A right-click on a project file opens its actions at the pointer, and every action changes the list.",
         "lookFor": "Right-click a file to move, star, duplicate or delete it; right-click the free space below the files for a new one.",
         "image": "devmode/context-menu-files-14.jpg",
+        "hasLightCover": true,
         "name": "Context Menu",
         "sourceUrl": "examples/menu/contextFiles",
         "urls": {

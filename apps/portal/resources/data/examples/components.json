@@ -111,6 +111,7 @@
         "feature": "The engine's code editor runs the function component it holds, and runs it again after every edit.",
         "lookFor": "Open Preview and press the counter, then change its text in Source: Preview shows the edited component, and only that one.",
         "image": "devmode/live-preview-14.jpg",
+        "hasLightCover": true,
         "name": "Live Preview",
         "sourceUrl": "examples/code/livePreview",
         "urls": {
