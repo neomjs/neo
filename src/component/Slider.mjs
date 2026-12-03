@@ -871,19 +871,13 @@ class Slider extends Component {
         }
 
         let {thumbIndex} = drag,
+            releaseVal   = me.snapMode === 'release' ? me.dragDisplayValues?.[thumbIndex] : undefined,
             rawValue     = me.dragDisplayValues?.[thumbIndex] ?? me.getValuesArray()[thumbIndex];
 
-        if (me.snapMode === 'release' && me.dragDisplayValues) {
-            let committed = me.dragDisplayValues[thumbIndex];
+        me.dragDisplayValues = null;
+        me.activeDrag        = null;
 
-            me.dragDisplayValues = null;
-            me.activeDrag        = null;
-            me.updateThumbValue(thumbIndex, committed, true)
-        } else {
-            me.dragDisplayValues = null;
-            me.activeDrag        = null;
-            me.syncVdom()
-        }
+        releaseVal !== undefined ? me.updateThumbValue(thumbIndex, releaseVal, true) : me.syncVdom();
 
         me.richTooltip && me.updateRichTooltip(thumbIndex);
 
@@ -1856,29 +1850,27 @@ class Slider extends Component {
             isVertical      = me.orientation === 'vertical',
             committedValues = me.getValuesArray(),
             displayValues   = me.dragDisplayValues || committedValues,
+            isRange         = displayValues.length > 1,
             [track, thumbs] = me.vdom.cn[0].cn,
             [fill, marksEl] = track.cn,
             {min}           = me.getEffectiveRange(),
-            activeMin       = displayValues.length > 1 ? Math.min(displayValues[0], displayValues[1]) : min,
-            activeMax       = displayValues.length > 1 ? Math.max(displayValues[0], displayValues[1]) : displayValues[0],
+            activeMin       = isRange ? Math.min(displayValues[0], displayValues[1]) : min,
+            activeMax       = isRange ? Math.max(displayValues[0], displayValues[1]) : displayValues[0],
             startPct        = me.getPercentForValue(activeMin),
-            endPct          = me.getPercentForValue(activeMax),
-            sizePct         = Math.max(0, endPct - startPct),
+            sizePct         = Math.max(0, me.getPercentForValue(activeMax) - startPct),
             marks           = me.normalizeMarks(),
             mode            = me.tooltipMode,
-            isAlways        = mode === 'always',
-            isActive        = mode === 'active',
             nextCls         = [...me.cls],
             visibilities    = displayValues.map((_, i) =>
-                isAlways || (isActive && (me.activeDrag?.thumbIndex === i || me.focusedThumbIndex === i || me.hoveredThumbIndex === i))
+                (mode === 'always' || (mode === 'active' && (me.activeDrag?.thumbIndex === i || me.focusedThumbIndex === i || me.hoveredThumbIndex === i)))
             ),
-            colliding       = displayValues.length > 1 && visibilities[0] && visibilities[1] &&
+            colliding       = isRange && visibilities[0] && visibilities[1] &&
                 Math.abs(me.getPercentForValue(displayValues[1]) - me.getPercentForValue(displayValues[0])) <= me.tooltipCollisionThreshold,
-            lowThumbIndex   = displayValues.length > 1 && displayValues[0] > displayValues[1] ? 1 : 0;
+            lowThumbIndex   = isRange && displayValues[0] > displayValues[1] ? 1 : 0;
 
         NeoArray.toggle(nextCls, 'neo-dragging', Boolean(me.activeDrag));
         NeoArray.toggle(nextCls, 'neo-has-mark-labels', marks.some(mark => mark.label !== undefined && mark.label !== null && mark.label !== ''));
-        NeoArray.toggle(nextCls, 'neo-range', displayValues.length > 1);
+        NeoArray.toggle(nextCls, 'neo-range', isRange);
         NeoArray.toggle(nextCls, 'neo-tooltip-active', mode === 'active');
         NeoArray.toggle(nextCls, 'neo-tooltip-always', mode === 'always');
 
@@ -1963,18 +1955,10 @@ class Slider extends Component {
         me.pendingChangeThumbIndex = thumbIndex;
 
         try {
-            if (me.isRange()) {
-                let updated = [...values];
+            let next = me.isRange() ? values.map((v, i) => i === thumbIndex ? clamped : v) : clamped;
 
-                updated[thumbIndex] = clamped;
-
-                if (!Neo.isEqual(updated, me.value)) {
-                    me.value = updated
-                } else {
-                    me.syncVdom()
-                }
-            } else if (clamped !== me.value) {
-                me.value = clamped
+            if (!Neo.isEqual(next, me.value)) {
+                me.value = next
             } else {
                 me.syncVdom()
             }
