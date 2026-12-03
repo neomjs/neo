@@ -101,43 +101,45 @@
     }
 }
 
-/* Toast positions (physical viewport corners & slide vectors stay physical) */
-.neo-toast:is(.neo-toast-bl, .neo-toast-bc, .neo-toast-br) {
+/* Toast positions */
+.neo-toast:is(.neo-toast-bottom-start, .neo-toast-bottom-center, .neo-toast-bottom-end) {
     top: auto;
 }
 
-.neo-toast-tr {
-    right: 1rem;
-    left : auto;
-    top  : 1rem;
+.neo-toast-top-end {
+    inset-inline-end  : 1rem;
+    inset-inline-start: auto;
+    top               : 1rem;
 }
 
-.neo-toast-tc {
+.neo-toast-top-center {
     left     : 50%;
     top      : 1rem;
     transform: translateX(-50%);
 }
 
-.neo-toast-tl {
-    left: 1rem;
-    top : 1rem;
+.neo-toast-top-start {
+    inset-inline-end  : auto;
+    inset-inline-start: 1rem;
+    top               : 1rem;
 }
 
-.neo-toast-br {
-    bottom: 1rem;
-    right : 1rem;
-    left  : auto;
+.neo-toast-bottom-end {
+    bottom            : 1rem;
+    inset-inline-end  : 1rem;
+    inset-inline-start: auto;
 }
 
-.neo-toast-bc {
+.neo-toast-bottom-center {
     bottom   : 1rem;
     left     : 50%;
     transform: translateX(-50%);
 }
 
-.neo-toast-bl {
-    bottom: 1rem;
-    left  : 1rem;
+.neo-toast-bottom-start {
+    bottom            : 1rem;
+    inset-inline-end  : auto;
+    inset-inline-start: 1rem;
 }
 
 /* Toast slide-in animation */
@@ -159,7 +161,7 @@
     }
 }
 
-@keyframes neo-toast-slide-left-in {
+@keyframes neo-toast-slide-start-in {
     from {
         transform: translateX(-150%);
     }
@@ -168,7 +170,7 @@
     }
 }
 
-@keyframes neo-toast-slide-right-in {
+@keyframes neo-toast-slide-end-in {
     from {
         transform: translateX(150%);
     }
@@ -186,12 +188,20 @@
     animation: neo-toast-slide-up-in 0.25s ease-out;
 }
 
-.neo-toast-slide-left-in {
-    animation: neo-toast-slide-left-in 0.25s ease-out;
+.neo-toast-slide-start-in {
+    animation: neo-toast-slide-start-in 0.25s ease-out;
+
+    &:where(:dir(rtl)) {
+        animation-name: neo-toast-slide-end-in;
+    }
 }
 
-.neo-toast-slide-right-in {
-    animation: neo-toast-slide-right-in 0.25s ease-out;
+.neo-toast-slide-end-in {
+    animation: neo-toast-slide-end-in 0.25s ease-out;
+
+    &:where(:dir(rtl)) {
+        animation-name: neo-toast-slide-start-in;
+    }
 }
 
 /* Toast fade-out animation */

@@ -10,11 +10,11 @@ import NeoArray from '../util/Array.mjs';
 class Toast extends Manager {
     /**
      * Valid values for positions
-     * @member {String[]} positions=['tl','tc','tr','bl','bc','br']
+     * @member {String[]} positions=['bottom-center','bottom-end','bottom-start','top-center','top-end','top-start']
      * @protected
      * @static
      */
-    static positions = ['tl', 'tc', 'tr', 'bl', 'bc', 'br']
+    static positions = ['bottom-center', 'bottom-end', 'bottom-start', 'top-center', 'top-end', 'top-start']
 
     static config = {
         /**
@@ -68,7 +68,7 @@ class Toast extends Manager {
         let me = this;
 
         if (toast.position && !Toast.positions.includes(toast.position)) {
-            Neo.logError('[Neo.manager.Toast] Supported values for slideDirection are: tl, tc, tr, bl, bc, br');
+            Neo.logError(`[Neo.manager.Toast] Supported values for position are: ${Toast.positions.join(', ')}`);
             return null
         }
 
@@ -92,14 +92,11 @@ class Toast extends Manager {
     }
 
     /**
-     * @summary Creates a fresh map of toast position arrays (`bc`, `bl`, `br`, `tc`, `tl`, `tr`).
+     * @summary Creates a fresh map of toast position arrays keyed by {@link #positions}.
      * @returns {Object}
      */
     createPositionMap() {
-        return {
-            bc: [], bl: [], br: [],
-            tc: [], tl: [], tr: []
-        }
+        return Object.fromEntries(Toast.positions.map(position => [position, []]))
     }
 
     /**
@@ -227,7 +224,7 @@ class Toast extends Manager {
         let {appName, position} = toast,
             positionArray       = me.running[appName]?.[position] ?? [],
             margin              = me.defaultMargin,
-            moveTo              = position.substring(0, 1) === 't' ? 'top' : 'bottom',
+            moveTo              = position.startsWith('top-') ? 'top' : 'bottom',
             realms              = new Map(),
             component, componentId;
 

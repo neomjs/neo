@@ -8,14 +8,16 @@ import Neo from '../../../../src/Neo.mjs';
 import * as core from '../../../../src/core/_export.mjs';
 import ToastManager from '../../../../src/manager/Toast.mjs';
 
-test('returns null for invalid position', () => {
-    const result = ToastManager.createToast({
-        position: 'xx',
-        msg: 'hi',
-        appName: 'A'
-    });
+test('returns null for invalid or removed legacy physical positions', () => {
+    for (const position of ['xx', 'tl', 'tc', 'tr', 'bl', 'bc', 'br']) {
+        const result = ToastManager.createToast({
+            position,
+            msg    : 'hi',
+            appName: 'A'
+        });
 
-    expect(result).toBeNull();
+        expect(result, `position "${position}"`).toBeNull();
+    }
 });
 
 test('returns null when msg is missing', () => {
@@ -50,15 +52,15 @@ test('has the expected default configuration', () => {
     expect(ToastManager.maxToasts).toBe(3);
     expect(ToastManager.running).toEqual({});
     expect(ToastManager.createPositionMap()).toEqual({
-        bc: [], bl: [], br: [],
-        tc: [], tl: [], tr: []
+        'bottom-center': [], 'bottom-end': [], 'bottom-start': [],
+        'top-center'   : [], 'top-end'   : [], 'top-start'   : []
     });
 });
 
 test('tracks running toasts per appName, enforces maxToasts per windowId realm, stacks realms concurrently, and deletes empty app entries', async () => {
     const
         rectCalls = [],
-        makeToast = ({id, appName, windowId, position = 'tr', height = 50}) => ({
+        makeToast = ({id, appName, windowId, position = 'top-end', height = 50}) => ({
             id,
             appName,
             windowId,
@@ -91,7 +93,7 @@ test('tracks running toasts per appName, enforces maxToasts per windowId realm, 
         ToastManager.register(w2b);
 
         // Window 1 is capped at maxToasts=3 (w1d stays queued), while window 2 still admits w2a and w2b
-        expect(ToastManager.running.MultiWinApp.tr).toEqual([
+        expect(ToastManager.running.MultiWinApp['top-end']).toEqual([
             'toast-w2-b', 'toast-w2-a', 'toast-w1-c', 'toast-w1-b', 'toast-w1-a'
         ]);
         expect(w1a.running).toBe(true);
@@ -122,7 +124,7 @@ test('tracks running toasts per appName, enforces maxToasts per windowId realm, 
         ToastManager.removeToast(w1a.id);
         ToastManager.unregister(w1a);
         expect(w1d.running).toBe(true);
-        expect(ToastManager.running.MultiWinApp.tr).toEqual([
+        expect(ToastManager.running.MultiWinApp['top-end']).toEqual([
             'toast-w1-d', 'toast-w2-b', 'toast-w2-a', 'toast-w1-c', 'toast-w1-b'
         ]);
 
