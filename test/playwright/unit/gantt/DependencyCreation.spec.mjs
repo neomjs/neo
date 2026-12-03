@@ -70,10 +70,10 @@ test('summary and milestone bars identify the record they represent, and milesto
 
         expect(milestoneBar.cls).toContain('neo-gantt-bar-milestone');
         expect(milestoneBar.style).toMatchObject({
-            height: '22px',
-            left  : `${dateOffset - 11}px`,
-            top   : 'calc(50% - 11px)',
-            width : '22px'
+            height          : '22px',
+            insetInlineStart: `${dateOffset - 11}px`,
+            top             : 'calc(50% - 11px)',
+            width           : '22px'
         });
         expect(diamond).toMatchObject({
             tag    : 'svg',

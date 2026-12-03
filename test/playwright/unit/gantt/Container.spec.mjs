@@ -424,9 +424,9 @@ test.describe('Neo.gantt.Container', () => {
         expect(rowBands.length).toBe(2);
         expect(headerBands.length).toBe(2);
         expect(rowBands[0].data.dayKey).toBe('2026-11-14');
-        expect(rowBands[0].style).toMatchObject({left: '1440px', width: '1440px'});
+        expect(rowBands[0].style).toMatchObject({insetInlineStart: '1440px', width: '1440px'});
         expect(rowBands[1].data.dayKey).toBe('2026-11-18');
-        expect(rowBands[1].style).toMatchObject({left: '4320px', width: '720px'});
+        expect(rowBands[1].style).toMatchObject({insetInlineStart: '4320px', width: '720px'});
 
         const events = [];
         gantt.on('taskChange', payload => events.push(payload));

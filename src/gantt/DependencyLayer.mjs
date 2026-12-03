@@ -120,7 +120,7 @@ class DependencyLayer extends Component {
          * @member {Object} _vdom
          */
         _vdom:
-        {style: {left: '0px', pointerEvents: 'none', position: 'absolute', top: '0px'}}
+        {style: {insetInlineStart: '0px', pointerEvents: 'none', position: 'absolute', top: '0px'}}
     }
 
     /**
@@ -476,7 +476,7 @@ class DependencyLayer extends Component {
             hasProjectedWindow: this.#hasProjectedWindow,
             projectedMaxPx    : this.#projectedMaxPx,
             projectedMinPx    : this.#projectedMinPx,
-            scrollLeft        : (Number(scrollLeft) || 0) - (this.axisLeft || 0),
+            scrollLeft        : Math.abs(Number(scrollLeft) || 0) - (this.axisLeft || 0),
             timeAxis          : this.timeAxis,
             viewportWidth     : viewportWidth || 1200
         })
@@ -544,7 +544,7 @@ class DependencyLayer extends Component {
             halfBar    = rowHeight * (50 - marginPct) / 100,
             totalWidth = Math.max(1, axis.totalSize || 1),
             // Clamped as the scroll guard clamps it, so both read the same visible axis
-            axisScroll = Math.max(0, (me.scrollLeft || 0) - (me.axisLeft || 0)),
+            axisScroll = Math.max(0, Math.abs(me.scrollLeft || 0) - (me.axisLeft || 0)),
             minPx      = Math.max(0, axisScroll - (me.bufferPx || 0)),
             maxPx      = Math.min(totalWidth, axisScroll + Math.max(1, me.viewportWidth || 1200) + (me.bufferPx || 0)),
             indexById  = new Map(),
@@ -713,7 +713,7 @@ class DependencyLayer extends Component {
                 ` data-to-id="${esc(p.data.toId)}" data-type="${esc(p.data.type)}"` +
                 `${p.data.highlighted ? ' data-highlighted="true"' : ''}></path>`
             ).join(''),
-            nextLeft        = `${me.axisLeft || 0}px`,
+            nextStart       = `${me.axisLeft || 0}px`,
             nextWidth       = `${totalWidth}px`,
             nextHeight      = `${totalHeight}px`,
             nextHtml        =
@@ -728,13 +728,13 @@ class DependencyLayer extends Component {
                 `</marker>` +
                 `</defs>${pathHtml}</svg>`,
             overflowY       = Number.isFinite(me.#pageHeight) ? 'clip' : null,
-            changed         = vdom.style.left !== nextLeft || vdom.style.width !== nextWidth || vdom.style.height !== nextHeight ||
+            changed         = vdom.style.insetInlineStart !== nextStart || vdom.style.width !== nextWidth || vdom.style.height !== nextHeight ||
                 vdom.html !== nextHtml || (vdom.style.overflowY ?? null) !== overflowY;
 
-        me.arrows         = paths;
-        vdom.style.left   = nextLeft;
-        vdom.style.width  = nextWidth;
-        vdom.style.height = nextHeight;
+        me.arrows                   = paths;
+        vdom.style.insetInlineStart = nextStart;
+        vdom.style.width            = nextWidth;
+        vdom.style.height           = nextHeight;
         if (overflowY) vdom.style.overflowY = overflowY;
         else delete vdom.style.overflowY;
         vdom.html         = nextHtml;

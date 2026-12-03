@@ -283,8 +283,8 @@ test.describe('Grid Pooling & Fixed-DOM-Order', () => {
         const updates = deltas.filter(d => d.style || d.textContent || d.innerHTML);
         expect(updates.length).toBeGreaterThan(0);
 
-        // Verify 'left' style updates (cell positioning)
-        const leftUpdates = updates.filter(d => d.style?.left);
+        // Verify 'insetInlineStart' style updates (cell positioning)
+        const leftUpdates = updates.filter(d => d.style?.insetInlineStart);
         // Verify content updates (recycling)
         const contentUpdates = updates.filter(d => d.textContent || d.innerHTML || (d.action === 'updateVtext' && d.value));
 

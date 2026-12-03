@@ -18,6 +18,10 @@
 
     &.neo-last-column {
         box-shadow: 1px 0 var(--neo-grid-container-border-color), inset 0 -1px var(--neo-grid-container-border-color);
+
+        &:dir(rtl) {
+            box-shadow: -1px 0 var(--neo-grid-container-border-color), inset 0 -1px var(--neo-grid-container-border-color);
+        }
     }
 }
 
@@ -32,6 +36,16 @@
     box-sizing: border-box;
     height    : 100%;
     position  : relative;
+
+    &:dir(rtl) {
+        background-image: repeating-linear-gradient(
+            to left,
+            transparent 0,
+            transparent calc(var(--neo-timeline-gridline-step, 120px) - 1px),
+            var(--neo-timeline-gridline-color) calc(var(--neo-timeline-gridline-step, 120px) - 1px),
+            var(--neo-timeline-gridline-color) var(--neo-timeline-gridline-step, 120px)
+        );
+    }
 }
 
 .neo-timeline-non-working {
@@ -47,15 +61,14 @@
 
 /* The current time (TimeAxis#now), drawn beneath the bars so it never crosses a title */
 .neo-timeline-now {
-    background    : var(--neo-timeline-now-color);
-    bottom        : 0;
-    /* Physical margin-left pairs with JS style.left for 2px now-line centering */
-    margin-left   : -1px;
-    pointer-events: none;
-    position      : absolute;
-    top           : 0;
-    width         : 2px;
-    z-index       : 0;
+    background         : var(--neo-timeline-now-color);
+    bottom             : 0;
+    margin-inline-start: -1px;
+    pointer-events     : none;
+    position           : absolute;
+    top                : 0;
+    width              : 2px;
+    z-index            : 0;
 }
 
 .neo-timeline-bar {
@@ -98,28 +111,26 @@
     }
 
     .neo-timeline-bar-progress {
-        background    : var(--neo-timeline-bar-progress-background);
-        bottom        : 0;
-        /* Physical left: progress anchors to JS time-axis start edge */
-        left          : 0;
-        pointer-events: none;
-        position      : absolute;
-        top           : 0;
+        background        : var(--neo-timeline-bar-progress-background);
+        bottom            : 0;
+        inset-inline-start: 0;
+        pointer-events    : none;
+        position          : absolute;
+        top               : 0;
     }
 
     /* While the bar's start is scrolled out, the title moves into its visible part:
        the body's scroll offset, less the track's and the bar's offsets, keeping 48px of the bar */
     .neo-timeline-bar-label {
-        --neo-timeline-bar-label-shift: clamp(0px, calc(var(--neo-grid-scroll-left, 0px) - var(--neo-timeline-track-x, 0px) - var(--neo-timeline-bar-left, 0px)), calc(var(--neo-timeline-bar-width, 0px) - 48px));
+        --neo-timeline-bar-label-shift: clamp(0px, calc(max(var(--neo-grid-scroll-left, 0px), var(--neo-grid-scroll-left, 0px) * -1) - var(--neo-timeline-track-x, 0px) - var(--neo-timeline-bar-left, 0px)), calc(var(--neo-timeline-bar-width, 0px) - 48px));
 
-        /* Physical left pairs with --neo-grid-scroll-left / --neo-timeline-bar-left */
-        left         : var(--neo-timeline-bar-label-shift);
-        max-width    : calc(100% - var(--neo-timeline-bar-label-shift));
-        overflow     : hidden;
-        position     : relative;
-        text-overflow: ellipsis;
-        white-space  : nowrap;
-        z-index      : 1;
+        inset-inline-start: var(--neo-timeline-bar-label-shift);
+        max-width         : calc(100% - var(--neo-timeline-bar-label-shift));
+        overflow          : hidden;
+        position          : relative;
+        text-overflow     : ellipsis;
+        white-space       : nowrap;
+        z-index           : 1;
     }
 
     .neo-timeline-bar-handle {
@@ -130,15 +141,14 @@
         width   : 6px;
         z-index : 2;
 
-        /* Physical left/right follow the left-to-right time axis and EventDragZone clientX coordinates */
         &.neo-resizable-start {
-            cursor: ew-resize;
-            left  : 0;
+            cursor            : ew-resize;
+            inset-inline-start: 0;
         }
 
         &.neo-resizable-end {
-            cursor: ew-resize;
-            right : 0;
+            cursor          : ew-resize;
+            inset-inline-end: 0;
         }
     }
 }

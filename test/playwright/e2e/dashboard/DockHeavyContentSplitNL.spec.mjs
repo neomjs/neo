@@ -109,7 +109,7 @@ test.describe('standalone dock: heavy split content', () => {
             key && visible(rect) && cellRows.push({
                 key, dataField: node.getAttribute('data-field'),
                 visualX : rect.left, visualW: rect.width,
-                contentX: parseFloat(node.style.left), layoutW: parseFloat(getComputedStyle(node).width)
+                contentX: parseFloat(node.style.insetInlineStart || node.style.left), layoutW: parseFloat(getComputedStyle(node).width)
             })
         });
         headerRows.forEach(value => {headers[value.key] = value});

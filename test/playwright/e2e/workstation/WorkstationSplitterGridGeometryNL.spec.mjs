@@ -94,7 +94,7 @@ test.describe('Workstation splitter drags: grid geometry stays attributable (#16
                     dataField: c.getAttribute('data-field'),
                     visualX  : r.left,
                     visualW  : r.width,
-                    contentX : parseFloat(c.style.left),
+                    contentX : parseFloat(c.style.insetInlineStart || c.style.left),
                     layoutW  : parseFloat(getComputedStyle(c).width)
                 })
             }

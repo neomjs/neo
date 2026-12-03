@@ -259,7 +259,7 @@ test.describe('grid column resize — header/cell width sync', () => {
         const {body, headerToolbar} = grid;
 
         expect(getCellStyle(body, 'col1').width).toBe('100px');
-        expect(getCellStyle(body, 'col2').left).toBe('100px');
+        expect(getCellStyle(body, 'col2').insetInlineStart).toBe('100px');
 
         // What Resizable#onDragEnd does: commit the new width onto the header button, then hand the
         // geometry to the body.
@@ -276,7 +276,7 @@ test.describe('grid column resize — header/cell width sync', () => {
         // ...and every following column shifts by the same delta. Asserting the neighbour's `left`
         // (not just the resized column's width) is what makes this a geometry check rather than a
         // single-property one: a partial repaint would leave col2 overlapping col1.
-        expect(getCellStyle(body, 'col2').left).toBe('250px')
+        expect(getCellStyle(body, 'col2').insetInlineStart).toBe('250px')
     });
 
     test('REGRESSION: shrinking a column pulls the cells back in as well', async () => {
@@ -288,7 +288,7 @@ test.describe('grid column resize — header/cell width sync', () => {
         await grid.timeout(20);
 
         expect(getCellStyle(body, 'col1').width).toBe('60px');
-        expect(getCellStyle(body, 'col2').left).toBe('60px')
+        expect(getCellStyle(body, 'col2').insetInlineStart).toBe('60px')
     });
 
     test('REGRESSION: passSizeToBody(false, false) skips redundant refreshColumns on bit-for-bit identical geometry but repaints on any sub-pixel change', async () => {
@@ -318,7 +318,7 @@ test.describe('grid column resize — header/cell width sync', () => {
 
             expect(refreshes).toBe(2);
             expect(getCellStyle(body, 'col1').width).toBe('100.5px');
-            expect(getCellStyle(body, 'col2').left).toBe('100.5px')
+            expect(getCellStyle(body, 'col2').insetInlineStart).toBe('100.5px')
         } finally {
             body.refreshColumns = originalRefresh
         }

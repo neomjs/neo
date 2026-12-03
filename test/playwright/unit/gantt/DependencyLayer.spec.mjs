@@ -226,3 +226,40 @@ test('links into and out of a milestone meet the left and right points of its di
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }
 });
+
+test('uses insetInlineStart for axisLeft and honors negative RTL scrollLeft offsets', () => {
+    const date  = x => new Date(epoch + x * 60_000);
+    const task  = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    const store = Neo.create(TaskStore, {data: [task('a', 10, 20), task('b', 30, 40)]});
+    const links = Neo.create(DependencyStore, {data: [{id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(4000), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {
+        appName,
+        taskStore      : store,
+        dependencyStore: links,
+        timeAxis       : axis,
+        axisLeft       : 800,
+        bufferPx       : 40,
+        scrollLeft     : -50,
+        viewportWidth  : 1000
+    });
+    const project     = layer.project.bind(layer);
+    let   projections = 0;
+
+    try {
+        project();
+        expect(layer.vdom.style.insetInlineStart).toBe('800px');
+
+        layer.project = () => (projections++, project());
+
+        // Negative RTL scroll stays inside [0, 1040] until |scrollLeft| - axisLeft exceeds bufferPx (40).
+        layer.scrollLeft = -839;
+        expect(layer.needsReprojection(-839)).toBe(false);
+        expect(projections).toBe(0);
+
+        layer.scrollLeft = -841;
+        expect(projections).toBe(1)
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});

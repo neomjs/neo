@@ -1819,7 +1819,7 @@ class GridBody extends Component {
                         if (pos) {
                             // Blindly apply the cache. If it's a preceding column,
                             // pos.x is unchanged and the VDOM engine ignores the delta.
-                            cell.style.left = pos.x + 'px'
+                            cell.style.insetInlineStart = pos.x + 'px'
                         }
                     }
                 }
@@ -1865,12 +1865,12 @@ class GridBody extends Component {
      * @param {Boolean} [force=false]
      */
     updateMountedAndVisibleColumns(force = false) {
-        let me = this,
+        let me                                                                                   = this,
             { bufferColumnRange, cellPoolSize, columnPositions, mountedColumns, visibleColumns } = me,
-            i = 0,
-            countColumns = columnPositions.getCount(),
-            endIndex = countColumns - 1,
-            x = me.scrollLeft,
+            i                                                                                    = 0,
+            countColumns                                                                         = columnPositions.getCount(),
+            endIndex                                                                             = countColumns - 1,
+            x                                                                                    = Math.abs(me.scrollLeft || 0),
             column, newPoolSize, startIndex = 0;
 
         if (countColumns < 1) {

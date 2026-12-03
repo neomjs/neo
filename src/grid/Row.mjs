@@ -555,8 +555,8 @@ class Row extends Component {
 
                         // Update position
                         if (columnPosition) {
-                            oldNode.style.left  = columnPosition.x + 'px';
-                            oldNode.style.width = columnPosition.width + 'px';
+                            oldNode.style.insetInlineStart = columnPosition.x + 'px';
+                            oldNode.style.width            = columnPosition.width + 'px';
                             // Reset visibility in case it was hidden by drag
                             if (!columnPosition.hidden) {
                                 oldNode.style.visibility = null
@@ -585,8 +585,8 @@ class Row extends Component {
 
                 cellConfig.style = {
                     ...cellConfig.style,
-                    left : columnPosition.x     + 'px',
-                    width: columnPosition.width + 'px'
+                    insetInlineStart: columnPosition.x     + 'px',
+                    width           : columnPosition.width + 'px'
                 };
 
                 // Happens during a column header drag OP, when leaving the painted range
@@ -644,8 +644,8 @@ class Row extends Component {
                             oldNode['aria-colindex'] = i + 1 + ariaColumnOffset;
 
                             if (columnPosition) {
-                                oldNode.style.left  = columnPosition.x + 'px';
-                                oldNode.style.width = columnPosition.width + 'px';
+                                oldNode.style.insetInlineStart = columnPosition.x + 'px';
+                                oldNode.style.width            = columnPosition.width + 'px';
 
                                 if (isMounted || column.locked) {
                                     if (columnPosition.hidden) {
@@ -684,8 +684,8 @@ class Row extends Component {
 
                     cellConfig.style = {
                         ...cellConfig.style,
-                        left : columnPosition.x     + 'px',
-                        width: columnPosition.width + 'px'
+                        insetInlineStart: columnPosition.x     + 'px',
+                        width           : columnPosition.width + 'px'
                     };
 
                     // Visibility Logic

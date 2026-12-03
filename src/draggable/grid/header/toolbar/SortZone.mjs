@@ -854,13 +854,13 @@ class SortZone extends BaseSortZone {
             columnPositions.move(index1, index2);
 
             column1Cells.forEach(node => {
-                node.style.left = column1Position.x + 'px';
-                node.style.width = column1Position.width + 'px'
+                node.style.insetInlineStart = column1Position.x + 'px';
+                node.style.width            = column1Position.width + 'px'
             });
 
             column2Cells.forEach(node => {
-                node.style.left = column2Position.x + 'px';
-                node.style.width = column2Position.width + 'px'
+                node.style.insetInlineStart = column2Position.x + 'px';
+                node.style.width            = column2Position.width + 'px'
             });
 
             // Force a deep update to propagate Row component VDOM changes (position) to the worker.

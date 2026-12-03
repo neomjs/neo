@@ -9,14 +9,16 @@ const EXAMPLE_URL = '/examples/grid/lockedColumns/index.html';
  * @returns {Promise<{
  *     cellBorderLeftColor: String,
  *     cellBorderLeftWidth: String,
+ *     cellBorderRightColor: String,
+ *     cellBorderRightWidth: String,
  *     cellLeft: Number,
  *     cellWidth: Number,
  *     headerBorderLeftColor: String,
  *     headerBorderLeftWidth: String,
  *     headerBorderRightColor: String,
+ *     headerBorderRightWidth: String,
  *     headerLeft: Number,
- *     headerWidth: Number,
- *     seamColorMatches: Boolean
+ *     headerWidth: Number
  * }>}
  */
 async function probeLockedEndSeam(page, dir) {
@@ -48,30 +50,41 @@ async function probeLockedEndSeam(page, dir) {
         return {
             cellBorderLeftColor   : cellStyle.borderLeftColor,
             cellBorderLeftWidth   : cellStyle.borderLeftWidth,
+            cellBorderRightColor  : cellStyle.borderRightColor,
+            cellBorderRightWidth  : cellStyle.borderRightWidth,
             cellLeft              : headerRect.x === cellRect.x ? cellRect.x : Math.round(cellRect.x),
             cellWidth             : Math.round(cellRect.width),
             headerBorderLeftColor : headerStyle.borderLeftColor,
             headerBorderLeftWidth : headerStyle.borderLeftWidth,
             headerBorderRightColor: headerStyle.borderRightColor,
+            headerBorderRightWidth: headerStyle.borderRightWidth,
             headerLeft            : headerRect.x === cellRect.x ? headerRect.x : Math.round(headerRect.x),
-            headerWidth           : Math.round(headerRect.width),
-            seamColorMatches      : headerStyle.borderLeftColor === cellStyle.borderLeftColor
+            headerWidth           : Math.round(headerRect.width)
         }
     })
 }
 
 test.describe('Locked-end header and body seam alignment', () => {
     for (const dir of ['ltr', 'rtl']) {
-        test(`in ${dir.toUpperCase()}, the Updated header and first-row cell paint the same left seam at the same x`, async ({page}) => {
+        test(`in ${dir.toUpperCase()}, the Updated header and first-row cell paint the same inline-start seam at the same x`, async ({page}) => {
             const seam = await probeLockedEndSeam(page, dir);
 
             expect(Math.abs(seam.headerLeft - seam.cellLeft), 'header and cell align on x').toBeLessThanOrEqual(1);
             expect(Math.abs(seam.headerWidth - seam.cellWidth), 'header and cell share width').toBeLessThanOrEqual(1);
-            expect(seam.cellBorderLeftWidth, 'body locked-end cell draws 1px left seam').toBe('1px');
-            expect(seam.headerBorderLeftWidth, 'header locked-end button draws 1px left seam').toBe('1px');
-            expect(seam.headerBorderLeftColor, 'header left seam is opaque').not.toBe('rgba(0, 0, 0, 0)');
-            expect(seam.seamColorMatches, 'header and body paint matching left seam color').toBe(true);
-            expect(seam.headerBorderRightColor, 'single locked-end header does not paint opposite right border').toBe('rgba(0, 0, 0, 0)')
+
+            if (dir === 'rtl') {
+                expect(seam.cellBorderRightWidth, 'body locked-end cell draws 1px right (inline-start) seam').toBe('1px');
+                expect(seam.headerBorderRightWidth, 'header locked-end button draws 1px right (inline-start) seam').toBe('1px');
+                expect(seam.headerBorderRightColor, 'header right seam is opaque').not.toBe('rgba(0, 0, 0, 0)');
+                expect(seam.headerBorderRightColor, 'header and body paint matching right seam color').toBe(seam.cellBorderRightColor);
+                expect(seam.headerBorderLeftColor, 'single locked-end header does not paint opposite left border').toBe('rgba(0, 0, 0, 0)')
+            } else {
+                expect(seam.cellBorderLeftWidth, 'body locked-end cell draws 1px left (inline-start) seam').toBe('1px');
+                expect(seam.headerBorderLeftWidth, 'header locked-end button draws 1px left (inline-start) seam').toBe('1px');
+                expect(seam.headerBorderLeftColor, 'header left seam is opaque').not.toBe('rgba(0, 0, 0, 0)');
+                expect(seam.headerBorderLeftColor, 'header and body paint matching left seam color').toBe(seam.cellBorderLeftColor);
+                expect(seam.headerBorderRightColor, 'single locked-end header does not paint opposite right border').toBe('rgba(0, 0, 0, 0)')
+            }
         })
     }
 });

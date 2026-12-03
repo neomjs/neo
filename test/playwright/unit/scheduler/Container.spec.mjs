@@ -846,4 +846,83 @@ test.describe('Neo.scheduler.Container', () => {
         expect(borrowedAxis.isDestroyed).not.toBe(true);
         borrowedStore.destroy(); borrowedAxis.destroy(); resources.destroy()
     });
+
+    test('onBarKeyDown refreshes active writing direction when mounted and serializes rapid arrow steps', async () => {
+        const
+            resourceStore = Neo.create(Store, {
+                keyProperty: 'id',
+                model      : {fields: [{name: 'id', type: 'String'}, {name: 'name', type: 'String'}]},
+                data       : [{id: 'r-1', name: 'Bay 1'}]
+            }),
+            eventStore    = Neo.create(EventStore, {
+                data: [{
+                    id        : 'ev-1',
+                    resourceId: 'r-1',
+                    title     : 'Stop 14',
+                    startDate : new Date('2026-11-20T07:15:00.000Z'),
+                    endDate   : new Date('2026-11-20T07:45:00.000Z')
+                }]
+            }),
+            origDomAccess = Neo.main?.DomAccess;
+
+        let liveDirection = 'ltr';
+
+        Neo.main           = Neo.main || {};
+        Neo.main.DomAccess = {
+            ...origDomAccess,
+            getComputedStyle: async () => {
+                await Promise.resolve();
+                return {direction: liveDirection}
+            }
+        };
+
+        try {
+            scheduler = Neo.create(SchedulerContainer, {
+                appName,
+                eventStore,
+                store   : resourceStore,
+                timeAxis: {
+                    end        : '2026-11-20T12:00:00.000Z',
+                    snapMinutes: 15,
+                    start      : '2026-11-20T06:00:00.000Z',
+                    timeZone   : 'UTC'
+                },
+                windowId: 'main'
+            });
+
+            scheduler.body.set({availableHeight: 160, containerWidth: 600});
+            scheduler.timelineColumn.refreshMountedRows();
+            scheduler.mounted = true;
+
+            const
+                record  = eventStore.get('ev-1'),
+                barNode = getRowTrackBars(scheduler, 0)[0];
+
+            // LTR: ArrowRight moves +15m (07:30..08:00)
+            await scheduler.onBarKeyDown({key: 'ArrowRight', path: [barNode], shiftKey: false});
+            expect(record.startDate.toISOString()).toBe('2026-11-20T07:30:00.000Z');
+            expect(record.endDate.toISOString()).toBe('2026-11-20T08:00:00.000Z');
+
+            // Flip document direction to RTL without firing focusin; rapid ArrowLeft + Shift+ArrowLeft serialize in order
+            liveDirection = 'rtl';
+            const p1 = scheduler.onBarKeyDown({key: 'ArrowLeft', path: [barNode], shiftKey: false});
+            const p2 = scheduler.onBarKeyDown({key: 'ArrowLeft', path: [barNode], shiftKey: true});
+            await Promise.all([p1, p2]);
+
+            expect(scheduler.isRtlDirection).toBe(true);
+            expect(record.startDate.toISOString()).toBe('2026-11-20T07:45:00.000Z');
+            expect(record.endDate.toISOString()).toBe('2026-11-20T08:30:00.000Z');
+
+            // Flip back to LTR without focusin: ArrowLeft moves -15m (07:30..08:15)
+            liveDirection = 'ltr';
+            await scheduler.onBarKeyDown({key: 'ArrowLeft', path: [barNode], shiftKey: false});
+            expect(scheduler.isRtlDirection).toBe(false);
+            expect(record.startDate.toISOString()).toBe('2026-11-20T07:30:00.000Z');
+            expect(record.endDate.toISOString()).toBe('2026-11-20T08:15:00.000Z')
+        } finally {
+            Neo.main.DomAccess = origDomAccess;
+            eventStore.destroy();
+            resourceStore.destroy()
+        }
+    });
 });

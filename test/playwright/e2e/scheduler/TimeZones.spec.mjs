@@ -43,7 +43,7 @@ function readPlan(page, shiftId) {
             barLeft: bar ? parseFloat(bar.style.getPropertyValue('--neo-timeline-bar-left')) : null,
             days   : [...document.querySelectorAll('.neo-timeline-tick-major')].map(tick => ({
                 label: tick.textContent.trim(),
-                left : parseFloat(tick.style.left),
+                left : parseFloat(tick.style.insetInlineStart),
                 width: parseFloat(tick.style.width)
             })),
             axisClock: document.querySelector('.tz-clock-axis .tz-clock-city')?.textContent.trim(),
