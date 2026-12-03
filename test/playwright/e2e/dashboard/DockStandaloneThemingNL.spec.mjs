@@ -40,14 +40,14 @@ test.describe('Dock standalone theming — the values layer (Neural Link)', () =
                   acceptPaint: 'rgb(0, 210, 255)'
               },
               'neo-theme-dark': {
-                  acceptToken: '#64b5f6',
-                  groundToken: 'rgba(60, 63, 65, 0.92)',
-                  acceptPaint: 'rgb(100, 181, 246)'
+                  acceptRole: '--neo-color-border-accent',
+                  glyphRole : '--neo-color-text-accent',
+                  groundRole: '--neo-color-background-surface-raised'
               },
               'neo-theme-light': {
-                  acceptToken: '#1c60a0',
-                  groundToken: 'rgba(250, 250, 250, 0.94)',
-                  acceptPaint: 'rgb(28, 96, 160)'
+                  acceptRole: '--neo-color-border-accent',
+                  glyphRole : '--neo-color-text-accent',
+                  groundRole: '--neo-color-background-surface-raised'
               },
               // theme Neo declares the dock once in theme-base, bound to roles: each token reads its role,
               // and the chevron, a glyph on its chip, reads the text role

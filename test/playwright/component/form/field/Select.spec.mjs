@@ -75,8 +75,8 @@ test.describe('Neo.form.field.Select', () => {
 
     test('role scopes keep the active Select shape, including the Material focus indicator', async ({page}) => {
         const cases = [
-            ['neo-theme-light',          '3px'],
-            ['neo-theme-dark',           '0px'],
+            ['neo-theme-light',          '23px'],
+            ['neo-theme-dark',           '23px'],
             ['neo-theme-cyberpunk',      '2px'],
             ['neo-theme-material-light', '23px 23px 0px 0px'],
             ['neo-theme-material-dark',  '23px 23px 0px 0px']
@@ -114,7 +114,7 @@ test.describe('Neo.form.field.Select', () => {
             }
         }
 
-        // The legacy owner is `:root .neo-theme-light`. The document element itself has only the base binding.
+        // Role-based Classic inherits `--neo-radius-small` on the document element too.
         await page.locator('html').evaluate(el => {
             el.classList.add('neo-theme-light');
             el.style.setProperty('--neo-radius-small', '29px')

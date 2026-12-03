@@ -445,7 +445,18 @@ test.describe('Neo.form.field trigger and input-box height stretching (#22505)',
                 labelPosition: 'left',
                 value        : 'Multi-line\ncontent\nthird line'
             }),
-            token = await page.evaluate(fieldId => parseFloat(getComputedStyle(document.getElementById(fieldId)).getPropertyValue('--neo-textfield-input-height')), id);
+            token = await page.evaluate(fieldId => {
+                const field = document.getElementById(fieldId),
+                      probe = document.createElement('div');
+
+                probe.style.height = 'var(--neo-textfield-input-height)';
+                field.appendChild(probe);
+
+                const value = parseFloat(getComputedStyle(probe).height);
+
+                probe.remove();
+                return value
+            }, id);
 
         await expect(page.locator(`#${id} .neo-trigger-clear`)).toBeVisible();
 

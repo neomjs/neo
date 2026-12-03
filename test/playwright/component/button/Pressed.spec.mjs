@@ -3,16 +3,27 @@ import {toRgb}           from '../../util/srgb.mjs';
 import {themeSheetHrefs} from '../../util/themeSheets.mjs';
 
 /**
- * @summary `Neo.button.Base#pressed` sets a pressed button apart from its rest state in the neo themes, for every `ui`,
- * with a readable label, and keeps that look under the pointer. The classic themes keep what they drew before: the
- * pressed border, and in cyberpunk the hover tint. A tab header button keeps its own background when pressed, even
- * when the button stylesheet loads after the tab's.
+ * @summary `Neo.button.Base#pressed` sets a pressed button apart from its rest state in the role-based themes
+ * (`neo-theme-neo-*` and `neo-theme-light`/`neo-theme-dark`), for every `ui`, with a readable label, and keeps that
+ * look under the pointer. Cyberpunk keeps what it drew before (hover tint under the pointer). A tab header button
+ * keeps its own background when pressed, even when the button stylesheet loads after the tab's.
  */
 
-const NEO_THEMES     = ['neo-theme-neo-light', 'neo-theme-neo-dark'],
-      CLASSIC_THEMES = ['neo-theme-light', 'neo-theme-dark', 'neo-theme-cyberpunk'],
-      UIS            = [null, 'primary', 'secondary', 'ghost', 'tertiary'],
-      PRIMARY        = 'rgb(62, 99, 221)';
+const ROLE_THEMES   = ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-light', 'neo-theme-dark'],
+      LEGACY_THEMES = ['neo-theme-cyberpunk'],
+      UIS           = [null, 'primary', 'secondary', 'ghost', 'tertiary'],
+      PRIMARY_BG    = {
+          'neo-theme-neo-light': 'rgb(62, 99, 221)',
+          'neo-theme-neo-dark' : 'rgb(62, 99, 221)',
+          'neo-theme-light'    : 'rgb(36, 115, 183)',
+          'neo-theme-dark'     : 'rgb(36, 115, 183)'
+      },
+      BORDER_ACCENT = {
+          'neo-theme-neo-light': 'rgb(62, 99, 221)',
+          'neo-theme-neo-dark' : 'rgb(62, 99, 221)',
+          'neo-theme-light'    : 'rgb(36, 115, 183)',
+          'neo-theme-dark'     : 'rgb(88, 164, 235)'
+      };
 
 let componentIds = [];
 
@@ -41,7 +52,7 @@ const linkStylesheets = (page, hrefs) => page.evaluate(async hrefs => {
  * @param {Object} page
  */
 const loadThemeStylesheets = page => linkStylesheets(page, [
-    ...themeSheetHrefs([...NEO_THEMES, ...CLASSIC_THEMES], ['button.Base']),
+    ...themeSheetHrefs([...ROLE_THEMES, ...LEGACY_THEMES], ['button.Base']),
     ...themeSheetHrefs(['neo-theme-neo-light'], ['tab.header.Button'])
 ]);
 
@@ -189,7 +200,7 @@ test.describe('Neo.button.Base — pressed', () => {
         componentIds = []
     });
 
-    for (const theme of NEO_THEMES) {
+    for (const theme of ROLE_THEMES) {
         test(`${theme}: default ui is neutral bordered, primary ui is filled CTA, and each ui draws its pressed state with readable contrast`, async ({page}) => {
             await applyTheme(page, theme);
 
@@ -205,24 +216,26 @@ test.describe('Neo.button.Base — pressed', () => {
 
             const defaultRest   = await readColors(page, idOf(null, false)),
                   secondaryRest = await readColors(page, idOf('secondary', false)),
-                  primaryRest   = await readColors(page, idOf('primary', false));
+                  primaryRest   = await readColors(page, idOf('primary', false)),
+                  primaryBg     = PRIMARY_BG[theme],
+                  borderAccent  = BORDER_ACCENT[theme];
 
             expect(defaultRest.background, 'default (ui: null) rest surface is neutral transparent').toBe('rgba(0, 0, 0, 0)');
             expect(defaultRest.borderWidth, 'default (ui: null) rest border width is 1px').toBe('1px');
             expect(defaultRest.borderStyle, 'default (ui: null) rest border style is solid').toBe('solid');
             expect(defaultRest.border, 'default (ui: null) rest border is neutral').toBe(secondaryRest.border);
             expect(defaultRest.border, 'default (ui: null) rest border is visible').not.toBe('rgba(0, 0, 0, 0)');
-            expect(defaultRest.border, 'default (ui: null) rest border is not primary CTA blue').not.toBe(PRIMARY);
+            expect(defaultRest.border, 'default (ui: null) rest border is not primary CTA accent').not.toBe(primaryBg);
             expect(defaultRest.text, 'default (ui: null) rest label is neutral text').toBe(secondaryRest.text);
             expect(contrast(defaultRest.text, defaultRest.surface), 'default: rest label contrast on neutral surface').toBeGreaterThanOrEqual(4.5);
-            expect((await readColors(page, idOf(null, true))).border, 'default: pressed border').toBe(PRIMARY);
-            expect((await readColors(page, idOf('secondary', true))).border, 'secondary: pressed border').toBe(PRIMARY);
-            expect(primaryRest.background, 'primary (ui: primary) rest surface is filled CTA blue').toBe(PRIMARY);
+            expect((await readColors(page, idOf(null, true))).border, 'default: pressed border').toBe(borderAccent);
+            expect((await readColors(page, idOf('secondary', true))).border, 'secondary: pressed border').toBe(borderAccent);
+            expect(primaryRest.background, 'primary (ui: primary) rest surface is filled CTA accent').toBe(primaryBg);
             expect(contrast(primaryRest.text, primaryRest.background), 'primary: rest label contrast').toBeGreaterThanOrEqual(4.5)
         })
     }
 
-    for (const theme of CLASSIC_THEMES) {
+    for (const theme of LEGACY_THEMES) {
         test(`${theme}: a pressed button keeps the colours it drew before`, async ({page}) => {
             await applyTheme(page, theme);
 

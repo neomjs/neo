@@ -66,7 +66,7 @@ test.describe('Neo.component.DateSelector', () => {
         await expect(dateSelector).toBeVisible()
     });
 
-    test('a selected day keeps the classic border and reads the accent in role-based themes', async ({page}) => {
+    test('a selected day reads the accent border in role-based themes and keeps cyberpunk fill', async ({page}) => {
         const hrefs = [
             '/dist/development/css/src/component/DateSelector.css',
             ...themeSheetHrefs(['neo-theme-dark', 'neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-cyberpunk'], ['component.DateSelector'])
@@ -102,15 +102,11 @@ test.describe('Neo.component.DateSelector', () => {
                 })
             };
 
-        const classicDark = await paint('neo-theme-dark');
+        for (const theme of ['neo-theme-dark', 'neo-theme-neo-light', 'neo-theme-neo-dark']) {
+            const roleBased = await paint(theme);
 
-        expect(classicDark.border).toBe('rgb(51, 52, 61)');
-        expect(classicDark.fill).toBe('rgb(93, 131, 167)');
-
-        for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
-            const neo = await paint(theme);
-
-            expect(neo.border, theme).toBe(neo.accent)
+            expect(roleBased.border, theme).toBe(roleBased.accent);
+            expect(roleBased.fill, theme).not.toBe('rgba(0, 0, 0, 0)')
         }
 
         const cyberpunk = await paint('neo-theme-cyberpunk');
