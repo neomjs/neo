@@ -44,6 +44,7 @@
         "check-theme-surfaces"                 : "node ./buildScripts/util/check-theme-surfaces.mjs",
         "check-class-module-scope"             : "node ./buildScripts/util/check-class-module-scope.mjs",
         "check-coding-guidelines"              : "node ./buildScripts/util/check-coding-guidelines.mjs",
+        "check-css-hygiene"                    : "node ./buildScripts/util/check-css-hygiene.mjs",
         "check-css-vendor-prefixes"            : "node ./buildScripts/util/check-css-vendor-prefixes.mjs",
         "check-engine-brain-boundary"          : "node ./buildScripts/util/check-engine-brain-boundary.mjs",
         "check-examples-body-only"             : "node ./buildScripts/util/check-examples-body-only.mjs",
@@ -211,6 +212,7 @@
             "node ./buildScripts/util/check-coding-guidelines.mjs --staged"
         ],
         "resources/css/**/*.css": [
+            "node ./buildScripts/util/check-css-hygiene.mjs",
             "node ./buildScripts/util/check-css-vendor-prefixes.mjs",
             "node ./buildScripts/util/check-theme-class-prefix.mjs",
             "node ./buildScripts/util/check-theme-property-prefix.mjs",
