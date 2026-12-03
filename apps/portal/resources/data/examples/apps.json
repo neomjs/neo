@@ -90,7 +90,8 @@
             "Desktop",
             "Mobile"
         ],
-        "image": "dist_prod/portalApp.png",
+        "image": "devmode/portal-14.jpg",
+        "hasLightCover": true,
         "name": "Portal App",
         "sharedWorkers": true,
         "sourceUrl": "apps/portal",

@@ -193,6 +193,7 @@
     {
         "id": "scheduler-live-updates",
         "image": "devmode/scheduler-live-updates-14.jpg",
+        "hasLightCover": true,
         "name": "A plan that updates itself",
         "sourceUrl": "examples/scheduler/liveUpdates",
         "urls": {
