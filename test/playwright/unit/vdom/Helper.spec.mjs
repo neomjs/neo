@@ -461,4 +461,90 @@ test.describe('Neo.vdom.Helper', () => {
             expect(deltas).toEqual([{action: 'removeAll', parentId: 'parent'}]);
         })
     }
+
+    test('vdom.data flattens nested objects, decamels keys, skips null/undefined, and stringifies leaves', () => {
+        let vdom = {
+            tag : 'a',
+            id  : 'chapter-link',
+            data: {
+                recordId: 42,
+                active  : false,
+                empty   : '',
+                omitted : null,
+                missing : undefined,
+                ids     : [1, 2],
+                book    : {
+                    chapter: 'ch-1',
+                    pageId : 'p-01',
+                    empty  : {},
+                    ignored: null,
+                    meta   : {
+                        sectionIndex: 0,
+                        unused      : undefined
+                    }
+                },
+                neo: {
+                    workerClick: 'true'
+                }
+            }
+        };
+
+        let { vnode } = VdomHelper.create({vdom});
+
+        expect(vnode.attributes).toEqual({
+            'data-record-id'              : '42',
+            'data-active'                 : 'false',
+            'data-empty'                  : '',
+            'data-ids'                    : '1,2',
+            'data-book-chapter'           : 'ch-1',
+            'data-book-page-id'           : 'p-01',
+            'data-book-meta-section-index': '0',
+            'data-neo-worker-click'       : 'true'
+        });
+
+        let html = StringFromVnode.create(vnode);
+        expect(html).toContain('data-book-chapter="ch-1"');
+        expect(html).toContain('data-neo-worker-click="true"');
+        expect(html).toContain('data-book-meta-section-index="0"');
+        expect(html).not.toContain('data-omitted');
+        expect(html).not.toContain('data-missing');
+        expect(html).not.toContain('data-book-ignored');
+        expect(html).not.toContain('data-book-empty');
+        expect(html).not.toContain('data-book-meta-unused');
+    });
+
+    test('vdom.data null/undefined diffing emits zero spurious deltas and removes previously set attributes cleanly', () => {
+        let vdom = {
+            tag : 'button',
+            id  : 'action-btn',
+            data: {
+                book: {
+                    action: 'open',
+                    page  : null
+                }
+            }
+        };
+
+        let { vnode } = VdomHelper.create({vdom});
+        VDomUtil.syncVdomState(vnode, vdom);
+
+        // Adding another null/undefined data key must emit zero deltas
+        vdom.data.neo = {workerClick: null, extra: undefined};
+        let { deltas: noOpDeltas, vnode: vnode2 } = VdomHelper.update({vdom, vnode});
+        expect(noOpDeltas).toEqual([]);
+        expect(vnode2.attributes).toEqual({'data-book-action': 'open'});
+
+        // Setting a previously set nested key to null must emit a clean removal delta
+        vdom.data.book.action = null;
+        vdom.data.book.page   = 'p-02';
+        let { deltas: updateDeltas, vnode: vnode3 } = VdomHelper.update({vdom, vnode: vnode2});
+        expect(updateDeltas).toEqual([{
+            id        : 'action-btn',
+            attributes: {
+                'data-book-action': null,
+                'data-book-page'  : 'p-02'
+            }
+        }]);
+        expect(vnode3.attributes).toEqual({'data-book-page': 'p-02'});
+    });
 });

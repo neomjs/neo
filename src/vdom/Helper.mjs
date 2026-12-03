@@ -40,6 +40,38 @@ class Helper extends Base {
     }
 
     /**
+     * @summary Recursively flattens a VDOM `data` object into `data-*` string attributes on a VNode, omitting `null`/`undefined` entries.
+     *
+     * Plain nested objects extend the hyphenated prefix (for example `{book: {chapter: 'c1'}}` becomes
+     * `'data-book-chapter': 'c1'`). Leaf values are coerced to strings (`val + ''`) to match top-level
+     * VDOM attribute normalization and guarantee parity between `StringFromVnode` and `DomApiRenderer`.
+     *
+     * @param {Object} attributes      Target VNode `attributes` map
+     * @param {Object} data            Plain object of data keys/values or nested plain objects
+     * @param {String} [prefix='data'] Current attribute prefix
+     * @protected
+     */
+    applyDataAttributes(attributes, data, prefix='data') {
+        let attrName, key, val;
+
+        for (key in data) {
+            if (Object.hasOwn(data, key)) {
+                val = data[key];
+
+                if (val !== undefined && val !== null) {
+                    attrName = `${prefix}-${Neo.decamel(key)}`;
+
+                    if (typeof val === 'object' && Neo.typeOf(val) === 'Object') {
+                        this.applyDataAttributes(attributes, val, attrName)
+                    } else {
+                        attributes[attrName] = val + ''
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * @param {Object}         config
      * @param {Object}         config.deltas
      * @param {Neo.vdom.VNode} config.oldVnode
@@ -396,7 +428,7 @@ class Helper extends Base {
                 value = opts[key];
 
                 if (value !== undefined && value !== null && key !== 'flag' && key !== 'removeDom') {
-                    let hasUnit, newValue, style, i, len, item, dataKey;
+                    let hasUnit, newValue, style, i, len, item;
 
                     switch (key) {
                         case 'tag':
@@ -437,11 +469,7 @@ class Helper extends Base {
 
                         case 'data':
                             if (value && Neo.typeOf(value) === 'Object') {
-                                for (dataKey in value) {
-                                    if (Object.hasOwn(value, dataKey)) {
-                                        node.attributes[`data-${Neo.decamel(dataKey)}`] = value[dataKey]
-                                    }
-                                }
+                                me.applyDataAttributes(node.attributes, value)
                             }
                             break;
                         case 'height':
