@@ -96,18 +96,27 @@ test.describe('Standalone examples ThemeSwitcher', () => {
     });
 
     test('component/coronaGallery switches controls panel to light theme with readable label contrast', async ({page, neuralLink}) => {
-        await page.setViewportSize({width: 1440, height: 900});
+        await page.setViewportSize({width: 960, height: 540});
         await page.goto('/examples/component/coronaGallery/index.html');
 
         const app      = await neuralLink.connectToApp('Neo.examples.component.coronaGallery'),
               viewport = page.locator('.neo-gallery-viewport'),
-              switcher = page.locator('.neo-themeswitcher');
+              switcher = page.locator('.neo-themeswitcher'),
+              card     = page.locator('.neo-country-gallery-item').first(),
+              cardFits = () => card.evaluate(node => {
+                  const cardBox    = node.getBoundingClientRect(),
+                        galleryBox = node.closest('.neo-country-gallery').getBoundingClientRect();
+
+                  return cardBox.height > 0 && cardBox.top >= galleryBox.top && cardBox.bottom <= galleryBox.bottom
+              });
 
         await expect(switcher).toBeVisible({timeout: 30000});
         await expect(page.locator('body')).toHaveClass(/neo-theme-dark/);
+        await expect.poll(cardFits).toBe(true);
 
         await switcher.click();
         await expect(viewport).toHaveClass(/neo-theme-light/);
+        await expect.poll(cardFits).toBe(true);
 
         const [vpNode] = await app.queryComponent({className: 'Neo.examples.component.coronaGallery.Viewport'}, ['theme']);
         expect(vpNode?.properties?.theme ?? vpNode?.theme).toBe('neo-theme-light');
