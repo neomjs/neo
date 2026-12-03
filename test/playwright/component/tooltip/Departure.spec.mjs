@@ -100,6 +100,7 @@ test.describe('Neo.tooltip.Base: where the pointer goes decides when a tooltip h
 
         await hoverUntilShown(page, OWN_1, 'Own tooltip one');
         await expect(page.locator(TOOLTIP), 'control: aligned below its target first').toHaveClass(/neo-aligned-bottom/);
+        await expect(page.locator(TOOLTIP)).toHaveAttribute('data-neo-align-anchor', 'bottom');
 
         const below = await page.locator(OWN_1).boundingBox(),
               first = await page.locator(TOOLTIP).boundingBox(),
@@ -114,6 +115,7 @@ test.describe('Neo.tooltip.Base: where the pointer goes decides when a tooltip h
             width : Math.ceil(Math.max(below.x + below.width, first.x + first.width) + 2 - left)
         });
         await expect(page.locator(TOOLTIP), 'control: the realign flipped it above its target').toHaveClass(/neo-aligned-top/);
+        await expect(page.locator(TOOLTIP)).toHaveAttribute('data-neo-align-anchor', 'top');
 
         const target = await page.locator(OWN_1).boundingBox(),
               tip    = await page.locator(TOOLTIP).boundingBox(),

@@ -43,11 +43,25 @@
 
 /* The tooltip theme sets one line's height: a card with a table grows to its content */
 .neo-tooltip.neo-tooltip-example-velocity {
+    --neo-tooltip-background-color: var(--neo-color-background-surface-raised);
+    --neo-tooltip-box-shadow      : var(--neo-elevation-2);
+    --neo-tooltip-color           : var(--neo-color-text-default);
+
     height : auto;
     padding: 10px 14px;
 
+    &[data-neo-align-anchor=bottom] {
+        --neo-tooltip-anchor-color: var(--neo-color-background-accent);
+    }
+
     strong {
-        font-size: 1.1em;
+        background   : var(--neo-color-background-accent);
+        border-radius: var(--neo-tooltip-border-radius) var(--neo-tooltip-border-radius) 0 0;
+        color        : var(--neo-color-text-on-accent);
+        display      : block;
+        font-size    : 1.1em;
+        margin       : -10px -14px 0;
+        padding      : 6px 14px;
     }
 
     p {

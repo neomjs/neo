@@ -40,6 +40,14 @@ class Tooltip extends Container {
          */
         ntype: 'tooltip',
         /**
+         * Shows a triangle at the visible part of the alignment target. Style its footprint with
+         * `--neo-tooltip-anchor-width` and `--neo-tooltip-anchor-depth`. For a multi-color card, override
+         * `--neo-tooltip-anchor-color` on the resolved side (e.g. `.neo-aligned-bottom` for the top edge).
+         * @member {Boolean} anchor_=false
+         * @reactive
+         */
+        anchor_: false,
+        /**
          * @member {String[]} baseCls=['neo-tooltip']
          */
         baseCls: ['neo-tooltip'],
@@ -202,6 +210,14 @@ class Tooltip extends Container {
     }
 
     /**
+     * @summary Repaints the pointer when its config changes on an already visible tooltip.
+     * @protected
+     */
+    afterSetAnchor() {
+        this.mounted && this.alignTo()
+    }
+
+    /**
      * Triggered after the componentId config got changed
      * @param {String} value
      * @param {String} oldValue
@@ -274,7 +290,7 @@ class Tooltip extends Container {
             {retirement} = me;
 
         if (!me._hidden) {
-            await super.alignTo(spec);
+            await super.alignTo({...spec, exposeAnchor: me.anchor});
 
             me.retirement === retirement && !me._hidden && (me.painted = true)
         }

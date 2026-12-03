@@ -208,7 +208,7 @@ test.beforeEach(() => {
 });
 
 test.afterEach(() => {
-    DomAccess._aligns?.clear();
+    DomAccess._aligns?.forEach(align => DomAccess.removeAligned(align));
     Neo.worker.App.setConfigs = savedGlobals.setConfigs;
     restoreGlobal('MutationObserver', savedGlobals.MutationObserver);
     restoreGlobal('ResizeObserver',   savedGlobals.ResizeObserver);
@@ -327,6 +327,21 @@ test.describe('Neo.main.DomAccess alignment targets', () => {
 
             expect(subject.style.transform).toBe(expected);
             expect(classSet.has(`neo-aligned-${position}`)).toBe(true)
+        }
+    });
+
+    test('retiring one subject preserves the resize observation of another subject on the same target', async () => {
+        const second = createElement('second', {height: 30, width: 60, x: 0, y: 0});
+        elements.set(second.id, second);
+        try {
+            await alignSubject({target: 'target', constrainTo: 'body'});
+            await alignSubject({id: second.id, target: 'target', constrainTo: 'body'});
+            DomAccess.removeAligned(DomAccess._aligns.get('subject'));
+            expect(unobserved).toEqual(['subject']);
+            DomAccess.removeAligned(DomAccess._aligns.get(second.id));
+            expect(new Set(unobserved)).toEqual(new Set(['subject', 'second', 'target', 'body']))
+        } finally {
+            elements.delete(second.id)
         }
     });
 

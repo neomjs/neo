@@ -8,6 +8,9 @@
     --neo-tooltip-color           : var(--neo-color-text-on-accent);
     --neo-tooltip-border          : none;
     --neo-tooltip-box-shadow      : none;
+    --neo-tooltip-anchor-depth    : var(--neo-space-2);
+    --neo-tooltip-anchor-width    : calc(2 * var(--neo-space-2));
+    --neo-tooltip-anchor-color    : initial;
 
     /* The small control's box */
     --neo-tooltip-border-radius   : var(--neo-radius-small);
