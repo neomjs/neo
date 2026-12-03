@@ -262,6 +262,8 @@ class Slider extends Field {
 
         if (hasFieldValue) {
             sliderCfg.value = me.cloneValue(me.value)
+        } else if (!hasSliderValue) {
+            sliderCfg.value = me.minValue
         }
 
         me.slider = Neo.create(sliderCfg);
@@ -274,15 +276,27 @@ class Slider extends Field {
             me.originalConfig.value = null
         }
 
-        me.slider.on('change', me.onSliderChange, me);
+        me.syncEmptyCls();
 
-        me.addDomListeners({
-            click: {
-                fn   : me.onLabelClick,
-                id   : me.getLabelId(),
-                scope: me
-            }
+        me.slider.on({
+            change : me.onSliderChange,
+            dragEnd: me.onSliderDragEnd,
+            scope  : me
         });
+
+        me.addDomListeners([
+            {
+                click: {
+                    fn   : me.onLabelClick,
+                    id   : me.getLabelId(),
+                    scope: me
+                }
+            },
+            {
+                keydown: me.onSliderKeyDown,
+                scope  : me
+            }
+        ]);
 
         me.vdom.cn[0].cn[1].cn = [me.slider.createVdomReference()];
 
@@ -529,7 +543,7 @@ class Slider extends Field {
     }
 
     /**
-     * @summary Applies live {@link #sliderConfig} mutations onto the wrapped slider and refreshes ARIA ownership.
+     * @summary Applies live {@link #sliderConfig} mutations onto the wrapped slider while preserving wrapper-owned interaction and identity state.
      * @param {Object|null} value
      * @param {Object|null} oldValue
      * @protected
@@ -538,9 +552,18 @@ class Slider extends Field {
         let me = this;
 
         if (oldValue !== undefined && value && me.slider) {
-            let touchesAria = Object.hasOwn(value, 'ariaLabel') || Object.hasOwn(value, 'ariaLabelledBy');
+            let sliderCfg   = {...value},
+                touchesAria = Object.hasOwn(value, 'ariaLabel') || Object.hasOwn(value, 'ariaLabelledBy');
 
-            me.slider.set(value);
+            delete sliderCfg.appName;
+            delete sliderCfg.id;
+            delete sliderCfg.parentId;
+            delete sliderCfg.windowId;
+
+            sliderCfg.disabled = me.disabled;
+            sliderCfg.readOnly = me.readOnly;
+
+            me.slider.set(sliderCfg);
 
             if (touchesAria) {
                 me.hasExplicitAriaLabel = Boolean(me.slider.ariaLabel || me.slider.ariaLabelledBy);
@@ -576,6 +599,7 @@ class Slider extends Field {
 
     /**
      * @summary Validates and pushes programmatic field value writes into the wrapped slider without double-firing events.
+     * Clears the wrapped slider to its deterministic resting endpoints when `value` becomes `null`.
      * @param {Number|Number[]|null} value
      * @param {Number|Number[]|null} oldValue
      * @protected
@@ -592,11 +616,15 @@ class Slider extends Field {
             }
         }
 
-        if (!me.syncingSlider && me.slider && value !== null && value !== undefined) {
+        me.syncEmptyCls();
+
+        if (!me.syncingSlider && me.slider) {
             me.syncingSlider = true;
 
             try {
-                me.slider.value = me.cloneValue(value)
+                me.slider.value = value !== null && value !== undefined
+                    ? me.cloneValue(value)
+                    : me.getClearedSliderValue()
             } finally {
                 me.syncingSlider = false
             }
@@ -664,13 +692,36 @@ class Slider extends Field {
     }
 
     /**
+     * @summary Commits a user-selected slider value onto the field without re-entering the child slider setter.
+     * @param {Number|Number[]} value
+     * @protected
+     */
+    commitSliderValue(value) {
+        let me = this;
+
+        if (me.syncingSlider) {
+            return
+        }
+
+        me.syncingSlider = true;
+
+        try {
+            me.clean = false;
+            me.value = me.cloneValue(value)
+        } finally {
+            me.syncingSlider = false
+        }
+    }
+
+    /**
      * @summary Detaches listeners and destroys the wrapped slider before destroying the field.
      * @param {...*} args
      */
     destroy(...args) {
         let me = this;
 
-        me.slider?.un('change', me.onSliderChange, me);
+        me.slider?.un('change',  me.onSliderChange,  me);
+        me.slider?.un('dragEnd', me.onSliderDragEnd, me);
         me.slider?.destroy();
         me.slider = null;
 
@@ -688,6 +739,24 @@ class Slider extends Field {
 
         me.getLabelEl().id     = me.getLabelId();
         me.vdom.cn[1].cn[0].id = me.getErrorId()
+    }
+
+    /**
+     * @summary Computes the deterministic resting value for the wrapped slider when the field value is `null`.
+     * Scalar fields rest at `minValue`; dual-thumb ranges rest across the full normalized `[min, effectiveMax]` span.
+     * @returns {Number|Number[]|null}
+     * @protected
+     */
+    getClearedSliderValue() {
+        let {slider} = this;
+
+        if (!slider) {
+            return null
+        }
+
+        let {max, min} = slider.getEffectiveRange();
+
+        return slider.normalizeValue(slider.isRange() ? [min, max] : min, slider.isStepped())
     }
 
     /**
@@ -757,19 +826,41 @@ class Slider extends Field {
      * @protected
      */
     onSliderChange({value}) {
+        this.commitSliderValue(value)
+    }
+
+    /**
+     * @summary Commits the displayed slider value once when a pointer interaction ends without a numeric delta on an unset field.
+     * @param {Object} data
+     * @param {Number|Number[]} data.value
+     * @protected
+     */
+    onSliderDragEnd({value}) {
         let me = this;
 
-        if (me.syncingSlider) {
-            return
+        if (!me.syncingSlider && !me.disabled && !me.readOnly && me.value === null) {
+            me.commitSliderValue(value)
         }
+    }
 
-        me.syncingSlider = true;
+    /**
+     * @summary Commits the displayed slider value once when an explicit slider navigation key leaves an unset field's numeric value unchanged (e.g. `Home` at minimum).
+     * @param {Object} data
+     * @protected
+     */
+    onSliderKeyDown(data) {
+        let me = this;
 
-        try {
-            me.clean = false;
-            me.value = me.cloneValue(value)
-        } finally {
-            me.syncingSlider = false
+        if (
+            !me.syncingSlider &&
+            !me.disabled &&
+            !me.readOnly &&
+            me.value === null &&
+            me.slider &&
+            SliderComponent.preventDefaultKeys.includes(data.key) &&
+            me.slider.getThumbIndexFromEvent(data) !== null
+        ) {
+            me.commitSliderValue(me.slider.value)
         }
     }
 
@@ -801,6 +892,18 @@ class Slider extends Field {
     }
 
     /**
+     * @summary Toggles `neo-empty` on the field root so unset/cleared sliders visually distinguish themselves from committed values.
+     * @protected
+     */
+    syncEmptyCls() {
+        let me    = this,
+            {cls} = me;
+
+        NeoArray.toggle(cls, 'neo-empty', me.value === null || me.value === undefined);
+        me.cls = cls
+    }
+
+    /**
      * @summary Wires or clears `aria-labelledby` on the wrapped slider when no explicit ARIA label was configured.
      * @protected
      */
@@ -828,7 +931,11 @@ class Slider extends Field {
         me.syncingSlider = true;
 
         try {
-            me.slider[key] = value
+            me.slider[key] = value;
+
+            if (me.value === null || me.value === undefined) {
+                me.slider.value = me.getClearedSliderValue()
+            }
         } finally {
             me.syncingSlider = false
         }

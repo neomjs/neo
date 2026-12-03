@@ -412,5 +412,127 @@ test.describe('Neo.form.field.Slider unit contract (#23124)', () => {
 
         expect(field.isDestroyed).toBe(true);
         expect(ComponentManager.get(sliderId)).toBeNull()
+    });
+
+    test('defines cleared scalar and range resting state on reset() and commits unset values once on explicit interaction', async () => {
+        const events = [];
+
+        const form = Neo.create(FormContainer, {
+            appName,
+            items: [{
+                module   : SliderField,
+                labelText: 'Offset',
+                maxValue : 50,
+                minValue : -50,
+                name     : 'offset',
+                required : true,
+                step     : 5,
+                value    : null
+            }, {
+                module   : SliderField,
+                labelText: 'Band',
+                maxValue : 100,
+                minValue : 0,
+                name     : 'band',
+                required : true,
+                step     : 10,
+                value    : [20, 80]
+            }]
+        });
+
+        const offsetField = await form.getField('offset'),
+              bandField   = await form.getField('band');
+
+        // Unset scalar starts cleanly at minValue even with negative bounds
+        expect(offsetField.value).toBeNull();
+        expect(offsetField.cls).toContain('neo-empty');
+        expect(offsetField.slider.value).toBe(-50);
+
+        // Resetting a populated range clears submitted value to null and resets visible thumbs to [min, effectiveMax]
+        await form.reset();
+
+        expect(await form.getValues()).toEqual({band: null, offset: null});
+        expect(bandField.cls).toContain('neo-empty');
+        expect(bandField.slider.value).toEqual([0, 100]);
+        expect(bandField.isValid()).toBe(false);
+
+        // Bounds change while cleared keeps cleared range parked at updated [min, effectiveMax]
+        bandField.maxValue = 90;
+        expect(bandField.value).toBeNull();
+        expect(bandField.slider.value).toEqual([0, 90]);
+
+        form.on('fieldChange', e => events.push({name: e.component.name, oldValue: e.oldValue, value: e.value}));
+
+        // Explicit dragEnd at displayed resting value commits once and clears neo-empty
+        offsetField.slider.fire('dragEnd', {component: offsetField.slider, rawValue: -50, thumbIndex: 0, value: -50});
+        offsetField.slider.fire('dragEnd', {component: offsetField.slider, rawValue: -50, thumbIndex: 0, value: -50});
+
+        expect(offsetField.value).toBe(-50);
+        expect(offsetField.cls).not.toContain('neo-empty');
+        expect(offsetField.isValid()).toBe(true);
+        expect(events).toEqual([{name: 'offset', oldValue: null, value: -50}]);
+
+        // Explicit keydown at displayed endpoint commits cleared range once
+        bandField.onSliderKeyDown({
+            key : 'Home',
+            path: [{id: bandField.slider.getThumbId(0)}]
+        });
+        bandField.onSliderKeyDown({
+            key : 'Home',
+            path: [{id: bandField.slider.getThumbId(0)}]
+        });
+
+        expect(bandField.value).toEqual([0, 90]);
+        expect(bandField.cls).not.toContain('neo-empty');
+        expect(bandField.isValid()).toBe(true);
+        expect(events).toEqual([
+            {name: 'offset', oldValue: null, value: -50},
+            {name: 'band',   oldValue: null, value: [0, 90]}
+        ]);
+
+        form.destroy()
+    });
+
+    test('preserves wrapper disabled, readOnly, and identity across live sliderConfig updates', () => {
+        const field = createField({
+            labelText: 'Gain',
+            step     : 5,
+            value    : 5
+        });
+
+        const originalSliderId = field.slider.id;
+
+        field.disabled     = true;
+        field.sliderConfig = {
+            appName : 'RogueApp',
+            disabled: false,
+            id      : 'rogue-id',
+            parentId: 'rogue-parent',
+            readOnly: true,
+            showFill: false,
+            windowId: 999
+        };
+
+        expect(field.disabled).toBe(true);
+        expect(field.slider.disabled).toBe(true);
+        expect(field.slider.readOnly).toBe(false);
+        expect(field.slider.showFill).toBe(false);
+        expect(field.slider.id).toBe(originalSliderId);
+        expect(field.slider.parentId).toBe(field.id);
+        expect(field.slider.appName).toBe(appName);
+
+        field.disabled = false;
+        expect(field.slider.disabled).toBe(false);
+
+        field.readOnly     = true;
+        field.sliderConfig = {readOnly: false};
+
+        expect(field.readOnly).toBe(true);
+        expect(field.slider.readOnly).toBe(true);
+
+        field.readOnly = false;
+        expect(field.slider.readOnly).toBe(false);
+
+        field.destroy()
     })
 });

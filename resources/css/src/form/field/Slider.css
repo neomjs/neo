@@ -67,6 +67,12 @@
         }
     }
 
+    &.neo-empty {
+        .neo-slider-fill {
+            opacity: 0;
+        }
+    }
+
     &.neo-invalid:not(.neo-disabled) {
         .neo-sliderfield-label {
             color: var(--neo-sliderfield-error-color);

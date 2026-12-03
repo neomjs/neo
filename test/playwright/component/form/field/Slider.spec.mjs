@@ -281,5 +281,314 @@ test.describe('Neo.form.field.Slider browser contract (#23124)', () => {
         await expect(requiredField.locator('.neo-error')).toHaveCount(0);
         await expect(reqThumb).not.toHaveAttribute('aria-invalid');
         await expect(reqThumb).not.toHaveAttribute('aria-describedby')
+    });
+
+    test('commits displayed minimum and cleared range once on explicit interaction after form.reset() without double-firing on changing keys', async ({page}) => {
+        const formId = await mountSliderForm(page, {
+            items: [{
+                ntype    : 'sliderfield',
+                id       : 'reset-gain-field',
+                labelText: 'Gain',
+                maxValue : 100,
+                minValue : 0,
+                name     : 'gain',
+                required : true,
+                step     : 5,
+                value    : 0
+            }, {
+                ntype    : 'sliderfield',
+                id       : 'reset-range-field',
+                labelText: 'Band',
+                maxValue : 100,
+                minValue : 0,
+                name     : 'band',
+                required : true,
+                step     : 10,
+                value    : [20, 80]
+            }]
+        });
+
+        const worker      = page.workers().find(item => item.url().includes('/worker/App')),
+              gainField   = page.locator('#reset-gain-field'),
+              rangeField  = page.locator('#reset-range-field'),
+              gainThumb   = gainField.getByRole('slider', {name: 'Gain'}),
+              rangeThumbs = rangeField.getByRole('slider', {name: 'Band'});
+
+        // Reset both fields to null and verify visible + submitted cleared state
+        await worker.evaluate(async fid => {
+            const form = Neo.getComponent(fid);
+
+            await form.reset();
+
+            globalThis.__resetFieldChanges = [];
+            form.on('fieldChange', e => globalThis.__resetFieldChanges.push({
+                name    : e.component.name,
+                oldValue: e.oldValue,
+                value   : e.value
+            }))
+        }, formId);
+
+        await expect(gainField).toHaveClass(/neo-empty/);
+        await expect(rangeField).toHaveClass(/neo-empty/);
+        await expect(gainThumb).toHaveAttribute('aria-valuenow', '0');
+        await expect(rangeThumbs.nth(0)).toHaveAttribute('aria-valuenow', '0');
+        await expect(rangeThumbs.nth(1)).toHaveAttribute('aria-valuenow', '100');
+
+        const clearedOpacity = await rangeField.locator('.neo-slider-fill').evaluate(el => getComputedStyle(el).opacity);
+
+        expect(clearedOpacity).toBe('0');
+
+        const clearedState = await worker.evaluate(async fid => {
+            const form = Neo.getComponent(fid);
+
+            return {
+                valid : await form.validate(),
+                values: await form.getValues()
+            }
+        }, formId);
+
+        expect(clearedState.values).toEqual({band: null, gain: null});
+        expect(clearedState.valid).toBe(false);
+        await expect(gainField).toHaveClass(/neo-invalid/);
+        await expect(rangeField).toHaveClass(/neo-invalid/);
+
+        // Focusing cleared scalar at 0 and pressing Home commits 0 exactly once and passes required validation
+        await gainThumb.focus();
+        await page.keyboard.press('Home');
+        await expect(gainField).not.toHaveClass(/neo-empty/);
+        await expect(gainField).not.toHaveClass(/neo-invalid/);
+
+        // Repeating Home on the already-committed minimum must not fire a second change
+        await page.keyboard.press('Home');
+
+        let state = await worker.evaluate(async fid => {
+            const form = Neo.getComponent(fid);
+
+            return {
+                changes  : globalThis.__resetFieldChanges,
+                gainValid: (await form.getField('gain')).validate(false),
+                values   : await form.getValues()
+            }
+        }, formId);
+
+        expect(state.values.gain).toBe(0);
+        expect(state.gainValid).toBe(true);
+        expect(state.changes).toEqual([{name: 'gain', oldValue: null, value: 0}]);
+
+        // Focusing cleared range thumb 0 at 0 and pressing Home commits [0, 100] once and restores visible fill
+        await rangeThumbs.nth(0).focus();
+        await page.keyboard.press('Home');
+        await expect(rangeField).not.toHaveClass(/neo-empty/);
+        await expect(rangeField).not.toHaveClass(/neo-invalid/);
+
+        const activeOpacity = await rangeField.locator('.neo-slider-fill').evaluate(el => getComputedStyle(el).opacity);
+
+        expect(activeOpacity).toBe('1');
+
+        state = await worker.evaluate(async fid => {
+            const form = Neo.getComponent(fid);
+
+            return {
+                changes: globalThis.__resetFieldChanges,
+                valid  : await form.validate(),
+                values : await form.getValues()
+            }
+        }, formId);
+
+        expect(state.values).toEqual({band: [0, 100], gain: 0});
+        expect(state.valid).toBe(true);
+        expect(state.changes).toEqual([
+            {name: 'gain', oldValue: null, value: 0},
+            {name: 'band', oldValue: null, value: [0, 100]}
+        ]);
+
+        // Ordinary changing-value control after reset: ArrowRight from cleared 0 commits 5 exactly once
+        await worker.evaluate(async fid => {
+            const form = Neo.getComponent(fid);
+
+            await form.reset();
+            globalThis.__resetFieldChanges = []
+        }, formId);
+
+        await expect(gainField).toHaveClass(/neo-empty/);
+        await gainThumb.focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(gainThumb).toHaveAttribute('aria-valuenow', '5');
+        await expect(gainField).not.toHaveClass(/neo-empty/);
+
+        state = await worker.evaluate(async fid => {
+            const form = Neo.getComponent(fid);
+
+            return {
+                changes: globalThis.__resetFieldChanges,
+                values : await form.getValues()
+            }
+        }, formId);
+
+        expect(state.values.gain).toBe(5);
+        expect(state.changes).toEqual([{name: 'gain', oldValue: null, value: 5}]);
+
+        // Pointer click directly on thumb at displayed minimum 0 after reset commits 0 once
+        await worker.evaluate(async fid => {
+            const form = Neo.getComponent(fid);
+
+            await form.reset();
+            globalThis.__resetFieldChanges = []
+        }, formId);
+
+        await expect(gainField).toHaveClass(/neo-empty/);
+        await gainThumb.click();
+        await expect(gainField).not.toHaveClass(/neo-empty/);
+
+        state = await worker.evaluate(async fid => {
+            const form = Neo.getComponent(fid);
+
+            return {
+                changes: globalThis.__resetFieldChanges,
+                values : await form.getValues()
+            }
+        }, formId);
+
+        expect(state.values.gain).toBe(0);
+        expect(state.changes).toEqual([{name: 'gain', oldValue: null, value: 0}])
+    });
+
+    test('preserves wrapper disabled and readOnly state across live sliderConfig updates and restores keyboard input once re-enabled', async ({page}) => {
+        const formId = await mountSliderForm(page, {
+            items: [{
+                ntype    : 'sliderfield',
+                id       : 'guard-gain-field',
+                labelText: 'Gain',
+                maxValue : 100,
+                minValue : 0,
+                name     : 'gain',
+                step     : 5,
+                value    : 5
+            }]
+        });
+
+        const worker    = page.workers().find(item => item.url().includes('/worker/App')),
+              gainField = page.locator('#guard-gain-field'),
+              gainThumb = gainField.getByRole('slider', {name: 'Gain'});
+
+        await worker.evaluate(async fid => {
+            const form  = Neo.getComponent(fid),
+                  field = await form.getField('gain');
+
+            globalThis.__guardFieldChanges = [];
+            form.on('fieldChange', e => globalThis.__guardFieldChanges.push({
+                name    : e.component.name,
+                oldValue: e.oldValue,
+                value   : e.value
+            }));
+
+            field.disabled     = true;
+            field.sliderConfig = {disabled: false}
+        }, formId);
+
+        await expect(gainField).toHaveClass(/neo-disabled/);
+        await expect(gainThumb).toHaveAttribute('aria-disabled', 'true');
+        await expect(gainThumb).toHaveAttribute('tabindex', '-1');
+
+        // Dispatch keyboard ArrowRight directly against the thumb while disabled
+        await gainThumb.dispatchEvent('keydown', {bubbles: true, key: 'ArrowRight'});
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+        let state = await worker.evaluate(async fid => {
+            const form  = Neo.getComponent(fid),
+                  field = await form.getField('gain');
+
+            return {
+                changes       : globalThis.__guardFieldChanges,
+                sliderDisabled: field.slider.disabled,
+                values        : await form.getValues()
+            }
+        }, formId);
+
+        expect(state.sliderDisabled).toBe(true);
+        expect(state.values.gain).toBe(5);
+        expect(state.changes).toEqual([]);
+
+        // Re-enabling on the field itself restores keyboard edits
+        await worker.evaluate(async fid => {
+            const field = await Neo.getComponent(fid).getField('gain');
+            field.disabled = false
+        }, formId);
+
+        await expect(gainField).not.toHaveClass(/neo-disabled/);
+        await expect(gainThumb).toHaveAttribute('tabindex', '0');
+
+        await gainThumb.focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(gainThumb).toHaveAttribute('aria-valuenow', '10');
+
+        state = await worker.evaluate(async fid => {
+            const form = Neo.getComponent(fid);
+
+            return {
+                changes: globalThis.__guardFieldChanges,
+                values : await form.getValues()
+            }
+        }, formId);
+
+        expect(state.values.gain).toBe(10);
+        expect(state.changes).toEqual([{name: 'gain', oldValue: 5, value: 10}]);
+
+        // readOnly wrapper blocks keyboard edits across live sliderConfig {readOnly: false} and resumes when cleared
+        await worker.evaluate(async fid => {
+            const field = await Neo.getComponent(fid).getField('gain');
+
+            field.readOnly     = true;
+            field.sliderConfig = {readOnly: false}
+        }, formId);
+
+        await expect(gainField).toHaveClass(/neo-readonly/);
+        await expect(gainThumb).toHaveAttribute('aria-readonly', 'true');
+
+        await gainThumb.focus();
+        await page.keyboard.press('ArrowRight');
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+        state = await worker.evaluate(async fid => {
+            const form  = Neo.getComponent(fid),
+                  field = await form.getField('gain');
+
+            return {
+                changes       : globalThis.__guardFieldChanges,
+                sliderReadOnly: field.slider.readOnly,
+                values        : await form.getValues()
+            }
+        }, formId);
+
+        expect(state.sliderReadOnly).toBe(true);
+        expect(state.values.gain).toBe(10);
+        expect(state.changes).toHaveLength(1);
+
+        await worker.evaluate(async fid => {
+            const field = await Neo.getComponent(fid).getField('gain');
+            field.readOnly = false
+        }, formId);
+
+        await expect(gainField).not.toHaveClass(/neo-readonly/);
+        await expect(gainThumb).not.toHaveAttribute('aria-readonly');
+
+        await gainThumb.focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(gainThumb).toHaveAttribute('aria-valuenow', '15');
+
+        state = await worker.evaluate(async fid => {
+            const form = Neo.getComponent(fid);
+
+            return {
+                changes: globalThis.__guardFieldChanges,
+                values : await form.getValues()
+            }
+        }, formId);
+
+        expect(state.values.gain).toBe(15);
+        expect(state.changes).toEqual([
+            {name: 'gain', oldValue: 5,  value: 10},
+            {name: 'gain', oldValue: 10, value: 15}
+        ])
     })
 });
