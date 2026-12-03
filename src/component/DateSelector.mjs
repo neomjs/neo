@@ -184,6 +184,11 @@ class DateSelector extends Component {
      */
     monthYearSelector = null
     /**
+     * @member {Boolean} pendingLocaleRefresh=false Whether a slide must settle before relabeling its month.
+     * @protected
+     */
+    pendingLocaleRefresh = false
+    /**
      * True while a header navigation button interaction is updating the displayed month,
      * preserving focus on the activated button instead of moving focus into the day grid.
      * @member {Boolean} preserveHeaderFocus=false
@@ -309,26 +314,19 @@ class DateSelector extends Component {
                 me.cachedNavigationDate = null;
                 me.navigateToDate(date)
             }
+
+            me.pendingLocaleRefresh && me.refreshLocale()
         }
     }
 
     /**
-     * Triggered after the locale config got changed
+     * @summary Refreshes the current month's labels when the locale changes, once its transition has settled.
      * @param {String} value
      * @param {String} oldValue
      * @protected
      */
     afterSetLocale(value, oldValue) {
-        if (oldValue !== undefined) {
-            let me = this,
-                dt = new Intl.DateTimeFormat(me.locale, {month: 'short'});
-
-            me.updateHeaderDays(me.dayNameFormat, '', true);
-
-            me.getHeaderMonthEl().text = dt.format(me.currentDate);
-
-            me.update()
-        }
+        oldValue !== undefined && this.refreshLocale()
     }
 
     /**
@@ -1249,6 +1247,21 @@ class DateSelector extends Component {
         yearIncrement  !== 0 && me.updateHeaderYear(yearIncrement, true);
 
         me.triggerVdomUpdate(silent)
+    }
+
+    /**
+     * @summary Rebuilds the localized month caption, weekday headings and day names once the slide releases its VDOM.
+     * @protected
+     */
+    refreshLocale() {
+        let me = this;
+
+        me.pendingLocaleRefresh = me.isUpdating;
+        if (me.isUpdating) return;
+
+        me.intlFormat_day = new Intl.DateTimeFormat(me.locale, {weekday: me.dayNameFormat});
+        me.getHeaderMonthEl().text = new Intl.DateTimeFormat(me.locale, {month: 'short'}).format(me.currentDate);
+        me.recreateDayViewContent()
     }
 
     /**
