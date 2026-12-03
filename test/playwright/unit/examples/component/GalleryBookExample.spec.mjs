@@ -125,6 +125,97 @@ test.describe('GalleryBook standalone host controller and catalog registration',
         expect(controller.resolveCoverStyle('leather')).toBe('leather')
     });
 
+    test('preserves pre-load cover selection through rapid route echoes and deferred edition defaults', async () => {
+        const originalFetch     = globalThis.fetch,
+              originalEditRoute = Neo.Main.editRoute,
+              bookCalls         = [],
+              routeWrites       = [],
+              stateUpdates      = [],
+              deferred          = {};
+
+        const provider = {
+            setData(data) {
+                stateUpdates.push({...data})
+            }
+        };
+
+        const book = {
+            coverStyle: 'cloth',
+            set(configs) {
+                bookCalls.push({...configs});
+                this.coverStyle = configs.coverStyle
+            }
+        };
+
+        Neo.Main.editRoute = payload => {
+            routeWrites.push({...payload})
+        };
+
+        controller = Neo.create(ViewportController, {
+            component: {
+                down            : ({reference}) => reference === 'book' ? book : null,
+                getStateProvider: () => provider,
+                isConstructed   : true,
+                on() {},
+                un() {}
+            },
+            routeInitialized: true
+        });
+
+        let fetchCount = 0;
+
+        globalThis.fetch = async () => {
+            fetchCount++;
+
+            return new Promise(resolve => {
+                deferred.resolve = resolve
+            })
+        };
+
+        try {
+            const pendingLoad = controller.onRouteChange({query: {edition: 'preview-01'}});
+
+            expect(fetchCount).toBe(1);
+            expect(controller.loadingEditionSlug).toBe('preview-01');
+
+            controller.onCoverStyleChange({value: 'leather'});
+            controller.onCoverStyleChange({value: 'cloth'});
+
+            expect(routeWrites.map(write => write.cover)).toEqual(['leather', 'cloth']);
+            expect(controller.lastRouteCover).toBe('cloth');
+
+            // Earlier self-echo arriving before the second echo must not rewind lastRouteCover or re-fetch.
+            await controller.onRouteChange({query: {cover: 'leather', edition: 'preview-01'}});
+            expect(fetchCount).toBe(1);
+            expect(controller.lastRouteCover).toBe('cloth');
+
+            deferred.resolve({
+                json: async () => ({
+                    cover: {alt: 'Cover', image: 'images/cover.jpg', style: 'leather', title: 'Theme studies'},
+                    label: 'Preview 01',
+                    pages: [{id: 'finance-light', image: 'images/finance-light.jpg', title: 'Market Desk'}]
+                }),
+                ok: true
+            });
+
+            await pendingLoad;
+            await controller.onRouteChange({query: {cover: 'cloth', edition: 'preview-01'}});
+
+            expect(fetchCount).toBe(1);
+            expect(controller.loadedEditionCoverStyle).toBe('leather');
+            expect(book.coverStyle).toBe('cloth');
+            expect(bookCalls.at(-1).coverStyle).toBe('cloth');
+            expect(stateUpdates.at(-1).coverStyle).toBe('cloth');
+
+            // Once loaded, returning to the edition's Leather default clears ?cover=.
+            controller.onCoverStyleChange({value: 'leather'});
+            expect(routeWrites.at(-1).cover).toBeNull()
+        } finally {
+            globalThis.fetch   = originalFetch;
+            Neo.Main.editRoute = originalEditRoute
+        }
+    });
+
     test('supports declarative child config overrides via bookConfig and headerConfig descriptors', async () => {
         const editionJson   = JSON.parse(await readFile(new URL('resources/gallery-books/preview-01/edition.json', root), 'utf8')),
               originalFetch = globalThis.fetch;

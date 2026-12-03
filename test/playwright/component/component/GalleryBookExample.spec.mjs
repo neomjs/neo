@@ -356,5 +356,81 @@ test.describe('Standalone GalleryBook example', () => {
         await page.goto(`${route}?edition=preview-01&cover=unknown-style`);
         await expect(book.locator('.neo-book-cover')).toHaveClass(/neo-book-cover--cloth/);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    });
+
+    test('preserves an explicit Cloth choice made while a Leather-default edition manifest is still loading', async ({page, context}) => {
+        let manifestRequests = 0,
+            released         = false,
+            manifestHeld,
+            releaseManifest;
+
+        const manifestReady = new Promise(resolve => {
+            manifestHeld = resolve
+        });
+
+        const manifestGate = new Promise(resolve => {
+            releaseManifest = () => {
+                released = true;
+                resolve()
+            }
+        });
+
+        await context.route('**/resources/gallery-books/preview-01/edition.json', async route => {
+            manifestRequests++;
+
+            const response = await route.fetch(),
+                  edition  = await response.json();
+
+            edition.cover = {...edition.cover, style: 'leather'};
+
+            if (!released) {
+                manifestHeld();
+                await manifestGate
+            }
+
+            await route.fulfill({
+                body       : JSON.stringify(edition),
+                contentType: 'application/json',
+                status     : 200
+            })
+        });
+
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.setViewportSize({width: 1280, height: 860});
+        await page.goto(`${route}?edition=preview-01&theme=neo-theme-neo-light`);
+
+        const book     = page.locator('.neo-gallery-book'),
+              switcher = page.getByRole('toolbar', {name: 'Cover binding'});
+
+        await manifestReady;
+        await expect(page.getByText('Loading edition "preview-01"…')).toBeVisible();
+        await expect(book).toBeHidden();
+
+        await switcher.getByRole('button', {name: 'Leather'}).click();
+        await expect(switcher.getByRole('button', {name: 'Leather'})).toHaveAttribute('aria-pressed', 'true');
+        await expect.poll(() => new URL(page.url()).searchParams.get('cover')).toBe('leather');
+
+        await switcher.getByRole('button', {name: 'Cloth'}).click();
+        await expect(switcher.getByRole('button', {name: 'Cloth'})).toHaveAttribute('aria-pressed', 'true');
+        await expect.poll(() => new URL(page.url()).searchParams.get('cover')).toBe('cloth');
+
+        releaseManifest();
+
+        await expect(book).toBeVisible();
+        await expect(book.locator('.neo-book-folio')).toHaveText('Cover / 6');
+        await expect(book.locator('.neo-book-cover')).toHaveClass(/neo-book-cover--cloth/);
+        await expect(switcher.getByRole('button', {name: 'Cloth'})).toHaveAttribute('aria-pressed', 'true');
+        expect(new URL(page.url()).searchParams.get('cover')).toBe('cloth');
+        expect(manifestRequests).toBe(1);
+
+        // Reloading preserves the explicit Cloth override over the edition's Leather default.
+        await page.reload();
+        await expect(book.locator('.neo-book-cover')).toHaveClass(/neo-book-cover--cloth/);
+        await expect(switcher.getByRole('button', {name: 'Cloth'})).toHaveAttribute('aria-pressed', 'true');
+
+        // Selecting the loaded edition's own default (Leather) clears ?cover= cleanly.
+        await switcher.getByRole('button', {name: 'Leather'}).click();
+        await expect(book.locator('.neo-book-cover')).toHaveClass(/neo-book-cover--leather/);
+        await expect.poll(() => new URL(page.url()).searchParams.get('cover')).toBeNull()
     })
 });

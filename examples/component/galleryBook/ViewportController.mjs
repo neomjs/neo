@@ -87,6 +87,12 @@ class ViewportController extends ComponentController {
      */
     loadGeneration = 0
     /**
+     * Edition slug whose manifest fetch is currently in flight, or `null` when idle.
+     * @member {String|null} loadingEditionSlug=null
+     * @protected
+     */
+    loadingEditionSlug = null
+    /**
      * FIFO queue of `{cover, page}` writes dispatched via `editRoute` so self-echoes never rewind rapid updates.
      * @member {Object[]} pendingRouteStates=[]
      * @protected
@@ -264,15 +270,24 @@ class ViewportController extends ComponentController {
             provider   = me.getStateProvider(),
             editionUrl = me.resolveEditionUrl(slug, me.getDocumentBase());
 
-        me.activeEditionSlug = slug;
+        me.activeEditionSlug  = slug;
+        me.loadingEditionSlug = slug;
+        me.lastRoutePage      = requestedPageId ?? null;
+        me.lastRouteCover     = requestedCoverStyle ?? null;
+        me.syncingFromRoute   = true;
 
-        provider.setData({
-            editionSummary  : `Loading ${slug}…`,
-            failed          : false,
-            isDefaultEdition: slug === me.constructor.defaultEdition,
-            ready           : false,
-            status          : `Loading edition "${slug}"…`
-        });
+        try {
+            provider.setData({
+                coverStyle      : me.lastRouteCover || 'cloth',
+                editionSummary  : `Loading ${slug}…`,
+                failed          : false,
+                isDefaultEdition: slug === me.constructor.defaultEdition,
+                ready           : false,
+                status          : `Loading edition "${slug}"…`
+            })
+        } finally {
+            me.syncingFromRoute = false
+        }
 
         try {
             let response = await fetch(editionUrl);
@@ -295,12 +310,14 @@ class ViewportController extends ComponentController {
                 throw new Error('Edition payload is missing pages')
             }
 
-            me.applyEdition(edition, editionUrl, requestedPageId, requestedCoverStyle)
+            me.loadingEditionSlug = null;
+            me.applyEdition(edition, editionUrl, me.lastRoutePage, me.lastRouteCover)
         } catch {
             if (me.isDestroyed || me.isDestroying || generation !== me.loadGeneration) {
                 return
             }
 
+            me.loadingEditionSlug      = null;
             me.loadedEditionCoverStyle = null;
             me.loadedEditionLabel      = null;
             me.loadedEditionSlug       = null;
@@ -392,8 +409,9 @@ class ViewportController extends ComponentController {
     onCoverStyleChange({value}) {
         let me           = this,
             nextStyle    = me.normalizeCoverStyle(value) || 'cloth',
+            isLoaded     = Boolean(me.activeEditionSlug && me.loadedEditionSlug === me.activeEditionSlug),
             defaultStyle = me.loadedEditionCoverStyle || 'cloth',
-            routeCover   = nextStyle === defaultStyle ? null : nextStyle,
+            routeCover   = isLoaded && nextStyle === defaultStyle ? null : nextStyle,
             book         = me.getReference('book');
 
         if (me.syncingFromRoute) {
@@ -466,6 +484,7 @@ class ViewportController extends ComponentController {
 
         if (!slug) {
             me.loadGeneration++;
+            me.loadingEditionSlug      = null;
             me.pendingRouteStates      = [];
             me.loadedEditionCoverStyle = null;
             me.loadedEditionLabel      = null;
@@ -487,14 +506,17 @@ class ViewportController extends ComponentController {
 
         if (
             me.activeEditionSlug === slug &&
-            me.loadedEditionSlug === slug &&
             me.pendingRouteStates.length &&
             me.pendingRouteStates[0].page === requestedPageId &&
             me.pendingRouteStates[0].cover === requestedCoverStyle
         ) {
             me.pendingRouteStates.shift();
-            me.lastRoutePage  = requestedPageId;
-            me.lastRouteCover = requestedCoverStyle;
+
+            if (!me.pendingRouteStates.length) {
+                me.lastRoutePage  = requestedPageId;
+                me.lastRouteCover = requestedCoverStyle
+            }
+
             return
         }
 
@@ -502,13 +524,33 @@ class ViewportController extends ComponentController {
         me.lastRoutePage      = requestedPageId;
         me.lastRouteCover     = requestedCoverStyle;
 
+        if (me.loadingEditionSlug === slug) {
+            let book             = me.getReference('book'),
+                provisionalCover = requestedCoverStyle || 'cloth';
+
+            me.syncingFromRoute = true;
+
+            try {
+                me.getStateProvider().setData({coverStyle: provisionalCover});
+
+                if (book && book.coverStyle !== provisionalCover) {
+                    book.coverStyle = provisionalCover
+                }
+            } finally {
+                me.syncingFromRoute = false
+            }
+
+            return
+        }
+
         if (me.loadedEditionSlug !== slug) {
             await me.loadEdition(slug, requestedPageId, requestedCoverStyle);
             return
         }
 
         me.loadGeneration++;
-        me.activeEditionSlug = slug;
+        me.loadingEditionSlug = null;
+        me.activeEditionSlug  = slug;
 
         let book          = me.getReference('book'),
             resolvedCover = me.resolveCoverStyle(requestedCoverStyle),
