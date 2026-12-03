@@ -15,14 +15,14 @@ const ROLE_THEMES   = ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-l
       PRIMARY_BG    = {
           'neo-theme-neo-light': 'rgb(62, 99, 221)',
           'neo-theme-neo-dark' : 'rgb(62, 99, 221)',
-          'neo-theme-light'    : 'rgb(36, 115, 183)',
-          'neo-theme-dark'     : 'rgb(36, 115, 183)'
+          'neo-theme-light'    : 'rgb(76, 115, 150)',
+          'neo-theme-dark'     : 'rgb(76, 115, 150)'
       },
       BORDER_ACCENT = {
           'neo-theme-neo-light': 'rgb(62, 99, 221)',
           'neo-theme-neo-dark' : 'rgb(62, 99, 221)',
-          'neo-theme-light'    : 'rgb(36, 115, 183)',
-          'neo-theme-dark'     : 'rgb(88, 164, 235)'
+          'neo-theme-light'    : 'rgb(76, 115, 150)',
+          'neo-theme-dark'     : 'rgb(123, 163, 199)'
       };
 
 let componentIds = [];
