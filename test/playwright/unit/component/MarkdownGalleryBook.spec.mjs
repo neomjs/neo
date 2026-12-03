@@ -349,6 +349,29 @@ test.describe('Neo.component.Markdown gallery-book enhancement (#23174)', () => 
         await expect.poll(() => deltas.filter(d => d.action === 'removeNode').length).toBe(2)
     });
 
+    test('decodeHtmlAttribute decodes entities in a single pass and regex/unwrappers stay linear on adversarial input', () => {
+        const component = Object.create(Markdown.prototype, {windowId: {value: null}});
+
+        Object.assign(component, {
+            issuesUrl        : '/news/tickets/',
+            renderFrontmatter: false,
+            replaceTicketIds : true
+        });
+
+        expect(component.decodeHtmlAttribute('&amp;quot;&amp;lt;a&amp;gt;&amp;#39;')).toBe('&quot;&lt;a&gt;&#39;');
+        expect(component.decodeHtmlAttribute('https://example.com/?a=1&amp;b=2')).toBe('https://example.com/?a=1&b=2');
+
+        const start = performance.now();
+
+        // 400 repetitions is catastrophic (2^400) under the old overlapping alternation, < 10ms linearly
+        component.modifyMarkdown('[' + '![]()'.repeat(400));
+        component.wrapMarkdownImages('<p><div class="neo-markdown-image-wrapper">' + '</div><div class="neo-markdown-image-wrapper">'.repeat(10000));
+        component.wrapMarkdownImages('<p>' + '<div class="neo-markdown-image-wrapper"></div>'.repeat(10000) + '</p>');
+        component.processGalleryBookBlocks('<!-- neo-gallery-book: '.repeat(10000), {});
+
+        expect(performance.now() - start).toBeLessThan(500)
+    });
+
     test('GalleryBook#getStandaloneSpreadHref preserves edition, theme, relative/absolute paths, and fragment while updating only page', () => {
         const book = Neo.create(GalleryBook, {
             appName,

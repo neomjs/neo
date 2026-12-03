@@ -5,9 +5,17 @@ import StringUtil  from '../util/String.mjs';
 import {marked}    from '../../dist/marked.mjs';
 
 const
+    htmlEntities           = {
+        '&amp;' : '&',
+        '&quot;': '"',
+        '&#39;' : "'",
+        '&lt;'  : '<',
+        '&gt;'  : '>'
+    },
     regexEditionSlug       = /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
     regexFrontMatter       = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/,
-    regexGalleryBookMarker = /<!--\s*neo-gallery-book:\s*([^\n>]*?)\s*-->\s*(?:(<p>\s*)(<div class="neo-markdown-image-wrapper"><a(?=[\t\n\f\r />])(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<\/a><\/div>)|(<div class="neo-markdown-image-wrapper"><a(?=[\t\n\f\r />])(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<\/a><\/div>))/gi,
+    regexGalleryBookMarker = /<!--\s*neo-gallery-book:([^><\n]*)-->\s*(<p>\s*)?(<div class="neo-markdown-image-wrapper"><a(?=[\t\n\f\r />])(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<\/a><\/div>)/gi,
+    regexHtmlEntity        = /&(?:amp|quot|#39|lt|gt);/g,
     regexLabClose          = /<!--\s*\/lab\s*-->/g,
     regexLabOpen           = /<!--\s*lab\s*-->/g,
     regexLivePreview       = /(?<!\\)```(javascript|html|css|json|mermaid)\s+live-preview\s*\n([\s\S]*?)\n\s*```/g,
@@ -16,7 +24,7 @@ const
     regexNewLines          = /^\n+|\n+$/g,
     regexCodeBlock         = /(?<!\\)(`{3,})(\w*)(?:[^\n]*)?\n([\s\S]*?)\n\s*\1/g,
     regexInlineCode        = /`([^`]+)`/g,
-    regexLink              = /\[(?:!?\[[^\]\n]*\]\([^)\n]*\)|[^[\]\n])*\]\([^)\n]*\)/g,
+    regexLink              = /\[[^[\]\n]*(?:\[[^[\]\n]*\]\([^)\n]*\)[^[\]\n]*)?\]\([^)\n]*\)/g,
     regexTicketId          = /(^|[\s(])#(\d+)\b/g;
 
 /**
@@ -386,18 +394,14 @@ class Markdown extends Component {
     }
 
     /**
-     * @summary Decodes common HTML entities emitted inside parsed attribute values (such as `&amp;` in URLs).
+     * @summary Decodes common HTML entities emitted inside parsed attribute values in a single pass
+     * so already-escaped sequences such as `&amp;quot;` are never double-unescaped.
      * @param {String} value
      * @returns {String}
      * @protected
      */
     decodeHtmlAttribute(value) {
-        return value
-            .replaceAll('&amp;',  '&')
-            .replaceAll('&quot;', '"')
-            .replaceAll('&#39;',  "'")
-            .replaceAll('&lt;',   '<')
-            .replaceAll('&gt;',   '>')
+        return value.replace(regexHtmlEntity, entity => htmlEntities[entity])
     }
 
     /**
@@ -437,11 +441,68 @@ class Markdown extends Component {
      */
     wrapMarkdownImages(html) {
         const wrapped = html.replace(
-            /(<a(?=[\t\n\f\r />])(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<\/a>)|(<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>)/gi,
-            (match, linkedImage, image) => `<div class="neo-markdown-image-wrapper">${linkedImage || image}</div>`
-        );
+                  /(<a(?=[\t\n\f\r />])(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<\/a>)|(<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>)/gi,
+                  (match, linkedImage, image) => `<div class="neo-markdown-image-wrapper">${linkedImage || image}</div>`
+              ),
+              divOpen  = '<div class="neo-markdown-image-wrapper">',
+              divClose = '</div>';
 
-        return wrapped.replace(/<p>\s*((?:<div class="neo-markdown-image-wrapper">[\s\S]*?<\/div>\s*)+)<\/p>/gi, '$1')
+        let out    = '',
+            cursor = 0;
+
+        while (cursor < wrapped.length) {
+            const pStart = wrapped.indexOf('<p>', cursor);
+
+            if (pStart === -1) {
+                out += wrapped.slice(cursor);
+                break
+            }
+
+            const pEnd = wrapped.indexOf('</p>', pStart + 3);
+
+            if (pEnd === -1) {
+                out += wrapped.slice(cursor);
+                break
+            }
+
+            const inner   = wrapped.slice(pStart + 3, pEnd),
+                  trimmed = inner.trim();
+
+            if (!inner.includes('<p>') && trimmed.startsWith(divOpen) && trimmed.endsWith(divClose)) {
+                let pos   = 0,
+                    valid = true;
+
+                while (pos < trimmed.length) {
+                    while (pos < trimmed.length && /\s/.test(trimmed[pos])) pos++;
+                    if (pos >= trimmed.length) break;
+
+                    if (!trimmed.startsWith(divOpen, pos)) {
+                        valid = false;
+                        break
+                    }
+
+                    const closeIdx = trimmed.indexOf(divClose, pos + divOpen.length);
+
+                    if (closeIdx === -1 || trimmed.slice(pos + divOpen.length, closeIdx).includes('<div')) {
+                        valid = false;
+                        break
+                    }
+
+                    pos = closeIdx + divClose.length
+                }
+
+                if (valid) {
+                    out   += wrapped.slice(cursor, pStart) + trimmed;
+                    cursor = pEnd + 4;
+                    continue
+                }
+            }
+
+            out   += wrapped.slice(cursor, pStart + 3);
+            cursor = pStart + 3
+        }
+
+        return out
     }
 
     /**
@@ -454,9 +515,8 @@ class Markdown extends Component {
      * @protected
      */
     processGalleryBookBlocks(html, map) {
-        return html.replace(regexGalleryBookMarker, (match, rawSlug, pOpen, pWrapper, plainWrapper) => {
-            const slug        = rawSlug.trim(),
-                  wrapperHtml = pWrapper || plainWrapper;
+        return html.replace(regexGalleryBookMarker, (match, rawSlug, pOpen, wrapperHtml) => {
+            const slug = rawSlug.trim();
 
             if (!regexEditionSlug.test(slug)) {
                 return `${pOpen || ''}${wrapperHtml}`
