@@ -368,9 +368,14 @@
         min-width: 0;
         overflow : visible;
 
-        > .neo-rangefield {
+        > .neo-sliderfield {
+            margin   : 0;
             min-width: 0;
             width    : 100%;
+
+            .neo-slider-tooltip {
+                font-family: var(--neo-campanile-mono-font-family);
+            }
         }
     }
 

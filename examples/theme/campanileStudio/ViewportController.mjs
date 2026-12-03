@@ -80,6 +80,15 @@ class ViewportController extends ComponentController {
             }]
         })));
 
+        Object.values(me.sliderMeta).forEach(({ref, unit}) => {
+            let format = ({value}) => `${value}${unit}`;
+
+            me.getReference(ref).slider.set({
+                tooltipFormatter  : format,
+                valueTextFormatter: format
+            })
+        });
+
         me.selectTier(me.activeTier);
         me.syncSchemeButtons()
     }
@@ -118,7 +127,7 @@ class ViewportController extends ComponentController {
 
     /**
      * @summary Updates the live proportion value, slider label and SVG elevation on slider movement.
-     * @param {Object} data Range field change event payload.
+     * @param {Object} data Slider field change event payload.
      */
     onProportionChange(data) {
         let me    = this,

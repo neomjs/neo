@@ -2,7 +2,7 @@ import Button       from '../../../src/button/Base.mjs';
 import Component    from '../../../src/component/Base.mjs';
 import Container    from '../../../src/container/Base.mjs';
 import BaseViewport from '../../../src/container/Viewport.mjs';
-import Range        from '../../../src/form/field/Range.mjs';
+import SliderField  from '../../../src/form/field/Slider.mjs';
 import Switch       from '../../../src/form/field/Switch.mjs';
 import TextArea     from '../../../src/form/field/TextArea.mjs';
 import Controller   from './ViewportController.mjs';
@@ -144,7 +144,7 @@ class Viewport extends BaseViewport {
                         cls   : ['campanile-sliders'],
                         layout: 'base',
                         items : [{
-                            module       : Range,
+                            module       : SliderField,
                             labelPosition: 'top',
                             labelText    : 'Bay span (20 ft)',
                             listeners    : {change: 'onProportionChange'},
@@ -152,11 +152,10 @@ class Viewport extends BaseViewport {
                             minValue     : 14,
                             name         : 'baySpan',
                             reference    : 'spanField',
-                            stepSize     : 1,
-                            useInputEvent: true,
+                            sliderConfig : {tooltipMode: 'active'},
                             value        : 20
                         }, {
-                            module       : Range,
+                            module       : SliderField,
                             labelPosition: 'top',
                             labelText    : 'Arch rise (45%)',
                             listeners    : {change: 'onProportionChange'},
@@ -164,11 +163,11 @@ class Viewport extends BaseViewport {
                             minValue     : 25,
                             name         : 'archRise',
                             reference    : 'archField',
-                            stepSize     : 5,
-                            useInputEvent: true,
+                            sliderConfig : {tooltipMode: 'active'},
+                            step         : 5,
                             value        : 45
                         }, {
-                            module       : Range,
+                            module       : SliderField,
                             labelPosition: 'top',
                             labelText    : 'Wall batter (8 in)',
                             listeners    : {change: 'onProportionChange'},
@@ -176,8 +175,7 @@ class Viewport extends BaseViewport {
                             minValue     : 2,
                             name         : 'batter',
                             reference    : 'batterField',
-                            stepSize     : 1,
-                            useInputEvent: true,
+                            sliderConfig : {tooltipMode: 'active'},
                             value        : 8
                         }]
                     }, {
