@@ -1,0 +1,10 @@
+[class*="neo-theme-"] { /* .neo-gallery-book */
+    --neo-gallery-book-canvas: var(--neo-color-background-canvas);
+    --neo-gallery-book-paper : var(--neo-color-background-surface);
+    --neo-gallery-book-ink   : var(--neo-color-text-default);
+    --neo-gallery-book-muted : var(--neo-color-text-muted);
+    --neo-gallery-book-cloth : var(--neo-color-background-accent);
+    --neo-gallery-book-foil  : var(--neo-color-text-on-accent);
+    --neo-gallery-book-rule  : var(--neo-color-border-subtle);
+    --neo-gallery-book-focus : var(--neo-color-focus-ring);
+}
