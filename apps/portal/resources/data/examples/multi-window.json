@@ -22,7 +22,8 @@
         "environments": [
             "Desktop"
         ],
-        "image": "devmode/workstation-13-2.jpg",
+        "image": "devmode/workstation-14.jpg",
+        "hasLightCover": true,
         "name": "Workstation",
         "sharedWorkers": true,
         "sourceUrl": "apps/workstation",
@@ -97,7 +98,8 @@
         "lookFor": "Maximise Gallery Controls, change Translate X in the popup, then close it to return the controls.",
         "scope": "Allow popups. Reads the World Bank file the country grid ships with.",
         "featured": false,
-        "image": "devmode/mwCoronaGallery.png",
+        "image": "devmode/multi-window-covid-gallery-14.jpg",
+        "hasLightCover": true,
         "name": "Multi Window Country Gallery",
         "sharedWorkers": true,
         "sourceUrl": "examples/component/multiWindowCoronaGallery",
