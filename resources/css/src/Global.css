@@ -406,6 +406,15 @@ code:not(.hljs) {
     font-family: var(--neo-global-code-font-family, revert);
 }
 
+:where(pre, code) {
+    direction   : ltr;
+    unicode-bidi: isolate;
+}
+
+:where(pre) {
+    text-align: start;
+}
+
 h1, h2, h3, h4, h5, h6 {
     code:not(.hljs) {
         color  : var(--neo-global-heading-code-color, revert);
