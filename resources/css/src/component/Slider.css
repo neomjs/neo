@@ -10,7 +10,6 @@
     &.neo-horizontal {
         align-items   : center;
         min-block-size: var(--neo-slider-hit-area);
-        padding-inline: var(--neo-slider-end-inset);
         touch-action  : pan-y;
         width         : 100%;
 
@@ -19,10 +18,12 @@
         }
 
         .neo-slider-rail {
-            align-items   : center;
-            display       : flex;
-            min-block-size: var(--neo-slider-hit-area);
-            width         : 100%;
+            align-items    : center;
+            display        : flex;
+            margin-inline  : min(50%, var(--neo-slider-end-inset));
+            min-block-size : var(--neo-slider-hit-area);
+            min-inline-size: 0;
+            width          : 100%;
         }
 
         .neo-slider-track {

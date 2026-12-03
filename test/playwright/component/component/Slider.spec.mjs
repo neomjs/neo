@@ -135,8 +135,16 @@ test.describe('Neo.component.Slider browser contract (#23121)', () => {
                     vertical ? box.y + fraction * (box.height - 1) : box.y + box.height / 2);
                 await expect(thumb).toHaveAttribute('aria-valuenow', expected)
             }
-            if (vertical) expect((await root.boundingBox()).height).toBe(160);
-            else expect((await root.boundingBox()).width).toBe(260)
+            if (vertical) {
+                expect((await root.boundingBox()).height).toBe(160)
+            } else {
+                expect((await root.boundingBox()).width).toBe(260);
+                // In a collapsing pane even the focus ring may be wider than the allocation.
+                await root.evaluate(el => {el.style.width = '20px'});
+                expect((await root.boundingBox()).width).toBe(20);
+                const remainder = await track.evaluate(el => el.getBoundingClientRect().width);
+                expect(remainder).toBe(0)
+            }
         })
     }
 
