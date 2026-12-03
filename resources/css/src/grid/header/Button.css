@@ -19,20 +19,20 @@
     transition      : var(--neo-grid-header-button-transition);
     white-space     : nowrap;
 
-    /* Row.mjs / Body.mjs position cells with physical left; column and locked-region seams stay physical
-       to stay paired with grid/Body.css in both LTR and RTL. */
+    /* Row.mjs / Body.mjs position cells with logical inset-inline-start; column and locked-region seams
+       stay logical to stay paired with grid/Body.css in both LTR and RTL. */
     &:not(:last-child) {
-        border-right-color: var(--neo-grid-header-button-border-right-color);
+        border-inline-end-color: var(--neo-grid-header-button-border-right-color);
     }
 
     /* Where two regions meet, the header draws the seam its cells draw (grid/Body.css): the locked
-       start closes on its last column's right, the locked end opens on its first column's left */
+       start closes on its last column's inline-end, the locked end opens on its first column's inline-start */
     &.neo-locked-start:last-child {
-        border-right-color: var(--neo-grid-header-button-border-right-color);
+        border-inline-end-color: var(--neo-grid-header-button-border-right-color);
     }
 
     &.neo-locked-end:first-child {
-        border-left-color: var(--neo-grid-header-button-border-right-color);
+        border-inline-start-color: var(--neo-grid-header-button-border-right-color);
     }
 
     /* The last column's trailing edge, just outside the button like its cells' (grid/Body.css): the
@@ -41,8 +41,8 @@
         background-color: var(--neo-grid-header-button-border-right-color);
         content         : '';
         inset-block     : -1px;
+        inset-inline-end: -2px;
         position        : absolute;
-        right           : -2px;
         width           : 1px;
     }
 
@@ -52,7 +52,7 @@
         box-shadow      : var(--neo-grid-header-button-box-shadow-hover);
 
         &:not(:last-child) {
-            border-right-color: var(--neo-grid-header-button-border-right-color-hover);
+            border-inline-end-color: var(--neo-grid-header-button-border-right-color-hover);
         }
 
         &:last-child::after {
