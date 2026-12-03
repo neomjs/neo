@@ -1,18 +1,19 @@
-/* The catch on the active cell: the same four corner brackets as a focused field. The cell keeps the selected row's
-   quiet fill, so the brackets carry the state and keep 3:1 against it; the strong fill would not. */
+/* The catch on the active cell: the same brackets as a focused field. The cell clears to the field colour inside the
+   selected band, as a spreadsheet's active cell does, and the brackets sit 6px in, so the unsaved triangle (10px) keeps
+   its corner. */
 :where(.neo-theme-grace-light, .neo-theme-grace-dark) {
-    /* The breakpoint bar: the selected row carries a bar in its gutter, and a hovered row a faint one, so hover
+    /* The breakpoint bar: the selected row carries a solid bar in its gutter, and a hovered row a dotted one, so hover
        survives grayscale without a louder fill. */
-    --neo-grid-row-border-inline-start-hover           : var(--neo-focus-ring-width) solid var(--neo-color-border-strong);
+    --neo-grid-row-border-inline-start-hover           : var(--neo-space-1) dotted var(--neo-color-border-strong);
     --neo-grid-row-border-inline-start-selected        : var(--neo-space-1) solid var(--neo-color-focus-ring);
-    --neo-grid-cellmodel-cell-background-color-selected: var(--neo-color-background-selected);
+    --neo-grid-cellmodel-cell-background-color-selected: var(--neo-color-background-field);
     --neo-grid-cellmodel-cell-background-selected      :
-        linear-gradient(var(--neo-color-focus-ring) 0 0) top    left  / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
-        linear-gradient(var(--neo-color-focus-ring) 0 0) top    left  / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat,
-        linear-gradient(var(--neo-color-focus-ring) 0 0) top    right / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
-        linear-gradient(var(--neo-color-focus-ring) 0 0) top    right / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat,
-        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom left  / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
-        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom left  / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat,
-        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom right / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
-        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom right / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat;
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top 6px left 6px     / 6px 2px no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top 6px left 6px     / 2px 6px no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top 6px right 6px    / 6px 2px no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top 6px right 6px    / 2px 6px no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom 6px left 6px  / 6px 2px no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom 6px left 6px  / 2px 6px no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom 6px right 6px / 6px 2px no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom 6px right 6px / 2px 6px no-repeat;
 }
