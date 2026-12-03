@@ -57,8 +57,9 @@
             top          : calc(50% - 6px);
             width        : 2px;
         }
-        .neo-resizable-start::after { inset-inline-start: 2px; }
-        .neo-resizable-end::after   { inset-inline-end: 2px; }
+        /* Physical left/right match Timeline's left-to-right resize handles */
+        .neo-resizable-start::after { left : 2px; }
+        .neo-resizable-end::after   { right: 2px; }
     }
 }
 

@@ -130,14 +130,15 @@
         width   : 6px;
         z-index : 2;
 
+        /* Physical left/right follow the left-to-right time axis and EventDragZone clientX coordinates */
         &.neo-resizable-start {
-            cursor            : ew-resize;
-            inset-inline-start: 0;
+            cursor: ew-resize;
+            left  : 0;
         }
 
         &.neo-resizable-end {
-            cursor          : ew-resize;
-            inset-inline-end: 0;
+            cursor: ew-resize;
+            right : 0;
         }
     }
 }
