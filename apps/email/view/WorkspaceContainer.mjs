@@ -24,8 +24,13 @@ class WorkspaceContainer extends Dashboard {
         dragResortable: false,
         /** @member {Object} layout */
         layout: {ntype: 'hbox', align: 'stretch'},
-        /** @member {Function} popupUrl */
-        popupUrl: () => `${Neo.config.environment === 'development' ? '' : Neo.config.environment + '/'}apps/email/index.html`,
+        /** @member {Function} popupUrl Carries the retained widget's effective theme into its new window. */
+        popupUrl: item => {
+            const {environment} = Neo.config,
+                  prefix        = environment === 'development' ? '' : environment + '/';
+
+            return `${prefix}apps/email/index.html?theme=${encodeURIComponent(item.getTheme())}`
+        },
         /** @member {Object} stateProvider */
         stateProvider: {module: Provider, stores: {emails: {module: EmailsStore}}},
         /** @member {Object[]} items */
