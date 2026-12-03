@@ -130,7 +130,7 @@ test.describe('GalleryBook standalone host controller and catalog registration',
                 windowId     : 1
             });
 
-            await viewport.initAsync();
+            await viewport.ready();
 
             const book   = viewport.getReference('book'),
                   header = viewport.getReference('header');
