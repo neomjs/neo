@@ -1,0 +1,19 @@
+/* Floor Sheet Portal shell: opaque vellum/chalkboard raised sheets, Persian Lajvard hover seam, Saffron compass sweep. */
+:where(.neo-theme-maryam-light, .neo-theme-maryam-dark) {
+    --neo-portal-decorative-canvas-opacity              : 0.25;
+    --neo-portal-feature-headline-color                 : var(--neo-color-text-strong);
+    --neo-portal-glass-card-background-color            : var(--neo-color-background-surface-raised);
+    --neo-portal-glass-card-border                      : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-portal-glass-card-border-color-hover          : var(--neo-color-border-accent);
+    --neo-portal-glass-card-box-shadow                  : var(--neo-elevation-1);
+    --neo-portal-glass-card-box-shadow-hover            : var(--neo-elevation-2);
+    --neo-portal-glass-card-glint-core-background-color : transparent;
+    --neo-portal-glass-card-glint-edge-background-color : transparent;
+    --neo-portal-glass-card-light-background-color-hover: color-mix(in srgb, var(--neo-color-background-accent-subtle) 30%, transparent);
+    --neo-portal-glass-card-outline-color-focus         : var(--neo-color-focus-ring);
+    --neo-portal-glass-card-sweep-background-color      : color-mix(in srgb, var(--neo-color-border-brand) 38%, transparent);
+    --neo-portal-glass-card-sweep-head-background-color : var(--neo-color-border-brand);
+    --neo-portal-glass-card-sweep-padding               : var(--neo-border-width-thin);
+    --neo-portal-glass-card-text-opacity                : 1;
+    --neo-portal-headline-primary-color                 : var(--neo-color-text-strong);
+}

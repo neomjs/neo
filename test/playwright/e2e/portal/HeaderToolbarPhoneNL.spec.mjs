@@ -246,7 +246,7 @@ test.describe('Portal phone header: single 58px row with Theme, GitHub and Disco
         await expect.poll(() => page.evaluate(() => localStorage.getItem('portalTheme'))).toBe('neo-theme-emmy-light')
     });
 
-    for (const [family, name] of [['julia', 'Campanile'], ['euclid', 'Margin Rule']]) {
+    for (const [family, name] of [['julia', 'Campanile'], ['euclid', 'Margin Rule'], ['maryam', 'Floor Sheet']]) {
         test(`appearance menu selects ${name} Light & Dark at 390px with reload persistence and desktop Switch Theme flips them`, async ({neuralLink, page}) => {
             await page.setViewportSize({width: 390, height: 844});
             await page.goto('/apps/portal/index.html#/examples');

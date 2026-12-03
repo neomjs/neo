@@ -243,6 +243,35 @@ test.describe('portal stored theme at boot', () => {
         expect(contrastRatio(viewport.background, heroColor)).toBeGreaterThan(4.5)
     });
 
+    for (const scheme of ['light', 'dark']) {
+        test(`Floor Sheet ${scheme} URL overrides stored portalTheme on both surfaces with readable hero contrast`, async ({page}) => {
+            const theme = `neo-theme-maryam-${scheme}`;
+
+            await seedStoredTheme(page, scheme === 'light' ? DARK : LIGHT);
+            await page.goto(`${PORTAL}?theme=${theme}`);
+            await booted(page);
+
+            const {body, viewport} = await readSurfaces(page);
+            expect(body.theme).toEqual([theme]);
+            expect(viewport.theme).toEqual([theme]);
+            expect(contrastRatio(viewport.background, viewport.color)).toBeGreaterThan(4.5);
+            expect(await page.evaluate(key => localStorage.getItem(key), STORAGE_KEY)).toBe(scheme === 'light' ? DARK : LIGHT);
+
+            const hero = page.locator('.portal-home-hero-content .neo-magic-move-text');
+            await expect(hero).toBeVisible({timeout: 20000});
+            const heroColor = await hero.evaluate(el => {
+                const canvas = document.createElement('canvas'),
+                      ctx    = canvas.getContext('2d', {willReadFrequently: true});
+                canvas.width = canvas.height = 1;
+                ctx.fillStyle = getComputedStyle(el).color;
+                ctx.fillRect(0, 0, 1, 1);
+                const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+                return `rgb(${r}, ${g}, ${b})`
+            });
+            expect(contrastRatio(viewport.background, heroColor)).toBeGreaterThan(4.5)
+        })
+    }
+
     test('an unconfigured stored class falls back to the normal boot appearance', async ({page}) => {
         await seedStoredTheme(page, 'neo-theme-retired');
         await page.goto(PORTAL);
