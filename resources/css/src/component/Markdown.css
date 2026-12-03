@@ -226,3 +226,25 @@
 .neo-markdown-component .neo-markdown-image-wrapper img {
     max-width: initial;
 }
+
+.neo-markdown-component .neo-markdown-gallery-book {
+    margin: 1.25rem 0;
+}
+
+.neo-markdown-component .neo-markdown-gallery-book > .neo-gallery-book {
+    border: 1px solid var(--neo-gallery-book-rule);
+    border-radius: var(--neo-gallery-book-page-radius);
+}
+
+.neo-markdown-component .neo-markdown-gallery-book > .neo-gallery-book .neo-book-controls {
+    margin-top: clamp(14px, 3cqi, 32px);
+}
+
+.neo-markdown-component .neo-markdown-gallery-book:has(> .neo-gallery-book) > .neo-markdown-gallery-book-fallback {
+    display: none;
+}
+
+.neo-markdown-component .neo-markdown-gallery-book-fallback .neo-markdown-image-wrapper img {
+    height: auto;
+    max-width: 100%;
+}
