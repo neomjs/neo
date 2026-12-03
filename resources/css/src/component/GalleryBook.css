@@ -13,12 +13,10 @@
 
     .neo-book-stage {
         --neo-gallery-book-progress: 0;
-        --neo-gallery-book-bend    : calc(sin(var(--neo-gallery-book-progress) * 180deg) * 76deg);
         aspect-ratio   : 1.94;
         isolation      : isolate;
-        margin         : 0 auto;
+        margin         : clamp(8px, 2.4cqi, 26px) auto 0;
         max-width      : 1152px;
-        perspective    : 3200px;
         position       : relative;
         touch-action   : pan-y pinch-zoom;
         width          : 100%;
@@ -38,12 +36,12 @@
 
     .neo-book-slot {
         background   : var(--neo-gallery-book-paper);
-        border-radius: 2px 6px 6px 2px;
+        border-radius: var(--neo-gallery-book-spine-radius) var(--neo-gallery-book-page-radius) var(--neo-gallery-book-page-radius) var(--neo-gallery-book-spine-radius);
         box-shadow   : 0 2px 0 var(--neo-gallery-book-rule), 0 4px 0 var(--neo-gallery-book-paper), 0 9px 18px -7px rgba(0,0,0,.4);
         overflow     : hidden;
     }
 
-    .neo-book-left {left: 0; border-radius: 6px 2px 2px 6px;}
+    .neo-book-left {left: 0; border-radius: var(--neo-gallery-book-page-radius) var(--neo-gallery-book-spine-radius) var(--neo-gallery-book-spine-radius) var(--neo-gallery-book-page-radius);}
     .neo-book-right, .neo-book-leaf {left: 50%;}
     .neo-book-single :is(.neo-book-slot, .neo-book-leaf) {left: 0; width: 100%;}
     .neo-book-closed:not(.neo-book-single) .neo-book-slot {left: 25%;}
@@ -163,33 +161,29 @@
         }
     }
 
-    .neo-book-leaf, .neo-book-hinge {
-        pointer-events : none;
-        transform-style: preserve-3d;
+    .neo-book-leaf {
+        --neo-gallery-book-strips: 1;
+        pointer-events: none;
+        z-index: 2;
     }
     .neo-book-hinge {
+        --neo-gallery-book-strip-index: 0;
+        --neo-gallery-book-front: visible;
+        --neo-gallery-book-back: hidden;
         height: 100%;
-        left: 100%;
+        left: 0;
         position: absolute;
         top: 0;
-        transform: rotateY(calc(-1 * var(--neo-gallery-book-bend) / max(1, var(--neo-gallery-book-strips) - 1)));
-        transform-origin: left center;
-        width: 100%;
-    }
-    .neo-book-leaf > .neo-book-hinge {
-        left: 0;
-        transform: skewY(calc(-.045 * var(--neo-gallery-book-bend))) rotateY(calc(-180deg * var(--neo-gallery-book-progress) + var(--neo-gallery-book-bend) * .54));
+        transform-origin: 0 0;
         width: calc(100% / var(--neo-gallery-book-strips));
     }
-    .neo-book-opening .neo-book-leaf > .neo-book-hinge {transform: rotateY(calc(-180deg * var(--neo-gallery-book-progress)));}
     .neo-book-face {
-        backface-visibility: hidden;
         height: 100%;
         left: 0;
         overflow: hidden;
         position: absolute;
         top: 0;
-        width: calc(100% + .35px);
+        width: calc(100% + .65px);
         &::after {
             --neo-gallery-book-shade-start: calc(.055 + .23 * var(--neo-gallery-book-strip-index) / var(--neo-gallery-book-strips));
             --neo-gallery-book-shade-end: calc(.055 + .23 * (var(--neo-gallery-book-strip-index) + 1) / var(--neo-gallery-book-strips));
@@ -200,8 +194,9 @@
             position: absolute;
         }
     }
-    .neo-book-back {transform: rotateY(180deg);}
-    .neo-book-imprint {height: 100%; position: absolute; top: 0; width: calc(100% * var(--neo-gallery-book-strips));}
+    .neo-book-front {visibility: var(--neo-gallery-book-front);}
+    .neo-book-back {transform: scaleX(-1); visibility: var(--neo-gallery-book-back);}
+    .neo-book-imprint {height: 100%; left: 0; position: absolute; top: 0; width: calc((100% - .65px) * var(--neo-gallery-book-strips));}
     .neo-book-stage.neo-book-moving, .neo-book-stage img {user-select: none;}
 
     .neo-book-controls {
@@ -210,12 +205,12 @@
         flex-wrap: wrap;
         gap: clamp(4px, 1.3cqi, 16px);
         justify-content: center;
-        margin: clamp(12px, 2.5cqi, 30px) auto 0;
+        margin: clamp(20px, 4.7cqi, 54px) auto 0;
     }
     .neo-book-controls button, .neo-book-contents button {
         background: var(--neo-gallery-book-paper);
         border: 1px solid var(--neo-gallery-book-rule);
-        border-radius: 4px;
+        border-radius: var(--neo-gallery-book-control-radius);
         color: inherit;
         cursor: pointer;
         font: inherit;

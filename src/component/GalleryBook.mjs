@@ -58,7 +58,7 @@ class GalleryBook extends Component {
         me.addDomListeners({
             click       : me.onBookClick,
             keydown     : me.onBookKey,
-            resize      : me.onBookResize,
+            resize      : {delegate: '#' + me.id + '-stage', fn: me.onBookResize},
             'pan:start' : {...pan},
             'pan:move'  : {...pan},
             'pan:end'   : {...pan},
@@ -262,9 +262,10 @@ class GalleryBook extends Component {
     }
 
     /** @summary Fits the reading mode to the actual embed width, including split panes. */
-    onBookResize({rect: {width}}) {
+    onBookResize({rect: {height, width}}) {
         let me = this, compact = width < 650;
-        me.bookWidth = width;
+        me.bookWidth  = width;
+        me.bookHeight = height;
         if (compact !== Boolean(me.compact)) {
             me.compact = compact;
             me.resetBook()
@@ -325,14 +326,59 @@ class GalleryBook extends Component {
     }
 
     /**
-     * @summary Advances the single CSS variable inherited by the hinged sections, without diffing page content.
+     * @summary Paints the sheet and shadow in one compositor update without diffing page content.
      * @param {Object} turn
      * @param {Number} progress
      * @protected
      */
     paintTurn(turn, progress) {
+        let me = this;
         turn.progress = progress;
-        Neo.applyDeltas(this.windowId, {id: this.id + '-stage', style: {'--neo-gallery-book-progress': String(progress)}})
+        Neo.applyDeltas(me.windowId, [
+            {id: me.id + '-stage', style: {'--neo-gallery-book-progress': String(progress)}},
+            ...me.projectLeaf(turn).map((style, index) => ({id: me.id + '-strip-' + index, style}))
+        ])
+    }
+
+    /**
+     * @summary Projects a bending sheet onto the book plane. Each strip starts at its predecessor's
+     * outer edge. Projecting the four corners in one plane keeps the two faces and their depth order
+     * consistent across compositors, including when a strip crosses the camera's line of sight.
+     * @param {Object} turn
+     * @returns {Object[]} Projective transform, paint order and visible face per strip.
+     * @protected
+     */
+    projectLeaf({first, progress}) {
+        let me          = this,
+            count       = first < 0 ? 1 : 16,
+            width       = me.bookWidth || 800,
+            stripWidth  = width / ((me.compact ? 1 : 2) * count),
+            centerY     = (me.bookHeight || width / 1.94) / 2,
+            centerX     = me.compact ? width / 2 : 0,
+            perspective = Math.max(3200, width * 6),
+            curl        = count === 1 ? 0 : Math.sin(Math.PI * progress) * 1.33,
+            slope       = -.045 * curl,
+            x           = 0, y = 0, z = 0;
+
+        return Array.from({length: count}, (_, i) => {
+            let angle  = -Math.PI * progress + curl * (.54 - i / Math.max(1, count - 1)),
+                dx     = Math.cos(angle), dz = -Math.sin(angle), dy = slope * dx,
+                w      = 1 - z / perspective, dw = -dz / perspective,
+                x0     = x - centerX * z / perspective, y0 = y - centerY * z / perspective,
+                ax     = dx + centerX * dw, ay = dy + centerY * dw,
+                front  = ax * w - x0 * dw >= 0,
+                matrix = [ax, ay, 0, dw, 0, 1, 0, 0, 0, 0, 1, 0, x0, y0, 0, w],
+                style  = {
+                    transform                 : 'matrix3d(' + matrix.join(',') + ')',
+                    zIndex                    : String(1 + Math.round(z + dz * stripWidth / 2)),
+                    '--neo-gallery-book-front': front ? 'visible' : 'hidden',
+                    '--neo-gallery-book-back' : front ? 'hidden' : 'visible'
+                };
+            x += dx * stripWidth;
+            y += dy * stripWidth;
+            z += dz * stripWidth;
+            return style
+        })
     }
 
     /** @summary Turns toward the preceding spread or cover. */
@@ -368,7 +414,7 @@ class GalleryBook extends Component {
             if (jacket) stage.cls.push('neo-book-opening');
             if (!compact && !jacket) put('left', me.renderPage(first, true));
             put('right', me.renderPage(compact ? last : last + 1, true));
-            stage.cn.push(me.renderLeaf(first, last))
+            stage.cn.push(me.renderLeaf(turn))
         } else if (current < 0) {
             stage.cls.push('neo-book-closed');
             put('right', me.renderCover())
@@ -416,24 +462,22 @@ class GalleryBook extends Component {
     /**
      * @summary Bends a paper leaf at adjacent hinges. Each narrow face crops the matching portion of
      * a full page, including its type. The rigid jacket uses a single hinge. The whole surface is inert.
-     * @param {Number} first Lower spread.
-     * @param {Number} last Higher spread.
+     * @param {Object} turn Lower and higher spreads plus the current progress.
      * @returns {Object}
      * @protected
      */
-    renderLeaf(first, last) {
-        let me    = this, jacket = first < 0, count = jacket ? 1 : 12, child,
+    renderLeaf(turn) {
+        let me    = this, {first, last} = turn, jacket = first < 0, strips = me.projectLeaf(turn), count = strips.length,
             front = () => jacket ? me.renderCover(true) : me.renderPage(me.compact ? first : first + 1, true);
-        for (let i = count - 1; i >= 0; i--) {
+        let cn = strips.map((style, i) => {
             let face = (back, content) => ({
                 cls: ['neo-book-face', back ? 'neo-book-back' : 'neo-book-front'],
-                cn : [{cls: ['neo-book-imprint'], style: {left: -100 * (back ? count - 1 - i : i) + '%'}, cn: [content]}]
+                cn : [{cls: ['neo-book-imprint'], style: {transform: 'translateX(' + (-100 * (back ? count - 1 - i : i) / count) + '%)'}, cn: [content]}]
             });
-            child = {cls: ['neo-book-hinge'], style: {'--neo-gallery-book-strip-index': String(i)}, cn: [
-                face(false, front()), face(true, me.renderPage(last, true)), ...(child ? [child] : [])
-            ]}
-        }
-        return {cls: ['neo-book-leaf'], 'aria-hidden': 'true', inert: true, style: {'--neo-gallery-book-strips': String(count)}, cn: [child]}
+            return {id: me.id + '-strip-' + i, cls: ['neo-book-hinge'], style: {...style, '--neo-gallery-book-strip-index': String(i)},
+                cn: [face(false, front()), face(true, me.renderPage(last, true))]}
+        });
+        return {cls: ['neo-book-leaf'], 'aria-hidden': 'true', inert: true, style: {'--neo-gallery-book-strips': String(count)}, cn}
     }
 
     /**

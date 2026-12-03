@@ -38,11 +38,17 @@ test('opens the cover, curls and reverses the paper, then commits the next sprea
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x - rect.width * .26, y, {steps: 12});
-    await expect(book.locator('.neo-book-hinge')).toHaveCount(12);
+    await expect(book.locator('.neo-book-hinge')).toHaveCount(16);
     await expect.poll(() => stage.evaluate(node => Number(node.style.getPropertyValue('--neo-gallery-book-progress')))).toBeGreaterThan(.3);
     const rotations = await book.locator('.neo-book-hinge').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).transform));
     expect(rotations[0]).not.toBe(rotations[1]);
     expect(rotations[1]).not.toBe('none');
+    const facing = await book.locator('.neo-book-hinge').evaluateAll(nodes => nodes.map(node =>
+        getComputedStyle(node.querySelector('.neo-book-front')).visibility));
+    expect(new Set(facing)).toEqual(new Set(['hidden', 'visible']));
+    const paperBottom = await book.locator('.neo-book-hinge').evaluateAll(nodes =>
+        Math.max(...nodes.map(node => node.getBoundingClientRect().bottom)));
+    expect(paperBottom).toBeLessThan((await book.locator('.neo-book-controls').boundingBox()).y);
     await page.mouse.move(x - 9, y, {steps: 8});
     await page.mouse.up();
     await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
