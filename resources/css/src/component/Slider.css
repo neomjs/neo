@@ -1,4 +1,7 @@
 .neo-slider {
+    /* A thumb is centered on each track endpoint. Keep its outer focus edge inside the control. */
+    --neo-slider-end-inset: calc(var(--neo-slider-thumb-size) / 2 + var(--neo-slider-focus-ring-width) + var(--neo-slider-focus-ring-offset));
+
     box-sizing : border-box;
     display    : inline-flex;
     position   : relative;
@@ -15,10 +18,12 @@
         }
 
         .neo-slider-rail {
-            align-items   : center;
-            display       : flex;
-            min-block-size: var(--neo-slider-hit-area);
-            width         : 100%;
+            align-items    : center;
+            display        : flex;
+            margin-inline  : min(50%, var(--neo-slider-end-inset));
+            min-block-size : var(--neo-slider-hit-area);
+            min-inline-size: 0;
+            width          : 100%;
         }
 
         .neo-slider-track {
@@ -66,6 +71,7 @@
         justify-content: center;
         min-block-size : var(--neo-slider-vertical-min-height);
         min-inline-size: var(--neo-slider-hit-area);
+        padding-block  : var(--neo-slider-end-inset);
         touch-action   : pan-x;
 
         .neo-slider-rail {
@@ -73,7 +79,7 @@
             display        : flex;
             flex           : 1;
             justify-content: center;
-            min-block-size : var(--neo-slider-vertical-min-height);
+            min-block-size : 0;
             min-inline-size: var(--neo-slider-hit-area);
             width          : 100%;
         }

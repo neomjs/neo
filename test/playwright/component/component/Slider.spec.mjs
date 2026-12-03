@@ -89,6 +89,66 @@ test.afterEach(async ({page}) => {
 });
 
 test.describe('Neo.component.Slider browser contract (#23121)', () => {
+    for (const [orientation, direction] of [['horizontal', 'ltr'], ['horizontal', 'rtl'], ['vertical', 'ltr']]) {
+        test(`${orientation} ${direction} keeps both endpoints and their focus ring inside the allocated box`, async ({page}) => {
+            const vertical = orientation === 'vertical',
+                  id       = await mountSlider(page, {
+                      orientation, marks: [50], step: 5, value: 50,
+                      style: {position: 'absolute', width: vertical ? '44px' : '260px', margin: '40px', overflow: 'hidden'}
+                  }),
+                  root  = page.locator('#' + id),
+                  thumb = root.getByRole('slider'),
+                  track = root.locator('.neo-slider-track');
+
+            await root.evaluate((el, dir) => {
+                el.dir = dir;
+                el.style.setProperty('--neo-slider-thumb-size', '26px');
+                el.style.setProperty('--neo-slider-focus-ring-width', '3px');
+                el.style.setProperty('--neo-slider-focus-ring-offset', '2px')
+            }, direction);
+            await thumb.focus();
+
+            for (const [key, value] of [['Home', '0'], ['End', '100']]) {
+                await thumb.press(key);
+                await expect(thumb).toHaveAttribute('aria-valuenow', value);
+                await expect(thumb).toHaveCSS('outline-width', '3px');
+                await expect.poll(() => thumb.evaluate((el, vertical) => {
+                    const box   = el.closest('.neo-slider').getBoundingClientRect(),
+                          knob  = el.getBoundingClientRect(),
+                          style = getComputedStyle(el),
+                          ring  = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+
+                    return vertical
+                        ? Math.min(knob.top - box.top, box.bottom - knob.bottom) - ring
+                        : Math.min(knob.left - box.left, box.right - knob.right) - ring
+                }, vertical)).toBeGreaterThanOrEqual(-0.5)
+            }
+
+            const box = await track.boundingBox(), middle = await root.locator('.neo-slider-mark').boundingBox();
+            await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+            await expect(thumb).toHaveAttribute('aria-valuenow', '50');
+            const knob = await thumb.boundingBox();
+            expect(vertical ? middle.y + middle.height / 2 : middle.x + middle.width / 2)
+                .toBeCloseTo(vertical ? knob.y + knob.height / 2 : knob.x + knob.width / 2, 0);
+            for (const [fraction, expected] of [[0, vertical || direction === 'rtl' ? '100' : '0'],
+                [1, vertical || direction === 'rtl' ? '0' : '100']]) {
+                await page.mouse.click(vertical ? box.x + box.width / 2 : box.x + fraction * (box.width - 1),
+                    vertical ? box.y + fraction * (box.height - 1) : box.y + box.height / 2);
+                await expect(thumb).toHaveAttribute('aria-valuenow', expected)
+            }
+            if (vertical) {
+                expect((await root.boundingBox()).height).toBe(160)
+            } else {
+                expect((await root.boundingBox()).width).toBe(260);
+                // In a collapsing pane even the focus ring may be wider than the allocation.
+                await root.evaluate(el => {el.style.width = '20px'});
+                expect((await root.boundingBox()).width).toBe(20);
+                const remainder = await track.evaluate(el => el.getBoundingClientRect().width);
+                expect(remainder).toBe(0)
+            }
+        })
+    }
+
     test('supports track click, mark click, keyboard navigation, and focus retention across live set()', async ({page}) => {
         const id = await mountSlider(page, {
             ariaLabel: 'Volume',
