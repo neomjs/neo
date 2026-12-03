@@ -24,6 +24,7 @@
         .neo-draggable {
             background-color          : unset;
             height                    : 32px !important;
+            /* container/SortZone.mjs positions items with physical left/top coordinates */
             transition-duration       : 200ms;
             transition-property       : left, top;
             transition-timing-function: ease-out;

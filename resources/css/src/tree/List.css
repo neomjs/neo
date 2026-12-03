@@ -30,15 +30,15 @@
     /* A tree that draws its own folder icon sets --neo-tree-list-folder-icon: this !important outranks every later layer */
     .neo-list-folder {
         .neo-list-item-content:before {
-            content    : var(--neo-tree-list-folder-icon, "\f07b") !important;
-            margin-left: 0;
+            content            : var(--neo-tree-list-folder-icon, "\f07b") !important;
+            margin-inline-start: 0;
         }
     }
 
     .neo-list-folder.neo-folder-open {
         .neo-list-item-content:before {
-            content    : var(--neo-tree-list-folder-icon, "\f07c") !important;
-            margin-left: 0;
+            content            : var(--neo-tree-list-folder-icon, "\f07c") !important;
+            margin-inline-start: 0;
         }
     }
 
@@ -47,7 +47,7 @@
     }
 
     .neo-list-item {
-        margin-right: 10px;
+        margin-inline-end: 10px;
 
         .neo-list-item-content:before {
             color      : var(--neo-list-item-glyph-color); /* todo: tree-list var */
@@ -66,15 +66,15 @@
     }
 
     .neo-treelist-menu-item {
-        align-items    : center;
-        cursor         : pointer;
-        display        : flex;
-        height         : 24px;
-        justify-content: center;
-        position       : absolute;
-        right          : 6px;
-        width          : 24px;
-        z-index        : 1;
+        align-items     : center;
+        cursor          : pointer;
+        display         : flex;
+        height          : 24px;
+        inset-inline-end: 6px;
+        justify-content : center;
+        position        : absolute;
+        width           : 24px;
+        z-index         : 1;
 
         .neo-treelist-menu-item-content {
             display       : inline-flex;

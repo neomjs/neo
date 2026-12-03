@@ -1,4 +1,4 @@
-.neo-chip-list {
+.neo-chip-list.neo-list {
     border  : var(--neo-list-container-border);
     overflow: auto;
 
@@ -8,17 +8,22 @@
         --neo-list-item-background-color: var(--neo-chip-background-color);
 
         border-radius: var(--neo-chip-border-radius); /* the item shares the chip's box: its surfaces fill the pill, never a square */
+        outline      : 0 none;
         padding      : 0;
-        outline      : 0 none !important; /* TODO. Fix order so important can be removed */
+
+        &:focus,
+        &.neo-navigator-active-item {
+            outline: 0 none;
+        }
 
         .neo-chip {
             background-color: transparent;
         }
 
         &[aria-selected="true"] {
-            background-color: inherit !important; /* TODO. Fix order so important can be removed */
+            background-color: inherit;
             color           : inherit;
-            outline         : inherit;
+            outline         : 0 none;
 
             .neo-chip {
                 background-color: var(--neo-list-item-background-color-selected);

@@ -2,6 +2,7 @@
     &:has(.neo-is-dragging) {
         .neo-grid-cell {
             opacity   : .8;
+            /* Row.mjs / Body.mjs animate physical left coordinates during column sort drag */
             transition: left 200ms ease-out;
 
             &:last-child {
