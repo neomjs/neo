@@ -428,7 +428,7 @@ class Instrument extends Component {
             linePath = points.map((pt, index) => `${index === 0 ? 'M' : 'L'}${pt.x} ${pt.y}`).join(' ');
             areaPath = `${linePath} L${lastPoint.x} ${PLOT_BOTTOM} L${points[0].x} ${PLOT_BOTTOM} Z`;
 
-            const midSample = samples[Math.floor((count - 1) / 2)];
+            const midTime = Math.round(firstT + tSpan / 2);
 
             ticksX = [{
                 anchor: 'start',
@@ -436,7 +436,7 @@ class Instrument extends Component {
                 x     : PLOT_LEFT
             }, {
                 anchor: 'middle',
-                label : me.formatTime(midSample.time),
+                label : me.formatTime(midTime),
                 x     : 50
             }, {
                 anchor: 'end',

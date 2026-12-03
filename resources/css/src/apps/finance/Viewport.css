@@ -55,7 +55,19 @@
         font-size  : 11px;
     }
     .finance-status { margin-inline-start: auto; }
-    .finance-workspace { min-height: 0; min-width: 0; }
+    .finance-workspace {
+        min-height: 0;
+        min-width : 0;
+
+        .finance-instrument { container: finance-price-pane / size; }
+        @container finance-price-pane (max-height: 380px) {
+            .finance-instrument-header { padding-bottom: var(--neo-space-1); }
+            .finance-instrument-chart-wrap { gap: var(--neo-space-1); min-height: 0; padding-block: var(--neo-space-1); }
+            .finance-instrument-chart-grid { grid-template-rows: minmax(80px, 1fr) auto; min-height: 0; }
+            .finance-instrument-plot-area { min-height: 0; }
+            .finance-instrument-footer { padding-top: var(--neo-space-1); }
+        }
+    }
 
     .finance-perspectives {
         align-items  : center;

@@ -5,6 +5,54 @@ const route = '/apps/finance/index.html';
 
 test.use({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
 
+/** @summary Verifies the settled header, body and pane edges in the catalog's overview frame. */
+async function expectOverviewFits(page) {
+    const watchlist = page.locator('.finance-grid');
+    await expect.poll(() => watchlist.evaluate(grid => {
+        const headers = [...grid.querySelectorAll('[role="columnheader"]')].map(el => el.getBoundingClientRect()),
+              row     = grid.querySelector('.neo-grid-row'),
+              bounds  = grid.getBoundingClientRect();
+        return headers.length === 3 && ['symbol', 'value', 'changePercent'].every((field, index) => {
+            const cell = row?.querySelector(`[data-field="${field}"]`), rect = cell?.getBoundingClientRect();
+            return Boolean(cell?.textContent.trim()) && Math.abs(rect.left - headers[index].left) <= 1 &&
+                Math.abs(rect.right - headers[index].right) <= 1 && rect.right <= bounds.right + 1
+        })
+    }), {message: 'Instrument, Price and Day % align to their headers and stay inside the watchlist'}).toBe(true);
+
+    const instrument = page.locator('.finance-instrument');
+    await expect.poll(() => instrument.evaluate(pane => {
+        const bounds = pane.getBoundingClientRect(), chart = pane.querySelector('.finance-instrument-chart-wrap').getBoundingClientRect(),
+              axis   = pane.querySelector('.finance-instrument-x-axis').getBoundingClientRect(),
+              footer = pane.querySelector('.finance-instrument-footer').getBoundingClientRect();
+        return axis.height > 0 && axis.bottom <= chart.bottom + 1 && footer.top >= axis.bottom &&
+            footer.bottom <= bounds.bottom + 1 && pane.scrollHeight <= pane.clientHeight + 1
+    }), {message: 'The time axis and range footer fit without scrolling the instrument'}).toBe(true);
+
+    await expect.poll(() => page.locator('.finance-tape').evaluate(tape => {
+        const bounds = tape.getBoundingClientRect();
+        return [...tape.querySelectorAll('.finance-tape-row')].filter(row => {
+            const rect = row.getBoundingClientRect();
+            return rect.height > 0 && rect.top >= bounds.top && rect.bottom <= bounds.bottom
+        }).length
+    }), {message: 'At least three complete prints remain in view'}).toBeGreaterThanOrEqual(3)
+}
+
+test('the 1280 × 720 market overview fits its columns, chart axes, range and tape on boot and resize', async ({page}) => {
+    const catalogSize = {width: 1280, height: 720};
+    await page.setViewportSize(catalogSize);
+    await page.goto(route + '?theme=neo-theme-blue-slate-dark');
+    await expect(page.locator('.finance-instrument-symbol')).toHaveText('AAPL');
+    await page.locator('.finance-search input').fill('Tech');
+    await page.getByRole('button', {name: 'Stop', exact: true}).click();
+    await expect(page.locator('.finance-status')).toContainText('41 of 101 equities · Paused');
+    await expectOverviewFits(page);
+
+    await page.setViewportSize({width: 1440, height: 900});
+    await expectOverviewFits(page);
+    await page.setViewportSize(catalogSize);
+    await expectOverviewFits(page)
+});
+
 /** @summary Uses the focused instrument header to open a real browser window for this desk. */
 async function openInstrument(page, context) {
     await page.getByRole('tab', {name: 'Instrument', exact: true}).click();
