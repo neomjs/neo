@@ -36,4 +36,13 @@
     .neo-booking-range-summary {
         flex: 1 1 16rem;
     }
+
+    @media (max-height: 600px) {
+        padding-block: 8px;
+
+        .neo-booking-range-card {
+            gap          : 8px;
+            padding-block: 12px;
+        }
+    }
 }

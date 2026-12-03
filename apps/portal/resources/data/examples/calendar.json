@@ -79,5 +79,27 @@
             "dist_prod": "dist/production/examples/calendar/birthdays/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "stay-booking-range",
+        "name": "Book a stay with a date range picker",
+        "family": "calendar",
+        "alsoIn": ["forms"],
+        "order": 995,
+        "component": "RangeSelector",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Choose check-in and checkout dates in one or two calendar months.",
+        "lookFor": "Select December 7 and 14 to see a seven-night stay. Choose Two months to pick a checkout date in January.",
+        "scope": "The booking is a sample. The night count excludes the checkout date.",
+        "keywords": ["date range", "date picker", "booking", "check-in", "checkout", "nights", "travel", "keyboard", "RTL"],
+        "image": "devmode/stay-booking-range-14.jpg",
+        "hasLightCover": true,
+        "sourceUrl": "examples/date/rangeSelector",
+        "urls": {
+            "devmode": "examples/date/rangeSelector/index.html",
+            "dist_dev": "dist/development/examples/date/rangeSelector/index.html",
+            "dist_esm": "dist/esm/examples/date/rangeSelector/index.html",
+            "dist_prod": "dist/production/examples/date/rangeSelector/index.html"
+        }
     }
 ]
