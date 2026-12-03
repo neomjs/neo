@@ -41,6 +41,13 @@ class GalleryBook extends Component {
          */
         pages_: [],
         /**
+         * Optional standalone edition URL. When set, the navigation bar includes a native link targeting
+         * the currently selected spread (`?page=<pageId>`) without mutating the hosting article's router.
+         * @member {String|null} standaloneHref_=null
+         * @reactive
+         */
+        standaloneHref_: null,
+        /**
          * @member {Object} _vdom
          */
         _vdom: {tag: 'section', tabIndex: 0, 'data-neo-worker-keys': 'ArrowLeft ArrowRight Home End', cn: []}
@@ -93,6 +100,11 @@ class GalleryBook extends Component {
     /** @summary Keeps a selected ID that survives replacing the edition. */
     afterSetPages() {
         if (this.isConstructed) this.reconcilePages()
+    }
+
+    /** @summary Refreshes the standalone spread link when the base URL changes. */
+    afterSetStandaloneHref() {
+        if (this.isConstructed) this.renderBook()
     }
 
     /**
@@ -186,6 +198,35 @@ class GalleryBook extends Component {
         this.turn = null;
         if (index === turn.origin) this.renderBook();
         else this.goToPage(this.pages[index]?.id ?? null)
+    }
+
+    /**
+     * @summary Derives a native link to the standalone reader for the current cover or spread.
+     * Preserves the authored URL shape (absolute or relative) and updates only its `page` query parameter.
+     * @returns {String|null}
+     * @protected
+     */
+    getStandaloneSpreadHref() {
+        let {pageId, standaloneHref} = this;
+
+        if (typeof standaloneHref !== 'string' || !standaloneHref.trim()) return null;
+
+        let hashIndex  = standaloneHref.indexOf('#'),
+            hash       = hashIndex >= 0 ? standaloneHref.slice(hashIndex) : '',
+            beforeHash = hashIndex >= 0 ? standaloneHref.slice(0, hashIndex) : standaloneHref,
+            queryIndex = beforeHash.indexOf('?'),
+            base       = queryIndex >= 0 ? beforeHash.slice(0, queryIndex) : beforeHash,
+            params     = new URLSearchParams(queryIndex >= 0 ? beforeHash.slice(queryIndex + 1) : '');
+
+        if (pageId) {
+            params.set('page', pageId)
+        } else {
+            params.delete('page')
+        }
+
+        let query = params.toString();
+
+        return `${base}${query ? `?${query}` : ''}${hash}`
     }
 
     /**
@@ -425,8 +466,9 @@ class GalleryBook extends Component {
             if (!compact) put('right', me.renderPage(current + 1))
         }
 
-        let count = pages?.length || 0,
-            range = current < 0 ? 'Cover' : (compact || current + 1 >= count ? String(current + 1) : (current + 1) + '–' + (current + 2));
+        let count          = pages?.length || 0,
+            range          = current < 0 ? 'Cover' : (compact || current + 1 >= count ? String(current + 1) : (current + 1) + '–' + (current + 2)),
+            standaloneHref = me.getStandaloneSpreadHref();
         root['aria-label'] = cover?.title || 'Gallery book';
         root.cn = [
             stage,
@@ -434,7 +476,13 @@ class GalleryBook extends Component {
                 button('previous', 'Previous', !turn && current < 0),
                 {tag: 'span', cls: ['neo-book-folio'], 'aria-live': 'polite', text: range + ' / ' + count},
                 button('next', 'Next', !turn && me.adjacentSpread(1) === current),
-                button('contents', 'Contents', !count)
+                button('contents', 'Contents', !count),
+                ...(standaloneHref ? [{
+                    tag : 'a',
+                    cls : ['neo-book-standalone'],
+                    href: standaloneHref,
+                    text: me.pageId ? 'Open spread' : 'Open edition'
+                }] : [])
             ]},
             {id: me.id + '-contents-panel', tag: 'nav', cls: ['neo-book-contents'], 'aria-label': 'Table of contents',
                 removeDom: !contentsOpen, cn: contentsOpen ? [{tag: 'ol', cn: (pages || []).map(page => ({

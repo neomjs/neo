@@ -4,6 +4,7 @@
     color         : var(--neo-gallery-book-ink);
     container-type: inline-size;
     display       : block;
+    letter-spacing: normal;
     padding       : clamp(12px, 3%, 36px);
 
     :where(button, a):focus-visible, &:focus-visible {
@@ -36,6 +37,7 @@
 
     .neo-book-slot {
         background   : var(--neo-gallery-book-paper);
+        border       : 1px solid var(--neo-gallery-book-rule);
         border-radius: var(--neo-gallery-book-spine-radius) var(--neo-gallery-book-page-radius) var(--neo-gallery-book-page-radius) var(--neo-gallery-book-spine-radius);
         box-shadow   : 0 2px 0 var(--neo-gallery-book-rule), 0 4px 0 var(--neo-gallery-book-paper), 0 9px 18px -7px rgba(0,0,0,.4);
         overflow     : hidden;
@@ -105,7 +107,7 @@
         min-width: 0;
         place-items: center;
 
-        img {display: block; height: 100%; object-fit: contain; width: 100%;}
+        img {border: 1px solid var(--neo-gallery-book-rule); box-sizing: border-box; display: block; height: auto; max-height: 100%; max-width: 100%; object-fit: contain; width: auto;}
     }
 
     .neo-book-page-footer {
@@ -218,6 +220,20 @@
         padding: 4px clamp(7px, 1.4cqi, 18px);
         &[aria-disabled="true"] {cursor: default; opacity: .48;}
         &:hover:not([aria-disabled="true"]) {border-color: currentColor;}
+    }
+    .neo-book-controls a.neo-book-standalone {
+        align-items: center;
+        background: var(--neo-gallery-book-paper);
+        border: 1px solid var(--neo-gallery-book-rule);
+        border-radius: var(--neo-gallery-book-control-radius);
+        box-sizing: border-box;
+        color: inherit;
+        display: inline-flex;
+        font: inherit;
+        min-height: 40px;
+        padding: 4px clamp(7px, 1.4cqi, 18px);
+        text-decoration: none;
+        &:hover {border-color: currentColor;}
     }
     .neo-book-folio {color: var(--neo-gallery-book-muted); font-variant-numeric: tabular-nums;}
     .neo-book-contents {

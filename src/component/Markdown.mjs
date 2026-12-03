@@ -5,17 +5,27 @@ import StringUtil  from '../util/String.mjs';
 import {marked}    from '../../dist/marked.mjs';
 
 const
-    regexFrontMatter  = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/,
-    regexLabClose     = /<!--\s*\/lab\s*-->/g,
-    regexLabOpen      = /<!--\s*lab\s*-->/g,
-    regexLivePreview  = /(?<!\\)```(javascript|html|css|json|mermaid)\s+live-preview\s*\n([\s\S]*?)\n\s*```/g,
-    regexMermaid      = /(?<!\\)```mermaid\s*\n([\s\S]*?)\n\s*```/g,
-    regexNeoComponent = /(?<!\\)```json\s+neo-component\s*\n([\s\S]*?)\n\s*```/g,
-    regexNewLines     = /^\n+|\n+$/g,
-    regexCodeBlock    = /(?<!\\)(`{3,})(\w*)(?:[^\n]*)?\n([\s\S]*?)\n\s*\1/g,
-    regexInlineCode   = /`([^`]+)`/g,
-    regexLink         = /\[[^\]\n]*\]\([^)\s]*\)/g,
-    regexTicketId     = /(^|[\s(])#(\d+)\b/g;
+    htmlEntities           = {
+        '&amp;' : '&',
+        '&quot;': '"',
+        '&#39;' : "'",
+        '&lt;'  : '<',
+        '&gt;'  : '>'
+    },
+    regexEditionSlug       = /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    regexFrontMatter       = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/,
+    regexGalleryBookMarker = /<!--\s*neo-gallery-book:([^><\n]*)-->\s*(<p>\s*)?(<div class="neo-markdown-image-wrapper"><a(?=[\t\n\f\r />])(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<\/a><\/div>)/gi,
+    regexHtmlEntity        = /&(?:amp|quot|#39|lt|gt);/g,
+    regexLabClose          = /<!--\s*\/lab\s*-->/g,
+    regexLabOpen           = /<!--\s*lab\s*-->/g,
+    regexLivePreview       = /(?<!\\)```(javascript|html|css|json|mermaid)\s+live-preview\s*\n([\s\S]*?)\n\s*```/g,
+    regexMermaid           = /(?<!\\)```mermaid\s*\n([\s\S]*?)\n\s*```/g,
+    regexNeoComponent      = /(?<!\\)```json\s+neo-component\s*\n([\s\S]*?)\n\s*```/g,
+    regexNewLines          = /^\n+|\n+$/g,
+    regexCodeBlock         = /(?<!\\)(`{3,})(\w*)(?:[^\n]*)?\n([\s\S]*?)\n\s*\1/g,
+    regexInlineCode        = /`([^`]+)`/g,
+    regexLink              = /\[[^[\]\n]*(?:\[[^[\]\n]*\]\([^)\n]*\)[^[\]\n]*)?\]\([^)\n]*\)/g,
+    regexTicketId          = /(^|[\s(])#(\d+)\b/g;
 
 /**
  * @summary A specialized component for rendering Markdown content.
@@ -25,10 +35,24 @@ const
  *
  * **Key Architectural Features:**
  * - **Reactive Content**: Updates automatically when the `value` config changes.
- * - **Multi-Pass Compilation**: Uses a sophisticated pipeline to extract, process, and re-inject dynamic content (components, live previews).
- * - **Lazy Loading**: Dynamically imports heavy dependencies (like the Mermaid wrapper) only when needed, optimizing initial bundle size.
- * - **Targeted Updates**: efficiently propagates theme changes to embedded components without re-parsing the entire markdown document.
+ * - **Multi-Pass Compilation**: Uses a sophisticated pipeline to extract, process, and re-inject dynamic content (components, live previews, gallery books).
+ * - **Lazy Loading**: Dynamically imports heavy dependencies (like Mermaid, LivePreview, and GalleryBook) only when needed, optimizing initial bundle size.
+ * - **Targeted Updates**: Efficiently propagates theme changes to embedded components without re-parsing the entire markdown document.
  * - **Lifecycle Management**: Handles the destruction of embedded components when this component is destroyed.
+ *
+ * **Illustrated Edition Authoring (GitHub + Neo Markdown):**
+ * Place a validated edition-slug comment immediately above an ordinary linked cover, followed by an ordinary text link.
+ * GitHub strips the HTML comment and renders both native links; Neo Markdown preserves the linked cover until
+ * `resources/gallery-books/<edition>/edition.json` and `Neo.component.GalleryBook` are ready, then upgrades in place.
+ *
+ * @example
+ * ```markdown
+ * <!-- neo-gallery-book: preview-01 -->
+ *
+ * [![Theme studies](https://raw.githubusercontent.com/neomjs/neo/dev/resources/gallery-books/preview-01/images/cover.jpg)](https://neomjs.com/examples/component/galleryBook/index.html?edition=preview-01)
+ *
+ * [Open the illustrated release](https://neomjs.com/examples/component/galleryBook/index.html?edition=preview-01)
+ * ```
  *
  * @class Neo.component.Markdown
  * @extends Neo.component.Base
@@ -96,6 +120,13 @@ class Markdown extends Component {
      * @member {Neo.component.Base[]} activeComponents=[]
      */
     activeComponents = []
+
+    /**
+     * Maps mounted gallery-book child instances to their preserved fallback cover element IDs.
+     * @member {Map} #galleryBookFallbacks
+     * @private
+     */
+    #galleryBookFallbacks = new Map()
 
     /**
      * Mount requests since the running mount pass started, 0 while no pass runs
@@ -231,6 +262,7 @@ class Markdown extends Component {
         const {activeComponents} = this;
 
         this.activeComponents = [];
+        this.#galleryBookFallbacks.clear();
         activeComponents.forEach(component => component.destroy())
     }
 
@@ -241,15 +273,21 @@ class Markdown extends Component {
      * children mounted while nothing of them is in the DOM.
      * @param {Number} renderId
      * @param {Object} config
+     * @param {String|null} [fallbackId=null] Optional fallback wrapper ID removed after the child mounts.
      * @private
      */
-    #createRenderComponent(renderId, config) {
+    #createRenderComponent(renderId, config, fallbackId = null) {
         if (!this.#isCurrentRender(renderId)) return;
 
         const component = Neo.create({...config, autoInitVnode: false, autoMount: false});
 
         if (this.#isCurrentRender(renderId)) {
             this.activeComponents.push(component);
+
+            if (fallbackId) {
+                this.#galleryBookFallbacks.set(component, {fallbackId, renderId})
+            }
+
             this.mounted && this.mountComponents()
         } else {
             component.destroy()
@@ -353,6 +391,338 @@ class Markdown extends Component {
      */
     rewriteLinks(html) {
         return html
+    }
+
+    /**
+     * @summary Decodes common HTML entities emitted inside parsed attribute values in a single pass
+     * so already-escaped sequences such as `&amp;quot;` are never double-unescaped.
+     * @param {String} value
+     * @returns {String}
+     * @protected
+     */
+    decodeHtmlAttribute(value) {
+        return value.replace(regexHtmlEntity, entity => htmlEntities[entity])
+    }
+
+    /**
+     * @summary Extracts the decoded `href` value from the leading anchor tag in an HTML fragment.
+     * @param {String} html
+     * @returns {String|null}
+     * @protected
+     */
+    extractAnchorHref(html) {
+        const openTag = html.match(/<a(?=[\t\n\f\r />])(?:"[^"]*"|'[^']*'|[^>"'])*>/i)?.[0];
+
+        if (!openTag) return null;
+
+        const attrRegex = /([^\t\n\f\r "'/>=]+)(?:(\s*=\s*)(?:(")([^"]*)"|(')([^']*)'|([^\t\n\f\r >]*)))?/g,
+              attrsText = openTag.slice(2, openTag.endsWith('/>') ? -2 : -1);
+
+        let match;
+
+        while ((match = attrRegex.exec(attrsText)) !== null) {
+            if (match[1].toLowerCase() === 'href') {
+                const raw = match[3] ? match[4] : (match[5] ? match[6] : match[7]);
+                return raw != null ? this.decodeHtmlAttribute(raw) : null
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Wraps Markdown images in a scroll container without splitting linked-image anchors.
+     * Wrapping `<img>` inside `<p><a>...</a></p>` with a block `<div>` causes HTML5 parsers to auto-close `<p>`
+     * and clone `<a>`, leaving an extra empty focusable anchor before the image. Wrapping sole-image anchors
+     * outside `<a>` and unwrapping sole-image `<p>` blocks keeps keyboard navigation to one anchor per image.
+     * @param {String} html Rendered Markdown HTML.
+     * @returns {String}
+     * @protected
+     */
+    wrapMarkdownImages(html) {
+        const wrapped = html.replace(
+                  /(<a(?=[\t\n\f\r />])(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>\s*<\/a>)|(<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>)/gi,
+                  (match, linkedImage, image) => `<div class="neo-markdown-image-wrapper">${linkedImage || image}</div>`
+              ),
+              divOpen  = '<div class="neo-markdown-image-wrapper">',
+              divClose = '</div>';
+
+        let out    = '',
+            cursor = 0;
+
+        while (cursor < wrapped.length) {
+            const pStart = wrapped.indexOf('<p>', cursor);
+
+            if (pStart === -1) {
+                out += wrapped.slice(cursor);
+                break
+            }
+
+            const pEnd = wrapped.indexOf('</p>', pStart + 3);
+
+            if (pEnd === -1) {
+                out += wrapped.slice(cursor);
+                break
+            }
+
+            const inner   = wrapped.slice(pStart + 3, pEnd),
+                  trimmed = inner.trim();
+
+            if (!inner.includes('<p>') && trimmed.startsWith(divOpen) && trimmed.endsWith(divClose)) {
+                let pos   = 0,
+                    valid = true;
+
+                while (pos < trimmed.length) {
+                    while (pos < trimmed.length && /\s/.test(trimmed[pos])) pos++;
+                    if (pos >= trimmed.length) break;
+
+                    if (!trimmed.startsWith(divOpen, pos)) {
+                        valid = false;
+                        break
+                    }
+
+                    const closeIdx = trimmed.indexOf(divClose, pos + divOpen.length);
+
+                    if (closeIdx === -1 || trimmed.slice(pos + divOpen.length, closeIdx).includes('<div')) {
+                        valid = false;
+                        break
+                    }
+
+                    pos = closeIdx + divClose.length
+                }
+
+                if (valid) {
+                    out   += wrapped.slice(cursor, pStart) + trimmed;
+                    cursor = pEnd + 4;
+                    continue
+                }
+            }
+
+            out   += wrapped.slice(cursor, pStart + 3);
+            cursor = pStart + 3
+        }
+
+        return out
+    }
+
+    /**
+     * @summary Identifies explicitly marked linked covers (`<!-- neo-gallery-book: <slug> -->`) for progressive enhancement.
+     * Preserves the parsed, link-rewritten cover anchor inside a fallback slot while recording validated slugs for
+     * asynchronous upgrade. Invalid or non-slug directives leave the linked cover untouched and load nothing.
+     * @param {String} html Post-parsed, link-rewritten, image-wrapped HTML.
+     * @param {Object} map Host-ID map populated with `{edition, fallbackId, standaloneHref}` entries.
+     * @returns {String}
+     * @protected
+     */
+    processGalleryBookBlocks(html, map) {
+        return html.replace(regexGalleryBookMarker, (match, rawSlug, pOpen, wrapperHtml) => {
+            const slug = rawSlug.trim();
+
+            if (!regexEditionSlug.test(slug)) {
+                return `${pOpen || ''}${wrapperHtml}`
+            }
+
+            const hostId         = IdGenerator.getId('markdown-gallery-book'),
+                  fallbackId     = `${hostId}-fallback`,
+                  standaloneHref = this.extractAnchorHref(wrapperHtml);
+
+            map[hostId] = {edition: slug, fallbackId, standaloneHref};
+
+            return `<div class="neo-markdown-gallery-book" id="${hostId}"><div class="neo-markdown-gallery-book-fallback" id="${fallbackId}">${wrapperHtml}</div></div>${pOpen || ''}`
+        })
+    }
+
+    /**
+     * @summary Resolves a validated gallery-book edition slug to its trusted local `edition.json` URL.
+     * @param {String} slug
+     * @returns {String}
+     * @protected
+     */
+    resolveGalleryBookEditionUrl(slug) {
+        const windowConfig  = (this.windowId != null && Neo.windowConfigs?.[this.windowId]) || Neo.config,
+              resourcesPath = windowConfig.resourcesPath || Neo.config.resourcesPath ||
+                  `${windowConfig.basePath || Neo.config.basePath || ''}resources/`,
+              prefix        = resourcesPath.endsWith('/') ? resourcesPath : `${resourcesPath}/`,
+              relativePath  = `${prefix}gallery-books/${slug}/edition.json`,
+              base          = windowConfig.url?.base || windowConfig.url?.href ||
+                  globalThis.document?.baseURI || globalThis.location?.href;
+
+        if (!base) {
+            return relativePath
+        }
+
+        try {
+            return new URL(relativePath, base).href
+        } catch {
+            return relativePath
+        }
+    }
+
+    /**
+     * @summary Resolves an edition page's launch URL against the active build root, falling back to its public `href`.
+     * @param {Object} page
+     * @returns {String|null}
+     * @protected
+     */
+    resolveGalleryBookPageHref(page) {
+        if (!page) return null;
+
+        const {href, targetPath, theme} = page;
+
+        if (typeof targetPath !== 'string' || !targetPath || /^(?:[a-z][a-z0-9+.-]*:|\/\/|\/)/i.test(targetPath)) {
+            return href || null
+        }
+
+        const windowConfig = (this.windowId != null && Neo.windowConfigs?.[this.windowId]) || Neo.config,
+              docBase      = windowConfig.url?.base || windowConfig.url?.href ||
+                  globalThis.document?.baseURI || globalThis.location?.href;
+
+        if (!docBase) {
+            return href || null
+        }
+
+        try {
+            const appPath  = windowConfig.appPath || Neo.config.appPath,
+                  appDepth = typeof appPath === 'string' && !/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/)/i.test(appPath)
+                      ? Math.max(0, appPath.split('/').filter(Boolean).length - 1)
+                      : null,
+                  rootPrefix = appDepth != null
+                      ? (appDepth ? '../'.repeat(appDepth) : './')
+                      : (windowConfig.basePath || Neo.config.basePath || './'),
+                  rootUrl    = new URL(rootPrefix, docBase),
+                  targetUrl  = new URL(targetPath, rootUrl);
+
+            if (theme) {
+                targetUrl.searchParams.set('theme', theme)
+            }
+
+            return targetUrl.href
+        } catch {
+            return href || null
+        }
+    }
+
+    /**
+     * @summary Fetches and validates a trusted local gallery-book edition manifest.
+     * Returns `null` on invalid slugs, non-OK responses, malformed JSON, mismatched IDs, or empty page lists so the
+     * preserved fallback linked cover remains active.
+     * @param {String} slug
+     * @returns {Promise<Object|null>}
+     * @protected
+     */
+    async loadGalleryBookEdition(slug) {
+        if (!regexEditionSlug.test(slug) || typeof fetch !== 'function') {
+            return null
+        }
+
+        const editionUrl = this.resolveGalleryBookEditionUrl(slug);
+
+        try {
+            const response = await fetch(editionUrl);
+
+            if (!response?.ok) {
+                return null
+            }
+
+            const raw = await response.json();
+
+            if (!raw || raw.id !== slug || !Array.isArray(raw.pages) || !raw.pages.length) {
+                return null
+            }
+
+            const editionDir   = editionUrl.slice(0, editionUrl.lastIndexOf('/') + 1),
+                  resolveAsset = asset => {
+                      if (!asset) return null;
+
+                      try {
+                          return new URL(asset, editionUrl).href
+                      } catch {
+                          return /^(?:[a-z][a-z0-9+.-]*:|\/\/|\/)/i.test(asset) ? asset : `${editionDir}${asset}`
+                      }
+                  };
+
+            const cover = raw.cover ? {
+                alt  : raw.cover.alt || '',
+                image: resolveAsset(raw.cover.image),
+                title: raw.cover.title || raw.label || slug
+            } : {
+                title: raw.label || slug
+            };
+
+            const pages = raw.pages
+                .filter(page => page && typeof page.id === 'string' && page.id)
+                .map(page => ({
+                    alt     : page.alt || page.title || '',
+                    href    : this.resolveGalleryBookPageHref(page),
+                    id      : page.id,
+                    image   : resolveAsset(page.image),
+                    linkText: page.linkText || 'Open example',
+                    title   : page.title || page.id
+                }));
+
+            return pages.length ? {cover, id: raw.id, label: raw.label || slug, pages} : null
+        } catch {
+            return null
+        }
+    }
+
+    /**
+     * @summary Lazily imports `Neo.component.GalleryBook`, loads unique trusted editions, and upgrades each
+     * marked host independently only while `renderId` remains current.
+     * @param {Number} renderId
+     * @param {Object} galleryBooks
+     * @param {Object} baseConfigs
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async enhanceGalleryBooks(renderId, galleryBooks, baseConfigs) {
+        const me      = this,
+              entries = Object.entries(galleryBooks);
+
+        if (!entries.length || !me.#isCurrentRender(renderId)) return;
+
+        const entriesBySlug = new Map();
+
+        for (const [parentId, entry] of entries) {
+            let group = entriesBySlug.get(entry.edition);
+
+            if (!group) {
+                group = [];
+                entriesBySlug.set(entry.edition, group)
+            }
+
+            group.push([parentId, entry])
+        }
+
+        const modulePromise = import('./GalleryBook.mjs').catch(() => null);
+
+        await Promise.all([...entriesBySlug.entries()].map(async ([slug, slugEntries]) => {
+            const [moduleResult, data] = await Promise.all([
+                modulePromise,
+                me.loadGalleryBookEdition(slug)
+            ]);
+
+            if (!me.#isCurrentRender(renderId) || !moduleResult?.default || !data) {
+                return
+            }
+
+            const GalleryBookClass = moduleResult.default;
+
+            for (const [parentId, {fallbackId, standaloneHref}] of slugEntries) {
+                if (!me.#isCurrentRender(renderId)) {
+                    return
+                }
+
+                me.#createRenderComponent(renderId, {
+                    ...baseConfigs,
+                    cover         : {...data.cover},
+                    module        : GalleryBookClass,
+                    pages         : data.pages.map(page => ({...page})),
+                    parentId,
+                    standaloneHref: standaloneHref || null
+                }, fallbackId)
+            }
+        }))
     }
 
     /**
@@ -523,7 +893,20 @@ class Markdown extends Component {
         if (!me.mounted) return;
 
         me.activeComponents.forEach(component => {
-            component.mounted || component.isVnodeInitializing || component.initVnode(true)
+            if (!component.mounted && !component.isVnodeInitializing) {
+                const fallback = me.#galleryBookFallbacks.get(component),
+                      promise  = component.initVnode(true);
+
+                if (fallback && promise?.then) {
+                    promise.then(() => {
+                        if (me.#isCurrentRender(fallback.renderId) && me.mounted && component.mounted && me.windowId != null) {
+                            Neo.applyDeltas(me.windowId, {action: 'removeNode', id: fallback.fallbackId})
+                        }
+                    }).catch(error => {
+                        if (error !== Neo.isDestroyed) throw error
+                    })
+                }
+            }
         })
     }
 
@@ -710,6 +1093,7 @@ class Markdown extends Component {
         let me            = this,
             {windowId}    = me,
             content       = code,
+            galleryBooks  = {},
             neoComponents = {},
             neoDivs       = {},
             mermaidDivs   = {},
@@ -748,11 +1132,12 @@ class Markdown extends Component {
 
         html = me.rewriteLinks(html);
 
-        // Wrap raw HTML img tags in a scrollable container
-        html = html.replace(/<img([^>]*)>/g, '<div class="neo-markdown-image-wrapper"><img$1></div>');
+        html = me.wrapMarkdownImages(html);
 
         // Insert lab divs (these are markdown comments, so process on the final HTML)
         html = me.insertLabDivs(html);
+
+        html = me.processGalleryBookBlocks(html, galleryBooks);
 
         if (!me.#isCurrentRender(renderId)) return {};
 
@@ -811,6 +1196,10 @@ class Markdown extends Component {
                     value   : mermaidDivs[key]
                 })
             })
+        }
+
+        if (me.#isCurrentRender(renderId) && Object.keys(galleryBooks).length > 0) {
+            await me.enhanceGalleryBooks(renderId, galleryBooks, baseConfigs)
         }
 
         return {}
