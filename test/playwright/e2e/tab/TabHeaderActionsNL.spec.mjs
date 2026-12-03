@@ -115,7 +115,7 @@ test.describe('TabContainer flat header actions (Neural Link)', () => {
         for (const position of ['top', 'right', 'bottom', 'left']) {
             const horizontal = position === 'top' || position === 'bottom';
 
-            await app.setProperties(tabId, {height: 300, tabBarPosition: position, width: 500});
+            await app.setProperties(tabId, {height: 360, tabBarPosition: position, width: 500});
             await expect(bar).toHaveClass(new RegExp(`neo-dock-${position}`));
 
             const [barRect, lastTabRect, firstActionRect] = await app.getDomRect([
@@ -155,7 +155,7 @@ test.describe('TabContainer flat header actions (Neural Link)', () => {
             }, {message: `${position}: Overflow aligns before the action rail`, timeout: 10000})
                 .toBeLessThanOrEqual(2);
 
-            await app.setProperties(tabId, {height: 300, width: 500});
+            await app.setProperties(tabId, {height: 360, width: 500});
             await expect(overflowControl).toHaveCount(0, {timeout: 10000})
         }
 
@@ -216,7 +216,7 @@ test.describe('TabContainer flat header actions (Neural Link)', () => {
 
         // Start from an all-fit header. Mid-gesture action growth would overflow, but the SortZone's
         // stable snapshot owns the gesture, so Overflow must queue until the terminal.
-        await app.setProperties(tabId, {width: 310});
+        await app.setProperties(tabId, {width: 400});
         await expect(overflowControl).toHaveCount(0, {timeout: 10000});
         await card.click();
         await expect(previousAction).toHaveCSS('visibility', 'visible');

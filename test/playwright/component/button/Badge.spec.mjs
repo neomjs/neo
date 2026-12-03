@@ -49,8 +49,19 @@ test.describe('Neo.button.Base badge', () => {
     for (const theme of ['neo-theme-neo-light', 'neo-theme-light', 'neo-theme-dark']) {
         test(`every badge reads at 4.5:1 or more in ${theme}`, async ({page}) => {
             const badges = await page.evaluate(({ids, theme}) => {
-                const luminance = rgb => {
-                    const [r, g, b] = rgb.match(/[\d.]+/g).slice(0, 3).map(channel => {
+                const canvas = document.createElement('canvas');
+                canvas.width = canvas.height = 1;
+                const ctx = canvas.getContext('2d', {willReadFrequently: true});
+
+                const parseColor = color => {
+                    ctx.clearRect(0, 0, 1, 1);
+                    ctx.fillStyle = color;
+                    ctx.fillRect(0, 0, 1, 1);
+                    return [...ctx.getImageData(0, 0, 1, 1).data]
+                };
+
+                const luminance = color => {
+                    const [r, g, b] = parseColor(color).slice(0, 3).map(channel => {
                         const value = channel / 255;
                         return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
                     });

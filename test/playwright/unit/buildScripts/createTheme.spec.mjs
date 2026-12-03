@@ -541,8 +541,8 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
 
         const target = path.join(cssRoot, 'theme-acme');
 
-        expect(read(path.join(target, 'button/Base.css'))).toContain(':root .neo-theme-acme-light');
-        expect(read(path.join(target, 'button/Base.css'))).toContain(':root .neo-theme-acme-dark');
+        expect(read(path.join(target, 'button/Base.css'))).toContain(':where(.neo-theme-acme-light)');
+        expect(read(path.join(target, 'button/Base.css'))).toContain(':where(.neo-theme-acme-dark)');
         expect(extractThemeClasses(read(path.join(target, 'Global.css'))).sort()).toEqual(['neo-theme-acme-dark', 'neo-theme-acme-light']);
     });
 

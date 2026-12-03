@@ -312,7 +312,7 @@ test.describe('theme-equality headless Chromium integration', () => {
             head     : 'rgb(244, 180, 12)'
         }));
 
-        // Dialog hovered header button caught
+        // Dialog hovered header button caught in both Neo Light and Classic Dark (which inherits theme-base/dialog/Base.css)
         expect(result.diffs).toContainEqual(expect.objectContaining({
             component: 'dialog',
             theme    : 'neo-theme-neo-light',
@@ -321,7 +321,14 @@ test.describe('theme-equality headless Chromium integration', () => {
             property : 'background-color',
             head     : 'rgb(220, 40, 90)'
         }));
-        expect(result.diffs.filter(diff => diff.component === 'dialog' && diff.theme === 'neo-theme-dark')).toEqual([]);
+        expect(result.diffs).toContainEqual(expect.objectContaining({
+            component: 'dialog',
+            theme    : 'neo-theme-dark',
+            state    : 'hover',
+            part     : '.neo-header-toolbar .neo-button',
+            property : 'background-color',
+            head     : 'rgb(220, 40, 90)'
+        }));
 
         // Chip hovered close button caught
         expect(result.diffs).toContainEqual(expect.objectContaining({

@@ -3374,8 +3374,8 @@
             "rule": "neo-prefix"
         },
         "--pickerfield-container-box-shadow": {
-            "to": "--neo-pickerfield-container-box-shadow",
-            "rule": "neo-prefix"
+            "dropped": true,
+            "reason": "Unread by resources/css/src/form/field/Picker.css; retired when Classic moved onto theme-base."
         },
         "--popover-box-shadow": {
             "to": "--neo-popover-box-shadow",

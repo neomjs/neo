@@ -18,10 +18,10 @@ const
 /**
  * Pins the four scope contracts of `resources/css/theme-base/Global.css` on the built
  * stylesheets in `dist/development/css`:
- *   1. A classic theme alone keeps its own values and UA typography metrics unchanged.
- *   2. A classic scope nested inside Theme Neo declines back to its own / UA values after the outer
+ *   1. A declining theme (Cyberpunk) keeps its own values and UA typography metrics unchanged.
+ *   2. A declining scope (Cyberpunk) nested inside Theme Neo declines back to its own / UA values after the outer
  *      scope is proven to resolve Theme Neo's bindings.
- *   3. A theme class with palette + roles and no `--neo-global-*` declarations of its own takes the
+ *   3. Classic (`neo-theme-light`) and a synthetic role-only theme class with no `--neo-global-*` overrides take the
  *      zero-weight bindings from `theme-base/Global.css`.
  *   4. A theme class that re-values `--neo-global-*` variables in its `neo.roles` sheet wins in both
  *      stylesheet arrival orders because `theme-base/Global.css` sits in `neo.roles` under `:where()`.
@@ -41,41 +41,41 @@ test.describe('Global.css role bindings in neo.roles', () => {
         }
     });
 
-    test('1. a classic theme alone keeps its own background, font family, and UA element typography', async ({page}) => {
+    test('1. a declining theme alone keeps its own background, font family, and UA element typography', async ({page}) => {
         await page.setContent(`<!doctype html><html><head>
             <style>${readBuilt('src/Global.css')}</style>
             <style>${readBuilt('theme-base/Global.css')}</style>
-            <style>${readBuilt('theme-classic/Global.css')}</style>
-        </head><body id="classic-body" class="neo-body neo-theme-light">
-            <h1 id="classic-h1">Heading</h1>
-            <p id="classic-p">Paragraph</p>
-            <p><code id="classic-code">code</code> <mark id="classic-mark">mark</mark></p>
+            <style>${readBuilt('theme-cyberpunk/Global.css')}</style>
+        </head><body id="declining-body" class="neo-body neo-theme-cyberpunk">
+            <h1 id="declining-h1">Heading</h1>
+            <p id="declining-p">Paragraph</p>
+            <p><code id="declining-code">code</code> <mark id="declining-mark">mark</mark></p>
         </body></html>`);
 
         const
-            body = await readStyles(page, 'classic-body'),
-            h1   = await readStyles(page, 'classic-h1'),
-            mark = await readStyles(page, 'classic-mark');
+            body = await readStyles(page, 'declining-body'),
+            h1   = await readStyles(page, 'declining-h1'),
+            mark = await readStyles(page, 'declining-mark');
 
-        expect(body.backgroundColor).toBe('rgb(250, 250, 250)');
-        expect(body.color).toBe('rgb(0, 0, 0)');
-        expect(body.fontFamily).toContain('Helvetica Neue');
+        expect(body.backgroundColor).toBe('rgb(13, 17, 23)');
+        expect(body.color).toBe('rgb(201, 209, 217)');
+        expect(body.fontFamily).toContain('Courier New');
         expect(h1.fontSize).toBe('32px');
         expect(h1.fontWeight).toBe('700');
         expect(h1.letterSpacing).toBe('normal');
         expect(mark.backgroundColor).toBe('rgb(255, 255, 0)')
     });
 
-    test('2. a classic scope nested in theme Neo declines after the outer scope resolves real role values', async ({page}) => {
+    test('2. a declining scope nested in theme Neo declines after the outer scope resolves real role values', async ({page}) => {
         await page.setContent(`<!doctype html><html><head>
             <style>${readBuilt('src/Global.css')}</style>
             <style>${readBuilt('theme-base/Global.css')}</style>
             <style>${readBuilt('theme-neo/Global.css')}</style>
-            <style>${readBuilt('theme-classic/Global.css')}</style>
+            <style>${readBuilt('theme-cyberpunk/Global.css')}</style>
         </head><body id="outer-body" class="neo-body neo-theme-neo-light">
             <h1 id="outer-h1">Outer</h1>
             <p><mark id="outer-mark">Outer mark</mark></p>
-            <div id="inner-scope" class="neo-body neo-theme-light">
+            <div id="inner-scope" class="neo-body neo-theme-cyberpunk">
                 <h1 id="inner-h1">Inner</h1>
                 <p><mark id="inner-mark">Inner mark</mark></p>
             </div>
@@ -94,22 +94,43 @@ test.describe('Global.css role bindings in neo.roles', () => {
         expect(outerH1.letterSpacing).toBe('-0.8px');
         expect(outerMark.backgroundColor).toBe('oklch(0.96 0.019 267)');
 
-        // Nested classic scope declines via `--neo-global-*: initial` -> `revert` and keeps its own body font/surface.
+        // Nested declining scope declines via `--neo-global-*: initial` -> `revert` and keeps its own body font/surface.
         const
             innerBody = await readStyles(page, 'inner-scope'),
             innerH1   = await readStyles(page, 'inner-h1'),
             innerMark = await readStyles(page, 'inner-mark');
 
-        expect(innerBody.backgroundColor).toBe('rgb(250, 250, 250)');
-        expect(innerBody.fontFamily).toContain('Helvetica Neue');
+        expect(innerBody.backgroundColor).toBe('rgb(13, 17, 23)');
+        expect(innerBody.fontFamily).toContain('Courier New');
         expect(innerH1.fontSize).toBe('32px');
         expect(innerH1.fontWeight).toBe('700');
         expect(innerH1.letterSpacing).toBe('normal');
-        expect(innerH1.fontFamily).toContain('Helvetica Neue');
+        expect(innerH1.fontFamily).toContain('Courier New');
         expect(innerMark.backgroundColor).toBe('rgb(255, 255, 0)')
     });
 
-    test('3. a theme class with roles and no own --neo-global-* values takes the base bindings', async ({page}) => {
+    test('3. Classic and role-only theme classes with no own --neo-global-* values take the base bindings', async ({page}) => {
+        await page.setContent(`<!doctype html><html><head>
+            <style>${readBuilt('src/Global.css')}</style>
+            <style>${readBuilt('theme-base/Global.css')}</style>
+            <style>${readBuilt('theme-classic/Global.css')}</style>
+        </head><body id="classic-body" class="neo-body neo-theme-light">
+            <h1 id="classic-h1">Heading</h1>
+            <p><mark id="classic-mark">mark</mark></p>
+        </body></html>`);
+
+        const
+            classicBody = await readStyles(page, 'classic-body'),
+            classicH1   = await readStyles(page, 'classic-h1'),
+            classicMark = await readStyles(page, 'classic-mark');
+
+        expect(classicBody.backgroundColor).toBe('oklch(0.985 0 0)');
+        expect(classicBody.color).toBe('rgb(0, 0, 0)');
+        expect(classicBody.fontFamily).toContain('Helvetica Neue');
+        expect(classicH1.fontSize).toBe('40px');
+        expect(classicH1.fontWeight).toBe('600');
+        expect(classicMark.backgroundColor).toBe('oklch(0.949 0.0254 249)');
+
         const roleOnlyCss = await buildRoleSheet(
             fs.readFileSync(path.join(repoRoot, 'resources/css/theme-neo/Global.css'), 'utf8')
                 .replaceAll('neo-theme-neo-light', 'neo-theme-role-only-light')

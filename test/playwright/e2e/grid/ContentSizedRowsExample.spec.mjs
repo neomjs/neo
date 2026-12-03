@@ -1,4 +1,5 @@
 import {expect, test} from '../../fixtures.mjs';
+import {toRgb}        from '../../util/srgb.mjs';
 
 /**
  * @summary `examples/grid/contentSizedRows`, 10k records whose wrapped texts size their rows in three bodies,
@@ -1299,18 +1300,18 @@ test.describe('Theme selection via URL query parameter', () => {
             expect(bodyClass, `body carries ${theme}`).toContain(theme);
 
             const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-            expect(bg, `computed background for ${theme}`).toBe(expectedBg);
+            expect(toRgb(bg), `computed background for ${theme}`).toBe(expectedBg);
         });
     }
 
     test('dark and light themes produce distinct computed background colors', async ({page}) => {
         await page.goto('/examples/grid/contentSizedRows/index.html?theme=neo-theme-dark');
         await page.waitForSelector(`${GRID} .neo-grid-row[data-record-id]`, {state: 'visible', timeout: 30000});
-        const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+        const darkBg = toRgb(await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
 
         await page.goto('/examples/grid/contentSizedRows/index.html?theme=neo-theme-light');
         await page.waitForSelector(`${GRID} .neo-grid-row[data-record-id]`, {state: 'visible', timeout: 30000});
-        const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+        const lightBg = toRgb(await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
 
         expect(darkBg, 'dark and light body backgrounds differ').not.toBe(lightBg);
         expect(darkBg).toBe('rgb(50, 50, 50)');

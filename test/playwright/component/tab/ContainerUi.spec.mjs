@@ -14,22 +14,20 @@ const THEMES = [
 // drops to regular weight, one size step down in the neo themes, and 8px horizontal padding.
 const EXPECTED = {
     'neo-theme-light': {
-        actionSize: '20px',
-        // `flat`, not `none`: the family states its own header grey and carries no hairline. The
-        // old name described the value it happened to have, which stopped being true.
-        band            : 'flat',
-        inline          : {fontSize: '11px', fontWeight: '400', height: '25px', padding: '7px 8px 6px',  radius: '0px'},
-        null            : {fontSize: '11px', fontWeight: '600', height: '25px', padding: '7px 12px 6px', radius: '0px'},
-        standalone      : {fontSize: '11px', fontWeight: '600', height: '40px', padding: '7px 16px 6px', radius: '8px'},
-        pressedTextColor: 'rgb(43, 43, 43)'
+        actionSize      : '24px',
+        band            : 'surface',
+        inline          : {fontSize: '12px', fontWeight: '400', height: '32px', padding: '4px 8px 3px',  radius: '0px'},
+        null            : {fontSize: '16px', fontWeight: '600', height: '48px', padding: '7px 16px 6px', radius: '4px'},
+        standalone      : {fontSize: '16px', fontWeight: '600', height: '48px', padding: '7px 16px 6px', radius: '4px'},
+        pressedTextColor: 'rgb(0, 0, 0)'
     },
     'neo-theme-dark': {
-        actionSize      : '20px',
-        band            : 'flat',
-        inline          : {fontSize: '11px', fontWeight: '400', height: '25px', padding: '7px 8px 6px',  radius: '0px'},
-        null            : {fontSize: '11px', fontWeight: '600', height: '25px', padding: '7px 12px 6px', radius: '0px'},
-        standalone      : {fontSize: '11px', fontWeight: '600', height: '40px', padding: '7px 16px 6px', radius: '8px'},
-        pressedTextColor: 'rgb(187, 187, 187)'
+        actionSize      : '24px',
+        band            : 'surface',
+        inline          : {fontSize: '12px', fontWeight: '400', height: '32px', padding: '4px 8px 3px',  radius: '0px'},
+        null            : {fontSize: '16px', fontWeight: '600', height: '48px', padding: '7px 16px 6px', radius: '4px'},
+        standalone      : {fontSize: '16px', fontWeight: '600', height: '48px', padding: '7px 16px 6px', radius: '4px'},
+        pressedTextColor: 'rgb(255, 255, 255)'
     },
     'neo-theme-neo-light': {
         actionSize      : '24px',

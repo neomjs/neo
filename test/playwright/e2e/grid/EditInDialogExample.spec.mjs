@@ -142,8 +142,8 @@ test.describe('Grid edit-in-a-dialog example', () => {
         await expect(dialog).toHaveClass(/\bneo-responsive\b/);
         await expect(dialog).toHaveClass(/\bneo-dialog-sheet\b/);
         await expect(dialog).toHaveClass(/\bneo-theme-dark\b/);
-        await expect(dialog).toHaveCSS('border-top-left-radius', '16px');
-        await expect(dialog).toHaveCSS('border-top-right-radius', '16px');
+        await expect(dialog).toHaveCSS('border-top-left-radius', '5px');
+        await expect(dialog).toHaveCSS('border-top-right-radius', '5px');
         await expect(dialog.getByRole('separator', {name: 'Resize dialog'})).toBeVisible();
         await expect(dialog.getByRole('button', {name: 'maximize', exact: true})).toHaveCount(0);
 
@@ -184,8 +184,8 @@ test.describe('Grid edit-in-a-dialog example', () => {
         await page.keyboard.press('Space');
         await expect(dialog).toBeVisible();
         await expect(dialog).toHaveClass(/neo-theme-light/);
-        await expect(dialog).toHaveCSS('border-top-left-radius', '16px');
-        await expect(dialog).toHaveCSS('border-top-right-radius', '16px');
+        await expect(dialog).toHaveCSS('border-top-left-radius', '5px');
+        await expect(dialog).toHaveCSS('border-top-right-radius', '5px');
 
         const firstnameInput = dialog.locator('.neo-textfield').filter({hasText: 'First Name'}).locator('input.neo-textfield-input');
         await expect(firstnameInput).toBeFocused({timeout: 5000});

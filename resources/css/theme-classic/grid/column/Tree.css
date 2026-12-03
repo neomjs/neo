@@ -1,7 +1,0 @@
-:root .neo-theme-light { /* .neo-grid-tree-column-cell */
-    --neo-tree-helper-line-color: var(--neo-grid-container-border-color);
-}
-
-:root .neo-theme-dark { /* .neo-grid-tree-column-cell */
-    --neo-tree-helper-line-color: #777;
-}

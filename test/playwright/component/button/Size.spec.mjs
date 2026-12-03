@@ -11,16 +11,13 @@ import {themeSheetHrefs} from '../../util/themeSheets.mjs';
 const THEMES = ['neo-theme-light', 'neo-theme-dark', 'neo-theme-cyberpunk', 'neo-theme-neo-light', 'neo-theme-neo-dark'];
 
 /**
- * The neo themes step 24, 32 and 48 px. The classic themes size a button by its content, so only their padding and
- * text are fixed, and their heights must rise from small to large.
+ * The role-based themes (`theme-base`) step 24, 32 and 48 px. Cyberpunk sizes a button by its content, so only its
+ * padding and text are fixed, and its heights must rise from small to large.
  */
 const EXPECTED = {
-    neo    : {null: ['32px', '12px', '14px'], small: ['24px', '8px', '12px'], medium: ['32px', '12px', '14px'], large: ['48px', '16px', '16px']},
-    classic: {null: [null,   '12px', '11px'], small: [null,   '8px',  '10px'], medium: [null,   '12px', '11px'], large: [null,   '16px', '13px']}
+    role     : {null: ['32px', '12px', '14px'], small: ['24px', '8px', '12px'], medium: ['32px', '12px', '14px'], large: ['48px', '16px', '16px']},
+    cyberpunk: {null: [null,   '12px', '13px'], small: [null,   '8px', '11px'], medium: [null,   '12px', '13px'], large: [null,   '16px', '15px']}
 };
-
-// Cyberpunk's text is two pixels larger at every step
-const CYBERPUNK_FONT = {null: '13px', small: '11px', medium: '13px', large: '15px'};
 
 const SIZES = [null, 'small', 'medium', 'large'];
 
@@ -164,8 +161,8 @@ test.describe('Neo.button.Base — size', () => {
         test(`${theme}: each size sets height, padding and text, for an icon button too, and wins over a toolbar`, async ({page}) => {
             await applyTheme(page, theme);
 
-            const isNeo    = theme.includes('-neo-'),
-                  expected = EXPECTED[isNeo ? 'neo' : 'classic'],
+            const isCyber  = theme === 'neo-theme-cyberpunk',
+                  expected = EXPECTED[isCyber ? 'cyberpunk' : 'role'],
                   heights  = {};
 
             for (const size of SIZES) {
@@ -176,7 +173,7 @@ test.describe('Neo.button.Base — size', () => {
 
                 height && expect(`${read.height}px`, `${size} height`).toBe(height);
                 expect(read.paddingLeft, `${size} padding`).toBe(padding);
-                expect(read.fontSize, `${size} text`).toBe(theme === 'neo-theme-cyberpunk' ? CYBERPUNK_FONT[size] : font);
+                expect(read.fontSize, `${size} text`).toBe(font);
                 expect(await readHeight(page, `size-${size}-icon`), `${size}: an icon button is as tall as a text one`).toBe(read.height)
             }
 

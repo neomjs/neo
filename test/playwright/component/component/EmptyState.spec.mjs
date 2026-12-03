@@ -99,16 +99,44 @@ test.describe('Neo.component.EmptyState browser contract', () => {
             const root = page.locator(`#${componentId}`);
             await expect(root).toBeVisible();
 
-            const ratios = await page.evaluate(({id, theme}) => {
+            await page.evaluate(theme => {
                 document.querySelectorAll('[class*="neo-theme-"]').forEach(node => {
                     node.className = node.className.replace(/neo-theme-[a-z-]+/, theme)
-                });
+                })
+            }, theme);
 
-                const parseRgb = str => {
-                    const m = str.match(/rgba?\(([^)]+)\)/);
-                    if (!m) return [0, 0, 0, 1];
-                    const parts = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
-                    return [parts[0], parts[1], parts[2], parts[3] ?? 1]
+            await expect.poll(() => page.evaluate(id => {
+                const btn = document.querySelector(`#${id} .neo-empty-state-action`);
+                return btn && btn.getAnimations().every(a => a.playState !== 'running')
+            }, componentId)).toBe(true);
+
+            const ratios = await page.evaluate(id => {
+                const canvas = document.createElement('canvas');
+                canvas.width = canvas.height = 1;
+                const ctx = canvas.getContext('2d', {willReadFrequently: true});
+
+                const parseColor = str => {
+                    ctx.clearRect(0, 0, 1, 1);
+                    ctx.fillStyle = str;
+                    ctx.fillRect(0, 0, 1, 1);
+                    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+                    return [r, g, b, a / 255]
+                };
+                const effectiveBg = node => {
+                    const layers = [];
+                    for (let cur = node; cur; cur = cur.parentElement) {
+                        const rgba = parseColor(getComputedStyle(cur).backgroundColor);
+                        layers.push(rgba);
+                        if (rgba[3] >= 1) break
+                    }
+                    let [r, g, b] = [255, 255, 255];
+                    for (let i = layers.length - 1; i >= 0; i--) {
+                        const [lr, lg, lb, la] = layers[i];
+                        r = lr * la + r * (1 - la);
+                        g = lg * la + g * (1 - la);
+                        b = lb * la + b * (1 - la)
+                    }
+                    return [r, g, b, 1]
                 };
                 const lum = ([r, g, b]) => {
                     const ch = v => {
@@ -123,19 +151,19 @@ test.describe('Neo.component.EmptyState browser contract', () => {
                 };
 
                 const el      = document.getElementById(id),
-                      bg      = parseRgb(getComputedStyle(el).backgroundColor),
-                      titleFg = parseRgb(getComputedStyle(el.querySelector('.neo-empty-state-title')).color),
-                      descFg  = parseRgb(getComputedStyle(el.querySelector('.neo-empty-state-description')).color),
+                      bg      = effectiveBg(el),
+                      titleFg = parseColor(getComputedStyle(el.querySelector('.neo-empty-state-title')).color),
+                      descFg  = parseColor(getComputedStyle(el.querySelector('.neo-empty-state-description')).color),
                       btn     = el.querySelector('.neo-empty-state-action'),
-                      btnBg   = parseRgb(getComputedStyle(btn).backgroundColor),
-                      btnFg   = parseRgb(getComputedStyle(btn).color);
+                      btnBg   = effectiveBg(btn),
+                      btnFg   = parseColor(getComputedStyle(btn).color);
 
                 return {
                     action     : contrast(btnFg, btnBg),
                     description: contrast(descFg, bg),
                     title      : contrast(titleFg, bg)
                 }
-            }, {id: componentId, theme});
+            }, componentId);
 
             expect(ratios.title).toBeGreaterThanOrEqual(4.5);
             expect(ratios.description).toBeGreaterThanOrEqual(4.5);
