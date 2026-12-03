@@ -52,7 +52,11 @@ test('opens the cover, curls and reverses the paper, then commits the next sprea
     await expect(book.getByRole('link').first()).toHaveAttribute('href', pages[2].href);
     await book.getByRole('button', {name: 'Previous'}).focus();
     await page.keyboard.press('Enter');
-    await expect.poll(() => selected(page)).toBe('plate-0')
+    await expect.poll(() => selected(page)).toBe('plate-0');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => selected(page)).toBe(null);
+    await expect(book.getByRole('button', {name: 'Previous'})).toBeFocused();
+    await expect(book.getByRole('button', {name: 'Previous'})).toBeDisabled()
 });
 
 test('preserves a recto deep link on resize and can reach the last odd page with reduced motion', async ({page}) => {
