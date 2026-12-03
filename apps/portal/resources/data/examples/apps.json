@@ -118,6 +118,7 @@
             "Mobile"
         ],
         "image": "devmode/finance-14.jpg",
+        "hasLightCover": true,
         "feature": "A live equities watchlist, price chart and trade tape share a configurable multi-window desk.",
         "lookFor": "Select an equity, open its chart in another window, then switch perspectives and recall your own layout.",
         "keywords": [
