@@ -316,11 +316,18 @@ class Container extends GridContainer {
     eventEditor = null
 
     /**
-     * Cached horizontal RTL direction resolved from computed styles on mount, bar focus, or drag start.
+     * Cached horizontal RTL direction resolved from computed styles on mount, bar focus, drag start, or keyboard edit.
      * @member {Boolean} isRtlDirection=false
      * @protected
      */
     isRtlDirection = false
+
+    /**
+     * Serialized promise chain for async direction-checked keyboard bar move/resize steps.
+     * @member {Promise|null} keyboardMoveQueue=null
+     * @protected
+     */
+    keyboardMoveQueue = null
 
     /**
      * Synthesized center {@link Neo.timeline.Column} instance.
@@ -678,8 +685,9 @@ class Container extends GridContainer {
         this.eventEditor?.destroy();
         this.eventEditor    = null;
         this.eventDragZone?.destroy();
-        this.eventDragZone  = null;
-        this.timelineColumn = null;
+        this.eventDragZone     = null;
+        this.keyboardMoveQueue = null;
+        this.timelineColumn    = null;
 
         super.destroy(...args);
         if (axis && this.#ownedAxes.has(axis)) axis.destroy();
@@ -1258,13 +1266,61 @@ class Container extends GridContainer {
     }
 
     /**
+     * @summary Applies one horizontal keyboard move or end-edge resize step using the resolved writing direction.
+     * @param {String|Number} eventId
+     * @param {'ArrowLeft'|'ArrowRight'} key
+     * @param {Boolean} shiftKey
+     * @param {Boolean} isRtl
+     * @returns {Object|null}
+     * @protected
+     */
+    applyBarKeyStep(eventId, key, shiftKey, isRtl) {
+        const
+            me     = this,
+            axis   = me.timeAxis,
+            record = me.resolveEventRecord(eventId);
+
+        if (!record || !axis) {
+            return null
+        }
+
+        const
+            rtlSign     = isRtl ? -1 : 1,
+            direction   = (key === 'ArrowRight' ? 1 : -1) * rtlSign,
+            stepMinutes = Math.max(1, axis.snapMinutes || me.minimumDuration || 15),
+            deltaMs     = direction * stepMinutes * MS_PER_MINUTE,
+            startMs     = new Date(record[me.startDateField]).getTime(),
+            endMs       = new Date(record[me.endDateField]).getTime();
+
+        if (shiftKey) {
+            if (!me.resizableBars || record.milestone) {
+                return null
+            }
+
+            return me.moveEvent(record, {
+                endDate: new Date(endMs + deltaMs)
+            }, {
+                resizeEdge: 'end',
+                source    : 'keyboard'
+            })
+        }
+
+        return me.moveEvent(record, {
+            endDate  : new Date(endMs + deltaMs),
+            startDate: new Date(startMs + deltaMs)
+        }, {
+            source: 'keyboard'
+        })
+    }
+
+    /**
      * @summary Keyboard handler for focused `.neo-timeline-bar` elements:
      * - `Enter` opens the shared {@link #eventEditor} when {@link #editable} is `true`;
      * - `Escape` aborts an active drag gesture;
      * - `ArrowLeft` / `ArrowRight` shifts `[startDate, endDate]` by `±snapMinutes`;
      * - `Shift+ArrowLeft` / `Shift+ArrowRight` resizes `endDate` by `±snapMinutes`.
      * @param {Object} data
-     * @returns {Neo.timeline.EventEditor|null|undefined}
+     * @returns {Neo.timeline.EventEditor|Promise|Object|null|undefined}
      * @protected
      */
     onBarKeyDown(data={}) {
@@ -1300,39 +1356,23 @@ class Container extends GridContainer {
 
         const
             {barNode} = me.extractBarTarget(data.path || data.targetPath || []),
-            record    = me.resolveEventRecord(barNode?.data?.eventId);
+            eventId   = barNode?.data?.eventId,
+            shiftKey  = Boolean(data.shiftKey);
 
-        if (!record || !axis) {
+        if (eventId === undefined || eventId === null || !axis || !me.resolveEventRecord(eventId)) {
             return
         }
 
-        const
-            rtlSign     = (me.vdom?.dir === 'rtl' || me.isRtlDirection) ? -1 : 1,
-            direction   = (key === 'ArrowRight' ? 1 : -1) * rtlSign,
-            stepMinutes = Math.max(1, axis.snapMinutes || me.minimumDuration || 15),
-            deltaMs     = direction * stepMinutes * MS_PER_MINUTE,
-            startMs     = new Date(record[me.startDateField]).getTime(),
-            endMs       = new Date(record[me.endDateField]).getTime();
+        if (me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle) {
+            const run = () => !me.isDestroyed && me.syncRtlDirection().then(isRtl => (
+                me.isDestroyed ? null : me.applyBarKeyStep(eventId, key, shiftKey, isRtl)
+            ));
 
-        if (data.shiftKey) {
-            if (!me.resizableBars || record.milestone) {
-                return
-            }
-
-            me.moveEvent(record, {
-                endDate: new Date(endMs + deltaMs)
-            }, {
-                resizeEdge: 'end',
-                source    : 'keyboard'
-            })
-        } else {
-            me.moveEvent(record, {
-                endDate  : new Date(endMs + deltaMs),
-                startDate: new Date(startMs + deltaMs)
-            }, {
-                source: 'keyboard'
-            })
+            me.keyboardMoveQueue = (me.keyboardMoveQueue || Promise.resolve()).then(run, run);
+            return me.keyboardMoveQueue
         }
+
+        return me.applyBarKeyStep(eventId, key, shiftKey, me.vdom?.dir ? me.vdom.dir === 'rtl' : me.isRtlDirection)
     }
 
     /**
@@ -1465,7 +1505,11 @@ class Container extends GridContainer {
                 : null;
 
         if (!me.isDestroyed) {
-            me.isRtlDirection = styles?.direction === 'rtl' || me.vdom?.dir === 'rtl'
+            if (styles?.direction) {
+                me.isRtlDirection = styles.direction === 'rtl'
+            } else if (me.vdom?.dir) {
+                me.isRtlDirection = me.vdom.dir === 'rtl'
+            }
         }
 
         return me.isRtlDirection

@@ -316,5 +316,75 @@ test.describe('RTL support for Timeline, Gantt & Scheduler', () => {
             startMs: Date.parse('2026-11-20T08:15:00.000Z'),
             endMs  : Date.parse('2026-11-20T08:45:00.000Z')
         })
+    });
+
+    test('Scheduler dragAndResize: keyboard move and resize follow live LTR -> RTL -> LTR direction changes with retained focus', async ({page}) => {
+        await page.setViewportSize({width: 1280, height: 800});
+        await page.goto('/examples/scheduler/dragAndResize/index.html');
+
+        const stop14 = page.locator('.neo-timeline-bar[data-event-id="stop-14"]');
+        await expect(stop14).toBeVisible({timeout: 30000});
+        await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+        // 1. Focus stop-14 in LTR (07:15-07:45) and move/resize right
+        await stop14.focus();
+        await expect(stop14).toBeFocused();
+        await page.keyboard.press('ArrowRight');
+
+        await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
+            startMs: Date.parse('2026-11-20T07:30:00.000Z'),
+            endMs  : Date.parse('2026-11-20T08:00:00.000Z')
+        });
+
+        await page.keyboard.press('Shift+ArrowRight');
+
+        await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
+            startMs: Date.parse('2026-11-20T07:30:00.000Z'),
+            endMs  : Date.parse('2026-11-20T08:15:00.000Z')
+        });
+
+        // 2. Flip document direction to RTL while stop-14 keeps focus (no focusin)
+        await page.evaluate(() => {
+            document.documentElement.dir = 'rtl'
+        });
+        await expect(stop14).toBeFocused();
+        await expect.poll(() => stop14.evaluate(el => getComputedStyle(el).direction)).toBe('rtl');
+
+        // ArrowLeft now advances LATER (+15m -> 07:45-08:30)
+        await page.keyboard.press('ArrowLeft');
+
+        await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
+            startMs: Date.parse('2026-11-20T07:45:00.000Z'),
+            endMs  : Date.parse('2026-11-20T08:30:00.000Z')
+        });
+
+        // Shift+ArrowLeft extends endDate LATER (+15m -> 07:45-08:45); Shift+ArrowRight shrinks (-15m -> 07:45-08:30)
+        await page.keyboard.press('Shift+ArrowLeft');
+
+        await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
+            startMs: Date.parse('2026-11-20T07:45:00.000Z'),
+            endMs  : Date.parse('2026-11-20T08:45:00.000Z')
+        });
+
+        await page.keyboard.press('Shift+ArrowRight');
+
+        await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
+            startMs: Date.parse('2026-11-20T07:45:00.000Z'),
+            endMs  : Date.parse('2026-11-20T08:30:00.000Z')
+        });
+
+        // 3. Flip back to LTR while stop-14 keeps focus: ArrowLeft now moves EARLIER (-15m -> 07:30-08:15)
+        await page.evaluate(() => {
+            document.documentElement.dir = 'ltr'
+        });
+        await expect(stop14).toBeFocused();
+        await expect.poll(() => stop14.evaluate(el => getComputedStyle(el).direction)).toBe('ltr');
+
+        await page.keyboard.press('ArrowLeft');
+
+        await expect.poll(() => readRecordTimes(page, 'Neo.scheduler.Container', 'stop-14')).toEqual({
+            startMs: Date.parse('2026-11-20T07:30:00.000Z'),
+            endMs  : Date.parse('2026-11-20T08:15:00.000Z')
+        })
     })
 });
