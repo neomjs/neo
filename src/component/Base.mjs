@@ -1119,6 +1119,8 @@ class Component extends Abstract {
                 })
             }
         }
+
+        Neo.ns('Neo.tooltip.Base')?.syncActiveTarget(me)
     }
 
     /**
