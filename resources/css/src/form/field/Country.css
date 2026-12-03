@@ -5,7 +5,7 @@
 
     &.label-inline {
         .neo-textfield-input {
-            padding-left: 5px;
+            padding-inline-start: 5px;
         }
     }
 }

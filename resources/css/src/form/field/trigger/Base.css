@@ -1,19 +1,19 @@
 .neo-field-trigger {
-    align-items    : center;
-    border-left    : var(--neo-trigger-border-width) solid var(--neo-textfield-border-color);
-    color          : var(--neo-trigger-color);
-    cursor         : pointer;
-    display        : flex;
-    flex-shrink    : 0;
-    font-size      : 14px;
-    justify-content: center;
-    line-height    : 26px;
-    text-align     : center;
-    width          : var(--neo-trigger-width);
+    align-items        : center;
+    border-inline-start: var(--neo-trigger-border-width) solid var(--neo-textfield-border-color);
+    color              : var(--neo-trigger-color);
+    cursor             : pointer;
+    display            : flex;
+    flex-shrink        : 0;
+    font-size          : 14px;
+    justify-content    : center;
+    line-height        : 26px;
+    text-align         : center;
+    width              : var(--neo-trigger-width);
 
     &.neo-align-start {
-        border-left : 0;
-        border-right: var(--neo-trigger-border-width) solid var(--neo-textfield-border-color);
+        border-inline-end  : var(--neo-trigger-border-width) solid var(--neo-textfield-border-color);
+        border-inline-start: 0;
     }
 
     &::before {
