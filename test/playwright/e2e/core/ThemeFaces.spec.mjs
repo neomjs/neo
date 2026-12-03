@@ -17,6 +17,12 @@ const
         {family: 'DM Sans',   role: 'sans', style: 'italic', file: 'dm-sans/dm-sans-latin-italic.woff2'},
         {family: 'Fira Code', role: 'mono', style: 'normal', file: 'fira-code/fira-code-latin.woff2'}
     ],
+    JULIA_FACES = [
+        {family: 'Plus Jakarta Sans', role: 'sans', style: 'normal', file: 'plus-jakarta-sans/plus-jakarta-sans-latin.woff2'},
+        {family: 'Plus Jakarta Sans', role: 'sans', style: 'italic', file: 'plus-jakarta-sans/plus-jakarta-sans-latin-italic.woff2'},
+        {family: 'JetBrains Mono',    role: 'mono', style: 'normal', file: 'jetbrains-mono/jetbrains-mono-latin.woff2'},
+        {family: 'JetBrains Mono',    role: 'mono', style: 'italic', file: 'jetbrains-mono/jetbrains-mono-latin-italic.woff2'}
+    ],
     GRACE_FACES = [
         {family: 'IBM Plex Sans', role: 'sans', style: 'normal', file: 'ibm-plex-sans/ibm-plex-sans-latin.woff2'},
         {family: 'IBM Plex Sans', role: 'sans', style: 'italic', file: 'ibm-plex-sans/ibm-plex-sans-latin-italic.woff2'},
@@ -82,6 +88,10 @@ test('theme Neo renders its faces from the engine\'s own files', async ({page}) 
 
 test('theme Maryam (Floor Sheet) renders its faces from the engine\'s own files', async ({page}) => {
     await verifyThemeFaces(page, 'neo-theme-maryam-light', MARYAM_FACES)
+});
+
+test('theme Julia (Campanile) renders its faces from the engine\'s own files', async ({page}) => {
+    await verifyThemeFaces(page, 'neo-theme-julia-light', JULIA_FACES)
 });
 
 test('theme Grace (Moth Light) renders its faces from the engine\'s own files', async ({page}) => {
