@@ -1,10 +1,7 @@
 :where(.neo-theme-cyberpunk) { /* .neo-timeline-header */
-    --neo-timeline-header-background : var(--neo-color-background-surface-raised);
     --neo-timeline-header-color      : var(--neo-color-text-accent);
     --neo-timeline-header-muted-color: var(--neo-color-text-default);
     --neo-timeline-header-height     : 44px;
-    --neo-timeline-border-color      : var(--neo-color-border-default);
-    --neo-timeline-tick-border-color : var(--neo-color-border-default);
     --neo-timeline-non-working-background         : color-mix(in srgb, var(--neo-color-background-accent) 4.5%, transparent);
     --neo-timeline-non-working-border-color     : color-mix(in srgb, var(--neo-color-border-accent) 16%, transparent);
     --neo-timeline-now-color              : var(--neo-color-border-danger);

@@ -1,5 +1,4 @@
 :root .neo-theme-cyberpunk { /* .neo-floating-action-button */
-    --neo-floating-action-button-background-color          : var(--neo-color-background-accent);
     --neo-floating-action-button-background-color-active   : var(--neo-color-background-surface-raised);
     --neo-floating-action-button-background-color-hover    : #fff;
     --neo-floating-action-button-border-radius             : 0;
