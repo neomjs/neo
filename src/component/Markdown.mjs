@@ -681,38 +681,48 @@ class Markdown extends Component {
 
         if (!entries.length || !me.#isCurrentRender(renderId)) return;
 
-        const uniqueSlugs = [...new Set(entries.map(([, entry]) => entry.edition))],
-              editionMap  = new Map();
+        const entriesBySlug = new Map();
 
-        const [moduleResult, ...editionResults] = await Promise.all([
-            import('./GalleryBook.mjs').catch(() => null),
-            ...uniqueSlugs.map(slug => me.loadGalleryBookEdition(slug))
-        ]);
+        for (const [parentId, entry] of entries) {
+            let group = entriesBySlug.get(entry.edition);
 
-        if (!me.#isCurrentRender(renderId) || !moduleResult?.default) return;
+            if (!group) {
+                group = [];
+                entriesBySlug.set(entry.edition, group)
+            }
 
-        const GalleryBookClass = moduleResult.default;
-
-        uniqueSlugs.forEach((slug, index) => {
-            editionMap.set(slug, editionResults[index])
-        });
-
-        for (const [parentId, {edition, fallbackId, standaloneHref}] of entries) {
-            if (!me.#isCurrentRender(renderId)) return;
-
-            const data = editionMap.get(edition);
-
-            if (!data) continue;
-
-            me.#createRenderComponent(renderId, {
-                ...baseConfigs,
-                cover         : {...data.cover},
-                module        : GalleryBookClass,
-                pages         : data.pages.map(page => ({...page})),
-                parentId,
-                standaloneHref: standaloneHref || null
-            }, fallbackId)
+            group.push([parentId, entry])
         }
+
+        const modulePromise = import('./GalleryBook.mjs').catch(() => null);
+
+        await Promise.all([...entriesBySlug.entries()].map(async ([slug, slugEntries]) => {
+            const [moduleResult, data] = await Promise.all([
+                modulePromise,
+                me.loadGalleryBookEdition(slug)
+            ]);
+
+            if (!me.#isCurrentRender(renderId) || !moduleResult?.default || !data) {
+                return
+            }
+
+            const GalleryBookClass = moduleResult.default;
+
+            for (const [parentId, {fallbackId, standaloneHref}] of slugEntries) {
+                if (!me.#isCurrentRender(renderId)) {
+                    return
+                }
+
+                me.#createRenderComponent(renderId, {
+                    ...baseConfigs,
+                    cover         : {...data.cover},
+                    module        : GalleryBookClass,
+                    pages         : data.pages.map(page => ({...page})),
+                    parentId,
+                    standaloneHref: standaloneHref || null
+                }, fallbackId)
+            }
+        }))
     }
 
     /**

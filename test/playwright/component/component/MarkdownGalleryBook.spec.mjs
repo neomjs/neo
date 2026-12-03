@@ -248,6 +248,67 @@ test.describe('Neo.component.Markdown linked-cover GalleryBook enhancement (#231
         expect(await page.evaluate(() => location.hash)).toBe('#/article/release-preview')
     });
 
+    test('mounts an available edition immediately while another edition request in the same article is still held', async ({page, context}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+
+        let heldStarted,
+            heldFulfilled,
+            releaseHeld;
+
+        const heldReady = new Promise(resolve => {heldStarted   = resolve}),
+              heldGate  = new Promise(resolve => {releaseHeld   = resolve}),
+              heldDone  = new Promise(resolve => {heldFulfilled = resolve});
+
+        await context.route('**/resources/gallery-books/unavailable-review/edition.json', async route => {
+            heldStarted();
+            await heldGate;
+            await route.fulfill({status: 404});
+            heldFulfilled()
+        });
+
+        await page.goto(EMPTY_URL);
+        await page.locator('#component-test-viewport').waitFor();
+
+        const unavailableHref = 'https://neomjs.com/examples/component/galleryBook/index.html?edition=unavailable-review';
+
+        await mountMarkdown(page, {
+            id              : 'article',
+            replaceTicketIds: true,
+            value           : [
+                '## Ready Edition',
+                '',
+                articleFragment('preview-01', STANDALONE_URL),
+                '',
+                '## Slow Unavailable Edition',
+                '',
+                articleFragment('unavailable-review', unavailableHref)
+            ].join('\n')
+        });
+
+        const article   = page.locator('#article'),
+              books     = article.locator('.neo-gallery-book'),
+              fallbacks = article.locator('.neo-markdown-gallery-book-fallback');
+
+        await heldReady;
+        await expect(books).toHaveCount(1);
+        await expect(books.first().locator('.neo-book-folio')).toHaveText('Cover / 6');
+        await expect(fallbacks).toHaveCount(1);
+        await expect(fallbacks.first().locator('a')).toHaveAttribute('href', unavailableHref);
+        await assertNoEmptyAnchors(article);
+
+        await books.first().getByRole('button', {name: 'Open book'}).click();
+        await expect(books.first().locator('.neo-book-folio')).toHaveText('1–2 / 6');
+
+        releaseHeld();
+        await heldDone;
+
+        await expect(books).toHaveCount(1);
+        await expect(books.first().locator('.neo-book-folio')).toHaveText('1–2 / 6');
+        await expect(fallbacks).toHaveCount(1);
+        await expect(fallbacks.first().locator('a')).toHaveAttribute('href', unavailableHref);
+        await assertNoEmptyAnchors(article)
+    });
+
     test('enhances a real Portal release note view alongside rewriteLinks, replaceTicketIds, and pathname routing', async ({page}) => {
         await page.emulateMedia({reducedMotion: 'reduce'});
         await page.goto('/apps/portal/index.html#/news/releases/14.1.0');

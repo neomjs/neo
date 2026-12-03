@@ -349,6 +349,47 @@ test.describe('Neo.component.Markdown gallery-book enhancement (#23174)', () => 
         await expect.poll(() => deltas.filter(d => d.action === 'removeNode').length).toBe(2)
     });
 
+    test('mounts deduplicated ready editions without waiting for an unrelated held edition fetch', async () => {
+        const pendingUnavailable = Promise.withResolvers(),
+              fetchedUrls        = [];
+
+        globalThis.fetch = url => {
+            fetchedUrls.push(url);
+
+            if (url.includes('preview-01')) {
+                return Promise.resolve({json: async () => editionJson, ok: true})
+            }
+
+            return pendingUnavailable.promise
+        };
+
+        markdown = Neo.create(FastMarkdown, {appName, windowId: 1});
+        await markdown.initVnode(true);
+
+        const md = [
+            authoringFragment('preview-01', `${standaloneUrl}&slot=a`),
+            '',
+            authoringFragment('preview-01', `${standaloneUrl}&slot=b`),
+            '',
+            authoringFragment('unavailable-review', `${standaloneUrl}&slot=held`)
+        ].join('\n');
+
+        const renderPromise = markdown.render({code: markdown.modifyMarkdown(md)});
+
+        await expect.poll(() => markdown.activeComponents.length).toBe(2);
+        await expect.poll(() => markdown.activeComponents.every(book => book.mounted)).toBe(true);
+        await expect.poll(() => deltas.filter(d => d.action === 'removeNode').length).toBe(2);
+        expect(fetchedUrls.filter(url => url.includes('preview-01'))).toHaveLength(1);
+        expect(fetchedUrls.filter(url => url.includes('unavailable-review'))).toHaveLength(1);
+
+        pendingUnavailable.resolve({ok: false, status: 404});
+        await renderPromise;
+
+        expect(markdown.activeComponents).toHaveLength(2);
+        expect(deltas.filter(d => d.action === 'removeNode')).toHaveLength(2);
+        expect(markdown.html).toContain('slot=held')
+    });
+
     test('decodeHtmlAttribute decodes entities in a single pass and regex/unwrappers stay linear on adversarial input', () => {
         const component = Object.create(Markdown.prototype, {windowId: {value: null}});
 
