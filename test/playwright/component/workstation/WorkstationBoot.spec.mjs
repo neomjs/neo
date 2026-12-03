@@ -113,10 +113,11 @@ const tearOutFeed = async page => {
  * could still reach the SharedWorker the closing windows leave behind and adopt its live root instead of hydrating
  * (`ViewportController#decide`), so the cold page opens in a new context restored from the auto-saved storage.
  * @param {Object} fixtures `{baseURL, browser, page, context}` of the calling test.
+ * @param {String} [coldUrl=APP] URL for the restored launch.
  * @returns {Promise<{carrier: Object, cold: import('@playwright/test').Page, coldContext: import('@playwright/test').BrowserContext}>}
  *     The caller closes `coldContext`.
  */
-const bootColdWithRetainedFeed = async ({baseURL, browser, page, context}) => {
+const bootColdWithRetainedFeed = async ({baseURL, browser, page, context}, coldUrl = APP) => {
     await page.goto(APP);
     await page.waitForSelector(DOCK_HOST, {state: 'attached', timeout: 60000});
 
@@ -146,7 +147,7 @@ const bootColdWithRetainedFeed = async ({baseURL, browser, page, context}) => {
         await cold.addInitScript(({key, identity}) => {
             if (!sessionStorage.getItem(key)) sessionStorage.setItem(key, JSON.stringify(identity))
         }, {key: 'neo-topology-identity', identity: carrier});
-        await cold.goto(APP);
+        await cold.goto(coldUrl);
         await cold.waitForSelector(DOCK_HOST, {state: 'attached', timeout: 60000});
 
         await expect(cold.locator('.workstation-topologybar').getByRole('button'))
@@ -351,9 +352,13 @@ test.describe('workstation boot — the rendered outcome of each URL mode', () =
         // default 30 s budget before them, so the budget cut the last wait short
         test.setTimeout(150000);
 
-        const {carrier, cold, coldContext} = await bootColdWithRetainedFeed({baseURL, browser, page, context});
+        const {carrier, cold, coldContext} = await bootColdWithRetainedFeed(
+            {baseURL, browser, page, context}, `${APP}?theme=neo-theme-blue-slate-light`
+        );
 
         try {
+            await expect(cold.locator('.workstation-viewport')).toHaveClass(/\bneo-theme-blue-slate-light\b/);
+            await expect(cold.getByRole('button', {name: 'Dark mode', exact: true}).locator('.fa-moon')).toBeVisible();
             await cold.getByRole('button', {name: 'Reset to default', exact: true}).click();
 
             // The saved document first, then the render, so a stall in either fails at its own step
