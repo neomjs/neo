@@ -427,7 +427,7 @@ class Helper extends Base {
             if (Object.hasOwn(opts, key)) {
                 value = opts[key];
 
-                if (value !== undefined && value !== null && key !== 'flag' && key !== 'removeDom') {
+                if (value !== undefined && value !== null && key !== 'flag' && key !== 'i18n' && key !== 'removeDom') {
                     let hasUnit, newValue, style, i, len, item;
 
                     switch (key) {

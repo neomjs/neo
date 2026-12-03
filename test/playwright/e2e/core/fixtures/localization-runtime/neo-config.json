@@ -1,0 +1,11 @@
+{
+    "appPath"         : "test/playwright/e2e/core/fixtures/localization-runtime/app.mjs",
+    "basePath"        : "../../../../../../",
+    "environment"     : "development",
+    "mainPath"        : "./Main.mjs",
+    "mainThreadAddons": ["DragDrop", "Stylesheet"],
+    "themes"          : ["neo-theme-neo-light"],
+    "useServiceWorker": false,
+    "useSharedWorkers": true,
+    "useVdomWorker"   : true
+}
