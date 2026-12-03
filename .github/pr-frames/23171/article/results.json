@@ -1,0 +1,124 @@
+[
+  {
+    "width": 1280,
+    "pages": [
+      {
+        "id": "finance-light",
+        "width": 519,
+        "imageWidth": 452,
+        "imageHeight": 340,
+        "titleClear": true,
+        "footerClear": true,
+        "overflow": false
+      },
+      {
+        "id": "finance-dark",
+        "width": 519,
+        "imageWidth": 452,
+        "imageHeight": 340,
+        "titleClear": true,
+        "footerClear": true,
+        "overflow": false
+      },
+      {
+        "id": "copper-signal-desk-light",
+        "width": 519,
+        "imageWidth": 452,
+        "imageHeight": 305,
+        "titleClear": true,
+        "footerClear": true,
+        "overflow": false
+      },
+      {
+        "id": "copper-signal-desk-dark",
+        "width": 519,
+        "imageWidth": 452,
+        "imageHeight": 305,
+        "titleClear": true,
+        "footerClear": true,
+        "overflow": false
+      },
+      {
+        "id": "pattern-room-light",
+        "width": 519,
+        "imageWidth": 452,
+        "imageHeight": 340,
+        "titleClear": true,
+        "footerClear": true,
+        "overflow": false
+      },
+      {
+        "id": "pattern-room-dark",
+        "width": 519,
+        "imageWidth": 452,
+        "imageHeight": 340,
+        "titleClear": true,
+        "footerClear": true,
+        "overflow": false
+      }
+    ],
+    "errors": [],
+    "articleWidth": 1200
+  },
+  {
+    "width": 390,
+    "pages": [
+      {
+        "id": "finance-light",
+        "width": 334,
+        "imageWidth": 300,
+        "imageHeight": 283,
+        "titleClear": true,
+        "footerClear": true,
+        "overflow": false
+      },
+      {
+        "id": "finance-dark",
+        "width": 334,
+        "imageWidth": 300,
+        "imageHeight": 283,
+        "titleClear": true,
+        "footerClear": true,
+        "overflow": false
+      },
+      {
+        "id": "copper-signal-desk-light",
+        "width": 334,
+        "imageWidth": 300,
+        "imageHeight": 261,
+        "titleClear": true,
+        "footerClear": true,
+        "overflow": false
+      },
+      {
+        "id": "copper-signal-desk-dark",
+        "width": 334,
+        "imageWidth": 300,
+        "imageHeight": 261,
+        "titleClear": true,
+        "footerClear": true,
+        "overflow": false
+      },
+      {
+        "id": "pattern-room-light",
+        "width": 334,
+        "imageWidth": 300,
+        "imageHeight": 283,
+        "titleClear": true,
+        "footerClear": true,
+        "overflow": false
+      },
+      {
+        "id": "pattern-room-dark",
+        "width": 334,
+        "imageWidth": 300,
+        "imageHeight": 283,
+        "titleClear": true,
+        "footerClear": true,
+        "overflow": false
+      }
+    ],
+    "errors": [],
+    "articleWidth": 390
+  }
+]
