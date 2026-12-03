@@ -1,0 +1,312 @@
+import {expect, test} from '@playwright/test';
+
+const route = '/examples/component/galleryBook/index.html';
+
+test.describe('Standalone GalleryBook example', () => {
+    test('opens Preview 01 cover by default, navigates via controls and Contents, and keeps history duplicate-free', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.setViewportSize({width: 1280, height: 860});
+        await page.goto(route);
+
+        const book = page.locator('.neo-gallery-book');
+
+        await expect(book).toBeVisible();
+        await expect(book.getByRole('heading', {level: 2, name: 'Theme studies'})).toBeVisible();
+        await expect(book.locator('.neo-book-folio')).toHaveText('Cover / 6');
+        await expect.poll(() => book.locator('.neo-book-cover-image').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+
+        const initialHistory = await page.evaluate(() => history.length);
+
+        await book.getByRole('button', {name: 'Open book'}).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
+        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('finance-light');
+        expect(await page.evaluate(() => history.length)).toBe(initialHistory + 1);
+
+        await book.getByRole('button', {name: 'Contents'}).click();
+        await book.getByRole('button', {name: '2/2 twill · Amber Thread Dark'}).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('5–6 / 6');
+        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('pattern-room-dark');
+        expect(await page.evaluate(() => history.length)).toBe(initialHistory + 2);
+
+        // Selecting the same page again does not push a duplicate history entry.
+        await book.getByRole('button', {name: 'Contents'}).click();
+        await book.getByRole('button', {name: '2/2 twill · Amber Thread Dark'}).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('5–6 / 6');
+        expect(await page.evaluate(() => history.length)).toBe(initialHistory + 2);
+
+        await page.goBack();
+        await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
+        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('finance-light');
+
+        await page.goBack();
+        await expect(book.locator('.neo-book-folio')).toHaveText('Cover / 6');
+        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBeNull();
+
+        await page.goForward();
+        await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
+
+        // Returning to cover from Next/Previous removes only ?page and keeps edition/theme intact.
+        await book.getByRole('button', {name: 'Previous'}).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('Cover / 6');
+        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBeNull()
+    });
+
+    test('preserves exact recto page ID through desktop spread, reload, and phone resize while keeping edition and theme', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.setViewportSize({width: 1280, height: 860});
+        await page.goto(`${route}?edition=preview-01&page=copper-signal-desk-dark&theme=neo-theme-neo-dark`);
+
+        const book = page.locator('.neo-gallery-book');
+
+        await expect(book.locator('.neo-book-folio')).toHaveText('3–4 / 6');
+        await expect(book.getByRole('heading', {level: 3, name: 'North Jetty · Copper Threshold Light'})).toBeVisible();
+        await expect(book.getByRole('heading', {level: 3, name: 'North Jetty · Copper Threshold Dark'})).toBeVisible();
+
+        const beforeResizeUrl = new URL(page.url());
+        expect(beforeResizeUrl.searchParams.get('edition')).toBe('preview-01');
+        expect(beforeResizeUrl.searchParams.get('page')).toBe('copper-signal-desk-dark');
+        expect(beforeResizeUrl.searchParams.get('theme')).toBe('neo-theme-neo-dark');
+
+        // Shrinking to phone width keeps the exact recto page selected rather than snapping to the verso page.
+        await page.setViewportSize({width: 390, height: 844});
+        await expect(book.locator('.neo-book-folio')).toHaveText('4 / 6');
+        await expect(book.getByRole('heading', {level: 3, name: 'North Jetty · Copper Threshold Dark'})).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+        await page.reload();
+        await expect(book.locator('.neo-book-folio')).toHaveText('4 / 6');
+        await expect(book.getByRole('heading', {level: 3, name: 'North Jetty · Copper Threshold Dark'})).toBeVisible();
+
+        await book.getByRole('button', {name: 'Previous'}).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('3 / 6');
+
+        const afterTurnUrl = new URL(page.url());
+        expect(afterTurnUrl.searchParams.get('edition')).toBe('preview-01');
+        expect(afterTurnUrl.searchParams.get('page')).toBe('copper-signal-desk-light');
+        expect(afterTurnUrl.searchParams.get('theme')).toBe('neo-theme-neo-dark')
+    });
+
+    test('recovers an invalid page parameter to the cover without breaking subsequent navigation', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.setViewportSize({width: 1280, height: 860});
+        await page.goto(`${route}?edition=preview-01&page=unknown-plate`);
+
+        const book = page.locator('.neo-gallery-book');
+
+        await expect(book.locator('.neo-book-folio')).toHaveText('Cover / 6');
+        await expect(book.getByRole('heading', {level: 2, name: 'Theme studies'})).toBeVisible();
+
+        await book.getByRole('button', {name: 'Open book'}).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
+        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('finance-light')
+    });
+
+    test('keeps page heading, alt text, and launch destination usable when a plate image fails to load', async ({page, context}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await context.route('**/resources/gallery-books/preview-01/images/finance-light.jpg', request =>
+            request.fulfill({status: 404})
+        );
+
+        await page.setViewportSize({width: 1280, height: 860});
+        await page.goto(`${route}?edition=preview-01&page=finance-light`);
+
+        const leftPage = page.locator('.neo-book-left .neo-book-paper'),
+              img      = leftPage.locator('img'),
+              link     = leftPage.getByRole('link', {name: 'Open Market Desk'});
+
+        await expect(leftPage.getByRole('heading', {level: 3, name: 'Market Desk · Blue Slate Light'})).toBeVisible();
+        await expect(img).toHaveAttribute('alt', /equities watchlist/i);
+        await expect(link).toBeVisible();
+        await expect(link).toHaveAttribute('href', /\/apps\/finance\/index\.html\?theme=neo-theme-blue-slate-light$/)
+    });
+
+    test('offers retry and fallback recovery when an edition cannot load', async ({page, context}) => {
+        let failedOnce = false;
+
+        await context.route('**/resources/gallery-books/preview-01/edition.json', request => {
+            if (!failedOnce) {
+                failedOnce = true;
+                return request.fulfill({status: 503})
+            }
+
+            return request.continue()
+        });
+
+        await page.goto(`${route}?edition=preview-01`);
+        await expect(page.getByText('Could not load edition "preview-01".')).toBeVisible();
+        await page.getByRole('button', {name: 'Retry edition'}).click();
+        await expect(page.locator('.neo-gallery-book .neo-book-folio')).toHaveText('Cover / 6');
+
+        await page.goto(`${route}?edition=../escape`);
+        await expect(page.getByText(/lowercase letters, digits, and hyphens/i)).toBeVisible();
+        await page.getByRole('button', {name: 'Open Preview 01'}).click();
+        await expect(page.locator('.neo-gallery-book .neo-book-folio')).toHaveText('Cover / 6')
+    });
+
+    test('keeps the rendered book bound to the current edition across Back and Forward when an abandoned fetch settles late', async ({page, context}) => {
+        let unavailableRequests = 0,
+            heldRequestFulfilled,
+            heldRequestStarted,
+            releaseHeldRequest;
+
+        const heldRequestReady = new Promise(resolve => {
+            heldRequestStarted = resolve
+        });
+
+        const heldRequestGate = new Promise(resolve => {
+            releaseHeldRequest = resolve
+        });
+
+        const heldRequestDone = new Promise(resolve => {
+            heldRequestFulfilled = resolve
+        });
+
+        await context.route('**/resources/gallery-books/unavailable-review/edition.json', async route => {
+            unavailableRequests++;
+
+            if (unavailableRequests === 1) {
+                return route.fulfill({status: 404})
+            }
+
+            heldRequestStarted();
+            await heldRequestGate;
+            await route.fulfill({status: 404});
+            heldRequestFulfilled()
+        });
+
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.setViewportSize({width: 1280, height: 860});
+        await page.goto(`${route}?edition=unavailable-review`);
+
+        const book = page.locator('.neo-gallery-book');
+
+        await expect(page.getByText('Could not load edition "unavailable-review".')).toBeVisible();
+        await expect(book).toBeHidden();
+
+        await page.getByRole('button', {name: 'Open Preview 01'}).click();
+        await expect(book).toBeVisible();
+        await expect(book.locator('.neo-book-folio')).toHaveText('Cover / 6');
+        await expect.poll(() => new URL(page.url()).searchParams.get('edition')).toBe('preview-01');
+
+        await page.goBack();
+        await heldRequestReady;
+        await expect.poll(() => new URL(page.url()).searchParams.get('edition')).toBe('unavailable-review');
+        await expect(page.getByText('Loading edition "unavailable-review"…')).toBeVisible();
+        await expect(book).toBeHidden();
+
+        await page.goForward();
+        await expect.poll(() => new URL(page.url()).searchParams.get('edition')).toBe('preview-01');
+        await expect(book).toBeVisible();
+        await expect(book.locator('.neo-book-folio')).toHaveText('Cover / 6');
+        await expect(page.locator('.neo-gallery-book-example-status')).toBeHidden();
+        await expect(page.locator('.neo-gallery-book-example-subtitle')).toHaveText('Preview 01 · 6 themed plates');
+
+        releaseHeldRequest();
+        await heldRequestDone;
+
+        await book.getByRole('button', {name: 'Open book'}).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
+        await expect.poll(() => new URL(page.url()).searchParams.get('edition')).toBe('preview-01');
+        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('finance-light');
+        await expect(book).toBeVisible();
+        await expect(page.getByText('Could not load edition "unavailable-review".')).toBeHidden();
+        await expect(page.locator('.neo-gallery-book-example-status')).toBeHidden()
+    });
+
+    test('exposes all six themed launch links pointing at the active build with exact theme query params', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.setViewportSize({width: 1280, height: 860});
+        await page.goto(`${route}?edition=preview-01`);
+
+        const book     = page.locator('.neo-gallery-book'),
+              expected = [
+                  ['finance-light', '/apps/finance/index.html', 'neo-theme-blue-slate-light'],
+                  ['finance-dark', '/apps/finance/index.html', 'neo-theme-blue-slate-dark'],
+                  ['copper-signal-desk-light', '/examples/theme/copperSignalDesk/index.html', 'neo-theme-sophie-light'],
+                  ['copper-signal-desk-dark', '/examples/theme/copperSignalDesk/index.html', 'neo-theme-sophie-dark'],
+                  ['pattern-room-light', '/examples/theme/patternRoom/index.html', 'neo-theme-emmy-light'],
+                  ['pattern-room-dark', '/examples/theme/patternRoom/index.html', 'neo-theme-emmy-dark']
+              ],
+              observed = [];
+
+        for (let step = 0; step < 3; step++) {
+            await book.getByRole('button', {name: 'Next'}).click();
+            await expect(book.locator('.neo-book-folio')).toHaveText(`${step * 2 + 1}–${step * 2 + 2} / 6`);
+            await expect(book.locator('.neo-book-resting .neo-book-paper a')).toHaveCount(2);
+
+            const hrefs = await book.locator('.neo-book-resting .neo-book-paper a').evaluateAll(nodes =>
+                nodes.map(node => ({href: node.href, text: node.textContent.trim()}))
+            );
+
+            observed.push(...hrefs)
+        }
+
+        expect(observed).toHaveLength(6);
+
+        for (let i = 0; i < expected.length; i++) {
+            const [, pathname, theme] = expected[i],
+                  url                 = new URL(observed[i].href);
+
+            expect(url.pathname, expected[i][0]).toBe(pathname);
+            expect(url.searchParams.get('theme'), expected[i][0]).toBe(theme)
+        }
+    });
+
+    test('mounts the checked-in Preview 01 edition inside Neo.component.Markdown with decoded plates and themed links', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.setViewportSize({width: 1280, height: 860});
+        await page.goto('/test/playwright/component/apps/empty-viewport/index.html');
+        await page.locator('#component-test-viewport').waitFor();
+        await page.evaluate(() => Neo.worker.App.loadModule({path: '../component/GalleryBook.mjs'}));
+
+        const editionUrl = new URL('/resources/gallery-books/preview-01/edition.json', page.url()).href,
+              edition    = await page.evaluate(url => fetch(url).then(res => res.json()), editionUrl),
+              bookConfig = {
+                  className: 'Neo.component.GalleryBook',
+                  cover    : {
+                      alt  : edition.cover.alt,
+                      image: new URL(edition.cover.image, editionUrl).href,
+                      title: edition.cover.title
+                  },
+                  id   : 'preview-markdown-book',
+                  pages: edition.pages.map(item => ({
+                      alt     : item.alt,
+                      href    : item.href,
+                      id      : item.id,
+                      image   : new URL(item.image, editionUrl).href,
+                      linkText: item.linkText,
+                      title   : item.title
+                  }))
+              },
+              markdown = [
+                  '# Release Preview',
+                  '',
+                  'Explore the three paired theme studies directly inside the article.',
+                  '',
+                  '```json neo-component',
+                  JSON.stringify(bookConfig),
+                  '```'
+              ].join('\n');
+
+        await page.evaluate(value => Neo.worker.App.createNeoInstance({
+            height    : 780,
+            id        : 'preview-markdown-article',
+            importPath: '../component/Markdown.mjs',
+            ntype     : 'markdown',
+            parentId  : 'component-test-viewport',
+            style     : {overflowY: 'auto'},
+            value,
+            width     : 1120
+        }), markdown);
+
+        const book = page.locator('#preview-markdown-book');
+
+        await expect(book).toBeVisible();
+        await expect(book.getByRole('heading', {level: 2, name: 'Theme studies'})).toBeVisible();
+        await expect.poll(() => book.locator('.neo-book-cover-image').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+
+        await book.getByRole('button', {name: 'Open book'}).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
+        await expect(book.getByRole('link', {name: 'Open Market Desk'}).first()).toHaveAttribute('href', /\/apps\/finance\/index\.html\?theme=neo-theme-blue-slate-light$/)
+    })
+});

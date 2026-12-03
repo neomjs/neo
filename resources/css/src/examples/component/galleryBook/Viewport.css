@@ -1,0 +1,128 @@
+.neo-gallery-book-example {
+    background        : var(--neo-color-background-canvas);
+    box-sizing        : border-box;
+    color             : var(--neo-color-text-default);
+    display           : grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-block-size    : 100dvh;
+    overflow-x        : clip;
+    overflow-y        : auto;
+    padding-block     : clamp(10px, 1.5vw, 18px);
+    padding-inline    : clamp(12px, 3vw, 32px);
+
+    .neo-gallery-book-example-header {
+        align-items      : center;
+        border-block-end : 1px solid var(--neo-color-border-subtle);
+        display          : flex;
+        flex-wrap        : wrap;
+        gap              : 8px 16px;
+        inline-size      : 100%;
+        justify-content  : space-between;
+        margin-inline    : auto;
+        max-inline-size  : 1080px;
+        padding-block-end: clamp(8px, 1.2vw, 12px);
+    }
+
+    .neo-gallery-book-example-heading {
+        display        : flex;
+        flex           : 1 1 200px;
+        flex-direction : column;
+        gap            : 2px;
+        min-inline-size: 0;
+    }
+
+    .neo-gallery-book-example-title {
+        color         : var(--neo-color-text-default);
+        font-family   : Georgia, serif;
+        font-size     : clamp(1.2rem, 2vw, 1.55rem);
+        font-weight   : 500;
+        letter-spacing: -0.025em;
+        line-height   : 1.15;
+        margin        : 0;
+    }
+
+    .neo-gallery-book-example-subtitle {
+        color      : var(--neo-color-text-muted);
+        font-size  : 0.875rem;
+        line-height: 1.35;
+        margin     : 0;
+    }
+
+    .neo-gallery-book-example-actions {
+        align-items: center;
+        display    : flex;
+        flex       : 0 0 auto;
+        gap        : 8px;
+    }
+
+    .neo-gallery-book-example-main {
+        align-content  : start;
+        display        : grid;
+        inline-size    : 100%;
+        margin-inline  : auto;
+        max-inline-size: 1080px;
+
+        > .neo-gallery-book {
+            padding-block : clamp(8px, 1.8vw, 18px);
+            padding-inline: 0;
+
+            .neo-book-slot {
+                border: 1px solid var(--neo-color-border-subtle);
+            }
+
+            .neo-book-plate img {
+                border       : 1px solid var(--neo-color-border-subtle);
+                border-radius: var(--neo-radius-small);
+                height       : auto;
+                max-height   : 100%;
+                max-width    : 100%;
+                width        : auto;
+            }
+
+            .neo-book-controls {
+                margin-block-start: clamp(14px, 2.4cqi, 28px);
+            }
+
+            .neo-book-contents {
+                background    : var(--neo-color-background-surface);
+                border        : 1px solid var(--neo-color-border-subtle);
+                border-radius : var(--neo-radius-medium);
+                margin-block  : 14px 4px;
+                padding-block : 12px;
+                padding-inline: 16px;
+            }
+        }
+    }
+
+    .neo-gallery-book-example-status {
+        align-items    : center;
+        background     : var(--neo-color-background-surface);
+        border         : 1px solid var(--neo-color-border-subtle);
+        border-radius  : var(--neo-radius-medium);
+        display        : flex;
+        flex-direction : column;
+        gap            : 16px;
+        justify-content: center;
+        margin-block   : clamp(24px, 6vw, 64px);
+        margin-inline  : auto;
+        max-inline-size: 480px;
+        padding-block  : 28px;
+        padding-inline : 24px;
+        text-align     : center;
+        inline-size    : 100%;
+    }
+
+    .neo-gallery-book-example-status-text {
+        color      : var(--neo-color-text-muted);
+        font-size  : 0.95rem;
+        line-height: 1.5;
+        margin     : 0;
+    }
+
+    .neo-gallery-book-example-status-actions {
+        display        : flex;
+        flex-wrap      : wrap;
+        gap            : 10px;
+        justify-content: center;
+    }
+}

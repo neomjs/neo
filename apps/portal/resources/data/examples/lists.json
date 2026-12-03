@@ -102,6 +102,27 @@
         "hiddenIn": []
     },
     {
+        "id": "gallery-book",
+        "family": "lists",
+        "order": 275,
+        "component": "GalleryBook",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Turn illustrated pages across a spread on desktop or a single sheet on a phone, then open each pictured example in its exact theme",
+        "lookFor": "Open the cover, turn a page by dragging a corner or pressing the arrow keys, jump from Contents, and reload to restore the same spread.",
+        "featured": false,
+        "image": "devmode/gallery-book-14.jpg",
+        "hasLightCover": true,
+        "name": "Gallery Book",
+        "sourceUrl": "examples/component/galleryBook",
+        "urls": {
+            "devmode": "examples/component/galleryBook/index.html",
+            "dist_dev": "dist/development/examples/component/galleryBook/index.html",
+            "dist_esm": "dist/esm/examples/component/galleryBook/index.html",
+            "dist_prod": "dist/production/examples/component/galleryBook/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "list-reorder",
         "family": "lists",
         "order": 280,
