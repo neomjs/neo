@@ -1,9 +1,9 @@
-import Button    from '../../../src/button/Base.mjs';
-import Component from '../../../src/component/Base.mjs';
-import Image     from '../../../src/component/Image.mjs';
-import Container from '../../../src/container/Base.mjs';
-import Range     from '../../../src/form/field/Range.mjs';
-import Sculpture from './Sculpture.mjs';
+import Button      from '../../../src/button/Base.mjs';
+import Component   from '../../../src/component/Base.mjs';
+import Container   from '../../../src/container/Base.mjs';
+import Image       from '../../../src/component/Image.mjs';
+import Sculpture   from './Sculpture.mjs';
+import SliderField from '../../../src/form/field/Slider.mjs';
 
 /**
  * @class Umbra.view.Turntable
@@ -55,16 +55,19 @@ class Turntable extends Container {
                 layout: 'base',
                 items : [
                     {
-                        module           : Range,
-                        labelText        : 'Turntable (°)',
-                        labelPosition    : 'top',
-                        showResultInLabel: true,
-                        minValue         : 0,
-                        maxValue         : 90,
-                        stepSize         : 1,
-                        useInputEvent    : true,
-                        bind             : {value: 'angle'},
-                        listeners        : {change: 'onAngle'}
+                        module       : SliderField,
+                        labelPosition: 'top',
+                        minValue     : 0,
+                        maxValue     : 90,
+                        step         : 1,
+                        bind         : {labelText: data => `Turntable · ${data.angle}°`, value: 'angle'},
+                        listeners    : {change: 'onAngle'},
+                        sliderConfig : {
+                            ariaLabel         : 'Turntable',
+                            tooltipMode       : 'active',
+                            tooltipFormatter  : ({value}) => value + '°',
+                            valueTextFormatter: ({value}) => value + ' degrees'
+                        }
                     },
                     {module: Button, text: 'Cat', handler: 'onCat'},
                     {module: Button, text: 'Teapot', handler: 'onPot'},

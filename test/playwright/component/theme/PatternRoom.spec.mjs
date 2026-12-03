@@ -58,7 +58,7 @@ for (const scheme of ['light', 'dark']) {
         await page.getByRole('menuitemradio', {name: 'Amber Thread ' + (scheme === 'light' ? 'Dark' : 'Light')}).click();
         await expect(view).toHaveClass(new RegExp('neo-theme-emmy-' + (scheme === 'light' ? 'dark' : 'light')));
         await expect(crossing).toHaveAttribute('aria-pressed', 'false');
-        await expect(slider).toHaveValue('9');
+        await expect(slider).toHaveAttribute('aria-valuenow', '9');
         await expect(swatch).toHaveClass(/pattern-yarns-reversed/);
         await page.getByRole('button', {name: 'Restore draft'}).click();
         await expect(crossing).toHaveAttribute('aria-pressed', 'true');
@@ -73,18 +73,18 @@ test('a configured launch theme and a nested stock slider keep their own thumb s
     const view = page.locator('.pattern-room'), slider = page.getByRole('slider');
     await expect(view).toHaveClass(/neo-theme-neo-dark/);
 
-    const field  = page.locator('.neo-rangefield').filter({has: slider}),
-          read   = () => slider.evaluate(node => getComputedStyle(node).getPropertyValue('--neo-rangefield-thumb-border-radius').trim()),
+    const field  = page.locator('.neo-sliderfield').filter({has: slider}),
+          read   = () => slider.evaluate(node => getComputedStyle(node).getPropertyValue('--neo-slider-thumb-border-radius').trim()),
           worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
 
-    await expect.poll(read).toBe('50%');
+    await expect.poll(read).toBe('9999px');
     const fieldId = await field.getAttribute('id');
     await worker.evaluate(id => {Neo.get(id).theme = 'neo-theme-neo-dark'}, fieldId);
     await page.getByRole('button', {name: /^Theme: /}).click();
     await page.getByRole('menuitemradio', {name: 'Amber Thread Light'}).click();
     await expect(view).toHaveClass(/neo-theme-emmy-light/);
     await expect(field).toHaveClass(/neo-theme-neo-dark/);
-    await expect.poll(read).toBe('50%');
+    await expect.poll(read).toBe('9999px');
     await worker.evaluate(id => {Neo.get(id).theme = null}, fieldId);
     await expect.poll(read).toBe('2px 8px')
 });
@@ -145,7 +145,7 @@ test('a keyboard download hands off the edited repeat and actual yarns without e
 
     await page.getByRole('slider').focus();
     await page.keyboard.press('End');
-    await expect(page.getByRole('slider')).toHaveValue('14');
+    await expect(page.getByRole('slider')).toHaveAttribute('aria-valuenow', '14');
     expect(await downloadText()).toBe(text);
     await expect(page.getByText('7 of 16 raised')).toBeVisible()
 });

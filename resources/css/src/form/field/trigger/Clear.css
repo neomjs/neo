@@ -1,21 +1,21 @@
 .neo-field-trigger.neo-trigger-clear {
-    border-left-color: var(--neo-textfield-border-color);
-    border-left-width: var(--neo-trigger-clear-border-width, var(--neo-trigger-border-width));
-    font-size        : var(--neo-trigger-clear-font-size, 14px);
-    overflow         : hidden;
-    transition       : 250ms width cubic-bezier(0.4, 0, 0.2, 1);
+    border-inline-start-color: var(--neo-textfield-border-color);
+    border-inline-start-width: var(--neo-trigger-clear-border-width, var(--neo-trigger-border-width));
+    font-size                : var(--neo-trigger-clear-font-size, 14px);
+    overflow                 : hidden;
+    transition               : 250ms width cubic-bezier(0.4, 0, 0.2, 1);
 
     &.neo-align-start {
-        border-left : 0;
-        border-right: var(--neo-trigger-clear-border-width, 1px) solid var(--neo-textfield-border-color);
+        border-inline-end  : var(--neo-trigger-clear-border-width, 1px) solid var(--neo-textfield-border-color);
+        border-inline-start: 0;
 
         &.neo-is-hidden {
-            border-right-color: transparent;
+            border-inline-end-color: transparent;
         }
     }
 
     &.neo-is-hidden {
-        border-left-color: transparent;
-        width            : 0;
+        border-inline-start-color: transparent;
+        width                    : 0;
     }
 }

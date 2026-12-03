@@ -5,6 +5,7 @@ import ListModel       from '../selection/ListModel.mjs';
 import NeoArray        from '../util/Array.mjs';
 import Store           from '../data/Store.mjs';
 import StringUtil      from '../util/String.mjs';
+import VDomUpdate      from '../manager/VDomUpdate.mjs';
 
 /**
  * @class Neo.list.Base
@@ -214,6 +215,19 @@ class List extends Component {
         {tag: 'ul', cn: []}
     }
 
+    /**
+     * Tracks the parked unclaimed `VDomUpdate.promiseCallbackMap` entry queued by {@link #createItems}
+     * while unmounted so repeated pre-collection refreshes coalesce without dropping subsequent flights.
+     * @member {Object|null} createItemsUpdateEntry=null
+     * @protected
+     */
+    createItemsUpdateEntry = null
+    /**
+     * Tracks whether {@link #onStoreLoad} already attached a one-shot `mounted` listener while `isVnodeInitializing`.
+     * @member {Boolean} pendingCreateItemsOnMount=false
+     * @protected
+     */
+    pendingCreateItemsOnMount = false
     /**
      * @member {String|null} itemRole=null
      */
@@ -647,6 +661,9 @@ class List extends Component {
     }
 
     /**
+     * @summary Rebuilds list VDOM items from the bound store and emits `createItems` once the update settles.
+     * Coalesces repeated unmounted calls onto one pending `promiseUpdate()` so `VDomUpdate.promiseCallbackMap`
+     * stays O(1) while the list is off-DOM.
      * @param {Boolean} silent=false
      */
     createItems(silent=false) {
@@ -671,9 +688,42 @@ class List extends Component {
                 listItem && vdom.cn.push(listItem)
             });
 
-            !silent && me.promiseUpdate().then(() => {
-                me.fire('createItems')
-            })
+            if (!silent) {
+                if (me.isConstructed && (!me.vnodeInitialized || !me.mounted)) {
+                    let callbacks = VDomUpdate.promiseCallbackMap.get(me.id),
+                        pending   = me.createItemsUpdateEntry;
+
+                    if (pending && callbacks?.includes(pending) && !pending.claimed) {
+                        me.update()
+                    } else {
+                        let promise = me.promiseUpdate(),
+                            entries = VDomUpdate.promiseCallbackMap.get(me.id),
+                            entry   = entries?.[entries.length - 1] ?? null;
+
+                        me.createItemsUpdateEntry = entry;
+                        promise.then(
+                            () => {
+                                if (me.createItemsUpdateEntry === entry) {
+                                    me.createItemsUpdateEntry = null
+                                }
+                                me.fire('createItems')
+                            },
+                            () => {
+                                if (me.createItemsUpdateEntry === entry) {
+                                    me.createItemsUpdateEntry = null
+                                }
+                            }
+                        )
+                    }
+                } else {
+                    me.promiseUpdate().then(
+                        () => {
+                            me.fire('createItems')
+                        },
+                        () => {}
+                    )
+                }
+            }
         }
     }
 
@@ -970,15 +1020,19 @@ class List extends Component {
     }
 
     /**
-     *
+     * @summary Rebuilds list items on store load, deferring behind a single one-shot `mounted` listener while `isVnodeInitializing`.
      */
     onStoreLoad() {
         let me = this;
 
         if (!me.mounted && me.isVnodeInitializing) {
-            me.on('mounted', () => {
-                me.createItems()
-            }, me, {once: true});
+            if (!me.pendingCreateItemsOnMount) {
+                me.pendingCreateItemsOnMount = true;
+                me.on('mounted', () => {
+                    me.pendingCreateItemsOnMount = false;
+                    me.createItems()
+                }, me, {once: true})
+            }
         } else {
             me.createItems()
         }
