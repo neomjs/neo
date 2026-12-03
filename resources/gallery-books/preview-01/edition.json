@@ -7,6 +7,26 @@
         "alt": "Preview 01. A market chart, a recording waveform and a woven swatch introduce three Neo themes."
     },
     "exampleIds": ["finance", "copper-signal-desk", "pattern-room"],
+    "chapters": [
+        {
+            "id": "blue-slate",
+            "title": "Chapter 1 · Blue Slate",
+            "subtitle": "Market Desk light & dark",
+            "pageId": "finance-light"
+        },
+        {
+            "id": "copper-threshold",
+            "title": "Chapter 2 · Copper Threshold",
+            "subtitle": "North Jetty light & dark",
+            "pageId": "copper-signal-desk-light"
+        },
+        {
+            "id": "amber-thread",
+            "title": "Chapter 3 · Amber Thread",
+            "subtitle": "Pattern Room light & dark",
+            "pageId": "pattern-room-light"
+        }
+    ],
     "pages": [
         {
             "id": "finance-light",

@@ -1316,4 +1316,51 @@ test.describe('Neo.main.DomEvents', () => {
             expect(clickHashAnchor(owner, '#/section2', 'https://neomjs.com/apps/route/index.html')).toBe(false)
         })
     });
+
+    test('data-neo-worker-click prevents default only on unmodified primary clicks without pushing a pathname route', () => {
+        withRouter({mode: 'pathname', url: '/examples/component/galleryBook/index.html'}, ({calls, owner, sent}) => {
+            const clickWorkerAnchor = (eventOverrides={}) => {
+                const anchor = {
+                    attributes  : [],
+                    classList   : Object.assign([], {contains: () => false}),
+                    closest     : selector => selector === '[data-neo-worker-click]' ? anchor : null,
+                    dataset     : {neoWorkerClick: 'true'},
+                    getAttribute: name => name === 'href' ? '/examples/component/galleryBook/index.html?page=plate-9' : null,
+                    hasAttribute: name => name === 'href',
+                    href        : 'https://neomjs.com/examples/component/galleryBook/index.html?page=plate-9',
+                    id          : 'chapter-link-1',
+                    tagName     : 'A',
+                    target      : ''
+                };
+                const event = {
+                    altKey          : false,
+                    button          : 0,
+                    buttons         : 1,
+                    clientX         : 12,
+                    clientY         : 18,
+                    composedPath    : () => [anchor, documentRef.body],
+                    ctrlKey         : false,
+                    defaultPrevented: false,
+                    metaKey         : false,
+                    preventDefault() { this.defaultPrevented = true },
+                    shiftKey : false,
+                    target   : anchor,
+                    timeStamp: 1,
+                    type     : 'click',
+                    ...eventOverrides
+                };
+
+                owner.onClick(event);
+                return event.defaultPrevented
+            };
+
+            expect(clickWorkerAnchor()).toBe(true);
+            expect(calls).toEqual([]);
+            expect(sent).toEqual([]);
+
+            for (const overrides of [{ctrlKey: true}, {metaKey: true}, {shiftKey: true}, {altKey: true}, {button: 1}]) {
+                expect(clickWorkerAnchor(overrides), JSON.stringify(overrides)).toBe(false)
+            }
+        })
+    });
 });

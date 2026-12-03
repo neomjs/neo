@@ -757,15 +757,20 @@ class DomEvents extends Base {
     }
 
     /**
+     * @summary Forwards pointer clicks to the App Worker and prevents default browser navigation on registered
+     * targets, managed pathname links, or unmodified primary clicks inside `[data-neo-worker-click]` controls
+     * (preserving modified and middle-click native open-in-new-tab behavior).
      * @param {MouseEvent} event
      */
     onClick(event) {
-        let me = this;
+        let me          = this,
+            workerClick = (event.button ?? 0) === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
+                Boolean(event.target?.closest?.('[data-neo-worker-click]'));
 
         me.flushPendingMouseMove();
         me.sendMessageToApp(me.getMouseEventData(event));
 
-        if (me.testPathInclusion(event, preventClickTargets) || me.handlePathnameLinkClick(event)) {
+        if (workerClick || me.testPathInclusion(event, preventClickTargets) || me.handlePathnameLinkClick(event)) {
             event.preventDefault()
         }
     }

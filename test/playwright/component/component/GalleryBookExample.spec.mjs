@@ -18,32 +18,41 @@ test.describe('Standalone GalleryBook example', () => {
         const initialHistory = await page.evaluate(() => history.length);
 
         await book.getByRole('button', {name: 'Open book'}).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 6');
+        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('contents');
+        expect(await page.evaluate(() => history.length)).toBe(initialHistory + 1);
+
+        await book.locator('.neo-book-contents-page a.neo-book-chapter-link').first().click();
         await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
         await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('finance-light');
-        expect(await page.evaluate(() => history.length)).toBe(initialHistory + 1);
+        expect(await page.evaluate(() => history.length)).toBe(initialHistory + 2);
 
         await book.getByRole('button', {name: 'Contents'}).click();
         await book.getByRole('button', {name: '2/2 twill · Amber Thread Dark'}).click();
         await expect(book.locator('.neo-book-folio')).toHaveText('5–6 / 6');
         await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('pattern-room-dark');
-        expect(await page.evaluate(() => history.length)).toBe(initialHistory + 2);
+        expect(await page.evaluate(() => history.length)).toBe(initialHistory + 3);
 
         // Selecting the same page again does not push a duplicate history entry.
         await book.getByRole('button', {name: 'Contents'}).click();
         await book.getByRole('button', {name: '2/2 twill · Amber Thread Dark'}).click();
         await expect(book.locator('.neo-book-folio')).toHaveText('5–6 / 6');
-        expect(await page.evaluate(() => history.length)).toBe(initialHistory + 2);
+        expect(await page.evaluate(() => history.length)).toBe(initialHistory + 3);
 
         await page.goBack();
         await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
         await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('finance-light');
+
+        await page.goBack();
+        await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 6');
+        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('contents');
 
         await page.goBack();
         await expect(book.locator('.neo-book-folio')).toHaveText('Cover / 6');
         await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBeNull();
 
         await page.goForward();
-        await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
+        await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 6');
 
         // Returning to cover from Next/Previous removes only ?page and keeps edition/theme intact.
         await book.getByRole('button', {name: 'Previous'}).click();
@@ -97,8 +106,8 @@ test.describe('Standalone GalleryBook example', () => {
         await expect(book.getByRole('heading', {level: 2, name: 'Theme studies'})).toBeVisible();
 
         await book.getByRole('button', {name: 'Open book'}).click();
-        await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
-        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('finance-light')
+        await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 6');
+        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('contents')
     });
 
     test('keeps page heading, alt text, and launch destination usable when a plate image fails to load', async ({page, context}) => {
@@ -205,9 +214,9 @@ test.describe('Standalone GalleryBook example', () => {
         await heldRequestDone;
 
         await book.getByRole('button', {name: 'Open book'}).click();
-        await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
+        await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 6');
         await expect.poll(() => new URL(page.url()).searchParams.get('edition')).toBe('preview-01');
-        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('finance-light');
+        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('contents');
         await expect(book).toBeVisible();
         await expect(page.getByText('Could not load edition "unavailable-review".')).toBeHidden();
         await expect(page.locator('.neo-gallery-book-example-status')).toBeHidden()
@@ -228,6 +237,10 @@ test.describe('Standalone GalleryBook example', () => {
                   ['pattern-room-dark', '/examples/theme/patternRoom/index.html', 'neo-theme-emmy-dark']
               ],
               observed = [];
+
+        // Step past the opening contents spread onto the three paired picture spreads.
+        await book.getByRole('button', {name: 'Next'}).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 6');
 
         for (let step = 0; step < 3; step++) {
             await book.getByRole('button', {name: 'Next'}).click();
@@ -432,5 +445,110 @@ test.describe('Standalone GalleryBook example', () => {
         await switcher.getByRole('button', {name: 'Leather'}).click();
         await expect(book.locator('.neo-book-cover')).toHaveClass(/neo-book-cover--leather/);
         await expect.poll(() => new URL(page.url()).searchParams.get('cover')).toBeNull()
+    });
+
+    test('showcases Preview 01 opening contents, bundled chapter turn with single history entry, shareable chapter hrefs, and phone deep links', async ({page}) => {
+        await page.setViewportSize({width: 1280, height: 860});
+        await page.goto(`${route}?edition=preview-01&theme=neo-theme-neo-light`);
+
+        const book = page.locator('.neo-gallery-book');
+
+        await expect(book.locator('.neo-book-folio')).toHaveText('Cover / 6');
+
+        await book.getByRole('button', {name: 'Open book'}).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 6');
+        await expect(book.locator('.neo-book-frontispiece')).toBeVisible();
+        await expect(book.locator('.neo-book-contents-page')).toBeVisible();
+
+        const chapterLinks = book.locator('.neo-book-contents-page a.neo-book-chapter-link');
+        await expect(chapterLinks).toHaveCount(3);
+        await expect(chapterLinks.nth(0).locator('.neo-book-chapter-folio')).toHaveText('01');
+        await expect(chapterLinks.nth(1).locator('.neo-book-chapter-folio')).toHaveText('03');
+        await expect(chapterLinks.nth(2).locator('.neo-book-chapter-folio')).toHaveText('05');
+
+        const ch3Href = new URL(await chapterLinks.nth(2).getAttribute('href'));
+        expect(ch3Href.searchParams.get('edition')).toBe('preview-01');
+        expect(ch3Href.searchParams.get('page')).toBe('pattern-room-light');
+        expect(ch3Href.searchParams.get('theme')).toBe('neo-theme-neo-light');
+
+        // Clicking Chapter 3 runs a grouped bundled turn and commits exactly one history entry.
+        const historyBeforeJump = await page.evaluate(() => history.length);
+        await chapterLinks.nth(2).click();
+        await expect(book.locator('.neo-book-bundle-leaf')).toHaveCount(3);
+        await expect(book.locator('.neo-book-folio')).toHaveText('5–6 / 6');
+        await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
+        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('pattern-room-light');
+        expect(await page.evaluate(() => history.length)).toBe(historyBeforeJump + 1);
+        await expect(book.getByRole('link', {name: 'Open Pattern Room'}).first())
+            .toHaveAttribute('href', /\/examples\/theme\/patternRoom\/index\.html\?theme=neo-theme-emmy-light$/);
+
+        // Deep-linking directly to ?page=contents works on phone width without horizontal overflow.
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto(`${route}?edition=preview-01&page=contents&theme=neo-theme-neo-dark`);
+        await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 6');
+        await expect(book.locator('.neo-book-contents-page')).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    });
+
+    test('renders chaptered Preview 01 inside Neo.component.Markdown via edition reuse with working chapter turns and launch links', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.setViewportSize({width: 1280, height: 860});
+        await page.goto('/test/playwright/component/apps/empty-viewport/index.html');
+        await page.locator('#component-test-viewport').waitFor();
+        await page.evaluate(() => Neo.worker.App.loadModule({path: '../component/GalleryBook.mjs'}));
+
+        const editionUrl = new URL('/resources/gallery-books/preview-01/edition.json', page.url()).href,
+              edition    = await page.evaluate(url => fetch(url).then(res => res.json()), editionUrl),
+              bookConfig = {
+                  chapters : edition.chapters,
+                  className: 'Neo.component.GalleryBook',
+                  cover    : {
+                      alt  : edition.cover.alt,
+                      image: new URL(edition.cover.image, editionUrl).href,
+                      title: edition.cover.title
+                  },
+                  id   : 'chaptered-markdown-book',
+                  pages: edition.pages.map(item => ({
+                      alt     : item.alt,
+                      href    : item.href,
+                      id      : item.id,
+                      image   : new URL(item.image, editionUrl).href,
+                      linkText: item.linkText,
+                      title   : item.title
+                  })),
+                  standaloneHref: '/examples/component/galleryBook/index.html?edition=preview-01'
+              },
+              markdown = [
+                  '# Chaptered Preview',
+                  '',
+                  '```json neo-component',
+                  JSON.stringify(bookConfig),
+                  '```'
+              ].join('\n');
+
+        await page.evaluate(value => Neo.worker.App.createNeoInstance({
+            height    : 780,
+            id        : 'chaptered-markdown-article',
+            importPath: '../component/Markdown.mjs',
+            ntype     : 'markdown',
+            parentId  : 'component-test-viewport',
+            style     : {overflowY: 'auto'},
+            value,
+            width     : 1120
+        }), markdown);
+
+        const book = page.locator('#chaptered-markdown-book');
+
+        await expect(book).toBeVisible();
+        await book.getByRole('button', {name: 'Open book'}).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 6');
+        await expect(book.locator('.neo-book-contents-page a.neo-book-chapter-link')).toHaveCount(3);
+        await expect(book.locator('.neo-book-contents-page a.neo-book-chapter-link').nth(1))
+            .toHaveAttribute('href', '/examples/component/galleryBook/index.html?edition=preview-01&page=copper-signal-desk-light');
+
+        await book.locator('.neo-book-contents-page a.neo-book-chapter-link').nth(1).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('3–4 / 6');
+        await expect(book.getByRole('link', {name: 'Open Copper Signal Desk'}).first())
+            .toHaveAttribute('href', /\/examples\/theme\/copperSignalDesk\/index\.html\?theme=neo-theme-sophie-light$/)
     })
 });

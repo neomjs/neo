@@ -256,3 +256,174 @@ test('supports reactive coverStyle presets, invalid fallback, and mid-turn live 
     await expect(book).toHaveClass(/neo-book-binding-swiss/);
     expect(await selected(page)).toBe('plate-2')
 });
+
+test('opens a printed contents spread on a 50-page chaptered edition and runs forward and backward bundled multi-leaf turns with bounded images and duration', async ({page}) => {
+    const fiftyPages = Array.from({length: 50}, (_, index) => ({
+              alt  : 'Neo logo',
+              href : '/examples/component/gallery/?plate=' + index,
+              id   : 'plate-' + index,
+              image: '/resources/images/logo/neo_logo_primary.svg',
+              title: 'Plate ' + (index + 1)
+          })),
+          chapters   = [
+              {id: 'ch-1', pageId: 'plate-0', subtitle: 'Opening plates', title: 'Chapter 1 · Foundations'},
+              {id: 'ch-2', pageId: 'plate-9', subtitle: 'Light and dark studies', title: 'Chapter 2 · Colour and material'},
+              {id: 'ch-ghost', pageId: 'does-not-exist', title: 'Ghost chapter'},
+              {id: 'ch-3', pageId: 'plate-25', subtitle: 'Interactive surfaces', title: 'Chapter 3 · Motion and touch'},
+              {id: 'ch-4', pageId: 'plate-49', subtitle: 'Final spread', title: 'Chapter 4 · Closing studies'}
+          ],
+          book       = await openBook(page, {chapters, cover: {title: 'Release 14.1'}, pages: fiftyPages, width: 920}),
+          worker     = page.workers().find(worker => worker.url().includes('/worker/App.mjs'));
+
+    await worker.evaluate(() => {
+        globalThis.__bookPageLog = [];
+        Neo.get('book').on('changePage', ({pageId}) => globalThis.__bookPageLog.push(pageId))
+    });
+
+    const pageLog = () => worker.evaluate(() => [...globalThis.__bookPageLog]);
+
+    // Opening a chaptered cover lands on the printed opening contents spread rather than page 1.
+    await book.getByRole('button', {name: 'Open book'}).click();
+    await expect.poll(() => selected(page)).toBe('contents');
+    await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 50');
+    await expect(book.locator('.neo-book-frontispiece')).toBeVisible();
+    await expect(book.locator('.neo-book-contents-page')).toBeVisible();
+    await expect(book.locator('.neo-book-chapter-link')).toHaveCount(4);
+    await expect(book.getByText('Ghost chapter')).toHaveCount(0);
+    await expect(book.locator('.neo-book-chapter-link').nth(1)).toContainText('Chapter 2 · Colour and material');
+    await expect(book.locator('.neo-book-chapter-link').nth(1).locator('.neo-book-chapter-folio')).toHaveText('10');
+
+    // Forward bundled multi-leaf jump to Chapter 2 (page 10, right-hand recto).
+    const forwardStart = Date.now();
+    await book.locator('.neo-book-chapter-link').nth(1).click();
+    await expect(book.locator('.neo-book-bundle-leaf')).toHaveCount(4);
+
+    // Wait for mid-flight stagger so distinct leaf progress and bounded mounted images are observed live.
+    await expect.poll(() => book.locator('.neo-book-bundle-leaf').evaluateAll(nodes =>
+        new Set(nodes.map(node => Number(node.style.getPropertyValue('--neo-gallery-book-leaf-progress')).toFixed(2))).size
+    )).toBeGreaterThanOrEqual(2);
+    const midTurnForwardImages = await book.locator('img').count();
+    expect(midTurnForwardImages).toBeLessThanOrEqual(28);
+
+    await expect.poll(() => selected(page)).toBe('plate-9');
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
+    expect(Date.now() - forwardStart).toBeLessThan(2200);
+    await expect(book.locator('.neo-book-folio')).toHaveText('9–10 / 50');
+    await expect(book.getByRole('heading', {level: 3, name: 'Plate 10'})).toBeVisible();
+    await expect(book.getByRole('button', {name: 'Contents'})).toBeFocused();
+    expect(await pageLog()).toEqual(['contents', 'plate-9']);
+
+    // Jump 40 pages ahead to Chapter 4 (page 50) via the Contents drawer: duration and mounted images remain bounded.
+    await book.getByRole('button', {name: 'Contents'}).click();
+    await expect(book.locator('.neo-book-contents-chapters [aria-current="true"]')).toContainText('Chapter 2 · Colour and material');
+    const farStart = Date.now();
+    await book.locator('.neo-book-contents-chapters').getByRole('button', {name: /Chapter 4 · Closing studies/}).click();
+    await expect(book.locator('.neo-book-bundle-leaf')).toHaveCount(4);
+    const midTurnFarImages = await book.locator('img').count();
+    expect(midTurnFarImages).toBeLessThanOrEqual(28);
+
+    await expect.poll(() => selected(page)).toBe('plate-49');
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
+    expect(Date.now() - farStart).toBeLessThan(2200);
+    await expect(book.locator('.neo-book-folio')).toHaveText('49–50 / 50');
+    expect(await pageLog()).toEqual(['contents', 'plate-9', 'plate-49']);
+
+    // Backward bundled multi-leaf jump from Page 50 back to Opening contents exposes multiple leaves moving in reverse.
+    await book.getByRole('button', {name: 'Contents'}).click();
+    await book.locator('.neo-book-contents-chapters').getByRole('button', {name: 'Opening contents'}).click();
+    await expect(book.locator('.neo-book-bundle-leaf')).toHaveCount(4);
+    await expect.poll(() => book.locator('.neo-book-stage').evaluate(node =>
+        Number(node.style.getPropertyValue('--neo-gallery-book-progress'))
+    )).toBeLessThan(.9);
+    await expect.poll(() => selected(page)).toBe('contents');
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
+    await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 50');
+    await expect(book.getByRole('button', {name: 'Contents'})).toBeFocused();
+    expect(await pageLog()).toEqual(['contents', 'plate-9', 'plate-49', 'contents'])
+});
+
+test('handles mid-flight redirection without committing superseded chapters, mid-flight resize to one page, native shareable links, keyboard, and reduced motion', async ({page}) => {
+    const fiftyPages = Array.from({length: 50}, (_, index) => ({
+              alt  : 'Neo logo',
+              href : '/examples/component/gallery/?plate=' + index,
+              id   : 'plate-' + index,
+              image: '/resources/images/logo/neo_logo_primary.svg',
+              title: 'Plate ' + (index + 1)
+          })),
+          chapters   = [
+              {id: 'ch-1', pageId: 'plate-0', title: 'Chapter 1 · Foundations'},
+              {id: 'ch-2', pageId: 'plate-9', title: 'Chapter 2 · Colour and material'},
+              {id: 'ch-4', pageId: 'plate-49', title: 'Chapter 4 · Closing studies'}
+          ],
+          book       = await openBook(page, {
+              chapters,
+              cover         : {title: 'Release 14.1'},
+              pageId        : 'contents',
+              pages         : fiftyPages,
+              standaloneHref: '/examples/component/galleryBook/index.html?edition=release-50',
+              width         : 920
+          }),
+          worker     = page.workers().find(worker => worker.url().includes('/worker/App.mjs'));
+
+    await worker.evaluate(() => {
+        globalThis.__redirectLog = [];
+        Neo.get('book').on('changePage', ({pageId}) => globalThis.__redirectLog.push(pageId))
+    });
+
+    // Native shareable chapter anchors expose exact deep-link hrefs and leave modified clicks un-prevented.
+    const ch2Link = book.locator('.neo-book-contents-page a.neo-book-chapter-link').nth(1);
+    await expect(ch2Link).toHaveAttribute('href', '/examples/component/galleryBook/index.html?edition=release-50&page=plate-9');
+    await expect(ch2Link).toHaveAttribute('data-neo-worker-click', 'true');
+
+    await page.evaluate(() => {
+        window.__modifiedClickAllowed = null;
+        document.addEventListener('click', event => {
+            if (event.shiftKey) {
+                window.__modifiedClickAllowed = !event.defaultPrevented;
+                event.preventDefault()
+            }
+        })
+    });
+    await ch2Link.click({modifiers: ['Shift']});
+    expect(await page.evaluate(() => window.__modifiedClickAllowed)).toBe(true);
+    expect(await selected(page)).toBe('contents');
+
+    // Keyboard Enter on chapter link starts a bundled turn; redirecting mid-flight to ch-4 must NEVER commit ch-2.
+    await ch2Link.focus();
+    await page.keyboard.press('Enter');
+    await expect(book.locator('.neo-book-bundle-leaf')).toHaveCount(4);
+    await worker.evaluate(() => Neo.get('book').openChapter('ch-4'));
+
+    await expect.poll(() => selected(page)).toBe('plate-49');
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
+    expect(await worker.evaluate(() => [...globalThis.__redirectLog])).toEqual(['plate-49']);
+    await expect(book.getByRole('button', {name: 'Contents'})).toBeFocused();
+
+    // Resizing to single-page mid-flight settles cleanly on the exact recto chapter target (page 10).
+    await worker.evaluate(() => Neo.get('book').openChapter('ch-2'));
+    await expect(book.locator('.neo-book-bundle-leaf')).toHaveCount(4);
+    await page.evaluate(() => Neo.worker.App.setConfigs({id: 'book', width: 360}));
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
+    await expect.poll(() => selected(page)).toBe('plate-9');
+    await expect(book.locator('.neo-book-folio')).toHaveText('10 / 50');
+    await expect(book.getByRole('heading', {level: 3, name: 'Plate 10'})).toBeVisible();
+
+    // Escape closes the Contents drawer and retains focus on the Contents button.
+    await book.getByRole('button', {name: 'Contents'}).click();
+    await expect(book.locator('.neo-book-contents')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(book.locator('.neo-book-contents')).toBeHidden();
+    await expect(book.getByRole('button', {name: 'Contents'})).toBeFocused();
+
+    // Reduced motion settles distant chapter jumps immediately with zero moving leaves and retains focus.
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await worker.evaluate(() => {
+        Neo.config.prefersReducedMotion = true
+    });
+    await book.getByRole('button', {name: 'Contents'}).click();
+    await book.locator('.neo-book-contents-chapters').getByRole('link', {name: 'Opening contents'}).click();
+    await expect.poll(() => selected(page)).toBe('contents');
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
+    await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 50');
+    await expect(book.getByRole('button', {name: 'Contents'})).toBeFocused()
+});

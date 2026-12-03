@@ -242,7 +242,7 @@
         gap: 8px;
         justify-content: space-between;
         padding-top: .8em;
-        a, span:first-child:not(.neo-book-page-number) {
+        a, span:first-child:not(.neo-book-page-number):not(.neo-book-contents-hint) {
             color: inherit;
             text-decoration: underline;
             text-underline-offset: .18em;
@@ -711,21 +711,201 @@
         overflow: hidden;
         position: absolute;
         top: 0;
-        width: calc(100% + .65px);
+        width: calc(100% + 1.25px);
         &::after {
             --neo-gallery-book-shade-start: calc(.055 + .23 * var(--neo-gallery-book-strip-index) / var(--neo-gallery-book-strips));
             --neo-gallery-book-shade-end: calc(.055 + .23 * (var(--neo-gallery-book-strip-index) + 1) / var(--neo-gallery-book-strips));
             background: linear-gradient(90deg, rgb(0 0 0 / var(--neo-gallery-book-shade-start)), rgb(0 0 0 / var(--neo-gallery-book-shade-end)));
             content: '';
-            inset: 0;
-            opacity: calc(sin(var(--neo-gallery-book-progress) * 180deg) * .65);
+            inset: 0 1.25px 0 0;
+            opacity: calc(sin(var(--neo-gallery-book-leaf-progress, var(--neo-gallery-book-progress)) * 180deg) * .65);
+            pointer-events: none;
             position: absolute;
         }
     }
     .neo-book-front {visibility: var(--neo-gallery-book-front);}
-    .neo-book-back {transform: scaleX(-1); visibility: var(--neo-gallery-book-back);}
-    .neo-book-imprint {height: 100%; left: 0; position: absolute; top: 0; width: calc((100% - .65px) * var(--neo-gallery-book-strips));}
+    .neo-book-back {
+        transform: scaleX(-1);
+        visibility: var(--neo-gallery-book-back);
+
+        &::after {
+            background: linear-gradient(270deg, rgb(0 0 0 / var(--neo-gallery-book-shade-start)), rgb(0 0 0 / var(--neo-gallery-book-shade-end)));
+            inset: 0 0 0 1.25px;
+        }
+    }
+    .neo-book-imprint {height: 100%; left: 0; position: absolute; top: 0; width: calc((100% - 1.25px) * var(--neo-gallery-book-strips));}
     .neo-book-stage.neo-book-moving, .neo-book-stage img {user-select: none;}
+
+    .neo-book-frontispiece {
+        align-content: space-between;
+        background   :
+            linear-gradient(160deg, color-mix(in oklch, var(--neo-gallery-book-paper-raised) 55%, transparent), transparent 58%),
+            var(--neo-gallery-book-paper);
+        grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+
+    .neo-book-frontispiece-kicker {
+        color         : var(--neo-gallery-book-muted);
+        font          : 600 clamp(10px, 1.05cqi, 12px)/1.3 system-ui, sans-serif;
+        letter-spacing: .16em;
+        text-transform: uppercase;
+    }
+
+    .neo-book-frontispiece-body {
+        align-self    : center;
+        display       : flex;
+        flex-direction: column;
+        gap           : clamp(10px, 1.6cqi, 18px);
+        max-width     : 24ch;
+    }
+
+    .neo-book-frontispiece-title {
+        color         : var(--neo-gallery-book-ink);
+        font          : 500 clamp(24px, 3.8cqi, 50px)/1.06 Georgia, serif;
+        letter-spacing: -.035em;
+        margin        : 0;
+        overflow-wrap : anywhere;
+    }
+
+    .neo-book-frontispiece-rule {
+        background: var(--neo-gallery-book-rule-strong);
+        height    : 1px;
+        width     : clamp(44px, 10cqi, 88px);
+    }
+
+    .neo-book-frontispiece-meta {
+        color : var(--neo-gallery-book-muted);
+        font  : 500 clamp(13px, 1.45cqi, 16px)/1.4 system-ui, sans-serif;
+        margin: 0;
+    }
+
+    .neo-book-contents-page {
+        grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+
+    .neo-book-chapter-list {
+        align-content  : start;
+        display        : flex;
+        flex-direction : column;
+        gap            : clamp(4px, .9cqi, 10px);
+        list-style     : none;
+        margin         : 0;
+        min-height     : 0;
+        overflow-y     : auto;
+        padding        : 2px;
+    }
+
+    .neo-book-chapter-link {
+        align-items    : start;
+        background     : transparent;
+        border         : 1px solid transparent;
+        border-radius  : var(--neo-gallery-book-control-radius);
+        box-sizing     : border-box;
+        color          : var(--neo-gallery-book-ink);
+        cursor         : pointer;
+        display        : grid;
+        gap            : clamp(8px, 1.2cqi, 14px);
+        grid-template-columns: auto minmax(16px, 1fr) auto;
+        min-height     : 44px;
+        padding        : clamp(6px, 1cqi, 10px) clamp(8px, 1.2cqi, 12px);
+        text-align     : start;
+        text-decoration: none;
+        transition     : background-color 140ms ease, border-color 140ms ease;
+        width          : 100%;
+
+        &:hover {
+            background  : var(--neo-gallery-book-paper-raised);
+            border-color: var(--neo-gallery-book-rule-strong);
+        }
+    }
+
+    .neo-book-chapter-copy {
+        display       : flex;
+        flex-direction: column;
+        gap           : 2px;
+        min-width     : 0;
+    }
+
+    .neo-book-chapter-title {
+        color         : var(--neo-gallery-book-ink);
+        font          : 500 clamp(14px, 1.65cqi, 19px)/1.25 Georgia, serif;
+        letter-spacing: -.015em;
+    }
+
+    .neo-book-chapter-subtitle {
+        color: var(--neo-gallery-book-muted);
+        font : 400 clamp(12px, 1.25cqi, 14px)/1.3 system-ui, sans-serif;
+    }
+
+    .neo-book-chapter-leader {
+        border-bottom: 1px dotted var(--neo-gallery-book-rule-strong);
+        margin-top   : clamp(11px, 1.25cqi, 15px);
+        min-width    : 12px;
+        opacity      : .9;
+    }
+
+    .neo-book-chapter-folio {
+        color               : var(--neo-gallery-book-muted);
+        font                : 600 clamp(13px, 1.45cqi, 16px)/1.25 system-ui, sans-serif;
+        font-variant-numeric: tabular-nums;
+        padding-top         : 2px;
+    }
+
+    .neo-book-contents-hint {
+        color          : var(--neo-gallery-book-muted);
+        font           : 400 clamp(12px, 1.25cqi, 14px)/1.3 system-ui, sans-serif;
+        text-decoration: none;
+    }
+
+    .neo-book-bundle-leaf .neo-book-paper {
+        border    : 1px solid var(--neo-gallery-book-rule-strong);
+        box-shadow:
+            inset 1px 0 0 rgb(255 255 255 / .12),
+            inset -3px 0 10px rgb(0 0 0 / .16);
+    }
+
+    .neo-book-bundle-sheet {
+        background:
+            linear-gradient(155deg, color-mix(in oklch, var(--neo-gallery-book-paper-raised) 62%, transparent), transparent 52%),
+            var(--neo-gallery-book-paper);
+        grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+
+    .neo-book-bundle-kicker {
+        border-bottom : 1px solid var(--neo-gallery-book-rule);
+        color         : var(--neo-gallery-book-muted);
+        font          : 600 clamp(10px, 1.05cqi, 12px)/1.3 system-ui, sans-serif;
+        letter-spacing: .12em;
+        overflow      : hidden;
+        padding-bottom: .75em;
+        text-overflow : ellipsis;
+        text-transform: uppercase;
+        white-space   : nowrap;
+    }
+
+    .neo-book-bundle-emblem {
+        align-items    : center;
+        display        : flex;
+        flex-direction : column;
+        gap            : clamp(12px, 2cqi, 22px);
+        justify-content: center;
+        min-height     : 0;
+        padding        : clamp(12px, 2.5cqi, 28px);
+    }
+
+    .neo-book-bundle-rule {
+        background: var(--neo-gallery-book-rule-strong);
+        height    : 1px;
+        width     : clamp(44px, 12cqi, 96px);
+    }
+
+    .neo-book-bundle-folio {
+        color               : var(--neo-gallery-book-muted);
+        font                : 400 clamp(30px, 5.2cqi, 64px)/1 Georgia, serif;
+        font-variant-numeric: tabular-nums;
+        letter-spacing      : -.03em;
+        opacity             : .58;
+    }
 
     .neo-book-controls {
         align-items: center;
@@ -735,15 +915,17 @@
         justify-content: center;
         margin: clamp(20px, 4.7cqi, 54px) auto 0;
     }
-    .neo-book-controls button, .neo-book-contents button {
+    .neo-book-controls button, .neo-book-contents :is(button, a) {
         background: var(--neo-gallery-book-paper);
         border: 1px solid var(--neo-gallery-book-rule);
         border-radius: var(--neo-gallery-book-control-radius);
+        box-sizing: border-box;
         color: inherit;
         cursor: pointer;
         font: inherit;
         min-height: 40px;
         padding: 4px clamp(7px, 1.4cqi, 18px);
+        text-decoration: none;
         &[aria-disabled="true"] {cursor: default; opacity: .48;}
         &:hover:not([aria-disabled="true"]) {border-color: currentColor;}
     }
@@ -763,10 +945,44 @@
     }
     .neo-book-folio {color: var(--neo-gallery-book-muted); font-variant-numeric: tabular-nums;}
     .neo-book-contents {
+        display: grid;
+        gap: 1em;
         margin: 1em auto 0;
         max-width: 58em;
-        ol {columns: 2 15em; padding-inline-start: 2em;}
+        h4 {
+            color: var(--neo-gallery-book-muted);
+            font: 600 12px/1.3 system-ui, sans-serif;
+            letter-spacing: .1em;
+            margin: 0 0 .5em;
+            text-transform: uppercase;
+        }
+        ol:not(.neo-book-contents-chapters) {
+            display              : grid;
+            gap                  : .25em 2.4em;
+            grid-template-columns: repeat(auto-fill, minmax(min(15em, 100%), 1fr));
+            margin               : 0;
+            max-height           : 19rem;
+            overflow-y           : auto;
+            padding              : 2px 4px 6px 2.2em;
+        }
         li {break-inside: avoid; margin: .15em 0;}
-        button {background: transparent; border-color: transparent; text-align: start;}
+        :is(button, a) {align-items: center; background: transparent; border-color: transparent; display: inline-flex; text-align: start;}
+    }
+    .neo-book-contents-chapters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .5em;
+        list-style: none;
+        margin: 0;
+        padding-inline-start: 0;
+        :is(button, a) {
+            background: var(--neo-gallery-book-paper);
+            border-color: var(--neo-gallery-book-rule);
+        }
+    }
+    .neo-book-contents .neo-book-contents-active {
+        background  : var(--neo-gallery-book-paper-raised);
+        border-color: var(--neo-gallery-book-focus);
+        font-weight : 600;
     }
 }
