@@ -50,6 +50,12 @@ class ViewportController extends ComponentController {
      */
     lastRoutePage = null
     /**
+     * Display label for the currently loaded edition.
+     * @member {String|null} loadedEditionLabel=null
+     * @protected
+     */
+    loadedEditionLabel = null
+    /**
      * Edition slug currently loaded into the hosted `GalleryBook`.
      * @member {String|null} loadedEditionSlug=null
      * @protected
@@ -96,7 +102,6 @@ class ViewportController extends ComponentController {
     applyEdition(edition, editionUrl, requestedPageId) {
         let me           = this,
             book         = me.getReference('book'),
-            provider     = me.getStateProvider(),
             documentBase = me.getDocumentBase(),
             coverData    = edition?.cover || {},
             rawPages     = Array.isArray(edition?.pages) ? edition.pages : [],
@@ -116,26 +121,39 @@ class ViewportController extends ComponentController {
                 title    : page.title || page.id
             })),
             resolvedPage = me.resolvePageId(requestedPageId, pages),
-            label        = edition?.label || me.activeEditionSlug || me.constructor.defaultEdition,
-            count        = pages.length;
+            label        = edition?.label || me.activeEditionSlug || me.constructor.defaultEdition;
 
-        me.loadedEditionSlug = me.activeEditionSlug;
-        me.loadedPages       = pages;
+        me.loadedEditionLabel = label;
+        me.loadedEditionSlug  = me.activeEditionSlug;
+        me.loadedPages        = pages;
 
-        provider.setData({
-            editionLabel    : label,
-            editionSummary  : `${label} · ${count} themed ${count === 1 ? 'plate' : 'plates'}`,
-            editionTitle    : 'Gallery Book',
-            failed          : false,
-            isDefaultEdition: me.activeEditionSlug === me.constructor.defaultEdition,
-            ready           : true,
-            status          : ''
-        });
+        me.applyLoadedEditionState();
 
         me.syncBookPage(book, {
             cover,
             pageId: resolvedPage,
             pages
+        })
+    }
+
+    /**
+     * Restores the ready header and visibility state for the currently loaded edition.
+     * @protected
+     */
+    applyLoadedEditionState() {
+        let me    = this,
+            slug  = me.loadedEditionSlug,
+            label = me.loadedEditionLabel || slug || me.constructor.defaultEdition,
+            count = me.loadedPages.length;
+
+        me.getStateProvider().setData({
+            editionLabel    : label,
+            editionSummary  : `${label} · ${count} themed ${count === 1 ? 'plate' : 'plates'}`,
+            editionTitle    : 'Gallery Book',
+            failed          : false,
+            isDefaultEdition: slug === me.constructor.defaultEdition,
+            ready           : true,
+            status          : ''
         })
     }
 
@@ -232,6 +250,10 @@ class ViewportController extends ComponentController {
         try {
             let response = await fetch(editionUrl);
 
+            if (me.isDestroyed || me.isDestroying || generation !== me.loadGeneration) {
+                return
+            }
+
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`)
             }
@@ -252,8 +274,9 @@ class ViewportController extends ComponentController {
                 return
             }
 
-            me.loadedEditionSlug = null;
-            me.loadedPages       = [];
+            me.loadedEditionLabel = null;
+            me.loadedEditionSlug  = null;
+            me.loadedPages        = [];
 
             provider.setData({
                 editionSummary  : `Edition "${slug}" could not be loaded.`,
@@ -366,11 +389,13 @@ class ViewportController extends ComponentController {
         me.routeInitialized = true;
 
         if (!slug) {
-            me.pendingRoutePages = [];
-            me.loadedEditionSlug = null;
-            me.loadedPages       = [];
-            me.activeEditionSlug = rawEdition;
-            me.lastRoutePage     = requestedPageId;
+            me.loadGeneration++;
+            me.pendingRoutePages  = [];
+            me.loadedEditionLabel = null;
+            me.loadedEditionSlug  = null;
+            me.loadedPages        = [];
+            me.activeEditionSlug  = rawEdition;
+            me.lastRoutePage      = requestedPageId;
 
             me.getStateProvider().setData({
                 editionSummary  : 'Unsupported edition identifier.',
@@ -382,7 +407,12 @@ class ViewportController extends ComponentController {
             return
         }
 
-        if (me.loadedEditionSlug === slug && me.pendingRoutePages.length && me.pendingRoutePages[0] === requestedPageId) {
+        if (
+            me.activeEditionSlug === slug &&
+            me.loadedEditionSlug === slug &&
+            me.pendingRoutePages.length &&
+            me.pendingRoutePages[0] === requestedPageId
+        ) {
             me.pendingRoutePages.shift();
             me.lastRoutePage = requestedPageId;
             return
@@ -395,6 +425,10 @@ class ViewportController extends ComponentController {
             await me.loadEdition(slug, requestedPageId);
             return
         }
+
+        me.loadGeneration++;
+        me.activeEditionSlug = slug;
+        me.applyLoadedEditionState();
 
         let book         = me.getReference('book'),
             resolvedPage = me.resolvePageId(requestedPageId, me.loadedPages);

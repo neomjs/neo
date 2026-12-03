@@ -143,6 +143,122 @@ test.describe('GalleryBook standalone host controller and catalog registration',
         }
     });
 
+    test('retires in-flight edition fetches when returning to a cached edition or invalid slug', async () => {
+        const originalFetch = globalThis.fetch,
+              bookCalls     = [],
+              stateUpdates  = [],
+              deferred      = {};
+
+        const provider = {
+            setData(data) {
+                stateUpdates.push({...data})
+            }
+        };
+
+        const book = {
+            goToPage(pageId) {
+                bookCalls.push({pageId, type: 'goToPage'})
+            },
+            set(configs) {
+                bookCalls.push({configs, type: 'set'})
+            }
+        };
+
+        controller = Neo.create(ViewportController, {
+            component: {
+                down            : ({reference}) => reference === 'book' ? book : null,
+                getStateProvider: () => provider,
+                isConstructed   : true,
+                on() {},
+                un() {}
+            },
+            routeInitialized: true
+        });
+
+        let fetchCount = 0;
+
+        globalThis.fetch = async url => {
+            fetchCount++;
+
+            if (url.includes('/preview-01/')) {
+                return {
+                    json: async () => ({
+                        cover: {alt: 'Cover', image: 'images/cover.jpg', title: 'Theme studies'},
+                        label: 'Preview 01',
+                        pages: [{id: 'finance-light', image: 'images/finance-light.jpg', title: 'Market Desk'}]
+                    }),
+                    ok: true
+                }
+            }
+
+            return new Promise(resolve => {
+                deferred.resolve = resolve
+            })
+        };
+
+        try {
+            await controller.onRouteChange({query: {edition: 'preview-01'}});
+            expect(controller.loadedEditionSlug).toBe('preview-01');
+            expect(stateUpdates.at(-1)).toMatchObject({
+                editionSummary: 'Preview 01 · 1 themed plate',
+                failed        : false,
+                ready         : true,
+                status        : ''
+            });
+
+            const pendingUnavailable = controller.onRouteChange({query: {edition: 'unavailable-review'}});
+
+            expect(fetchCount).toBe(2);
+            expect(stateUpdates.at(-1)).toMatchObject({
+                failed: false,
+                ready : false,
+                status: 'Loading edition "unavailable-review"…'
+            });
+
+            await controller.onRouteChange({query: {edition: 'preview-01', page: 'finance-light'}});
+            expect(controller.activeEditionSlug).toBe('preview-01');
+            expect(stateUpdates.at(-1)).toMatchObject({
+                editionSummary  : 'Preview 01 · 1 themed plate',
+                failed          : false,
+                isDefaultEdition: true,
+                ready           : true,
+                status          : ''
+            });
+            expect(bookCalls.at(-1)).toEqual({pageId: 'finance-light', type: 'goToPage'});
+
+            deferred.resolve({ok: false, status: 404});
+            await pendingUnavailable;
+
+            expect(controller.loadedEditionSlug).toBe('preview-01');
+            expect(stateUpdates.at(-1)).toMatchObject({
+                failed: false,
+                ready : true,
+                status: ''
+            });
+
+            const pendingSecond = controller.onRouteChange({query: {edition: 'unavailable-review'}});
+
+            await controller.onRouteChange({query: {edition: '../escape'}});
+            expect(controller.loadedEditionSlug).toBeNull();
+            expect(stateUpdates.at(-1)).toMatchObject({
+                failed: true,
+                ready : false,
+                status: 'Edition identifier must use lowercase letters, digits, and hyphens.'
+            });
+
+            deferred.resolve({ok: false, status: 404});
+            await pendingSecond;
+
+            expect(stateUpdates.at(-1)).toMatchObject({
+                failed: true,
+                ready : false,
+                status: 'Edition identifier must use lowercase letters, digits, and hyphens.'
+            })
+        } finally {
+            globalThis.fetch = originalFetch
+        }
+    });
+
     test('registers gallery-book in the Portal examples catalog across all build targets', async () => {
         const {records} = await readExampleCatalog(fileURLToPath(new URL('apps/portal/resources/data/examples/', root))),
               entry     = records.find(item => item.id === 'gallery-book');

@@ -143,6 +143,76 @@ test.describe('Standalone GalleryBook example', () => {
         await expect(page.locator('.neo-gallery-book .neo-book-folio')).toHaveText('Cover / 6')
     });
 
+    test('keeps the rendered book bound to the current edition across Back and Forward when an abandoned fetch settles late', async ({page, context}) => {
+        let unavailableRequests = 0,
+            heldRequestFulfilled,
+            heldRequestStarted,
+            releaseHeldRequest;
+
+        const heldRequestReady = new Promise(resolve => {
+            heldRequestStarted = resolve
+        });
+
+        const heldRequestGate = new Promise(resolve => {
+            releaseHeldRequest = resolve
+        });
+
+        const heldRequestDone = new Promise(resolve => {
+            heldRequestFulfilled = resolve
+        });
+
+        await context.route('**/resources/gallery-books/unavailable-review/edition.json', async route => {
+            unavailableRequests++;
+
+            if (unavailableRequests === 1) {
+                return route.fulfill({status: 404})
+            }
+
+            heldRequestStarted();
+            await heldRequestGate;
+            await route.fulfill({status: 404});
+            heldRequestFulfilled()
+        });
+
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.setViewportSize({width: 1280, height: 860});
+        await page.goto(`${route}?edition=unavailable-review`);
+
+        const book = page.locator('.neo-gallery-book');
+
+        await expect(page.getByText('Could not load edition "unavailable-review".')).toBeVisible();
+        await expect(book).toBeHidden();
+
+        await page.getByRole('button', {name: 'Open Preview 01'}).click();
+        await expect(book).toBeVisible();
+        await expect(book.locator('.neo-book-folio')).toHaveText('Cover / 6');
+        await expect.poll(() => new URL(page.url()).searchParams.get('edition')).toBe('preview-01');
+
+        await page.goBack();
+        await heldRequestReady;
+        await expect.poll(() => new URL(page.url()).searchParams.get('edition')).toBe('unavailable-review');
+        await expect(page.getByText('Loading edition "unavailable-review"…')).toBeVisible();
+        await expect(book).toBeHidden();
+
+        await page.goForward();
+        await expect.poll(() => new URL(page.url()).searchParams.get('edition')).toBe('preview-01');
+        await expect(book).toBeVisible();
+        await expect(book.locator('.neo-book-folio')).toHaveText('Cover / 6');
+        await expect(page.locator('.neo-gallery-book-example-status')).toBeHidden();
+        await expect(page.locator('.neo-gallery-book-example-subtitle')).toHaveText('Preview 01 · 6 themed plates');
+
+        releaseHeldRequest();
+        await heldRequestDone;
+
+        await book.getByRole('button', {name: 'Open book'}).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
+        await expect.poll(() => new URL(page.url()).searchParams.get('edition')).toBe('preview-01');
+        await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('finance-light');
+        await expect(book).toBeVisible();
+        await expect(page.getByText('Could not load edition "unavailable-review".')).toBeHidden();
+        await expect(page.locator('.neo-gallery-book-example-status')).toBeHidden()
+    });
+
     test('exposes all six themed launch links pointing at the active build with exact theme query params', async ({page}) => {
         await page.emulateMedia({reducedMotion: 'reduce'});
         await page.setViewportSize({width: 1280, height: 860});
