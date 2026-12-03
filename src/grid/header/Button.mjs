@@ -92,10 +92,10 @@ class Button extends BaseButton {
          */
         iconCls: 'fa fa-arrow-circle-up',
         /**
-         * @member {String} iconPosition='right'
+         * @member {String} iconPosition='end'
          * @reactive
          */
-        iconPosition: 'right',
+        iconPosition: 'end',
         /**
          * True while the Store holds an effective header-owned filter (inline or picker) for this column.
          * The grid container derives it from the Store, so the header shows the state with or without a menu.

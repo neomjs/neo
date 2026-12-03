@@ -72,10 +72,10 @@ class Button extends BaseButton {
          */
         iconCls: 'fa fa-arrow-circle-up',
         /**
-         * @member {String} iconPosition='right'
+         * @member {String} iconPosition='end'
          * @reactive
          */
-        iconPosition: 'right',
+        iconPosition: 'end',
         /**
          * 'ASC', 'DESC' or null
          * @member {String|null} isSorted_=null

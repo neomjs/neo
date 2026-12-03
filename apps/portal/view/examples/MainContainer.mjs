@@ -288,7 +288,7 @@ class MainContainer extends Container {
             bind        : {text: data => `${data.size === 'x-small' ? 'Open' : 'Examples open'} in: ${me.buildModes.find(mode => mode.id === data.catalogMode).text}`},
             cls         : ['portal-examples-build-control'],
             iconCls     : 'fa fa-chevron-down',
-            iconPosition: 'right',
+            iconPosition: 'end',
             menu        : {items: me.buildModes.map(mode => ({...mode, handler: 'onSelectBuild'}))},
             showOnFocus : false,
             ui          : 'secondary'

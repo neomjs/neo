@@ -99,7 +99,7 @@ test.describe('Portal.view.home.ContentBox', () => {
         expect(cueItem.ui).toBe('secondary');
         expect(cueItem.handler).toBe('up.onScrollToAudience');
         expect(cueItem.iconCls).toBe('fa fa-arrow-down');
-        expect(cueItem.iconPosition).toBe('right');
+        expect(cueItem.iconPosition).toBe('end');
         expect(cueItem.url).toBeUndefined();
         expect(cueBlock).toContain('--neo-button-secondary-background-color: var(--neo-portal-raised-background-color)');
         expect(cueBlock).toContain('--neo-button-secondary-color      : var(--neo-portal-color)');

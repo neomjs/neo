@@ -31,22 +31,6 @@ class MainContainer extends ConfigurationViewport {
             valueLabel    : 'bottom-end'
         }, {
             module        : Radio,
-            checked       : me.exampleComponent.badgePosition === 'bottom-left',
-            hideValueLabel: false,
-            labelText     : '',
-            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'bottom-left')},
-            name          : 'badgePosition',
-            valueLabel    : 'bottom-left'
-        }, {
-            module        : Radio,
-            checked       : me.exampleComponent.badgePosition === 'bottom-right',
-            hideValueLabel: false,
-            labelText     : '',
-            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'bottom-right')},
-            name          : 'badgePosition',
-            valueLabel    : 'bottom-right'
-        }, {
-            module        : Radio,
             checked       : me.exampleComponent.badgePosition === 'bottom-start',
             hideValueLabel: false,
             labelText     : '',
@@ -61,22 +45,6 @@ class MainContainer extends ConfigurationViewport {
             listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'top-end')},
             name          : 'badgePosition',
             valueLabel    : 'top-end'
-        }, {
-            module        : Radio,
-            checked       : me.exampleComponent.badgePosition === 'top-left',
-            hideValueLabel: false,
-            labelText     : '',
-            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'top-left')},
-            name          : 'badgePosition',
-            valueLabel    : 'top-left'
-        }, {
-            module        : Radio,
-            checked       : me.exampleComponent.badgePosition === 'top-right',
-            hideValueLabel: false,
-            labelText     : '',
-            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'top-right')},
-            name          : 'badgePosition',
-            valueLabel    : 'top-right'
         }, {
             module        : Radio,
             checked       : me.exampleComponent.badgePosition === 'top-start',
@@ -145,28 +113,12 @@ class MainContainer extends ConfigurationViewport {
             valueLabel    : 'top'
         }, {
             module        : Radio,
-            checked       : me.exampleComponent.iconPosition === 'right',
-            hideValueLabel: false,
-            labelText     : '',
-            listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'right')},
-            name          : 'iconPosition',
-            valueLabel    : 'right'
-        }, {
-            module        : Radio,
             checked       : me.exampleComponent.iconPosition === 'bottom',
             hideValueLabel: false,
             labelText     : '',
             listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'bottom')},
             name          : 'iconPosition',
             valueLabel    : 'bottom'
-        }, {
-            module        : Radio,
-            checked       : me.exampleComponent.iconPosition === 'left',
-            hideValueLabel: false,
-            labelText     : '',
-            listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'left')},
-            name          : 'iconPosition',
-            valueLabel    : 'left'
         }, {
             module   : NumberField,
             clearable: true,

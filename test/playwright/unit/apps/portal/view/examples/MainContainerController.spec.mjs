@@ -1021,7 +1021,7 @@ test.describe('Portal examples overview and group pages', () => {
             expect(overview.down({reference: 'overview-action-workstation'}).text).toBe('or the Workstation');
             expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('tertiary');
             expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-arrow-right');
-            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('right');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('end');
 
             // Switching to phone-ready updates Overview, GroupPage stores, GroupIndex counts, and Storage
             controller.onSelectEnvironment({component: {environmentValue: 'phone'}});
@@ -1033,7 +1033,7 @@ test.describe('Portal examples overview and group pages', () => {
             expect(overview.down({reference: 'overview-action-grid-big-data'}).text).toBe('Open the 100,000 × 200 grid');
             expect(overview.down({reference: 'overview-action-grid-big-data'}).ui).toBe('primary');
             expect(overview.down({reference: 'overview-action-grid-big-data'}).iconCls).toBe('fa fa-play');
-            expect(overview.down({reference: 'overview-action-grid-big-data'}).iconPosition).toBe('left');
+            expect(overview.down({reference: 'overview-action-grid-big-data'}).iconPosition).toBe('start');
             expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(true);
             expect(overview.down({reference: 'overview-intro'}).vdom.cn[1].text)
                 .toBe(`${phone.length} phone-ready examples in ${phoneGroups.length} groups`);
@@ -1054,7 +1054,7 @@ test.describe('Portal examples overview and group pages', () => {
             expect(overview.down({reference: 'overview-action-workstation'}).text).toBe('Open the Workstation');
             expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('primary');
             expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-play');
-            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('left');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('start');
             expect(overview.down({reference: 'overview-intro'}).vdom.cn[1].text)
                 .toBe(`${desktop.length} desktop-only examples in ${desktopGroups.length} groups`);
 
@@ -1147,7 +1147,7 @@ test.describe('Portal examples overview and group pages', () => {
             expect(overview.down({reference: 'overview-action-workstation'}).text).toBe('or the Workstation');
             expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('tertiary');
             expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-arrow-right');
-            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('right');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('end');
             expect(view.down({reference: 'environment-status'}).vdom.text)
                 .toMatch(/^Showing \d+ matching examples?$/);
             await controller.onCopySearchLink();

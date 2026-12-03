@@ -79,7 +79,7 @@ class FormContainer extends BaseFormContainer {
                 bind        : {hidden: data => data.activeIndex === data.maxIndex},
                 handler     : 'onNextButtonClick',
                 iconCls     : 'fas fa-chevron-right',
-                iconPosition: 'right',
+                iconPosition: 'end',
                 text        : 'Next'
             }, {
                 bind   : {hidden: data => data.activeIndex !== data.maxIndex},

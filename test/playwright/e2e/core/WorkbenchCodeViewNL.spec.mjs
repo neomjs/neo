@@ -35,7 +35,7 @@ test.describe('Workbench Code View (Stage + Inspector + Live Diff + Copy)', () =
 
         const authoredCode = await codeView.textContent();
 
-        await page.getByText('bottom-left', {exact: true}).click();
+        await page.getByText('bottom-start', {exact: true}).click();
 
         const textFieldId = await findTextField(app),
               textInput   = page.locator(`#${textFieldId} input`);
@@ -47,12 +47,12 @@ test.describe('Workbench Code View (Stage + Inspector + Live Diff + Copy)', () =
               btnProps = await app.getComponent(btnId, ['badgePosition', 'text']);
 
         expect(btnProps).toEqual({
-            badgePosition: 'bottom-left',
+            badgePosition: 'bottom-start',
             text         : 'Save changes'
         });
 
         await expect(codeView).toContainText('module');
-        await expect(codeView).toContainText("badgePosition: 'bottom-left'");
+        await expect(codeView).toContainText("badgePosition: 'bottom-start'");
         await expect(codeView).toContainText("text         : 'Save changes'");
 
         const displayedCode = await codeView.textContent();
@@ -114,7 +114,7 @@ test.describe('Workbench Code View (Stage + Inspector + Live Diff + Copy)', () =
 
         const authoredCode = await codeView.textContent();
 
-        await page.getByText('bottom-left', {exact: true}).click();
+        await page.getByText('bottom-start', {exact: true}).click();
 
         const textFieldId = await findTextField(app),
               textInput   = page.locator(`#${textFieldId} input`);
@@ -125,7 +125,7 @@ test.describe('Workbench Code View (Stage + Inspector + Live Diff + Copy)', () =
         await expect.poll(() => new URL(page.url()).hash, {
             message: 'URL hash reflects changed workbench configs',
             timeout: 10000
-        }).toBe('#badgePosition=bottom-left&text=Bookmark%20me');
+        }).toBe('#badgePosition=bottom-start&text=Bookmark%20me');
 
         // Query string (?theme=...) stays intact while hash updates via replaceState
         expect(new URL(page.url()).search).toBe('?theme=neo-theme-neo-dark');
@@ -138,28 +138,28 @@ test.describe('Workbench Code View (Stage + Inspector + Live Diff + Copy)', () =
         exampleBtn = page.locator('.neo-example-container .neo-button').first();
 
         await expect(exampleBtn).toBeVisible({timeout: 15000});
-        await expect(codeView).toContainText("badgePosition: 'bottom-left'");
+        await expect(codeView).toContainText("badgePosition: 'bottom-start'");
         await expect(codeView).toContainText("text         : 'Bookmark me'");
 
         const btnId    = await exampleBtn.getAttribute('id'),
               btnProps = await app.getComponent(btnId, ['badgePosition', 'text']);
 
         expect(btnProps).toEqual({
-            badgePosition: 'bottom-left',
+            badgePosition: 'bottom-start',
             text         : 'Bookmark me'
         });
 
         const reloadedTextFieldId = await findTextField(app),
               reloadedTextField   = await app.getComponent(reloadedTextFieldId, ['value']),
-              bottomLeftRadioId   = [].concat(await app.queryComponent({ntype: 'radiofield', valueLabel: 'bottom-left'}, ['id']) ?? [])[0]?.id,
+              bottomStartRadioId  = [].concat(await app.queryComponent({ntype: 'radiofield', valueLabel: 'bottom-start'}, ['id']) ?? [])[0]?.id,
               topEndRadioId       = [].concat(await app.queryComponent({ntype: 'radiofield', valueLabel: 'top-end'}, ['id']) ?? [])[0]?.id,
-              bottomLeftRadio     = await app.getComponent(bottomLeftRadioId, ['checked']),
+              bottomStartRadio    = await app.getComponent(bottomStartRadioId, ['checked']),
               topEndRadio         = await app.getComponent(topEndRadioId, ['checked']);
 
         expect(reloadedTextField.value).toBe('Bookmark me');
-        expect(bottomLeftRadio.checked).toBe(true);
+        expect(bottomStartRadio.checked).toBe(true);
         expect(topEndRadio.checked).toBe(false);
-        await expect(page.locator(`#${bottomLeftRadioId} input`)).toBeChecked();
+        await expect(page.locator(`#${bottomStartRadioId} input`)).toBeChecked();
 
         // Reset clears the URL hash cleanly without leaving a trailing '#' and restores defaults
         await page.getByRole('button', {name: 'Reset', exact: true}).click();

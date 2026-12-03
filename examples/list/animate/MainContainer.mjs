@@ -50,13 +50,13 @@ class MainContainer extends Viewport {
                 field       : 'firstname',
                 handler     : 'changeSorting',
                 iconCls     : 'fas fa-arrow-circle-up',
-                iconPosition: 'right',
+                iconPosition: 'end',
                 reference   : 'firstnameButton',
                 text        : 'Firstname'
             }, {
                 field       : 'lastname',
                 handler     : 'changeSorting',
-                iconPosition: 'right',
+                iconPosition: 'end',
                 reference   : 'lastnameButton',
                 text        : 'Lastname'
             }, {

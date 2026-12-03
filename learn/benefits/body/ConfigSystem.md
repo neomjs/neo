@@ -195,7 +195,7 @@ Neo.ntype({
     ntype       : 'button',
     text        : 'Go Home',
     iconCls     : 'fa fa-home', // Uses Font Awesome icon
-    iconPosition: 'left',       // Icon on the left
+    iconPosition: 'start',      // Icon at the start
     route       : '#main/home'  // Changes browser hash to #main/home on click
 });
 ```

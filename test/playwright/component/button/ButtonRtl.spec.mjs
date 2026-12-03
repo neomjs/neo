@@ -53,12 +53,10 @@ test.describe('Button, SplitButton, and Badge RTL layout', () => {
 
                 const expectedOrder = {
                     start: dir === 'ltr' ? 'glyph-first' : 'text-first',
-                    left : dir === 'ltr' ? 'glyph-first' : 'text-first',
-                    end  : dir === 'ltr' ? 'text-first'  : 'glyph-first',
-                    right: dir === 'ltr' ? 'text-first'  : 'glyph-first'
+                    end  : dir === 'ltr' ? 'text-first'  : 'glyph-first'
                 };
 
-                for (const iconPosition of ['start', 'left', 'end', 'right']) {
+                for (const iconPosition of ['start', 'end']) {
                     const id = await mountButton(page, {
                         importPath: '../button/Base.mjs',
                         ntype     : 'button',
@@ -89,7 +87,7 @@ test.describe('Button, SplitButton, and Badge RTL layout', () => {
                     });
 
                     const isGlyphFirst   = expectedOrder[iconPosition] === 'glyph-first';
-                    const isLogicalStart = iconPosition === 'start' || iconPosition === 'left';
+                    const isLogicalStart = iconPosition === 'start';
 
                     if (isGlyphFirst) {
                         expect(metrics.glyphRect.right, `${dir} ${iconPosition}: glyph.right <= text.left`).toBeLessThanOrEqual(metrics.textRect.left);
@@ -215,7 +213,7 @@ test.describe('Button, SplitButton, and Badge RTL layout', () => {
                 }
             });
 
-            test('Neo.button.Base supports logical and physical badgePosition mirroring correctly', async ({page}) => {
+            test('Neo.button.Base supports logical badgePosition mirroring correctly', async ({page}) => {
                 await page.goto(EMPTY_APP);
                 await page.waitForSelector('#component-test-viewport', {state: 'attached'});
                 await setDirection(page, dir);
@@ -236,11 +234,7 @@ test.describe('Button, SplitButton, and Badge RTL layout', () => {
                     {badgePosition: 'top-end',      expectedCorner: dir === 'ltr' ? 'top-right'    : 'top-left',    cls: 'neo-top-end'},
                     {badgePosition: 'top-start',    expectedCorner: dir === 'ltr' ? 'top-left'     : 'top-right',   cls: 'neo-top-start'},
                     {badgePosition: 'bottom-end',   expectedCorner: dir === 'ltr' ? 'bottom-right' : 'bottom-left', cls: 'neo-bottom-end'},
-                    {badgePosition: 'bottom-start', expectedCorner: dir === 'ltr' ? 'bottom-left'  : 'bottom-right',cls: 'neo-bottom-start'},
-                    {badgePosition: 'top-right',    expectedCorner: 'top-right',                                    cls: 'neo-top-right'},
-                    {badgePosition: 'top-left',     expectedCorner: 'top-left',                                     cls: 'neo-top-left'},
-                    {badgePosition: 'bottom-right', expectedCorner: 'bottom-right',                                 cls: 'neo-bottom-right'},
-                    {badgePosition: 'bottom-left',  expectedCorner: 'bottom-left',                                  cls: 'neo-bottom-left'}
+                    {badgePosition: 'bottom-start', expectedCorner: dir === 'ltr' ? 'bottom-left'  : 'bottom-right',cls: 'neo-bottom-start'}
                 ];
 
                 for (const item of cases) {
@@ -287,4 +281,69 @@ test.describe('Button, SplitButton, and Badge RTL layout', () => {
             });
         });
     }
+
+    test('Neo.button.Base rejects legacy physical iconPosition and badgePosition values', async ({page}) => {
+        await page.goto(EMPTY_APP);
+        await page.waitForSelector('#component-test-viewport', {state: 'attached'});
+
+        // Runtime updates via setConfigs must be rejected by beforeSetEnumValue, keeping defaults
+        const id = await mountButton(page, {
+            importPath: '../button/Base.mjs',
+            ntype     : 'button',
+            badgeText : '3',
+            iconCls   : 'fa fa-home',
+            text      : 'Notifications'
+        });
+
+        const button = page.locator(`#${id}`),
+              badge  = button.locator('.neo-button-badge');
+
+        await expect(button).toHaveClass(/\bicon-start\b/);
+        await expect(badge).toHaveClass(/\bneo-top-end\b/);
+
+        let configs = await page.evaluate(targetId => Neo.worker.App.getConfigs({
+            id  : targetId,
+            keys: ['iconPosition', 'badgePosition']
+        }), id);
+        expect(configs).toEqual(['start', 'top-end']);
+
+        for (const physicalIcon of ['left', 'right']) {
+            await page.evaluate(({targetId, val}) => Neo.worker.App.setConfigs({id: targetId, iconPosition: val}), {targetId: id, val: physicalIcon});
+            configs = await page.evaluate(targetId => Neo.worker.App.getConfigs({id: targetId, keys: 'iconPosition'}), id);
+            expect(configs).toBe('start');
+            await expect(button).toHaveClass(/\bicon-start\b/);
+            await expect(button).not.toHaveClass(new RegExp(`\\bicon-${physicalIcon}\\b`));
+        }
+
+        for (const physicalBadge of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) {
+            await page.evaluate(({targetId, val}) => Neo.worker.App.setConfigs({id: targetId, badgePosition: val}), {targetId: id, val: physicalBadge});
+            configs = await page.evaluate(targetId => Neo.worker.App.getConfigs({id: targetId, keys: 'badgePosition'}), id);
+            expect(configs).toBe('top-end');
+            await expect(badge).toHaveClass(/\bneo-top-end\b/);
+            await expect(badge).not.toHaveClass(new RegExp(`\\bneo-${physicalBadge}\\b`));
+        }
+
+        // Construction with physical values is likewise rejected before any physical CSS class reaches DOM
+        const invalidId = await mountButton(page, {
+            importPath   : '../button/Base.mjs',
+            ntype        : 'button',
+            badgePosition: 'top-left',
+            badgeText    : '3',
+            iconCls      : 'fa fa-home',
+            iconPosition : 'left',
+            text         : 'Legacy'
+        });
+
+        const invalidBtn   = page.locator(`#${invalidId}`),
+              invalidBadge = invalidBtn.locator('.neo-button-badge');
+
+        await expect(invalidBtn).not.toHaveClass(/\bicon-left\b/);
+        await expect(invalidBadge).not.toHaveClass(/\bneo-top-left\b/);
+        const rejectedConfigs = await page.evaluate(targetId => Neo.worker.App.getConfigs({
+            id  : targetId,
+            keys: ['iconPosition', 'badgePosition']
+        }), invalidId);
+        expect(rejectedConfigs).not.toContain('left');
+        expect(rejectedConfigs).not.toContain('top-left');
+    });
 });

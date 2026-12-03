@@ -209,7 +209,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         Neo.config.themes = prevThemes;
     });
 
-    test('button/base: choose badge position bottom-left, reset restores example and inspector control', async () => {
+    test('button/base: choose badge position bottom-start, reset restores example and inspector control', async () => {
         const viewport = Neo.create(ButtonMainContainer, {
             autoMount: false
         });
@@ -217,17 +217,17 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         const initialBadgePosition = viewport.exampleComponent.badgePosition;
         expect(initialBadgePosition).toBe('top-end');
 
-        const radioBottomLeft = viewport.down({valueLabel: 'bottom-left'});
-        const radioTopEnd     = viewport.down({valueLabel: 'top-end'});
+        const radioBottomStart = viewport.down({valueLabel: 'bottom-start'});
+        const radioTopEnd      = viewport.down({valueLabel: 'top-end'});
 
         expect(radioTopEnd.checked).toBe(true);
-        expect(radioBottomLeft.checked).toBe(false);
+        expect(radioBottomStart.checked).toBe(false);
 
-        // User chooses badge position bottom-left
-        radioBottomLeft.checked = true;
-        viewport.onRadioChange('badgePosition', 'bottom-left', {value: true});
-        expect(viewport.exampleComponent.badgePosition).toBe('bottom-left');
-        expect(radioBottomLeft.checked).toBe(true);
+        // User chooses badge position bottom-start
+        radioBottomStart.checked = true;
+        viewport.onRadioChange('badgePosition', 'bottom-start', {value: true});
+        expect(viewport.exampleComponent.badgePosition).toBe('bottom-start');
+        expect(radioBottomStart.checked).toBe(true);
 
         // Execute reset
         viewport.onReset();
@@ -235,7 +235,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         // Both example component and inspector radio are restored
         expect(viewport.exampleComponent.badgePosition).toBe('top-end');
         expect(radioTopEnd.checked).toBe(true);
-        expect(radioBottomLeft.checked).toBe(false);
+        expect(radioBottomStart.checked).toBe(false);
 
         viewport.destroy();
     });
@@ -480,7 +480,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         try {
             const initialCode = viewport.getCodeText();
 
-            viewport.onRadioChange('badgePosition', 'bottom-left', {value: true});
+            viewport.onRadioChange('badgePosition', 'bottom-start', {value: true});
             viewport.onConfigChange('text', {value: "It's live"});
             viewport.onConfigChange('width', {value: 220});
             viewport.onConfigChange('rippleEffectDuration', {value: 500});
@@ -490,7 +490,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             const code = viewport.getCodeText();
 
             expect(code).toContain('module');
-            expect(code).toContain("badgePosition       : 'bottom-left'");
+            expect(code).toContain("badgePosition       : 'bottom-start'");
             expect(code).toContain("text                : 'It\\'s live'");
             expect(code).toContain('width               : 220');
             expect(code).toContain('rippleEffectDuration: 500');
@@ -500,7 +500,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
 
             // A changed config replaces the authored value; nothing the example did not write appears
             expect(parsed).toMatchObject({
-                badgePosition       : 'bottom-left',
+                badgePosition       : 'bottom-start',
                 module              : Neo.button.Base,
                 rippleEffectDuration: 500,
                 text                : "It's live",
@@ -617,7 +617,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
 
             const encoded = formatConfig.serializeConfigParams({
                 width        : 220,
-                badgePosition: 'bottom-left',
+                badgePosition: 'bottom-start',
                 disabled     : true,
                 useRipple    : false,
                 height       : null,
@@ -633,7 +633,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
                 skipNaN      : Number.NaN
             }, ConfigurationViewport.internalExampleConfigs);
 
-            expect(encoded).toContain('badgePosition=bottom-left');
+            expect(encoded).toContain('badgePosition=bottom-start');
             expect(encoded).toContain('disabled=true');
             expect(encoded).toContain('height=null');
             expect(encoded).toContain('width=220');
@@ -642,7 +642,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             expect(encoded).not.toContain('skipNaN');
 
             expect(formatConfig.parseConfigParams(encoded, ConfigurationViewport.internalExampleConfigs)).toEqual({
-                badgePosition: 'bottom-left',
+                badgePosition: 'bottom-start',
                 boolText     : 'true',
                 bracketText  : '[Draft]',
                 disabled     : true,
@@ -689,7 +689,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             expect(routeCalls).toHaveLength(0);
             expect(firstViewport.getUrlHash()).toBe('');
 
-            firstViewport.onRadioChange('badgePosition', 'bottom-left', {value: true});
+            firstViewport.onRadioChange('badgePosition', 'bottom-start', {value: true});
             firstViewport.onConfigChange('text', {value: '42'});
             firstViewport.onConfigChange('disabled', {value: true});
             firstViewport.onConfigChange('width', {value: 220});
@@ -698,7 +698,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             const syncedHash = routeCalls.at(-1)?.value;
             expect(routeCalls.at(-1)).toEqual({
                 replace : true,
-                value   : 'badgePosition=bottom-left&disabled=true&text=%2242%22&ui=secondary&width=220',
+                value   : 'badgePosition=bottom-start&disabled=true&text=%2242%22&ui=secondary&width=220',
                 windowId: 71
             });
 
@@ -723,7 +723,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             restoredViewport = Neo.create(ButtonMainContainer, {autoMount: false, windowId: 73});
 
             expect(routeCalls).toHaveLength(0);
-            expect(restoredViewport.exampleComponent.badgePosition).toBe('bottom-left');
+            expect(restoredViewport.exampleComponent.badgePosition).toBe('bottom-start');
             expect(restoredViewport.exampleComponent.text).toBe('42');
             expect(restoredViewport.exampleComponent.disabled).toBe(true);
             expect(restoredViewport.exampleComponent.width).toBe(220);
@@ -732,13 +732,13 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             expect(restoredViewport.exampleComponent.height).toBe(50);
             expect(restoredViewport.exampleComponent.useRippleEffect).toBe(true);
 
-            expect(restoredViewport.down({valueLabel: 'bottom-left'}).checked).toBe(true);
+            expect(restoredViewport.down({valueLabel: 'bottom-start'}).checked).toBe(true);
             expect(restoredViewport.down({valueLabel: 'top-end'}).checked).toBe(false);
             expect(restoredViewport.down({labelText: 'text'}).value).toBe('42');
             expect(restoredViewport.down({labelText: 'disabled'}).checked).toBe(true);
             expect(restoredViewport.down({labelText: 'width'}).value).toBe(220);
             expect(restoredViewport.down({labelText: 'ui'}).value?.id).toBe('secondary');
-            expect(restoredViewport.getCodeText()).toContain("badgePosition: 'bottom-left'");
+            expect(restoredViewport.getCodeText()).toContain("badgePosition: 'bottom-start'");
             expect(restoredViewport.getCodeText()).toContain("text         : '42'");
 
             // Reset clears the URL hash cleanly and restores defaults
@@ -760,15 +760,15 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             routeCalls.length = 0;
             Neo.util.HashHistory.push({
                 appName   : restoredViewport.appName,
-                hash      : {badgePosition: 'top-left', width: 180},
-                hashString: 'badgePosition=top-left&width=180',
+                hash      : {badgePosition: 'top-start', width: 180},
+                hashString: 'badgePosition=top-start&width=180',
                 windowId  : 73
             });
 
             expect(routeCalls).toHaveLength(0);
-            expect(restoredViewport.exampleComponent.badgePosition).toBe('top-left');
+            expect(restoredViewport.exampleComponent.badgePosition).toBe('top-start');
             expect(restoredViewport.exampleComponent.width).toBe(180);
-            expect(restoredViewport.down({valueLabel: 'top-left'}).checked).toBe(true);
+            expect(restoredViewport.down({valueLabel: 'top-start'}).checked).toBe(true);
             expect(restoredViewport.down({labelText: 'width'}).value).toBe(180);
 
             // Rapid consecutive writes ignore late echoes of earlier writes without reverting newer typing

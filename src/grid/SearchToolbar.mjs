@@ -59,7 +59,7 @@ class SearchToolbar extends Toolbar {
                 listeners      : {change: data => me.onSearchChange(data)}
             }, {
                 module : Button, reference: 'scope', text: 'Grid columns', ui: 'ghost',
-                iconCls: 'fa-solid fa-angle-down', iconPosition: 'right',
+                iconCls: 'fa-solid fa-angle-down', iconPosition: 'end',
                 handler: () => me.updateScopeMenu(),
                 menu   : {cls: ['neo-grid-search-scope-menu'], items: []}
             }, {
@@ -269,7 +269,7 @@ class SearchToolbar extends Toolbar {
             const name = me.gridContainer?.columns?.items?.find(column => column.dataField === item.property)?.text || item.property;
             if (me.isOwnedFilter(item)) {
                 entries.push({module: Button, ui: 'ghost', text: `${name}: ${String(item.value)}`,
-                    iconCls: 'fa-solid fa-xmark', iconPosition: 'right',
+                    iconCls: 'fa-solid fa-xmark', iconPosition: 'end',
                     vdom   : {'aria-label': `Remove ${name} filter`},
                     handler: () => me.removeFilter(item)});
             } else {
