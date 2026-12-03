@@ -75,37 +75,37 @@ test.beforeEach(async ({page}) => {
     await page.goto('test/playwright/component/apps/global-typography-nesting/index.html');
     await page.waitForSelector('#global-typography-nesting-viewport', {state: 'attached'});
     await expect(page.locator('#outer-neo-h1')).toBeVisible();
-    await expect(page.locator('#inner-classic-h1')).toBeVisible();
+    await expect(page.locator('#inner-declining-h1')).toBeVisible();
 
     // The scope renders its own theme class; the specimen inside carries none and inherits — the
     // arrangement under test. A specimen that carried its own class would make this a specificity
     // question instead of an inheritance one.
-    await expect(page.locator('#classic-scope')).toHaveClass(/neo-theme-dark/);
-    await expect(page.locator('#inner-classic')).not.toHaveClass(/neo-theme-/)
+    await expect(page.locator('#declining-scope')).toHaveClass(/neo-theme-cyberpunk/);
+    await expect(page.locator('#inner-declining')).not.toHaveClass(/neo-theme-/)
 });
 
-test.describe('Global element typography — a nested classic scope declines, and says so', () => {
-    test('h1 font-size: the neo scope resolves its token, the nested classic scope reverts to the UA', async ({page}) => {
+test.describe('Global element typography — a nested declining scope declines, and says so', () => {
+    test('h1 font-size: the neo scope resolves its token, the nested declining scope reverts to the UA', async ({page}) => {
         await expect.poll(() => computed(page, 'outer-neo-h1', 'fontSize'),
             {message: 'control: the neo scope resolves --neo-core-fontsize-h1, so the inner arm can mean something'}
         ).toBe(NEO_H1_SIZE);
 
-        await expect.poll(() => computed(page, 'inner-classic-h1', 'fontSize'),
-            {message: 'the classic scope declared the token `initial`, so var() reached `revert`'}
+        await expect.poll(() => computed(page, 'inner-declining-h1', 'fontSize'),
+            {message: 'the declining scope declared the token `initial`, so var() reached `revert`'}
         ).toBe(UA_H1_SIZE)
     });
 
-    test('mark background: the neo scope paints its token, the nested classic scope stays UA yellow', async ({page}) => {
+    test('mark background: the neo scope paints its token, the nested declining scope stays UA yellow', async ({page}) => {
         await expect.poll(() => computed(page, 'outer-neo-mark', 'backgroundColor'),
             {message: 'control: the neo scope paints --neo-global-mark-background-color'}
         ).toBe(NEO_MARK_BG);
 
-        await expect.poll(() => computed(page, 'inner-classic-mark', 'backgroundColor'),
+        await expect.poll(() => computed(page, 'inner-declining-mark', 'backgroundColor'),
             {message: 'UA yellow — one of the three falsifiers the Drop+Supersede named'}
         ).toBe(UA_MARK_BG)
     });
 
-    test('selection uses the neo roles and the nested classic and cyberpunk scopes use system highlight colors', async ({page}) => {
+    test('selection uses the neo roles and the nested declining scope uses system highlight colors', async ({page}) => {
         const readSelection = (id, colors) => page.locator(`#${id}`).evaluate((node, styles) => {
             // Resolve light-dark() through real color properties in the same theme scope.
             const sample = document.createElement('span');
@@ -136,45 +136,12 @@ test.describe('Global element typography — a nested classic scope declines, an
         // Highlight pseudo-elements also inherit from ancestor highlights. Empty custom properties
         // alone do not show that the nested scope stopped inheriting Neo's colors.
         await expect(async () => {
-            const {actual, expected} = await readSelection('inner-classic-h1', {
+            const {actual, expected} = await readSelection('inner-declining-h1', {
                 backgroundColor: 'Highlight',
                 color          : 'HighlightText'
             });
 
-            expect(actual, 'Nested classic selection matches both system colors').toEqual(expected)
-        }).toPass({timeout: 5000})
-
-        // The fixture mounts no cyberpunk scope, so this test composes one itself: the
-        // built cyberpunk sheet, then a scope element nested inside the neo viewport,
-        // alongside the classic scope.
-        await page.addStyleTag({path: 'dist/development/css/theme-cyberpunk/Global.css'});
-        await page.evaluate(() => {
-            const scope = document.createElement('div');
-            scope.id = 'cyberpunk-scope';
-            scope.className = 'neo-theme-cyberpunk';
-
-            const heading = document.createElement('h1');
-            heading.id = 'inner-cyberpunk-h1';
-            heading.textContent = 'Heading';
-            scope.append(heading);
-
-            document.getElementById('global-typography-nesting-viewport').append(scope);
-        });
-
-        await expect.poll(() => page.locator('#cyberpunk-scope').evaluate(node => {
-            return getComputedStyle(node).getPropertyValue('--neo-global-selection-background-color').trim()
-        }), {message: 'Cyberpunk sheet composed and in effect'}).toBe('Highlight');
-
-        await expect(page.locator('#inner-cyberpunk-h1')).toBeVisible();
-        await expect(page.locator('#cyberpunk-scope')).toHaveClass(/neo-theme-cyberpunk/);
-
-        await expect(async () => {
-            const {actual, expected} = await readSelection('inner-cyberpunk-h1', {
-                backgroundColor: 'Highlight',
-                color          : 'HighlightText'
-            });
-
-            expect(actual, 'Nested cyberpunk selection matches both system colors').toEqual(expected)
+            expect(actual, 'Nested declining selection matches both system colors').toEqual(expected)
         }).toPass({timeout: 5000})
     });
 
@@ -188,12 +155,12 @@ test.describe('Global element typography — a nested classic scope declines, an
         ).toContain('Source Code Pro');
 
         // Nothing else declares a mono font in this composition, so a declining family reaches the UA.
-        await expect.poll(() => computed(page, 'inner-classic-code', 'fontFamily'),
-            {message: 'classic declines and there is no author rule left to defer to'}
+        await expect.poll(() => computed(page, 'inner-declining-code', 'fontFamily'),
+            {message: 'declining scope reaches UA when there is no author rule left to defer to'}
         ).toBe(UA_CODE_FAMILY)
     });
 
-    test('code font-family, COMPOSED: the classic decline defers to HighlightJs instead of erasing it', async ({page}) => {
+    test('code font-family, COMPOSED: the declining scope defers to HighlightJs instead of erasing it', async ({page}) => {
         await composeHighlightJs(page);
 
         await expect.poll(() => computed(page, 'outer-neo-code', 'fontFamily'),
@@ -203,8 +170,8 @@ test.describe('Global element typography — a nested classic scope declines, an
         // The assertion a UA-only fixture cannot make. `revert` rolls back the whole author ORIGIN,
         // so a structural rule that outranked this sheet and then reverted would DELETE it. Landing
         // on the author value is what proves the decline deferred rather than destroyed.
-        await expect.poll(() => computed(page, 'inner-classic-code', 'fontFamily'),
-            {message: 'the composed HighlightJs declaration must survive the classic decline'}
+        await expect.poll(() => computed(page, 'inner-declining-code', 'fontFamily'),
+            {message: 'the composed HighlightJs declaration must survive the declining scope'}
         ).toBe(AUTHOR_CODE_FAMILY)
     });
 
@@ -219,13 +186,13 @@ test.describe('Global element typography — a nested classic scope declines, an
             return family
         });
 
-        for (const id of ['outer-neo-code', 'inner-classic-code']) {
+        for (const id of ['outer-neo-code', 'inner-declining-code']) {
             await expect.poll(() => read(id), {message: `${id}: UA, uncomposed`}).toBe(UA_CODE_FAMILY)
         }
 
         await composeHighlightJs(page);
 
-        for (const id of ['outer-neo-code', 'inner-classic-code']) {
+        for (const id of ['outer-neo-code', 'inner-declining-code']) {
             await expect.poll(() => read(id), {message: `${id}: the author font, composed`}).toBe(AUTHOR_CODE_FAMILY)
         }
     })
