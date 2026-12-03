@@ -1,0 +1,39 @@
+.neo-booking-range {
+    background-color: var(--neo-color-background-canvas);
+    overflow-y      : auto;
+    padding         : clamp(8px, 3vw, 32px);
+
+    .neo-booking-range-card {
+        background-color: var(--neo-color-background-surface-raised);
+        border          : 1px solid var(--neo-color-border-subtle);
+        border-radius   : 16px;
+        gap             : 16px;
+        margin-inline   : auto;
+        max-inline-size : 52rem;
+        padding         : clamp(12px, 3vw, 24px);
+        width           : 100%;
+    }
+
+    h1, p {
+        margin: 0;
+    }
+
+    p, .neo-booking-range-summary {
+        line-height: 1.5;
+    }
+
+    .neo-booking-range-options,
+    .neo-booking-range-actions {
+        background-color: transparent;
+        gap             : 8px;
+    }
+
+    .neo-booking-range-actions {
+        border-block-start: 1px solid var(--neo-color-border-subtle);
+        padding-block-start: 12px;
+    }
+
+    .neo-booking-range-summary {
+        flex: 1 1 16rem;
+    }
+}

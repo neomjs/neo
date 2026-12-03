@@ -1,0 +1,47 @@
+.neo-dateselector.neo-range-selector.neo-container {
+    gap: 12px;
+
+    .neo-range-navigation,
+    .neo-range-months {
+        gap: 8px;
+    }
+
+    .neo-range-month {
+        gap            : 6px;
+        min-inline-size: 0;
+    }
+
+    .neo-range-heading {
+        font-size  : 1rem;
+        font-weight: 650;
+    }
+
+    .neo-day-view .neo-row .neo-cell {
+        min-block-size: 34px;
+
+        &.neo-range-day {
+            background-color: var(--neo-color-background-selected, var(--neo-dateselector-cell-background-color-selected));
+        }
+
+        &.neo-range-preview {
+            background-color: var(--neo-color-background-accent-subtle, var(--neo-dateselector-header-cell-background-color));
+        }
+
+        &.neo-range-anchor,
+        &.neo-range-start,
+        &.neo-range-end {
+            background-color: var(--neo-color-background-accent, var(--neo-dateselector-cell-background-color-selected));
+            color           : var(--neo-color-text-on-accent, var(--neo-dateselector-cell-color-selected));
+            font-weight     : 700;
+        }
+
+        &:is(:focus-visible, .neo-focus-keyboard:focus) {
+            outline       : 2px solid var(--neo-color-focus-ring, currentColor);
+            outline-offset: -3px;
+        }
+
+        &:is(.neo-range-anchor, .neo-range-start, .neo-range-end):is(:focus-visible, .neo-focus-keyboard:focus) {
+            outline-color: var(--neo-color-text-on-accent, var(--neo-dateselector-cell-color-selected));
+        }
+    }
+}
