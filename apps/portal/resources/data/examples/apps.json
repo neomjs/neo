@@ -155,6 +155,7 @@
             "Mobile"
         ],
         "image": "devmode/email-14.jpg",
+        "hasLightCover": true,
         "feature": "Buffered inbox and functional message reader that detaches into its own window",
         "lookFor": "Select another conversation in the inbox, then press Open in window to move the live reader or a Compose draft into a native popup.",
         "keywords": [
