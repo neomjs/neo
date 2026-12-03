@@ -33,7 +33,6 @@
     --neo-slider-tooltip-font-weight          : var(--neo-font-weight-medium);
     --neo-slider-tooltip-gap                  : var(--neo-space-2);
     --neo-slider-tooltip-padding              : var(--neo-space-1) var(--neo-space-2);
-    --neo-slider-tooltip-stagger-offset       : var(--neo-space-10);
     --neo-slider-tooltip-transition-duration  : var(--neo-duration-fast);
     --neo-slider-track-background-color       : var(--neo-color-background-track);
     --neo-slider-track-background-color-hover : var(--neo-color-background-track-hover);

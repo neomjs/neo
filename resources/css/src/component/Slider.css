@@ -111,28 +111,6 @@
             inset-inline-start: calc(100% + var(--neo-slider-mark-label-gap));
             transform         : translateY(-50%);
         }
-
-        .neo-slider-tooltip-top.neo-slider-tooltip-stagger {
-            inset-block-end: calc(100% + var(--neo-slider-tooltip-gap));
-        }
-
-        .neo-slider-tooltip-bottom.neo-slider-tooltip-stagger {
-            inset-block-start: calc(100% + var(--neo-slider-tooltip-gap));
-        }
-
-        .neo-slider-tooltip-top,
-        .neo-slider-tooltip-bottom {
-            &.neo-slider-tooltip-collide-start {
-                inset-inline-end  : calc(50% + var(--neo-slider-tooltip-content-gap));
-                inset-inline-start: auto;
-                transform         : none;
-            }
-
-            &.neo-slider-tooltip-collide-end {
-                inset-inline-start: calc(50% + var(--neo-slider-tooltip-content-gap));
-                transform         : none;
-            }
-        }
     }
 
     .neo-slider-rail {
@@ -263,8 +241,15 @@
                 transform: translateX(50%);
             }
 
-            &.neo-slider-tooltip-stagger {
-                inset-block-end: calc(100% + var(--neo-slider-tooltip-gap) + var(--neo-slider-tooltip-stagger-offset));
+            &.neo-slider-tooltip-collide-start {
+                inset-inline-end  : calc(50% + var(--neo-slider-tooltip-content-gap));
+                inset-inline-start: auto;
+                transform         : none;
+            }
+
+            &.neo-slider-tooltip-collide-end {
+                inset-inline-start: calc(50% + var(--neo-slider-tooltip-content-gap));
+                transform         : none;
             }
         }
 
@@ -277,8 +262,15 @@
                 transform: translateX(50%);
             }
 
-            &.neo-slider-tooltip-stagger {
-                inset-block-start: calc(100% + var(--neo-slider-tooltip-gap) + var(--neo-slider-tooltip-stagger-offset));
+            &.neo-slider-tooltip-collide-start {
+                inset-inline-end  : calc(50% + var(--neo-slider-tooltip-content-gap));
+                inset-inline-start: auto;
+                transform         : none;
+            }
+
+            &.neo-slider-tooltip-collide-end {
+                inset-inline-start: calc(50% + var(--neo-slider-tooltip-content-gap));
+                transform         : none;
             }
         }
 

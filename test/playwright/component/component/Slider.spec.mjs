@@ -452,15 +452,53 @@ test.describe('Neo.component.Slider tooltip browser contract', () => {
         await expect(bubbles).toHaveCount(2);
         await expect(bubbles.nth(0)).toBeVisible();
         await expect(bubbles.nth(1)).toBeVisible();
+        await expect(bubbles.nth(0)).toHaveClass(/neo-slider-tooltip-collide-start/);
+        await expect(bubbles.nth(1)).toHaveClass(/neo-slider-tooltip-collide-end/);
         await expect(bubbles.nth(1)).toHaveClass(/neo-slider-tooltip-stagger/);
 
-        const [rect0, rect1] = await bubbles.evaluateAll(nodes => nodes.map(node => {
-                  const r = node.getBoundingClientRect();
-                  return {bottom: r.bottom, left: r.left, right: r.right, top: r.top}
-              })),
-              noOverlap      = rect0.right <= rect1.left || rect1.right <= rect0.left || rect0.bottom <= rect1.top || rect1.bottom <= rect0.top;
+        const assertDisjoint = async () => {
+            const [rect0, rect1] = await bubbles.evaluateAll(nodes => nodes.map(node => {
+                      const r = node.getBoundingClientRect();
+                      return {bottom: r.bottom, height: r.height, left: r.left, right: r.right, top: r.top, width: r.width}
+                  })),
+                  noOverlap      = rect0.right <= rect1.left || rect1.right <= rect0.left || rect0.bottom <= rect1.top || rect1.bottom <= rect0.top;
 
-        expect(noOverlap).toBe(true)
+            expect(noOverlap).toBe(true);
+            return {rect0, rect1}
+        };
+
+        await assertDisjoint();
+
+        // Multi-line VDOM formatter (three block lines, >50px tall) stays strictly disjoint on top, bottom, and equal values [50, 50]
+        const worker = page.workers().find(item => item.url().includes('/worker/App'));
+
+        await worker.evaluate(cid => {
+            Neo.getComponent(cid).tooltipFormatter = ({thumbIndex, value}) => ({
+                cn: [
+                    {tag: 'div', text: thumbIndex === 0 ? 'Lower bound' : 'Upper bound'},
+                    {tag: 'div', text: `${thumbIndex === 0 ? 'Bid' : 'Ask'} $${value.toFixed(2)}`},
+                    {tag: 'div', text: 'per share'}
+                ]
+            })
+        }, id);
+
+        for (const scenario of [
+            {tooltipPosition: 'top',    value: [48, 52]},
+            {tooltipPosition: 'bottom', value: [48, 52]},
+            {tooltipPosition: 'top',    value: [50, 50]},
+            {tooltipPosition: 'bottom', value: [50, 50]},
+            {tooltipPosition: 'left',   value: [48, 52]},
+            {tooltipPosition: 'right',  value: [48, 52]}
+        ]) {
+            await page.evaluate(({cid, scenario}) => Neo.worker.App.setConfigs({id: cid, ...scenario}), {cid: id, scenario});
+            await expect(bubbles.nth(0)).toContainText(`$${scenario.value[0].toFixed(2)}`);
+            await expect(bubbles.nth(1)).toContainText(`$${scenario.value[1].toFixed(2)}`);
+
+            const {rect0, rect1} = await assertDisjoint();
+
+            expect(rect0.height).toBeGreaterThan(40);
+            expect(rect1.height).toBeGreaterThan(40)
+        }
     });
 
     test('keeps vertical right-positioned dual-thumb formatted currency bubbles strictly disjoint', async ({page}) => {
