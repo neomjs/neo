@@ -68,6 +68,8 @@
  "Finance.model.Company": "Neo.data.Model",
  "Finance.store.Companies": "Neo.data.Store",
  "Finance.view.GridContainer": "Neo.grid.Container",
+ "Finance.view.Instrument": "Neo.component.Base",
+ "Finance.view.Tape": "Neo.container.Base",
  "Finance.view.Viewport": "Neo.container.Viewport",
  "Finance.view.ViewportController": "Neo.controller.Component",
  "Finance.view.ViewportStateProvider": "Neo.state.Provider",
