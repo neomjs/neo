@@ -20,7 +20,7 @@
     --neo-button-border-width                       : 1px;
     --neo-button-glyph-color                        : var(--neo-color-text-accent);
     --neo-button-glyph-color-active                 : var(--neo-color-text-accent);
-    --neo-button-glyph-color-disabled               : var(--neo-global-opacity-disabled);
+    --neo-button-glyph-color-disabled               : var(--neo-color-text-disabled);
     --neo-button-glyph-color-hover                  : #fff;
     --neo-button-glyph-color-pressed                : #fff;
     --neo-button-glyph-margin-block                 : 1px 0;
@@ -33,7 +33,7 @@
     --neo-button-ripple-background-color            : rgba(0, 210, 255, 0.3);
     --neo-button-color                         : var(--neo-color-text-default);
     --neo-button-color-active                  : var(--neo-color-text-accent);
-    --neo-button-color-disabled                : var(--neo-global-opacity-disabled);
+    --neo-button-color-disabled                : var(--neo-color-text-disabled);
     --neo-button-color-hover                   : #fff;
     --neo-button-color-pressed                 : #fff;
     --neo-button-text-font-family                   : var(--neo-global-font-family);
