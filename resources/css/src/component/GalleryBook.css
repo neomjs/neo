@@ -13,7 +13,16 @@
     }
 
     .neo-book-stage {
-        --neo-gallery-book-progress: 0;
+        --neo-gallery-book-board-back     : var(--neo-gallery-book-cloth-deep);
+        --neo-gallery-book-board-overhang : clamp(3px, .42cqi, 5px);
+        --neo-gallery-book-foot-thickness : clamp(8px, 1.2cqi, 13px);
+        --neo-gallery-book-fore-edge      : color-mix(
+            in oklch,
+            color-mix(in oklch, var(--neo-gallery-book-paper-raised) 62%, var(--neo-gallery-book-foil) 38%) 88%,
+            var(--neo-gallery-book-gilt) 12%
+        );
+        --neo-gallery-book-progress       : 0;
+        --neo-gallery-book-thickness      : clamp(13px, 1.9cqi, 20px);
         aspect-ratio   : 1.94;
         isolation      : isolate;
         margin         : clamp(8px, 2.4cqi, 26px) auto 0;
@@ -23,7 +32,31 @@
         width          : 100%;
     }
 
+    .neo-book-binding-leather {
+        --neo-gallery-book-board-back: color-mix(in oklch, var(--neo-gallery-book-gilt) 18%, rgb(0 0 0));
+        --neo-gallery-book-fore-edge : color-mix(
+            in oklch,
+            color-mix(in oklch, var(--neo-gallery-book-gilt) 56%, var(--neo-gallery-book-foil) 44%) 82%,
+            rgb(0 0 0) 18%
+        );
+    }
+
+    .neo-book-binding-quarter {
+        --neo-gallery-book-board-back: color-mix(in oklch, var(--neo-gallery-book-paper-raised) 76%, var(--neo-gallery-book-ink) 24%);
+    }
+
+    .neo-book-binding-swiss {
+        --neo-gallery-book-board-back: color-mix(in oklch, var(--neo-gallery-book-paper-raised) 72%, var(--neo-gallery-book-ink) 28%);
+    }
+
+    .neo-book-binding-jacket {
+        --neo-gallery-book-board-back: var(--neo-gallery-book-cloth-deep);
+    }
+
     .neo-book-single {
+        --neo-gallery-book-board-overhang : 3px;
+        --neo-gallery-book-foot-thickness : clamp(7px, 2cqi, 10px);
+        --neo-gallery-book-thickness      : clamp(10px, 2.8cqi, 14px);
         aspect-ratio: .85;
     }
 
@@ -39,7 +72,7 @@
         background   : var(--neo-gallery-book-paper);
         border       : 1px solid var(--neo-gallery-book-rule);
         border-radius: var(--neo-gallery-book-spine-radius) var(--neo-gallery-book-page-radius) var(--neo-gallery-book-page-radius) var(--neo-gallery-book-spine-radius);
-        box-shadow   : 0 2px 0 var(--neo-gallery-book-rule), 0 4px 0 var(--neo-gallery-book-paper), 0 9px 18px -7px rgba(0,0,0,.4);
+        box-shadow   : 0 2px 0 var(--neo-gallery-book-rule), 0 4px 0 var(--neo-gallery-book-paper), 0 9px 18px -7px rgb(0 0 0 / .4);
         overflow     : hidden;
     }
 
@@ -47,22 +80,113 @@
     .neo-book-right, .neo-book-leaf {left: 50%;}
     .neo-book-single :is(.neo-book-slot, .neo-book-leaf) {left: 0; width: 100%;}
     .neo-book-closed:not(.neo-book-single) .neo-book-slot {left: 25%;}
+    .neo-book-closed.neo-book-single .neo-book-slot {
+        left : 0;
+        width: calc(100% - var(--neo-gallery-book-thickness));
+    }
     .neo-book-moving .neo-book-resting {opacity: 0; pointer-events: none;}
     .neo-book-opening:not(.neo-book-single) :is(.neo-book-right, .neo-book-leaf) {
         left: calc(25% + 25% * var(--neo-gallery-book-progress));
     }
 
+    .neo-book-spread:not(.neo-book-closed) .neo-book-left {
+        box-shadow:
+            -2px 0 0 var(--neo-gallery-book-paper-raised),
+            -3px 0 0 var(--neo-gallery-book-rule-strong),
+            -5px 0 0 var(--neo-gallery-book-paper),
+            -7px 1px 0 var(--neo-gallery-book-board-back),
+            0 2px 0 var(--neo-gallery-book-rule-strong),
+            0 4px 0 var(--neo-gallery-book-paper),
+            -4px 10px 22px -8px rgb(0 0 0 / .36);
+    }
+
+    .neo-book-spread:not(.neo-book-closed) .neo-book-right {
+        box-shadow:
+            2px 0 0 var(--neo-gallery-book-paper-raised),
+            3px 0 0 var(--neo-gallery-book-rule-strong),
+            5px 0 0 var(--neo-gallery-book-paper),
+            7px 1px 0 var(--neo-gallery-book-board-back),
+            0 2px 0 var(--neo-gallery-book-rule-strong),
+            0 4px 0 var(--neo-gallery-book-paper),
+            4px 10px 22px -8px rgb(0 0 0 / .36);
+    }
+
+    .neo-book-stage.neo-book-closed {
+        margin-bottom: var(--neo-gallery-book-foot-thickness);
+    }
+
+    .neo-book-closed .neo-book-slot {
+        background   : transparent;
+        border       : 0;
+        box-shadow   : none;
+        overflow     : visible;
+        z-index      : 1;
+    }
+
+    .neo-book-closed .neo-book-slot::before {
+        background    :
+            linear-gradient(135deg, rgb(255 255 255 / .12), transparent 42%, rgb(0 0 0 / .36)),
+            var(--neo-gallery-book-board-back);
+        border        : 1px solid rgb(0 0 0 / .34);
+        border-radius : var(--neo-gallery-book-spine-radius) var(--neo-gallery-book-page-radius) var(--neo-gallery-book-page-radius) var(--neo-gallery-book-spine-radius);
+        box-shadow    :
+            inset 0 1px 0 rgb(255 255 255 / .16),
+            2px 4px 7px rgb(0 0 0 / .24),
+            10px 16px 28px -6px rgb(0 0 0 / .34),
+            18px 28px 46px -14px rgb(0 0 0 / .24);
+        content       : '';
+        inset         : clamp(3px, .55cqi, 6px)
+                        calc(-1 * var(--neo-gallery-book-thickness))
+                        calc(-1 * var(--neo-gallery-book-foot-thickness))
+                        clamp(2px, .4cqi, 5px);
+        pointer-events: none;
+        position      : absolute;
+        z-index       : 0;
+    }
+
+    .neo-book-closed .neo-book-slot::after {
+        --neo-gallery-book-fore-w: calc(var(--neo-gallery-book-thickness) - var(--neo-gallery-book-board-overhang));
+        --neo-gallery-book-foot-h: calc(var(--neo-gallery-book-foot-thickness) - var(--neo-gallery-book-board-overhang) + 1px);
+        background-color   : var(--neo-gallery-book-fore-edge);
+        background-image   :
+            linear-gradient(90deg, rgb(0 0 0 / .34) 0%, rgb(0 0 0 / .10) 24%, transparent 56%, rgb(0 0 0 / .18) 100%),
+            repeating-linear-gradient(90deg, transparent 0 1.6px, rgb(0 0 0 / .16) 1.6px 2.3px),
+            linear-gradient(180deg, rgb(0 0 0 / .38) 0%, rgb(0 0 0 / .12) 32%, transparent 64%, rgb(0 0 0 / .18) 100%),
+            repeating-linear-gradient(180deg, transparent 0 1.6px, rgb(0 0 0 / .18) 1.6px 2.3px);
+        background-position: right top, right top, left bottom, left bottom;
+        background-repeat  : no-repeat;
+        background-size    :
+            var(--neo-gallery-book-fore-w) 100%,
+            var(--neo-gallery-book-fore-w) calc(100% - var(--neo-gallery-book-foot-h)),
+            calc(100% - var(--neo-gallery-book-fore-w)) var(--neo-gallery-book-foot-h),
+            calc(100% - var(--neo-gallery-book-fore-w)) var(--neo-gallery-book-foot-h);
+        border             : 1px solid rgb(0 0 0 / .22);
+        border-radius      : 0 var(--neo-gallery-book-spine-radius) var(--neo-gallery-book-spine-radius) var(--neo-gallery-book-spine-radius);
+        box-shadow         :
+            inset -1px -1px 2px rgb(0 0 0 / .2),
+            1px 1px 0 rgb(255 255 255 / .22);
+        content            : '';
+        display            : block;
+        inset              : clamp(5px, .8cqi, 9px)
+                             calc(-1 * var(--neo-gallery-book-fore-w))
+                             calc(-1 * (var(--neo-gallery-book-foot-thickness) - var(--neo-gallery-book-board-overhang)))
+                             clamp(5px, .9cqi, 10px);
+        pointer-events     : none;
+        position           : absolute;
+        z-index            : 1;
+    }
+
     .neo-book-slot::after {
-        background: linear-gradient(90deg, rgba(0,0,0,.15), transparent 6%);
+        background: linear-gradient(90deg, rgb(0 0 0 / .15), transparent 6%);
         content: '';
         inset: 0;
         pointer-events: none;
         position: absolute;
     }
     .neo-book-left::after {transform: scaleX(-1);}
-    .neo-book-closed .neo-book-slot::after, .neo-book-single .neo-book-slot::after {display: none;}
+    .neo-book-single:not(.neo-book-closed) .neo-book-slot::after {display: none;}
     .neo-book-moving .neo-book-slot::before {
-        background: linear-gradient(90deg, rgba(0,0,0,.24), transparent 78%);
+        background: linear-gradient(90deg, rgb(0 0 0 / .24), transparent 78%);
         content: '';
         inset: 0;
         opacity: sin(var(--neo-gallery-book-progress) * 180deg);
@@ -127,39 +251,441 @@
     .neo-book-page-number {color: var(--neo-gallery-book-muted); font-variant-numeric: tabular-nums; margin-left: auto;}
 
     .neo-book-cover {
-        background: repeating-linear-gradient(90deg, transparent 0 2px, rgba(0,0,0,.07) 2px 3px), var(--neo-gallery-book-cloth);
-        color: var(--neo-gallery-book-foil);
-        display: grid;
+        background:
+            /* Directional studio lighting + cylindrical left spine highlight & French groove */
+            linear-gradient(90deg,
+                rgb(0 0 0 / .34) 0%,
+                rgb(255 255 255 / .22) 2.2%,
+                rgb(0 0 0 / .08) 4.4%,
+                rgb(0 0 0 / .44) 5.5%,
+                rgb(255 255 255 / .26) 6.4%,
+                transparent 8.8%,
+                transparent 96%,
+                rgb(0 0 0 / .16) 100%
+            ),
+            linear-gradient(145deg, rgb(255 255 255 / .14) 0%, transparent 44%, rgb(0 0 0 / .22) 100%),
+            /* Orthogonal woven linen cloth texture */
+            repeating-linear-gradient(90deg, transparent 0 2px, rgb(0 0 0 / .065) 2px 3px),
+            repeating-linear-gradient(0deg, transparent 0 2px, rgb(255 255 255 / .045) 2px 3px),
+            var(--neo-gallery-book-cloth);
+        border        : 1px solid rgb(0 0 0 / .26);
+        border-radius : var(--neo-gallery-book-spine-radius) var(--neo-gallery-book-page-radius) var(--neo-gallery-book-page-radius) var(--neo-gallery-book-spine-radius);
+        box-shadow    :
+            inset 0 1px 0 rgb(255 255 255 / .28),
+            inset -2px -2px 5px rgb(0 0 0 / .26);
+        color         : var(--neo-gallery-book-foil);
+        display       : grid;
+        gap           : clamp(10px, 1.9cqi, 22px);
         grid-template-rows: minmax(0, 1fr) auto;
-        padding: 8% 8% 8% 11%;
+        overflow      : hidden;
+        padding       : 7.5% 8% 7.5% 12%;
+        z-index       : 2;
 
-        &::before {
-            border-left : 1px solid rgba(255,255,255,.2);
-            box-shadow  : -3px 0 4px rgba(0,0,0,.3);
-            content     : '';
-            inset       : 0 auto 0 4%;
-            position    : absolute;
+        /* Subtle blind-debossed inner cover border */
+        &::after {
+            border        : 1px solid color-mix(in oklch, currentColor 42%, transparent);
+            border-radius : var(--neo-gallery-book-spine-radius);
+            box-shadow    :
+                inset 0 1px 1px rgb(0 0 0 / .22),
+                0 1px 0 rgb(255 255 255 / .14);
+            content       : '';
+            inset         : 3.6% 3.8% 3.6% 8.2%;
+            pointer-events: none;
+            position      : absolute;
         }
-        &::after {border: 1px solid currentColor; content: ''; inset: 4% 4% 4% 7%; opacity: .48; pointer-events: none; position: absolute;}
-        .neo-book-cover-image {height: 100%; min-height: 0; object-fit: contain; width: 100%;}
-        .neo-book-cover-type {grid-row: 2;}
+
+        .neo-book-cover-plate {
+            align-items   : center;
+            align-self    : center;
+            background    : rgb(0 0 0 / .22);
+            border        : 1px solid color-mix(in oklch, currentColor 26%, transparent);
+            border-radius : var(--neo-gallery-book-spine-radius);
+            box-shadow    :
+                inset 0 2px 6px rgb(0 0 0 / .42),
+                inset 0 1px 0 rgb(0 0 0 / .28),
+                0 1px 0 rgb(255 255 255 / .22);
+            box-sizing    : border-box;
+            display       : flex;
+            justify-content: center;
+            justify-self  : center;
+            max-height    : 100%;
+            max-width     : 100%;
+            min-height    : 0;
+            min-width     : 0;
+            overflow      : hidden;
+            padding       : clamp(4px, .85cqi, 9px);
+            position      : relative;
+            z-index       : 1;
+        }
+
+        .neo-book-cover-image {
+            border-radius: calc(var(--neo-gallery-book-spine-radius) / 2);
+            box-shadow   : 0 1px 3px rgb(0 0 0 / .35);
+            display      : block;
+            height       : auto;
+            max-height   : 100%;
+            max-width    : 100%;
+            min-height   : 0;
+            min-width    : 0;
+            object-fit   : contain;
+            width        : auto;
+        }
+
+        .neo-book-cover-type {
+            align-items: flex-start;
+            display    : flex;
+            flex-direction: column;
+            gap        : clamp(6px, 1.1cqi, 12px);
+            grid-row   : 2;
+            position   : relative;
+            z-index    : 1;
+        }
+
         h2 {
-            color: inherit;
-            font: 500 clamp(26px, 5.4cqi, 74px)/1.02 Georgia, serif;
-            letter-spacing: -.05em;
-            margin: .25em 0;
-            overflow-wrap: anywhere;
+            color         : inherit;
+            font          : 500 clamp(24px, 4.9cqi, 64px)/1.03 Georgia, serif;
+            letter-spacing: -.04em;
+            margin        : 0;
+            overflow-wrap : anywhere;
+            text-shadow   : 0 -1px 0 rgb(0 0 0 / .42), 0 1px 0 rgb(255 255 255 / .14);
         }
-        button, .neo-book-cover-type > span {
-            background: transparent;
-            border: 0;
-            color: inherit;
-            cursor: pointer;
-            display: inline-block;
-            font: inherit;
-            padding: .65em 0;
-            text-decoration: underline;
-            text-underline-offset: .2em;
+
+        .neo-book-open-button {
+            align-items   : center;
+            background    : rgb(255 255 255 / .12);
+            border        : 1px solid color-mix(in oklch, currentColor 54%, transparent);
+            border-radius : var(--neo-gallery-book-control-radius);
+            box-shadow    : inset 0 1px 0 rgb(255 255 255 / .22), 0 1px 2px rgb(0 0 0 / .24);
+            box-sizing    : border-box;
+            color         : inherit;
+            cursor        : pointer;
+            display       : inline-flex;
+            font          : 500 clamp(13px, 1.45cqi, 16px)/1.2 system-ui, sans-serif;
+            letter-spacing: .015em;
+            min-height    : 36px;
+            padding       : .45em 1.05em;
+            text-decoration: none;
+            transition    : background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+
+            &:hover {
+                background  : rgb(255 255 255 / .22);
+                border-color: currentColor;
+            }
+        }
+    }
+
+    .neo-book-closed .neo-book-cover {
+        box-shadow:
+            inset 0 1px 0 rgb(255 255 255 / .3),
+            inset -2px -2px 5px rgb(0 0 0 / .28),
+            2px 3px 6px rgb(0 0 0 / .34),
+            0 1px 0 rgb(0 0 0 / .26);
+    }
+
+    /* ── Binding preset: Leather (deep pebbled heirloom leather, raised spine hubs, double gold foil) ── */
+    .neo-book-cover--leather {
+        --neo-gallery-book-leather-surface: color-mix(in oklch, var(--neo-gallery-book-gilt) 22%, rgb(0 0 0));
+        --neo-gallery-book-leather-foil   : color-mix(in oklch, var(--neo-gallery-book-gilt) 52%, var(--neo-gallery-book-foil) 48%);
+        background-color: var(--neo-gallery-book-leather-surface);
+        background-image:
+            /* Left spine rounding + French groove */
+            linear-gradient(90deg,
+                rgb(0 0 0 / .56) 0%,
+                rgb(255 255 255 / .16) 2.3%,
+                rgb(0 0 0 / .24) 4.6%,
+                rgb(0 0 0 / .62) 5.8%,
+                rgb(255 255 255 / .18) 6.8%,
+                transparent 9.5%,
+                transparent 95%,
+                rgb(0 0 0 / .26) 100%
+            ),
+            /* Directional leather sheen */
+            radial-gradient(120% 95% at 28% 18%, rgb(255 255 255 / .12), transparent 55%, rgb(0 0 0 / .38) 100%),
+            /* Uniform tiled fine pebble leather grain (zero concentric moire) */
+            radial-gradient(circle at 28% 32%, rgb(255 255 255 / .055) 0 1px, transparent 1.45px),
+            radial-gradient(circle at 74% 72%, rgb(0 0 0 / .22) 0 1px, transparent 1.65px);
+        background-repeat: no-repeat, no-repeat, repeat, repeat;
+        background-size  : 100% 100%, 100% 100%, 5px 5px, 7px 7px;
+        color            : var(--neo-gallery-book-leather-foil);
+        padding          : 7.8% 8.5% 8.8% 12.5%;
+
+        /* Five raised horizontal leather spine ribs/hubs */
+        &::before {
+            background:
+                repeating-linear-gradient(
+                    180deg,
+                    transparent 0 12.5%,
+                    rgb(0 0 0 / .48) 12.5% 13.4%,
+                    rgb(255 255 255 / .22) 13.4% 14.5%,
+                    color-mix(in oklch, var(--neo-gallery-book-leather-foil) 55%, transparent) 14.5% 15.1%,
+                    rgb(0 0 0 / .52) 15.1% 16.4%,
+                    transparent 16.4% 20%
+                );
+            content       : '';
+            inset         : 5% auto 5% 0;
+            pointer-events: none;
+            position      : absolute;
+            width         : 5.8%;
+            z-index       : 2;
+        }
+
+        /* Double gold-foil perimeter rule */
+        &::after {
+            border    : 1px solid color-mix(in oklch, var(--neo-gallery-book-leather-foil) 72%, transparent);
+            box-shadow:
+                inset 0 0 0 3px transparent,
+                inset 0 0 0 4px color-mix(in oklch, var(--neo-gallery-book-leather-foil) 42%, transparent);
+            inset     : 3.4% 3.8% 3.4% 8.5%;
+        }
+
+        .neo-book-cover-plate {
+            background: rgb(0 0 0 / .44);
+            border    : 1px solid color-mix(in oklch, var(--neo-gallery-book-leather-foil) 62%, transparent);
+            box-shadow:
+                inset 0 2px 8px rgb(0 0 0 / .64),
+                0 0 0 2px rgb(0 0 0 / .32),
+                0 0 0 3px color-mix(in oklch, var(--neo-gallery-book-leather-foil) 34%, transparent);
+        }
+
+        h2 {
+            text-shadow: 0 -1px 0 rgb(0 0 0 / .72), 0 1px 0 rgb(255 255 255 / .12);
+        }
+
+        .neo-book-open-button {
+            background: color-mix(in oklch, var(--neo-gallery-book-leather-foil) 14%, transparent);
+            border    : 1px solid color-mix(in oklch, var(--neo-gallery-book-leather-foil) 66%, transparent);
+
+            &:hover {
+                background: color-mix(in oklch, var(--neo-gallery-book-leather-foil) 24%, transparent);
+            }
+        }
+    }
+
+    /* ── Binding preset: Quarter (contrasting cloth spine wrap overlapping matte archival paperboard) ── */
+    .neo-book-cover--quarter {
+        background:
+            /* Soft studio lighting across the paperboard */
+            linear-gradient(145deg, rgb(255 255 255 / .08) 0%, transparent 48%, rgb(0 0 0 / .09) 100%),
+            /* Subtle warm paper-fiber grain */
+            repeating-linear-gradient(0deg, transparent 0 3px, rgb(0 0 0 / .022) 3px 4px),
+            repeating-linear-gradient(90deg, transparent 0 4px, rgb(0 0 0 / .018) 4px 5px),
+            color-mix(in oklch, var(--neo-gallery-book-paper-raised) 96%, var(--neo-gallery-book-gilt) 4%);
+        border    : 1px solid var(--neo-gallery-book-rule-strong);
+        color     : var(--neo-gallery-book-ink);
+        padding   : 7.5% 7.5% 7.5% 21.5%;
+
+        /* Contrasting woven bookcloth quarter-spine wrap + stepped joint seam */
+        &::before {
+            background:
+                linear-gradient(90deg,
+                    rgb(0 0 0 / .36) 0%,
+                    rgb(255 255 255 / .22) 13%,
+                    rgb(0 0 0 / .10) 27%,
+                    rgb(0 0 0 / .44) 34%,
+                    rgb(255 255 255 / .22) 40%,
+                    transparent 55%,
+                    rgb(0 0 0 / .16) 94%,
+                    rgb(255 255 255 / .28) 97%,
+                    rgb(0 0 0 / .38) 100%
+                ),
+                repeating-linear-gradient(90deg, transparent 0 2px, rgb(0 0 0 / .07) 2px 3px),
+                repeating-linear-gradient(0deg, transparent 0 2px, rgb(255 255 255 / .045) 2px 3px),
+                var(--neo-gallery-book-cloth);
+            box-shadow    : 2px 0 4px rgb(0 0 0 / .18);
+            content       : '';
+            inset         : 0 auto 0 0;
+            pointer-events: none;
+            position      : absolute;
+            width         : 16.5%;
+            z-index       : 1;
+        }
+
+        /* Crisp blind-stamped frame on the paperboard field */
+        &::after {
+            border    : 1px solid var(--neo-gallery-book-rule-strong);
+            box-shadow: inset 0 1px 0 rgb(255 255 255 / .24);
+            inset     : 3.6% 3.8% 3.6% 18.8%;
+        }
+
+        .neo-book-cover-plate {
+            background: color-mix(in oklch, var(--neo-gallery-book-paper) 88%, var(--neo-gallery-book-ink) 12%);
+            border    : 1px solid var(--neo-gallery-book-rule-strong);
+            box-shadow:
+                inset 0 2px 5px rgb(0 0 0 / .18),
+                0 1px 0 rgb(255 255 255 / .24);
+        }
+
+        h2 {
+            text-shadow: none;
+        }
+
+        .neo-book-open-button {
+            background  : color-mix(in oklch, var(--neo-gallery-book-paper-raised) 88%, var(--neo-gallery-book-cloth) 12%);
+            border-color: color-mix(in oklch, var(--neo-gallery-book-ink) 38%, transparent);
+            box-shadow  : inset 0 1px 0 rgb(255 255 255 / .4), 0 1px 3px rgb(0 0 0 / .14);
+            color       : var(--neo-gallery-book-ink);
+
+            &:hover {
+                background  : var(--neo-gallery-book-cloth);
+                border-color: var(--neo-gallery-book-cloth);
+                color       : var(--neo-gallery-book-foil);
+            }
+        }
+    }
+
+    /* ── Binding preset: Swiss (museum monograph matte board, contrasting spine tape, geometric rule) ── */
+    .neo-book-cover--swiss {
+        background:
+            linear-gradient(90deg,
+                transparent 0 6.8%,
+                rgb(0 0 0 / .24) 6.8% 7.4%,
+                rgb(255 255 255 / .22) 7.4% 8.1%,
+                transparent 10.5%
+            ),
+            linear-gradient(155deg, rgb(255 255 255 / .07) 0%, transparent 50%, rgb(0 0 0 / .09) 100%),
+            var(--neo-gallery-book-paper-raised);
+        border    : 1px solid var(--neo-gallery-book-rule-strong);
+        color     : var(--neo-gallery-book-ink);
+        padding   : 7% 7.5% 7% 12.5%;
+
+        /* Crisp flat architectural cloth spine tape */
+        &::before {
+            background:
+                linear-gradient(90deg,
+                    rgb(0 0 0 / .30) 0%,
+                    rgb(255 255 255 / .18) 28%,
+                    rgb(0 0 0 / .16) 82%,
+                    rgb(0 0 0 / .36) 100%
+                ),
+                var(--neo-gallery-book-cloth);
+            box-shadow    : 1px 0 3px rgb(0 0 0 / .16);
+            content       : '';
+            inset         : 0 auto 0 0;
+            pointer-events: none;
+            position      : absolute;
+            width         : 6.8%;
+            z-index       : 1;
+        }
+
+        &::after {
+            display: none;
+        }
+
+        .neo-book-cover-plate {
+            background   : var(--neo-gallery-book-paper);
+            border       : 1px solid color-mix(in oklch, var(--neo-gallery-book-ink) 20%, transparent);
+            border-radius: 0;
+            box-shadow   : inset 0 1px 3px rgb(0 0 0 / .14), 0 1px 0 rgb(255 255 255 / .24);
+            padding      : clamp(3px, .55cqi, 6px);
+        }
+
+        .neo-book-cover-image {
+            border-radius: 0;
+            box-shadow   : none;
+        }
+
+        .neo-book-cover-type {
+            border-top : 3px solid var(--neo-gallery-book-cloth);
+            padding-top: clamp(8px, 1.4cqi, 16px);
+            width      : 100%;
+        }
+
+        h2 {
+            font-family   : system-ui, -apple-system, sans-serif;
+            font-weight   : 600;
+            letter-spacing: -.045em;
+            text-shadow   : none;
+        }
+
+        .neo-book-open-button {
+            background   : var(--neo-gallery-book-cloth);
+            border-color : var(--neo-gallery-book-cloth);
+            border-radius: var(--neo-gallery-book-spine-radius);
+            box-shadow   : none;
+            color        : var(--neo-gallery-book-foil);
+
+            &:hover {
+                background  : var(--neo-gallery-book-cloth-deep);
+                border-color: var(--neo-gallery-book-cloth-deep);
+            }
+        }
+    }
+
+    /* ── Binding preset: Jacket (folded matte dust jacket over peeking cloth boards with fore-edge fold) ── */
+    .neo-book-cover--jacket {
+        --neo-gallery-book-jacket-board: color-mix(in oklch, var(--neo-gallery-book-cloth-deep) 64%, rgb(0 0 0));
+        background:
+            /* Left paper wrap + crisp matte right fore-edge flap crease */
+            linear-gradient(90deg,
+                rgb(0 0 0 / .24) 0%,
+                rgb(255 255 255 / .14) 2%,
+                rgb(0 0 0 / .10) 4.8%,
+                transparent 6.8%,
+                transparent 94.2%,
+                rgb(0 0 0 / .09) 95.4%,
+                rgb(255 255 255 / .18) 96.1%,
+                rgb(0 0 0 / .04) 98.4%,
+                rgb(0 0 0 / .18) 100%
+            ),
+            /* Top and bottom peeking deep cloth boards under the slightly shorter paper dust jacket */
+            linear-gradient(180deg,
+                var(--neo-gallery-book-jacket-board) 0 1.5%,
+                rgb(0 0 0 / .32) 1.5% 2.1%,
+                var(--neo-gallery-book-paper-raised) 2.1% 97.9%,
+                rgb(0 0 0 / .34) 97.9% 98.5%,
+                var(--neo-gallery-book-jacket-board) 98.5% 100%
+            );
+        border    : 1px solid rgb(0 0 0 / .28);
+        color     : var(--neo-gallery-book-ink);
+        gap       : 0;
+        padding   : 2.1% 0 2.1% 0;
+
+        &::after {
+            display: none;
+        }
+
+        .neo-book-cover-plate {
+            background   : transparent;
+            border       : 0;
+            border-radius: 0;
+            box-shadow   : none;
+            margin       : clamp(12px, 2.5cqi, 26px) 9.5% clamp(10px, 2cqi, 20px) 11.5%;
+            padding      : 0;
+        }
+
+        .neo-book-cover-image {
+            border       : 1px solid var(--neo-gallery-book-rule-strong);
+            border-radius: calc(var(--neo-gallery-book-spine-radius) / 2);
+            box-shadow   : 0 6px 18px -6px rgb(0 0 0 / .28);
+        }
+
+        .neo-book-cover-type {
+            background:
+                linear-gradient(90deg,
+                    rgb(0 0 0 / .24) 0%,
+                    rgb(255 255 255 / .12) 2%,
+                    rgb(0 0 0 / .10) 4.8%,
+                    transparent 6.8%,
+                    transparent 94.2%,
+                    rgb(0 0 0 / .12) 95.4%,
+                    rgb(255 255 255 / .14) 96.1%,
+                    transparent 100%
+                ),
+                var(--neo-gallery-book-cloth);
+            border-top: 1px solid rgb(0 0 0 / .24);
+            color     : var(--neo-gallery-book-foil);
+            padding   : clamp(12px, 2.2cqi, 22px) 9.5% clamp(14px, 2.4cqi, 24px) 11.5%;
+        }
+
+        .neo-book-open-button {
+            background  : rgb(255 255 255 / .14);
+            border-color: color-mix(in oklch, currentColor 54%, transparent);
+            color       : inherit;
+
+            &:hover {
+                background  : rgb(255 255 255 / .24);
+                border-color: currentColor;
+            }
         }
     }
 

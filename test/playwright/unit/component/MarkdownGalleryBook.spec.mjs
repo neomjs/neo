@@ -229,6 +229,7 @@ test.describe('Neo.component.Markdown gallery-book enhancement (#23174)', () => 
         expect(book.className).toBe('Neo.component.GalleryBook');
         expect(book.cover.title).toBe('Theme studies');
         expect(book.cover.image).toBe('http://localhost:8080/resources/gallery-books/preview-01/images/cover.jpg');
+        expect(book.coverStyle).toBe('cloth');
         expect(book.pages).toHaveLength(6);
         expect(book.pages[0].href).toBe('http://localhost:8080/apps/finance/index.html?theme=neo-theme-blue-slate-light');
         expect(book.standaloneHref).toBe(standaloneUrl);
@@ -388,6 +389,37 @@ test.describe('Neo.component.Markdown gallery-book enhancement (#23174)', () => 
         expect(markdown.activeComponents).toHaveLength(2);
         expect(deltas.filter(d => d.action === 'removeNode')).toHaveLength(2);
         expect(markdown.html).toContain('slot=held')
+    });
+
+    test('forwards optional edition cover.style and falls back cleanly on unknown values', async () => {
+        globalThis.fetch = async url => {
+            if (url.includes('leather-edition')) {
+                return {
+                    json: async () => ({...editionJson, id: 'leather-edition', cover: {...editionJson.cover, style: 'leather'}}),
+                    ok  : true
+                }
+            }
+
+            return {
+                json: async () => ({...editionJson, id: 'unknown-style-edition', cover: {...editionJson.cover, style: 'velvet'}}),
+                ok  : true
+            }
+        };
+
+        markdown = Neo.create(FastMarkdown, {appName, windowId: 1});
+        await markdown.initVnode(true);
+
+        const md = [
+            authoringFragment('leather-edition', `${standaloneUrl}&slot=leather`),
+            '',
+            authoringFragment('unknown-style-edition', `${standaloneUrl}&slot=unknown`)
+        ].join('\n');
+
+        await markdown.render({code: markdown.modifyMarkdown(md)});
+
+        expect(markdown.activeComponents).toHaveLength(2);
+        expect(markdown.activeComponents[0].coverStyle).toBe('leather');
+        expect(markdown.activeComponents[1].coverStyle).toBe('cloth')
     });
 
     test('decodeHtmlAttribute decodes entities in a single pass and regex/unwrappers stay linear on adversarial input', () => {

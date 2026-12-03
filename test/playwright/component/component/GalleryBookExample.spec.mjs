@@ -308,5 +308,53 @@ test.describe('Standalone GalleryBook example', () => {
         await book.getByRole('button', {name: 'Open book'}).click();
         await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
         await expect(book.getByRole('link', {name: 'Open Market Desk'}).first()).toHaveAttribute('href', /\/apps\/finance\/index\.html\?theme=neo-theme-blue-slate-light$/)
+    });
+
+    test('switches physical cover bindings live, persists ?cover= across reload and history, and avoids phone overflow', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.setViewportSize({width: 1280, height: 860});
+        await page.goto(`${route}?edition=preview-01&theme=neo-theme-neo-light`);
+
+        const book     = page.locator('.neo-gallery-book'),
+              switcher = page.getByRole('toolbar', {name: 'Cover binding'});
+
+        await expect(book.locator('.neo-book-cover')).toHaveClass(/neo-book-cover--cloth/);
+        await expect(switcher.getByRole('button', {name: 'Cloth'})).toHaveAttribute('aria-pressed', 'true');
+
+        const initialHistory = await page.evaluate(() => history.length);
+
+        await switcher.getByRole('button', {name: 'Leather'}).click();
+        await expect(book.locator('.neo-book-cover')).toHaveClass(/neo-book-cover--leather/);
+        await expect.poll(() => new URL(page.url()).searchParams.get('cover')).toBe('leather');
+        expect(new URL(page.url()).searchParams.get('edition')).toBe('preview-01');
+        expect(new URL(page.url()).searchParams.get('theme')).toBe('neo-theme-neo-light');
+        expect(await page.evaluate(() => history.length)).toBe(initialHistory + 1);
+
+        // Clicking the already active binding does not push a duplicate history entry.
+        await switcher.getByRole('button', {name: 'Leather'}).click();
+        expect(await page.evaluate(() => history.length)).toBe(initialHistory + 1);
+
+        await page.reload();
+        await expect(book.locator('.neo-book-cover')).toHaveClass(/neo-book-cover--leather/);
+        await expect(switcher.getByRole('button', {name: 'Leather'})).toHaveAttribute('aria-pressed', 'true');
+
+        await switcher.getByRole('button', {name: 'Swiss'}).click();
+        await expect(book.locator('.neo-book-cover')).toHaveClass(/neo-book-cover--swiss/);
+        await expect.poll(() => new URL(page.url()).searchParams.get('cover')).toBe('swiss');
+
+        await page.goBack();
+        await expect(book.locator('.neo-book-cover')).toHaveClass(/neo-book-cover--leather/);
+        await expect.poll(() => new URL(page.url()).searchParams.get('cover')).toBe('leather');
+
+        // Returning to default Cloth removes ?cover= cleanly.
+        await switcher.getByRole('button', {name: 'Cloth'}).click();
+        await expect(book.locator('.neo-book-cover')).toHaveClass(/neo-book-cover--cloth/);
+        await expect.poll(() => new URL(page.url()).searchParams.get('cover')).toBeNull();
+
+        // Unknown ?cover= falls back cleanly to cloth and phone width stays overflow-free.
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto(`${route}?edition=preview-01&cover=unknown-style`);
+        await expect(book.locator('.neo-book-cover')).toHaveClass(/neo-book-cover--cloth/);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     })
 });

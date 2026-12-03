@@ -106,6 +106,25 @@ test.describe('GalleryBook standalone host controller and catalog registration',
         expect(controller.resolvePageId(null, pages)).toBeNull()
     });
 
+    test('validates cover styles strictly and resolves URL override over edition cover.style with cloth fallback', () => {
+        controller = createController();
+
+        for (const valid of ['cloth', 'leather', 'quarter', 'swiss', 'jacket']) {
+            expect(controller.normalizeCoverStyle(valid)).toBe(valid)
+        }
+
+        expect(controller.normalizeCoverStyle('  LEATHER  ')).toBe('leather');
+        expect(controller.normalizeCoverStyle(['cloth', 'swiss'])).toBe('swiss');
+        expect(controller.normalizeCoverStyle('velvet')).toBeNull();
+        expect(controller.normalizeCoverStyle('')).toBeNull();
+        expect(controller.normalizeCoverStyle(null)).toBeNull();
+
+        expect(controller.resolveCoverStyle(null)).toBe('cloth');
+        controller.loadedEditionCoverStyle = 'quarter';
+        expect(controller.resolveCoverStyle(null)).toBe('quarter');
+        expect(controller.resolveCoverStyle('leather')).toBe('leather')
+    });
+
     test('supports declarative child config overrides via bookConfig and headerConfig descriptors', async () => {
         const editionJson   = JSON.parse(await readFile(new URL('resources/gallery-books/preview-01/edition.json', root), 'utf8')),
               originalFetch = globalThis.fetch;
