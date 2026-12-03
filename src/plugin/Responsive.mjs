@@ -231,7 +231,7 @@ class Responsive extends Plugin {
             addCls      = isLandscape ? 'neo-landscape' : 'neo-portrait',
             removeCls   = isLandscape ? 'neo-portrait' : 'neo-landscape';
 
-        Neo.applyDeltas(me.appName, {
+        Neo.applyDeltas(me.owner.windowId, {
             id : 'document.body',
             cls: {
                 add   : [addCls],
