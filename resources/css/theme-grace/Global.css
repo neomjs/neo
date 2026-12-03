@@ -145,8 +145,9 @@
     --neo-color-background-accent-hover     : var(--neo-palette-accent-700);
     --neo-color-background-accent-active    : var(--neo-palette-accent-800);
     --neo-color-background-accent-subtle    : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-accent-900));
-    /* background: the selected row and the pressed button; selected-strong marks the active cell inside a selected
-       row or column. Each is a lightness step from its surface, so selection survives a grayscale read */
+    /* background: the selected row and the pressed button; selected-strong marks a table's active cell inside a
+       selected row or column, while a grid marks its active cell with the catch (`grid/Body.css`). Each is a
+       lightness step from its surface, so selection survives a grayscale read */
     --neo-color-background-selected         : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-800));
     --neo-color-background-selected-strong  : light-dark(var(--neo-palette-accent-300),  var(--neo-palette-accent-700));
     /* background: a solid brand fill, one grade, as background-accent is */
