@@ -738,5 +738,290 @@ test.describe('Neo.component.Slider tooltip browser contract', () => {
         });
 
         expect(afterDestroy).toBe(true)
+    });
+
+    test('anchors richTooltip with pointer arrow, tracks keyboard movement, runtime placement/orientation, and clears cleanly', async ({page}) => {
+        const id = await mountSlider(page, {
+            ariaLabel    : 'Frequency',
+            maxValue     : 100,
+            minValue     : 0,
+            step         : 10,
+            style        : {margin: '96px 140px', width: '240px'},
+            tooltipAnchor: true,
+            tooltipConfig: {
+                hideDelay: 0,
+                items    : [{
+                    ntype    : 'label',
+                    reference: 'consumerNote',
+                    text     : 'Rich note'
+                }],
+                showDelay: 0
+            },
+            value        : 30
+        });
+
+        const root    = page.locator(`#${id}`),
+              thumb   = root.getByRole('slider', {name: 'Frequency'}),
+              tooltip = page.locator('.neo-tooltip'),
+              worker  = page.workers().find(item => item.url().includes('/worker/App'));
+
+        const readAnchorMetrics = async (isHorizontalArrow) => {
+            const box    = await thumb.boundingBox(),
+                  center = isHorizontalArrow ? box.y + box.height / 2 : box.x + box.width / 2,
+                  tip    = await tooltip.evaluate((node, horizontal) => {
+                      const rect  = node.getBoundingClientRect(),
+                            style = getComputedStyle(node, '::after');
+                      return {
+                          anchor : node.getAttribute('data-neo-align-anchor'),
+                          clip   : style.clipPath,
+                          content: style.content,
+                          depth  : parseFloat(horizontal ? style.width : style.height),
+                          point  : (horizontal ? rect.y + node.clientTop : rect.x + node.clientLeft) +
+                              parseFloat(node.style.getPropertyValue('--neo-align-anchor-offset'))
+                      }
+                  }, isHorizontalArrow);
+
+            return {center, ...tip}
+        };
+
+        await expect.poll(async () => worker.evaluate(cid => Boolean(Neo.getComponent(cid).richTooltip), id)).toBe(true);
+
+        // Hover / focus opens richTooltip ABOVE horizontal thumb with arrow aimed at thumb center
+        await thumb.focus();
+        await expect(tooltip).toBeVisible();
+        await expect(tooltip).toHaveAttribute('data-neo-align-anchor', 'top');
+
+        await expect.poll(async () => {
+            const m = await readAnchorMetrics(false);
+            return m.clip.includes('polygon(') && m.depth > 0 && Math.abs(m.center - m.point) < 2
+        }).toBe(true);
+
+        // Keyboard ArrowRight keeps tooltip visible and tracks moved thumb center within < 2px
+        await page.keyboard.press('ArrowRight');
+        await expect(thumb).toHaveAttribute('aria-valuenow', '40');
+        await expect(tooltip).toBeVisible();
+        await expect.poll(async () => {
+            const m = await readAnchorMetrics(false);
+            return Math.abs(m.center - m.point)
+        }).toBeLessThan(2);
+
+        // Runtime tooltipPosition = 'bottom' switches to data-neo-align-anchor="bottom"
+        await page.evaluate(cid => Neo.worker.App.setConfigs({id: cid, tooltipPosition: 'bottom'}), id);
+        await expect(tooltip).toHaveAttribute('data-neo-align-anchor', 'bottom');
+        await expect.poll(async () => {
+            const m = await readAnchorMetrics(false);
+            return m.clip.includes('polygon(') && m.depth > 0 && Math.abs(m.center - m.point) < 2
+        }).toBe(true);
+
+        // Runtime orientation = 'vertical' + tooltipPosition = null switches to data-neo-align-anchor="right"
+        await page.evaluate(cid => Neo.worker.App.setConfigs({
+            id             : cid,
+            orientation    : 'vertical',
+            style          : {height: '180px', margin: '96px 140px'},
+            tooltipPosition: null
+        }), id);
+        await expect(tooltip).toHaveAttribute('data-neo-align-anchor', 'right');
+        await expect.poll(async () => {
+            const m = await readAnchorMetrics(true);
+            return m.clip.includes('polygon(') && m.depth > 0 && Math.abs(m.center - m.point) < 2
+        }).toBe(true);
+
+        // Runtime tooltipAnchor = false clears data-neo-align-anchor and ::after pointer while preserving consumer items
+        await page.evaluate(cid => Neo.worker.App.setConfigs({id: cid, tooltipAnchor: false}), id);
+        await expect(tooltip).not.toHaveAttribute('data-neo-align-anchor', /.+/);
+        expect(await tooltip.evaluate(node => getComputedStyle(node, '::after').content)).toBe('none');
+        await expect(tooltip).toContainText('Rich note');
+
+        const noteIntact = await worker.evaluate(cid => {
+            const note = Neo.getComponent(cid).richTooltip.getReference('consumerNote');
+            return Boolean(note && !note.isDestroyed && note.text === 'Rich note')
+        }, id);
+
+        expect(noteIntact).toBe(true)
+    });
+
+    test('retargets anchored richTooltip arrow cleanly between dual-thumb handles', async ({page}) => {
+        const id = await mountSlider(page, {
+            ariaLabel    : ['Low', 'High'],
+            maxValue     : 100,
+            minValue     : 0,
+            style        : {margin: '96px 80px', width: '280px'},
+            tooltipConfig: {
+                anchor   : true,
+                hideDelay: 0,
+                showDelay: 0
+            },
+            value        : [20, 80]
+        });
+
+        const root      = page.locator(`#${id}`),
+              lowThumb  = root.getByRole('slider', {name: 'Low'}),
+              highThumb = root.getByRole('slider', {name: 'High'}),
+              tooltip   = page.locator('.neo-tooltip'),
+              worker    = page.workers().find(item => item.url().includes('/worker/App'));
+
+        await expect.poll(async () => worker.evaluate(cid => Boolean(Neo.getComponent(cid).richTooltip), id)).toBe(true);
+
+        for (const [thumb, expectedText] of [[lowThumb, '20'], [highThumb, '80']]) {
+            await thumb.hover();
+            await expect(tooltip).toBeVisible();
+            await expect(tooltip).toHaveText(expectedText);
+            await expect(tooltip).toHaveAttribute('data-neo-align-anchor', 'top');
+
+            await expect.poll(async () => {
+                const box    = await thumb.boundingBox(),
+                      center = box.x + box.width / 2,
+                      point  = await tooltip.evaluate(node => {
+                          const rect = node.getBoundingClientRect();
+                          return rect.x + node.clientLeft + parseFloat(node.style.getPropertyValue('--neo-align-anchor-offset'))
+                      });
+
+                return Math.abs(center - point)
+            }).toBeLessThan(2)
+        }
+    });
+
+    test('keeps wide anchored richTooltip clamped inside left viewport edge while aiming arrow at thumb center', async ({page}) => {
+        const id = await mountSlider(page, {
+            ariaLabel    : 'Left Edge',
+            maxValue     : 100,
+            minValue     : 0,
+            style        : {margin: '96px 12px', width: '240px'},
+            tooltipAnchor: true,
+            tooltipConfig: {
+                hideDelay: 0,
+                minWidth : 220,
+                showDelay: 0
+            },
+            value        : 5
+        });
+
+        const root    = page.locator(`#${id}`),
+              thumb   = root.getByRole('slider', {name: 'Left Edge'}),
+              tooltip = page.locator('.neo-tooltip'),
+              worker  = page.workers().find(item => item.url().includes('/worker/App'));
+
+        await expect.poll(async () => worker.evaluate(cid => Boolean(Neo.getComponent(cid).richTooltip), id)).toBe(true);
+
+        await thumb.focus();
+        await expect(tooltip).toBeVisible();
+        await expect(tooltip).toHaveAttribute('data-neo-align-anchor', 'top');
+
+        const readClampingMetrics = async () => {
+            const thumbBox = await thumb.boundingBox(),
+                  center   = thumbBox.x + thumbBox.width / 2,
+                  metrics  = await tooltip.evaluate(node => {
+                      const rect = node.getBoundingClientRect();
+                      return {
+                          left : rect.left,
+                          point: rect.x + node.clientLeft + parseFloat(node.style.getPropertyValue('--neo-align-anchor-offset')),
+                          width: rect.width
+                      }
+                  });
+
+            return {center, ...metrics}
+        };
+
+        await expect.poll(async () => (await readClampingMetrics()).left).toBeGreaterThanOrEqual(0);
+        await expect.poll(async () => (await readClampingMetrics()).width).toBeGreaterThanOrEqual(220);
+        await expect.poll(async () => {
+            const m = await readClampingMetrics();
+            return Math.abs(m.center - m.point)
+        }).toBeLessThan(2)
+    });
+
+    test('renders anchored inline lockstep bubbles across all 4 placements, RTL, and dual-thumb collision suppression', async ({page}) => {
+        const id = await mountSlider(page, {
+            ariaLabel    : 'Anchored Inline',
+            maxValue     : 100,
+            minValue     : 0,
+            style        : {margin: '96px 120px', width: '220px'},
+            tooltipAnchor: true,
+            tooltipMode  : 'always',
+            value        : 50
+        });
+
+        const root   = page.locator(`#${id}`),
+              bubble = root.locator('.neo-slider-tooltip');
+
+        await expect(bubble).toBeVisible();
+        await expect(bubble).toHaveClass(/neo-slider-tooltip-anchor/);
+
+        const inspectCaret = () => bubble.evaluate(node => {
+            const after = getComputedStyle(node, '::after');
+            return {
+                borderBottom: parseFloat(after.borderBottomWidth),
+                borderLeft  : parseFloat(after.borderLeftWidth),
+                borderRight : parseFloat(after.borderRightWidth),
+                borderTop   : parseFloat(after.borderTopWidth),
+                content     : after.content,
+                display     : after.display,
+                height      : parseFloat(after.height),
+                width       : parseFloat(after.width)
+            }
+        });
+
+        // LTR: verify all 4 placements
+        const expectedBorders = {
+            ltr: {
+                bottom: {b: 0, l: 1, r: 0, t: 1},
+                left  : {b: 0, l: 0, r: 1, t: 1},
+                right : {b: 1, l: 1, r: 0, t: 0},
+                top   : {b: 1, l: 0, r: 1, t: 0}
+            },
+            rtl: {
+                bottom: {b: 0, l: 1, r: 0, t: 1},
+                left  : {b: 1, l: 1, r: 0, t: 0},
+                right : {b: 0, l: 0, r: 1, t: 1},
+                top   : {b: 1, l: 0, r: 1, t: 0}
+            }
+        };
+
+        for (const dir of ['ltr', 'rtl']) {
+            await root.evaluate((el, d) => {el.dir = d}, dir);
+
+            for (const [pos, orient] of [['top', 'horizontal'], ['bottom', 'horizontal'], ['right', 'vertical'], ['left', 'vertical']]) {
+                await page.evaluate(({cid, orient, pos}) => Neo.worker.App.setConfigs({
+                    id             : cid,
+                    orientation    : orient,
+                    style          : orient === 'vertical' ? {height: '180px', margin: '96px 120px'} : {margin: '96px 120px', width: '220px'},
+                    tooltipPosition: pos
+                }), {cid: id, orient, pos});
+
+                await expect(bubble).toHaveClass(new RegExp(`neo-slider-tooltip-${pos}`));
+
+                const caret = await inspectCaret(),
+                      exp   = expectedBorders[dir][pos];
+
+                expect(caret.content).not.toBe('none');
+                expect(caret.display).not.toBe('none');
+                expect(caret.width).toBeGreaterThan(0);
+                expect(caret.height).toBeGreaterThan(0);
+                expect(caret.borderBottom > 0 ? 1 : 0).toBe(exp.b);
+                expect(caret.borderLeft   > 0 ? 1 : 0).toBe(exp.l);
+                expect(caret.borderRight  > 0 ? 1 : 0).toBe(exp.r);
+                expect(caret.borderTop    > 0 ? 1 : 0).toBe(exp.t)
+            }
+        }
+
+        // Dual-thumb collision suppresses ::after caret
+        const rangeId = await mountSlider(page, {
+            ariaLabel                : ['Min', 'Max'],
+            maxValue                 : 100,
+            minValue                 : 0,
+            style                    : {margin: '96px 80px', width: '240px'},
+            tooltipAnchor            : true,
+            tooltipCollisionThreshold: 12,
+            tooltipMode              : 'always',
+            value                    : [48, 52]
+        });
+
+        const rangeRoot    = page.locator(`#${rangeId}`),
+              rangeBubbles = rangeRoot.locator('.neo-slider-tooltip');
+
+        await expect(rangeBubbles.nth(0)).toHaveClass(/neo-slider-tooltip-collide-start/);
+        await expect(rangeBubbles.nth(1)).toHaveClass(/neo-slider-tooltip-collide-end/);
+        expect(await rangeBubbles.nth(0).evaluate(n => getComputedStyle(n, '::after').display)).toBe('none');
+        expect(await rangeBubbles.nth(1).evaluate(n => getComputedStyle(n, '::after').display)).toBe('none')
     })
 });

@@ -45,6 +45,13 @@ class Slider extends Component {
      */
     static tooltipModes = ['active', 'always', 'never']
     /**
+     * Maps resolved {@link #tooltipPosition} sides to `Neo.component.Base#align` `edgeAlign` specs.
+     * @member {Object} tooltipPositionAlignMap={bottom:'t-b',left:'r-l',right:'l-r',top:'b-t'}
+     * @protected
+     * @static
+     */
+    static tooltipPositionAlignMap = {bottom: 't-b', left: 'r-l', right: 'l-r', top: 'b-t'}
+    /**
      * Valid values for tooltipPosition
      * @member {String[]} tooltipPositions=['bottom','left','right','top']
      * @protected
@@ -158,6 +165,13 @@ class Slider extends Component {
          * @reactive
          */
         step_: 1,
+        /**
+         * Shows an opt-in pointer arrow toward the active thumb on lockstep value bubbles and serves as the default
+         * `anchor` setting for {@link #tooltipConfig} when `tooltipConfig.anchor` is omitted.
+         * @member {Boolean} tooltipAnchor_=false
+         * @reactive
+         */
+        tooltipAnchor_: false,
         /**
          * Track percentage threshold below which dual-thumb value bubbles stagger vertically or horizontally to avoid overlap.
          * @member {Number} tooltipCollisionThreshold_=12
@@ -423,7 +437,10 @@ class Slider extends Component {
         NeoArray.add(cls, `neo-${value}`);
         me.cls = cls;
 
-        oldValue !== undefined && me.syncVdom()
+        if (oldValue !== undefined) {
+            me.syncVdom();
+            me.syncRichTooltipAlign()
+        }
     }
 
     /**
@@ -466,6 +483,20 @@ class Slider extends Component {
      */
     afterSetStep(value, oldValue) {
         oldValue !== undefined && this.reconcileValueWithBounds()
+    }
+
+    /**
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetTooltipAnchor(value, oldValue) {
+        if (oldValue !== undefined) {
+            let me = this;
+
+            me.syncVdom();
+            me.richTooltip && !me.richTooltip.isDestroyed && me.tooltipConfig?.anchor === undefined && (me.richTooltip.anchor = value)
+        }
     }
 
     /**
@@ -513,7 +544,10 @@ class Slider extends Component {
      * @protected
      */
     afterSetTooltipPosition(value, oldValue) {
-        oldValue !== undefined && this.syncVdom()
+        if (oldValue !== undefined) {
+            this.syncVdom();
+            this.syncRichTooltipAlign()
+        }
     }
 
     /**
@@ -602,13 +636,7 @@ class Slider extends Component {
         }
 
         me.richTooltip && me.updateRichTooltip(thumbIndex);
-
-        me.fire('drag', {
-            component: me,
-            rawValue : clampedRaw,
-            thumbIndex,
-            value    : Array.isArray(me.value) ? [...me.value] : me.value
-        })
+        me.fireDragEvent('drag', thumbIndex, clampedRaw)
     }
 
     /**
@@ -689,13 +717,7 @@ class Slider extends Component {
         me.dragDisplayValues = null;
         me.syncVdom();
         me.richTooltip && me.updateRichTooltip(drag.thumbIndex);
-
-        drag.started && me.fire('dragEnd', {
-            component : me,
-            rawValue  : me.getValuesArray()[drag.thumbIndex],
-            thumbIndex: drag.thumbIndex,
-            value     : Array.isArray(me.value) ? [...me.value] : me.value
-        })
+        drag.started && me.fireDragEvent('dragEnd', drag.thumbIndex, me.getValuesArray()[drag.thumbIndex])
     }
 
     /**
@@ -815,9 +837,10 @@ class Slider extends Component {
 
         let cn = me.formatTooltipVdom(index, displayValue);
 
-        isVisible     && cls.push('neo-visible');
-        isStaggered   && cls.push('neo-slider-tooltip-stagger');
-        collisionSide && cls.push(`neo-slider-tooltip-collide-${collisionSide}`);
+        me.tooltipAnchor && cls.push('neo-slider-tooltip-anchor');
+        isVisible        && cls.push('neo-visible');
+        isStaggered      && cls.push('neo-slider-tooltip-stagger');
+        collisionSide    && cls.push(`neo-slider-tooltip-collide-${collisionSide}`);
 
         return {'aria-hidden': 'true', cls, cn, id: me.getTooltipId(index), removeDom: false}
     }
@@ -880,8 +903,20 @@ class Slider extends Component {
         releaseVal !== undefined ? me.updateThumbValue(thumbIndex, releaseVal, true) : me.syncVdom();
 
         me.richTooltip && me.updateRichTooltip(thumbIndex);
+        drag.started && me.fireDragEvent('dragEnd', thumbIndex, rawValue)
+    }
 
-        drag.started && me.fire('dragEnd', {
+    /**
+     * Emits a normalized drag lifecycle event (`dragStart`, `drag`, or `dragEnd`).
+     * @param {String} eventName
+     * @param {Number} thumbIndex
+     * @param {Number} rawValue
+     * @protected
+     */
+    fireDragEvent(eventName, thumbIndex, rawValue) {
+        let me = this;
+
+        me.fire(eventName, {
             component: me,
             rawValue,
             thumbIndex,
@@ -1157,7 +1192,7 @@ class Slider extends Component {
     async measureTrackGeometry() {
         let me    = this,
             isRtl = me.vdom?.dir === 'rtl',
-            rect, rootRect, styles;
+            rect, styles;
 
         if (me.orientation === 'horizontal' && Neo.main?.DomAccess?.getComputedStyle && me.windowId) {
             [rect, styles] = await Promise.all([
@@ -1168,14 +1203,11 @@ class Slider extends Component {
             rect = await me.getDomRect([me.id, me.getTrackId()])
         }
 
-        if (Array.isArray(rect)) {
-            [rootRect, rect] = rect
-        }
+        let [rootRect, trackRect] = Array.isArray(rect) ? rect : [null, rect];
 
-        isRtl             = isRtl || styles?.direction === 'rtl';
-        me.isRtlDirection = isRtl;
+        me.isRtlDirection = isRtl || styles?.direction === 'rtl';
 
-        return {isRtl, rect: rect || null, rootRect: rootRect || null}
+        return {isRtl: me.isRtlDirection, rect: trackRect || null, rootRect: rootRect || null}
     }
 
     /**
@@ -1455,15 +1487,14 @@ class Slider extends Component {
         }
 
         if (me.activeDrag) {
-            me.activeDrag.isPanning = true;
+            let drag = me.activeDrag;
 
-            if (me.activeDrag.rect) {
-                me.applyDragValue(
-                    me.activeDrag.thumbIndex,
-                    me.getValueForPoint(data.x, data.y, me.activeDrag.rect, me.activeDrag.isRtl, me.activeDrag.rootRect)
-                )
+            drag.isPanning = true;
+
+            if (drag.rect) {
+                me.applyDragValue(drag.thumbIndex, me.getValueForPoint(data.x, data.y, drag.rect, drag.isRtl, drag.rootRect))
             } else {
-                me.activeDrag.pendingPoint = {local: true, x: data.x, y: data.y}
+                drag.pendingPoint = {local: true, x: data.x, y: data.y}
             }
 
             return
@@ -1664,18 +1695,9 @@ class Slider extends Component {
             return Math.round(value * 1e10) / 1e10
         }
 
-        let str = String(step).toLowerCase(),
-            exp = 0;
-
-        if (str.includes('e')) {
-            let parts = str.split('e');
-
-            str = parts[0];
-            exp = -parseInt(parts[1], 10)
-        }
-
-        let dotIndex  = str.indexOf('.'),
-            precision = Math.max(0, (dotIndex === -1 ? 0 : str.length - dotIndex - 1) + exp);
+        let [mantissa, expPart] = String(step).toLowerCase().split('e'),
+            dotIndex            = mantissa.indexOf('.'),
+            precision           = Math.max(0, (dotIndex === -1 ? 0 : mantissa.length - dotIndex - 1) - (expPart ? parseInt(expPart, 10) : 0));
 
         return precision === 0 ? Math.round(value * 1e10) / 1e10 : Number(value.toFixed(precision))
     }
@@ -1703,12 +1725,7 @@ class Slider extends Component {
                 let clamped = me.clampThumbValue(drag.thumbIndex, rawValue, me.getValuesArray(), false);
 
                 drag.started = true;
-                me.fire('dragStart', {
-                    component : me,
-                    rawValue  : clamped,
-                    thumbIndex: drag.thumbIndex,
-                    value     : Array.isArray(me.value) ? [...me.value] : me.value
-                });
+                me.fireDragEvent('dragStart', drag.thumbIndex, clamped);
                 me.applyDragValue(drag.thumbIndex, rawValue)
             };
 
@@ -1802,19 +1819,36 @@ class Slider extends Component {
             return
         }
 
-        let {onUpdate, ...cfg} = Neo.clone(me.tooltipConfig, true, true);
+        let {onUpdate, ...cfg} = Neo.clone(me.tooltipConfig, true, true),
+            edgeAlign          = me.constructor.tooltipPositionAlignMap[me.getEffectiveTooltipPosition()];
+
+        if (cfg.align === undefined || (Neo.isObject(cfg.align) && cfg.align.edgeAlign === undefined)) {
+            cfg.align = {edgeAlign, ...(cfg.align || {})}
+        }
 
         me.richTooltip = Neo.create(Tooltip, {
-            appName  : me.appName, componentId: me.id, delegate: '.neo-slider-thumb',
+            anchor   : me.tooltipAnchor, appName: me.appName, componentId: me.id, delegate: '.neo-slider-thumb',
             showDelay: 0, stayOnHover: false, windowId: me.windowId, ...cfg
         });
 
-        me.richTooltip.on({
-            scope     : me,
-            targetOut : me.onRichTooltipTargetOut,
-            targetOver: me.onRichTooltipTargetOver
-        });
+        me.richTooltip.on({scope: me, targetOut: me.onRichTooltipTargetOut, targetOver: me.onRichTooltipTargetOver});
         me.updateRichTooltip(me.activeDrag?.thumbIndex ?? me.focusedThumbIndex ?? me.hoveredThumbIndex ?? 0)
+    }
+
+    /**
+     * Reconciles the owned {@link #richTooltip} edge alignment with {@link #tooltipPosition} and {@link #orientation}
+     * unless {@link #tooltipConfig} declared an explicit `align` edge.
+     * @protected
+     */
+    syncRichTooltipAlign() {
+        let me      = this,
+            tooltip = me.richTooltip,
+            align   = me.tooltipConfig?.align;
+
+        if (tooltip && !tooltip.isDestroyed && typeof align !== 'string' && align?.edgeAlign === undefined) {
+            tooltip.align.edgeAlign = me.constructor.tooltipPositionAlignMap[me.getEffectiveTooltipPosition()];
+            tooltip.mounted && !tooltip.hidden && tooltip.alignTo()
+        }
     }
 
     /**
@@ -1829,11 +1863,7 @@ class Slider extends Component {
             return
         }
 
-        let styles = await Neo.main.DomAccess.getComputedStyle({
-            id      : me.id,
-            style   : 'direction',
-            windowId: me.windowId
-        }).catch(() => null);
+        let styles = await Neo.main.DomAccess.getComputedStyle({id: me.id, style: 'direction', windowId: me.windowId}).catch(() => null);
 
         if (!me.isDestroyed) {
             me.isRtlDirection = styles?.direction === 'rtl' || me.vdom?.dir === 'rtl'
