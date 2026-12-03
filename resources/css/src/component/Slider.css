@@ -209,6 +209,115 @@
         }
     }
 
+    .neo-slider-tooltip {
+        align-items         : center;
+        background-color    : var(--neo-slider-tooltip-background-color);
+        border              : var(--neo-slider-tooltip-border);
+        border-radius       : var(--neo-slider-tooltip-border-radius);
+        box-shadow          : var(--neo-slider-tooltip-box-shadow);
+        box-sizing          : border-box;
+        color               : var(--neo-slider-tooltip-color);
+        display             : inline-flex;
+        font-size           : var(--neo-slider-tooltip-font-size);
+        font-variant-numeric: tabular-nums;
+        font-weight         : var(--neo-slider-tooltip-font-weight);
+        gap                 : var(--neo-slider-tooltip-content-gap);
+        line-height         : 1.2;
+        opacity             : 0;
+        padding             : var(--neo-slider-tooltip-padding);
+        pointer-events      : none;
+        position            : absolute;
+        transition          : opacity var(--neo-slider-tooltip-transition-duration), visibility var(--neo-slider-tooltip-transition-duration);
+        visibility          : hidden;
+        white-space         : nowrap;
+        z-index             : 3;
+
+        &.neo-slider-tooltip-top {
+            inset-block-end   : calc(100% + var(--neo-slider-tooltip-gap));
+            inset-inline-start: 50%;
+            transform         : translateX(-50%);
+
+            &:dir(rtl) {
+                transform: translateX(50%);
+            }
+
+            &.neo-slider-tooltip-collide-start {
+                inset-inline-end  : calc(50% + var(--neo-slider-tooltip-content-gap));
+                inset-inline-start: auto;
+                transform         : none;
+            }
+
+            &.neo-slider-tooltip-collide-end {
+                inset-inline-start: calc(50% + var(--neo-slider-tooltip-content-gap));
+                transform         : none;
+            }
+        }
+
+        &.neo-slider-tooltip-bottom {
+            inset-block-start : calc(100% + var(--neo-slider-tooltip-gap));
+            inset-inline-start: 50%;
+            transform         : translateX(-50%);
+
+            &:dir(rtl) {
+                transform: translateX(50%);
+            }
+
+            &.neo-slider-tooltip-collide-start {
+                inset-inline-end  : calc(50% + var(--neo-slider-tooltip-content-gap));
+                inset-inline-start: auto;
+                transform         : none;
+            }
+
+            &.neo-slider-tooltip-collide-end {
+                inset-inline-start: calc(50% + var(--neo-slider-tooltip-content-gap));
+                transform         : none;
+            }
+        }
+
+        &.neo-slider-tooltip-right {
+            inset-block-start : 50%;
+            inset-inline-start: calc(100% + var(--neo-slider-tooltip-gap));
+            transform         : translateY(-50%);
+
+            &.neo-slider-tooltip-collide-start {
+                inset-block-start: calc(50% + var(--neo-slider-tooltip-content-gap));
+                transform        : none;
+            }
+
+            &.neo-slider-tooltip-collide-end {
+                inset-block-end  : calc(50% + var(--neo-slider-tooltip-content-gap));
+                inset-block-start: auto;
+                transform        : none;
+            }
+        }
+
+        &.neo-slider-tooltip-left {
+            inset-block-start: 50%;
+            inset-inline-end : calc(100% + var(--neo-slider-tooltip-gap));
+            transform        : translateY(-50%);
+
+            &.neo-slider-tooltip-collide-start {
+                inset-block-start: calc(50% + var(--neo-slider-tooltip-content-gap));
+                transform        : none;
+            }
+
+            &.neo-slider-tooltip-collide-end {
+                inset-block-end  : calc(50% + var(--neo-slider-tooltip-content-gap));
+                inset-block-start: auto;
+                transform        : none;
+            }
+        }
+    }
+
+    &.neo-tooltip-always .neo-slider-tooltip,
+    &.neo-tooltip-active .neo-slider-tooltip.neo-visible,
+    &.neo-tooltip-active:not(.neo-disabled) .neo-slider-thumb:hover > .neo-slider-tooltip,
+    &.neo-tooltip-active .neo-slider-thumb:focus-visible > .neo-slider-tooltip,
+    &.neo-tooltip-active .neo-slider-thumb.neo-dragging > .neo-slider-tooltip {
+        opacity   : 1;
+        visibility: visible;
+    }
+
     &.neo-readonly {
         .neo-slider-mark,
         .neo-slider-rail,
