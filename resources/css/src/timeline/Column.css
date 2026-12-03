@@ -4,7 +4,7 @@
     box-sizing: border-box;
     height    : 100%;
     overflow  : hidden;
-    padding   : 0 !important;
+    padding   : 0;
     position  : relative;
     width     : 100%;
 }
@@ -14,6 +14,7 @@
 .neo-grid-body .neo-grid-row .neo-grid-cell.neo-timeline-cell {
     border-bottom-width: 0;
     box-shadow         : inset 0 -1px var(--neo-grid-container-border-color);
+    padding            : 0;
 
     &.neo-last-column {
         box-shadow: 1px 0 var(--neo-grid-container-border-color), inset 0 -1px var(--neo-grid-container-border-color);
@@ -35,8 +36,7 @@
 
 .neo-timeline-non-working {
     background    : var(--neo-timeline-non-working-background);
-    border-left   : 1px solid var(--neo-timeline-non-working-border-color);
-    border-right  : 1px solid var(--neo-timeline-non-working-border-color);
+    border-inline : 1px solid var(--neo-timeline-non-working-border-color);
     bottom        : 0;
     box-sizing    : border-box;
     pointer-events: none;
@@ -49,6 +49,7 @@
 .neo-timeline-now {
     background    : var(--neo-timeline-now-color);
     bottom        : 0;
+    /* Physical margin-left pairs with JS style.left for 2px now-line centering */
     margin-left   : -1px;
     pointer-events: none;
     position      : absolute;
@@ -99,6 +100,7 @@
     .neo-timeline-bar-progress {
         background    : var(--neo-timeline-bar-progress-background);
         bottom        : 0;
+        /* Physical left: progress anchors to JS time-axis start edge */
         left          : 0;
         pointer-events: none;
         position      : absolute;
@@ -110,6 +112,7 @@
     .neo-timeline-bar-label {
         --neo-timeline-bar-label-shift: clamp(0px, calc(var(--neo-grid-scroll-left, 0px) - var(--neo-timeline-track-x, 0px) - var(--neo-timeline-bar-left, 0px)), calc(var(--neo-timeline-bar-width, 0px) - 48px));
 
+        /* Physical left pairs with --neo-grid-scroll-left / --neo-timeline-bar-left */
         left         : var(--neo-timeline-bar-label-shift);
         max-width    : calc(100% - var(--neo-timeline-bar-label-shift));
         overflow     : hidden;
@@ -128,13 +131,13 @@
         z-index : 2;
 
         &.neo-resizable-start {
-            cursor: ew-resize;
-            left  : 0;
+            cursor            : ew-resize;
+            inset-inline-start: 0;
         }
 
         &.neo-resizable-end {
-            cursor: ew-resize;
-            right : 0;
+            cursor          : ew-resize;
+            inset-inline-end: 0;
         }
     }
 }

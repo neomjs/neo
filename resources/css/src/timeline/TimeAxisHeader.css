@@ -38,8 +38,7 @@
     position      : relative;
     user-select   : none;
 
-    /* A first locked-end timeline keeps its left border: its cells open on that 1px seam (grid/Body.css), drawn here
-       in the color grid/header/Button.css gives it */
+    /* Physical border-left/right pairs with grid/header/Button.css and JS style.left tick offsets */
     &.neo-locked-end:first-child {
         border-left-style: solid;
         border-left-width: 1px;
@@ -93,8 +92,7 @@
 
     .neo-timeline-non-working {
         background    : var(--neo-timeline-non-working-background);
-        border-left   : 1px solid var(--neo-timeline-non-working-border-color);
-        border-right  : 1px solid var(--neo-timeline-non-working-border-color);
+        border-inline : 1px solid var(--neo-timeline-non-working-border-color);
         bottom        : 0;
         box-sizing    : border-box;
         pointer-events: none;
@@ -105,6 +103,7 @@
 
     .neo-timeline-tick {
         align-items  : center;
+        /* Physical border-right: ticks sit at JS style.left / style.width */
         border-right : 1px solid var(--neo-timeline-tick-border-color);
         bottom       : 0;
         box-sizing   : border-box;
@@ -125,6 +124,7 @@
         overflow: clip;
 
         .neo-timeline-tick-label {
+            /* Physical left: sticky within JS-positioned left-to-right ticks */
             left         : 0;
             overflow     : hidden;
             position     : sticky;
@@ -140,6 +140,7 @@
     .neo-timeline-now {
         background    : var(--neo-timeline-now-color);
         bottom        : 0;
+        /* Physical margin-left pairs with JS style.left for 2px now-line centering */
         margin-left   : -1px;
         pointer-events: none;
         position      : absolute;

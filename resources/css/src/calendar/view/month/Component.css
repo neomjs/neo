@@ -26,17 +26,17 @@
         }
 
         .neo-day {
-            border-right   : 1px solid var(--neo-calendar-month-border-color);
-            color          : var(--neo-calendar-month-day-number-color);
-            display        : flex;
-            flex           : 1 1 100%;
-            flex-direction : column;
-            justify-content: stretch;
-            overflow       : hidden;
-            padding        : .3em;
+            border-inline-end: 1px solid var(--neo-calendar-month-border-color);
+            color            : var(--neo-calendar-month-day-number-color);
+            display          : flex;
+            flex             : 1 1 100%;
+            flex-direction   : column;
+            justify-content  : stretch;
+            overflow         : hidden;
+            padding          : .3em;
 
             &:last-child {
-                border-right: 1px solid transparent;
+                border-inline-end: 1px solid transparent;
             }
 
             .neo-day-number {
@@ -139,13 +139,13 @@
         z-index         : 2;
 
         .neo-day-name {
-            align-items    : flex-end;
-            border-right   : 1px solid transparent;
-            color          : var(--neo-calendar-month-day-name-color);
-            display        : flex;
-            flex           : 1 1 100%;
-            justify-content: flex-end;
-            padding        : .3em;
+            align-items      : flex-end;
+            border-inline-end: 1px solid transparent;
+            color            : var(--neo-calendar-month-day-name-color);
+            display          : flex;
+            flex             : 1 1 100%;
+            justify-content  : flex-end;
+            padding          : .3em;
         }
 
         .neo-static-header {
@@ -159,8 +159,8 @@
     }
 
     .neo-static-header {
-        color       : var(--neo-calendar-month-year-color);
-        font-size   : 1.6em;
-        padding-left: calc(.3em / 1.6);
+        color               : var(--neo-calendar-month-year-color);
+        font-size           : 1.6em;
+        padding-inline-start: calc(.3em / 1.6);
     }
 }

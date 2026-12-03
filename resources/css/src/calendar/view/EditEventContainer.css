@@ -7,6 +7,7 @@
     top             : 0;
     z-index         : 900;
 
+    /* Pairs with JS physical style.left = event right edge + 15px */
     &:before {
         border-bottom: 12px solid transparent;
         border-right : 12px solid var(--neo-calendar-edit-event-border-color);
