@@ -1,0 +1,6 @@
+:where(.neo-theme-emmy-light, .neo-theme-emmy-dark) {
+    --neo-slider-thumb-border-radius      : var(--neo-radius-small) var(--neo-radius-medium);
+    --neo-slider-track-border-radius      : var(--neo-radius-small);
+    --neo-slider-tooltip-background-color : var(--neo-color-background-inverse);
+    --neo-slider-tooltip-color            : var(--neo-color-text-inverse);
+}

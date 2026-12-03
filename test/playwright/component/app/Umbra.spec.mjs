@@ -14,13 +14,27 @@ test('a studio refuses a damaged pin, signs actual cuts and reopens them through
     await page.keyboard.press('End');
     await depth.focus();
     await page.keyboard.press('End');
+    const card = page.locator('.umbra-cut-preview[data-neo-align-anchor]');
+    await expect(card).toContainText(/Cat shadow · \d+ changed cells?/);
     await expect(page.getByText('This cut changes the pinned shadow.')).toBeVisible();
     await expect(apply).toBeDisabled();
     await page.getByRole('button', {name: 'Discard preview'}).click();
-    await expect(depth).toHaveValue('0');
+    await expect(depth).toHaveAttribute('aria-valuenow', '0');
     await page.getByRole('button', {name: 'Align blade to brief'}).click();
     await depth.focus();
     await page.keyboard.press('End');
+    await expect(card).toContainText('Removes 921 cubic units');
+    await expect(card).toContainText('shadow preserved');
+    await expect.poll(() => depth.evaluate(thumb => {
+        const tip = thumb.ownerDocument.querySelector('.umbra-cut-preview[data-neo-align-anchor]'),
+            box   = thumb.getBoundingClientRect(),
+            bench = thumb.closest('.umbra-inspector').getBoundingClientRect();
+        if (!tip) return Infinity;
+        const point = tip.getBoundingClientRect().left + tip.clientLeft +
+            parseFloat(tip.style.getPropertyValue('--neo-align-anchor-offset'));
+        const visibleCenter = (Math.max(bench.left, box.left) + Math.min(bench.right, box.right)) / 2;
+        return Math.abs(point - visibleCenter)
+    })).toBeLessThan(1);
     await expect(page.getByText('921 cubic units in preview')).toBeVisible();
     await apply.click();
     await expect(save).toBeEnabled();
@@ -53,7 +67,7 @@ test('a narrow screen supports blade placement and invalid proof data recovers v
     await plate.scrollIntoViewIfNeeded();
     const rect = await plate.boundingBox();
     await plate.click({position: {x: rect.width * 0.31, y: rect.height * 0.22}});
-    await expect(page.getByRole('slider', {name: /Cut depth/})).toHaveValue('100');
+    await expect(page.getByRole('slider', {name: /Cut depth/})).toHaveAttribute('aria-valuenow', '100');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     await page.evaluate(() => localStorage.setItem('neo.apps.umbra.proof.v1.cats-ear', '{"version":1,"cuts":[false]}'));
     await page.getByRole('link', {name: 'Proofs', exact: true}).click();
