@@ -1,0 +1,18 @@
+/* The catch on the active cell: the same four corner brackets as a focused field. The cell keeps the selected row's
+   quiet fill, so the brackets carry the state and keep 3:1 against it; the strong fill would not. */
+:where(.neo-theme-grace-light, .neo-theme-grace-dark) {
+    /* The breakpoint bar: the selected row carries a bar in its gutter, and a hovered row a faint one, so hover
+       survives grayscale without a louder fill. */
+    --neo-grid-row-border-inline-start-hover           : var(--neo-focus-ring-width) solid var(--neo-color-border-strong);
+    --neo-grid-row-border-inline-start-selected        : var(--neo-space-1) solid var(--neo-color-focus-ring);
+    --neo-grid-cellmodel-cell-background-color-selected: var(--neo-color-background-selected);
+    --neo-grid-cellmodel-cell-background-selected      :
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top    left  / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top    left  / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top    right / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top    right / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom left  / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom left  / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom right / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom right / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat;
+}

@@ -1,0 +1,27 @@
+/* The catch: four corner brackets close on a focused box in the focus role, and on an invalid one in the danger role
+   until the value is valid. Each corner is two arms at the focus ring's width. The wrapped input stays transparent,
+   so the brackets also show around the triggers. */
+:where(.neo-theme-grace-light, .neo-theme-grace-dark) {
+    --neo-textfield-input-background-focus                :
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top    left  / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top    left  / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top    right / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top    right / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom left  / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom left  / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom right / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom right / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat,
+        var(--neo-textfield-input-background-color);
+    --neo-textfield-input-background-invalid              :
+        linear-gradient(var(--neo-color-border-danger) 0 0) top    left  / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
+        linear-gradient(var(--neo-color-border-danger) 0 0) top    left  / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat,
+        linear-gradient(var(--neo-color-border-danger) 0 0) top    right / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
+        linear-gradient(var(--neo-color-border-danger) 0 0) top    right / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat,
+        linear-gradient(var(--neo-color-border-danger) 0 0) bottom left  / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
+        linear-gradient(var(--neo-color-border-danger) 0 0) bottom left  / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat,
+        linear-gradient(var(--neo-color-border-danger) 0 0) bottom right / var(--neo-space-2) var(--neo-focus-ring-width) no-repeat,
+        linear-gradient(var(--neo-color-border-danger) 0 0) bottom right / var(--neo-focus-ring-width) var(--neo-space-2) no-repeat,
+        var(--neo-textfield-input-background-color);
+    --neo-textfield-wrapped-input-background-color-focus  : transparent;
+    --neo-textfield-wrapped-input-background-color-invalid: transparent;
+}
