@@ -6,6 +6,7 @@ import {
     expectOpenPage,
     FEATURED,
     GROUPS,
+    groupSize,
     MOBILE_IX,
     openGroup,
     openOverview,
@@ -24,6 +25,29 @@ import {
  * @summary The overview, its banded index, the group pages and the phone's sheet over the canonical catalog.
  */
 test.describe('Portal examples section', () => {
+    test('the edition opens from the first phone screen and restores the same cards on a direct reload', async ({page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto(`${PORTAL}#/examples`);
+        await expect(page.locator(`${FEATURED} .neo-list-item`).first()).toBeVisible();
+        const action = page.locator('.portal-examples-edition-link'),
+              count  = groupSize('new-in-preview-01', 'dist_prod');
+
+        if (!count) {
+            await expect(action).toHaveCount(0);
+            return
+        }
+
+        await expect(action).toBeInViewport({ratio: 1});
+        await action.focus();
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL(/\/examples\/new-in-preview-01$/);
+        await expectOpenPage(page, 'New in Preview 01');
+        await page.reload();
+        await expectOpenPage(page, 'New in Preview 01');
+        await expect(page.locator(`${CARDS} .portal-example-title-row`)).toHaveCount(count);
+        await expect(page.locator(CARDS).getByRole('link', {name: 'Live Finance Desk', exact: true})).toHaveAttribute('href', /\/apps\/finance\/index\.html\?theme=/)
+    });
+
     test('a phone visitor can skip the demonstrations and continue from the first field tile', async ({page}) => {
         await page.setViewportSize({width: 390, height: 844});
         await page.goto(`${PORTAL}?env=all#/examples/forms`);

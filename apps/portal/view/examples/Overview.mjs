@@ -1,8 +1,10 @@
-import Button     from '../../../../src/button/Base.mjs';
-import Container  from '../../../../src/container/Base.mjs';
-import Example    from '../../model/Example.mjs';
-import GroupIndex from './GroupIndex.mjs';
-import List       from './List.mjs';
+import Button          from '../../../../src/button/Base.mjs';
+import Container       from '../../../../src/container/Base.mjs';
+import Example         from '../../model/Example.mjs';
+import GroupIndex      from './GroupIndex.mjs';
+import List            from './List.mjs';
+import StringUtil      from '../../../../src/util/String.mjs';
+import {editionFamily} from '../../connection/catalogRecords.mjs';
 
 /**
  * @summary The front door of the examples section at `/examples`: what the section holds and how much, the action that
@@ -179,12 +181,14 @@ class Overview extends Container {
             flex  : 'none',
             layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
             items : [{
-                ntype: 'component',
-                cls  : ['portal-examples-overview-heading'],
-                flex : 1,
-                vdom : {tag: 'h2', cn: [
+                ntype    : 'component',
+                cls      : ['portal-examples-overview-heading'],
+                reference: 'start-heading',
+                flex     : 1,
+                vdom     : {tag: 'h2', cn: [
                     {tag: 'span',  text: 'Start here'},
-                    {tag: 'small', text: 'featured live demonstrations'}
+                    {tag: 'small', text: 'featured live demonstrations'},
+                    {tag: 'a', cls: ['portal-examples-edition-link'], removeDom: true}
                 ]}
             }, ...(me.environmentControl ? [{
                 ...me.environmentControl,
@@ -298,7 +302,28 @@ class Overview extends Container {
         indexHeading.vdom.cn[0].text = `All ${groups} groups`;
         indexHeading.update();
 
+        me.syncEditionLink();
         me.updateActions()
+    }
+
+    /** @summary Keeps the first-screen edition link in step with the published, filtered group. */
+    syncEditionLink() {
+        const me = this, heading = me.down({reference: 'start-heading'}), group = me.groupStore?.get(editionFamily);
+        if (!heading) return;
+
+        const link = heading.vdom.cn[2];
+        link.removeDom = !group || group.count + group.crossCount === 0;
+        if (!link.removeDom) {
+            link.href = StringUtil.toRouteHref(group.route, me.windowId);
+            link.text = group.title
+        }
+        heading.update()
+    }
+
+    /** @summary Recomputes the native edition URL when the overview moves to another router window. */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+        if (value != null && oldValue != null && value !== oldValue) this.syncEditionLink()
     }
 
     /**

@@ -7,6 +7,7 @@ import {
     focusedListId,
     groupLink,
     groupSize,
+    GROUPS,
     historyLength,
     MATCHES,
     MOBILE_IX,
@@ -610,7 +611,7 @@ test.describe('Portal examples side nav keys (#22061)', () => {
         // A walk opens the group it rests on, as a click on its link does, and that ends the filter
         await page.keyboard.press('ArrowDown');
         await expect(find).toHaveValue('');
-        await expectOpenPage(page, 'Apps')
+        await expectOpenPage(page, GROUPS[0])
     });
 
     test('after Back, the side nav focuses the open destination\'s link, while Back outside the side nav leaves focus where it was (#22120)', async ({page, neuralLink}) => {

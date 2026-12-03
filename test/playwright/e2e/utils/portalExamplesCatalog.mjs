@@ -1,6 +1,7 @@
-import fs          from 'node:fs';
-import {expect}    from '../../fixtures.mjs';
-import {decodePng} from './pngPixels.mjs';
+import fs                                                      from 'node:fs';
+import {expect}                                                from '../../fixtures.mjs';
+import {decodePng}                                             from './pngPixels.mjs';
+import {editionFamily, editionResource, withEditionMembership} from '../../../../apps/portal/connection/catalogRecords.mjs';
 
 /**
  * @module e2e/utils/portalExamplesCatalog
@@ -10,6 +11,11 @@ import {decodePng} from './pngPixels.mjs';
 
 export const CATALOG = new URL('../../../../apps/portal/resources/data/examples/', import.meta.url);
 
+const editionPath = new URL('../../../../resources/' + editionResource, import.meta.url),
+      edition     = fs.existsSync(editionPath) ? JSON.parse(fs.readFileSync(editionPath, 'utf8')) : null,
+      records     = withEditionMembership(JSON.parse(fs.readFileSync(new URL('index.json', CATALOG), 'utf8'))
+          .flatMap(group => JSON.parse(fs.readFileSync(new URL(group + '.json', CATALOG), 'utf8'))), edition);
+
 /**
  * @summary Counts the records a group's page lists in a build mode, its own and the ones it borrows through
  * `alsoIn`, by the rule `Portal.model.Example.publishes` applies, so a pin follows the catalog's group files.
@@ -17,9 +23,7 @@ export const CATALOG = new URL('../../../../apps/portal/resources/data/examples/
  * @param {String} mode
  * @returns {Number}
  */
-export const groupSize = (family, mode) => fs.readdirSync(CATALOG)
-    .filter(file => file.endsWith('.json') && file !== 'index.json')
-    .flatMap(file => JSON.parse(fs.readFileSync(new URL(file, CATALOG), 'utf8')))
+export const groupSize = (family, mode) => records
     .filter(record => (record.family === family || record.alsoIn?.includes(family)) &&
         !!record.image && !record.hidden && !record.hiddenIn?.includes(mode) && !!record.urls?.[mode])
     .length;
@@ -29,9 +33,7 @@ export const groupSize = (family, mode) => fs.readdirSync(CATALOG)
  * @param {String} mode
  * @returns {Object[]}
  */
-export const mobilePublished = mode => fs.readdirSync(CATALOG)
-    .filter(file => file.endsWith('.json') && file !== 'index.json')
-    .flatMap(file => JSON.parse(fs.readFileSync(new URL(file, CATALOG), 'utf8')))
+export const mobilePublished = mode => records
     .filter(record => record.environments?.includes('Mobile') &&
         !!record.image && !record.hidden && !record.hiddenIn?.includes(mode) && !!record.urls?.[mode]);
 
@@ -48,6 +50,7 @@ export const PORTAL    = '/apps/portal/index.html',
              // The Portal boots on Neo Dark here, and every local launch link names the Portal's theme
              THEME     = '?theme=neo-theme-neo-dark',
              GROUPS    = [
+                 ...(groupSize(editionFamily, 'dist_prod') ? ['New in Preview 01'] : []),
                  'Apps', 'Grid & Table', 'Trees', 'Lists & Galleries', 'Charts, Canvas & Maps',
                  'Calendar', 'Scheduler', 'Gantt', 'Task Board',
                  'Dashboard & Docking', 'Tabs', 'Containers & Layouts', 'Dialogs & Overlays',

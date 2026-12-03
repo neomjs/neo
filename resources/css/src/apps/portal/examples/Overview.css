@@ -69,6 +69,17 @@
             font-size  : 14px;
             font-weight: 400;
         }
+
+        .portal-examples-edition-link {
+            align-items: center;
+            color: var(--neo-portal-examples-accent-color);
+            display: inline-flex;
+            font-size: 15px;
+            font-weight: 600;
+            min-height: 24px;
+            text-decoration: underline;
+            text-underline-offset: .2em;
+        }
     }
 
     .portal-examples-overview-cards {
@@ -131,6 +142,9 @@
 
         .portal-examples-overview-start {
             margin-top: 12px;
+
+            &:has(.portal-examples-edition-link) {margin-top: 8px;}
+            .portal-examples-overview-heading {row-gap: 0;}
 
             .portal-examples-overview-heading small {
                 display: none;
