@@ -1,10 +1,10 @@
 :root .neo-theme-cyberpunk { /* .neo-textfield */
     --neo-textfield-alert-color                    : var(--neo-color-text-brand);
-    --neo-textfield-border-color                   : #5c7a99;
+    --neo-textfield-border-color                   : var(--neo-color-border-strong);
     --neo-textfield-border-color-alert             : var(--neo-color-border-brand);
     --neo-textfield-border-color-disabled          : var(--neo-color-border-default);
-    --neo-textfield-border-color-hover           : color-mix(in srgb, var(--neo-color-border-accent) 65%, var(--neo-color-border-default));
-    --neo-textfield-border-radius                  : 2px;
+    --neo-textfield-border-color-hover             : color-mix(in srgb, var(--neo-color-border-accent) 65%, var(--neo-color-border-default));
+    --neo-textfield-border-radius                  : 0;
     --neo-textfield-border-width                   : 1px;
     --neo-textfield-input-background-color         : var(--neo-color-background-canvas);
     --neo-textfield-input-background-color-disabled: var(--neo-color-background-canvas);

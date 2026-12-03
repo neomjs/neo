@@ -2,5 +2,5 @@
     --neo-carousel-background-color      : transparent;
     --neo-carousel-inner-background-color: var(--neo-color-background-accent);
     --neo-carousel-inner-color           : transparent;
-    --neo-carousel-inner-border-radius   : 5px;
+    --neo-carousel-inner-border-radius   : 0;
 }
