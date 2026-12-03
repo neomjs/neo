@@ -1789,36 +1789,36 @@ class GridContainer extends BaseContainer {
      */
     async passSizeToBody(silent=false) {
         let me                    = this,
+            generation            = me.passSizeToBodyGeneration = (me.passSizeToBodyGeneration || 0) + 1,
             {headerToolbar, view} = me,
-            containerRect, headerRect, viewRect;
+            containerRect, headerRect, scrollbar, viewRect;
 
         // `view` resolves nothing once the grid is gone, as a late (buffered) resize delivery can find it
-        if (!view || me.isDestroyed) {
-            return
+        for (let attempt = 0; attempt < 20; attempt++) {
+            if (!view || me.isDestroyed || generation !== me.passSizeToBodyGeneration) return;
+
+            [containerRect, headerRect, viewRect] = await me.getLayoutRect([me.id, headerToolbar.id, view.id]);
+
+            if (me.isDestroyed || generation !== me.passSizeToBodyGeneration || !containerRect || (containerRect.height === 0 && containerRect.width === 0)) return;
+            if (containerRect.height !== headerRect.height) break;
+            if (attempt === 19) return;
+
+            await me.timeout(100).catch(err => {
+                if (err !== Neo.isDestroyed) throw err
+            })
         }
 
-        [containerRect, headerRect, viewRect] = await me.getLayoutRect([me.id, headerToolbar.id, view.id]);
+        // The view and scrollbar share the positioned grid as their offset parent. Layout coordinates
+        // also stay valid while an ancestor presents a transformed dock transition.
+        scrollbar = me.verticalScrollbar;
+        scrollbar && (scrollbar.style = {...scrollbar.style, top: `${viewRect.top}px`, height: `${viewRect.height}px`, bottom: 'auto'});
 
-        // delay for slow connections, where the container-sizing is not done yet
-        if (containerRect.height === headerRect.height) {
-            await me.timeout(100);
-            await me.passSizeToBody(silent)
-        } else {
-            // The view and scrollbar share the positioned grid as their offset parent. Layout coordinates
-            // also stay valid while an ancestor presents a transformed dock transition.
-            const scrollbar = me.verticalScrollbar;
-            if (scrollbar) {
-                scrollbar.style = {...scrollbar.style, top: `${viewRect.top}px`, height: `${viewRect.height}px`, bottom: 'auto'}
-            }
-            let config = {
-                // The view's own height: the container's also holds its borders, the header, the footer and the
-                // horizontal scrollbar below the view
-                availableHeight: viewRect.height,
-                containerWidth : containerRect.width
-            };
-
-            me.view.bodies.forEach(body => body[silent ? 'setSilent' : 'set'](config))
-        }
+        // The view's own height: the container's also holds its borders, the header, the footer and the
+        // horizontal scrollbar below the view
+        me.view.bodies.forEach(body => body[silent ? 'setSilent' : 'set']({
+            availableHeight: viewRect.height,
+            containerWidth : containerRect.width
+        }))
     }
 
     /**

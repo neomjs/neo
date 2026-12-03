@@ -1717,6 +1717,7 @@ class Workspace extends Container {
         me.dockPreviewProducer?.destroy();
         me.dockPreviewProducer = null;
         me.dockHeaderActionPolicy?.destroy();
+        me.projectionCycle?.retire();
         me.refreshPromise = null;
         super.destroy(...args)
     }
@@ -2492,7 +2493,7 @@ class Workspace extends Container {
 
         // The cycle's own record (see {@link #projectionCycle}), handed to the refresh beside the options
         // rather than inside them: the options are a consumer-visible contract, the cycle is not.
-        const cycle = me.projectionCycle = Neo.create(ProjectionCycle, {predecessorTiming: ProjectionCycle.timingOf(me.projectionCycle, me.refreshPromise), waitedForTail: Boolean(me.refreshPromise)});
+        const cycle = me.projectionCycle = ProjectionCycle.replace(me.projectionCycle, me.refreshPromise);
 
         // Header truth is written at the commit boundary: every leaf self-diffs, so the bindings
         // whose inputs this commit changed re-evaluate now — a lock reaches its header, its pane and
@@ -2512,8 +2513,7 @@ class Workspace extends Container {
 
         const projectionAbort = me.projectionAbort = new AbortController();
 
-        me.refreshPromise = cycle.run(tail, me, () => me.refreshDockWorkspace(tabInsertDescriptor, document, refreshOptions, cycle, projectionAbort));
-        return me.refreshPromise
+        return me.refreshPromise = cycle.run(tail, me, () => me.refreshDockWorkspace(tabInsertDescriptor, document, refreshOptions, cycle, projectionAbort))
     }
 
     /**
