@@ -156,30 +156,45 @@
         margin         : 1em 0;
         overflow       : hidden;
         width          : 100%;
+    }
 
-        th, td {
-            border-block-end : 1px solid var(--neo-markdown-table-border);
-            border-inline-end: 1px solid var(--neo-markdown-table-border);
-            max-width        : 48ch;
-            overflow-wrap    : anywhere;
-            padding          : 8px 12px;
-            text-align       : start;
-            vertical-align   : top;
-        }
+    /* Keep table-cell rules as direct arms under .neo-markdown-component rather than nested inside the
+       grouped table list above, so `> table td` retains (0,1,2) specificity instead of inheriting :is()'s (0,2,2). */
+    .neo-frontmatter-table th,
+    .neo-frontmatter-table td,
+    > table th,
+    > table td,
+    .neo-markdown-table-wrapper > table th,
+    .neo-markdown-table-wrapper > table td {
+        border-block-end : 1px solid var(--neo-markdown-table-border);
+        border-inline-end: 1px solid var(--neo-markdown-table-border);
+        max-width        : 48ch;
+        overflow-wrap    : anywhere;
+        padding          : 8px 12px;
+        text-align       : start;
+        vertical-align   : top;
+    }
 
-        th:last-child,
-        td:last-child {
-            border-inline-end: none;
-        }
+    .neo-frontmatter-table th:last-child,
+    .neo-frontmatter-table td:last-child,
+    > table th:last-child,
+    > table td:last-child,
+    .neo-markdown-table-wrapper > table th:last-child,
+    .neo-markdown-table-wrapper > table td:last-child {
+        border-inline-end: none;
+    }
 
-        tr:last-child td {
-            border-block-end: none;
-        }
+    .neo-frontmatter-table tr:last-child td,
+    > table tr:last-child td,
+    .neo-markdown-table-wrapper > table tr:last-child td {
+        border-block-end: none;
+    }
 
-        th {
-            background-color: var(--neo-markdown-table-header-background-color);
-            font-weight     : bold;
-        }
+    .neo-frontmatter-table th,
+    > table th,
+    .neo-markdown-table-wrapper > table th {
+        background-color: var(--neo-markdown-table-header-background-color);
+        font-weight     : bold;
     }
 
     .neo-markdown-table-wrapper {
