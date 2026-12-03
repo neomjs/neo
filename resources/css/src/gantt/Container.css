@@ -141,9 +141,46 @@
 
     .neo-timeline-bar {
         &.neo-gantt-bar-summary {
-            background  : var(--neo-gantt-summary-background);
-            border-color: var(--neo-gantt-summary-border-color);
-            font-weight : 600;
+            background   : transparent;
+            border       : 0;
+            border-radius: 0;
+            box-shadow   : none;
+            color        : var(--neo-gantt-label-color);
+            font-weight  : 600;
+            overflow     : visible;
+            padding      : 0;
+
+            /* Keep the original hit box. The spine shares the row centre with dependency ports. */
+            .neo-gantt-summary-bracket {
+                --neo-gantt-summary-tip: min(50%, var(--neo-gantt-summary-cap-size));
+
+                background    : color-mix(in srgb, var(--neo-gantt-summary-border-color) 65%, var(--neo-gantt-summary-background));
+                border-radius : 2px 2px 0 0;
+                clip-path     : polygon(0 0, 100% 0, 100% 100%, calc(100% - var(--neo-gantt-summary-tip)) 50%, var(--neo-gantt-summary-tip) 50%, 0 100%);
+                height        : min(66.6667%, calc(2 * var(--neo-gantt-summary-cap-size)));
+                inset-inline  : 0;
+                overflow      : hidden;
+                pointer-events: none;
+                position      : absolute;
+                top           : 50%;
+                transform     : translateY(-25%);
+            }
+
+            .neo-timeline-bar-progress {
+                background: var(--neo-gantt-summary-progress-color);
+            }
+
+            .neo-timeline-bar-label {
+                box-sizing    : border-box;
+                line-height   : 1;
+                padding-inline: min(4px, 5%);
+                transform     : translateY(calc(-50% - var(--neo-gantt-summary-cap-size) / 2 - 1px));
+            }
+
+            &.neo-timeline-bar-highlighted {
+                --neo-gantt-summary-border-color  : var(--neo-gantt-highlight-color);
+                --neo-gantt-summary-progress-color: var(--neo-gantt-highlight-color);
+            }
         }
 
         &.neo-gantt-bar-milestone {
@@ -220,10 +257,13 @@ body:has(.neo-gantt.neo-is-dragging) .neo-gantt.neo-is-dragging {
 .neo-gantt-task-proxy {
     box-shadow: var(--neo-gantt-task-proxy-box-shadow);
 
-    &:has(> .neo-gantt-bar-milestone) {
+    &:has(> .neo-gantt-bar-summary, > .neo-gantt-bar-milestone) {
         background: transparent;
         box-shadow: none;
-        filter    : var(--neo-gantt-task-proxy-milestone-filter);
+    }
+
+    &:has(> .neo-gantt-bar-milestone) {
+        filter: var(--neo-gantt-task-proxy-milestone-filter);
     }
 }
 

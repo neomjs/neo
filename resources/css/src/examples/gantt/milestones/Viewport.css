@@ -72,11 +72,10 @@
             }
 
             &.is-phase::before {
-                background   : var(--neo-gantt-summary-background);
-                border       : 1px solid var(--neo-gantt-summary-border-color);
-                border-radius: 2px;
-                height       : 7px;
-                width        : 16px;
+                background: var(--neo-gantt-summary-border-color);
+                clip-path : polygon(0 0, 100% 0, 100% 100%, 75% 50%, 25% 50%, 0 100%);
+                height    : 8px;
+                width     : 16px;
             }
         }
 
@@ -210,9 +209,7 @@
             }
 
             &.neo-gantt-bar-summary {
-                border-radius: 3px;
                 height       : 10px !important;
-                padding      : 0;
                 top          : calc(50% - 5px) !important;
 
                 .neo-timeline-bar-progress,

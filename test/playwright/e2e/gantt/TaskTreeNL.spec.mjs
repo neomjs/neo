@@ -50,12 +50,23 @@ test.describe('Gantt task tree example', () => {
         }).toEqual(['2026-11-09T00:00:00.000Z', '2026-11-15T00:00:00.000Z', 45]);
         await expect(phase.locator('[data-field="percentDone"]')).toHaveText('45%');
         const initialWidth = (await bar.boundingBox()).width;
+        const bracket      = bar.locator('.neo-gantt-summary-bracket');
+        await expect(bracket).toHaveCSS('clip-path', /^polygon\(/);
+        await expect(bar).toHaveAccessibleName(/Prepare gallery/);
+        await bar.focus();
+        await expect(bar).toBeFocused();
+        expect(await bar.evaluate(node => {
+            const box = node.getBoundingClientRect();
+            return document.elementFromPoint(box.x + box.width / 2, box.bottom - 1)?.closest('.neo-timeline-bar') === node
+        })).toBe(true);
 
         await expect(toggle).toHaveClass(/is-expanded/);
         await toggle.click();
         await expect(toggle).toHaveClass(/is-collapsed/);
         await expect(page.locator('.neo-tree-content', {hasText: 'Focus lighting'})).toHaveCount(0);
         await expect(bar).toBeVisible();
+        const progress = await bracket.locator('.neo-timeline-bar-progress').evaluate(node => parseFloat(node.style.width));
+        expect(progress).toBeCloseTo((await read('build')).percentDone, 3);
         await toggle.click();
         await expect(toggle).toHaveClass(/is-expanded/);
         await expect(page.locator('.neo-tree-content', {hasText: 'Focus lighting'})).toBeVisible();

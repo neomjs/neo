@@ -25,7 +25,14 @@ class Column extends TimelineColumn {
         let record = descriptor.bar,
             grid   = context.gridContainer,
             node   = super.buildBarVdom(descriptor, context, !grid?.store?.isDerivedParent(record));
-        if (record.isLeaf === false) node.cls.push('neo-gantt-bar-summary');
+        if (record.isLeaf === false) {
+            node.cls.push('neo-gantt-bar-summary');
+            // Clip the existing progress fill to the bracket without clipping labels, handles or the link terminal.
+            let progress = node.cn.findIndex(child => child.cls?.includes('neo-timeline-bar-progress')),
+                bracket  = {id: node.id + '__bracket', cls: ['neo-gantt-summary-bracket'], 'aria-hidden': 'true'};
+            if (progress !== -1) bracket.cn = node.cn.splice(progress, 1);
+            node.cn.unshift(bracket)
+        }
         if (record.isLeaf !== false && record.milestone) {
             let half = DependencyLayer.milestoneHalfSize(grid?.rowHeight),
                 size = half * 2;
