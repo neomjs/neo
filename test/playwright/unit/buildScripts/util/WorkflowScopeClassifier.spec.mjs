@@ -1088,6 +1088,7 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
         // the three shapes a location list notices.
         {file: 'resources/css/src/dashboard/Container.css',          why: 'builds into the theme the dock paint and geometry arms measure'},
         {file: 'test/playwright/externalBrainSelection.mjs',         why: 'imported by playwright.config.e2e.mjs — it decides the ignored population'},
+        {file: 'test/playwright/e2eSelectionPolicy.json',            why: 'declares the selected and intentionally excluded E2E paths'},
         {file: 'test/playwright/resolveFreePort.mjs',                why: 'imported by playwright.config.e2e.mjs — it picks the server port'},
         {file: 'test/playwright/util/RmaHelpers.mjs',                why: 'imported by the shared fixtures every spec builds on'},
         {file: 'test/playwright/e2e/globalSetup.mjs',                why: 'the first half of the tier\'s own webServer.command'},

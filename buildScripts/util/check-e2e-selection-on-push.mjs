@@ -1,17 +1,15 @@
-import {execFileSync}                      from 'node:child_process';
-import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
-import {tmpdir}                            from 'node:os';
-import {join, sep}                         from 'node:path';
-import {pendingRanges}                     from './check-spec-retirement.mjs';
-import {SPEC_DIR}                          from './e2eSpecReach.mjs';
-import isEntryModule                       from './isEntryModule.mjs';
+import {execFileSync}                                                from 'node:child_process';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir}                                                      from 'node:os';
+import {dirname, join}                                               from 'node:path';
+import {pendingRanges}                                               from './check-spec-retirement.mjs';
+import {assertSelectionFloor}                                        from './e2eSelectionFloor.mjs';
+import {SPEC_DIR}                                                    from './e2eSpecReach.mjs';
+import isEntryModule                                                 from './isEntryModule.mjs';
 
-const selector      = 'buildScripts/util/e2eCiSelection.mjs',
-      eligibility   = 'test/playwright/externalBrainSelection.mjs',
-      rulePaths     = [selector, eligibility, 'buildScripts/util/e2eSpecReach.mjs'],
-      snapshotPaths = [...rulePaths, 'buildScripts/util/e2eEngineDurations.json', 'buildScripts/util/isEntryModule.mjs'],
-      isSpec        = path => path.startsWith(SPEC_DIR) && path.endsWith('.spec.mjs'),
-      relevant      = path => isSpec(path) || rulePaths.includes(path);
+const policyPath = 'test/playwright/e2eSelectionPolicy.json',
+      isSpec     = path => path.startsWith(SPEC_DIR) && path.endsWith('.spec.mjs'),
+      relevant   = path => isSpec(path) || path === policyPath;
 
 /**
  * @summary Returns branch candidates whose compared trees have an E2E inventory or policy change.
@@ -28,15 +26,68 @@ function candidatesForPush(payload, git) {
 
     for (const range of pendingRanges(branchUpdates.join('\n'))) {
         const [base, head] = range.split('..'),
-              comparison   = base === 'origin/dev' ? `${base}...${head}` : range,
-              changed      = git(['diff', '--name-only', '--no-renames', '-z', comparison, '--', SPEC_DIR, ...rulePaths]).split('\0');
+              before       = base === 'origin/dev' ? git(['merge-base', base, head]).trim() : base,
+              changed      = git(['diff', '--name-only', '--no-renames', '-z', before, head, '--', SPEC_DIR, policyPath]).split('\0');
 
-        if (changed.some(relevant)) {
+        // Branches that predate the manifest still have their original hosted check.
+        // Including the old tree keeps a deletion of the policy itself in scope.
+        if (changed.some(relevant) && (git(['ls-tree', '--name-only', head, '--', policyPath]) ||
+                                      git(['ls-tree', '--name-only', before, '--', policyPath]))) {
             candidates.add(head)
         }
     }
 
     return [...candidates]
+}
+
+/**
+ * @summary Materializes raw spec blobs, without interpreting files or applying checkout filters.
+ * @param {String} head
+ * @param {String} tree
+ * @param {Function} git
+ * @private
+ */
+function writeCommittedSpecs(head, tree, git) {
+    const specs = git(['ls-tree', '-r', '-z', head, '--', SPEC_DIR]).split('\0').flatMap(entry => {
+        const boundary           = entry.indexOf('\t'),
+              spec               = entry.slice(boundary + 1),
+              [mode, type, hash] = entry.slice(0, boundary).split(' ');
+
+        if (!isSpec(spec)) return [];
+
+        if (!['100644', '100755'].includes(mode) || type !== 'blob') {
+            throw new Error(`The E2E spec ${spec} must be a regular file in the pushed tree.`)
+        }
+
+        return [{hash, spec}]
+    });
+
+    if (!specs.length) return;
+
+    const blobs = git(['cat-file', '--batch'], {
+        encoding : null,
+        input    : specs.map(({hash}) => hash + '\n').join(''),
+        maxBuffer: 64 * 1024 * 1024
+    });
+    let offset = 0;
+
+    for (const {hash, spec} of specs) {
+        const headerEnd                = blobs.indexOf(10, offset),
+              [actualHash, type, size] = blobs.toString('utf8', offset, headerEnd).split(' '),
+              start                    = headerEnd + 1,
+              sizeBytes                = Number(size),
+              end                      = start + sizeBytes,
+              file                     = join(tree, spec);
+
+        if (actualHash !== hash || type !== 'blob' || !Number.isSafeInteger(sizeBytes) ||
+            sizeBytes < 0 || blobs[end] !== 10) {
+            throw new Error(`Could not read the committed content for ${spec}.`)
+        }
+
+        mkdirSync(dirname(file), {recursive: true});
+        writeFileSync(file, blobs.subarray(start, end));
+        offset = end + 1
+    }
 }
 
 /**
@@ -46,22 +97,16 @@ function candidatesForPush(payload, git) {
  * @private
  */
 function checkCandidate(head, git) {
-    const tree = mkdtempSync(join(tmpdir(), 'neo-e2e-push-')),
-          env  = {...process.env, GIT_INDEX_FILE: join(tree, 'index')};
+    const tree = mkdtempSync(join(tmpdir(), 'neo-e2e-push-'));
 
     try {
-        const paths = git(['ls-tree', '-r', '-z', '--name-only', head, '--', SPEC_DIR, ...snapshotPaths])
-            .split('\0').filter(path => isSpec(path) || snapshotPaths.includes(path));
+        const policy = JSON.parse(git(['show', `${head}:${policyPath}`]));
 
-        git(['read-tree', head], {env});
-        git(['checkout-index', '--prefix=' + tree + sep, '-z', '--stdin'], {env, input: paths.join('\0') + '\0'});
-
-        // The same CLI runs in GitHub Actions. Its imports and spec files here are all from this ref.
-        try {
-            execFileSync(process.execPath, [join(tree, selector), '--paths'], {cwd: tree, encoding: 'utf8'})
-        } catch (error) {
-            throw new Error(`${head.slice(0, 12)}: ${error.stderr?.trim() || error.message}`)
-        }
+        writeCommittedSpecs(head, tree, git);
+        // The candidate supplies data only, and the same local validator powers CI.
+        assertSelectionFloor(tree, policy)
+    } catch (error) {
+        throw new Error(`${head.slice(0, 12)}: ${error.message}`)
     } finally {
         rmSync(tree, {recursive: true, force: true})
     }

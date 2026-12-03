@@ -5,7 +5,7 @@ import os             from 'node:os';
 import path           from 'node:path';
 
 const engineRoot  = path.resolve(import.meta.dirname, '../../../../..');
-const registry    = 'buildScripts/util/e2eCiSelection.mjs';
+const registry    = 'test/playwright/e2eSelectionPolicy.json';
 const fixtureSpec = 'test/playwright/e2e/rendering/OriginalSelectionWitness.spec.mjs';
 const renamedSpec = 'test/playwright/e2e/rendering/PushedRangeWitness.spec.mjs';
 const ignoredSpec = 'test/playwright/e2e/rendering/UntrackedDifferentWitness.spec.mjs';
@@ -44,7 +44,7 @@ test('pre-push validates changed E2E registrations in the pushed commit', () => 
         git(['config', 'core.hooksPath', hooks]);
         git(['remote', 'add', 'origin', remote]);
 
-        for (const rel of ['buildScripts/util', 'test/playwright/e2e', 'test/playwright/externalBrainSelection.mjs']) {
+        for (const rel of ['buildScripts/util', 'test/playwright/e2e', registry]) {
             const dest = path.join(repo, rel);
 
             fs.mkdirSync(path.dirname(dest), {recursive: true});
@@ -58,12 +58,29 @@ test('pre-push validates changed E2E registrations in the pushed commit', () => 
         write('.gitignore', 'node_modules');
         write(fixtureSpec, '// Registered fixture spec\n');
 
-        const selection = fs.readFileSync(path.join(repo, registry), 'utf8');
+        const selection = JSON.parse(fs.readFileSync(path.join(repo, registry), 'utf8'));
 
-        write(registry, selection.replace('export const RUN_PATHS = [', `export const RUN_PATHS = [\n    '${fixtureSpec}',`));
+        fs.rmSync(path.join(repo, registry));
         git(['add', '.']);
+        commit('test(ci): establish pre-manifest fixture (#23261)');
+        const legacy = git(['rev-parse', 'HEAD']);
+
+        selection.runPaths.push(fixtureSpec);
+        write(registry, JSON.stringify(selection));
+        git(['add', registry]);
         commit('test(ci): establish push fixture (#23261)');
         git(['-c', `core.hooksPath=${empty}`, 'push', 'origin', 'dev:dev']);
+
+        git(['switch', '-c', 'legacy-selection', legacy]);
+        const legacySpec = 'test/playwright/e2e/rendering/LegacySelectionWitness.spec.mjs';
+
+        write(legacySpec, '// A branch that predates the local policy\n');
+        git(['add', legacySpec]);
+        commit('test(ci): change a pre-manifest branch (#23261)');
+        const legacyPush = push('legacy-selection');
+
+        expect(legacyPush.status, legacyPush.stderr).toBe(0);
+        git(['switch', 'dev']);
         git(['switch', '-c', 'selection-witness']);
 
         write('README.md', 'Unrelated source change\n');
@@ -85,18 +102,29 @@ test('pre-push validates changed E2E registrations in the pushed commit', () => 
             expect(rejected.stderr).toContain(`Stale RUN_PATHS entries: ${fixtureSpec}.`)
         }
 
-        const original = fs.readFileSync(path.join(repo, registry), 'utf8');
+        const selector = 'buildScripts/util/e2eCiSelection.mjs',
+              original = fs.readFileSync(path.join(repo, registry), 'utf8');
 
         write(registry, original.replace(fixtureSpec, renamedSpec));
-        git(['add', registry]);
+        write(selector, 'throw new Error("The pushed selector must not execute");\n');
+        git(['add', registry, selector]);
         commit('test(ci): register the renamed fixture spec (#23261)');
         write(registry, original);
 
         for (const ref of ['selection-witness', 'selection-witness:new-branch']) {
+            if (ref.includes(':')) write(registry, '{unfinished local edit');
+
             const accepted = push(ref);
 
             expect(accepted.status, accepted.stderr).toBe(0)
         }
+
+        git(['rm', '-f', registry]);
+        commit('test(ci): remove the committed selection policy (#23261)');
+        const missingPolicy = push('selection-witness');
+
+        expect(missingPolicy.status).not.toBe(0);
+        expect(missingPolicy.stderr).toContain(registry)
     } finally {
         fs.rmSync(root, {recursive: true, force: true})
     }

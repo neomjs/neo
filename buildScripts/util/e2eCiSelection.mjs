@@ -1,8 +1,14 @@
-import {existsSync, readdirSync, readFileSync}                     from 'fs';
-import {join, relative, sep}                                       from 'path';
-import {selectExternalBrainSpecs}                                  from '../../test/playwright/externalBrainSelection.mjs';
+import {existsSync, readFileSync}                                  from 'node:fs';
+import {join}                                                      from 'node:path';
+import policy                                                      from '../../test/playwright/e2eSelectionPolicy.json' with {type: 'json'};
 import {entryOf, FOUNDATION, RUNTIME_LOADING, SPEC_DIR, specReach} from './e2eSpecReach.mjs';
-import isEntryModule                                               from './isEntryModule.mjs';
+import {
+    assertSelectionFloor as checkSelectionFloor,
+    enginePaths as selectedEnginePaths,
+    localOnlyAccount as selectionLocalOnlyAccount,
+    populations as selectionPopulations
+} from './e2eSelectionFloor.mjs';
+import isEntryModule from './isEntryModule.mjs';
 
 /**
  * @summary The one place that decides which e2e specs the CI tier runs, and the one place that
@@ -36,173 +42,14 @@ import isEntryModule                                               from './isEnt
  * which is the same false reassurance as an undeclared exclusion wearing better clothes.
  */
 
-/**
- * Spec paths the CI tier executes, relative to the repository root. Directories expand to every
- * spec beneath them; individual files are named where a sibling in the same directory is excluded.
- * @member {String[]} RUN_PATHS
- */
-export const RUN_PATHS = [
-    'test/playwright/e2e/board',
-    'test/playwright/e2e/code',
-    'test/playwright/e2e/colors',
-    'test/playwright/e2e/component',
-    'test/playwright/e2e/core',
-    'test/playwright/e2e/dashboard',
-    'test/playwright/e2e/desktop',
-    'test/playwright/e2e/dialog',
-    'test/playwright/e2e/finance',
-    'test/playwright/e2e/form',
-    'test/playwright/e2e/gantt',
-    'test/playwright/e2e/grid',
-    'test/playwright/e2e/list',
-    'test/playwright/e2e/menu',
-    'test/playwright/e2e/neural-link',
-    'test/playwright/e2e/popover',
-    'test/playwright/e2e/portal',
-    'test/playwright/e2e/realworld',
-    'test/playwright/e2e/rendering/ButtonBaseNL.spec.mjs',
-    'test/playwright/e2e/rendering/CalendarBasicExample.spec.mjs',
-    'test/playwright/e2e/rendering/CalendarMonthEventDrag.spec.mjs',
-    'test/playwright/e2e/rendering/CalendarMonthRollover.spec.mjs',
-    'test/playwright/e2e/rendering/CalendarPhoneAndFold.spec.mjs',
-    'test/playwright/e2e/rendering/CalendarTimedEventOverlap.spec.mjs',
-    'test/playwright/e2e/rendering/CalendarWeekViewSwitch.spec.mjs',
-    'test/playwright/e2e/rendering/CalendarYearExample.spec.mjs',
-    'test/playwright/e2e/rendering/ContextMenuNL.spec.mjs',
-    'test/playwright/e2e/rendering/DeltaCoherenceRegistryNL.spec.mjs',
-    'test/playwright/e2e/rendering/DeltaUpdatesChangeNodeName.spec.mjs',
-    'test/playwright/e2e/rendering/DirectVdomReplyNL.spec.mjs',
-    'test/playwright/e2e/rendering/FocusHistoryMultiWindowNL.spec.mjs',
-    'test/playwright/e2e/rendering/GraphScene.spec.mjs',
-    'test/playwright/e2e/rendering/InputModalityMultiWindow.spec.mjs',
-    'test/playwright/e2e/rendering/MarkdownStreamingCoherenceNL.spec.mjs',
-    'test/playwright/e2e/rendering/MergedChildWindowId.spec.mjs',
-    'test/playwright/e2e/rendering/MountHookIsolation.spec.mjs',
-    'test/playwright/e2e/rendering/NativeSelectNL.spec.mjs',
-    'test/playwright/e2e/rendering/NestedComponentsNL.spec.mjs',
-    'test/playwright/e2e/rendering/RangeSelectorBooking.spec.mjs',
-    'test/playwright/e2e/rendering/ShallowUpdateFlags.spec.mjs',
-    'test/playwright/e2e/rendering/SparseUpdatesNL.spec.mjs',
-    'test/playwright/e2e/rendering/StoreLoadingNL.spec.mjs',
-    'test/playwright/e2e/rendering/TooltipExampleMultiWindow.spec.mjs',
-    'test/playwright/e2e/rendering/TooltipMountFlightNL.spec.mjs',
-    'test/playwright/e2e/rendering/TooltipWindowSequenceNL.spec.mjs',
-    'test/playwright/e2e/rendering/TwoThreadPipelineNL.spec.mjs',
-    'test/playwright/e2e/rendering/ViewTransitionReveal.spec.mjs',
-    'test/playwright/e2e/rendering/WorkerCanvas.spec.mjs',
-    'test/playwright/e2e/rendering/YieldedMoveCoalescingNL.spec.mjs',
-    'test/playwright/e2e/scheduler',
-    'test/playwright/e2e/tab',
-    'test/playwright/e2e/table',
-    'test/playwright/e2e/timeline',
-    'test/playwright/e2e/webdesktop',
-    'test/playwright/e2e/workstation/DockSplitterZoneIdNL.spec.mjs',
-    'test/playwright/e2e/workstation/VesselClosesMidFirstRenderNL.spec.mjs',
-    'test/playwright/e2e/workstation/VesselNativeRouteNL.spec.mjs',
-    'test/playwright/e2e/workstation/WindowGeometryRealChromeNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationCellEditingWindowMoveNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationCrossZoneCueNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationDockFlipResizeNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationDockPreviewSymmetryNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationDockSplitChromeNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationDragAffordancesNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationDragTextSelectionNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationEdgeSplitterNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationFeedKeepsScrollNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationFilmTourNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationFiveBeatNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationFocusedTabOverflowNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationGridRepaintNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationGridUnconstrainedNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationHeaderActionsHoverNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationHeaderStatePopOutNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationHumanPopupOverlapNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationMaximizeOverflowMenuNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationMaximizeTabOverflowNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationMaximizeTabReorderNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationNativePopupOverPopupNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationNativeTitlebarDragNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationNestedColumnResizeNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationOffSocketContractNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationOwnPaneEdgeDropNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationPlanningDeskNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationPopOutHoverSyncNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationPopOutPaneIdentityNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationPopOutSparklinesNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationPopupGridScrollNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationPopupReturnNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationPopupTabDragNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationPopupTargetCloseNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationProductPaletteNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationRailsOutermostNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationReclaimEmbodimentNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationReopenedPopupReturnNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationResidentCardSizingNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationResetSurvivesReloadNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationRootEdgeCornerNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationSplitterGridGeometryNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationStackReturnSplitNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationStarvedTourNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationTabDragHeadersStayNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationTabDragLabelOverlapNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationTabDragSiblingHoldsNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationTabOverflowCapNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationTabPressFocusNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationTabPressInPlaceNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationTabReorderNoFlashNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationTabRestoreNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationTearOutLateReleaseNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationTearOutSourceContinuityNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationTopologyGroupsNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationTourActivationNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationTransferIntoVesselHeaderNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationTwoRootsDragNL.spec.mjs',
-    'test/playwright/e2e/workstation/WorkstationUndoEmptiedPopupNL.spec.mjs'
-];
+/** @member {String[]} RUN_PATHS */
+export const RUN_PATHS = policy.runPaths;
 
-/**
- * Specs deliberately outside {@link RUN_PATHS}, each with the reason it is out and who owns getting
- * it back. `cause` is stated only where it was verified; `observed` records a failure whose cause is
- * NOT established, which is a different and more honest claim.
- * @member {Object[]} EXCLUSIONS
- */
-export const EXCLUSIONS = [{
-    path  : 'test/playwright/e2e/rendering/LivePreviewMultiWindow.spec.mjs',
-    kind  : 'cause',
-    reason: 'parameterised over Dev, Dist Dev and Dist Prod. The 8 Dist arms need built bundles this job does not produce, and that is verified. The 4 Dev arms pass hosted; the 3 that visit `#/learn/benefits/body/FormsEngine` had failed because its code fences waited on a highlight bundle this job did not build',
-    owner : 'this tier — the Dist half needs a production build this job does not run'
-}];
+/** @member {Object[]} EXCLUSIONS */
+export const EXCLUSIONS = policy.exclusions;
 
-/**
- * The Brain-dependent specs, by reason. `testIgnore` deselects them unless a Brain checkout is present, so no CI job
- * runs them, and {@link assertSelectionFloor} holds this list to exactly the specs it deselects: a new Neural Link
- * spec joins `ADAPTER_ELIGIBLE_SPECS` or states here why it stays local. Paths are relative to `test/playwright/e2e`.
- * A class that is debt rather than design names its owner.
- * @member {Object[]} LOCAL_ONLY
- */
-export const LOCAL_ONLY = [{
-    kind  : 'cause',
-    reason: 'They need a real WebSocket Bridge to test sessions, child app connection, writer arbitration and replay cleanup',
-    specs : [
-        'neural-link/ChildappConnect.spec.mjs',
-        'neural-link/Fixture.spec.mjs',
-        'write-guard/DisconnectReleaseNL.spec.mjs',
-        'write-guard/GestureWriterLockNL.spec.mjs',
-        'write-guard/MultiWriterNL.spec.mjs'
-    ]
-}, {
-    kind  : 'cause',
-    reason: 'They import Brain services (`loadNeuralLinkModules`): the instance and component tools, the dock transaction archive and the perspective tools',
-    specs : [
-        'dashboard/DemoBDockTransactionsNL.spec.mjs',
-        'dashboard/DemoBPerspectiveToolsNL.spec.mjs',
-        'dashboard/DockNativeWorkspaceReturnNL.spec.mjs',
-        'neural-link/CreateComponentMultiWindow.spec.mjs',
-        'neural-link/CreateInstance.spec.mjs',
-        'workstation/WorkstationPerspectivesNL.spec.mjs'
-    ]
-}];
+/** @member {Object[]} LOCAL_ONLY */
+export const LOCAL_ONLY = policy.localOnly;
 
 /**
  * What the summary prints before a reason, by its `kind`.
@@ -237,32 +84,12 @@ export const FULL_SHARDS = {engine: 23};
 export const ENGINE_DURATIONS = JSON.parse(readFileSync(new URL('./e2eEngineDurations.json', import.meta.url), 'utf8'));
 
 /**
- * @summary Walks a directory for spec files.
- * @param {String} dir
- * @returns {String[]}
- */
-function walk(dir) {
-    return readdirSync(dir, {withFileTypes: true}).flatMap(entry => entry.isDirectory()
-        ? walk(join(dir, entry.name))
-        : entry.name.endsWith('.spec.mjs') ? [join(dir, entry.name)] : [])
-}
-
-/**
- * @summary The spec files the engine tier executes, relative to the repository root.
- * @description Resolved through the SAME ignore set Playwright applies, because a directory in RUN_PATHS names
- * Brain-dependent specs the config will deselect. Counting what the paths name rather than what the run selects
- * reported 52 against an expected 14 — two different notions of "selected", which is the defect this file exists to
- * remove.
+ * @summary The spec files the Engine tier executes using the shared selection manifest.
  * @param {String} [root=process.cwd()]
  * @returns {String[]}
  */
 export function enginePaths(root = process.cwd()) {
-    const {ignore} = selectExternalBrainSpecs(join(root, 'test/playwright/e2e'));
-
-    return RUN_PATHS.flatMap(path => path.endsWith('.spec.mjs') ? [join(root, path)] : walk(join(root, path)))
-        .filter(file => !ignore.some(pattern => pattern.test(file)))
-        .map(file => relative(root, file))
-        .sort()
+    return selectedEnginePaths(root, policy)
 }
 
 /**
@@ -278,99 +105,30 @@ export function engineSelection({named, root = process.cwd()}) {
 }
 
 /**
- * @summary Resolves the selected paths and the expected Engine population from the same exclusions.
+ * @summary Counts every class in the Engine E2E selection.
  * @param {String} [root=process.cwd()]
  * @returns {Object}
- * @private
- */
-function selectionInventory(root = process.cwd()) {
-    const e2e             = join(root, SPEC_DIR),
-          {ignore, total} = selectExternalBrainSpecs(e2e),
-          relativePath    = file => relative(root, file).split(sep).join('/'),
-          files           = walk(e2e),
-          brainFree       = files.filter(file => !ignore.some(pattern => pattern.test(file))).map(relativePath),
-          named           = new Set(RUN_PATHS.filter(path => path.endsWith('.spec.mjs'))),
-          excluded        = new Set(EXCLUSIONS.map(entry => entry.path)),
-          gpu             = new Set(brainFree.filter(file => file.startsWith(`${SPEC_DIR}workstation/`) &&
-                                                           !named.has(file) && !excluded.has(file))),
-          expected        = new Set(brainFree.filter(file => !gpu.has(file) && !excluded.has(file))),
-          selected        = enginePaths(root).map(file => file.split(sep).join('/'));
-
-    return {
-        counts: {brainFree: total - ignore.length, executed: selected.length, gpu: gpu.size, ignored: ignore.length, total},
-        expected,
-        files : new Set(files.map(relativePath)),
-        selected
-    }
-}
-
-/**
- * @summary Counts every population the reader needs to tell a partial green from a whole one.
- * @param {String} [root=process.cwd()]
- * @returns {{brainFree: Number, executed: Number, gpu: Number, ignored: Number, total: Number}}
  */
 export function populations(root = process.cwd()) {
-    return selectionInventory(root).counts
+    return selectionPopulations(root, policy)
 }
 
 /**
- * @summary Refuses a run whose selected paths differ from the declared Engine population.
- * @description Without it, a path typo or a directory rename shrinks coverage silently and the job
- * still reports green — the failure mode a coverage line alone cannot catch, because it would
- * faithfully report the smaller number. A Brain-gated spec missing from {@link LOCAL_ONLY} is the
- * same loss one step earlier: no CI job would ever run it, and nothing would say so.
+ * @summary Verifies the Engine floor for the configured CI spec inventory.
  * @param {String} [root=process.cwd()]
- * @returns {Number} The executed spec-file count.
- * @throws {Error} When the local-only account or Engine selection disagrees with the specs on disk.
+ * @returns {Number}
  */
 export function assertSelectionFloor(root = process.cwd()) {
-    const {undeclared, stale} = localOnlyAccount(root);
-
-    if (undeclared.length || stale.length) {
-        throw new Error('e2e CI selection: LOCAL_ONLY must name exactly the specs testIgnore deselects. ' +
-            `Undeclared: ${undeclared.join(', ') || 'none'}. Declared but not deselected: ${stale.join(', ') || 'none'}. ` +
-            'No CI job runs a deselected spec, so each joins ADAPTER_ELIGIBLE_SPECS or states why it stays local.')
-    }
-
-    const {counts, expected, files, selected} = selectionInventory(root),
-          {brainFree, executed, gpu}          = counts,
-          expectedCount                       = brainFree - gpu - EXCLUSIONS.length,
-          selectedSet                         = new Set(selected),
-          missing                             = [...expected].filter(file => !selectedSet.has(file)).sort(),
-          stalePaths                          = selected.filter(file => !files.has(file)),
-          unexpected                          = selected.filter(file => files.has(file) && !expected.has(file));
-
-    if (executed !== expectedCount || missing.length || stalePaths.length || unexpected.length) {
-        const details = [
-            missing.length && `Missing from RUN_PATHS: ${missing.join(', ')}.`,
-            stalePaths.length && `Stale RUN_PATHS entries: ${stalePaths.join(', ')}.`,
-            unexpected.length && `Excluded specs selected by RUN_PATHS: ${unexpected.join(', ')}.`
-        ].filter(Boolean);
-
-        throw new Error(`e2e CI selection: expected ${expectedCount} spec files (${brainFree} Brain-free ` +
-            `− ${gpu} GPU − ${EXCLUSIONS.length} excluded) but RUN_PATHS resolves ${executed}. ` +
-            (details.join(' ') || 'Check for duplicate paths or stale exclusion entries.'))
-    }
-
-    return executed
+    return checkSelectionFloor(root, policy)
 }
 
 /**
- * @summary Holds {@link LOCAL_ONLY} against the specs `testIgnore` deselects, both ways.
+ * @summary Compares the local-only manifest with the specs Playwright deselects.
  * @param {String} [root=process.cwd()]
- * @returns {{undeclared: String[], stale: String[]}} Deselected specs no entry names, and named specs the selection
- * does not deselect, relative to `test/playwright/e2e`.
+ * @returns {Object}
  */
 export function localOnlyAccount(root = process.cwd()) {
-    const e2e      = join(root, 'test/playwright/e2e'),
-          {ignore} = selectExternalBrainSpecs(e2e),
-          gated    = walk(e2e).filter(file => ignore.some(pattern => pattern.test(file))).map(file => relative(e2e, file).split(sep).join('/')),
-          declared = LOCAL_ONLY.flatMap(group => group.specs);
-
-    return {
-        undeclared: gated.filter(spec => !declared.includes(spec)).sort(),
-        stale     : declared.filter(spec => !gated.includes(spec)).sort()
-    }
+    return selectionLocalOnlyAccount(root, policy)
 }
 
 /**
