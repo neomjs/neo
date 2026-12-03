@@ -161,20 +161,15 @@
     }
 }
 
-/* A theme may mark a row's leading edge, as a debugger marks its gutter: the selected row, and under a mouse a
-   hovered one. Above locked cells; the edge follows the writing direction. */
-.neo-grid-row.neo-selected::before,
-.neo-mouse .neo-grid-row:not(.neo-selected):is(:hover, .neo-hover)::before {
+/* A theme may mark the selected row's leading edge, as a debugger marks its gutter. Above locked cells; the edge
+   follows the writing direction. */
+.neo-grid-row.neo-selected::before {
     border-inline-start: var(--neo-grid-row-border-inline-start-selected);
     content            : '';
     inset              : 0;
     pointer-events     : none;
     position           : absolute;
     z-index            : 6;
-}
-
-.neo-mouse .neo-grid-row:not(.neo-selected):is(:hover, .neo-hover)::before {
-    border-inline-start: var(--neo-grid-row-border-inline-start-hover);
 }
 
 .neo-selection-cellrowmodel,

@@ -2,9 +2,7 @@
    selected band, as a spreadsheet's active cell does, and the brackets sit 6px in, so the unsaved triangle (10px) keeps
    its corner. */
 :where(.neo-theme-grace-light, .neo-theme-grace-dark) {
-    /* The breakpoint bar: the selected row carries a solid bar in its gutter, and a hovered row a dotted one, so hover
-       survives grayscale without a louder fill. */
-    --neo-grid-row-border-inline-start-hover           : var(--neo-space-1) dotted var(--neo-color-border-strong);
+    /* The breakpoint bar: the selected row carries a bar in its gutter. */
     --neo-grid-row-border-inline-start-selected        : var(--neo-space-1) solid var(--neo-color-focus-ring);
     --neo-grid-cellmodel-cell-background-color-selected: var(--neo-color-background-field);
     --neo-grid-cellmodel-cell-background-selected      :

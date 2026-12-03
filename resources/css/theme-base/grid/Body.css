@@ -8,8 +8,7 @@
     --neo-grid-cell-font-style-modified                       : initial;
     --neo-grid-cell-ismodified-color                          : var(--neo-color-border-warning);
     --neo-grid-cell-ismodified-size                           : 10px;
-    /* A mark on the leading edge of a hovered or selected row, `none` for no mark. */
-    --neo-grid-row-border-inline-start-hover                  : none;
+    /* A mark on the selected row's leading edge, `none` for no mark. */
     --neo-grid-row-border-inline-start-selected               : none;
     /* Background layers over the selected cell's colour; the colour itself stays the variable below. */
     --neo-grid-cellmodel-cell-background-selected             : none;
