@@ -155,7 +155,7 @@
                 --neo-gantt-summary-tip: min(50%, var(--neo-gantt-summary-cap-size));
 
                 background    : color-mix(in srgb, var(--neo-gantt-summary-border-color) 65%, var(--neo-gantt-summary-background));
-                border-radius : 2px 2px 0 0;
+                border-radius : var(--neo-gantt-summary-border-radius) var(--neo-gantt-summary-border-radius) 0 0;
                 clip-path     : polygon(0 0, 100% 0, 100% 100%, calc(100% - var(--neo-gantt-summary-tip)) 50%, var(--neo-gantt-summary-tip) 50%, 0 100%);
                 height        : min(66.6667%, calc(2 * var(--neo-gantt-summary-cap-size)));
                 inset-inline  : 0;

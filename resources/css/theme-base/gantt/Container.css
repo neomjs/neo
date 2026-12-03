@@ -10,6 +10,7 @@
     --neo-gantt-milestone-stroke              : var(--neo-color-border-warning);
     --neo-gantt-summary-background            : light-dark(var(--neo-color-background-accent-subtle), var(--neo-color-text-accent));
     --neo-gantt-summary-border-color          : var(--neo-color-text-accent);
+    --neo-gantt-summary-border-radius         : calc(var(--neo-radius-small) / 2);
     --neo-gantt-summary-cap-size              : var(--neo-space-2);
     --neo-gantt-summary-progress-color        : var(--neo-color-background-accent);
     --neo-gantt-task-proxy-box-shadow         : var(--neo-elevation-2);
