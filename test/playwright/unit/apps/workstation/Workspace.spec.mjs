@@ -806,6 +806,71 @@ test.describe('Workstation.view.Workspace', () => {
         }
     });
 
+    test('film cursor retirement holds removeNode until a not-yet-mounted dot mounts', async () => {
+        const
+            realApplyDeltas = Neo.applyDeltas,
+            workspace       = Neo.create(Workspace, {windowId: Neo.config.windowId}),
+            calls           = [];
+        let resolveMount;
+
+        const cursorDot = {
+            isDestroyed   : false,
+            mounted       : false,
+            mountedPromise: new Promise(resolve => resolveMount = resolve),
+            vdom          : {id: 'film-cursor-2'},
+            windowId      : 'source-window',
+            destroy() {
+                calls.push({type: 'destroy'});
+                this.isDestroyed = true
+            }
+        };
+
+        try {
+            Neo.applyDeltas = (windowId, deltas) => {
+                calls.push({deltas, type: 'remove-dispatched', windowId});
+                return Promise.resolve()
+            };
+
+            const driver     = (await workspace.getController().getTourController()).getGestureDriver(),
+                  retirement = driver.retireFilmCursorDot(cursorDot);
+
+            await new Promise(resolve => setTimeout(resolve, 20));
+
+            expect(calls, 'removeNode must not overtake the initial insertNode').toEqual([]);
+
+            cursorDot.mounted = true;
+            resolveMount(cursorDot);
+
+            await expect(retirement).resolves.toBe(true);
+            expect(calls).toEqual([{
+                deltas  : {action: 'removeNode', id: 'film-cursor-2'},
+                type    : 'remove-dispatched',
+                windowId: 'source-window'
+            }, {
+                type: 'destroy'
+            }]);
+
+            // Another owner destroys a dot while its retirement waits: no delta goes out
+            const lateDot = {
+                ...cursorDot,
+                isDestroyed   : false,
+                mounted       : false,
+                mountedPromise: new Promise(resolve => resolveMount = resolve),
+                vdom          : {id: 'film-cursor-3'}
+            };
+            const lateRetirement = driver.retireFilmCursorDot(lateDot);
+
+            lateDot.isDestroyed = true;
+            resolveMount(lateDot);
+
+            await expect(lateRetirement).resolves.toBe(false);
+            expect(calls).toHaveLength(2)
+        } finally {
+            Neo.applyDeltas = realApplyDeltas;
+            workspace.destroy()
+        }
+    });
+
     test('non-film mode keeps all six cursor retirement boundaries side-effect free', async () => {
         const
             realApplyDeltas = Neo.applyDeltas,
