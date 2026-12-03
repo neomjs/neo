@@ -56,6 +56,18 @@ class Slider extends Component {
          */
         allowCross_: false,
         /**
+         * ID reference(s) for `aria-describedby` on each thumb (scalar string or 2-tuple).
+         * @member {String|String[]|null} ariaDescribedBy_=null
+         * @reactive
+         */
+        ariaDescribedBy_: null,
+        /**
+         * Marks thumb(s) as invalid via `aria-invalid="true"` when `true`.
+         * @member {Boolean} ariaInvalid_=false
+         * @reactive
+         */
+        ariaInvalid_: false,
+        /**
          * Accessible name applied to each thumb (scalar string or `[lowLabel, highLabel]` tuple).
          * @member {String|String[]|null} ariaLabel_=null
          * @reactive
@@ -221,6 +233,24 @@ class Slider extends Component {
      */
     afterSetAllowCross(value, oldValue) {
         oldValue !== undefined && this.reconcileValueWithBounds()
+    }
+
+    /**
+     * @param {String|String[]|null} value
+     * @param {String|String[]|null} oldValue
+     * @protected
+     */
+    afterSetAriaDescribedBy(value, oldValue) {
+        oldValue !== undefined && this.syncVdom()
+    }
+
+    /**
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetAriaInvalid(value, oldValue) {
+        oldValue !== undefined && this.syncVdom()
     }
 
     /**
@@ -553,13 +583,14 @@ class Slider extends Component {
      * @protected
      */
     createThumbVdom(index, displayValue, committedValue, committedValues, isVertical) {
-        let me           = this,
-            pct          = me.getPercentForValue(displayValue),
-            {max, min}   = me.getThumbBounds(index, committedValues),
-            ariaLabel    = Array.isArray(me.ariaLabel) ? me.ariaLabel[index] : me.ariaLabel,
-            ariaLabelled = Array.isArray(me.ariaLabelledBy) ? me.ariaLabelledBy[index] : me.ariaLabelledBy,
-            valueText    = me.valueTextFormatter?.({component: me, thumbIndex: index, value: displayValue}),
-            node         = {
+        let me            = this,
+            pct           = me.getPercentForValue(displayValue),
+            {max, min}    = me.getThumbBounds(index, committedValues),
+            ariaDescribed = Array.isArray(me.ariaDescribedBy) ? me.ariaDescribedBy[index] : me.ariaDescribedBy,
+            ariaLabel     = Array.isArray(me.ariaLabel) ? me.ariaLabel[index] : me.ariaLabel,
+            ariaLabelled  = Array.isArray(me.ariaLabelledBy) ? me.ariaLabelledBy[index] : me.ariaLabelledBy,
+            valueText     = me.valueTextFormatter?.({component: me, thumbIndex: index, value: displayValue}),
+            node          = {
                 'aria-orientation'     : me.orientation,
                 'aria-valuemax'        : String(max),
                 'aria-valuemin'        : String(min),
@@ -572,6 +603,12 @@ class Slider extends Component {
                 tabIndex               : me.disabled ? -1 : 0
             };
 
+        if (ariaDescribed) {
+            node['aria-describedby'] = String(ariaDescribed)
+        }
+        if (me.ariaInvalid) {
+            node['aria-invalid'] = 'true'
+        }
         if (ariaLabel) {
             node['aria-label'] = String(ariaLabel)
         }
