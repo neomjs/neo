@@ -9,6 +9,8 @@
             "Mobile"
         ],
         "image": "devmode/devindex-14.jpg",
+        "hasLightCover": true,
+        "launchThemes": ["neo-theme-neo-light", "neo-theme-neo-dark"],
         "name": "GitHub Meritocracy Index",
         "sourceUrl": "https://github.com/neomjs/devindex",
         "urls": {
