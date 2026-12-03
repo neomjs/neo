@@ -54,6 +54,7 @@
 
     .neo-c-w-column{
         border-right  : 1px solid var(--neo-calendar-week-border-color);
+        container     : neo-calendar-day / inline-size;
         display       : flex;
         flex          : 1 0 calc(100% / 21);
         flex-direction: column;
@@ -96,6 +97,7 @@
             border-color     .15s ease-out,
             color            .15s ease-out,
             height           .4s  ease-out,
+            left             .4s  ease-out,
             top              .4s  ease-out,
             width            .4s  ease-out;
 
@@ -128,6 +130,10 @@
         &.neo-overflow {
             flex-direction: row;
 
+            .neo-event-time:not(.neo-event-end-time) {
+                max-width: 50%;
+            }
+
             .neo-event-end-time {
                 flex: 1 0 100%;
             }
@@ -138,10 +144,20 @@
         }
     }
 
+    @container neo-calendar-day (min-width: 8rem) {
+        .neo-event {
+            --neo-calendar-staggered-inset: 1rem;
+            --neo-calendar-staggered-width: calc(100% - var(--neo-calendar-staggered-inset) - 1px);
+        }
+    }
+
     .neo-event-time,
     .neo-event-title {
+        overflow      : hidden;
         pointer-events: none;
+        text-overflow : ellipsis;
         user-select   : none;
+        white-space   : nowrap;
     }
 
     .neo-event-end-time {
@@ -150,10 +166,7 @@
     }
 
     .neo-event-title {
-        font-weight  : bold;
-        overflow     : hidden;
-        text-overflow: ellipsis;
-        white-space  : nowrap ;
+        font-weight: bold;
     }
 
     &.neo-show-weekends {
