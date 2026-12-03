@@ -43,7 +43,7 @@ class GalleryBook extends Component {
         /**
          * @member {Object} _vdom
          */
-        _vdom: {tag: 'section', tabIndex: 0, cn: []}
+        _vdom: {tag: 'section', tabIndex: 0, 'data-neo-worker-keys': 'ArrowLeft ArrowRight Home End', cn: []}
     }
 
     /**
@@ -249,9 +249,11 @@ class GalleryBook extends Component {
     }
 
     /** @summary Supports arrow and boundary keys while preserving native Enter and Space. */
-    onBookKey({altKey, ctrlKey, key, metaKey}) {
+    onBookKey({altKey, ctrlKey, key, metaKey, path, shiftKey, target}) {
         let me = this;
-        if (altKey || ctrlKey || metaKey) return;
+        if (altKey || ctrlKey || metaKey || shiftKey || target.isContentEditable ||
+            ['input', 'textarea', 'select', 'option'].includes(target.tagName) ||
+            path.find(node => node.data?.neoWorkerKeys)?.id !== me.id) return;
         switch (key) {
             case 'ArrowLeft':  return me.previous();
             case 'ArrowRight': return me.next();

@@ -27,6 +27,50 @@ async function openBook(page, config={}) {
 
 const selected = page => page.evaluate(() => Neo.worker.App.getConfigs({id: 'book', keys: 'pageId'}));
 
+test('Home and End in a Markdown book move the reader without scrolling its article', async ({page}) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.goto('/test/playwright/component/apps/empty-viewport/index.html');
+    await page.locator('#component-test-viewport').waitFor();
+    await page.evaluate(() => Neo.worker.App.loadModule({path: '../component/GalleryBook.mjs'}));
+    const prose = Array.from({length: 35}, (_, i) => '## Section ' + (i + 1) + '\n\nRelease notes.').join('\n\n'),
+          book  = {className: 'Neo.component.GalleryBook', id: 'book', cover: {title: 'Preview edition'}, pages},
+          value = [prose, '```json neo-component\n' + JSON.stringify(book) + '\n```', prose].join('\n\n');
+    await page.evaluate(value => Neo.worker.App.createNeoInstance({
+        importPath: '../component/Markdown.mjs', ntype: 'markdown', parentId: 'component-test-viewport',
+        id        : 'article', width: 900, height: 650, style: {overflowY: 'auto'}, value
+    }), value);
+    const article = page.locator('#article'), reader = page.locator('#book'),
+          scroll  = () => article.evaluate(node => node.scrollTop);
+    await reader.scrollIntoViewIfNeeded();
+    await reader.focus();
+    const position = await scroll();
+    expect(position).toBeGreaterThan(500);
+    await page.evaluate(() => window.addEventListener('keydown', event => {window.bookKeyPrevented = event.defaultPrevented}));
+    await page.keyboard.press('End');
+    await expect.poll(() => selected(page)).toBe(pages.at(-1).id);
+    expect(await page.evaluate(() => window.bookKeyPrevented)).toBe(true);
+    expect(await scroll()).toBe(position);
+    await reader.getByRole('button', {name: 'Contents'}).focus();
+    await page.keyboard.press('Home');
+    await expect.poll(() => selected(page)).toBe(null);
+    expect(await page.evaluate(() => window.bookKeyPrevented)).toBe(true);
+    expect(await scroll()).toBe(position);
+    await page.keyboard.press('Shift+End');
+    expect(await page.evaluate(() => window.bookKeyPrevented)).toBe(false);
+    expect(await selected(page)).toBe(null);
+    await reader.evaluate(node => {
+        const input = document.createElement('input');
+        input.value = 'Draft note';
+        node.append(input);
+        input.focus();
+        input.setSelectionRange(0, 0)
+    });
+    await page.keyboard.press('ArrowRight');
+    expect(await page.evaluate(() => window.bookKeyPrevented)).toBe(false);
+    expect(await reader.locator('input').evaluate(input => input.selectionStart)).toBe(1);
+    expect(await selected(page)).toBe(null)
+});
+
 test('opens the cover, curls and reverses the paper, then commits the next spread', async ({page}) => {
     const book = await openBook(page, {width: 900});
     await book.getByRole('button', {name: 'Open book'}).click();
