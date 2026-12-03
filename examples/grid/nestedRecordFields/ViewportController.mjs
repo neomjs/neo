@@ -71,7 +71,7 @@ class ViewportController extends Component {
         Neo.toast({
             appName : button.appName,
             msg     : 'Select a row to edit a contact.',
-            position: 'bl',
+            position: 'bottom-start',
             windowId: button.windowId
         })
     }
@@ -188,8 +188,8 @@ class ViewportController extends Component {
         Neo.toast({
             appName       : button.appName,
             msg           : theme.endsWith('-light') ? 'Light Theme' : 'Dark Theme',
-            position      : 'tl',
-            slideDirection: 'left',
+            position      : 'top-start',
+            slideDirection: 'start',
             title         : 'Switched Theme',
             windowId      : button.windowId
         })

@@ -1642,9 +1642,6 @@
   "src/component/Timer.mjs": {
     "static-config-order": ["Timer.dimensions_"]
   },
-  "src/component/Toast.mjs": {
-    "compact-jsdoc-loss": ["Toast.positions","Toast.slideDirections"]
-  },
   "src/component/Video.mjs": {
     "local-reactive-tag": ["Video.url_"],
     "missing-config-jsdoc": ["Video.baseCls","Video.className","Video.ntype","Video.url_"],
