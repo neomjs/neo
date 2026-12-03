@@ -78,6 +78,15 @@ test.describe('Neo.component.Markdown linked-cover GalleryBook enhancement (#231
         const startHref = page.url();
 
         await book.getByRole('button', {name: 'Open book'}).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 6');
+        await expect(standalone).toHaveText('Open contents');
+        await expect(standalone).toHaveAttribute(
+            'href',
+            'https://neomjs.com/examples/component/galleryBook/index.html?edition=preview-01&theme=neo-theme-blue-slate-dark&page=contents#spread'
+        );
+        expect(page.url()).toBe(startHref);
+
+        await book.locator('.neo-book-contents-page a.neo-book-chapter-link').first().click();
         await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
         await expect(standalone).toHaveText('Open spread');
         await expect(standalone).toHaveAttribute(
@@ -235,8 +244,8 @@ test.describe('Neo.component.Markdown linked-cover GalleryBook enhancement (#231
               secondBook = books.nth(1);
 
         await firstBook.getByRole('button', {name: 'Open book'}).click();
-        await expect(firstBook.locator('.neo-book-folio')).toHaveText('1–2 / 6');
-        await firstBook.getByRole('button', {name: 'Next'}).click();
+        await expect(firstBook.locator('.neo-book-folio')).toHaveText('Contents / 6');
+        await firstBook.locator('.neo-book-contents-page a.neo-book-chapter-link').nth(1).click();
         await expect(firstBook.locator('.neo-book-folio')).toHaveText('3–4 / 6');
 
         await expect(firstBook.locator('.neo-book-standalone')).toHaveAttribute(
@@ -297,13 +306,13 @@ test.describe('Neo.component.Markdown linked-cover GalleryBook enhancement (#231
         await assertNoEmptyAnchors(article);
 
         await books.first().getByRole('button', {name: 'Open book'}).click();
-        await expect(books.first().locator('.neo-book-folio')).toHaveText('1–2 / 6');
+        await expect(books.first().locator('.neo-book-folio')).toHaveText('Contents / 6');
 
         releaseHeld();
         await heldDone;
 
         await expect(books).toHaveCount(1);
-        await expect(books.first().locator('.neo-book-folio')).toHaveText('1–2 / 6');
+        await expect(books.first().locator('.neo-book-folio')).toHaveText('Contents / 6');
         await expect(fallbacks).toHaveCount(1);
         await expect(fallbacks.first().locator('a')).toHaveAttribute('href', unavailableHref);
         await assertNoEmptyAnchors(article)
@@ -342,6 +351,14 @@ test.describe('Neo.component.Markdown linked-cover GalleryBook enhancement (#231
         const urlBeforeTurn = page.url();
 
         await book.getByRole('button', {name: 'Open book'}).click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('Contents / 6');
+        await expect(book.locator('.neo-book-standalone')).toHaveAttribute(
+            'href',
+            'https://neomjs.com/examples/component/galleryBook/index.html?edition=preview-01&theme=neo-theme-blue-slate-dark&page=contents#spread'
+        );
+        expect(page.url()).toBe(urlBeforeTurn);
+
+        await book.locator('.neo-book-contents-page a.neo-book-chapter-link').first().click();
         await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
         await expect(book.locator('.neo-book-standalone')).toHaveAttribute(
             'href',

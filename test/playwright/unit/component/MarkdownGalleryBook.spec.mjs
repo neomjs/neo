@@ -230,6 +230,14 @@ test.describe('Neo.component.Markdown gallery-book enhancement (#23174)', () => 
         expect(book.cover.title).toBe('Theme studies');
         expect(book.cover.image).toBe('http://localhost:8080/resources/gallery-books/preview-01/images/cover.jpg');
         expect(book.coverStyle).toBe('cloth');
+        expect(book.chapters).toHaveLength(3);
+        expect(book.getResolvedChapters().map(chapter => [chapter.id, chapter.folio])).toEqual([
+            ['blue-slate', 1],
+            ['copper-threshold', 3],
+            ['amber-thread', 5]
+        ]);
+        expect(book.getChapterHref(book.getResolvedChapters()[1]))
+            .toBe(`${standaloneUrl}&page=copper-signal-desk-light`);
         expect(book.pages).toHaveLength(6);
         expect(book.pages[0].href).toBe('http://localhost:8080/apps/finance/index.html?theme=neo-theme-blue-slate-light');
         expect(book.standaloneHref).toBe(standaloneUrl);
@@ -470,6 +478,43 @@ test.describe('Neo.component.Markdown gallery-book enhancement (#23174)', () => 
             book.goToPage(null);
             expect(book.getStandaloneSpreadHref())
                 .toBe('/examples/component/galleryBook/index.html?edition=preview-01&theme=neo-theme-neo-light#top')
+        } finally {
+            book.destroy()
+        }
+    });
+
+    test('GalleryBook resolves chapter folios dynamically across page orders, omits unknown targets, and leaves unchaptered editions without a contents leaf', () => {
+        const reversed = [...editionJson.pages].reverse().map(page => ({...page})),
+              chapters = [
+                  {id: 'ch-alpha', pageId: 'finance-light', title: 'Alpha'},
+                  {id: 'ch-ghost', pageId: 'does-not-exist', title: 'Ghost chapter'},
+                  {id: 'ch-beta', pageId: 'pattern-room-dark', title: 'Beta'}
+              ],
+              book     = Neo.create(GalleryBook, {
+                  appName,
+                  autoInitVnode: false,
+                  autoMount    : false,
+                  chapters,
+                  cover        : {title: 'Order A'},
+                  pages        : editionJson.pages.map(page => ({...page}))
+              });
+
+        try {
+            expect(book.hasContentsPage()).toBe(true);
+            expect(book.getResolvedChapters().map(c => [c.id, c.folio])).toEqual([
+                ['ch-alpha', 1],
+                ['ch-beta', 6]
+            ]);
+
+            book.pages = reversed;
+            expect(book.getResolvedChapters().map(c => [c.id, c.folio])).toEqual([
+                ['ch-alpha', 6],
+                ['ch-beta', 1]
+            ]);
+
+            book.chapters = [];
+            expect(book.hasContentsPage()).toBe(false);
+            expect(book.isValidPageId(GalleryBook.contentsPageId)).toBe(false)
         } finally {
             book.destroy()
         }

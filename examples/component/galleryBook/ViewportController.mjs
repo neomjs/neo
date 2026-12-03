@@ -57,6 +57,18 @@ class ViewportController extends ComponentController {
      */
     lastRoutePage = null
     /**
+     * Last `?theme=` value observed from the route so shareable chapter links preserve the active theme.
+     * @member {String|null} lastRouteTheme=null
+     * @protected
+     */
+    lastRouteTheme = null
+    /**
+     * Normalized chapter records for the currently loaded edition.
+     * @member {Object[]} loadedChapters=[]
+     * @protected
+     */
+    loadedChapters = []
+    /**
      * Optional binding preset declared by the loaded edition's `cover.style`, or `null` when omitted/invalid.
      * @member {String|null} loadedEditionCoverStyle=null
      * @protected
@@ -140,7 +152,6 @@ class ViewportController extends ComponentController {
                 theme    : page.theme || null,
                 title    : page.title || page.id
             })),
-            resolvedPage = me.resolvePageId(requestedPageId, pages),
             label        = edition?.label || me.activeEditionSlug || me.constructor.defaultEdition;
 
         me.loadedEditionCoverStyle = me.normalizeCoverStyle(coverData.style);
@@ -148,11 +159,17 @@ class ViewportController extends ComponentController {
         me.loadedEditionSlug       = me.activeEditionSlug;
         me.loadedPages             = pages;
 
-        let resolvedCover = me.resolveCoverStyle(requestedCoverStyle);
+        let resolvedCover = me.resolveCoverStyle(requestedCoverStyle),
+            routeCover    = resolvedCover === (me.loadedEditionCoverStyle || 'cloth') ? null : resolvedCover,
+            chapters      = me.buildEditionChapters(edition?.chapters, routeCover),
+            resolvedPage  = me.resolvePageId(requestedPageId, pages, chapters);
+
+        me.loadedChapters = chapters;
 
         me.applyLoadedEditionState(resolvedCover);
 
         me.syncBookPage(book, {
+            chapters,
             cover,
             coverStyle: resolvedCover,
             pageId    : resolvedPage,
@@ -187,6 +204,65 @@ class ViewportController extends ComponentController {
         } finally {
             me.syncingFromRoute = false
         }
+    }
+
+    /**
+     * Builds a native shareable host URL for a chapter's starting page, preserving `edition`, `cover`, and `theme`.
+     * @param {String}      pageId     Target page ID for the chapter start.
+     * @param {String|null} coverStyle Active explicit `?cover=` value, or `null` when using the edition default.
+     * @returns {String}
+     * @protected
+     */
+    buildChapterHref(pageId, coverStyle = this.lastRouteCover) {
+        let me  = this,
+            url = new URL(me.getDocumentBase());
+
+        url.search = '';
+
+        if (me.activeEditionSlug) {
+            url.searchParams.set('edition', me.activeEditionSlug)
+        }
+
+        if (coverStyle) {
+            url.searchParams.set('cover', coverStyle)
+        }
+
+        if (pageId) {
+            url.searchParams.set('page', pageId)
+        }
+
+        if (me.lastRouteTheme) {
+            url.searchParams.set('theme', me.lastRouteTheme)
+        }
+
+        return url.href
+    }
+
+    /**
+     * Normalizes optional edition chapters and attaches native host destination URLs for share / open-in-new-tab.
+     * @param {Object[]|undefined} rawChapters Raw `edition.chapters` array.
+     * @param {String|null}        coverStyle  Active explicit `?cover=` value, or `null`.
+     * @returns {Object[]}
+     * @protected
+     */
+    buildEditionChapters(rawChapters, coverStyle = this.lastRouteCover) {
+        if (!Array.isArray(rawChapters)) {
+            return []
+        }
+
+        let me = this;
+
+        return rawChapters
+            .filter(chapter => chapter && typeof chapter.id === 'string' && chapter.id.trim() &&
+                typeof chapter.title === 'string' && chapter.title.trim() &&
+                typeof chapter.pageId === 'string' && chapter.pageId.trim())
+            .map(chapter => ({
+                href    : me.buildChapterHref(chapter.pageId.trim(), coverStyle),
+                id      : chapter.id.trim(),
+                pageId  : chapter.pageId.trim(),
+                subtitle: typeof chapter.subtitle === 'string' && chapter.subtitle.trim() ? chapter.subtitle.trim() : null,
+                title   : chapter.title.trim()
+            }))
     }
 
     /**
@@ -318,6 +394,7 @@ class ViewportController extends ComponentController {
             }
 
             me.loadingEditionSlug      = null;
+            me.loadedChapters          = [];
             me.loadedEditionCoverStyle = null;
             me.loadedEditionLabel      = null;
             me.loadedEditionSlug       = null;
@@ -422,6 +499,11 @@ class ViewportController extends ComponentController {
             book.coverStyle = nextStyle
         }
 
+        if (book && me.loadedChapters.length) {
+            me.loadedChapters = me.buildEditionChapters(me.loadedChapters, routeCover);
+            book.chapters     = me.loadedChapters
+        }
+
         me.getStateProvider().setData({coverStyle: nextStyle});
 
         if (routeCover === me.lastRouteCover) {
@@ -480,12 +562,14 @@ class ViewportController extends ComponentController {
             requestedPageId     = me.normalizeQueryParam(query.page),
             requestedCoverStyle = me.normalizeCoverStyle(query.cover);
 
+        me.lastRouteTheme   = me.normalizeQueryParam(query.theme);
         me.routeInitialized = true;
 
         if (!slug) {
             me.loadGeneration++;
             me.loadingEditionSlug      = null;
             me.pendingRouteStates      = [];
+            me.loadedChapters          = [];
             me.loadedEditionCoverStyle = null;
             me.loadedEditionLabel      = null;
             me.loadedEditionSlug       = null;
@@ -554,10 +638,13 @@ class ViewportController extends ComponentController {
 
         let book          = me.getReference('book'),
             resolvedCover = me.resolveCoverStyle(requestedCoverStyle),
-            resolvedPage  = me.resolvePageId(requestedPageId, me.loadedPages);
+            routeCover    = resolvedCover === (me.loadedEditionCoverStyle || 'cloth') ? null : resolvedCover,
+            chapters      = me.loadedChapters.length ? me.buildEditionChapters(me.loadedChapters, routeCover) : me.loadedChapters,
+            resolvedPage  = me.resolvePageId(requestedPageId, me.loadedPages, chapters);
 
+        me.loadedChapters = chapters;
         me.applyLoadedEditionState(resolvedCover);
-        me.syncBookPage(book, {coverStyle: resolvedCover, pageId: resolvedPage})
+        me.syncBookPage(book, {chapters, coverStyle: resolvedCover, pageId: resolvedPage})
     }
 
     /**
@@ -585,24 +672,33 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * Resolves an incoming `?page=` value to a valid page id or `null` (cover).
+     * Resolves an incoming `?page=` value to a valid page id, opening contents id (when chaptered), or `null` (cover).
      * @param {String|null} requestedPageId Candidate page id from the URL query.
      * @param {Object[]}    pages           Loaded edition page records.
+     * @param {Object[]}    [chapters]      Loaded edition chapter records.
      * @returns {String|null}
      * @protected
      */
-    resolvePageId(requestedPageId, pages) {
+    resolvePageId(requestedPageId, pages, chapters = this.loadedChapters) {
         if (!requestedPageId) {
             return null
         }
 
-        return pages.some(page => page.id === requestedPageId) ? requestedPageId : null
+        if (pages.some(page => page.id === requestedPageId)) {
+            return requestedPageId
+        }
+
+        let hasChapters = Array.isArray(chapters) && chapters.some(chapter =>
+            chapter?.id && chapter?.title && pages.some(page => page.id === chapter.pageId)
+        );
+
+        return hasChapters && requestedPageId === GalleryBook.contentsPageId ? requestedPageId : null
     }
 
     /**
-     * Applies edition, binding, or page state to `GalleryBook` without triggering a loopback `editRoute` write.
+     * Applies edition, chapter, binding, or page state to `GalleryBook` without triggering a loopback `editRoute` write.
      * @param {Neo.component.GalleryBook|null} book    Hosted `GalleryBook` instance.
-     * @param {Object}                         configs Configs to apply (`cover`, `coverStyle`, `pages`, `pageId`).
+     * @param {Object}                         configs Configs to apply (`chapters`, `cover`, `coverStyle`, `pages`, `pageId`).
      * @protected
      */
     syncBookPage(book, configs) {
@@ -617,6 +713,7 @@ class ViewportController extends ComponentController {
         try {
             if ('cover' in configs || 'pages' in configs) {
                 book.set({
+                    chapters  : configs.chapters || [],
                     cover     : configs.cover,
                     coverStyle: configs.coverStyle || 'cloth',
                     pages     : configs.pages
@@ -632,6 +729,10 @@ class ViewportController extends ComponentController {
 
                 if (book.pageId !== nextPage || book.turn) {
                     book.goToPage(nextPage)
+                }
+
+                if ('chapters' in configs && Array.isArray(configs.chapters)) {
+                    book.chapters = configs.chapters
                 }
             }
         } finally {

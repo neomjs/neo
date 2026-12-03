@@ -651,6 +651,20 @@ class Markdown extends Component {
 
             const coverStyle = typeof raw.cover?.style === 'string' ? raw.cover.style.trim() : null;
 
+            const chapters = Array.isArray(raw.chapters)
+                ? raw.chapters
+                    .filter(chapter => chapter && typeof chapter.id === 'string' && chapter.id.trim() &&
+                        typeof chapter.title === 'string' && chapter.title.trim() &&
+                        typeof chapter.pageId === 'string' && chapter.pageId.trim())
+                    .map(chapter => ({
+                        ...(typeof chapter.href === 'string' && chapter.href.trim() ? {href: chapter.href.trim()} : {}),
+                        id    : chapter.id.trim(),
+                        pageId: chapter.pageId.trim(),
+                        ...(typeof chapter.subtitle === 'string' && chapter.subtitle.trim() ? {subtitle: chapter.subtitle.trim()} : {}),
+                        title : chapter.title.trim()
+                    }))
+                : [];
+
             const pages = raw.pages
                 .filter(page => page && typeof page.id === 'string' && page.id)
                 .map(page => ({
@@ -662,7 +676,7 @@ class Markdown extends Component {
                     title   : page.title || page.id
                 }));
 
-            return pages.length ? {cover, coverStyle, id: raw.id, label: raw.label || slug, pages} : null
+            return pages.length ? {chapters, cover, coverStyle, id: raw.id, label: raw.label || slug, pages} : null
         } catch {
             return null
         }
@@ -717,6 +731,7 @@ class Markdown extends Component {
 
                 me.#createRenderComponent(renderId, {
                     ...baseConfigs,
+                    ...(data.chapters?.length ? {chapters: data.chapters.map(chapter => ({...chapter}))} : {}),
                     cover         : {...data.cover},
                     ...(data.coverStyle ? {coverStyle: data.coverStyle} : {}),
                     module        : GalleryBookClass,

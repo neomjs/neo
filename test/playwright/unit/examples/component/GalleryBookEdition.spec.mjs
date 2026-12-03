@@ -7,13 +7,21 @@ const root    = new URL('../../../../../', import.meta.url),
       edition = new URL('resources/gallery-books/preview-01/edition.json', root);
 
 test('Preview 01 pairs six actual plates with the canonical examples in the pictured themes', async () => {
-    const {id, cover, pages, exampleIds} = JSON.parse(await readFile(edition, 'utf8')),
-          {records}                      = await readExampleCatalog(fileURLToPath(new URL('apps/portal/resources/data/examples/', root)));
+    const {id, cover, chapters, pages, exampleIds} = JSON.parse(await readFile(edition, 'utf8')),
+          {records}                                = await readExampleCatalog(fileURLToPath(new URL('apps/portal/resources/data/examples/', root)));
 
     expect(id).toBe('preview-01');
     expect(pages).toHaveLength(6);
     expect(new Set(pages.map(page => page.id)).size).toBe(pages.length);
     expect([...new Set(pages.map(page => page.exampleId))]).toEqual(exampleIds);
+
+    expect(chapters).toHaveLength(3);
+    expect(new Set(chapters.map(chapter => chapter.id)).size).toBe(chapters.length);
+    for (const chapter of chapters) {
+        expect(chapter.title).toBeTruthy();
+        expect(pages.some(page => page.id === chapter.pageId), chapter.id).toBe(true)
+    }
+    expect(chapters.map(chapter => chapter.pageId)).toEqual(['finance-light', 'copper-signal-desk-light', 'pattern-room-light']);
     for (const plate of [cover, ...pages]) {
         expect(plate.title).toBeTruthy();
         expect(plate.alt).toBeTruthy();

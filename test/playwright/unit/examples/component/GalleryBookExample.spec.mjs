@@ -96,14 +96,50 @@ test.describe('GalleryBook standalone host controller and catalog registration',
         Neo.config.resourcesPath = '../../../resources/'
     });
 
-    test('recovers unknown page IDs to null while keeping valid recto page IDs intact', () => {
+    test('recovers unknown page IDs to null while keeping valid recto and chaptered contents page IDs intact', () => {
         controller = createController();
 
-        const pages = [{id: 'finance-light'}, {id: 'finance-dark'}];
+        const pages    = [{id: 'finance-light'}, {id: 'finance-dark'}],
+              chapters = [{id: 'ch-1', pageId: 'finance-light', title: 'Chapter 1'}];
 
         expect(controller.resolvePageId('finance-dark', pages)).toBe('finance-dark');
-        expect(controller.resolvePageId('missing-page', pages)).toBeNull();
-        expect(controller.resolvePageId(null, pages)).toBeNull()
+        expect(controller.resolvePageId('contents', pages, [])).toBeNull();
+        expect(controller.resolvePageId('contents', pages, [{id: 'bad', pageId: 'missing', title: 'Ghost'}])).toBeNull();
+        expect(controller.resolvePageId('contents', pages, chapters)).toBe('contents');
+        expect(controller.resolvePageId('missing-page', pages, chapters)).toBeNull();
+        expect(controller.resolvePageId(null, pages, chapters)).toBeNull()
+    });
+
+    test('builds shareable chapter hrefs preserving edition, explicit cover, page, and theme', () => {
+        controller = createController();
+        controller.activeEditionSlug = 'preview-01';
+        controller.lastRouteTheme    = 'neo-theme-neo-dark';
+
+        const built = controller.buildEditionChapters([
+            {id: 'ch-1', pageId: 'finance-light', subtitle: 'Market Desk', title: 'Chapter 1'},
+            {id: 'missing-title', pageId: 'finance-dark', title: ''},
+            {id: 'ch-2', pageId: 'pattern-room-light', title: 'Chapter 2'}
+        ], 'leather');
+
+        expect(built).toEqual([
+            {
+                href    : 'http://localhost:8080/examples/component/galleryBook/index.html?edition=preview-01&cover=leather&page=finance-light&theme=neo-theme-neo-dark',
+                id      : 'ch-1',
+                pageId  : 'finance-light',
+                subtitle: 'Market Desk',
+                title   : 'Chapter 1'
+            },
+            {
+                href    : 'http://localhost:8080/examples/component/galleryBook/index.html?edition=preview-01&cover=leather&page=pattern-room-light&theme=neo-theme-neo-dark',
+                id      : 'ch-2',
+                pageId  : 'pattern-room-light',
+                subtitle: null,
+                title   : 'Chapter 2'
+            }
+        ]);
+
+        expect(controller.buildChapterHref('copper-signal-desk-light', null))
+            .toBe('http://localhost:8080/examples/component/galleryBook/index.html?edition=preview-01&page=copper-signal-desk-light&theme=neo-theme-neo-dark')
     });
 
     test('validates cover styles strictly and resolves URL override over edition cover.style with cloth fallback', () => {
