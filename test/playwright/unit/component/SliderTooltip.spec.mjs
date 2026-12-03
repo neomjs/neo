@@ -248,24 +248,24 @@ test.describe('Neo.component.Slider tooltip contract', () => {
 
         const slot = slider.richTooltip.getReference('sliderTooltipContent');
 
-        expect(slot.vdom.text).toBe('440 Hz');
+        expect(slot.vdom.cn[0].text).toBe('440 Hz');
 
         // Live value update syncs owned slot in place without recreating it
         slider.value = 880;
         expect(slider.richTooltip.getReference('sliderTooltipContent')).toBe(slot);
-        expect(slot.vdom.text).toBe('880 Hz');
+        expect(slot.vdom.cn[0].text).toBe('880 Hz');
 
         // Formatter returning VDOM updates the same slot cleanly without html
         slider.tooltipFormatter = ({value}) => ({cls: ['hz-badge'], tag: 'span', text: `${value}Hz`});
         expect(slider.richTooltip.getReference('sliderTooltipContent')).toBe(slot);
-        expect(slot.vdom.text).toBeUndefined();
+        expect(slot.vdom.cn[0].cls).toEqual(['hz-badge']);
         expect(slot.vdom.cn[0].text).toBe('880Hz');
 
         // Switching back to a string formatter restores text on the same slot cleanly
         slider.tooltipFormatter = ({value}) => `${value} Hz`;
         expect(slider.richTooltip.getReference('sliderTooltipContent')).toBe(slot);
-        expect(slot.vdom.cn).toBeUndefined();
-        expect(slot.vdom.text).toBe('880 Hz');
+        expect(slot.vdom.cn[0].cls).toEqual(['neo-slider-tooltip-text']);
+        expect(slot.vdom.cn[0].text).toBe('880 Hz');
 
         // Clearing tooltipConfig destroys owned tooltip without leaking instances
         slider.tooltipConfig = null;
@@ -308,7 +308,7 @@ test.describe('Neo.component.Slider tooltip contract', () => {
         expect(consumerNote).toBeTruthy();
         expect(consumerNote.isDestroyed).toBeFalsy();
         expect(consumerNote.text).toBe('Instrument note');
-        expect(slot.vdom.text).toBe('30');
+        expect(slot.vdom.cn[0].text).toBe('30');
         expect(tooltip.items).toHaveLength(2);
 
         // Value update leaves consumer child identity and text intact
@@ -316,7 +316,7 @@ test.describe('Neo.component.Slider tooltip contract', () => {
         expect(tooltip.getReference('consumerNote')).toBe(consumerNote);
         expect(consumerNote.isDestroyed).toBeFalsy();
         expect(consumerNote.text).toBe('Instrument note');
-        expect(slot.vdom.text).toBe('55');
+        expect(slot.vdom.cn[0].text).toBe('55');
 
         // Switching to VDOM formatter preserves consumer child identity and text
         slider.tooltipFormatter = ({value}) => ({cls: ['custom-val'], tag: 'strong', text: `${value} dB`});
@@ -330,7 +330,7 @@ test.describe('Neo.component.Slider tooltip contract', () => {
         expect(tooltip.getReference('consumerNote')).toBe(consumerNote);
         expect(consumerNote.isDestroyed).toBeFalsy();
         expect(consumerNote.text).toBe('Instrument note');
-        expect(slot.vdom.text).toBe('55%');
+        expect(slot.vdom.cn[0].text).toBe('55%');
 
         // Final destruction cleans up tooltip, owned slot, and consumer child with zero instance leaks
         slider.destroy();

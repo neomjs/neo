@@ -596,6 +596,9 @@ test.describe('Neo.component.Slider tooltip browser contract', () => {
         await expect(tooltip).toContainText('30');
         await expect(tooltip).toContainText('Instrument note');
 
+        // Focus keeps the tooltip pinned while value = 50 shifts the thumb away from the pointer
+        await thumb.focus();
+
         // Switch to VDOM formatter and move value: consumer child retains identity and text
         await worker.evaluate(cid => {
             const slider = Neo.getComponent(cid);

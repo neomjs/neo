@@ -813,12 +813,7 @@ class Slider extends Component {
             return {'aria-hidden': 'true', cls, id: me.getTooltipId(index), removeDom: true}
         }
 
-        let formatted = me.formatTooltipContent(index, displayValue),
-            cn        = Array.isArray(formatted)
-                ? formatted
-                : Neo.isObject(formatted)
-                    ? [formatted]
-                    : [{cls: ['neo-slider-tooltip-text'], tag: 'span', text: String(formatted)}];
+        let cn = me.formatTooltipVdom(index, displayValue);
 
         isVisible     && cls.push('neo-visible');
         isStaggered   && cls.push('neo-slider-tooltip-stagger');
@@ -913,6 +908,23 @@ class Slider extends Component {
             : String(displayValue);
 
         return formatted === null || formatted === undefined ? '' : formatted
+    }
+
+    /**
+     * Formats a thumb readout into a normalized VDOM child array for inline bubbles and rich tooltip slots.
+     * @param {Number} thumbIndex
+     * @param {Number} displayValue
+     * @returns {Object[]}
+     * @protected
+     */
+    formatTooltipVdom(thumbIndex, displayValue) {
+        let formatted = this.formatTooltipContent(thumbIndex, displayValue);
+
+        return Array.isArray(formatted)
+            ? formatted
+            : Neo.isObject(formatted)
+                ? [formatted]
+                : [{cls: ['neo-slider-tooltip-text'], tag: 'span', text: String(formatted)}]
     }
 
     /**
@@ -1917,28 +1929,18 @@ class Slider extends Component {
         if (typeof onUpdate === 'function') {
             onUpdate({component: me, rawValue: val, thumbIndex, tooltip, value: val})
         } else {
-            let formatted = me.formatTooltipContent(thumbIndex, val),
-                slot      = tooltip.getReference('sliderTooltipContent'),
-                isVdom    = Array.isArray(formatted) || Neo.isObject(formatted),
-                cn        = isVdom ? (Array.isArray(formatted) ? formatted : [formatted]) : null,
-                text      = isVdom ? null : String(formatted);
+            let cn   = me.formatTooltipVdom(thumbIndex, val),
+                slot = tooltip.getReference('sliderTooltipContent');
 
             if (slot && !slot.isDestroyed) {
-                if (isVdom) {
-                    delete slot.vdom.text;
-                    slot.vdom.cn = cn
-                } else {
-                    delete slot.vdom.cn;
-                    slot.vdom.text = text
-                }
-
+                slot.vdom.cn = cn;
                 slot.update()
             } else {
                 tooltip.insert(0, {
                     cls      : ['neo-slider-tooltip-content'],
                     module   : Component,
                     reference: 'sliderTooltipContent',
-                    vdom     : isVdom ? {cn} : {text}
+                    vdom     : {cn}
                 })
             }
         }
