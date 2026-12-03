@@ -96,12 +96,9 @@
         text-transform  : var(--neo-menu-list-item-text-transform);
 
         .neo-arrow-icon {
+            /* Submenus align physically right (`edgeAlign: 'l0-r0'` in menu/List.mjs), so the cue stays unflipped */
             color              : var(--neo-menu-list-item-icon-color);
             margin-inline-start: 1em;
-
-            &:dir(rtl) {
-                transform: scaleX(-1);
-            }
         }
 
         .neo-content {
