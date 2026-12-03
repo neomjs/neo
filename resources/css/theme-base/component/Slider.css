@@ -23,6 +23,8 @@
     --neo-slider-thumb-box-shadow             : var(--neo-elevation-1);
     --neo-slider-thumb-box-shadow-active      : var(--neo-elevation-2);
     --neo-slider-thumb-size                   : var(--neo-space-5);
+    --neo-slider-tooltip-anchor-color         : initial;
+    --neo-slider-tooltip-anchor-size          : calc(var(--neo-space-1) + var(--neo-space-0-5));
     --neo-slider-tooltip-background-color     : var(--neo-color-background-surface-raised);
     --neo-slider-tooltip-border               : var(--neo-border-width-thin) solid var(--neo-color-border-default);
     --neo-slider-tooltip-border-radius        : var(--neo-radius-small);

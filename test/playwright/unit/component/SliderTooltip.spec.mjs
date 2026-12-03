@@ -12,10 +12,11 @@ setup({
     }
 });
 
-import {test, expect} from '@playwright/test';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
-import {Slider}       from '../../../../src/component/_export.mjs';
+import {test, expect}          from '@playwright/test';
+import Neo                     from '../../../../src/Neo.mjs';
+import * as core               from '../../../../src/core/_export.mjs';
+import {Slider}                from '../../../../src/component/_export.mjs';
+import {Slider as SliderField} from '../../../../src/form/field/_export.mjs';
 
 function createSlider(config={}) {
     return Neo.create(Slider, {
@@ -338,5 +339,202 @@ test.describe('Neo.component.Slider tooltip contract', () => {
         expect(consumerNote.isDestroyed).toBe(true);
         expect(slot.isDestroyed).toBe(true);
         expect(Neo.manager.Instance.getCount()).toBe(baselineCount)
+    });
+
+    test('defaults tooltipAnchor to false, toggles inline bubble and richTooltip.anchor reactively, and respects explicit overrides', async () => {
+        const defaultSlider = createSlider({
+            tooltipConfig: {showDelay: 0},
+            tooltipMode  : 'always',
+            value        : 40
+        });
+
+        expect(defaultSlider.tooltipAnchor).toBe(false);
+        expect(getThumbBubble(defaultSlider, 0).cls).not.toContain('neo-slider-tooltip-anchor');
+
+        await expect.poll(() => Boolean(defaultSlider.richTooltip)).toBe(true);
+        expect(defaultSlider.richTooltip.anchor).toBe(false);
+
+        // Runtime toggle updates both inline bubble class and live richTooltip.anchor
+        defaultSlider.tooltipAnchor = true;
+        expect(getThumbBubble(defaultSlider, 0).cls).toContain('neo-slider-tooltip-anchor');
+        expect(defaultSlider.richTooltip.anchor).toBe(true);
+
+        defaultSlider.tooltipAnchor = false;
+        expect(getThumbBubble(defaultSlider, 0).cls).not.toContain('neo-slider-tooltip-anchor');
+        expect(defaultSlider.richTooltip.anchor).toBe(false);
+
+        defaultSlider.destroy();
+
+        // tooltipAnchor: true adds .neo-slider-tooltip-anchor across all 4 positions and sets richTooltip.anchor
+        const anchoredSlider = createSlider({
+            tooltipAnchor: true,
+            tooltipConfig: {showDelay: 0},
+            tooltipMode  : 'always',
+            value        : 50
+        });
+
+        for (const pos of ['top', 'bottom', 'right', 'left']) {
+            anchoredSlider.tooltipPosition = pos;
+            const cls = getThumbBubble(anchoredSlider, 0).cls;
+            expect(cls).toContain(`neo-slider-tooltip-${pos}`);
+            expect(cls).toContain('neo-slider-tooltip-anchor')
+        }
+
+        await expect.poll(() => Boolean(anchoredSlider.richTooltip)).toBe(true);
+        expect(anchoredSlider.richTooltip.anchor).toBe(true);
+        anchoredSlider.destroy();
+
+        // Explicit tooltipConfig.anchor: false overrides tooltipAnchor: true across runtime toggles
+        const falseOverride = createSlider({
+            tooltipAnchor: true,
+            tooltipConfig: {anchor: false, showDelay: 0},
+            tooltipMode  : 'always',
+            value        : 25
+        });
+
+        await expect.poll(() => Boolean(falseOverride.richTooltip)).toBe(true);
+        expect(getThumbBubble(falseOverride, 0).cls).toContain('neo-slider-tooltip-anchor');
+        expect(falseOverride.richTooltip.anchor).toBe(false);
+
+        falseOverride.tooltipAnchor = false;
+        expect(falseOverride.richTooltip.anchor).toBe(false);
+        falseOverride.tooltipAnchor = true;
+        expect(falseOverride.richTooltip.anchor).toBe(false);
+        falseOverride.destroy();
+
+        // Explicit tooltipConfig.anchor: true overrides tooltipAnchor: false across runtime toggles
+        const trueOverride = createSlider({
+            tooltipAnchor: false,
+            tooltipConfig: {anchor: true, showDelay: 0},
+            tooltipMode  : 'always',
+            value        : 75
+        });
+
+        await expect.poll(() => Boolean(trueOverride.richTooltip)).toBe(true);
+        expect(getThumbBubble(trueOverride, 0).cls).not.toContain('neo-slider-tooltip-anchor');
+        expect(trueOverride.richTooltip.anchor).toBe(true);
+
+        trueOverride.tooltipAnchor = true;
+        expect(trueOverride.richTooltip.anchor).toBe(true);
+        trueOverride.tooltipAnchor = false;
+        expect(trueOverride.richTooltip.anchor).toBe(true);
+        trueOverride.destroy()
+    });
+
+    test('maps getEffectiveTooltipPosition to richTooltip align.edgeAlign, merges partial align, and preserves explicit align', async () => {
+        const slider = createSlider({
+            orientation  : 'horizontal',
+            tooltipConfig: {align: {constrainTo: '#box'}, showDelay: 0},
+            value        : 30
+        });
+
+        await expect.poll(() => Boolean(slider.richTooltip)).toBe(true);
+        expect(slider.richTooltip.align.edgeAlign).toBe('b-t');
+        expect(slider.richTooltip.align.constrainTo).toBe('#box');
+
+        // Runtime tooltipPosition mutations update edgeAlign reactively
+        slider.tooltipPosition = 'bottom';
+        expect(slider.richTooltip.align.edgeAlign).toBe('t-b');
+
+        slider.tooltipPosition = 'left';
+        expect(slider.richTooltip.align.edgeAlign).toBe('r-l');
+
+        // Resetting tooltipPosition to null and toggling orientation tracks vertical/horizontal auto-resolution
+        slider.tooltipPosition = null;
+        expect(slider.richTooltip.align.edgeAlign).toBe('b-t');
+
+        slider.orientation = 'vertical';
+        expect(slider.richTooltip.align.edgeAlign).toBe('l-r');
+
+        slider.orientation = 'horizontal';
+        expect(slider.richTooltip.align.edgeAlign).toBe('b-t');
+        slider.destroy();
+
+        // Explicit string align is preserved verbatim across orientation/tooltipPosition mutations
+        const stringAlignSlider = createSlider({
+            orientation  : 'horizontal',
+            tooltipConfig: {align: 't-b', showDelay: 0},
+            value        : 50
+        });
+
+        await expect.poll(() => Boolean(stringAlignSlider.richTooltip)).toBe(true);
+        expect(stringAlignSlider.richTooltip.align.edgeAlign).toBe('t-b');
+
+        stringAlignSlider.orientation     = 'vertical';
+        stringAlignSlider.tooltipPosition = 'left';
+        expect(stringAlignSlider.richTooltip.align.edgeAlign).toBe('t-b');
+        stringAlignSlider.destroy();
+
+        // Explicit object align.edgeAlign is preserved verbatim across orientation/tooltipPosition mutations
+        const objAlignSlider = createSlider({
+            orientation  : 'vertical',
+            tooltipConfig: {align: {constrainTo: '#box', edgeAlign: 't-b'}, showDelay: 0},
+            value        : 50
+        });
+
+        await expect.poll(() => Boolean(objAlignSlider.richTooltip)).toBe(true);
+        expect(objAlignSlider.richTooltip.align.edgeAlign).toBe('t-b');
+        expect(objAlignSlider.richTooltip.align.constrainTo).toBe('#box');
+
+        objAlignSlider.orientation     = 'horizontal';
+        objAlignSlider.tooltipPosition = 'left';
+        expect(objAlignSlider.richTooltip.align.edgeAlign).toBe('t-b');
+        objAlignSlider.destroy();
+
+        // RTL mirrors horizontal richTooltip defaults (including vertical auto placement) while preserving explicit align
+        const rtlSlider = createSlider({
+            orientation  : 'vertical',
+            tooltipConfig: {showDelay: 0},
+            value        : 50,
+            vdom         : {dir: 'rtl'}
+        });
+
+        await expect.poll(() => Boolean(rtlSlider.richTooltip)).toBe(true);
+        expect(rtlSlider.richTooltip.align.edgeAlign).toBe('r-l');
+
+        rtlSlider.tooltipPosition = 'right';
+        expect(rtlSlider.richTooltip.align.edgeAlign).toBe('r-l');
+
+        rtlSlider.tooltipPosition = 'left';
+        expect(rtlSlider.richTooltip.align.edgeAlign).toBe('l-r');
+
+        rtlSlider.tooltipPosition = 'top';
+        expect(rtlSlider.richTooltip.align.edgeAlign).toBe('b-t');
+
+        rtlSlider.tooltipPosition = 'bottom';
+        expect(rtlSlider.richTooltip.align.edgeAlign).toBe('t-b');
+        rtlSlider.destroy();
+
+        const rtlExplicit = createSlider({
+            orientation  : 'vertical',
+            tooltipConfig: {align: {edgeAlign: 'l-r'}, showDelay: 0},
+            value        : 50,
+            vdom         : {dir: 'rtl'}
+        });
+
+        await expect.poll(() => Boolean(rtlExplicit.richTooltip)).toBe(true);
+        expect(rtlExplicit.richTooltip.align.edgeAlign).toBe('l-r');
+        rtlExplicit.tooltipPosition = 'right';
+        expect(rtlExplicit.richTooltip.align.edgeAlign).toBe('l-r');
+        rtlExplicit.destroy()
+    });
+
+    test('Neo.form.field.Slider forwards sliderConfig tooltipAnchor and tooltipMode via [mergeFrom]', () => {
+        const field = Neo.create(SliderField, {
+            appName,
+            labelText   : 'Anchored Field',
+            sliderConfig: {
+                tooltipAnchor: true,
+                tooltipMode  : 'always'
+            },
+            value       : 60
+        });
+
+        expect(field.slider.tooltipAnchor).toBe(true);
+        expect(field.slider.tooltipMode).toBe('always');
+        expect(getThumbBubble(field.slider, 0).cls).toContain('neo-slider-tooltip-anchor');
+        expect(getThumbBubble(field.slider, 0).cls).toContain('neo-visible');
+
+        field.destroy()
     })
 });
