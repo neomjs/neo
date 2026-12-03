@@ -217,6 +217,7 @@ class ViewportController extends Controller {
             workspace = me.createWorkspace({
                 flex           : 1,
                 initialTopology: selection.topology,
+                theme          : view.theme,
                 topologyGroupId: binding.groupId,
                 topologyLibrary: library,
                 windowId       : view.windowId
