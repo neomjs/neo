@@ -95,7 +95,7 @@ test.describe('check-css-hygiene', () => {
 :root .neo-theme-light {
     --neo-hljs-line: #cee8fc !important;
     --other-prop   : #cee8fc !important;
-    --neo-fine     : #cee8fc;
+    --neo-hljs-fine: #cee8fc;
 }
 `;
 
