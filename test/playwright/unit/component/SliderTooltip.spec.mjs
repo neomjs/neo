@@ -479,7 +479,44 @@ test.describe('Neo.component.Slider tooltip contract', () => {
         objAlignSlider.orientation     = 'horizontal';
         objAlignSlider.tooltipPosition = 'left';
         expect(objAlignSlider.richTooltip.align.edgeAlign).toBe('t-b');
-        objAlignSlider.destroy()
+        objAlignSlider.destroy();
+
+        // RTL mirrors horizontal richTooltip defaults (including vertical auto placement) while preserving explicit align
+        const rtlSlider = createSlider({
+            orientation  : 'vertical',
+            tooltipConfig: {showDelay: 0},
+            value        : 50,
+            vdom         : {dir: 'rtl'}
+        });
+
+        await expect.poll(() => Boolean(rtlSlider.richTooltip)).toBe(true);
+        expect(rtlSlider.richTooltip.align.edgeAlign).toBe('r-l');
+
+        rtlSlider.tooltipPosition = 'right';
+        expect(rtlSlider.richTooltip.align.edgeAlign).toBe('r-l');
+
+        rtlSlider.tooltipPosition = 'left';
+        expect(rtlSlider.richTooltip.align.edgeAlign).toBe('l-r');
+
+        rtlSlider.tooltipPosition = 'top';
+        expect(rtlSlider.richTooltip.align.edgeAlign).toBe('b-t');
+
+        rtlSlider.tooltipPosition = 'bottom';
+        expect(rtlSlider.richTooltip.align.edgeAlign).toBe('t-b');
+        rtlSlider.destroy();
+
+        const rtlExplicit = createSlider({
+            orientation  : 'vertical',
+            tooltipConfig: {align: {edgeAlign: 'l-r'}, showDelay: 0},
+            value        : 50,
+            vdom         : {dir: 'rtl'}
+        });
+
+        await expect.poll(() => Boolean(rtlExplicit.richTooltip)).toBe(true);
+        expect(rtlExplicit.richTooltip.align.edgeAlign).toBe('l-r');
+        rtlExplicit.tooltipPosition = 'right';
+        expect(rtlExplicit.richTooltip.align.edgeAlign).toBe('l-r');
+        rtlExplicit.destroy()
     });
 
     test('Neo.form.field.Slider forwards sliderConfig tooltipAnchor and tooltipMode via [mergeFrom]', () => {

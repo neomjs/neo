@@ -417,10 +417,13 @@ class Slider extends Component {
             let me = this;
 
             me.registerThumbKeys(Boolean(value && !me.isDestroyed));
-            value && me.orientation === 'horizontal' && me.syncRtlDirection();
-            value && !me.isDestroyed && me.tooltipConfig && (
-                me.richTooltip && !me.richTooltip.isDestroyed ? me.richTooltip.addDelegationRoot(me) : me.syncRichTooltip()
-            )
+
+            if (value && !me.isDestroyed) {
+                let liveTooltip = me.richTooltip && !me.richTooltip.isDestroyed;
+
+                me.tooltipConfig && !liveTooltip ? me.syncRichTooltip() : me.syncRtlDirection();
+                me.tooltipConfig && liveTooltip && me.richTooltip.addDelegationRoot(me)
+            }
         }
     }
 
@@ -1015,6 +1018,23 @@ class Slider extends Component {
     }
 
     /**
+     * @summary Resolves the physical `edgeAlign` spec for {@link #richTooltip}, mirroring horizontal sides in RTL
+     * to stay aligned with the logical inline value bubble insets.
+     * @returns {String}
+     * @protected
+     */
+    getRichTooltipEdgeAlign() {
+        let me  = this,
+            pos = me.getEffectiveTooltipPosition();
+
+        if (me.vdom?.dir === 'rtl' || me.isRtlDirection) {
+            pos = pos === 'left' ? 'right' : pos === 'right' ? 'left' : pos
+        }
+
+        return me.constructor.tooltipPositionAlignMap[pos]
+    }
+
+    /**
      * Returns dynamic `[min, max]` ARIA and clamping bounds for a given thumb index.
      * In stepped modes (`'step'` and `'release'` with `step > 0`), advertised bounds align to the
      * reachable step grid so `Home`, `End`, and sibling separation always match `aria-valuemin`/`max`.
@@ -1185,27 +1205,17 @@ class Slider extends Component {
     }
 
     /**
-     * Measures root/track bounds and horizontal text direction in one batched round-trip per gesture start.
+     * @summary Measures root/track bounds and computed writing direction in one batched round-trip per gesture start.
      * @returns {Promise<{isRtl: Boolean, rect: Object|null, rootRect: Object|null}>}
      * @protected
      */
     async measureTrackGeometry() {
-        let me    = this,
-            isRtl = me.vdom?.dir === 'rtl',
-            rect, styles;
-
-        if (me.orientation === 'horizontal' && Neo.main?.DomAccess?.getComputedStyle && me.windowId) {
-            [rect, styles] = await Promise.all([
+        let me     = this,
+            [rect] = await Promise.all([
                 me.getDomRect([me.id, me.getTrackId()]),
-                Neo.main.DomAccess.getComputedStyle({id: me.id, style: 'direction', windowId: me.windowId}).catch(() => null)
-            ])
-        } else {
-            rect = await me.getDomRect([me.id, me.getTrackId()])
-        }
-
-        let [rootRect, trackRect] = Array.isArray(rect) ? rect : [null, rect];
-
-        me.isRtlDirection = isRtl || styles?.direction === 'rtl';
+                me.syncRtlDirection()
+            ]),
+            [rootRect, trackRect] = Array.isArray(rect) ? rect : [null, rect];
 
         return {isRtl: me.isRtlDirection, rect: trackRect || null, rootRect: rootRect || null}
     }
@@ -1544,6 +1554,7 @@ class Slider extends Component {
      * @protected
      */
     onRichTooltipTargetOver({data}) {
+        this.mounted && this.syncRtlDirection();
         this.updateRichTooltip(this.getThumbIndexFromId(data?.currentTarget) ?? this.getThumbIndexFromEvent(data) ?? 0)
     }
 
@@ -1813,17 +1824,17 @@ class Slider extends Component {
             return
         }
 
-        const {default: Tooltip} = await import('../tooltip/Base.mjs');
+        const [{default: Tooltip}] = await Promise.all([import('../tooltip/Base.mjs'), me.mounted && me.syncRtlDirection()]);
 
         if (me.isDestroyed || token !== me.tooltipConfigToken || !me.tooltipConfig) {
             return
         }
 
         let {onUpdate, ...cfg} = Neo.clone(me.tooltipConfig, true, true),
-            edgeAlign          = me.constructor.tooltipPositionAlignMap[me.getEffectiveTooltipPosition()];
+            edgeAlign          = me.getRichTooltipEdgeAlign();
 
         if (cfg.align === undefined || (Neo.isObject(cfg.align) && cfg.align.edgeAlign === undefined)) {
-            cfg.align = {edgeAlign, ...(cfg.align || {})}
+            cfg.align = {axisLock: true, edgeAlign, ...(cfg.align || {})}
         }
 
         me.richTooltip = Neo.create(Tooltip, {
@@ -1836,8 +1847,8 @@ class Slider extends Component {
     }
 
     /**
-     * Reconciles the owned {@link #richTooltip} edge alignment with {@link #tooltipPosition} and {@link #orientation}
-     * unless {@link #tooltipConfig} declared an explicit `align` edge.
+     * @summary Reconciles the owned {@link #richTooltip} edge alignment with {@link #tooltipPosition}, {@link #orientation},
+     * and RTL writing direction unless {@link #tooltipConfig} declared an explicit `align` edge.
      * @protected
      */
     syncRichTooltipAlign() {
@@ -1846,27 +1857,25 @@ class Slider extends Component {
             align   = me.tooltipConfig?.align;
 
         if (tooltip && !tooltip.isDestroyed && typeof align !== 'string' && align?.edgeAlign === undefined) {
-            tooltip.align.edgeAlign = me.constructor.tooltipPositionAlignMap[me.getEffectiveTooltipPosition()];
+            tooltip.align.edgeAlign = me.getRichTooltipEdgeAlign();
             tooltip.mounted && !tooltip.hidden && tooltip.alignTo()
         }
     }
 
     /**
-     * Caches horizontal RTL direction from computed styles once mounted.
+     * @summary Caches computed writing direction once mounted and realigns {@link #richTooltip} when direction changes.
      * @protected
      */
     async syncRtlDirection() {
-        let me = this;
-
-        if (!Neo.main?.DomAccess?.getComputedStyle || !me.windowId) {
-            me.isRtlDirection = me.vdom?.dir === 'rtl';
-            return
-        }
-
-        let styles = await Neo.main.DomAccess.getComputedStyle({id: me.id, style: 'direction', windowId: me.windowId}).catch(() => null);
+        let me     = this,
+            prev   = me.isRtlDirection,
+            styles = Neo.main?.DomAccess?.getComputedStyle && me.windowId
+                ? await Neo.main.DomAccess.getComputedStyle({id: me.id, style: 'direction', windowId: me.windowId}).catch(() => null)
+                : null;
 
         if (!me.isDestroyed) {
-            me.isRtlDirection = styles?.direction === 'rtl' || me.vdom?.dir === 'rtl'
+            me.isRtlDirection = styles?.direction === 'rtl' || me.vdom?.dir === 'rtl';
+            me.isRtlDirection !== prev && me.syncRichTooltipAlign()
         }
     }
 

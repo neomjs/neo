@@ -1023,5 +1023,125 @@ test.describe('Neo.component.Slider tooltip browser contract', () => {
         await expect(rangeBubbles.nth(1)).toHaveClass(/neo-slider-tooltip-collide-end/);
         expect(await rangeBubbles.nth(0).evaluate(n => getComputedStyle(n, '::after').display)).toBe('none');
         expect(await rangeBubbles.nth(1).evaluate(n => getComputedStyle(n, '::after').display)).toBe('none')
+    });
+
+    test('aligns inline and rich tooltips to the same physical side in RTL, preserving explicit align and viewport flipping', async ({page}) => {
+        await page.setViewportSize({width: 1100, height: 700});
+        await page.evaluate(() => {document.querySelector('#component-test-viewport').dir = 'rtl'});
+
+        try {
+            const id = await mountSlider(page, {
+                ariaLabel    : 'RTL Vertical',
+                maxValue     : 100,
+                minValue     : 0,
+                orientation  : 'vertical',
+                style        : {height: '180px', margin: '120px 520px'},
+                tooltipAnchor: true,
+                tooltipConfig: {hideDelay: 0, showDelay: 0},
+                tooltipMode  : 'always',
+                value        : 50
+            });
+
+            const root    = page.locator(`#${id}`),
+                  thumb   = root.getByRole('slider', {name: 'RTL Vertical'}),
+                  bubble  = root.locator('.neo-slider-tooltip'),
+                  tooltip = page.locator('.neo-tooltip'),
+                  worker  = page.workers().find(item => item.url().includes('/worker/App'));
+
+            await expect.poll(async () => worker.evaluate(cid => Boolean(Neo.getComponent(cid).richTooltip), id)).toBe(true);
+            await thumb.focus();
+            await expect(bubble).toBeVisible();
+            await expect(tooltip).toBeVisible();
+
+            const measureSides = async () => {
+                const [t, b, r] = await Promise.all([thumb.boundingBox(), bubble.boundingBox(), tooltip.boundingBox()]);
+                return {bubble: b, rich: r, thumb: t}
+            };
+
+            // Vertical automatic placement (tooltipPosition: null -> logical 'right' -> physical left in RTL)
+            await expect(tooltip).toHaveAttribute('data-neo-align-anchor', 'left');
+            await expect.poll(async () => {
+                const {bubble: b, rich: r, thumb: t} = await measureSides();
+                return b.x + b.width <= t.x + 1 && r.x + r.width <= t.x + 1
+            }).toBe(true);
+
+            // Explicit tooltipPosition: 'right' keeps both surfaces on physical left in RTL
+            await page.evaluate(cid => Neo.worker.App.setConfigs({id: cid, tooltipPosition: 'right'}), id);
+            await expect(bubble).toHaveClass(/neo-slider-tooltip-right/);
+            await expect(tooltip).toHaveAttribute('data-neo-align-anchor', 'left');
+            await expect.poll(async () => {
+                const {bubble: b, rich: r, thumb: t} = await measureSides();
+                return b.x + b.width <= t.x + 1 && r.x + r.width <= t.x + 1
+            }).toBe(true);
+
+            // Explicit tooltipPosition: 'left' moves both surfaces together to physical right in RTL
+            await page.evaluate(cid => Neo.worker.App.setConfigs({id: cid, tooltipPosition: 'left'}), id);
+            await expect(bubble).toHaveClass(/neo-slider-tooltip-left/);
+            await expect(tooltip).toHaveAttribute('data-neo-align-anchor', 'right');
+            await expect.poll(async () => {
+                const {bubble: b, rich: r, thumb: t} = await measureSides();
+                return b.x >= t.x + t.width - 1 && r.x >= t.x + t.width - 1
+            }).toBe(true);
+
+            // Explicit richTooltip align override continues to win in RTL
+            await page.evaluate(cid => Neo.worker.App.destroyNeoInstance(cid), id);
+            componentIds = componentIds.filter(cid => cid !== id);
+
+            const overrideId = await mountSlider(page, {
+                ariaLabel      : 'RTL Override',
+                maxValue       : 100,
+                minValue       : 0,
+                orientation    : 'vertical',
+                style          : {height: '180px', margin: '120px 520px'},
+                tooltipAnchor  : true,
+                tooltipConfig  : {align: {edgeAlign: 'l-r'}, hideDelay: 0, showDelay: 0},
+                tooltipMode    : 'always',
+                tooltipPosition: 'right',
+                value          : 50
+            });
+
+            const ovRoot  = page.locator(`#${overrideId}`),
+                  ovThumb = ovRoot.getByRole('slider', {name: 'RTL Override'}),
+                  ovBub   = ovRoot.locator('.neo-slider-tooltip');
+
+            await expect.poll(async () => worker.evaluate(cid => Boolean(Neo.getComponent(cid).richTooltip), overrideId)).toBe(true);
+            await ovThumb.focus();
+            await expect(tooltip).toBeVisible();
+            await expect(tooltip).toHaveAttribute('data-neo-align-anchor', 'right');
+            await expect.poll(async () => {
+                const [t, b, r] = await Promise.all([ovThumb.boundingBox(), ovBub.boundingBox(), tooltip.boundingBox()]);
+                return b.x + b.width <= t.x + 1 && r.x >= t.x + t.width - 1
+            }).toBe(true);
+
+            // Viewport collision flipping stays intact when RTL default left side has no room
+            await page.evaluate(cid => Neo.worker.App.destroyNeoInstance(cid), overrideId);
+            componentIds = componentIds.filter(cid => cid !== overrideId);
+
+            const edgeId = await mountSlider(page, {
+                ariaLabel    : 'RTL Edge Flip',
+                maxValue     : 100,
+                minValue     : 0,
+                orientation  : 'vertical',
+                style        : {height: '180px', margin: '120px 1040px 120px 16px'},
+                tooltipAnchor: true,
+                tooltipConfig: {hideDelay: 0, minWidth: 180, showDelay: 0},
+                tooltipMode  : 'always',
+                value        : 50
+            });
+
+            const edgeRoot  = page.locator(`#${edgeId}`),
+                  edgeThumb = edgeRoot.getByRole('slider', {name: 'RTL Edge Flip'});
+
+            await expect.poll(async () => worker.evaluate(cid => Boolean(Neo.getComponent(cid).richTooltip), edgeId)).toBe(true);
+            await edgeThumb.focus();
+            await expect(tooltip).toBeVisible();
+            await expect(tooltip).toHaveAttribute('data-neo-align-anchor', 'right');
+            await expect.poll(async () => {
+                const [t, r] = await Promise.all([edgeThumb.boundingBox(), tooltip.boundingBox()]);
+                return r.x >= 0 && r.x >= t.x + t.width - 1
+            }).toBe(true)
+        } finally {
+            await page.evaluate(() => {document.querySelector('#component-test-viewport')?.removeAttribute('dir')})
+        }
     })
 });
