@@ -51,6 +51,31 @@ test('a link to the second of two successors starting on its end date never cros
     }
 });
 
+test('adjacent finish-to-start tasks meet the near edge with a single rounded turn when there is room', () => {
+    const date  = x => new Date(epoch + x * 60_000);
+    const task  = (id, from, to) => ({id, title:id, isLeaf:true, parentId:null, startDate:date(from), endDate:date(to)});
+    const a     = task('a', 10, 60), b = task('b', 60, 100);
+    const store = Neo.create(TaskStore, {data:[a, b]});
+    const edges = Neo.create(DependencyStore, {data:[{id:'ab', fromId:'a', toId:'b', type:'FS'}]});
+    const axis  = Neo.create(TimeAxis, {start:date(0), end:date(200), pxPerMinute:1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore:store, dependencyStore:edges, timeAxis:axis, rowHeight:40, barMarginPct:10});
+    const route = () => layer.project()[0].d;
+
+    try {
+        expect(route()).toBe('M 60 20 L 68 20 Q 72 20 72 24 L 72 44');
+        store.data = [b, a];
+        expect(route()).toBe('M 60 60 L 68 60 Q 72 60 72 56 L 72 36');
+        layer.barMarginPct = 25;
+        expect(route()).toMatch(/L 72 30$/);
+        store.data = [a, task('b', 60, 76)];
+        expect(route()).toMatch(/L 68 50$/);
+        store.data = [a, task('b', 60, 66)];
+        expect(route()).toBe('M 60 20 L 72 20 L 72 40 L 48 40 L 48 60 L 60 60')
+    } finally {
+        layer.destroy(); edges.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
 test('all link types route outside both endpoint bars in both horizontal orders', () => {
     const layer = Neo.create(DependencyLayer, {appName, rowHeight: 40});
 

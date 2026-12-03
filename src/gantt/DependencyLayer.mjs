@@ -385,8 +385,8 @@ class DependencyLayer extends Component {
     }
 
     /**
-     * @summary Computes an orthogonal SVG path string (`M ... L ...`) connecting `(x1, y1)` to `(x2, y2)` for dependency `type`.
-     * @description A finish-to-start link whose target starts less than two stubs to the right — or whose source is a
+     * @summary Connects dependency anchors with an orthogonal SVG path. An adjacent edge entry rounds its single corner.
+     * @description Without an edge entry, a finish-to-start link whose target starts less than two stubs to the right — or whose source is a
      * milestone whose label sits immediately to the right of its diamond — turns at the row boundary next to its source,
      * where no bar or milestone label stands, and drops in a stub left of its target: a run through the source row or
      * intermediate rows would cross milestone labels or bars starting on the same date.
@@ -398,15 +398,24 @@ class DependencyLayer extends Component {
      * @param {String}  [type='FS']           `'FS' | 'SS' | 'FF' | 'SF'`
      * @param {Boolean} [fromMilestone=false] True when the source is a milestone, whose label stands right of its diamond
      * @param {Number}  [startOffsetY=0]      Vertical offset from the source row center for an SF departure
+     * @param {Object}  [entry=null]          Optional top/bottom entry, with axis x and signed offset from target row center
      * @returns {String}
      */
-    buildPathD(x1, y1, x2, y2, type='FS', fromMilestone=false, startOffsetY=0) {
+    buildPathD(x1, y1, x2, y2, type='FS', fromMilestone=false, startOffsetY=0, entry=null) {
         let normType  = String(type || 'FS').toUpperCase(),
             direction = normType === 'SF' ? -1 : 1,
             r1        = Math.round(x1 * 100) / 100,
             ry1       = Math.round(y1 * 100) / 100,
             r2        = Math.round(x2 * 100) / 100,
             ry2       = Math.round(y2 * 100) / 100;
+
+        if (entry) {
+            let turnX  = Math.round(entry.x * 100) / 100,
+                edgeY  = Math.round((y2 + entry.offsetY) * 100) / 100,
+                radius = Math.min(4, (turnX - r1) / 2, Math.abs(edgeY - ry1) / 2),
+                bendY  = ry1 + Math.sign(edgeY - ry1) * radius;
+            return `M ${r1} ${ry1} L ${turnX - radius} ${ry1} Q ${turnX} ${ry1} ${turnX} ${bendY} L ${turnX} ${edgeY}`
+        }
 
         if (normType === 'SS') {
             let turnX = Math.min(r1, r2) - ARROW_STUB_PX;
@@ -531,6 +540,8 @@ class DependencyLayer extends Component {
         let taskCount  = taskStore.getCount(),
             depCount   = depStore.getCount(),
             rowHeight  = Math.max(1, me.rowHeight),
+            marginPct  = Math.min(45, Math.max(0, Number(me.barMarginPct) || 0)),
+            halfBar    = rowHeight * (50 - marginPct) / 100,
             totalWidth = Math.max(1, axis.totalSize || 1),
             // Clamped as the scroll guard clamps it, so both read the same visible axis
             axisScroll = Math.max(0, (me.scrollLeft || 0) - (me.axisLeft || 0)),
@@ -606,16 +617,24 @@ class DependencyLayer extends Component {
                 continue
             }
 
+            let entry = null;
+            if (type === 'FS' && Math.abs(fromIndex - toIndex) === 1 && x2 >= x1 && x2 - x1 < 2 * ARROW_STUB_PX &&
+                !fromMilestone && !toMilestone && fromTask.isLeaf !== false && toTask.isLeaf !== false) {
+                let width = Math.min(totalWidth, axis.dateToOffset(toSpan?.[1] ?? toEnd)) - x2;
+                if (width >= ARROW_STUB_PX) {
+                    entry = {x:x2 + Math.min(ARROW_STUB_PX, width / 2), offsetY:Math.sign(fromIndex - toIndex) * halfBar}
+                }
+            }
+
             paths.push({
-                fromMilestone, key: String(edge.id ?? `${fromId}-${toId}-${i}`), fromId, toId, type, x1, x2,
+                entry, fromMilestone, key: String(edge.id ?? `${fromId}-${toId}-${i}`), fromId, toId, type, x1, x2,
                 y1: fromIndex * rowHeight + rowHeight / 2,
                 y2: toIndex   * rowHeight + rowHeight / 2
             })
         }
 
-        let marginPct = Math.min(45, Math.max(0, Number(me.barMarginPct) || 0)),
-            // At most a quarter of the bar's height, with enough room for the center arrowhead on ordinary rows.
-            startOffset = Math.min(8, rowHeight * (50 - marginPct) / 200);
+        // At most a quarter of the bar's height, with enough room for the center arrowhead on ordinary rows.
+        let startOffset = Math.min(8, halfBar / 2);
 
         for (let path of paths) {
             if (path.type === 'SF' && !path.fromMilestone && startArrivals.has(path.fromId)) {
@@ -670,7 +689,7 @@ class DependencyLayer extends Component {
             markerId          = `${me.id}__arrowhead`,
             highlightMarkerId = `${me.id}__arrowhead-highlighted`,
             esc               = val => StringUtil.escapeHtml(String(val)),
-            paths             = me.#routes.map(({fromMilestone, key, fromId, toId, type, x1, y1, x2, y2, startOffsetY}) => {
+            paths             = me.#routes.map(({entry, fromMilestone, key, fromId, toId, type, x1, y1, x2, y2, startOffsetY}) => {
                 let highlighted = me.#highlightedDependencySet.has(key),
                     cls         = ['neo-gantt-dependency-arrow', `neo-type-${type.toLowerCase()}`];
 
@@ -680,7 +699,7 @@ class DependencyLayer extends Component {
                     tag         : 'path',
                     id          : `${me.id}__dep__${key}`,
                     cls,
-                    d           : me.buildPathD(x1, y1 - me.#pageOffset, x2, y2 - me.#pageOffset, type, fromMilestone, startOffsetY),
+                    d           : me.buildPathD(x1, y1 - me.#pageOffset, x2, y2 - me.#pageOffset, type, fromMilestone, startOffsetY, entry),
                     'marker-end': `url(#${highlighted ? highlightMarkerId : markerId})`,
                     data        : {dependencyId: key, fromId, toId, type, ...(highlighted ? {highlighted: 'true'} : {})}
                 }
