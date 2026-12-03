@@ -541,7 +541,7 @@ export function extractExampleFamilyDefinitions(source='') {
  * @type {Object<String, {subject: String, title: String}>}
  */
 export const EXAMPLE_FAMILY_SEO = {
-    [editionFamily]: {subject: 'illustrated theme', title: 'New in Preview 01 — Illustrated Theme Examples | Neo.mjs'},
+    [editionFamily]: {subject: 'JavaScript theme', title: 'New in Preview 01 — JavaScript Theme Examples | Neo.mjs'},
     apps           : {subject: 'JavaScript web app',              title: 'JavaScript Web App Examples — Full Apps on Worker Threads | Neo.mjs'},
     board          : {subject: 'JavaScript task and kanban board', title: 'JavaScript Task & Kanban Board — Swimlanes & Cards | Neo.mjs'},
     buttons        : {subject: 'JavaScript button and menu',      title: 'JavaScript Buttons, Menus & Toolbars — Live Examples | Neo.mjs'},

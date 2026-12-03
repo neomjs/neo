@@ -51,7 +51,7 @@ class Seo extends Base {
             '/examples/layouts'          : 'JavaScript Containers & Layouts — Flexbox, Card & Form | Neo.mjs',
             '/examples/lists'            : 'JavaScript Lists & Galleries — 3D Helix & Gallery Views | Neo.mjs',
             '/examples/multi-window'     : 'Multi-Window JavaScript App Examples — SharedWorker State | Neo.mjs',
-            '/examples/new-in-preview-01': 'New in Preview 01 — Illustrated Theme Examples | Neo.mjs',
+            '/examples/new-in-preview-01': 'New in Preview 01 — JavaScript Theme Examples | Neo.mjs',
             '/examples/platform'         : 'JavaScript Web Worker Examples — Workers & Platform | Neo.mjs',
             '/examples/scheduler'        : 'MIT JavaScript Resource Scheduler — Editable Timeline | Neo.mjs',
             '/examples/state'            : 'JavaScript State Management Examples — Reactive Stores | Neo.mjs',
