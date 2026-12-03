@@ -23,7 +23,8 @@
     --neo-button-glyph-color-disabled               : #1c60a0;
     --neo-button-glyph-color-hover                  : #1c60a0;
     --neo-button-glyph-color-pressed                : #1c60a0;
-    --neo-button-glyph-margin                       : 1px 6px 0 0;
+    --neo-button-glyph-margin-block                 : 1px 0;
+    --neo-button-glyph-margin-inline                : 0 6px;
     --neo-button-height                             : initial;
     --neo-button-margin                             : 2px;
     --neo-button-opacity-disabled                   : var(--neo-global-opacity-disabled);
@@ -195,7 +196,8 @@
     --neo-button-glyph-color-disabled               : #bbb;
     --neo-button-glyph-color-hover                  : #bbb;
     --neo-button-glyph-color-pressed                : #bbb;
-    --neo-button-glyph-margin                       : 1px 6px 0 0;
+    --neo-button-glyph-margin-block                 : 1px 0;
+    --neo-button-glyph-margin-inline                : 0 6px;
     --neo-button-height                             : initial;
     --neo-button-margin                             : 2px;
     --neo-button-opacity-disabled                   : var(--neo-global-opacity-disabled);

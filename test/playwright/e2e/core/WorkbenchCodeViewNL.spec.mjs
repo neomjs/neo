@@ -152,13 +152,13 @@ test.describe('Workbench Code View (Stage + Inspector + Live Diff + Copy)', () =
         const reloadedTextFieldId = await findTextField(app),
               reloadedTextField   = await app.getComponent(reloadedTextFieldId, ['value']),
               bottomLeftRadioId   = [].concat(await app.queryComponent({ntype: 'radiofield', valueLabel: 'bottom-left'}, ['id']) ?? [])[0]?.id,
-              topRightRadioId     = [].concat(await app.queryComponent({ntype: 'radiofield', valueLabel: 'top-right'}, ['id']) ?? [])[0]?.id,
+              topEndRadioId       = [].concat(await app.queryComponent({ntype: 'radiofield', valueLabel: 'top-end'}, ['id']) ?? [])[0]?.id,
               bottomLeftRadio     = await app.getComponent(bottomLeftRadioId, ['checked']),
-              topRightRadio       = await app.getComponent(topRightRadioId, ['checked']);
+              topEndRadio         = await app.getComponent(topEndRadioId, ['checked']);
 
         expect(reloadedTextField.value).toBe('Bookmark me');
         expect(bottomLeftRadio.checked).toBe(true);
-        expect(topRightRadio.checked).toBe(false);
+        expect(topEndRadio.checked).toBe(false);
         await expect(page.locator(`#${bottomLeftRadioId} input`)).toBeChecked();
 
         // Reset clears the URL hash cleanly without leaving a trailing '#' and restores defaults
@@ -175,7 +175,7 @@ test.describe('Workbench Code View (Stage + Inspector + Live Diff + Copy)', () =
               resetTextProps = await app.getComponent(reloadedTextFieldId, ['value']);
 
         expect(resetBtnProps).toEqual({
-            badgePosition: 'top-right',
+            badgePosition: 'top-end',
             text         : 'Hello World'
         });
         expect(resetTextProps.value).toBe('Hello World');

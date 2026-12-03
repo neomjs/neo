@@ -29,18 +29,18 @@ class Button extends Component {
     static ariaCurrentValues = ['date', 'location', 'page', 'step', 'time', 'true', null]
     /**
      * Valid values for badgePosition
-     * @member {String[]} badgePositions=['bottom-left','bottom-right','top-left','top-right']
+     * @member {String[]} badgePositions=['bottom-end','bottom-left','bottom-right','bottom-start','top-end','top-left','top-right','top-start']
      * @protected
      * @static
      */
-    static badgePositions = ['bottom-left', 'bottom-right', 'top-left', 'top-right']
+    static badgePositions = ['bottom-end', 'bottom-left', 'bottom-right', 'bottom-start', 'top-end', 'top-left', 'top-right', 'top-start']
     /**
      * Valid values for iconPosition
-     * @member {String[]} iconPositions=['top','right','bottom','left']
+     * @member {String[]} iconPositions=['bottom','end','left','right','start','top']
      * @protected
      * @static
      */
-    static iconPositions = ['top', 'right', 'bottom', 'left']
+    static iconPositions = ['bottom', 'end', 'left', 'right', 'start', 'top']
     /**
      * Valid values for size
      * @member {Array} sizes=[null,'small','medium','large']
@@ -74,10 +74,10 @@ class Button extends Component {
          */
         ariaLabel_: null,
         /**
-         * @member {String} badgePosition_='top-right'
+         * @member {String} badgePosition_='top-end'
          * @reactive
          */
-        badgePosition_: 'top-right',
+        badgePosition_: 'top-end',
         /**
          * @member {String|null} badgeText_=null
          * @reactive
@@ -137,11 +137,11 @@ class Button extends Component {
         iconColor_: null,
         /**
          * The position of the icon in case iconCls has a value.
-         * Valid values are: 'top', 'right', 'bottom', 'left'
-         * @member {String} iconPosition_='left'
+         * Valid values are: 'bottom', 'end', 'left', 'right', 'start', 'top'
+         * @member {String} iconPosition_='start'
          * @reactive
          */
-        iconPosition_: 'left',
+        iconPosition_: 'start',
         /**
          * An array representing the configuration of the menu items.
          *

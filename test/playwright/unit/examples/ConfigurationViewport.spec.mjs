@@ -215,12 +215,12 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         });
 
         const initialBadgePosition = viewport.exampleComponent.badgePosition;
-        expect(initialBadgePosition).toBe('top-right');
+        expect(initialBadgePosition).toBe('top-end');
 
         const radioBottomLeft = viewport.down({valueLabel: 'bottom-left'});
-        const radioTopRight   = viewport.down({valueLabel: 'top-right'});
+        const radioTopEnd     = viewport.down({valueLabel: 'top-end'});
 
-        expect(radioTopRight.checked).toBe(true);
+        expect(radioTopEnd.checked).toBe(true);
         expect(radioBottomLeft.checked).toBe(false);
 
         // User chooses badge position bottom-left
@@ -233,8 +233,8 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
         viewport.onReset();
 
         // Both example component and inspector radio are restored
-        expect(viewport.exampleComponent.badgePosition).toBe('top-right');
-        expect(radioTopRight.checked).toBe(true);
+        expect(viewport.exampleComponent.badgePosition).toBe('top-end');
+        expect(radioTopEnd.checked).toBe(true);
         expect(radioBottomLeft.checked).toBe(false);
 
         viewport.destroy();
@@ -728,12 +728,12 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
             expect(restoredViewport.exampleComponent.disabled).toBe(true);
             expect(restoredViewport.exampleComponent.width).toBe(220);
             expect(restoredViewport.exampleComponent.ui).toBe('secondary');
-            expect(restoredViewport.exampleComponent.iconPosition).toBe('left');
+            expect(restoredViewport.exampleComponent.iconPosition).toBe('start');
             expect(restoredViewport.exampleComponent.height).toBe(50);
             expect(restoredViewport.exampleComponent.useRippleEffect).toBe(true);
 
             expect(restoredViewport.down({valueLabel: 'bottom-left'}).checked).toBe(true);
-            expect(restoredViewport.down({valueLabel: 'top-right'}).checked).toBe(false);
+            expect(restoredViewport.down({valueLabel: 'top-end'}).checked).toBe(false);
             expect(restoredViewport.down({labelText: 'text'}).value).toBe('42');
             expect(restoredViewport.down({labelText: 'disabled'}).checked).toBe(true);
             expect(restoredViewport.down({labelText: 'width'}).value).toBe(220);
@@ -750,7 +750,7 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
                 windowId: 73
             });
             expect(restoredViewport.getUrlHash()).toBe('');
-            expect(restoredViewport.exampleComponent.badgePosition).toBe('top-right');
+            expect(restoredViewport.exampleComponent.badgePosition).toBe('top-end');
             expect(restoredViewport.exampleComponent.text).toBe('Hello World');
             expect(restoredViewport.exampleComponent.disabled).toBe(false);
             expect(restoredViewport.exampleComponent.width).toBe(150);

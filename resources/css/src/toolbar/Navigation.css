@@ -32,10 +32,16 @@
             margin   : 0;
         }
 
-        .neo-button-badge.neo-top-right {
+        .neo-button-badge.neo-top-end {
+            inset-inline-end  : auto;
             inset-inline-start: calc(50% + var(--neo-navigation-toolbar-badge-inline-offset));
-            right             : auto;
             top               : var(--neo-navigation-toolbar-badge-top);
+        }
+
+        .neo-button-badge.neo-top-right {
+            left : calc(50% + var(--neo-navigation-toolbar-badge-inline-offset));
+            right: auto;
+            top  : var(--neo-navigation-toolbar-badge-top);
         }
 
         &[aria-current="page"] {

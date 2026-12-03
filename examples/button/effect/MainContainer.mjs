@@ -23,9 +23,17 @@ class MainContainer extends ConfigurationViewport {
 
         return [{
             module        : Radio,
-            checked       : me.exampleComponent.badgePosition === 'bottom-left',
+            checked       : me.exampleComponent.badgePosition === 'bottom-end',
             hideValueLabel: false,
             labelText     : 'badgePosition',
+            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'bottom-end')},
+            name          : 'badgePosition',
+            valueLabel    : 'bottom-end'
+        }, {
+            module        : Radio,
+            checked       : me.exampleComponent.badgePosition === 'bottom-left',
+            hideValueLabel: false,
+            labelText     : '',
             listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'bottom-left')},
             name          : 'badgePosition',
             valueLabel    : 'bottom-left'
@@ -37,6 +45,22 @@ class MainContainer extends ConfigurationViewport {
             listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'bottom-right')},
             name          : 'badgePosition',
             valueLabel    : 'bottom-right'
+        }, {
+            module        : Radio,
+            checked       : me.exampleComponent.badgePosition === 'bottom-start',
+            hideValueLabel: false,
+            labelText     : '',
+            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'bottom-start')},
+            name          : 'badgePosition',
+            valueLabel    : 'bottom-start'
+        }, {
+            module        : Radio,
+            checked       : me.exampleComponent.badgePosition === 'top-end',
+            hideValueLabel: false,
+            labelText     : '',
+            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'top-end')},
+            name          : 'badgePosition',
+            valueLabel    : 'top-end'
         }, {
             module        : Radio,
             checked       : me.exampleComponent.badgePosition === 'top-left',
@@ -53,6 +77,14 @@ class MainContainer extends ConfigurationViewport {
             listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'top-right')},
             name          : 'badgePosition',
             valueLabel    : 'top-right'
+        }, {
+            module        : Radio,
+            checked       : me.exampleComponent.badgePosition === 'top-start',
+            hideValueLabel: false,
+            labelText     : '',
+            listeners     : {change: me.onRadioChange.bind(me, 'badgePosition', 'top-start')},
+            name          : 'badgePosition',
+            valueLabel    : 'top-start'
         }, {
             module   : TextField,
             labelText: 'badgeText',
@@ -88,12 +120,28 @@ class MainContainer extends ConfigurationViewport {
             value    : me.exampleComponent.iconColor
         }, {
             module        : Radio,
-            checked       : me.exampleComponent.iconPosition === 'top',
+            checked       : me.exampleComponent.iconPosition === 'start',
             hideValueLabel: false,
             labelText     : 'iconPosition',
-            listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'top')},
+            listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'start')},
             name          : 'iconPosition',
             style         : {marginTop: '10px'},
+            valueLabel    : 'start'
+        }, {
+            module        : Radio,
+            checked       : me.exampleComponent.iconPosition === 'end',
+            hideValueLabel: false,
+            labelText     : '',
+            listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'end')},
+            name          : 'iconPosition',
+            valueLabel    : 'end'
+        }, {
+            module        : Radio,
+            checked       : me.exampleComponent.iconPosition === 'top',
+            hideValueLabel: false,
+            labelText     : '',
+            listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'top')},
+            name          : 'iconPosition',
             valueLabel    : 'top'
         }, {
             module        : Radio,
