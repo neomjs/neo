@@ -1,0 +1,108 @@
+{
+  "head": "ce33573f626093f4107adb636fc9770e787c33a2",
+  "buildId": "mx6xpqnm",
+  "results": [
+    {
+      "mode": "dist_dev",
+      "id": "finance-light",
+      "exampleId": "finance",
+      "theme": "neo-theme-blue-slate-light",
+      "path": "/dist/development/apps/finance/index.html?theme=neo-theme-blue-slate-light",
+      "scene": "Market overview / AAPL chart and trade tape",
+      "paint": {
+        "ink": "rgb(31, 39, 51)",
+        "scheme": "light",
+        "bodyTheme": [
+          "neo-theme-blue-slate-light"
+        ]
+      },
+      "ok": true,
+      "pageErrors": []
+    },
+    {
+      "mode": "dist_dev",
+      "id": "finance-dark",
+      "exampleId": "finance",
+      "theme": "neo-theme-blue-slate-dark",
+      "path": "/dist/development/apps/finance/index.html?theme=neo-theme-blue-slate-dark",
+      "scene": "Market overview / AAPL chart and trade tape",
+      "paint": {
+        "ink": "rgb(214, 220, 230)",
+        "scheme": "dark",
+        "bodyTheme": [
+          "neo-theme-blue-slate-dark"
+        ]
+      },
+      "ok": true,
+      "pageErrors": []
+    },
+    {
+      "mode": "dist_dev",
+      "id": "copper-signal-desk-light",
+      "exampleId": "copper-signal-desk",
+      "theme": "neo-theme-sophie-light",
+      "path": "/dist/development/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-light",
+      "scene": "Passing wake selected / saved cue note and waveform",
+      "paint": {
+        "ink": "oklch(0.172 0.023 250)",
+        "scheme": "light",
+        "bodyTheme": [
+          "neo-theme-sophie-light"
+        ]
+      },
+      "ok": true,
+      "pageErrors": []
+    },
+    {
+      "mode": "dist_dev",
+      "id": "copper-signal-desk-dark",
+      "exampleId": "copper-signal-desk",
+      "theme": "neo-theme-sophie-dark",
+      "path": "/dist/development/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-dark",
+      "scene": "Passing wake selected / saved cue note and waveform",
+      "paint": {
+        "ink": "oklch(0.956 0.015 88)",
+        "scheme": "dark",
+        "bodyTheme": [
+          "neo-theme-sophie-dark"
+        ]
+      },
+      "ok": true,
+      "pageErrors": []
+    },
+    {
+      "mode": "dist_dev",
+      "id": "pattern-room-light",
+      "exampleId": "pattern-room",
+      "theme": "neo-theme-emmy-light",
+      "path": "/dist/development/examples/theme/patternRoom/index.html?theme=neo-theme-emmy-light",
+      "scene": "Four-by-four loom and woven swatch",
+      "paint": {
+        "ink": "oklch(0.168 0.07 277)",
+        "scheme": "light",
+        "bodyTheme": [
+          "neo-theme-emmy-light"
+        ]
+      },
+      "ok": true,
+      "pageErrors": []
+    },
+    {
+      "mode": "dist_dev",
+      "id": "pattern-room-dark",
+      "exampleId": "pattern-room",
+      "theme": "neo-theme-emmy-dark",
+      "path": "/dist/development/examples/theme/patternRoom/index.html?theme=neo-theme-emmy-dark",
+      "scene": "Four-by-four loom and woven swatch",
+      "paint": {
+        "ink": "oklch(0.985 0.008 100)",
+        "scheme": "dark",
+        "bodyTheme": [
+          "neo-theme-emmy-dark"
+        ]
+      },
+      "ok": true,
+      "pageErrors": []
+    }
+  ]
+}
