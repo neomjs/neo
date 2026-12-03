@@ -1,9 +1,109 @@
 [
   {
+    "geometry": "overview-dark",
+    "columns": [
+      {
+        "field": "symbol",
+        "text": "ADBEAdobe Inc.",
+        "header": [
+          19.265625,
+          459.015625
+        ],
+        "cell": [
+          19.265625,
+          459.015625
+        ],
+        "aligned": true
+      },
+      {
+        "field": "value",
+        "text": "$791.69",
+        "header": [
+          459.015625,
+          555.015625
+        ],
+        "cell": [
+          459.015625,
+          555.015625
+        ],
+        "aligned": true
+      },
+      {
+        "field": "changePercent",
+        "text": "+2.99%",
+        "header": [
+          555.015625,
+          659.015625
+        ],
+        "cell": [
+          555.015625,
+          659.015625
+        ],
+        "aligned": true
+      }
+    ],
+    "paneBottom": 557.21875,
+    "chartBottom": 511.21875,
+    "axisBottom": 506.21875,
+    "footerBottom": 545.21875,
+    "fullTapeRows": 7,
+    "fits": true
+  },
+  {
     "name": "overview-dark",
     "body": "neo-mouse neo-body neo-theme-blue-slate-dark neo-body-viewport",
     "instrument": "AAPL",
     "price": "$92.29"
+  },
+  {
+    "geometry": "overview-1280",
+    "columns": [
+      {
+        "field": "symbol",
+        "text": "ADBEAdobe Inc.",
+        "header": [
+          17.359375,
+          385.265625
+        ],
+        "cell": [
+          17.359375,
+          385.25
+        ],
+        "aligned": true
+      },
+      {
+        "field": "value",
+        "text": "$791.69",
+        "header": [
+          385.265625,
+          481.265625
+        ],
+        "cell": [
+          385.25,
+          481.25
+        ],
+        "aligned": true
+      },
+      {
+        "field": "changePercent",
+        "text": "+2.99%",
+        "header": [
+          481.265625,
+          585.265625
+        ],
+        "cell": [
+          481.25,
+          585.25
+        ],
+        "aligned": true
+      }
+    ],
+    "paneBottom": 453.234375,
+    "chartBottom": 407.234375,
+    "axisBottom": 402.234375,
+    "footerBottom": 441.234375,
+    "fullTapeRows": 4,
+    "fits": true
   },
   {
     "name": "overview-1280",
