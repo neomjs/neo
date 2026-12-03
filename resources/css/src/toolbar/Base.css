@@ -53,11 +53,11 @@
     padding: 12px 6px;
 }
 
-.neo-toolbar.neo-dock-left .neo-button.icon-left {
+.neo-toolbar.neo-dock-left .neo-button:is(.icon-left, .icon-start) {
     flex-direction: column-reverse;
 }
 
-.neo-toolbar.neo-dock-left .neo-button.icon-left .neo-button-glyph {
+.neo-toolbar.neo-dock-left .neo-button:is(.icon-left, .icon-start) .neo-button-glyph {
     margin: 10px 0 0 0;
 }
 
@@ -66,29 +66,33 @@
     writing-mode: vertical-rl;
 }
 
-.neo-toolbar.neo-dock-left .neo-button-badge.neo-bottom-left {
+.neo-toolbar.neo-dock-left .neo-button-badge:is(.neo-bottom-left, .neo-bottom-start) {
     bottom: var(--neo-button-badge-margin-top);
+    inset-inline: unset;
     left: unset;
     right: var(--neo-button-badge-margin-left);
     top: unset;
 }
 
-.neo-toolbar.neo-dock-left .neo-button-badge.neo-bottom-right {
+.neo-toolbar.neo-dock-left .neo-button-badge:is(.neo-bottom-right, .neo-bottom-end) {
     bottom: unset;
+    inset-inline: unset;
     left: unset;
     right: var(--neo-button-badge-margin-left);
     top: var(--neo-button-badge-margin-top);
 }
 
-.neo-toolbar.neo-dock-left .neo-button-badge.neo-top-left {
+.neo-toolbar.neo-dock-left .neo-button-badge:is(.neo-top-left, .neo-top-start) {
     bottom: var(--neo-button-badge-margin-top);
+    inset-inline: unset;
     left: var(--neo-button-badge-margin-left);
     right: unset;
     top: unset;
 }
 
-.neo-toolbar.neo-dock-left .neo-button-badge.neo-top-right {
+.neo-toolbar.neo-dock-left .neo-button-badge:is(.neo-top-right, .neo-top-end) {
     bottom: unset;
+    inset-inline: unset;
     left: var(--neo-button-badge-margin-left);
     right: unset;
     top: var(--neo-button-badge-margin-top);
@@ -114,11 +118,11 @@
     padding: 12px 6px;
 }
 
-.neo-toolbar.neo-dock-right .neo-button.icon-left {
+.neo-toolbar.neo-dock-right .neo-button:is(.icon-left, .icon-start) {
     flex-direction: column;
 }
 
-.neo-toolbar.neo-dock-right .neo-button.icon-left .neo-button-glyph {
+.neo-toolbar.neo-dock-right .neo-button:is(.icon-left, .icon-start) .neo-button-glyph {
     margin: 0 0 10px 0;
 }
 
@@ -126,29 +130,33 @@
     writing-mode: vertical-lr;
 }
 
-.neo-toolbar.neo-dock-right .neo-button-badge.neo-bottom-left {
+.neo-toolbar.neo-dock-right .neo-button-badge:is(.neo-bottom-left, .neo-bottom-start) {
     bottom: unset;
+    inset-inline: unset;
     left: var(--neo-button-badge-margin-left);
     right: unset;
     top: var(--neo-button-badge-margin-top);
 }
 
-.neo-toolbar.neo-dock-right .neo-button-badge.neo-bottom-right {
+.neo-toolbar.neo-dock-right .neo-button-badge:is(.neo-bottom-right, .neo-bottom-end) {
     bottom: var(--neo-button-badge-margin-top);
+    inset-inline: unset;
     left: var(--neo-button-badge-margin-left);
     right: unset;
     top: unset;
 }
 
-.neo-toolbar.neo-dock-right .neo-button-badge.neo-top-left {
+.neo-toolbar.neo-dock-right .neo-button-badge:is(.neo-top-left, .neo-top-start) {
     bottom: unset;
+    inset-inline: unset;
     left: unset;
     right: var(--neo-button-badge-margin-left);
     top: var(--neo-button-badge-margin-top);
 }
 
-.neo-toolbar.neo-dock-right .neo-button-badge.neo-top-right {
+.neo-toolbar.neo-dock-right .neo-button-badge:is(.neo-top-right, .neo-top-end) {
     bottom: var(--neo-button-badge-margin-top);
+    inset-inline: unset;
     left: unset;
     right: var(--neo-button-badge-margin-left);
     top: unset;
@@ -168,8 +176,10 @@
     writing-mode: vertical-lr;
 }
 
-.neo-toolbar.neo-dock-bottom .neo-button.icon-left .neo-button-glyph, .neo-toolbar.neo-dock-top .neo-button.icon-left .neo-button-glyph {
-    margin: var(--neo-button-glyph-margin);
+.neo-toolbar.neo-dock-bottom .neo-button:is(.icon-left, .icon-start) .neo-button-glyph,
+.neo-toolbar.neo-dock-top .neo-button:is(.icon-left, .icon-start) .neo-button-glyph {
+    margin-block : var(--neo-button-glyph-margin-block);
+    margin-inline: var(--neo-button-glyph-margin-inline);
 }
 
 .neo-toolbar.neo-dock-bottom .neo-label, .neo-toolbar.neo-dock-top .neo-label {

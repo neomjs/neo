@@ -6,9 +6,9 @@ test('button Reset restores the rendered badge and checked inspector radio', asy
     await page.getByText('bottom-left', {exact: true}).click();
     await expect(badge).toHaveClass(/neo-bottom-left/);
     await page.getByRole('button', {name: 'Reset', exact: true}).click();
-    await expect(badge).toHaveClass(/neo-top-right/);
-    await expect(page.getByRole('radio', {name: 'top-right', exact: true})).toBeChecked();
-    await expect(page.getByRole('radio', {name: 'badgePosition bottom-left'})).not.toBeChecked();
+    await expect(badge).toHaveClass(/neo-top-end/);
+    await expect(page.getByRole('radio', {name: 'top-end', exact: true})).toBeChecked();
+    await expect(page.getByRole('radio', {name: 'bottom-left', exact: true})).not.toBeChecked();
 });
 
 test('field Reset restores the rendered label and its inspector textbox', async ({page}) => {

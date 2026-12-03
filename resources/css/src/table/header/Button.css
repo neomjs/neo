@@ -39,11 +39,12 @@
         outline : 0;
     }
 
-    &.icon-right {
+    &:is(.icon-end, .icon-right) {
         flex-direction: row-reverse;
 
         .neo-button-glyph {
-            margin: 0 0 0 6px;
+            margin-block : 0;
+            margin-inline: 6px 0;
         }
     }
 

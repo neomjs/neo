@@ -42,7 +42,8 @@
     --neo-button-glyph-color-active                 : var(--neo-color-text-strong);
     --neo-button-glyph-color-disabled               : var(--neo-color-text-disabled);
     --neo-button-glyph-color-pressed                : var(--neo-color-text-strong);
-    --neo-button-glyph-margin                       : 1px 6px 0 0;
+    --neo-button-glyph-margin-block                 : 1px 0;
+    --neo-button-glyph-margin-inline                : 0 6px;
 
     --neo-button-background-image                   : none;
     --neo-button-box-shadow-color-focus             : var(--neo-color-background-surface);
