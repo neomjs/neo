@@ -210,3 +210,49 @@ test('changing editions retires a moving page and keeps two embedded readers ind
     await expect.poll(() => selected(page)).toBe('49');
     await expect(book.locator('.neo-book-plate img')).toHaveCount(2)
 });
+
+test('supports reactive coverStyle presets, invalid fallback, and mid-turn live binding updates', async ({page}) => {
+    const book = await openBook(page, {width: 900, coverStyle: 'unknown-binding'});
+
+    await expect(book).toHaveClass(/neo-book-binding-cloth/);
+    await expect(book.locator('.neo-book-cover')).toHaveClass(/neo-book-cover--cloth/);
+
+    for (const style of ['leather', 'quarter', 'swiss', 'jacket', 'cloth']) {
+        await page.evaluate(coverStyle => Neo.worker.App.setConfigs({id: 'book', coverStyle}), style);
+        await expect(book).toHaveClass(new RegExp(`neo-book-binding-${style}`));
+        await expect(book.locator('.neo-book-stage')).toHaveClass(new RegExp(`neo-book-binding-${style}`));
+        await expect(book.locator('.neo-book-cover')).toHaveClass(new RegExp(`neo-book-cover--${style}`))
+    }
+
+    // Hold a mid-turn cover drag and mutate coverStyle live: leaf repaints without disturbing turn progress or pageId.
+    const stage = book.locator('.neo-book-stage'),
+          rect  = await stage.boundingBox(),
+          x     = rect.x + rect.width * .72,
+          y     = rect.y + rect.height * .65;
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - rect.width * .18, y, {steps: 10});
+    await expect(book.locator('.neo-book-leaf .neo-book-cover')).toHaveClass(/neo-book-cover--cloth/);
+
+    const progressBefore = await stage.evaluate(node => Number(node.style.getPropertyValue('--neo-gallery-book-progress')));
+    expect(progressBefore).toBeGreaterThan(.15);
+
+    await page.evaluate(() => Neo.worker.App.setConfigs({id: 'book', coverStyle: 'leather'}));
+    await expect(book.locator('.neo-book-leaf .neo-book-cover')).toHaveClass(/neo-book-cover--leather/);
+    await expect(stage).toHaveClass(/neo-book-binding-leather/);
+
+    const progressAfter = await stage.evaluate(node => Number(node.style.getPropertyValue('--neo-gallery-book-progress')));
+    expect(Math.abs(progressAfter - progressBefore)).toBeLessThan(.05);
+    expect(await selected(page)).toBe(null);
+
+    await page.mouse.up();
+    await expect(book.locator('.neo-book-leaf')).toHaveCount(0);
+
+    // Mutating coverStyle while on an open spread preserves pageId.
+    await page.evaluate(() => Neo.worker.App.setConfigs({id: 'book', pageId: 'plate-2'}));
+    await expect.poll(() => selected(page)).toBe('plate-2');
+    await page.evaluate(() => Neo.worker.App.setConfigs({id: 'book', coverStyle: 'swiss'}));
+    await expect(book).toHaveClass(/neo-book-binding-swiss/);
+    expect(await selected(page)).toBe('plate-2')
+});

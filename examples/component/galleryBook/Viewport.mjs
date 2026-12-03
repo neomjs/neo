@@ -1,5 +1,6 @@
 import {isDescriptor, mergeFrom} from '../../../src/core/ConfigSymbols.mjs';
 import Button                    from '../../../src/button/Base.mjs';
+import Segmented                 from '../../../src/button/Segmented.mjs';
 import ThemeSwitcher             from '../../../src/button/ThemeSwitcher.mjs';
 import Component                 from '../../../src/component/Base.mjs';
 import GalleryBook               from '../../../src/component/GalleryBook.mjs';
@@ -93,6 +94,20 @@ class Viewport extends BaseViewport {
                         layout: 'base',
 
                         items: [{
+                            module   : Segmented,
+                            ariaLabel: 'Cover binding',
+                            bind     : {value: 'coverStyle'},
+                            choices  : [
+                                {value: 'cloth',   text: 'Cloth'},
+                                {value: 'leather', text: 'Leather'},
+                                {value: 'quarter', text: 'Quarter'},
+                                {value: 'swiss',   text: 'Swiss'},
+                                {value: 'jacket',  text: 'Jacket'}
+                            ],
+                            cls      : ['neo-gallery-book-cover-switcher'],
+                            listeners: {change: 'onCoverStyleChange'},
+                            reference: 'cover-switcher'
+                        }, {
                             module  : ThemeSwitcher,
                             showText: false
                         }]
@@ -163,6 +178,7 @@ class Viewport extends BaseViewport {
         stateProvider: {
             module: StateProvider,
             data  : {
+                coverStyle      : 'cloth',
                 editionLabel    : 'Preview 01',
                 editionSummary  : 'Loading illustrated edition…',
                 editionTitle    : 'Gallery Book',

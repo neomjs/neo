@@ -1,9 +1,10 @@
+import GalleryBook         from '../../../src/component/GalleryBook.mjs';
 import ComponentController from '../../../src/controller/Component.mjs';
 import HashHistory         from '../../../src/util/HashHistory.mjs';
 
 /**
  * @summary Synchronizes the standalone `GalleryBook` showcase with `resources/gallery-books/<edition>/edition.json`,
- * `?edition=` and `?page=` pathname query parameters, browser history, and build-appropriate launch links.
+ * `?edition=`, `?page=`, and `?cover=` pathname query parameters, browser history, and build-appropriate launch links.
  *
  * @class Neo.examples.component.galleryBook.ViewportController
  * @extends Neo.controller.Component
@@ -44,11 +45,23 @@ class ViewportController extends ComponentController {
      */
     activeEditionSlug = null
     /**
+     * Last `?cover=` value observed from the route or queued to `Neo.Main.editRoute`.
+     * @member {String|null} lastRouteCover=null
+     * @protected
+     */
+    lastRouteCover = null
+    /**
      * Last `?page=` value observed from the route or queued to `Neo.Main.editRoute`.
      * @member {String|null} lastRoutePage=null
      * @protected
      */
     lastRoutePage = null
+    /**
+     * Optional binding preset declared by the loaded edition's `cover.style`, or `null` when omitted/invalid.
+     * @member {String|null} loadedEditionCoverStyle=null
+     * @protected
+     */
+    loadedEditionCoverStyle = null
     /**
      * Display label for the currently loaded edition.
      * @member {String|null} loadedEditionLabel=null
@@ -74,11 +87,17 @@ class ViewportController extends ComponentController {
      */
     loadGeneration = 0
     /**
-     * FIFO queue of `?page=` writes dispatched via `editRoute` so self-echoes never rewind rapid turns.
-     * @member {Array.<String|null>} pendingRoutePages=[]
+     * Edition slug whose manifest fetch is currently in flight, or `null` when idle.
+     * @member {String|null} loadingEditionSlug=null
      * @protected
      */
-    pendingRoutePages = []
+    loadingEditionSlug = null
+    /**
+     * FIFO queue of `{cover, page}` writes dispatched via `editRoute` so self-echoes never rewind rapid updates.
+     * @member {Object[]} pendingRouteStates=[]
+     * @protected
+     */
+    pendingRouteStates = []
     /**
      * Tracks whether at least one route snapshot has initialized the host.
      * @member {Boolean} routeInitialized=false
@@ -94,12 +113,13 @@ class ViewportController extends ComponentController {
 
     /**
      * Resolves edition assets and launch links for the active build and binds them to `GalleryBook`.
-     * @param {Object}      edition         Parsed `edition.json` payload.
-     * @param {String}      editionUrl      Absolute URL of the fetched `edition.json`.
-     * @param {String|null} requestedPageId Target page id from `?page=`, or `null` for the cover.
+     * @param {Object}      edition             Parsed `edition.json` payload.
+     * @param {String}      editionUrl          Absolute URL of the fetched `edition.json`.
+     * @param {String|null} requestedPageId     Target page id from `?page=`, or `null` for the cover.
+     * @param {String|null} requestedCoverStyle Target cover style from `?cover=`, or `null` when omitted/invalid.
      * @protected
      */
-    applyEdition(edition, editionUrl, requestedPageId) {
+    applyEdition(edition, editionUrl, requestedPageId, requestedCoverStyle = null) {
         let me           = this,
             book         = me.getReference('book'),
             documentBase = me.getDocumentBase(),
@@ -123,38 +143,50 @@ class ViewportController extends ComponentController {
             resolvedPage = me.resolvePageId(requestedPageId, pages),
             label        = edition?.label || me.activeEditionSlug || me.constructor.defaultEdition;
 
-        me.loadedEditionLabel = label;
-        me.loadedEditionSlug  = me.activeEditionSlug;
-        me.loadedPages        = pages;
+        me.loadedEditionCoverStyle = me.normalizeCoverStyle(coverData.style);
+        me.loadedEditionLabel      = label;
+        me.loadedEditionSlug       = me.activeEditionSlug;
+        me.loadedPages             = pages;
 
-        me.applyLoadedEditionState();
+        let resolvedCover = me.resolveCoverStyle(requestedCoverStyle);
+
+        me.applyLoadedEditionState(resolvedCover);
 
         me.syncBookPage(book, {
             cover,
-            pageId: resolvedPage,
+            coverStyle: resolvedCover,
+            pageId    : resolvedPage,
             pages
         })
     }
 
     /**
      * Restores the ready header and visibility state for the currently loaded edition.
+     * @param {String} [coverStyle] Active cover binding preset.
      * @protected
      */
-    applyLoadedEditionState() {
+    applyLoadedEditionState(coverStyle) {
         let me    = this,
             slug  = me.loadedEditionSlug,
             label = me.loadedEditionLabel || slug || me.constructor.defaultEdition,
             count = me.loadedPages.length;
 
-        me.getStateProvider().setData({
-            editionLabel    : label,
-            editionSummary  : `${label} · ${count} themed ${count === 1 ? 'plate' : 'plates'}`,
-            editionTitle    : 'Gallery Book',
-            failed          : false,
-            isDefaultEdition: slug === me.constructor.defaultEdition,
-            ready           : true,
-            status          : ''
-        })
+        me.syncingFromRoute = true;
+
+        try {
+            me.getStateProvider().setData({
+                coverStyle      : coverStyle || me.resolveCoverStyle(me.lastRouteCover),
+                editionLabel    : label,
+                editionSummary  : `${label} · ${count} themed ${count === 1 ? 'plate' : 'plates'}`,
+                editionTitle    : 'Gallery Book',
+                failed          : false,
+                isDefaultEdition: slug === me.constructor.defaultEdition,
+                ready           : true,
+                status          : ''
+            })
+        } finally {
+            me.syncingFromRoute = false
+        }
     }
 
     /**
@@ -226,26 +258,36 @@ class ViewportController extends ComponentController {
 
     /**
      * Fetches and validates the versioned edition manifest for `slug`, guarding against stale responses.
-     * @param {String}      slug            Validated edition slug.
-     * @param {String|null} requestedPageId Initial or navigated page id.
+     * @param {String}      slug                Validated edition slug.
+     * @param {String|null} requestedPageId     Initial or navigated page id.
+     * @param {String|null} requestedCoverStyle Optional `?cover=` binding preset.
      * @returns {Promise<void>}
      * @protected
      */
-    async loadEdition(slug, requestedPageId) {
+    async loadEdition(slug, requestedPageId, requestedCoverStyle = null) {
         let me         = this,
             generation = ++me.loadGeneration,
             provider   = me.getStateProvider(),
             editionUrl = me.resolveEditionUrl(slug, me.getDocumentBase());
 
-        me.activeEditionSlug = slug;
+        me.activeEditionSlug  = slug;
+        me.loadingEditionSlug = slug;
+        me.lastRoutePage      = requestedPageId ?? null;
+        me.lastRouteCover     = requestedCoverStyle ?? null;
+        me.syncingFromRoute   = true;
 
-        provider.setData({
-            editionSummary  : `Loading ${slug}…`,
-            failed          : false,
-            isDefaultEdition: slug === me.constructor.defaultEdition,
-            ready           : false,
-            status          : `Loading edition "${slug}"…`
-        });
+        try {
+            provider.setData({
+                coverStyle      : me.lastRouteCover || 'cloth',
+                editionSummary  : `Loading ${slug}…`,
+                failed          : false,
+                isDefaultEdition: slug === me.constructor.defaultEdition,
+                ready           : false,
+                status          : `Loading edition "${slug}"…`
+            })
+        } finally {
+            me.syncingFromRoute = false
+        }
 
         try {
             let response = await fetch(editionUrl);
@@ -268,15 +310,18 @@ class ViewportController extends ComponentController {
                 throw new Error('Edition payload is missing pages')
             }
 
-            me.applyEdition(edition, editionUrl, requestedPageId)
+            me.loadingEditionSlug = null;
+            me.applyEdition(edition, editionUrl, me.lastRoutePage, me.lastRouteCover)
         } catch {
             if (me.isDestroyed || me.isDestroying || generation !== me.loadGeneration) {
                 return
             }
 
-            me.loadedEditionLabel = null;
-            me.loadedEditionSlug  = null;
-            me.loadedPages        = [];
+            me.loadingEditionSlug      = null;
+            me.loadedEditionCoverStyle = null;
+            me.loadedEditionLabel      = null;
+            me.loadedEditionSlug       = null;
+            me.loadedPages             = [];
 
             provider.setData({
                 editionSummary  : `Edition "${slug}" could not be loaded.`,
@@ -286,6 +331,18 @@ class ViewportController extends ComponentController {
                 status          : `Could not load edition "${slug}".`
             })
         }
+    }
+
+    /**
+     * Validates a `?cover=` query or edition `cover.style` value against `GalleryBook.coverStyles`.
+     * @param {String|String[]|null|undefined} value Raw cover style value.
+     * @returns {String|null}
+     * @protected
+     */
+    normalizeCoverStyle(value) {
+        let raw = this.normalizeQueryParam(value)?.toLowerCase();
+
+        return raw && GalleryBook.coverStyles.includes(raw) ? raw : null
     }
 
     /**
@@ -323,7 +380,7 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * Pushes a settled `GalleryBook` page change into `?page=` via `Neo.Main.editRoute`, preserving `?edition=` and `?theme=`.
+     * Pushes a settled `GalleryBook` page change into `?page=` via `Neo.Main.editRoute`, preserving `?edition=`, `?cover=`, and `?theme=`.
      * @param {Object}      data        Event payload from `Neo.component.GalleryBook`.
      * @param {String|null} data.pageId Newly settled page id, or `null` for the cover.
      */
@@ -336,10 +393,46 @@ class ViewportController extends ComponentController {
         }
 
         me.lastRoutePage = nextPage;
-        me.pendingRoutePages.push(nextPage);
+        me.pendingRouteStates.push({cover: me.lastRouteCover, page: nextPage});
 
         Neo.Main.editRoute({
             page    : nextPage,
+            windowId: me.windowId
+        })
+    }
+
+    /**
+     * Applies a selected cover binding preset live and syncs `?cover=` without disturbing `?edition=`, `?page=`, or `?theme=`.
+     * @param {Object} data       Change event payload from `Neo.button.Segmented`.
+     * @param {String} data.value Selected cover style preset.
+     */
+    onCoverStyleChange({value}) {
+        let me           = this,
+            nextStyle    = me.normalizeCoverStyle(value) || 'cloth',
+            isLoaded     = Boolean(me.activeEditionSlug && me.loadedEditionSlug === me.activeEditionSlug),
+            defaultStyle = me.loadedEditionCoverStyle || 'cloth',
+            routeCover   = isLoaded && nextStyle === defaultStyle ? null : nextStyle,
+            book         = me.getReference('book');
+
+        if (me.syncingFromRoute) {
+            return
+        }
+
+        if (book && book.coverStyle !== nextStyle) {
+            book.coverStyle = nextStyle
+        }
+
+        me.getStateProvider().setData({coverStyle: nextStyle});
+
+        if (routeCover === me.lastRouteCover) {
+            return
+        }
+
+        me.lastRouteCover = routeCover;
+        me.pendingRouteStates.push({cover: routeCover, page: me.lastRoutePage});
+
+        Neo.Main.editRoute({
+            cover   : routeCover,
             windowId: me.windowId
         })
     }
@@ -350,8 +443,8 @@ class ViewportController extends ComponentController {
     onOpenDefaultEdition() {
         let me = this;
 
-        me.pendingRoutePages = [];
-        me.lastRoutePage     = null;
+        me.pendingRouteStates = [];
+        me.lastRoutePage      = null;
 
         Neo.Main.editRoute({
             edition : me.constructor.defaultEdition,
@@ -367,7 +460,7 @@ class ViewportController extends ComponentController {
         let me   = this,
             slug = me.activeEditionSlug || me.constructor.defaultEdition;
 
-        me.loadEdition(slug, me.lastRoutePage)
+        me.loadEdition(slug, me.lastRoutePage, me.lastRouteCover)
     }
 
     /**
@@ -381,21 +474,25 @@ class ViewportController extends ComponentController {
             return
         }
 
-        let query           = value?.query || {},
-            rawEdition      = me.normalizeQueryParam(query.edition),
-            slug            = me.normalizeEditionSlug(query.edition),
-            requestedPageId = me.normalizeQueryParam(query.page);
+        let query               = value?.query || {},
+            rawEdition          = me.normalizeQueryParam(query.edition),
+            slug                = me.normalizeEditionSlug(query.edition),
+            requestedPageId     = me.normalizeQueryParam(query.page),
+            requestedCoverStyle = me.normalizeCoverStyle(query.cover);
 
         me.routeInitialized = true;
 
         if (!slug) {
             me.loadGeneration++;
-            me.pendingRoutePages  = [];
-            me.loadedEditionLabel = null;
-            me.loadedEditionSlug  = null;
-            me.loadedPages        = [];
-            me.activeEditionSlug  = rawEdition;
-            me.lastRoutePage      = requestedPageId;
+            me.loadingEditionSlug      = null;
+            me.pendingRouteStates      = [];
+            me.loadedEditionCoverStyle = null;
+            me.loadedEditionLabel      = null;
+            me.loadedEditionSlug       = null;
+            me.loadedPages             = [];
+            me.activeEditionSlug       = rawEdition;
+            me.lastRoutePage           = requestedPageId;
+            me.lastRouteCover          = requestedCoverStyle;
 
             me.getStateProvider().setData({
                 editionSummary  : 'Unsupported edition identifier.',
@@ -409,31 +506,68 @@ class ViewportController extends ComponentController {
 
         if (
             me.activeEditionSlug === slug &&
-            me.loadedEditionSlug === slug &&
-            me.pendingRoutePages.length &&
-            me.pendingRoutePages[0] === requestedPageId
+            me.pendingRouteStates.length &&
+            me.pendingRouteStates[0].page === requestedPageId &&
+            me.pendingRouteStates[0].cover === requestedCoverStyle
         ) {
-            me.pendingRoutePages.shift();
-            me.lastRoutePage = requestedPageId;
+            me.pendingRouteStates.shift();
+
+            if (!me.pendingRouteStates.length) {
+                me.lastRoutePage  = requestedPageId;
+                me.lastRouteCover = requestedCoverStyle
+            }
+
             return
         }
 
-        me.pendingRoutePages = [];
-        me.lastRoutePage     = requestedPageId;
+        me.pendingRouteStates = [];
+        me.lastRoutePage      = requestedPageId;
+        me.lastRouteCover     = requestedCoverStyle;
+
+        if (me.loadingEditionSlug === slug) {
+            let book             = me.getReference('book'),
+                provisionalCover = requestedCoverStyle || 'cloth';
+
+            me.syncingFromRoute = true;
+
+            try {
+                me.getStateProvider().setData({coverStyle: provisionalCover});
+
+                if (book && book.coverStyle !== provisionalCover) {
+                    book.coverStyle = provisionalCover
+                }
+            } finally {
+                me.syncingFromRoute = false
+            }
+
+            return
+        }
 
         if (me.loadedEditionSlug !== slug) {
-            await me.loadEdition(slug, requestedPageId);
+            await me.loadEdition(slug, requestedPageId, requestedCoverStyle);
             return
         }
 
         me.loadGeneration++;
-        me.activeEditionSlug = slug;
-        me.applyLoadedEditionState();
+        me.loadingEditionSlug = null;
+        me.activeEditionSlug  = slug;
 
-        let book         = me.getReference('book'),
-            resolvedPage = me.resolvePageId(requestedPageId, me.loadedPages);
+        let book          = me.getReference('book'),
+            resolvedCover = me.resolveCoverStyle(requestedCoverStyle),
+            resolvedPage  = me.resolvePageId(requestedPageId, me.loadedPages);
 
-        me.syncBookPage(book, {pageId: resolvedPage})
+        me.applyLoadedEditionState(resolvedCover);
+        me.syncBookPage(book, {coverStyle: resolvedCover, pageId: resolvedPage})
+    }
+
+    /**
+     * Resolves the effective cover binding preset from the URL override, edition default, or `'cloth'`.
+     * @param {String|null} requestedCoverStyle Validated `?cover=` value, or `null`.
+     * @returns {String}
+     * @protected
+     */
+    resolveCoverStyle(requestedCoverStyle) {
+        return requestedCoverStyle || this.loadedEditionCoverStyle || 'cloth'
     }
 
     /**
@@ -466,9 +600,9 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * Applies edition or page state to `GalleryBook` without triggering a loopback `editRoute` write.
+     * Applies edition, binding, or page state to `GalleryBook` without triggering a loopback `editRoute` write.
      * @param {Neo.component.GalleryBook|null} book    Hosted `GalleryBook` instance.
-     * @param {Object}                         configs Configs to apply (`cover`, `pages`, `pageId`).
+     * @param {Object}                         configs Configs to apply (`cover`, `coverStyle`, `pages`, `pageId`).
      * @protected
      */
     syncBookPage(book, configs) {
@@ -483,13 +617,22 @@ class ViewportController extends ComponentController {
         try {
             if ('cover' in configs || 'pages' in configs) {
                 book.set({
-                    cover: configs.cover,
-                    pages: configs.pages
+                    cover     : configs.cover,
+                    coverStyle: configs.coverStyle || 'cloth',
+                    pages     : configs.pages
                 });
 
                 book.pageId = configs.pageId ?? null
             } else {
-                book.goToPage(configs.pageId ?? null)
+                let nextPage = configs.pageId ?? null;
+
+                if ('coverStyle' in configs && book.coverStyle !== configs.coverStyle) {
+                    book.coverStyle = configs.coverStyle
+                }
+
+                if (book.pageId !== nextPage || book.turn) {
+                    book.goToPage(nextPage)
+                }
             }
         } finally {
             me.syncingFromRoute = false

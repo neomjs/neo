@@ -7,6 +7,13 @@ import Component from './Base.mjs';
  * @extends Neo.component.Base
  */
 class GalleryBook extends Component {
+    /**
+     * Supported physical cover binding presets for `coverStyle_`.
+     * @member {String[]} coverStyles=['cloth','leather','quarter','swiss','jacket']
+     * @static
+     */
+    static coverStyles = ['cloth', 'leather', 'quarter', 'swiss', 'jacket']
+
     static config = {
         /**
          * @member {String} className='Neo.component.GalleryBook'
@@ -28,6 +35,13 @@ class GalleryBook extends Component {
          * @reactive
          */
         cover_: null,
+        /**
+         * Physical binding finish applied to the resting cover, its closed book block, and the swinging cover leaf.
+         * Valid values are listed in `GalleryBook.coverStyles`; invalid or empty values fall back to `'cloth'`.
+         * @member {String} coverStyle_='cloth'
+         * @reactive
+         */
+        coverStyle_: 'cloth',
         /**
          * Stable selected page id. A desktop spread can contain two independently addressable pages.
          * @member {String|null} pageId_=null
@@ -79,6 +93,26 @@ class GalleryBook extends Component {
         if (this.isConstructed) this.resetBook()
     }
 
+    /**
+     * @summary Updates the active binding modifier class and repaints the book without resetting `pageId`.
+     * @param {String} value
+     * @param {String|undefined} oldValue
+     * @protected
+     */
+    afterSetCoverStyle(value, oldValue) {
+        let me = this;
+
+        if (oldValue) {
+            me.removeCls(`neo-book-binding-${oldValue}`)
+        }
+
+        me.addCls(`neo-book-binding-${value}`);
+
+        if (me.isConstructed) {
+            me.renderBook()
+        }
+    }
+
     /** @summary Retires gestures and queued frames when the owning DOM departs. */
     afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
@@ -105,6 +139,18 @@ class GalleryBook extends Component {
     /** @summary Refreshes the standalone spread link when the base URL changes. */
     afterSetStandaloneHref() {
         if (this.isConstructed) this.renderBook()
+    }
+
+    /**
+     * @summary Normalizes unknown, empty, or non-string cover binding presets to `'cloth'`.
+     * @param {String|null} value
+     * @returns {String}
+     * @protected
+     */
+    beforeSetCoverStyle(value) {
+        let normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
+
+        return this.constructor.coverStyles.includes(normalized) ? normalized : 'cloth'
     }
 
     /**
@@ -444,7 +490,11 @@ class GalleryBook extends Component {
                 'data-book-action': action, 'aria-disabled': String(Boolean(disabled)),
                 ...(action === 'contents' && {'aria-expanded': String(Boolean(contentsOpen)), 'aria-controls': me.id + '-contents-panel'})
             }),
-            stage = {id: me.id + '-stage', cls: ['neo-book-stage', compact ? 'neo-book-single' : 'neo-book-spread'], cn: []},
+            stage = {
+                id : me.id + '-stage',
+                cls: ['neo-book-stage', `neo-book-binding-${me.coverStyle}`, compact ? 'neo-book-single' : 'neo-book-spread'],
+                cn : []
+            },
             put = (side, content) => stage.cn.push({cls: ['neo-book-slot', 'neo-book-' + side, turn ? 'neo-book-underlay' : 'neo-book-resting'],
                 ...(turn && {'aria-hidden': 'true'}), cn: [content]});
 
@@ -499,14 +549,36 @@ class GalleryBook extends Component {
      * @protected
      */
     renderCover(visual=false) {
-        let {cover, pages} = this, title = cover?.title || 'Gallery book';
-        return {cls: ['neo-book-cover'], cn: [
-            ...(cover?.image ? [{tag: 'img', cls: ['neo-book-cover-image'], src: cover.image, alt: visual ? '' : (cover.alt || ''), draggable: false}] : []),
-            {cls: ['neo-book-cover-type'], cn: [
-                {tag: 'h2', text: title},
-                ...(pages?.length ? [{tag: visual ? 'span' : 'button', ...(visual ? {} : {type: 'button', 'data-book-action': 'open'}), text: 'Open book'}] : [])
-            ]}
-        ]}
+        let {cover, coverStyle, pages} = this,
+            title                      = cover?.title || 'Gallery book';
+
+        return {
+            cls: ['neo-book-cover', `neo-book-cover--${coverStyle}`],
+            cn : [
+                ...(cover?.image ? [{
+                    cls: ['neo-book-cover-plate'],
+                    cn : [{
+                        tag      : 'img',
+                        cls      : ['neo-book-cover-image'],
+                        src      : cover.image,
+                        alt      : visual ? '' : (cover.alt || ''),
+                        draggable: false
+                    }]
+                }] : []),
+                {
+                    cls: ['neo-book-cover-type'],
+                    cn : [
+                        {tag: 'h2', text: title},
+                        ...(pages?.length ? [{
+                            tag: visual ? 'span' : 'button',
+                            cls: ['neo-book-open-button'],
+                            ...(visual ? {} : {type: 'button', 'data-book-action': 'open'}),
+                            text: 'Open book'
+                        }] : [])
+                    ]
+                }
+            ]
+        }
     }
 
     /**

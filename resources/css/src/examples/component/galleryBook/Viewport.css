@@ -49,10 +49,23 @@
     }
 
     .neo-gallery-book-example-actions {
-        align-items: center;
-        display    : flex;
-        flex       : 0 0 auto;
-        gap        : 8px;
+        align-items    : center;
+        display        : flex;
+        flex           : 0 1 auto;
+        flex-wrap      : wrap;
+        gap            : 8px;
+        justify-content: flex-end;
+        max-inline-size: 100%;
+
+        .neo-gallery-book-cover-switcher {
+            flex-wrap      : wrap;
+            max-inline-size: 100%;
+
+            > .neo-button {
+                min-inline-size: 0;
+                padding-inline : clamp(7px, 1.4vw, 11px);
+            }
+        }
     }
 
     .neo-gallery-book-example-main {
@@ -66,7 +79,7 @@
             padding-block : clamp(8px, 1.8vw, 18px);
             padding-inline: 0;
 
-            .neo-book-slot {
+            .neo-book-stage:not(.neo-book-closed) .neo-book-slot {
                 border: 1px solid var(--neo-color-border-subtle);
             }
 
@@ -80,7 +93,7 @@
             }
 
             .neo-book-controls {
-                margin-block-start: clamp(14px, 2.4cqi, 28px);
+                margin-block-start: clamp(20px, 3cqi, 34px);
             }
 
             .neo-book-contents {

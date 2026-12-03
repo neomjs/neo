@@ -649,6 +649,8 @@ class Markdown extends Component {
                 title: raw.label || slug
             };
 
+            const coverStyle = typeof raw.cover?.style === 'string' ? raw.cover.style.trim() : null;
+
             const pages = raw.pages
                 .filter(page => page && typeof page.id === 'string' && page.id)
                 .map(page => ({
@@ -660,7 +662,7 @@ class Markdown extends Component {
                     title   : page.title || page.id
                 }));
 
-            return pages.length ? {cover, id: raw.id, label: raw.label || slug, pages} : null
+            return pages.length ? {cover, coverStyle, id: raw.id, label: raw.label || slug, pages} : null
         } catch {
             return null
         }
@@ -716,6 +718,7 @@ class Markdown extends Component {
                 me.#createRenderComponent(renderId, {
                     ...baseConfigs,
                     cover         : {...data.cover},
+                    ...(data.coverStyle ? {coverStyle: data.coverStyle} : {}),
                     module        : GalleryBookClass,
                     pages         : data.pages.map(page => ({...page})),
                     parentId,
