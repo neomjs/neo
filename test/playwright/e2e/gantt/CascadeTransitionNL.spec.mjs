@@ -7,29 +7,23 @@ const moved = ['survey', 'design', 'materials'];
  * Samples every frame for `ms`: each moving bar's inline `left`, and how far each link of a moving task
  * ends from the bar edges it attaches to (all links of the basic plan run finish to start).
  */
-const sample = (page, ms) => page.evaluate(({ids, ms}) => new Promise(resolve => {
-    const bar    = id => document.querySelector(`.neo-timeline-bar[data-event-id="${id}"]`),
-          frames = [],
-          t0     = performance.now(),
-          tick   = () => {
-              const lefts = Object.fromEntries(ids.map(id => [id, parseFloat(bar(id)?.style.left)])), gaps = [];
+const sample = (page, ms) => page.evaluate(async ({ids, ms}) => {
+    const {measureFinishStartLinks} = await import('/test/playwright/e2e/utils/ganttLinkGeometry.mjs');
+    return new Promise(resolve => {
+        const bar    = id => document.querySelector(`.neo-timeline-bar[data-event-id="${id}"]`),
+              frames = [],
+              t0     = performance.now(),
+              tick   = () => {
+                  const lefts  = Object.fromEntries(ids.map(id => [id, parseFloat(bar(id)?.style.left)]));
+                  const links  = ['survey-design', 'design-materials'];
+                  const result = measureFinishStartLinks({required:links, only:links});
+                  frames.push({lefts, gaps:[result.missing.length ? Infinity : result.maxGap]});
+                  performance.now() - t0 < ms ? requestAnimationFrame(tick) : resolve(frames)
+              };
 
-              for (const path of document.querySelectorAll('.neo-gantt-dependency-arrow')) {
-                  const {fromId, toId} = path.dataset;
-                  if (!ids.includes(fromId) && !ids.includes(toId) || !bar(fromId) || !bar(toId)) continue;
-                  const source = bar(fromId).getBoundingClientRect(), target = bar(toId).getBoundingClientRect(),
-                        matrix = path.getScreenCTM(),
-                        first  = path.getPointAtLength(0).matrixTransform(matrix),
-                        last   = path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix);
-                  gaps.push(Math.max(Math.abs(first.x - source.right), Math.abs(last.x - target.left)))
-              }
-
-              frames.push({lefts, gaps});
-              performance.now() - t0 < ms ? requestAnimationFrame(tick) : resolve(frames)
-          };
-
-    requestAnimationFrame(tick)
-}), {ids: moved, ms});
+        requestAnimationFrame(tick)
+    })
+}, {ids: moved, ms});
 
 // A bar outside the buffered window is not rendered: null.
 const lefts = page => page.evaluate(ids => Object.fromEntries(ids.map(id => {

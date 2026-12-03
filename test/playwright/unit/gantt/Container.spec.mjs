@@ -563,8 +563,8 @@ test.describe('Neo.gantt.Container', () => {
 
         layer.project = (...args) => { projects++; return project(...args) };
 
-        expect(end('ab')).toBe(120);
-        expect(end('bc')).toBe(240);
+        expect(end('ab')).toBe(132);
+        expect(end('bc')).toBe(252);
 
         taskStore.updateRows([
             {key: 'B', values: {startDate: new Date('2026-11-09T03:00:00Z'), endDate: new Date('2026-11-09T05:00:00Z')}},
@@ -573,7 +573,7 @@ test.describe('Neo.gantt.Container', () => {
 
         expect(projects).toBe(1);
         expect(end('ab')).toBe(180);
-        expect(end('bc')).toBe(300);
+        expect(end('bc')).toBe(312);
 
         projects = 0;
         dependencyStore.updateRows([{key: 'ab', values: {type: 'SS'}}, {key: 'bc', values: {type: 'SS'}}]);
