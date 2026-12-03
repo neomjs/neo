@@ -147,25 +147,64 @@ class Toast extends Manager {
      */
     removeToast(toastId) {
         let me    = this,
-            toast = me.get(toastId),
-            position;
+            toast = me.get(toastId);
 
         if (!toast) {
             return
         }
 
-        position = toast.position;
+        let {appName, position, windowId} = toast;
 
         // decrease total of displayed toasts for a position
-        if (toast.appName && me.running[toast.appName]) {
-            NeoArray.remove(me.running[toast.appName][position], toastId);
+        if (appName && me.running[appName]) {
+            NeoArray.remove(me.running[appName][position], toastId);
 
-            if (Object.values(me.running[toast.appName]).every(items => items.length === 0)) {
-                delete me.running[toast.appName]
+            if (Object.values(me.running[appName]).every(items => items.length === 0)) {
+                delete me.running[appName]
             }
         }
 
-        me.updateItemsInPosition(toastId)
+        me.updatePositionStack(appName, position, windowId)
+    }
+
+    /**
+     * @summary Moves a running toast between logical position stacks, clears its obsolete vertical offset, and reflows both stacks in its window.
+     * @param {Neo.component.Toast} toast
+     * @param {String} oldPosition
+     * @param {String} newPosition
+     * @returns {Promise<void>}
+     */
+    async repositionToast(toast, oldPosition, newPosition) {
+        let me = this;
+
+        if (!toast?.appName || !oldPosition || !newPosition || oldPosition === newPosition) {
+            return
+        }
+
+        let appRunning = me.running[toast.appName],
+            oldList    = appRunning?.[oldPosition];
+
+        if (!oldList?.includes(toast.id)) {
+            return
+        }
+
+        NeoArray.remove(oldList, toast.id);
+        appRunning[newPosition].unshift(toast.id);
+
+        if (toast.mounted && typeof toast.promiseUpdate === 'function') {
+            await toast.promiseUpdate()
+        }
+
+        if (toast.isDestroyed) {
+            return
+        }
+
+        await Promise.all([
+            me.updatePositionStack(toast.appName, oldPosition, toast.windowId),
+            me.updatePositionStack(toast.appName, newPosition, toast.windowId)
+        ]);
+
+        me.runQueue()
     }
 
     /**
@@ -221,17 +260,34 @@ class Toast extends Manager {
             return
         }
 
-        let {appName, position} = toast,
-            positionArray       = me.running[appName]?.[position] ?? [],
-            margin              = me.defaultMargin,
-            moveTo              = position.startsWith('top-') ? 'top' : 'bottom',
-            realms              = new Map(),
+        return me.updatePositionStack(toast.appName, toast.position)
+    }
+
+    /**
+     * @summary Reflows running toasts for a given `appName` and logical `position`, optionally scoped to one `windowId` realm.
+     * @param {String} appName
+     * @param {String} position
+     * @param {Number|String|null} [targetWindowId=null]
+     * @returns {Promise<void>}
+     */
+    async updatePositionStack(appName, position, targetWindowId=null) {
+        let me            = this,
+            positionArray = me.running[appName]?.[position] ?? [];
+
+        if (!positionArray.length) {
+            return
+        }
+
+        let margin    = me.defaultMargin,
+            moveTo    = position.startsWith('top-') ? 'top' : 'bottom',
+            clearEdge = moveTo === 'top' ? 'bottom' : 'top',
+            realms    = new Map(),
             component, componentId;
 
         for (componentId of positionArray) {
             component = me.get(componentId);
 
-            if (component) {
+            if (component && (targetWindowId === null || component.windowId === targetWindowId)) {
                 let {windowId} = component,
                     bucket     = realms.get(windowId);
 
@@ -244,12 +300,17 @@ class Toast extends Manager {
             }
         }
 
-        let realmEntries = [...realms.entries()],
-            realmRects   = await Promise.all(
-                realmEntries.map(([windowId, components]) =>
-                    components[0].getDomRect(components.map(c => c.id), windowId)
-                )
-            );
+        let realmEntries = [...realms.entries()];
+
+        if (!realmEntries.length) {
+            return
+        }
+
+        let realmRects = await Promise.all(
+            realmEntries.map(([windowId, components]) =>
+                components[0].getDomRect(components.map(c => c.id), windowId)
+            )
+        );
 
         realmEntries.forEach(([, components], realmIndex) => {
             let acc   = 0,
@@ -257,7 +318,7 @@ class Toast extends Manager {
 
             components.forEach((cmp, index) => {
                 acc += margin;
-                cmp.style = {[moveTo]: acc + 'px'};
+                cmp.style = {...cmp.style, [clearEdge]: null, [moveTo]: acc + 'px'};
                 cmp.update();
 
                 if (rects?.[index]) {

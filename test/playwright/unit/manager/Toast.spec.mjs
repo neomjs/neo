@@ -141,3 +141,71 @@ test('tracks running toasts per appName, enforces maxToasts per windowId realm, 
         }
     }
 });
+
+test('repositionToast updates stack membership, clears obsolete vertical offset, reflows only the toast window, and cleans up after removal', async () => {
+    const
+        rectCalls = [],
+        makeToast = ({id, appName, windowId, position = 'top-end', height = 50}) => ({
+            id,
+            appName,
+            windowId,
+            position,
+            running: false,
+            style  : {},
+            height,
+            initVnode() {},
+            update() {},
+            async getDomRect(ids, winId) {
+                rectCalls.push({ids, windowId: winId});
+                return ids.map(itemId => ({height: ToastManager.get(itemId)?.height || 50}));
+            }
+        });
+
+    const
+        topPeer    = makeToast({id: 'toast-top-peer',    appName: 'MoveApp', windowId: 1, position: 'top-end',      height: 50}),
+        mover      = makeToast({id: 'toast-mover',       appName: 'MoveApp', windowId: 1, position: 'top-end',      height: 50}),
+        bottomPeer = makeToast({id: 'toast-bottom-peer', appName: 'MoveApp', windowId: 1, position: 'bottom-start', height: 60}),
+        otherWin   = makeToast({id: 'toast-other-win',   appName: 'MoveApp', windowId: 2, position: 'top-end',      height: 50});
+
+    try {
+        ToastManager.register(topPeer);
+        ToastManager.register(mover);
+        ToastManager.register(bottomPeer);
+        ToastManager.register(otherWin);
+
+        await ToastManager.updateItemsInPosition(mover.id);
+        await ToastManager.updateItemsInPosition(bottomPeer.id);
+
+        expect(mover.style.top).toBe('16px');
+        expect(topPeer.style.top).toBe('82px');
+        expect(bottomPeer.style.bottom).toBe('16px');
+
+        rectCalls.length = 0;
+        mover.position = 'bottom-start';
+        await ToastManager.repositionToast(mover, 'top-end', 'bottom-start');
+
+        expect(ToastManager.running.MoveApp['top-end']).toEqual(['toast-other-win', 'toast-top-peer']);
+        expect(ToastManager.running.MoveApp['bottom-start']).toEqual(['toast-mover', 'toast-bottom-peer']);
+        expect(rectCalls).toEqual([
+            {ids: ['toast-top-peer'], windowId: 1},
+            {ids: ['toast-mover', 'toast-bottom-peer'], windowId: 1}
+        ]);
+        expect(mover.style.top).toBeNull();
+        expect(mover.style.bottom).toBe('16px');
+        expect(bottomPeer.style.bottom).toBe('82px');
+        expect(topPeer.style.top).toBe('16px');
+
+        // Removing the moved toast removes it from bottom-start and reflows bottomPeer back to 16px
+        ToastManager.removeToast(mover.id);
+        ToastManager.unregister(mover);
+        await ToastManager.updatePositionStack('MoveApp', 'bottom-start', 1);
+
+        expect(ToastManager.running.MoveApp['bottom-start']).toEqual(['toast-bottom-peer']);
+        expect(bottomPeer.style.bottom).toBe('16px');
+    } finally {
+        for (const t of [topPeer, mover, bottomPeer, otherWin]) {
+            ToastManager.removeToast(t.id);
+            ToastManager.unregister(t);
+        }
+    }
+});

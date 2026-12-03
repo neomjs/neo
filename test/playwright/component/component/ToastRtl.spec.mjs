@@ -47,10 +47,16 @@ async function showToast(page, {dir, msg, position, slideDirection}) {
 
     const createButton = page.getByRole('button', {name: /create toast/i});
 
+    const count = await page.locator('.neo-toast').count();
+
     await expect(createButton).toBeEnabled();
     await createButton.click();
 
-    const toast = page.locator('.neo-toast').last();
+    await expect(page.locator('.neo-toast')).toHaveCount(count + 1);
+
+    const
+        toastId = await page.locator('.neo-toast').last().getAttribute('id'),
+        toast   = page.locator(`#${toastId}`);
 
     await expect(toast).toBeVisible();
     await expect.poll(() => toast.evaluate(node =>
@@ -73,6 +79,9 @@ function readToastState(toast) {
         return {
             animationName: getComputedStyle(node).animationName,
             bottom       : rect.bottom,
+            height       : rect.height,
+            inlineBottom : node.style.bottom,
+            inlineTop    : node.style.top,
             left         : rect.left,
             right        : rect.right,
             top          : rect.top
@@ -181,5 +190,65 @@ test.describe('Neo.component.Toast logical positions and RTL slide direction', (
         expect(configs).toEqual(['top-end', 'end']);
         await expect(toast).toHaveClass(/neo-toast-top-end/);
         await expect(toast).toHaveClass(/neo-toast-slide-end-in/)
+    });
+
+    test('live position update from top-end to occupied bottom-start clears top offset, keeps height, reflows both stacks, and cleans up on destroy', async ({page}) => {
+        const topPeer = await showToast(page, {dir: 'rtl', msg: 'Top peer toast', position: 'top-end'});
+        const mover   = await showToast(page, {dir: 'rtl', msg: 'Moved toast',    position: 'top-end'});
+        const bottom  = await showToast(page, {dir: 'rtl', msg: 'Bottom peer',    position: 'bottom-start'});
+
+        const
+            moverId       = await mover.getAttribute('id'),
+            initialMover  = await readToastState(mover),
+            initialBottom = await readToastState(bottom);
+
+        // Wait for initial ToastManager stack layout before mutating position
+        await expect.poll(async () => (await readToastState(topPeer)).top).toBeGreaterThan(initialMover.bottom);
+        expect(Math.abs(initialMover.top - 16)).toBeLessThanOrEqual(2);
+        expect(Math.abs(initialBottom.bottom - (VIEWPORT.height - 16))).toBeLessThanOrEqual(2);
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({
+            id,
+            position: 'bottom-start'
+        }), moverId);
+
+        await expect(mover).toHaveClass(/neo-toast-bottom-start/);
+        await expect(mover).not.toHaveClass(/neo-toast-top-end/);
+
+        // Wait for both old (top-end) and new (bottom-start) stacks to finish reflowing
+        await expect.poll(async () => {
+            const [m, b, t] = await Promise.all([
+                readToastState(mover),
+                readToastState(bottom),
+                readToastState(topPeer)
+            ]);
+
+            return m.inlineTop === '' &&
+                m.inlineBottom === '16px' &&
+                Math.abs(t.top - 16) <= 2 &&
+                b.bottom <= m.top - 12
+        }).toBe(true);
+
+        const [movedState, bottomState, topState] = await Promise.all([
+            readToastState(mover),
+            readToastState(bottom),
+            readToastState(topPeer)
+        ]);
+
+        // Moved toast preserves natural height (never stretches across the viewport) and sits at RTL bottom-start (physical right)
+        expect(Math.abs(movedState.height - initialMover.height)).toBeLessThanOrEqual(2);
+        expect(movedState.height).toBeLessThan(120);
+        expect(Math.abs(movedState.right - (VIEWPORT.width - 16))).toBeLessThanOrEqual(2);
+        expect(Math.abs(movedState.bottom - (VIEWPORT.height - 16))).toBeLessThanOrEqual(2);
+
+        // Neither bottom-start toast overlaps and top-end peer reflowed back to 16px
+        expect(bottomState.bottom).toBeLessThanOrEqual(movedState.top - 14);
+        expect(Math.abs(topState.top - 16)).toBeLessThanOrEqual(2);
+
+        // Destroying the moved toast cleans up bottom-start membership and reflows the remaining peer back to 16px
+        await page.evaluate(id => Neo.worker.App.destroyNeoInstance(id), moverId);
+        await expect(page.locator(`#${moverId}`)).toHaveCount(0);
+
+        await expect.poll(async () => Math.abs((await readToastState(bottom)).bottom - (VIEWPORT.height - 16))).toBeLessThanOrEqual(2)
     })
 });

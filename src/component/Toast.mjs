@@ -234,12 +234,27 @@ class Toast extends Component {
     }
 
     /**
-     * Apply a cls, based on the position
+     * @summary Applies the logical position class, clears an obsolete vertical offset, and notifies `ToastManager` to reflow stacks on live moves.
      * @param {String} value
      * @param {String} oldValue
      */
     afterSetPosition(value, oldValue) {
-        this.removeAddCls(oldValue ? `neo-toast-${oldValue}` : null, value ? `neo-toast-${value}` : null)
+        let me = this;
+
+        me.removeAddCls(oldValue ? `neo-toast-${oldValue}` : null, value ? `neo-toast-${value}` : null);
+
+        if (oldValue !== undefined && value && value !== oldValue) {
+            let oldEdge = oldValue.startsWith('top-') ? 'top' : 'bottom',
+                newEdge = value.startsWith('top-')    ? 'top' : 'bottom';
+
+            if (oldEdge !== newEdge) {
+                me.style = {...me.style, [oldEdge]: null}
+            }
+
+            if (me.running) {
+                ToastManager.repositionToast(me, oldValue, value)
+            }
+        }
     }
 
     /**
