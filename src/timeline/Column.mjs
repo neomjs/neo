@@ -728,7 +728,7 @@ class Column extends BaseColumn {
                 '--neo-timeline-bar-left' : `${left}px`,
                 '--neo-timeline-bar-width': `${width}px`,
                 height                    : `${height}%`,
-                left                      : `${left}px`,
+                insetInlineStart          : `${left}px`,
                 top                       : `${top}%`,
                 width                     : `${width}px`
             },
@@ -790,12 +790,12 @@ class Column extends BaseColumn {
                     'aria-hidden': 'true',
                     data         : {dayKey: range.key},
                     style        : {
-                        height       : '100%',
-                        left         : `${range.x}px`,
-                        pointerEvents: 'none',
-                        position     : 'absolute',
-                        top          : '0px',
-                        width        : `${range.width}px`
+                        height          : '100%',
+                        insetInlineStart: `${range.x}px`,
+                        pointerEvents   : 'none',
+                        position        : 'absolute',
+                        top             : '0px',
+                        width           : `${range.width}px`
                     }
                 }))
                 : [],
@@ -810,7 +810,7 @@ class Column extends BaseColumn {
                 id           : `${trackId}__now`,
                 cls          : ['neo-timeline-now'],
                 'aria-hidden': 'true',
-                style        : {left: `${nowOffset}px`}
+                style        : {insetInlineStart: `${nowOffset}px`}
             })
         }
 
@@ -1090,7 +1090,7 @@ class Column extends BaseColumn {
             axis      = this.timeAxis,
             totalSize = axis?.totalSize || 0,
             buffer    = Math.max(0, this.bufferPx || 0),
-            left      = Math.max(0, (Number(scrollLeft) || 0) - this.axisLeft),
+            left      = Math.max(0, Math.abs(Number(scrollLeft) || 0) - this.axisLeft),
             width     = Math.max(1, Number(viewportWidth) || 0),
             minPx     = Math.max(0, left - buffer),
             maxPx     = Math.min(totalSize, left + width + buffer);
@@ -1117,7 +1117,7 @@ class Column extends BaseColumn {
             hasProjectedWindow: this.#hasProjectedWindow,
             projectedMaxPx    : this.#projectedMaxPx,
             projectedMinPx    : this.#projectedMinPx,
-            scrollLeft        : (Number(scrollLeft) || 0) - this.axisLeft,
+            scrollLeft        : Math.abs(Number(scrollLeft) || 0) - this.axisLeft,
             timeAxis          : this.timeAxis,
             viewportWidth
         })

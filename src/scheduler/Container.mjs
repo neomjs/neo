@@ -316,6 +316,13 @@ class Container extends GridContainer {
     eventEditor = null
 
     /**
+     * Cached horizontal RTL direction resolved from computed styles on mount, bar focus, or drag start.
+     * @member {Boolean} isRtlDirection=false
+     * @protected
+     */
+    isRtlDirection = false
+
+    /**
      * Synthesized center {@link Neo.timeline.Column} instance.
      * @member {Neo.timeline.Column|null} timelineColumn=null
      */
@@ -342,6 +349,7 @@ class Container extends GridContainer {
         me.addDomListeners([
             {dblclick    : me.onBarDoubleClick, delegate: '.neo-timeline-bar', scope: me},
             {'drag:start': me.onBarDragStart,   delegate: '.neo-timeline-bar', scope: me},
+            {focusin     : me.onBarFocusIn,     delegate: '.neo-timeline-bar', scope: me},
             {keydown     : me.onBarKeyDown,     delegate: '.neo-timeline-bar', scope: me},
             {keydown     : me.onSchedulerKeyDown, scope: me}
         ]);
@@ -401,6 +409,17 @@ class Container extends GridContainer {
     afterSetEventStore(value, oldValue) {
         this.relayTimelineConfig('eventStore', value, oldValue);
         if (oldValue && oldValue !== value && this.#ownedStores.has(oldValue)) oldValue.destroy()
+    }
+
+    /**
+     * @summary Resolves the active writing direction once mounted so keyboard navigation mirrors in RTL.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetMounted(value, oldValue) {
+        super.afterSetMounted(value, oldValue);
+        value && this.syncRtlDirection()
     }
 
     /**
@@ -1156,7 +1175,7 @@ class Container extends GridContainer {
      * @param {Object} data Pointer event data.
      * @protected
      */
-    async onBarDragStart(data={}) {
+    onBarDragStart(data={}) {
         const me = this;
 
         if ((!me.barDraggable && !me.eventDragZone) || !me.timeAxis || !me.getTimelineRecordStore()) {
@@ -1177,30 +1196,65 @@ class Container extends GridContainer {
         const gesture = me.getBarDragContext(zone, path, record);
         if (!gesture) return;
 
-        let trackOrigin = 0;
+        const
+            computeOrigin = rtl => {
+                if (rtl) {
+                    if (Number.isFinite(trackNode?.rect?.right)) {
+                        return trackNode.rect.right
+                    }
+                    if (Number.isFinite(trackNode?.rect?.left) && Number.isFinite(trackNode?.rect?.width)) {
+                        return trackNode.rect.left + trackNode.rect.width
+                    }
+                    if (Number.isFinite(barNode?.rect?.right)) {
+                        return barNode.rect.right + me.timeAxis.dateToOffset(record[me.startDateField])
+                    }
+                    if (Number.isFinite(barNode?.rect?.left) && Number.isFinite(barNode?.rect?.width)) {
+                        return barNode.rect.left + barNode.rect.width + me.timeAxis.dateToOffset(record[me.startDateField])
+                    }
+                    return 0
+                }
+                if (Number.isFinite(trackNode?.rect?.left)) {
+                    return trackNode.rect.left
+                }
+                if (Number.isFinite(trackNode?.rect?.x)) {
+                    return trackNode.rect.x
+                }
+                if (Number.isFinite(barNode?.rect?.left)) {
+                    return barNode.rect.left - me.timeAxis.dateToOffset(record[me.startDateField])
+                }
+                return 0
+            },
+            initialRtl = me.vdom?.dir === 'rtl' || me.isRtlDirection;
 
-        if (Number.isFinite(trackNode?.rect?.left)) {
-            trackOrigin = trackNode.rect.left
-        } else if (Number.isFinite(trackNode?.rect?.x)) {
-            trackOrigin = trackNode.rect.x
-        } else if (Number.isFinite(barNode?.rect?.left)) {
-            trackOrigin = barNode.rect.left - me.timeAxis.dateToOffset(record[me.startDateField])
-        }
+        // Resolve computed RTL direction in parallel with zone.dragStart so synchronous
+        // drag:move buffering (#activeStart) opens without yielding first.
+        zone._pendingRtl = me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle
+            ? me.syncRtlDirection().then(rtl => ({rtl, trackOrigin: computeOrigin(rtl)}))
+            : null;
 
         zone.set({
             axis       : me.timeAxis,
             dragElement: barNode,
             eventRecord: record,
             resizeEdge,
+            rtl        : initialRtl,
             store      : me.getTimelineRecordStore(),
-            trackOrigin
+            trackOrigin: computeOrigin(initialRtl)
         });
 
         if (zone.useProxy) {
             me.configureEventDragPreview(zone, barNode, record)
         }
 
-        await zone.dragStart(data, gesture.terminal)
+        return zone.dragStart(data, gesture.terminal)
+    }
+
+    /**
+     * @summary Refreshes cached writing direction when a timeline bar gains focus.
+     * @protected
+     */
+    onBarFocusIn() {
+        this.mounted && this.syncRtlDirection()
     }
 
     /**
@@ -1253,7 +1307,8 @@ class Container extends GridContainer {
         }
 
         const
-            direction   = key === 'ArrowRight' ? 1 : -1,
+            rtlSign     = (me.vdom?.dir === 'rtl' || me.isRtlDirection) ? -1 : 1,
+            direction   = (key === 'ArrowRight' ? 1 : -1) * rtlSign,
             stepMinutes = Math.max(1, axis.snapMinutes || me.minimumDuration || 15),
             deltaMs     = direction * stepMinutes * MS_PER_MINUTE,
             startMs     = new Date(record[me.startDateField]).getTime(),
@@ -1374,17 +1429,46 @@ class Container extends GridContainer {
             {horizontalScrollbar, timelineColumn} = me;
 
         if (horizontalScrollbar && timelineColumn) {
+            const isRtl = me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle
+                ? await me.syncRtlDirection()
+                : (me.vdom?.dir === 'rtl' || me.isRtlDirection);
+
+            if (me.isDestroyed) {
+                return
+            }
+
             await horizontalScrollbar.promiseUpdate();
 
-            const position = !me.isDestroyed && me.body.columnPositions?.get(timelineColumn.dataField);
+            const
+                position = !me.isDestroyed && me.body.columnPositions?.get(timelineColumn.dataField),
+                offset   = position ? position.x + me.timeAxis.dateToOffset(date) : 0;
 
             position && await Neo.main.DomAccess.scrollTo({
                 direction: 'left',
                 id       : horizontalScrollbar.id,
-                value    : position.x + me.timeAxis.dateToOffset(date),
+                value    : isRtl ? -offset : offset,
                 windowId : me.windowId
             })
         }
+    }
+
+    /**
+     * @summary Caches computed horizontal writing direction once mounted.
+     * @returns {Promise<Boolean>}
+     * @protected
+     */
+    async syncRtlDirection() {
+        const
+            me     = this,
+            styles = Neo.main?.DomAccess?.getComputedStyle && me.windowId
+                ? await Neo.main.DomAccess.getComputedStyle({id: me.id, style: 'direction', windowId: me.windowId}).catch(() => null)
+                : null;
+
+        if (!me.isDestroyed) {
+            me.isRtlDirection = styles?.direction === 'rtl' || me.vdom?.dir === 'rtl'
+        }
+
+        return me.isRtlDirection
     }
 
     /**
@@ -1413,8 +1497,8 @@ class Container extends GridContainer {
         const
             {timelineColumn} = me,
             position         = me.mounted && timelineColumn && me.body.columnPositions?.get(timelineColumn.dataField),
-            // The visible timeline's left edge on the axis, 0 while the timeline's start is in view
-            edgeOffset       = position ? Math.min(axis.totalSize, timelineColumn.scrollLeft - position.x) : 0,
+            // The visible timeline's start edge on the axis, 0 while the timeline's start is in view
+            edgeOffset       = position ? Math.min(axis.totalSize, Math.abs(timelineColumn.scrollLeft || 0) - position.x) : 0,
             edgeDate         = edgeOffset > 0 ? axis.offsetToDate(edgeOffset) : null;
 
         if (majorTickUnit !== undefined) {

@@ -22,26 +22,25 @@
 }
 
 .neo-timeline-header.neo-grid-header-button {
-    background    : var(--neo-timeline-header-background);
-    border-bottom : 0;
-    /* The button's transparent left border would start every tick, band and the now line 1px right of the body */
-    border-left   : 0;
-    box-shadow    : inset 0 -1px var(--neo-grid-container-border-color);
-    box-sizing    : border-box;
-    color         : var(--neo-timeline-header-color);
-    cursor        : default;
-    display       : flex;
-    flex-direction: column;
-    height        : var(--neo-timeline-header-height, 44px);
-    overflow      : clip;
-    padding       : 0;
-    position      : relative;
-    user-select   : none;
+    background        : var(--neo-timeline-header-background);
+    border-bottom     : 0;
+    /* The button's transparent start border would start every tick, band and the now line 1px inset of the body */
+    border-inline-start: 0;
+    box-shadow        : inset 0 -1px var(--neo-grid-container-border-color);
+    box-sizing        : border-box;
+    color             : var(--neo-timeline-header-color);
+    cursor            : default;
+    display           : flex;
+    flex-direction    : column;
+    height            : var(--neo-timeline-header-height, 44px);
+    overflow          : clip;
+    padding           : 0;
+    position          : relative;
+    user-select       : none;
 
-    /* Physical border-left/right pairs with grid/header/Button.css and JS style.left tick offsets */
     &.neo-locked-end:first-child {
-        border-left-style: solid;
-        border-left-width: 1px;
+        border-inline-start-style: solid;
+        border-inline-start-width: 1px;
     }
 
     /* A scale, not a sortable column: the hover grid/header/Button.css gives every header button keeps the rest look */
@@ -51,11 +50,11 @@
         box-shadow      : inset 0 -1px var(--neo-grid-container-border-color);
 
         &:not(:last-child) {
-            border-right-color: var(--neo-grid-header-button-border-right-color);
+            border-inline-end-color: var(--neo-grid-header-button-border-right-color);
         }
 
         &.neo-locked-end:first-child {
-            border-left-color: var(--neo-grid-header-button-border-right-color);
+            border-inline-start-color: var(--neo-grid-header-button-border-right-color);
         }
 
         &:last-child::after {
@@ -69,6 +68,11 @@
     &:last-child,
     &:last-child:hover {
         box-shadow: 1px 0 var(--neo-grid-container-border-color), inset 0 -1px var(--neo-grid-container-border-color);
+    }
+
+    &:dir(rtl):last-child,
+    &:dir(rtl):last-child:hover {
+        box-shadow: -1px 0 var(--neo-grid-container-border-color), inset 0 -1px var(--neo-grid-container-border-color);
     }
 
     .neo-timeline-header-row {
@@ -102,33 +106,31 @@
     }
 
     .neo-timeline-tick {
-        align-items  : center;
-        /* Physical border-right: ticks sit at JS style.left / style.width */
-        border-right : 1px solid var(--neo-timeline-tick-border-color);
-        bottom       : 0;
-        box-sizing   : border-box;
-        display      : flex;
-        overflow     : hidden;
-        padding      : 0 6px;
-        position     : absolute;
-        text-overflow: ellipsis;
-        top          : 0;
-        white-space  : nowrap;
-        z-index      : 1;
+        align-items      : center;
+        border-inline-end: 1px solid var(--neo-timeline-tick-border-color);
+        bottom           : 0;
+        box-sizing       : border-box;
+        display          : flex;
+        overflow         : hidden;
+        padding          : 0 6px;
+        position         : absolute;
+        text-overflow    : ellipsis;
+        top              : 0;
+        white-space      : nowrap;
+        z-index          : 1;
     }
 
-    /* A day, week or month whose start is scrolled out keeps its name at the visible left edge, in either row.
+    /* A day, week or month whose start is scrolled out keeps its name at the visible start edge, in either row.
        An hour does not: a pinned `08:00` would mark 08:30 */
     .neo-timeline-tick-major,
     .neo-timeline-tick-minor:is([data-unit="day"], [data-unit="week"], [data-unit="month"]) {
         overflow: clip;
 
         .neo-timeline-tick-label {
-            /* Physical left: sticky within JS-positioned left-to-right ticks */
-            left         : 0;
-            overflow     : hidden;
-            position     : sticky;
-            text-overflow: ellipsis;
+            inset-inline-start: 0;
+            overflow          : hidden;
+            position          : sticky;
+            text-overflow     : ellipsis;
         }
     }
 
@@ -138,14 +140,13 @@
     }
 
     .neo-timeline-now {
-        background    : var(--neo-timeline-now-color);
-        bottom        : 0;
-        /* Physical margin-left pairs with JS style.left for 2px now-line centering */
-        margin-left   : -1px;
-        pointer-events: none;
-        position      : absolute;
-        top           : 0;
-        width         : 2px;
-        z-index       : 2;
+        background        : var(--neo-timeline-now-color);
+        bottom            : 0;
+        margin-inline-start: -1px;
+        pointer-events    : none;
+        position          : absolute;
+        top               : 0;
+        width             : 2px;
+        z-index           : 2;
     }
 }

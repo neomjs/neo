@@ -45,7 +45,7 @@ test.describe('Neo.gantt.CascadeMotion', () => {
     };
 
     /** The drawn `left` of the bar in row `index` (rows a, b, c). */
-    const barLeft = index => parseFloat(gantt.body.items[index].vdom.cn[0].cn[0].cn[0].cn[0].style.left);
+    const barLeft = index => parseFloat(gantt.body.items[index].vdom.cn[0].cn[0].cn[0].cn[0].style.insetInlineStart);
     /** The link's two ends, from its path: a's finish and the entry 12 px inside b's start. */
     const link = () => {
         const points = gantt.dependencyLayer.arrows[0].d.split(' ').filter(token => !/[ML]/.test(token)).map(Number);

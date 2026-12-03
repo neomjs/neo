@@ -122,7 +122,7 @@ class GanttEventDragZone extends EventDragZone {
      */
     buildTaskPreview(source) {
         let preview = VDom.clone(source);
-        preview.style = {...preview.style, left:'0px', top:'0px', width:'100%', height:'100%', position:'relative'};
+        preview.style = {...preview.style, insetInlineStart: '0px', left: null, top: '0px', width: '100%', height: '100%', position: 'relative'};
         preview.data = {...preview.data};
         delete preview.data.eventId;
         delete preview.role;
@@ -278,22 +278,28 @@ class GanttEventDragZone extends EventDragZone {
      * @returns {Object} Proxy position and size.
      */
     getDragProxyStyle(next, data) {
-        let style = super.getDragProxyStyle(next, data);
-        if (this.eventRecord?.milestone && this.eventRecord.isLeaf !== false) {
-            let half = DependencyLayer.milestoneHalfSize(this.owner?.rowHeight),
-                size = half * 2;
+        let me     = this,
+            style  = super.getDragProxyStyle(next, data),
+            offset = parseFloat(style.left);
+
+        if (me.eventRecord?.milestone && me.eventRecord.isLeaf !== false) {
+            let half = DependencyLayer.milestoneHalfSize(me.owner?.rowHeight),
+                size = half * 2,
+                left = me.rtl ? me.trackOrigin - offset - half : me.trackOrigin + offset - half;
 
             return {
                 ...style,
                 height: `${size}px`,
-                left  : `${this.trackOrigin + parseFloat(style.left) - half}px`,
-                top   : `${this.dragElementRect.top}px`,
+                left  : `${left}px`,
+                top   : `${me.dragElementRect.top}px`,
                 width : `${size}px`
             }
         }
-        return {...style, left: `${this.trackOrigin + parseFloat(style.left)}px`,
-            width: `${Math.max(this.owner.minBarWidthPx, parseFloat(style.width))}px`,
-            top  : `${this.dragElementRect.top}px`}
+
+        let width = Math.max(me.owner.minBarWidthPx, parseFloat(style.width)),
+            left  = me.rtl ? me.trackOrigin - offset - width : me.trackOrigin + offset;
+
+        return {...style, left: `${left}px`, width: `${width}px`, top: `${me.dragElementRect.top}px`}
     }
 
     /**

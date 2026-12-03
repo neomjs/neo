@@ -43,7 +43,7 @@ class Column extends TimelineColumn {
                 '--neo-timeline-bar-left' : `${descriptor.left - half}px`,
                 '--neo-timeline-bar-width': `${size}px`,
                 height                    : `${size}px`,
-                left                      : `${descriptor.left - half}px`,
+                insetInlineStart          : `${descriptor.left - half}px`,
                 top                       : `calc(50% - ${half}px)`,
                 width                     : `${size}px`
             };

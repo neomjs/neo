@@ -128,7 +128,7 @@ test.describe('grid component columns — resize reaches cells on a buffered bod
         await grid.timeout(20);
 
         expect(getCellStyle(body, 'login').width).toBe('400px');
-        expect(getCellStyle(body, 'impact').left).toBe('400px')
+        expect(getCellStyle(body, 'impact').insetInlineStart).toBe('400px')
     });
 
     test('the LIVE drag path updates a component column cell', async () => {
@@ -152,6 +152,6 @@ test.describe('grid component columns — resize reaches cells on a buffered bod
         await grid.timeout(20);
 
         expect(getCellStyle(body, 'login').width).toBe('120px');
-        expect(getCellStyle(body, 'impact').left).toBe('120px')
+        expect(getCellStyle(body, 'impact').insetInlineStart).toBe('120px')
     })
 });

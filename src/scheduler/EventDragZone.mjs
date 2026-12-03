@@ -87,11 +87,14 @@ class SchedulerEventDragZone extends EventDragZone {
      */
     getDragProxyStyle(next, data) {
         const
-            me    = this,
-            style = super.getDragProxyStyle(next, data),
-            top   = me.resizeEdge && me.dragElementRect ? me.dragElementRect.top : (data.clientY ?? 0) - (me.offsetY || 0);
+            me     = this,
+            style  = super.getDragProxyStyle(next, data),
+            offset = parseFloat(style.left),
+            width  = parseFloat(style.width),
+            left   = me.rtl ? (me.trackOrigin || 0) - offset - width : (me.trackOrigin || 0) + offset,
+            top    = me.resizeEdge && me.dragElementRect ? me.dragElementRect.top : (data.clientY ?? 0) - (me.offsetY || 0);
 
-        return {...style, left: `${(me.trackOrigin || 0) + parseFloat(style.left)}px`, top: `${top}px`}
+        return {...style, left: `${left}px`, top: `${top}px`}
     }
 
     /**

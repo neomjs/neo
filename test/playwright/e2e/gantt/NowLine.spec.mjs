@@ -51,7 +51,7 @@ async function arrange(page, {now, theme, band, locked}) {
             bodies = [...document.querySelectorAll('.neo-grid-body')].filter(body => body.getBoundingClientRect().width > 0),
             rows   = bodies.flatMap(body => [...body.querySelectorAll('.neo-timeline-track .neo-timeline-now')]);
 
-        return !!header && rows.length > 2 && [header, ...rows].every(marker => Math.abs(parseFloat(marker.style.left) - expected) < 0.01)
+        return !!header && rows.length > 2 && [header, ...rows].every(marker => Math.abs(parseFloat(marker.style.insetInlineStart) - expected) < 0.01)
     }, nowOffset), {message: 'the header and all visible rows draw the requested instant'}).toBe(true)
 }
 
@@ -123,7 +123,7 @@ function measure(page, band) {
                     visible    : style.borderBottomStyle === 'solid' && isVisibleColor(style.borderBottomColor)
                 }
             }),
-            tickDelta: rect(tick).left - (track.left + parseFloat(tick.style.left)),
+            tickDelta: rect(tick).left - (track.left + parseFloat(tick.style.insetInlineStart)),
             bandDelta: bands ? rect(bands.header).left - rect(bands.row).left : null,
             barOnTop
         }

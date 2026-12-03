@@ -62,7 +62,7 @@ async function attachSelectionFailure(page, testInfo) {
                           readCell = cell => ({
                               id          : id(cell), field: cell.dataset.field, recordId: cell.dataset.recordId,
                               text        : cell.textContent, cls: [...cell.classList],
-                              ariaSelected: cell.getAttribute('aria-selected'), left: cell.style.left
+                              ariaSelected: cell.getAttribute('aria-selected'), left: cell.style.insetInlineStart
                           });
 
                     return {

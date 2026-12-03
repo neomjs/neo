@@ -83,6 +83,11 @@ class EventDragZone extends DragZone {
          */
         resizeEdge_: null,
         /**
+         * Mirrors horizontal pointer coordinates for right-to-left timelines.
+         * @member {Boolean} rtl=false
+         */
+        rtl: false,
+        /**
          * Optional store holding `eventRecord`; `doSort()` is called after a direct record update.
          * @member {Neo.data.Store|null} store_=null
          * @reactive
@@ -397,8 +402,11 @@ class EventDragZone extends DragZone {
             return
         }
 
-        const startToken  = me.#activeStart = {};
+        const
+            rtlReady   = me._pendingRtl,
+            startToken = me.#activeStart = {};
         let   pendingMove = null;
+        me._pendingRtl     = null;
         me.#pendingMoveData = null;
 
         try {
@@ -411,6 +419,15 @@ class EventDragZone extends DragZone {
                     targetPath: data.targetPath || []
                 }, signal);
                 if (signal?.aborted || me.#activeStart !== startToken) return
+            }
+
+            if (rtlReady) {
+                const resolved = await rtlReady;
+                if (signal?.aborted || me.#activeStart !== startToken) return;
+                if (resolved) {
+                    me.rtl         = resolved.rtl;
+                    me.trackOrigin = resolved.trackOrigin
+                }
             }
 
             pendingMove = me.#pendingMoveData
@@ -572,11 +589,17 @@ class EventDragZone extends DragZone {
             return data.axisOffset
         }
 
-        const clientCoord = this.orientation === 'horizontal'
-            ? (data.clientX ?? data.x ?? 0)
-            : (data.clientY ?? data.y ?? 0);
+        const
+            me          = this,
+            clientCoord = me.orientation === 'horizontal'
+                ? (data.clientX ?? data.x ?? 0)
+                : (data.clientY ?? data.y ?? 0);
 
-        return clientCoord - (this.trackOrigin || 0)
+        if (me.orientation === 'horizontal' && me.rtl) {
+            return (me.trackOrigin || 0) - clientCoord
+        }
+
+        return clientCoord - (me.trackOrigin || 0)
     }
 
     /**

@@ -21,7 +21,7 @@ function sampleBarLefts(page, ids, durationMs) {
                 const snap = {};
                 for (const id of ids) {
                     const bar = document.querySelector(`.neo-timeline-bar[data-event-id="${id}"]`);
-                    snap[id] = bar ? parseFloat(bar.style.left) : null
+                    snap[id] = bar ? parseFloat(bar.style.insetInlineStart) : null
                 }
                 frames.push(snap);
                 performance.now() - t0 < durationMs ? requestAnimationFrame(tick) : resolve(frames)
@@ -40,7 +40,7 @@ function sampleBarLefts(page, ids, durationMs) {
 function readBarLefts(page, ids) {
     return page.evaluate(ids => Object.fromEntries(ids.map(id => {
         const bar = document.querySelector(`.neo-timeline-bar[data-event-id="${id}"]`);
-        return [id, bar ? parseFloat(bar.style.left) : null]
+        return [id, bar ? parseFloat(bar.style.insetInlineStart) : null]
     })), ids)
 }
 

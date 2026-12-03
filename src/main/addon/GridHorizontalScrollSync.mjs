@@ -130,10 +130,10 @@ class GridHorizontalScrollSync extends Base {
             return
         }
 
-        if (registration.headerScrollLeft > maxLeft) {
+        if (Math.abs(registration.headerScrollLeft) > maxLeft) {
             headerNode.scrollLeft         = scrollerNode.scrollLeft;
             registration.headerScrollLeft = headerNode.scrollLeft
-        } else if (scrollerNode.scrollLeft <= maxLeft) {
+        } else if (Math.abs(scrollerNode.scrollLeft) <= maxLeft) {
             scrollerNode.scrollLeft = scrollLeft
         }
     }

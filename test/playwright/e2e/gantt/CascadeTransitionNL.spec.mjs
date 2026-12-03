@@ -14,7 +14,7 @@ const sample = (page, ms) => page.evaluate(async ({ids, ms}) => {
               frames = [],
               t0     = performance.now(),
               tick   = () => {
-                  const lefts  = Object.fromEntries(ids.map(id => [id, parseFloat(bar(id)?.style.left)]));
+                  const lefts  = Object.fromEntries(ids.map(id => [id, parseFloat(bar(id)?.style.insetInlineStart)]));
                   const links  = ['survey-design', 'design-materials'];
                   const result = measureFinishStartLinks({required:links, only:links});
                   frames.push({lefts, gaps:[result.missing.length ? Infinity : result.maxGap]});
@@ -28,7 +28,7 @@ const sample = (page, ms) => page.evaluate(async ({ids, ms}) => {
 // A bar outside the buffered window is not rendered: null.
 const lefts = page => page.evaluate(ids => Object.fromEntries(ids.map(id => {
     const bar = document.querySelector(`.neo-timeline-bar[data-event-id="${id}"]`);
-    return [id, bar ? parseFloat(bar.style.left) : null]
+    return [id, bar ? parseFloat(bar.style.insetInlineStart) : null]
 })), moved);
 
 /**
