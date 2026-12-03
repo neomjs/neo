@@ -778,6 +778,22 @@ class Row extends Component {
     }
 
     /**
+     * Re-renders this pooled row against its currently bound record when the owning locale provider changes,
+     * ensuring recycled rows never retain stale translated labels or ARIA attributes from prior records.
+     * @param {Object} payload Locale change payload from the owning `Neo.localization.Provider`
+     * @protected
+     */
+    onLocaleChange(payload) {
+        let me = this;
+
+        if (me.record) {
+            me.createVdom(false, false)
+        } else {
+            super.onLocaleChange(payload)
+        }
+    }
+
+    /**
      * Gives a recycled cell the id of its new slot. A content-sized text container inside it takes the matching
      * id, so no two elements of a row share one.
      * @param {Object} cell The cell's vdom
