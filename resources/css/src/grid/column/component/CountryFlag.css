@@ -7,10 +7,10 @@
     width      : 100%;
 
     .neo-country-flag {
-        flex        : none;
-        height      : 20px;
-        margin-right: 8px;
-        width       : 20px;
+        flex            : none;
+        height          : 20px;
+        margin-inline-end: 8px;
+        width           : 20px;
     }
 
     .neo-location-text {

@@ -37,6 +37,7 @@
     background-color: var(--neo-grid-header-button-background-color);
     background-image: var(--neo-grid-header-button-background-image);
     border-bottom   : 1px solid var(--neo-grid-header-button-border-right-color);
+    /* GroupRow.mjs positions group cells with physical left */
     border-right    : 1px solid var(--neo-grid-header-button-border-right-color);
     box-sizing      : border-box;
     color           : var(--neo-grid-header-button-color);
@@ -45,7 +46,8 @@
     font-weight     : var(--neo-grid-header-button-font-weight);
     justify-content : center;
     overflow        : hidden;
-    padding         : 0 8px;
+    padding-block   : 0;
+    padding-inline  : 8px;
     text-overflow   : ellipsis;
     user-select     : none;
     white-space     : nowrap;
