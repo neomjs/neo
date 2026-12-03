@@ -304,6 +304,8 @@
  "Neo.data.parser.Base": "Neo.core.Base",
  "Neo.data.parser.Stream": "Neo.data.parser.Base",
  "Neo.date.DayViewComponent": "Neo.component.Base",
+ "Neo.date.RangeDayViewComponent": "Neo.date.DayViewComponent",
+ "Neo.date.RangeSelector": "Neo.container.Base",
  "Neo.date.SelectorContainer": "Neo.container.Base",
  "Neo.date.SelectorContainerStateProvider": "Neo.state.Provider",
  "Neo.desktop.AppWindow": "Neo.dialog.Base",
