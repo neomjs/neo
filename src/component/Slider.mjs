@@ -750,17 +750,18 @@ class Slider extends Component {
 
     /**
      * Builds the VDOM descriptor for one interactive WAI-ARIA slider thumb.
-     * @param {Number}   index
-     * @param {Number}   displayValue
-     * @param {Number}   committedValue
-     * @param {Number[]} committedValues
-     * @param {Boolean}  isVertical
-     * @param {Boolean}  [isTooltipVisible=false]
-     * @param {Boolean}  [isTooltipStaggered=false]
+     * @param {Number}      index
+     * @param {Number}      displayValue
+     * @param {Number}      committedValue
+     * @param {Number[]}    committedValues
+     * @param {Boolean}     isVertical
+     * @param {Boolean}     [isTooltipVisible=false]
+     * @param {Boolean}     [isTooltipStaggered=false]
+     * @param {String|null} [tooltipCollision=null] `'start'`, `'end'`, or `null`
      * @returns {Object}
      * @protected
      */
-    createThumbVdom(index, displayValue, committedValue, committedValues, isVertical, isTooltipVisible=false, isTooltipStaggered=false) {
+    createThumbVdom(index, displayValue, committedValue, committedValues, isVertical, isTooltipVisible=false, isTooltipStaggered=false, tooltipCollision=null) {
         let me            = this,
             pct           = me.getPercentForValue(displayValue),
             {max, min}    = me.getThumbBounds(index, committedValues),
@@ -774,7 +775,7 @@ class Slider extends Component {
                 'aria-valuemin'        : String(min),
                 'aria-valuenow'        : String(displayValue),
                 cls                    : me.activeDrag?.thumbIndex === index ? ['neo-slider-thumb', 'neo-dragging'] : ['neo-slider-thumb'],
-                cn                     : [me.createTooltipVdom(index, displayValue, isTooltipVisible, isTooltipStaggered)],
+                cn                     : [me.createTooltipVdom(index, displayValue, isTooltipVisible, isTooltipStaggered, tooltipCollision)],
                 'data-neo-slider-thumb': String(index),
                 id                     : me.getThumbId(index),
                 role                   : 'slider',
@@ -795,14 +796,15 @@ class Slider extends Component {
 
     /**
      * Builds the lockstep VDOM value bubble attached to one slider thumb.
-     * @param {Number}  index
-     * @param {Number}  displayValue
-     * @param {Boolean} isVisible
-     * @param {Boolean} isStaggered
+     * @param {Number}      index
+     * @param {Number}      displayValue
+     * @param {Boolean}     isVisible
+     * @param {Boolean}     isStaggered
+     * @param {String|null} [collisionSide=null] `'start'`, `'end'`, or `null`
      * @returns {Object}
      * @protected
      */
-    createTooltipVdom(index, displayValue, isVisible, isStaggered) {
+    createTooltipVdom(index, displayValue, isVisible, isStaggered, collisionSide=null) {
         let me  = this,
             pos = me.getEffectiveTooltipPosition(),
             cls = ['neo-slider-tooltip', `neo-slider-tooltip-${pos}`];
@@ -818,8 +820,9 @@ class Slider extends Component {
                     ? [formatted]
                     : [{cls: ['neo-slider-tooltip-text'], tag: 'span', text: String(formatted)}];
 
-        isVisible   && cls.push('neo-visible');
-        isStaggered && cls.push('neo-slider-tooltip-stagger');
+        isVisible     && cls.push('neo-visible');
+        isStaggered   && cls.push('neo-slider-tooltip-stagger');
+        collisionSide && cls.push(`neo-slider-tooltip-collide-${collisionSide}`);
 
         return {'aria-hidden': 'true', cls, cn, id: me.getTooltipId(index), removeDom: false}
     }
@@ -1793,7 +1796,7 @@ class Slider extends Component {
             return
         }
 
-        let {onUpdate, ...cfg} = me.tooltipConfig;
+        let {onUpdate, ...cfg} = Neo.clone(me.tooltipConfig, true, true);
 
         me.richTooltip = Neo.create(Tooltip, {
             appName  : me.appName, componentId: me.id, delegate: '.neo-slider-thumb',
@@ -1858,7 +1861,8 @@ class Slider extends Component {
                 isAlways || (isActive && (me.activeDrag?.thumbIndex === i || me.focusedThumbIndex === i || me.hoveredThumbIndex === i))
             ),
             colliding       = displayValues.length > 1 && visibilities[0] && visibilities[1] &&
-                Math.abs(me.getPercentForValue(displayValues[1]) - me.getPercentForValue(displayValues[0])) <= me.tooltipCollisionThreshold;
+                Math.abs(me.getPercentForValue(displayValues[1]) - me.getPercentForValue(displayValues[0])) <= me.tooltipCollisionThreshold,
+            lowThumbIndex   = displayValues.length > 1 && displayValues[0] > displayValues[1] ? 1 : 0;
 
         NeoArray.toggle(nextCls, 'neo-dragging', Boolean(me.activeDrag));
         NeoArray.toggle(nextCls, 'neo-has-mark-labels', marks.some(mark => mark.label !== undefined && mark.label !== null && mark.label !== ''));
@@ -1883,7 +1887,8 @@ class Slider extends Component {
         marksEl.cn        = marks.map(mark => me.createMarkVdom(mark, [activeMin, activeMax], isVertical));
 
         thumbs.cn = displayValues.map((displayVal, index) => me.createThumbVdom(
-            index, displayVal, committedValues[index], committedValues, isVertical, visibilities[index], colliding && index === 1
+            index, displayVal, committedValues[index], committedValues, isVertical, visibilities[index],
+            colliding && index === 1, colliding ? (index === lowThumbIndex ? 'start' : 'end') : null
         ));
 
         me.mounted && me.registerThumbKeys(!me.isDestroyed);
@@ -1892,6 +1897,8 @@ class Slider extends Component {
 
     /**
      * Updates and realigns the opt-in {@link #richTooltip} instance for `thumbIndex`.
+     * Writes the formatted readout into an owned `sliderTooltipContent` child slot so
+     * consumer-configured `tooltipConfig.items` keep their identity and content across updates.
      * @param {Number} [thumbIndex=0]
      * @protected
      */
@@ -1911,23 +1918,28 @@ class Slider extends Component {
             onUpdate({component: me, rawValue: val, thumbIndex, tooltip, value: val})
         } else {
             let formatted = me.formatTooltipContent(thumbIndex, val),
-                child     = tooltip.items?.[0];
+                slot      = tooltip.getReference('sliderTooltipContent'),
+                isVdom    = Array.isArray(formatted) || Neo.isObject(formatted),
+                cn        = isVdom ? (Array.isArray(formatted) ? formatted : [formatted]) : null,
+                text      = isVdom ? null : String(formatted);
 
-            if (Array.isArray(formatted) || Neo.isObject(formatted)) {
-                let cn = Array.isArray(formatted) ? formatted : [formatted];
-
-                if (child?.reference === 'sliderTooltipContent') {
-                    child.vdom.cn = cn;
-                    child.update()
+            if (slot && !slot.isDestroyed) {
+                if (isVdom) {
+                    delete slot.vdom.text;
+                    slot.vdom.cn = cn
                 } else {
-                    tooltip.items?.length && tooltip.removeAll(true, true);
-                    tooltip.add({cls: ['neo-slider-tooltip-content'], module: Component, reference: 'sliderTooltipContent', vdom: {cn}})
+                    delete slot.vdom.cn;
+                    slot.vdom.text = text
                 }
-            } else {
-                let text = String(formatted);
 
-                child?.reference === 'sliderTooltipContent' && tooltip.removeAll(true, true);
-                text === '' && tooltip.items?.[0]?.ntype === 'label' ? (tooltip.items[0].text = '') : (tooltip.text = text)
+                slot.update()
+            } else {
+                tooltip.insert(0, {
+                    cls      : ['neo-slider-tooltip-content'],
+                    module   : Component,
+                    reference: 'sliderTooltipContent',
+                    vdom     : isVdom ? {cn} : {text}
+                })
             }
         }
 
