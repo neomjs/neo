@@ -51,7 +51,9 @@ test.beforeEach(() => {
 test('summary and milestone bars identify the record they represent, and milestones render a centred diamond with no resize handles', () => {
     const gantt = chart(['prepare', 'build', 'inspect'], [0, 6], true, {rowHeight: 40});
     try {
-        expect(bar(gantt, 'build').cls).toContain('neo-gantt-bar-summary');
+        const summary = bar(gantt, 'build');
+        expect(summary.cls).toContain('neo-gantt-bar-summary');
+        expect(summary.cn.some(node => node.cls?.includes('neo-resizable-end'))).toBe(true);
         expect(bar(gantt, 'inspect').cls).not.toContain('neo-gantt-bar-summary');
         expect(bar(gantt, 'inspect').cn.some(node => node.cls?.includes('neo-resizable-end'))).toBe(true);
 
