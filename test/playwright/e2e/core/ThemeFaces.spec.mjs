@@ -1,19 +1,31 @@
 import {expect, test} from '../../fixtures.mjs';
 
 /**
- * @summary Theme Neo ships the faces it names. An example outside the Portal renders Source Sans 3 and Source Code Pro,
- * upright and italic, from the files the theme build copied beside the built CSS (`dist/<env>/resources/fonts`), and
- * asks no third-party host for a font. A script subset downloads only once text uses it, so the arm sets one Latin line
- * per face.
+ * @summary Shipped themes render the faces they name from the files the theme build copied beside the built CSS
+ * (`dist/<env>/resources/fonts`), and ask no third-party host for a font. A script subset downloads only once text
+ * uses it, so each arm sets one Latin line per declared face.
  */
-const FACES = [
-    {family: 'Source Sans 3',   role: 'sans', style: 'normal', file: 'source-sans-3/source-sans-3-latin.woff2'},
-    {family: 'Source Sans 3',   role: 'sans', style: 'italic', file: 'source-sans-3/source-sans-3-latin-italic.woff2'},
-    {family: 'Source Code Pro', role: 'mono', style: 'normal', file: 'source-code-pro/source-code-pro-latin.woff2'},
-    {family: 'Source Code Pro', role: 'mono', style: 'italic', file: 'source-code-pro/source-code-pro-latin-italic.woff2'}
-];
+const
+    NEO_FACES = [
+        {family: 'Source Sans 3',   role: 'sans', style: 'normal', file: 'source-sans-3/source-sans-3-latin.woff2'},
+        {family: 'Source Sans 3',   role: 'sans', style: 'italic', file: 'source-sans-3/source-sans-3-latin-italic.woff2'},
+        {family: 'Source Code Pro', role: 'mono', style: 'normal', file: 'source-code-pro/source-code-pro-latin.woff2'},
+        {family: 'Source Code Pro', role: 'mono', style: 'italic', file: 'source-code-pro/source-code-pro-latin-italic.woff2'}
+    ],
+    MARYAM_FACES = [
+        {family: 'DM Sans',   role: 'sans', style: 'normal', file: 'dm-sans/dm-sans-latin.woff2'},
+        {family: 'DM Sans',   role: 'sans', style: 'italic', file: 'dm-sans/dm-sans-latin-italic.woff2'},
+        {family: 'Fira Code', role: 'mono', style: 'normal', file: 'fira-code/fira-code-latin.woff2'}
+    ];
 
-test('theme Neo renders its faces from the engine\'s own files', async ({page}) => {
+/**
+ * @summary Boots the specimen example with `theme`, renders one Latin line per face via CSS role tokens, and asserts
+ * every declared face loads with HTTP 200 from `/resources/fonts/` with zero third-party font requests.
+ * @param {Object} page
+ * @param {String} theme
+ * @param {Array<{family: String, role: String, style: String, file: String}>} faces
+ */
+async function verifyThemeFaces(page, theme, faces) {
     const fonts = [];
 
     page.on('response', response => {
@@ -29,15 +41,15 @@ test('theme Neo renders its faces from the engine\'s own files', async ({page}) 
         const response = await route.fetch(),
               config   = await response.json();
 
-        await route.fulfill({response, json: {...config, themes: ['neo-theme-neo-light']}})
+        await route.fulfill({response, json: {...config, themes: [theme]}})
     });
 
     await page.goto('/examples/theme/specimen/index.html');
-    await page.locator('body.neo-theme-neo-light').waitFor();
+    await page.locator(`body.${theme}`).waitFor();
 
     // One line per face, set through the role the theme binds, so the arm follows the theme's own names
-    await page.evaluate(faces => {
-        for (const {family, role, style} of faces) {
+    await page.evaluate(declaredFaces => {
+        for (const {family, role, style} of declaredFaces) {
             const line = document.createElement('div');
 
             line.style.fontFamily = `var(--neo-font-family-${role})`;
@@ -45,15 +57,23 @@ test('theme Neo renders its faces from the engine\'s own files', async ({page}) 
             line.textContent      = `${family} ${style}`;
             document.body.appendChild(line)
         }
-    }, FACES);
+    }, faces);
 
     await expect.poll(() => page.evaluate(() =>
         [...document.fonts].filter(face => face.status === 'loaded').map(face => `${face.family.replace(/["']/g, '')} ${face.style}`)
-    ), {timeout: 15000}).toEqual(expect.arrayContaining(FACES.map(({family, style}) => `${family} ${style}`)));
+    ), {timeout: 15000}).toEqual(expect.arrayContaining(faces.map(({family, style}) => `${family} ${style}`)));
 
-    for (const {file} of FACES) {
+    for (const {file} of faces) {
         expect(fonts.find(font => font.url.endsWith(`/resources/fonts/${file}`))?.status).toBe(200)
     }
 
     expect(fonts.filter(font => /fonts\.(googleapis|gstatic)\.com/.test(font.url))).toEqual([])
+}
+
+test('theme Neo renders its faces from the engine\'s own files', async ({page}) => {
+    await verifyThemeFaces(page, 'neo-theme-neo-light', NEO_FACES)
+});
+
+test('theme Maryam (Floor Sheet) renders its faces from the engine\'s own files', async ({page}) => {
+    await verifyThemeFaces(page, 'neo-theme-maryam-light', MARYAM_FACES)
 });
