@@ -5,7 +5,7 @@
     "loadApplicationDelay": 100,
     "mainPath"            : "./Main.mjs",
     "mainThreadAddons"    : ["AmCharts", "DragDrop", "Navigator", "Stylesheet"],
-    "themes"              : ["neo-theme-dark"],
+    "themes"              : ["neo-theme-dark", "neo-theme-light"],
     "useAiClient"         : true,
     "useSharedWorkers"    : true
 }
