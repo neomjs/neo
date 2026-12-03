@@ -24,7 +24,7 @@
         }
 
         .neo-textfield-input {
-            margin-right: -2.2em !important;
+            margin-inline-end: -2.2em !important;
         }
     }
 }

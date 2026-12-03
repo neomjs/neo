@@ -96,8 +96,12 @@
         text-transform  : var(--neo-menu-list-item-text-transform);
 
         .neo-arrow-icon {
-            color      : var(--neo-menu-list-item-icon-color);
-            margin-left: 1em;
+            color              : var(--neo-menu-list-item-icon-color);
+            margin-inline-start: 1em;
+
+            &:dir(rtl) {
+                transform: scaleX(-1);
+            }
         }
 
         .neo-content {
@@ -111,8 +115,8 @@
         }
 
         .neo-menu-icon {
-            margin-right: var(--neo-menu-list-item-icon-gap);
-            width       : 1.2em;
+            margin-inline-end: var(--neo-menu-list-item-icon-gap);
+            width            : 1.2em;
         }
 
         &:focus {

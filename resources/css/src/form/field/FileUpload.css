@@ -28,10 +28,7 @@
             content        : "";
             pointer-events : none;
             position       : absolute;
-            top            : -2px;
-            right          : -2px;
-            bottom         : -2px;
-            left           : -2px;
+            inset          : -2px;
             border         : 1px solid var(--neo-fileuploadfield-border-color-focus);
             border-radius  : var(--neo-fileuploadfield-border-radius-focus);
         }
@@ -75,10 +72,7 @@
 
     .neo-file-upload-label {
         position         : absolute;
-        top              : 0;
-        left             : 0;
-        right            : 0;
-        bottom           : 0;
+        inset            : 0;
         display          : flex;
         align-items      : center;
         justify-content  : center;
@@ -116,10 +110,7 @@
             position         : absolute;
             border           : 0 none;
             margin           : 0;
-            top              : 0;
-            left             : 0;
-            right            : 0;
-            bottom           : 0;
+            inset            : 0;
             background-color : var(--neo-fileuploadfield-background-color);
             color            : var(--neo-fileuploadfield-color);
         }
@@ -170,8 +161,12 @@
     /* No interaction while scanning. We just have to wait.
        But */
     .neo-file-upload-action-button {
-        position : absolute;
-        clip     : rect(0, 0, 0, 0);
+        clip-path  : inset(50%);
+        height     : 1px;
+        overflow   : hidden;
+        position   : absolute;
+        white-space: nowrap;
+        width      : 1px;
     }
 }
 

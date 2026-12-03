@@ -33,17 +33,17 @@
 
     @media (max-width: 640px) {
         .sidenav-container {
-            background-color: var(--neo-app-content-sidenav-background-color);
-            box-shadow      : var(--neo-app-content-sidenav-box-shadow);
-            height          : 100%;
-            left      : -350px;
-            overflow  : visible;
-            position  : fixed;
-            transition: left 250ms ease-out;
-            z-index   : 101;
+            background-color  : var(--neo-app-content-sidenav-background-color);
+            box-shadow        : var(--neo-app-content-sidenav-box-shadow);
+            height            : 100%;
+            inset-inline-start: -350px;
+            overflow          : visible;
+            position          : fixed;
+            transition        : inset-inline-start 250ms ease-out;
+            z-index           : 101;
 
             &.neo-expanded {
-                left: 0;
+                inset-inline-start: 0;
             }
 
             .sidenav-button {
@@ -51,9 +51,9 @@
                 box-shadow      : var(--neo-app-content-sidenav-box-shadow);
                 display         : flex;
                 height          : 35px;
+                inset-inline-end: -42px;
                 min-width       : 35px;
                 position        : absolute;
-                right           : -42px;
                 width           : 35px;
                 z-index         : 101;
 
