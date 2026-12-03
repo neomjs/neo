@@ -1,5 +1,8 @@
-import fs   from 'node:fs/promises';
-import path from 'node:path';
+import fs             from 'node:fs/promises';
+import path           from 'node:path';
+import {orderCatalog} from '../../apps/portal/connection/catalogRecords.mjs';
+
+export {orderCatalog};
 
 /**
  * The examples catalog lives in one folder: `index.json` names the groups, and each `<group>.json` beside it holds that
@@ -13,18 +16,6 @@ import path from 'node:path';
  * @type {String}
  */
 export const EXAMPLES_DIR = 'apps/portal/resources/data/examples';
-
-/**
- * @summary Puts records into catalog order: ascending `order`, a record without one after the records that have one,
- * ties in the order given. `Portal.store.Examples.order()` is the same rule in the browser.
- * @param {Object[]} records
- * @returns {Object[]} A new array
- */
-export function orderCatalog(records) {
-    const rank = record => record.order ?? Number.MAX_VALUE;
-
-    return [...records].sort((a, b) => rank(a) - rank(b))
-}
 
 /**
  * @summary Reads the catalog: the records of the groups `index.json` names, in catalog order.

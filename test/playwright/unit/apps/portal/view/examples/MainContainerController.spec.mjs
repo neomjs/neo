@@ -6,22 +6,23 @@ setup({
     }
 });
 
-import {test, expect}                                   from '@playwright/test';
-import fs                                               from 'node:fs';
-import os                                               from 'node:os';
-import path                                             from 'node:path';
-import {fileURLToPath}                                  from 'node:url';
-import {getPublishedExampleFamilies}                    from '../../../../../../../buildScripts/docs/seo/seoJson.mjs';
-import {EXAMPLES_DIR, orderCatalog, readExampleCatalog} from '../../../../../../../buildScripts/util/exampleCatalog.mjs';
-import Neo                                              from '../../../../../../../src/Neo.mjs';
-import * as core                                        from '../../../../../../../src/core/_export.mjs';
-import Sorter                                           from '../../../../../../../src/collection/Sorter.mjs';
-import Example                                          from '../../../../../../../apps/portal/model/Example.mjs';
-import ExampleCatalog                                   from '../../../../../../../apps/portal/connection/ExampleCatalog.mjs';
-import ExampleGroup                                     from '../../../../../../../apps/portal/model/ExampleGroup.mjs';
-import ExamplesList                                     from '../../../../../../../apps/portal/view/examples/List.mjs';
-import ExamplesStore                                    from '../../../../../../../apps/portal/store/Examples.mjs';
-import ExamplesMainContainer                            from '../../../../../../../apps/portal/view/examples/MainContainer.mjs';
+import {test, expect}                                          from '@playwright/test';
+import fs                                                      from 'node:fs';
+import os                                                      from 'node:os';
+import path                                                    from 'node:path';
+import {fileURLToPath}                                         from 'node:url';
+import {getPublishedExampleFamilies}                           from '../../../../../../../buildScripts/docs/seo/seoJson.mjs';
+import {EXAMPLES_DIR, orderCatalog, readExampleCatalog}        from '../../../../../../../buildScripts/util/exampleCatalog.mjs';
+import Neo                                                     from '../../../../../../../src/Neo.mjs';
+import * as core                                               from '../../../../../../../src/core/_export.mjs';
+import Sorter                                                  from '../../../../../../../src/collection/Sorter.mjs';
+import Example                                                 from '../../../../../../../apps/portal/model/Example.mjs';
+import ExampleCatalog                                          from '../../../../../../../apps/portal/connection/ExampleCatalog.mjs';
+import {editionFamily, editionResource, withEditionMembership} from '../../../../../../../apps/portal/connection/catalogRecords.mjs';
+import ExampleGroup                                            from '../../../../../../../apps/portal/model/ExampleGroup.mjs';
+import ExamplesList                                            from '../../../../../../../apps/portal/view/examples/List.mjs';
+import ExamplesStore                                           from '../../../../../../../apps/portal/store/Examples.mjs';
+import ExamplesMainContainer                                   from '../../../../../../../apps/portal/view/examples/MainContainer.mjs';
 
 const
     directory = path.dirname(fileURLToPath(import.meta.url)),
@@ -596,6 +597,45 @@ test.describe('Portal examples overview and group pages', () => {
         })
     });
 
+    test('an edition borrows each canonical card once and hides its first-screen action when no member publishes', async () => {
+        const fixture = {id: 'preview-01', exampleIds: ['finance', 'finance', 'grid-big-data', 'missing-id']},
+              records = withEditionMembership(rawCatalog, fixture),
+              view    = createView(records),
+              action  = () => view.down({reference: 'start-heading'}).vdom.cn[2];
+
+        expect(action()).toMatchObject({text: 'New in Preview 01', href: '#/examples/new-in-preview-01', removeDom: false});
+        expect(view.getGroupStore().get(editionFamily)).toMatchObject({count: 0, crossCount: 2});
+        expect(pageIds(view, editionFamily)).toEqual(['grid-big-data', 'finance']);
+        expect(pageIds(view, 'apps')).toContain('finance');
+        expect(records.find(r => r.id === 'grid-big-data').featured).toBe(true);
+        expect(rawCatalog.find(r => r.id === 'finance').alsoIn).not.toContain(editionFamily);
+
+        await view.getController().onExamplesRoute({itemId: editionFamily});
+        expect(openCard(view)).toBe(editionFamily);
+        view.getCatalogStore().data = withEditionMembership(rawCatalog, {...fixture, exampleIds: ['missing-id']});
+        expect(view.getGroupPage(editionFamily)).toBeFalsy();
+        expect(action().removeDom).toBe(true);
+        expect(openCard(view)).toBe('overview')
+    });
+
+    test('the search index publishes the same edition members and omits the route for a missing or empty edition', async () => {
+        const root    = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-edition-seo-')),
+              file    = path.join(root, 'resources', editionResource),
+              options = {root, examplesDir: path.join(repoRoot, EXAMPLES_DIR),
+                  familyDefinitions: ExamplesMainContainer.config.familyDefinitions},
+              group = async () => (await getPublishedExampleFamilies(options)).find(item => item.family === editionFamily);
+        try {
+            expect(await group()).toBeUndefined();
+            fs.mkdirSync(path.dirname(file), {recursive: true});
+            fs.writeFileSync(file, JSON.stringify({id: 'preview-01', exampleIds: []}));
+            expect(await group()).toBeUndefined();
+            fs.writeFileSync(file, JSON.stringify({id: 'preview-01', exampleIds: ['finance', 'finance', 'absent']}));
+            expect((await group()).records.map(row => row.id)).toEqual(['finance'])
+        } finally {
+            fs.rmSync(root, {recursive: true, force: true})
+        }
+    });
+
     for (const [name, images, published] of [
         ['a group whose records have no cover gets no entry and no page', [null], false],
         ['the first covered record publishes its group, and a record without a cover stays off its page', ['devmode/workstation-13-2.jpg', null], true]
@@ -1153,8 +1193,11 @@ test.describe('Portal examples overview and group pages', () => {
     });
 });
 
-const {records: catalog} = await readExampleCatalog(path.join(repoRoot, EXAMPLES_DIR)),
-      modes              = ['devmode', 'dist_dev', 'dist_esm', 'dist_prod'],
+const {records: rawCatalog} = await readExampleCatalog(path.join(repoRoot, EXAMPLES_DIR)),
+      editionPath           = path.join(repoRoot, 'resources', editionResource),
+      edition               = fs.existsSync(editionPath) ? JSON.parse(fs.readFileSync(editionPath, 'utf8')) : null,
+      catalog               = withEditionMembership(rawCatalog, edition),
+      modes                 = ['devmode', 'dist_dev', 'dist_esm', 'dist_prod'],
       // the 12 Start here demonstrations placed first in featured catalog order
       startHereIds = [
           'workstation', 'grid-big-data', 'grid-tree-big-data', 'devindex', 'shared-covid',
@@ -1168,6 +1211,7 @@ const {records: catalog} = await readExampleCatalog(path.join(repoRoot, EXAMPLES
       ],
       // every group: each has a card or tile a production build opens on this catalog, in definition order
       publishedRoutes = [
+          ...(catalog.some(record => record.alsoIn?.includes(editionFamily)) ? ['/examples/' + editionFamily] : []),
           '/examples/apps', '/examples/grid', '/examples/tree', '/examples/lists', '/examples/charts',
           '/examples/calendar', '/examples/scheduler', '/examples/gantt', '/examples/board',
           '/examples/dashboard', '/examples/tabs', '/examples/layouts', '/examples/dialogs',
@@ -1335,7 +1379,7 @@ test.describe('Portal examples canonical catalog', () => {
                   tabs        : ['tab-container']
               };
 
-        expect(groups).toHaveLength(21);
+        expect(groups[0]).toBe(editionFamily);
         expect(new Set(ExamplesMainContainer.config.familyDefinitions.map(definition => definition.band).filter(Boolean)).size).toBe(5);
         expect(ExamplesMainContainer.config.familyDefinitions.find(definition => definition.family === 'apps').band).toBeNull();
         expect(ExamplesMainContainer.config.familyDefinitions.find(definition => definition.family === 'forms').tileHeading).toBe('Field types');
@@ -1383,14 +1427,20 @@ test.describe('Portal examples canonical catalog', () => {
      * @summary The section's catalog Store, its folder reads held: each request waits until the test answers it.
      * @returns {{store: Portal.store.Examples, url: String, index: String[], requests: Map<String, Function>}}
      */
-    function createHeldCatalog() {
+    function createHeldCatalog(editionData=edition) {
         const {pipeline} = ExamplesMainContainer.config.stateProvider.stores.catalog,
               dir        = path.join(repoRoot, EXAMPLES_DIR),
               requests   = new Map(),
               store      = Neo.create(ExamplesStore, {pipeline: {...pipeline, connection: {...pipeline.connection}}});
 
-        store.pipeline.connection.promiseJson = ({url}) => new Promise(resolve => {
-            requests.set(url, () => resolve({json: JSON.parse(fs.readFileSync(path.join(dir, path.basename(url)), 'utf8'))}))
+        store.pipeline.connection.promiseJson = ({url}) => new Promise((resolve, reject) => {
+            requests.set(url, () => {
+                if (url.endsWith(editionResource)) {
+                    if (!editionData) return reject({status: 404});
+                    return resolve({json: editionData})
+                }
+                resolve({json: JSON.parse(fs.readFileSync(path.join(dir, path.basename(url)), 'utf8'))})
+            })
         });
 
         return {store, url: pipeline.connection.url, index: JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8')), requests}
@@ -1410,11 +1460,11 @@ test.describe('Portal examples canonical catalog', () => {
             expect([store.isLoadPending, store.isLoading]).toEqual([true, true]);
             await expect.poll(() => [...requests.keys()]).toEqual([url]);
             requests.get(url)();
-            await expect.poll(() => requests.size).toBe(index.length + 1);
-            expect([...requests.keys()].slice(1)).toEqual(groupUrls);
+            await expect.poll(() => requests.size).toBe(index.length + 2);
+            expect([...requests.keys()].slice(1)).toEqual([...groupUrls, Neo.config.resourcesPath + editionResource]);
             expect([store.isLoadPending, store.isLoading]).toEqual([true, true]);
 
-            groupUrls.forEach(groupUrl => requests.get(groupUrl)());
+            [...requests.values()].slice(1).forEach(answer => answer());
             const items = await loading;
 
             expect(items.map(record => record.id)).toEqual(catalog.map(record => record.id));
@@ -1432,12 +1482,28 @@ test.describe('Portal examples canonical catalog', () => {
 
         await expect.poll(() => requests.size).toBe(1);
         requests.get(url)();
-        await expect.poll(() => requests.size).toBe(index.length + 1);
+        await expect.poll(() => requests.size).toBe(index.length + 2);
 
         store.destroy();
         [...requests.values()].slice(1).forEach(answer => answer());
 
         await expect(loading).rejects.toBe(Neo.isDestroyed)
+    });
+
+    test('an unavailable edition leaves the canonical catalog and its original memberships usable', async () => {
+        const {store, url, index, requests} = createHeldCatalog(null);
+        try {
+            const loading = store.load();
+            await expect.poll(() => requests.size).toBe(1);
+            requests.get(url)();
+            await expect.poll(() => requests.size).toBe(index.length + 2);
+            [...requests.values()].slice(1).forEach(answer => answer());
+            const rows = await loading;
+            expect(rows).toHaveLength(rawCatalog.length);
+            expect(rows.find(record => record.id === 'finance').alsoIn).toEqual(rawCatalog.find(record => record.id === 'finance').alsoIn)
+        } finally {
+            store.destroy()
+        }
     });
 
     test('places the 12 featured Start here demonstrations first in #21140 catalog order', () => {
