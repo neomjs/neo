@@ -104,7 +104,15 @@ test.describe('examples/component/slider', () => {
             await page.mouse.up();
             await expect.poll(async () => parseFloat(await committedReadout.innerText())).toBeGreaterThanOrEqual(65);
 
-            // 3. Switching to dual-thumb and vertical orientation
+            // 3. Altering minValue to 80, switching to dual-thumb/vertical, then Reset restores bounds, thumb, and readouts to 40
+            const minInput = page.locator('.neo-configuration-panel .neo-numberfield', {hasText: 'minValue'}).locator('input');
+
+            await minInput.fill('80');
+            await minInput.press('Enter');
+            await minInput.press('Tab');
+            await expect(primaryThumb).toHaveAttribute('aria-valuemin', '80');
+            await expect(primaryThumb).toHaveAttribute('aria-valuenow', '80');
+
             await toggleInspectorCheckbox(page, 'dualThumb');
             await expect(primarySlider.getByRole('slider')).toHaveCount(2);
 
@@ -112,10 +120,14 @@ test.describe('examples/component/slider', () => {
             await expect(primarySlider).toHaveClass(/neo-vertical/);
             await expect(primarySlider.getByRole('slider').first()).toHaveAttribute('aria-orientation', 'vertical');
 
-            // Restore horizontal single-thumb via Reset button
+            // Restore horizontal single-thumb via Reset button: bounds, thumb, and both readouts all return to 40
             await page.locator('.neo-button-reset').click();
             await expect(primarySlider).toHaveClass(/neo-horizontal/);
             await expect(primarySlider.getByRole('slider')).toHaveCount(1);
+            await expect(primaryThumb).toHaveAttribute('aria-valuemin', '0');
+            await expect(primaryThumb).toHaveAttribute('aria-valuenow', '40');
+            await expect(rawReadout).toHaveText('40');
+            await expect(committedReadout).toHaveText('40');
 
             // 4. Showcase Card 1: Anchored dual-thumb range renders floating rich tooltip with anchor pointer
             const
@@ -176,6 +188,7 @@ test.describe('examples/form/field/slider', () => {
                 validEl     = stage.locator('[data-state="valid"]');
 
             await expect(page.locator('.neo-viewport')).toHaveClass(new RegExp(theme));
+            await expect(stage.locator('.neo-sliderfield-state-key').nth(1)).toHaveText('Any field dirty');
             await expect(valuesEl).toHaveText('{"volume":40,"budget":[100,350]}');
             await expect(dirtyEl).toHaveText('false');
             await expect(validEl).toHaveText('true');

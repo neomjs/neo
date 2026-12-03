@@ -316,17 +316,30 @@ class MainContainer extends ConfigurationViewport {
     }
 
     /**
-     * @summary Restores primary slider value, dual-thumb toggle, and readout alongside workbench reset.
+     * @summary Restores primary slider bounds, step, value, and live readouts alongside workbench reset.
      */
     onReset() {
-        let me     = this,
-            toggle = me.down({reference: 'dual-thumb-toggle'});
+        let me       = this,
+            slider   = me.exampleComponent,
+            defaults = me.createExampleComponent();
 
-        me.exampleComponent.value = 40;
-        toggle && (toggle.checked = false);
-        me.updateReadout('raw', '40');
-        me.updateReadout('committed', '40');
-        super.onReset()
+        super.onReset();
+
+        slider.set({
+            marks   : defaults.marks,
+            maxValue: defaults.maxValue,
+            minValue: defaults.minValue,
+            step    : defaults.step
+        });
+
+        slider.value = defaults.value;
+
+        let formatted = me.formatValue(slider.value);
+
+        me.updateReadout('raw', formatted);
+        me.updateReadout('committed', formatted);
+        me.updateCodeView();
+        me.syncUrlState()
     }
 
     /**

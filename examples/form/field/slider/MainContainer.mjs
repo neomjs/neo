@@ -13,7 +13,7 @@ import TextField             from '../../../../src/form/field/Text.mjs';
  *
  * Wraps the configurable `volume` slider field and a companion dual-thumb `budget` range field inside
  * a `Neo.form.Container` stage panel with Validate, Clear volume, and Reset form actions plus a live
- * readout of `getValues()`, `isDirty()`, and `isValid()`.
+ * readout of `getValues()`, `Any field dirty` (`fields.some(field => field.isDirty)`), and `isValid()`.
  *
  * @class Neo.examples.form.field.slider.MainContainer
  * @extends Neo.examples.ConfigurationViewport
@@ -210,7 +210,7 @@ class MainContainer extends ConfigurationViewport {
                         {cls: ['neo-sliderfield-state-val'], 'data-state': 'values', tag: 'code', text: '{"volume":40,"budget":[100,350]}'}
                     ]},
                     {cls: ['neo-sliderfield-state-row'], cn: [
-                        {cls: ['neo-sliderfield-state-key'], tag: 'span', text: 'isDirty()'},
+                        {cls: ['neo-sliderfield-state-key'], tag: 'span', text: 'Any field dirty'},
                         {cls: ['neo-sliderfield-state-val'], 'data-state': 'dirty', tag: 'code', text: 'false'}
                     ]},
                     {cls: ['neo-sliderfield-state-row'], cn: [
@@ -304,7 +304,7 @@ class MainContainer extends ConfigurationViewport {
     }
 
     /**
-     * @summary Queries `getValues()`, `isDirty`, and `isValid()` from the form container and updates the readout.
+     * @summary Queries `getValues()`, per-field `isDirty` aggregate, and `isValid()` from the form container and updates the readout.
      * @returns {Promise<void>}
      */
     async refreshFormState() {
