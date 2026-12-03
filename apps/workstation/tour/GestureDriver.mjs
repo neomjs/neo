@@ -4,6 +4,9 @@ import Operations         from '../../../src/dashboard/dock/model/Operations.mjs
 import PreviewContract    from '../../../src/dashboard/dock/model/PreviewContract.mjs';
 import WorkspaceDocument  from '../../../src/dashboard/dock/model/WorkspaceDocument.mjs';
 
+// Upper bound (ms) a film cursor's retirement waits for its first mount
+const filmCursorMountTimeout = 2000;
+
 /**
  * @summary Owns optional scripted input, cursor cleanup and in-window Workstation choreography.
  * The workspace and its docking/native owners are borrowed. A dispatched input settles before
@@ -152,6 +155,24 @@ class GestureDriver extends Base {
     async retireFilmCursorDot(cursorDot) {
         if (!cursorDot || cursorDot.isDestroyed) {
             return false
+        }
+
+        // A gesture that throws right after creation must not send `removeNode` ahead of the
+        // dot's own `insertNode`: the removal could miss, and a late insert could leave a dot behind.
+        // `mountedPromise` never settles for a dot that never mounts, so the wait is bounded.
+        if (!cursorDot.mounted && cursorDot.mountedPromise) {
+            let timer;
+
+            await Promise.race([
+                cursorDot.mountedPromise,
+                new Promise(resolve => timer = setTimeout(resolve, filmCursorMountTimeout))
+            ]);
+
+            clearTimeout(timer);
+
+            if (cursorDot.isDestroyed) {
+                return false
+            }
         }
 
         const removalReceipt = Neo.applyDeltas(cursorDot.windowId, {
