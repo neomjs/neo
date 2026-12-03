@@ -1,0 +1,163 @@
+[
+  {
+    "theme": "neo-theme-blue-slate-dark",
+    "scheme": "dark",
+    "ink": "rgb(214, 220, 230)",
+    "paper": "rgb(20, 26, 35)",
+    "role": "light-dark(#fff,       #141a23)"
+  },
+  {
+    "theme": "neo-theme-blue-slate-light",
+    "scheme": "light",
+    "ink": "rgb(31, 39, 51)",
+    "paper": "rgb(255, 255, 255)",
+    "role": "light-dark(#fff,       oklch(0.4000 0.037 257.0))"
+  },
+  {
+    "theme": "neo-theme-cyberpunk",
+    "scheme": "dark",
+    "ink": "rgb(201, 209, 217)",
+    "paper": "rgb(13, 17, 23)",
+    "role": "#0d1117"
+  },
+  {
+    "theme": "neo-theme-dark",
+    "scheme": "dark",
+    "ink": "oklch(0.793 0 0)",
+    "paper": "oklch(0.317 0 0)",
+    "role": "light-dark(#fff, oklch(0.317 0 0.0))"
+  },
+  {
+    "theme": "neo-theme-emmy-dark",
+    "scheme": "dark",
+    "ink": "oklch(0.96 0.019 95)",
+    "paper": "oklch(0.168 0.07 277)",
+    "role": "light-dark(oklch(0.985 0.008 100),  oklch(0.168 0.070 277.0))"
+  },
+  {
+    "theme": "neo-theme-emmy-light",
+    "scheme": "light",
+    "ink": "oklch(0.28 0.07 277)",
+    "paper": "oklch(0.985 0.008 100)",
+    "role": "light-dark(oklch(0.985 0.008 100),  oklch(0.168 0.070 277.0))"
+  },
+  {
+    "theme": "neo-theme-euclid-dark",
+    "scheme": "dark",
+    "ink": "oklch(0.945 0.038 315)",
+    "paper": "oklch(0.225 0.038 315)",
+    "role": "light-dark(oklch(0.985 0.0102 315.0), oklch(0.225 0.038 315.0))"
+  },
+  {
+    "theme": "neo-theme-euclid-light",
+    "scheme": "light",
+    "ink": "oklch(0.158 0.038 315)",
+    "paper": "oklch(0.985 0.0102 315)",
+    "role": "light-dark(oklch(0.985 0.0102 315.0), oklch(0.225 0.038 315.0))"
+  },
+  {
+    "theme": "neo-theme-julia-dark",
+    "scheme": "dark",
+    "ink": "oklch(0.95 0.011 62)",
+    "paper": "oklch(0.225 0.01 62)",
+    "role": "light-dark(oklch(0.984 0.006 62.0),  oklch(0.225 0.010 62.0))"
+  },
+  {
+    "theme": "neo-theme-julia-light",
+    "scheme": "light",
+    "ink": "oklch(0.15 0.008 62)",
+    "paper": "oklch(0.984 0.006 62)",
+    "role": "light-dark(oklch(0.984 0.006 62.0),  oklch(0.225 0.010 62.0))"
+  },
+  {
+    "theme": "neo-theme-light",
+    "scheme": "light",
+    "ink": "rgb(0, 0, 0)",
+    "paper": "rgb(255, 255, 255)",
+    "role": "light-dark(#fff, oklch(0.317 0 0.0))"
+  },
+  {
+    "theme": "neo-theme-maryam-dark",
+    "scheme": "dark",
+    "ink": "oklch(0.956 0.013 92)",
+    "paper": "oklch(0.222 0.016 162)",
+    "role": "light-dark(oklch(0.984 0.009 92.0),  oklch(0.222 0.016 162.0))"
+  },
+  {
+    "theme": "neo-theme-maryam-light",
+    "scheme": "light",
+    "ink": "oklch(0.165 0.014 162)",
+    "paper": "oklch(0.984 0.009 92)",
+    "role": "light-dark(oklch(0.984 0.009 92.0),  oklch(0.222 0.016 162.0))"
+  },
+  {
+    "theme": "neo-theme-material-dark",
+    "scheme": "dark",
+    "ink": "oklch(0.916 0.014 314.5)",
+    "paper": "oklch(0.245 0.013 298.5)",
+    "role": "light-dark(oklch(0.954 0.015 312.6), oklch(0.245 0.013 298.5))"
+  },
+  {
+    "theme": "neo-theme-material-light",
+    "scheme": "light",
+    "ink": "oklch(0.187 0.012 300.4)",
+    "paper": "oklch(0.954 0.015 312.6)",
+    "role": "light-dark(oklch(0.954 0.015 312.6), oklch(0.245 0.013 298.5))"
+  },
+  {
+    "theme": "neo-theme-mnemosyne-dark",
+    "scheme": "dark",
+    "ink": "oklch(0.945 0.012 85)",
+    "paper": "oklch(0.2 0.004 85)",
+    "role": "light-dark(#fff,       oklch(0.200 0.004 85.0))"
+  },
+  {
+    "theme": "neo-theme-mnemosyne-light",
+    "scheme": "light",
+    "ink": "oklch(0.2 0.004 85)",
+    "paper": "rgb(255, 255, 255)",
+    "role": "light-dark(#fff,       oklch(0.200 0.004 85.0))"
+  },
+  {
+    "theme": "neo-theme-neo-dark",
+    "scheme": "dark",
+    "ink": "oklch(0.96 0.004 270)",
+    "paper": "oklch(0.168 0.008 270)",
+    "role": "light-dark(oklch(0.985 0.002 270.0),  oklch(0.168 0.008 270.0))"
+  },
+  {
+    "theme": "neo-theme-neo-light",
+    "scheme": "light",
+    "ink": "oklch(0.168 0.008 270)",
+    "paper": "oklch(0.985 0.002 270)",
+    "role": "light-dark(oklch(0.985 0.002 270.0),  oklch(0.168 0.008 270.0))"
+  },
+  {
+    "theme": "neo-theme-sophie-dark",
+    "scheme": "dark",
+    "ink": "oklch(0.956 0.015 88)",
+    "paper": "oklch(0.235 0.026 250)",
+    "role": "light-dark(oklch(0.984 0.008 88), oklch(0.235 0.026 250))"
+  },
+  {
+    "theme": "neo-theme-sophie-light",
+    "scheme": "light",
+    "ink": "oklch(0.172 0.023 250)",
+    "paper": "oklch(0.984 0.008 88)",
+    "role": "light-dark(oklch(0.984 0.008 88), oklch(0.235 0.026 250))"
+  },
+  {
+    "theme": "neo-theme-teal-alloy-dark",
+    "scheme": "dark",
+    "ink": "rgb(207, 214, 225)",
+    "paper": "rgb(20, 26, 35)",
+    "role": "light-dark(#fff, #141a23)"
+  },
+  {
+    "theme": "neo-theme-teal-alloy-light",
+    "scheme": "light",
+    "ink": "rgb(38, 47, 61)",
+    "paper": "rgb(255, 255, 255)",
+    "role": "light-dark(#fff, #141a23)"
+  }
+]
