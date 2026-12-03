@@ -126,6 +126,7 @@
         "scope": "Allow popups. The color data streams from a WebSocket backend; when that backend does not answer, the app generates the same data itself.",
         "featured": false,
         "image": "dist_prod/colorsApp.png",
+        "hasLightCover": true,
         "name": "Colors Dashboard",
         "sharedWorkers": true,
         "sourceUrl": "apps/colors",
