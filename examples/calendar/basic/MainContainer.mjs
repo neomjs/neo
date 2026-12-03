@@ -40,7 +40,7 @@ class MainContainer extends Viewport {
             }, {
                 ntype: 'component',
                 cls  : ['neo-examples-calendar-hint'],
-                text : 'Drag an event to move it, drag its lower edge to resize it'
+                text : 'Choose Month to see the full month. Drag a sample event to move it, or drag its lower edge to resize it.'
             }, '->', {
                 module   : Button,
                 handler  : 'onSwitchThemeButtonClick',
