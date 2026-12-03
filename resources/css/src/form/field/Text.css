@@ -135,11 +135,11 @@
                 }
 
                 .neo-left-border {
-                    border-left-color: var(--neo-textfield-border-color-hover);
+                    border-inline-start-color: var(--neo-textfield-border-color-hover);
                 }
 
                 .neo-right-border {
-                    border-right-color: var(--neo-textfield-border-color-hover);
+                    border-inline-end-color: var(--neo-textfield-border-color-hover);
                 }
             }
         }
@@ -161,11 +161,11 @@
                 }
 
                 .neo-left-border {
-                    border-left-color: var(--neo-textfield-border-color-invalid);
+                    border-inline-start-color: var(--neo-textfield-border-color-invalid);
                 }
 
                 .neo-right-border {
-                    border-right-color: var(--neo-textfield-border-color-invalid);
+                    border-inline-end-color: var(--neo-textfield-border-color-invalid);
                 }
             }
         }
@@ -186,11 +186,11 @@
                     }
 
                     .neo-left-border {
-                        border-left-color: var(--neo-textfield-border-color-alert);
+                        border-inline-start-color: var(--neo-textfield-border-color-alert);
                     }
 
                     .neo-right-border {
-                        border-right-color: var(--neo-textfield-border-color-alert);
+                        border-inline-end-color: var(--neo-textfield-border-color-alert);
                     }
                 }
             }
@@ -253,11 +253,11 @@
                 }
 
                 .neo-left-border {
-                    border-left-color: var(--neo-textfield-border-color-disabled);
+                    border-inline-start-color: var(--neo-textfield-border-color-disabled);
                 }
 
                 .neo-right-border {
-                    border-right-color: var(--neo-textfield-border-color-disabled);
+                    border-inline-end-color: var(--neo-textfield-border-color-disabled);
                 }
             }
         }
@@ -291,11 +291,11 @@
                 }
 
                 .neo-left-border {
-                    border-left-color: var(--neo-textfield-border-color-readonly);
+                    border-inline-start-color: var(--neo-textfield-border-color-readonly);
                 }
 
                 .neo-right-border {
-                    border-right-color: var(--neo-textfield-border-color-readonly);
+                    border-inline-end-color: var(--neo-textfield-border-color-readonly);
                 }
             }
         }
@@ -345,11 +345,11 @@
                 }
 
                 .neo-left-border {
-                    border-left-color: var(--neo-textfield-border-color-active);
+                    border-inline-start-color: var(--neo-textfield-border-color-active);
                 }
 
                 .neo-right-border {
-                    border-right-color: var(--neo-textfield-border-color-active);
+                    border-inline-end-color: var(--neo-textfield-border-color-active);
                 }
             }
 
@@ -403,24 +403,24 @@
             }
 
             .neo-left-border {
-                border                    : var(--neo-textfield-inline-edge) solid var(--neo-textfield-border-color);
-                border-bottom-width       : var(--neo-textfield-bottom-edge);
-                border-radius             : var(--neo-textfield-border-radius);
-                border-bottom-right-radius: 0;
-                border-right              : 0;
-                border-top-right-radius   : 0;
-                border-top-width          : var(--neo-textfield-top-edge);
-                flex                      : 0 0 auto;
-                width                     : calc(11px + var(--neo-textfield-inline-edge));
+                border                 : var(--neo-textfield-inline-edge) solid var(--neo-textfield-border-color);
+                border-bottom-width    : var(--neo-textfield-bottom-edge);
+                border-inline-end      : 0;
+                border-radius          : var(--neo-textfield-border-radius);
+                border-end-end-radius  : 0;
+                border-start-end-radius: 0;
+                border-top-width       : var(--neo-textfield-top-edge);
+                flex                   : 0 0 auto;
+                width                  : calc(11px + var(--neo-textfield-inline-edge));
             }
 
             .neo-right-border {
                 border                   : var(--neo-textfield-inline-edge) solid var(--neo-textfield-border-color);
                 border-bottom-width      : var(--neo-textfield-bottom-edge);
-                border-left              : 0;
+                border-inline-start      : 0;
                 border-radius            : var(--neo-textfield-border-radius);
-                border-bottom-left-radius: 0;
-                border-top-left-radius   : 0;
+                border-end-start-radius  : 0;
+                border-start-start-radius: 0;
                 border-top-width         : var(--neo-textfield-top-edge);
                 flex                     : 1 0 auto;
                 min-width                : calc(11px + var(--neo-textfield-inline-edge));
@@ -428,13 +428,13 @@
         }
 
         .neo-textfield-input {
-            background-color: transparent;
-            border-color    : transparent;
-            margin          : 0; /* important for Safari => #1125 */
-            padding         : var(--neo-textfield-inline-input-padding, var(--neo-textfield-input-padding));
-            padding-left    : 16px;
-            position        : relative; /* overwriting the browser default static, to ensure the z-index gets applied */
-            z-index         : 1;
+            background-color    : transparent;
+            border-color        : transparent;
+            margin              : 0; /* important for Safari => #1125 */
+            padding             : var(--neo-textfield-inline-input-padding, var(--neo-textfield-input-padding));
+            padding-inline-start: 16px;
+            position            : relative; /* overwriting the browser default static, to ensure the z-index gets applied */
+            z-index             : 1;
         }
 
         .neo-textfield-label {
@@ -449,6 +449,10 @@
             transform-origin: left top;
             transition      : transform 150ms cubic-bezier(0.4, 0, 0.2, 1), font-size 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1);
             will-change     : color, transform;
+
+            &:dir(rtl) {
+                transform-origin: right top;
+            }
 
             @media (prefers-reduced-motion: reduce) {
                 transition-duration: 0s;

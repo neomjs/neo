@@ -31,7 +31,7 @@
     .neo-list {
         overflow-x: hidden;
         overflow-y: auto;
-        text-align: left;
+        text-align: start;
 
         .neo-highlight-search {
             background-color: var(--neo-combobox-list-search-background-color);
