@@ -988,7 +988,8 @@ class DeltaUpdates extends Base {
                                     important = 'important'
                                 }
 
-                                node.style.setProperty(Neo.decamel(key), val, important)
+                                // custom properties (--brandTint) are case-sensitive and keep their name
+                                node.style.setProperty(key.startsWith('--') ? key : Neo.decamel(key), val, important)
                             }
                         }
                         break

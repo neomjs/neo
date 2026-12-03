@@ -61,9 +61,12 @@ class Util {
             });
 
             if (parts[0] !== '') {
-                parts[0] = parts[0].replace(Util.camelRegEx, (str, letter) => {
-                    return letter.toUpperCase()
-                });
+                // custom properties (--neo-color-focus-ring) are case-sensitive and keep their name
+                if (!parts[0].startsWith('--')) {
+                    parts[0] = parts[0].replace(Util.camelRegEx, (str, letter) => {
+                        return letter.toUpperCase()
+                    });
+                }
 
                 obj[parts[0]] = parts[1]
             }
@@ -81,7 +84,8 @@ class Util {
 
         Object.entries(styles).forEach(([key, value]) => {
             if (value !== undefined && value !== null) {
-                style += Util.decamel(key) + ':' + value + ';'
+                // custom properties (--brandTint) are case-sensitive and keep their name
+                style += (key.startsWith('--') ? key : Util.decamel(key)) + ':' + value + ';'
             }
         });
 
