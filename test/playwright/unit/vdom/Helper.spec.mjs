@@ -547,4 +547,71 @@ test.describe('Neo.vdom.Helper', () => {
         }]);
         expect(vnode3.attributes).toEqual({'data-book-page': 'p-02'});
     });
+
+    test('vdom.data recognizes plain dictionaries with own constructor keys and null-prototype objects while keeping non-plain objects as leaves', () => {
+        class CustomValue {
+            toString() {
+                return 'custom-leaf'
+            }
+        }
+
+        const fixedDate  = new Date(Date.UTC(2026, 0, 1)),
+              customLeaf = new CustomValue(),
+              nestedDict = Object.assign(Object.create(null), {
+                  constructor: 'desk',
+                  pageId     : 'p1',
+                  omitted    : null
+              }),
+              rootDict   = Object.assign(Object.create(null), {
+                  constructor: 'root-val',
+                  book       : nestedDict,
+                  plain      : {constructor: 'chair', chapterId: 'c1'},
+                  ids        : [1, 2],
+                  created    : fixedDate,
+                  pattern    : /ab/,
+                  custom     : customLeaf
+              });
+
+        let { vnode: rootDictVnode } = VdomHelper.create({vdom: {tag: 'div', id: 'dict-root', data: rootDict}});
+
+        expect(rootDictVnode.attributes).toEqual({
+            'data-constructor'      : 'root-val',
+            'data-book-constructor' : 'desk',
+            'data-book-page-id'     : 'p1',
+            'data-plain-constructor': 'chair',
+            'data-plain-chapter-id' : 'c1',
+            'data-ids'              : '1,2',
+            'data-created'          : fixedDate + '',
+            'data-pattern'          : '/ab/',
+            'data-custom'           : 'custom-leaf'
+        });
+
+        let { vnode: ownCtorVnode } = VdomHelper.create({
+            vdom: {
+                tag : 'div',
+                id  : 'own-ctor',
+                data: {
+                    constructor: 'top',
+                    book       : {constructor: 'desk', pageId: 'p1'},
+                    nullCtor   : {constructor: null, chapterId: 'c2'}
+                }
+            }
+        });
+
+        expect(ownCtorVnode.attributes).toEqual({
+            'data-constructor'         : 'top',
+            'data-book-constructor'    : 'desk',
+            'data-book-page-id'        : 'p1',
+            'data-null-ctor-chapter-id': 'c2'
+        });
+
+        // Non-plain root data objects (arrays, Dates, class instances) remain no-ops
+        let { vnode: arrayRootVnode }  = VdomHelper.create({vdom: {tag: 'div', id: 'arr-root', data: ['a', 'b']}}),
+            { vnode: dateRootVnode }   = VdomHelper.create({vdom: {tag: 'div', id: 'date-root', data: fixedDate}}),
+            { vnode: customRootVnode } = VdomHelper.create({vdom: {tag: 'div', id: 'custom-root', data: customLeaf}});
+
+        expect(arrayRootVnode.attributes).toEqual({});
+        expect(dateRootVnode.attributes).toEqual({});
+        expect(customRootVnode.attributes).toEqual({});
+    });
 });

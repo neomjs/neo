@@ -61,7 +61,7 @@ class Helper extends Base {
                 if (val !== undefined && val !== null) {
                     attrName = `${prefix}-${Neo.decamel(key)}`;
 
-                    if (typeof val === 'object' && Neo.typeOf(val) === 'Object') {
+                    if (typeof val === 'object' && this.isPlainDataObject(val)) {
                         this.applyDataAttributes(attributes, val, attrName)
                     } else {
                         attributes[attrName] = val + ''
@@ -468,7 +468,7 @@ class Helper extends Base {
                             break
 
                         case 'data':
-                            if (value && Neo.typeOf(value) === 'Object') {
+                            if (value && typeof value === 'object' && me.isPlainDataObject(value)) {
                                 me.applyDataAttributes(node.attributes, value)
                             }
                             break;
@@ -768,6 +768,21 @@ class Helper extends Base {
             !oldVnode.vnode.componentId ||                   // the old vnode is not a reference
             vnode.componentId === oldVnode.vnode.componentId // old & new nodes are the same references
         )
+    }
+
+    /**
+     * @summary Returns true for plain data dictionaries (`{}` and `Object.create(null)`), ignoring any own `constructor` key.
+     * @param {*} value
+     * @returns {Boolean}
+     * @protected
+     */
+    isPlainDataObject(value) {
+        if (!value || typeof value !== 'object') {
+            return false
+        }
+
+        let proto = Object.getPrototypeOf(value);
+        return proto === null || Object.getPrototypeOf(proto) === null
     }
 
     /**
