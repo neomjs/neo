@@ -97,9 +97,13 @@ test.describe('Colors ViewportController', () => {
         try {
             Neo.config.environment = 'development';
             expect(ViewportController.getWidgetPopupUrl()).toBe('apps/colors/childapps/widget/index.html');
+            expect(ViewportController.getWidgetPopupUrl({theme: 'neo-theme-light'}))
+                .toBe('apps/colors/childapps/widget/index.html?theme=neo-theme-light');
 
             Neo.config.environment = 'dist/production';
             expect(ViewportController.getWidgetPopupUrl()).toBe('dist/production/apps/colors/childapps/widget/index.html');
+            expect(ViewportController.getWidgetPopupUrl({name: 'grid', theme: 'neo-theme-dark'}))
+                .toBe('dist/production/apps/colors/childapps/widget/index.html?theme=neo-theme-dark&name=grid');
         } finally {
             Neo.config.environment = originalEnvironment
         }
