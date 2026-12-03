@@ -1,7 +1,8 @@
 import BaseGridContainer from '../../../src/grid/Container.mjs';
+import RowModel          from '../../../src/selection/grid/RowModel.mjs';
 
 /**
- * @summary Streaming equity quote grid with flex columns, animated currency diffs, percent change, and share volume.
+ * @summary Searchable watchlist with animated prices, signed day returns and keyboard instrument selection.
  * @class Finance.view.GridContainer
  * @extends Neo.grid.Container
  */
@@ -16,7 +17,8 @@ class GridContainer extends BaseGridContainer {
          * @member {Object} bind
          */
         bind: {
-            store: 'stores.companies'
+            selectedSymbol: data => data.selectedSymbol,
+            store         : 'stores.companies'
         },
         /**
          * @member {String[]} cls=['finance-grid']
@@ -24,16 +26,17 @@ class GridContainer extends BaseGridContainer {
          */
         cls: ['finance-grid'],
         /**
-         * @member {Number} flex=1
-         */
-        flex: 1,
-        /**
          * @member {Object[]} columns
          */
         columns: [{
             dataField: 'symbol',
-            text     : 'Symbol',
-            width    : 88
+            flex     : 1,
+            minWidth : 126,
+            text     : 'Instrument',
+            renderer : ({record, value}) => ({
+                cls: ['finance-equity'], title: record.name,
+                cn : [{tag: 'strong', text: value}, {tag: 'span', text: record.name}]
+            })
         }, {
             cellAlign   : 'right',
             compareField: 'tickDelta',
@@ -41,18 +44,11 @@ class GridContainer extends BaseGridContainer {
             locale      : 'en-US',
             text        : 'Price',
             type        : 'animatedCurrency',
-            width       : 86
-        }, {
-            cellAlign: 'right',
-            dataField: 'change',
-            locale   : 'en-US',
-            text     : 'Change',
-            type     : 'animatedCurrency',
-            width    : 94
+            width       : 96
         }, {
             cellAlign: 'right',
             dataField: 'changePercent',
-            text     : 'Change %',
+            text     : 'Day %',
             width    : 104,
             /**
              * @summary Formats signed percent deltas with tabular semantic styling.
@@ -72,35 +68,43 @@ class GridContainer extends BaseGridContainer {
                     text: `${sign}${value.toFixed(2)}%`
                 }
             }
-        }, {
-            dataField: 'name',
-            flex     : 2,
-            minWidth : 200,
-            text     : 'Company'
-        }, {
-            dataField: 'sector',
-            flex     : 1.3,
-            minWidth : 160,
-            text     : 'Sector'
-        }, {
-            cellAlign: 'right',
-            dataField: 'volume',
-            text     : 'Volume',
-            width    : 110,
-            /**
-             * @summary Renders share volume in millions with one decimal place.
-             * @param {Object} data
-             * @param {Number} data.value
-             * @returns {String}
-             */
-            renderer : ({value}) => value ? `${(value / 1e6).toFixed(1)}M` : ''
-        }, {
-            cellAlign: 'right',
-            dataField: 'id',
-            text     : '#',
-            type     : 'index',
-            width    : 48
-        }]
+        }],
+        /** @member {Number} flex=1 */
+        flex: 1,
+        /** @member {Finance.view.ViewportStateProvider|null} market The root market borrowed by the watchlist. */
+        market: null,
+        /** @member {Number} rowHeight=40 Space for company and ticker on a narrow watchlist. */
+        rowHeight: 40,
+        /**
+         * @member {String|null} selectedSymbol_=null Follows selections from both the tape and the watchlist.
+         * @reactive
+         */
+        selectedSymbol_: null,
+        /** @member {Boolean} useInternalId=false Row selection uses the market's symbol key. */
+        useInternalId: false,
+        /** @member {Object} view Pointer and keyboard select one instrument. */
+        view: {selectionModel: {module: RowModel, singleSelect: true}}
+    }
+
+    /**
+     * @summary Selects the same equity when another pane changes the active instrument.
+     * @param {String|null} value
+     * @protected
+     */
+    afterSetSelectedSymbol(value) {
+        const model = this.isConstructed && this.view.selectionModel;
+        if (value && model && !model.isSelectedRow(value)) model.selectRow(value)
+    }
+
+    /** @summary Links pointer and keyboard row selection to the same instrument, including from a detached watchlist. */
+    onConstructed() {
+        super.onConstructed();
+        const me = this, model = me.view.selectionModel;
+        if (me.selectedSymbol) model.selectRow(me.selectedSymbol);
+        model.on('selectionChange', ({selection}) => {
+            if (!selection.length && me.selectedSymbol) model.selectRow(me.selectedSymbol);
+            else if (selection[0] && selection[0] !== me.selectedSymbol) me.market.selectSymbol(selection[0])
+        }, me)
     }
 }
 

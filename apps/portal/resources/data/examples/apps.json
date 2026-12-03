@@ -108,23 +108,26 @@
         "id": "finance",
         "family": "apps",
         "order": 1320,
-        "component": "Grid",
+        "alsoIn": ["multi-window"],
+        "component": "Dock Workspace",
         "name": "Live Finance Desk",
+        "sharedWorkers": true,
         "environments": [
             "Desktop",
             "Mobile"
         ],
         "image": "devmode/finance-14.jpg",
-        "feature": "Streaming equity quotes with animated currency diffs and instant filtering",
-        "lookFor": "Filter by sector or ticker while live price and percent changes keep ticking, then press Stop to freeze the tape.",
+        "feature": "A live equities watchlist, price chart and trade tape share a configurable multi-window desk.",
+        "lookFor": "Select an equity, open its chart in another window, then switch perspectives and recall your own layout.",
         "keywords": [
             "streaming",
             "realtime",
             "quotes",
-            "sparkline",
+            "perspectives",
+            "tear-out",
             "market"
         ],
-        "scope": "Quotes and volumes are deterministic local simulation data.",
+        "scope": "Quotes and trades are simulated locally. Allow pop-ups to detach a pane.",
         "sourceUrl": "apps/finance",
         "urls": {
             "devmode": "apps/finance/index.html",
