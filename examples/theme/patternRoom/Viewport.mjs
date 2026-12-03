@@ -2,8 +2,8 @@ import Button        from '../../../src/button/Base.mjs';
 import Chip          from '../../../src/component/Chip.mjs';
 import Component     from '../../../src/component/Base.mjs';
 import Container     from '../../../src/container/Base.mjs';
-import Range         from '../../../src/form/field/Range.mjs';
 import Segmented     from '../../../src/button/Segmented.mjs';
+import SliderField   from '../../../src/form/field/Slider.mjs';
 import StateProvider from '../../../src/state/Provider.mjs';
 import Swatch        from './Swatch.mjs';
 import SwitchField   from '../../../src/form/field/Switch.mjs';
@@ -143,15 +143,19 @@ class PatternRoom extends Viewport {
                         ui     : 'ghost'
                     }]
                 }, {
-                    module           : Range,
-                    labelPosition    : 'top',
-                    labelText        : 'Thread spacing (px)',
-                    bind             : {value: 'pitch'},
-                    listeners        : {change: 'up.onPitchChange'},
-                    minValue         : 4,
-                    maxValue         : 14,
-                    showResultInLabel: true,
-                    stepSize         : 1
+                    module       : SliderField,
+                    bind         : {labelText: data => `Thread spacing · ${data.pitch} px`, value: 'pitch'},
+                    labelPosition: 'top',
+                    listeners    : {change: 'up.onPitchChange'},
+                    minValue     : 4,
+                    maxValue     : 14,
+                    step         : 1,
+                    sliderConfig : {
+                        ariaLabel         : 'Thread spacing',
+                        tooltipMode       : 'active',
+                        tooltipFormatter  : ({value}) => value + ' px',
+                        valueTextFormatter: ({value}) => value + ' pixels'
+                    }
                 }, {
                     module    : SwitchField,
                     bind      : {checked: 'reversed'},

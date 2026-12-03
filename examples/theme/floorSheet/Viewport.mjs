@@ -3,8 +3,8 @@ import Chip          from '../../../src/component/Chip.mjs';
 import Component     from '../../../src/component/Base.mjs';
 import Container     from '../../../src/container/Base.mjs';
 import PoincareSheet from './PoincareSheet.mjs';
-import Range         from '../../../src/form/field/Range.mjs';
 import Segmented     from '../../../src/button/Segmented.mjs';
+import SliderField   from '../../../src/form/field/Slider.mjs';
 import StateProvider from '../../../src/state/Provider.mjs';
 import SwitchField   from '../../../src/form/field/Switch.mjs';
 import TextArea      from '../../../src/form/field/TextArea.mjs';
@@ -219,33 +219,28 @@ class Viewport extends BaseViewport {
                             ui       : 'secondary'
                         }]
                     }]
-                }, {
-                    module: Range,
+                }, ...[
+                    ['start', 'Start boundary angle', 'onStartAngleChange', 0],
+                    ['end', 'End boundary angle', 'onEndAngleChange', 90]
+                ].map(([endpoint, label, handler, fallback]) => ({
+                    module: SliderField,
                     bind  : {
-                        value: data => (data.geodesics.find(curve => curve.id === data.selectedId) || data.geodesics[0])?.start ?? 0
+                        labelText: data => `${label} · ${data.selectedCurve?.[endpoint] ?? fallback}°`,
+                        value    : data => data.selectedCurve?.[endpoint] ?? fallback
                     },
-                    labelPosition    : 'top',
-                    labelText        : 'Start boundary angle (°)',
-                    listeners        : {change: 'onStartAngleChange'},
-                    maxValue         : 355,
-                    minValue         : 0,
-                    reference        : 'startAngle',
-                    showResultInLabel: true,
-                    stepSize         : 5
-                }, {
-                    module: Range,
-                    bind  : {
-                        value: data => (data.geodesics.find(curve => curve.id === data.selectedId) || data.geodesics[0])?.end ?? 90
-                    },
-                    labelPosition    : 'top',
-                    labelText        : 'End boundary angle (°)',
-                    listeners        : {change: 'onEndAngleChange'},
-                    maxValue         : 355,
-                    minValue         : 0,
-                    reference        : 'endAngle',
-                    showResultInLabel: true,
-                    stepSize         : 5
-                }, {
+                    labelPosition: 'top',
+                    listeners    : {change: handler},
+                    maxValue     : 355,
+                    minValue     : 0,
+                    reference    : endpoint + 'Angle',
+                    step         : 5,
+                    sliderConfig : {
+                        ariaLabel         : label,
+                        tooltipMode       : 'active',
+                        tooltipFormatter  : ({value}) => value + '°',
+                        valueTextFormatter: ({value}) => value + ' degrees'
+                    }
+                })), {
                     module: SwitchField,
                     bind  : {
                         checked: data => Boolean((data.geodesics.find(curve => curve.id === data.selectedId) || data.geodesics[0])?.pinned)
@@ -307,7 +302,10 @@ class Viewport extends BaseViewport {
          * @member {Object} stateProvider
          */
         stateProvider: {
-            module: StateProvider,
+            module  : StateProvider,
+            formulas: {
+                selectedCurve: data => data.geodesics.find(curve => curve.id === data.selectedId) || data.geodesics[0]
+            },
             data  : {
                 geodesics : PRESETS.pants.geodesics.map(curve => ({...curve})),
                 note      : PRESETS.pants.note,

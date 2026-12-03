@@ -1,9 +1,9 @@
-import Component            from '../../../src/component/Base.mjs';
-import Image                from '../../../src/component/Image.mjs';
-import Container            from '../../../src/container/Base.mjs';
 import Button               from '../../../src/button/Base.mjs';
-import Range                from '../../../src/form/field/Range.mjs';
+import Component            from '../../../src/component/Base.mjs';
+import Container            from '../../../src/container/Base.mjs';
+import Image                from '../../../src/component/Image.mjs';
 import ProjectionController from './ProjectionController.mjs';
+import SliderField          from '../../../src/form/field/Slider.mjs';
 
 /**
  * @class Umbra.view.ProjectionScreen
@@ -45,16 +45,23 @@ class ProjectionScreen extends Container {
                 }
             },
             {
-                module           : Range,
-                labelText        : 'Projection angle (°)',
-                labelPosition    : 'top',
-                showResultInLabel: true,
-                minValue         : 0,
-                maxValue         : 90,
-                stepSize         : 1,
-                useInputEvent    : true,
-                bind             : {hidden: (data) => !data.followLamp, value: 'angle'},
-                listeners        : {change: 'onTurn'}
+                module       : SliderField,
+                labelPosition: 'top',
+                minValue     : 0,
+                maxValue     : 90,
+                step         : 1,
+                bind         : {
+                    hidden   : data => !data.followLamp,
+                    labelText: data => `Projection angle · ${data.angle}°`,
+                    value    : 'angle'
+                },
+                listeners   : {change: 'onTurn'},
+                sliderConfig: {
+                    ariaLabel         : 'Projection angle',
+                    tooltipMode       : 'active',
+                    tooltipFormatter  : ({value}) => value + '°',
+                    valueTextFormatter: ({value}) => value + ' degrees'
+                }
             },
             {
                 module: Component,

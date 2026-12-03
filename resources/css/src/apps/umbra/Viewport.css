@@ -34,7 +34,20 @@
 .umbra-film-label {position: absolute; top: 10px; left: 12px; font: 500 12px/1.4 var(--neo-font-family-mono)}
 .umbra-film img {display: block; width: 100%; height: clamp(165px,17vw,300px); object-fit: contain}
 .umbra-solid img {cursor: grab; touch-action: pan-y; user-select: none}
-.umbra-turn-controls .neo-rangefield {flex: 1 1 150px; min-width: 130px; margin-right: 10px}
+.umbra-turn-controls .neo-sliderfield {flex: 1 1 150px; min-width: 130px; margin-right: 10px}
+.neo-tooltip.umbra-cut-preview {
+    --neo-tooltip-background-color: var(--neo-color-background-surface-raised);
+    --neo-tooltip-box-shadow      : var(--neo-elevation-2);
+    --neo-tooltip-color           : var(--neo-color-text-default);
+    height: auto;
+    max-width: min(17rem, 90vw);
+    padding: var(--neo-space-2) var(--neo-space-3);
+
+    .neo-slider-tooltip-content {
+        color: var(--neo-color-text-brand);
+        font-weight: 600;
+    }
+}
 .umbra-plates {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-top: 12px}
 .umbra-plates h3 {font-size: 19px; margin: 0 0 6px}
 .umbra-plates img {background:#eee3c9; display:block; object-fit:contain; width:100%; height:clamp(94px,9vw,140px); margin-bottom:6px}
@@ -63,5 +76,5 @@
     .umbra-plates img {height:105px}
     .umbra-inspector {gap:8px}
     .umbra-plates h3 {font-size: 15px}
-    .umbra-turn-controls .neo-rangefield {flex-basis: 100%}
+    .umbra-turn-controls .neo-sliderfield {flex-basis: 100%}
 }

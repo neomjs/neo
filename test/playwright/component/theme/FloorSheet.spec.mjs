@@ -83,17 +83,25 @@ for (const scheme of ['light', 'dark']) {
         await expect(page.locator('.floor-crossing-node')).toHaveCount(0);
         await expect(page.getByText('Simple · 0 crossings')).toBeVisible();
 
+        const third = page.locator('.floor-curve-list button').nth(2);
+        await third.click();
+        await expect(startRange).toHaveAttribute('aria-valuenow', '330');
+        await expect(endRange).toHaveAttribute('aria-valuenow', '90');
+        await startRange.press('ArrowRight');
+        await expect(page.getByText('Start boundary angle · 335°', {exact: true})).toBeVisible();
+        await expect(endRange).toHaveAttribute('aria-valuenow', '90');
+
         // Return to Pants and mutate γ₁'s end angle via keyboard so it crosses γ₂ (135°..225°)
         await page.getByText('Pants', {exact: true}).click();
         await expect.poll(() => geodesicPaths(page)).toEqual(pantsPaths);
-        await expect(startRange).toHaveValue('15');
-        await expect(endRange).toHaveValue('105');
+        await expect(startRange).toHaveAttribute('aria-valuenow', '15');
+        await expect(endRange).toHaveAttribute('aria-valuenow', '105');
 
         await endRange.focus();
         for (let step = 0; step < 8; step++) {
             await page.keyboard.press('ArrowRight')
         }
-        await expect(endRange).toHaveValue('145');
+        await expect(endRange).toHaveAttribute('aria-valuenow', '145');
         await expect.poll(() => page.locator('.floor-crossing-node').count()).toBe(1);
         await expect(page.getByText('1 crossing')).toBeVisible();
         await expect.poll(async () => (await geodesicPaths(page)).g1).not.toBe(pantsPaths.g1);
@@ -138,7 +146,7 @@ test('a configured launch theme and a nested stock slider keep independent theme
           slider = page.getByRole('slider', {name: /Start boundary angle/});
 
     await expect(view).toHaveClass(/neo-theme-neo-dark/);
-    const field  = page.locator('.neo-rangefield').filter({has: slider}),
+    const field  = page.locator('.neo-sliderfield').filter({has: slider}),
           worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
 
     const fieldId = await field.getAttribute('id');

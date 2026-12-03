@@ -38,9 +38,9 @@ test('a shadow instrument tears out by title, controls its own desk and returns 
         const knob = popup.getByRole('slider', {name: /Projection angle/});
         await knob.focus();
         await popup.keyboard.press('End');
-        await expect(page.getByRole('slider', {name: /Turntable/})).toHaveValue('90');
+        await expect(page.getByRole('slider', {name: /Turntable/})).toHaveAttribute('aria-valuenow', '90');
         await page.getByRole('button', {name: 'Cat', exact: true}).click();
-        await expect(knob).toHaveValue('0');
+        await expect(knob).toHaveAttribute('aria-valuenow', '0');
         await popup.getByRole('button', {name: 'Pinned plate'}).click();
         await page.getByRole('slider', {name: /Blade tip/}).focus();
         await page.keyboard.press('End');

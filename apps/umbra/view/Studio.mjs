@@ -1,10 +1,12 @@
 import Button           from '../../../src/button/Base.mjs';
 import Component        from '../../../src/component/Base.mjs';
-import Image            from '../../../src/component/Image.mjs';
 import Container        from '../../../src/container/Base.mjs';
-import Range            from '../../../src/form/field/Range.mjs';
-import WorkbenchDesktop from './WorkbenchDesktop.mjs';
+import Image            from '../../../src/component/Image.mjs';
+import Label            from '../../../src/component/Label.mjs';
+import SliderField      from '../../../src/form/field/Slider.mjs';
+import StateProvider    from '../../../src/state/Provider.mjs';
 import StudioController from './StudioController.mjs';
+import WorkbenchDesktop from './WorkbenchDesktop.mjs';
 import WorkingPlate     from './WorkingPlate.mjs';
 
 /**
@@ -120,19 +122,24 @@ class Studio extends Container {
                             ...[
                                 ['stop', 'Blade tip', -52, 52],
                                 ['start', 'Top row', 0, 57],
-                                ['depth', 'Cut depth (%)', 0, 100]
+                                ['depth', 'Cut depth', 0, 100]
                             ].map(([key, label, min, max]) => ({
-                                module           : Range,
-                                name             : key,
-                                labelText        : label,
-                                labelPosition    : 'top',
-                                showResultInLabel: true,
-                                minValue         : min,
-                                maxValue         : max,
-                                stepSize         : 1,
-                                useInputEvent    : true,
-                                bind             : {value: key},
-                                listeners        : {change: 'onBlade'}
+                                module       : SliderField,
+                                name         : key,
+                                reference    : key,
+                                labelPosition: 'top',
+                                minValue     : min,
+                                maxValue     : max,
+                                step         : 1,
+                                bind         : {
+                                    labelText: data => `${label} · ${data[key]}${key === 'depth' ? '%' : ''}`,
+                                    value    : key
+                                },
+                                listeners   : {change: 'onBlade'},
+                                sliderConfig: {
+                                    ariaLabel  : label,
+                                    tooltipMode: key === 'depth' ? 'never' : 'active'
+                                }
                             })),
                             {module: Button, text: 'Align blade to brief', handler: 'onAlign'},
                             {
@@ -186,5 +193,34 @@ class Studio extends Container {
         /** @member {String} layout='base' */
         layout: 'base'
     };
+
+    /**
+     * @summary Binds the floating cut preview to the originating desk so changes to the blade position
+     * update the material readout even while the depth itself stays fixed.
+     */
+    onConstructed() {
+        super.onConstructed();
+        const depth = this.down({reference: 'depth'});
+        depth.sliderConfig = {
+            ...depth.sliderConfig,
+            tooltipFormatter  : ({value}) => `Cut depth · ${value}%`,
+            valueTextFormatter: ({value}) => value + ' percent',
+            tooltipConfig     : {
+                align        : {edgeAlign: 'b-t'},
+                anchor       : true,
+                cls          : ['umbra-cut-preview'],
+                stateProvider: {module: StateProvider, parent: this.getStateProvider()},
+                items        : [{
+                    module: Label,
+                    bind  : {text: data => `Removes ${data.removed} cubic ${data.removed === 1 ? 'unit' : 'units'}`}
+                }, {
+                    module: Label,
+                    bind  : {text: data => data.pinnedError
+                        ? `${data.pinned} shadow · ${data.pinnedError} changed ${data.pinnedError === 1 ? 'cell' : 'cells'}`
+                        : `${data.pinned} shadow preserved`}
+                }]
+            }
+        }
+    }
 }
 export default Neo.setupClass(Studio);
