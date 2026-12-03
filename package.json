@@ -227,6 +227,7 @@
         ]
     },
     "neo": {
+        "esmSourceRoots": ["resources/gallery-books"],
         "spaRoot": "apps/portal"
     }
 }
