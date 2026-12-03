@@ -143,7 +143,7 @@ class MainView extends Container {
                 text: 'Click me to cycle through the cards',
                 ui: 'ghost',
                 iconCls: 'fa fa-chevron-right',
-                iconPosition: 'right',
+                iconPosition: 'end',
                 handler: data => {
                     const container = data.component.up('container').getReference('cardContainer');
                     container.layout.activeIndex = (container.layout.activeIndex + 1) % container.items.length;

@@ -15,18 +15,18 @@ class Button extends FunctionalBase {
     static ariaCurrentValues = ['date', 'location', 'page', 'step', 'time', 'true', null]
     /**
      * Valid values for badgePosition
-     * @member {String[]} badgePositions=['bottom-end','bottom-left','bottom-right','bottom-start','top-end','top-left','top-right','top-start']
+     * @member {String[]} badgePositions=['bottom-end','bottom-start','top-end','top-start']
      * @protected
      * @static
      */
-    static badgePositions = ['bottom-end', 'bottom-left', 'bottom-right', 'bottom-start', 'top-end', 'top-left', 'top-right', 'top-start']
+    static badgePositions = ['bottom-end', 'bottom-start', 'top-end', 'top-start']
     /**
      * Valid values for iconPosition
-     * @member {String[]} iconPositions=['bottom','end','left','right','start','top']
+     * @member {String[]} iconPositions=['bottom','end','start','top']
      * @protected
      * @static
      */
-    static iconPositions  = ['bottom', 'end', 'left', 'right', 'start', 'top']
+    static iconPositions  = ['bottom', 'end', 'start', 'top']
 
     static config = {
         /**
@@ -47,7 +47,7 @@ class Button extends FunctionalBase {
          */
         ariaCurrent_: null,
         /**
-         * @member {String} badgePosition_='top-end'
+         * @member {'bottom-end'|'bottom-start'|'top-end'|'top-start'} badgePosition_='top-end'
          * @reactive
          */
         badgePosition_: 'top-end',
@@ -85,7 +85,7 @@ class Button extends FunctionalBase {
          */
         iconColor_: null,
         /**
-         * @member {String} iconPosition_='start'
+         * @member {'bottom'|'end'|'start'|'top'} iconPosition_='start'
          * @reactive
          */
         iconPosition_: 'start',

@@ -222,7 +222,7 @@ test('the compact links clear a nonzero safe area and the floating action clears
     }
 });
 
-test('the logical Inbox badge mirrors cleanly in RTL while legacy top-right stays physically pinned', async ({page}) => {
+test('the logical Inbox badge mirrors cleanly in RTL', async ({page}) => {
     await page.setViewportSize({width: 1200, height: 850});
     await page.goto(`${example}#/schedule`);
 
@@ -236,7 +236,6 @@ test('the logical Inbox badge mirrors cleanly in RTL while legacy top-right stay
 
               return {
                   inlineStartGap: isRtl ? box.right - badgeBox.right : badgeBox.left - box.left,
-                  leftGap       : badgeBox.left - box.left,
                   width         : box.width
               }
           });
@@ -253,19 +252,5 @@ test('the logical Inbox badge mirrors cleanly in RTL while legacy top-right stay
 
     await expect.poll(() => inbox.evaluate(node => getComputedStyle(node).direction)).toBe('rtl');
     const rtl = await readGeometry();
-    expect(rtl.inlineStartGap).toBeCloseTo(ltr.inlineStartGap, 1);
-
-    // Legacy physical top-right retains its established physical left offset in both directions
-    await badge.evaluate(node => {
-        node.classList.replace('neo-top-end', 'neo-top-right')
-    });
-    const rtlLegacy = await readGeometry();
-    expect(rtlLegacy.leftGap).toBeCloseTo(ltr.leftGap, 1);
-
-    await page.evaluate(() => {
-        document.documentElement.dir = 'ltr'
-    });
-    await expect.poll(() => inbox.evaluate(node => getComputedStyle(node).direction)).toBe('ltr');
-    const ltrLegacy = await readGeometry();
-    expect(ltrLegacy.leftGap).toBeCloseTo(ltr.leftGap, 1)
+    expect(rtl.inlineStartGap).toBeCloseTo(ltr.inlineStartGap, 1)
 });

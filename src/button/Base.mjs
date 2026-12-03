@@ -29,18 +29,18 @@ class Button extends Component {
     static ariaCurrentValues = ['date', 'location', 'page', 'step', 'time', 'true', null]
     /**
      * Valid values for badgePosition
-     * @member {String[]} badgePositions=['bottom-end','bottom-left','bottom-right','bottom-start','top-end','top-left','top-right','top-start']
+     * @member {String[]} badgePositions=['bottom-end','bottom-start','top-end','top-start']
      * @protected
      * @static
      */
-    static badgePositions = ['bottom-end', 'bottom-left', 'bottom-right', 'bottom-start', 'top-end', 'top-left', 'top-right', 'top-start']
+    static badgePositions = ['bottom-end', 'bottom-start', 'top-end', 'top-start']
     /**
      * Valid values for iconPosition
-     * @member {String[]} iconPositions=['bottom','end','left','right','start','top']
+     * @member {String[]} iconPositions=['bottom','end','start','top']
      * @protected
      * @static
      */
-    static iconPositions = ['bottom', 'end', 'left', 'right', 'start', 'top']
+    static iconPositions = ['bottom', 'end', 'start', 'top']
     /**
      * Valid values for size
      * @member {Array} sizes=[null,'small','medium','large']
@@ -74,7 +74,7 @@ class Button extends Component {
          */
         ariaLabel_: null,
         /**
-         * @member {String} badgePosition_='top-end'
+         * @member {'bottom-end'|'bottom-start'|'top-end'|'top-start'} badgePosition_='top-end'
          * @reactive
          */
         badgePosition_: 'top-end',
@@ -137,8 +137,8 @@ class Button extends Component {
         iconColor_: null,
         /**
          * The position of the icon in case iconCls has a value.
-         * Valid values are: 'bottom', 'end', 'left', 'right', 'start', 'top'
-         * @member {String} iconPosition_='start'
+         * Valid values are: 'bottom', 'end', 'start', 'top'
+         * @member {'bottom'|'end'|'start'|'top'} iconPosition_='start'
          * @reactive
          */
         iconPosition_: 'start',

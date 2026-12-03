@@ -106,8 +106,8 @@ class Overview extends Container {
          * @member {Object[]} actions
          */
         actions: [
-            {record: 'grid-big-data', text: 'Open the 100,000 × 200 grid', soloText: 'Open the 100,000 × 200 grid', iconCls: 'fa fa-play',        iconPosition: 'left',  ui: 'primary'},
-            {record: 'workstation',   text: 'or the Workstation',          soloText: 'Open the Workstation',        iconCls: 'fa fa-arrow-right', iconPosition: 'right', ui: 'tertiary'}
+            {record: 'grid-big-data', text: 'Open the 100,000 × 200 grid', soloText: 'Open the 100,000 × 200 grid', iconCls: 'fa fa-play',        iconPosition: 'start', ui: 'primary'},
+            {record: 'workstation',   text: 'or the Workstation',          soloText: 'Open the Workstation',        iconCls: 'fa fa-arrow-right', iconPosition: 'end',   ui: 'tertiary'}
         ]
     }
 
@@ -349,7 +349,7 @@ class Overview extends Container {
             me.down({reference: 'overview-action-' + action.record}).set({
                 hidden      : !visible,
                 iconCls     : isSolo ? 'fa fa-play'                   : action.iconCls,
-                iconPosition: isSolo ? 'left'                         : action.iconPosition,
+                iconPosition: isSolo ? 'start'                        : action.iconPosition,
                 text        : isSolo ? action.soloText || action.text : action.text,
                 ui          : isSolo ? 'primary'                      : action.ui,
                 url         : item   ? Example.href(item, catalogMode, {theme: me.exampleTheme}) : null

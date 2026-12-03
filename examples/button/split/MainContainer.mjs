@@ -75,28 +75,12 @@ class MainContainer extends ConfigurationViewport {
             valueLabel    : 'Top'
         }, {
             module        : Radio,
-            checked       : me.exampleComponent.iconPosition === 'right',
-            hideValueLabel: false,
-            labelText     : '',
-            listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'right')},
-            name          : 'iconPosition',
-            valueLabel    : 'Right'
-        }, {
-            module        : Radio,
             checked       : me.exampleComponent.iconPosition === 'bottom',
             hideValueLabel: false,
             labelText     : '',
             listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'bottom')},
             name          : 'iconPosition',
             valueLabel    : 'Bottom'
-        }, {
-            module        : Radio,
-            checked       : me.exampleComponent.iconPosition === 'left',
-            hideValueLabel: false,
-            labelText     : '',
-            listeners     : {change: me.onRadioChange.bind(me, 'iconPosition', 'left')},
-            name          : 'iconPosition',
-            valueLabel    : 'Left'
         }, {
             module   : TextField,
             clearable: true,

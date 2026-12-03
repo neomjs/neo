@@ -88,16 +88,6 @@
             inset-inline-end: var(--neo-button-badge-margin-left);
         }
 
-        &.neo-bottom-left {
-            bottom: var(--neo-button-badge-margin-top);
-            left  : var(--neo-button-badge-margin-left);
-        }
-
-        &.neo-bottom-right {
-            bottom: var(--neo-button-badge-margin-top);
-            right : var(--neo-button-badge-margin-left);
-        }
-
         &.neo-bottom-start {
             bottom            : var(--neo-button-badge-margin-top);
             inset-inline-start: var(--neo-button-badge-margin-left);
@@ -106,16 +96,6 @@
         &.neo-top-end {
             inset-inline-end: var(--neo-button-badge-margin-left);
             top             : var(--neo-button-badge-margin-top);
-        }
-
-        &.neo-top-left {
-            left: var(--neo-button-badge-margin-left);
-            top : var(--neo-button-badge-margin-top);
-        }
-
-        &.neo-top-right {
-            right: var(--neo-button-badge-margin-left);
-            top  : var(--neo-button-badge-margin-top);
         }
 
         &.neo-top-start {
@@ -217,7 +197,7 @@
         }
     }
 
-    &:is(.icon-end, .icon-right) {
+    &.icon-end {
         flex-direction: row-reverse;
 
         .neo-button-glyph {

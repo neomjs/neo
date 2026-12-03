@@ -167,22 +167,6 @@ class MainContainer extends ConfigurationViewport {
             valueLabel    : 'bottom-end'
         }, {
             module        : Radio,
-            checked       : me.getBadgeTabHeader().badgePosition === 'bottom-left',
-            hideValueLabel: false,
-            labelText     : '',
-            listeners     : {change: me.onBadgeRadioChange.bind(me, 'badgePosition', 'bottom-left')},
-            name          : 'badgePosition',
-            valueLabel    : 'bottom-left'
-        }, {
-            module        : Radio,
-            checked       : me.getBadgeTabHeader().badgePosition === 'bottom-right',
-            hideValueLabel: false,
-            labelText     : '',
-            listeners     : {change: me.onBadgeRadioChange.bind(me, 'badgePosition', 'bottom-right')},
-            name          : 'badgePosition',
-            valueLabel    : 'bottom-right'
-        }, {
-            module        : Radio,
             checked       : me.getBadgeTabHeader().badgePosition === 'bottom-start',
             hideValueLabel: false,
             labelText     : '',
@@ -197,22 +181,6 @@ class MainContainer extends ConfigurationViewport {
             listeners     : {change: me.onBadgeRadioChange.bind(me, 'badgePosition', 'top-end')},
             name          : 'badgePosition',
             valueLabel    : 'top-end'
-        }, {
-            module        : Radio,
-            checked       : me.getBadgeTabHeader().badgePosition === 'top-left',
-            hideValueLabel: false,
-            labelText     : '',
-            listeners     : {change: me.onBadgeRadioChange.bind(me, 'badgePosition', 'top-left')},
-            name          : 'badgePosition',
-            valueLabel    : 'top-left'
-        }, {
-            module        : Radio,
-            checked       : me.getBadgeTabHeader().badgePosition === 'top-right',
-            hideValueLabel: false,
-            labelText     : '',
-            listeners     : {change: me.onBadgeRadioChange.bind(me, 'badgePosition', 'top-right')},
-            name          : 'badgePosition',
-            valueLabel    : 'top-right'
         }, {
             module        : Radio,
             checked       : me.getBadgeTabHeader().badgePosition === 'top-start',

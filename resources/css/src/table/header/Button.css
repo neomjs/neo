@@ -40,7 +40,7 @@
         outline : 0;
     }
 
-    &:is(.icon-end, .icon-right) {
+    &.icon-end {
         flex-direction: row-reverse;
 
         .neo-button-glyph {

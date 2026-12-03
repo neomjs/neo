@@ -77,7 +77,7 @@ class PageContainer extends Container {
                             handler     : 'onNextPageButtonClick',
                             hidden      : true,
                             iconCls     : 'fa fa-chevron-right',
-                            iconPosition: 'right',
+                            iconPosition: 'end',
                             reference   : 'next-page-button',
                             ui          : 'secondary'
                         }

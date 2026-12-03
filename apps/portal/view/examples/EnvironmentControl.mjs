@@ -140,7 +140,7 @@ class EnvironmentControl extends Container {
             flex        : 'none',
             hidden      : !compact,
             iconCls     : 'fa fa-chevron-down',
-            iconPosition: 'right',
+            iconPosition: 'end',
             reference   : 'environment-menu-button',
             showOnFocus : false,
             text        : 'Show: ' + currentLabel,
