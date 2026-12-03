@@ -278,33 +278,50 @@ export function engineSelection({named, root = process.cwd()}) {
 }
 
 /**
+ * @summary Resolves the selected paths and the expected Engine population from the same exclusions.
+ * @param {String} [root=process.cwd()]
+ * @returns {Object}
+ * @private
+ */
+function selectionInventory(root = process.cwd()) {
+    const e2e             = join(root, SPEC_DIR),
+          {ignore, total} = selectExternalBrainSpecs(e2e),
+          relativePath    = file => relative(root, file).split(sep).join('/'),
+          files           = walk(e2e),
+          brainFree       = files.filter(file => !ignore.some(pattern => pattern.test(file))).map(relativePath),
+          named           = new Set(RUN_PATHS.filter(path => path.endsWith('.spec.mjs'))),
+          excluded        = new Set(EXCLUSIONS.map(entry => entry.path)),
+          gpu             = new Set(brainFree.filter(file => file.startsWith(`${SPEC_DIR}workstation/`) &&
+                                                           !named.has(file) && !excluded.has(file))),
+          expected        = new Set(brainFree.filter(file => !gpu.has(file) && !excluded.has(file))),
+          selected        = enginePaths(root).map(file => file.split(sep).join('/'));
+
+    return {
+        counts: {brainFree: total - ignore.length, executed: selected.length, gpu: gpu.size, ignored: ignore.length, total},
+        expected,
+        files : new Set(files.map(relativePath)),
+        selected
+    }
+}
+
+/**
  * @summary Counts every population the reader needs to tell a partial green from a whole one.
  * @param {String} [root=process.cwd()]
  * @returns {{brainFree: Number, executed: Number, gpu: Number, ignored: Number, total: Number}}
  */
 export function populations(root = process.cwd()) {
-    const e2e             = join(root, 'test/playwright/e2e'),
-          {ignore, total} = selectExternalBrainSpecs(e2e),
-          isIgnored       = file => ignore.some(pattern => pattern.test(file)),
-          named           = new Set(RUN_PATHS.filter(path => path.endsWith('.spec.mjs')).map(path => join(root, path))),
-          excluded        = new Set(EXCLUSIONS.map(entry => join(root, entry.path))),
-          // Only the Brain-FREE workstation specs RUN_PATHS does not name and no exclusion declares; the rest are
-          // already deselected, executed or declared, and counting them again reports a negative coverage.
-          gpu             = walk(join(e2e, 'workstation')).filter(file => !isIgnored(file) && !named.has(file) && !excluded.has(file)).length;
-
-    return {brainFree: total - ignore.length, executed: enginePaths(root).length, gpu, ignored: ignore.length, total}
+    return selectionInventory(root).counts
 }
 
 /**
- * @summary Refuses a run whose executed population is smaller than this file declares.
+ * @summary Refuses a run whose selected paths differ from the declared Engine population.
  * @description Without it, a path typo or a directory rename shrinks coverage silently and the job
  * still reports green — the failure mode a coverage line alone cannot catch, because it would
  * faithfully report the smaller number. A Brain-gated spec missing from {@link LOCAL_ONLY} is the
  * same loss one step earlier: no CI job would ever run it, and nothing would say so.
  * @param {String} [root=process.cwd()]
  * @returns {Number} The executed spec-file count.
- * @throws {Error} When {@link LOCAL_ONLY} differs from the deselected specs, or fewer specs are
- * selected than declared.
+ * @throws {Error} When the local-only account or Engine selection disagrees with the specs on disk.
  */
 export function assertSelectionFloor(root = process.cwd()) {
     const {undeclared, stale} = localOnlyAccount(root);
@@ -315,13 +332,24 @@ export function assertSelectionFloor(root = process.cwd()) {
             'No CI job runs a deselected spec, so each joins ADAPTER_ELIGIBLE_SPECS or states why it stays local.')
     }
 
-    const {brainFree, executed, gpu} = populations(root),
-          expected                   = brainFree - gpu - EXCLUSIONS.length;
+    const {counts, expected, files, selected} = selectionInventory(root),
+          {brainFree, executed, gpu}          = counts,
+          expectedCount                       = brainFree - gpu - EXCLUSIONS.length,
+          selectedSet                         = new Set(selected),
+          missing                             = [...expected].filter(file => !selectedSet.has(file)).sort(),
+          stalePaths                          = selected.filter(file => !files.has(file)),
+          unexpected                          = selected.filter(file => files.has(file) && !expected.has(file));
 
-    if (executed !== expected) {
-        throw new Error(`e2e CI selection: expected ${expected} spec files (${brainFree} Brain-free ` +
+    if (executed !== expectedCount || missing.length || stalePaths.length || unexpected.length) {
+        const details = [
+            missing.length && `Missing from RUN_PATHS: ${missing.join(', ')}.`,
+            stalePaths.length && `Stale RUN_PATHS entries: ${stalePaths.join(', ')}.`,
+            unexpected.length && `Excluded specs selected by RUN_PATHS: ${unexpected.join(', ')}.`
+        ].filter(Boolean);
+
+        throw new Error(`e2e CI selection: expected ${expectedCount} spec files (${brainFree} Brain-free ` +
             `− ${gpu} GPU − ${EXCLUSIONS.length} excluded) but RUN_PATHS resolves ${executed}. ` +
-            'Either a path is stale or an exclusion is undeclared; both are silent coverage loss.')
+            (details.join(' ') || 'Check for duplicate paths or stale exclusion entries.'))
     }
 
     return executed
@@ -679,7 +707,12 @@ if (isEntryModule(import.meta.url)) {
     }
 
     if (mode === '--paths') {
-        assertSelectionFloor();
+        try {
+            assertSelectionFloor()
+        } catch (error) {
+            console.error(error.message);
+            process.exit(1)
+        }
         process.stdout.write(RUN_PATHS.join(' '))
     } else if (mode === '--summary') {
         process.stdout.write(summary() + '\n')
