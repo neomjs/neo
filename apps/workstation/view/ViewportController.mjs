@@ -217,7 +217,6 @@ class ViewportController extends Controller {
             workspace = me.createWorkspace({
                 flex           : 1,
                 initialTopology: selection.topology,
-                theme          : view.theme,
                 topologyGroupId: binding.groupId,
                 topologyLibrary: library,
                 windowId       : view.windowId
@@ -248,6 +247,7 @@ class ViewportController extends Controller {
 
             // The attach must follow the cold-hydrate write, so it stays a step of this boot.
             workspace.attachTopologyLibrary();
+            workspace.syncThemeToggle(view.theme);
             view.add(workspace);
             if (!selection.topology) await workspace.saveTopology()
         } catch (error) {
