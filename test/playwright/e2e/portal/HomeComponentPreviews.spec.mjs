@@ -1,4 +1,5 @@
-import {expect, test} from '../../fixtures.mjs';
+import {expect, test}            from '../../fixtures.mjs';
+import {measureFinishStartLinks} from '../utils/ganttLinkGeometry.mjs';
 
 const HOME_URL = '/apps/portal/index.html#/home';
 
@@ -94,28 +95,6 @@ function readTaskOrder(section) {
         .filter(row => row.textContent.trim())
         .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
         .map(row => row.textContent.trim()))
-}
-
-/**
- * @param {import('@playwright/test').Locator} section
- * @returns {Promise<Number>} The largest distance in px between a dependency link's end and the bar edge it joins.
- * The plan's links run finish to start, from a bar's right edge to the next one's left edge, at mid-height.
- */
-function readLinkGap(section) {
-    return section.evaluate(node => {
-        const bars = Object.fromEntries([...node.querySelectorAll('.neo-timeline-bar')].map(bar => [bar.dataset.eventId, bar.getBoundingClientRect()]));
-
-        return Math.max(0, ...[...node.querySelectorAll('path.neo-gantt-dependency-arrow')].map(path => {
-            const matrix = path.getScreenCTM(),
-                  first  = path.getPointAtLength(0).matrixTransform(matrix),
-                  last   = path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix),
-                  from   = bars[path.dataset.fromId],
-                  to     = bars[path.dataset.toId];
-
-            return Math.max(Math.abs(first.x - from.right), Math.abs(first.y - (from.top + from.bottom) / 2),
-                Math.abs(last.x - to.left), Math.abs(last.y - (to.top + to.bottom) / 2))
-        }))
-    })
 }
 
 /**
@@ -370,13 +349,21 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
         await page.goto(HOME_URL);
 
         const planning = await openPage(page, '.portal-home-parts-planning', '.neo-timeline-bar'),
-              header   = planning.locator('.neo-grid-header-button', {hasText: 'Task'});
+              header   = planning.locator('.neo-grid-header-button', {hasText: 'Task'}),
+              links    = ['0', '1', '2', '3', '4', '5', '6', '7'],
+              aligned  = {checked: links.length, missing: [], withinOnePixel: true};
+
+        const readGeometry = async () => {
+            const {checked, maxGap, missing} = await page.evaluate(measureFinishStartLinks, {required: links, only: links});
+
+            return {checked, missing, withinOnePixel: maxGap <= 1}
+        };
 
         expect(await readTaskOrder(planning)).toEqual([
             'Design', 'Wireframes', 'Visual design', 'Prototype', 'Build', 'Data layer', 'Grid views', 'Scheduling',
             'Launch', 'Load test', 'Go live'
         ]);
-        expect(await readLinkGap(planning)).toBeLessThanOrEqual(1);
+        await expect.poll(readGeometry).toEqual(aligned);
 
         // A tree sorts its phases, and each phase its own tasks
         for (const [direction, order] of [
@@ -387,7 +374,7 @@ test.describe('Portal home: the plan and the live grid beside their text', () =>
 
             await expect(header).toHaveAttribute('aria-sort', direction);
             await expect.poll(() => readTaskOrder(planning), {message: `${direction}: the rows follow the header`}).toEqual(order);
-            await expect.poll(() => readLinkGap(planning), {message: `${direction}: every link on its bars`}).toBeLessThanOrEqual(1)
+            await expect.poll(readGeometry, {message: `${direction}: every link on its bars`}).toEqual(aligned)
         }
     });
 
