@@ -61,7 +61,12 @@ class StudioViewport extends Viewport {
                 {module: Label, cls: ['studio-title'], text: 'Studio bookings'},
                 {module: Label, cls: ['studio-date'], text: 'Monday, 9 November · UTC'},
                 '->',
-                {module: Label, cls: ['studio-save-status'], reference: 'save-status', text: ''},
+                {
+                    module   : Label,
+                    cls      : ['studio-save-status'],
+                    reference: 'save-status',
+                    text     : 'Move Score mix to another room or time. Reload to see edits saved in this browser.'
+                },
                 {
                     module: Container,
                     cls   : ['studio-zoom-group'],
