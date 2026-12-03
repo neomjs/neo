@@ -40,8 +40,8 @@ class HeaderContainer extends Container {
             module         : SearchField,
             listeners      : {change: 'onNavigationSearchFieldChange'},
             placeholderText: 'Filter Navigation',
-            style          : {padding: '10px'},
-            width          : 240
+            style          : {margin: 'auto 10px'},
+            width          : 220
         }, {
             module      : Button,
             domListeners: {click: 'onSwitchThemeButtonClick'},
