@@ -3,11 +3,11 @@
     border          : var(--neo-fieldset-border);
 
     &.neo-collapsed {
-        background-color: inherit;
-        border-bottom   : none;
-        border-left     : none;
-        border-right    : none;
-        padding         : 0 0 0 0.75em;
+        background-color  : inherit;
+        border-bottom     : none;
+        border-inline     : none;
+        padding           : 0;
+        padding-inline-start: 0.75em;
 
         .neo-legend {
             .neo-legend-icon {
@@ -23,17 +23,16 @@
     }
 
     .neo-legend {
-        color        : var(--neo-fieldset-legend-color);
-        cursor       : default;
-        font-weight  : 500;
-        padding-right: 0.1em;
-        user-select  : none;
+        color           : var(--neo-fieldset-legend-color);
+        cursor          : default;
+        font-weight     : 500;
+        padding-inline-end: 0.1em;
+        user-select     : none;
 
         .neo-legend-icon {
             color       : var(--neo-fieldset-legend-icon-color);
             font-weight : 600;
-            margin-left : 0.1em;
-            margin-right: 0.3em;
+            margin-inline: 0.1em 0.3em;
         }
     }
 }

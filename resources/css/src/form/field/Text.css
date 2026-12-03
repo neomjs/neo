@@ -119,7 +119,7 @@
         &:not(&.neo-focus, &.neo-invalid, &.neo-disabled, &.neo-readonly) {
             &:not(&.label-inline) {
                 .neo-input-wrapper {
-                    border-color: var(--neo-textfield-border-color-hover) !important;
+                    border-color: var(--neo-textfield-border-color-hover);
                     outline     : var(--neo-textfield-outline-hover);
                 }
             }

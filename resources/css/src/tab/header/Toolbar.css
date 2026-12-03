@@ -100,8 +100,8 @@
             }
 
             &:not(:last-child) {
-                margin-right: unset;
-                margin-top  : var(--neo-tab-button-gap);
+                margin-inline-end: unset;
+                margin-top       : var(--neo-tab-button-gap);
             }
         }
     }
@@ -129,8 +129,8 @@
             }
 
             &:not(:last-child) {
-                margin-bottom: var(--neo-tab-button-gap);
-                margin-right : unset;
+                margin-bottom    : var(--neo-tab-button-gap);
+                margin-inline-end: unset;
             }
         }
     }
@@ -138,7 +138,7 @@
     &.neo-no-animation {
         .neo-tab-header-button.neo-button {
             .neo-tab-button-indicator {
-                animation-duration: 0ms !important;
+                animation-duration: 0ms;
             }
         }
     }

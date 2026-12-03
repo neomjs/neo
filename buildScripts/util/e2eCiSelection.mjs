@@ -55,6 +55,7 @@ export const RUN_PATHS = [
     'test/playwright/e2e/gantt',
     'test/playwright/e2e/grid',
     'test/playwright/e2e/list',
+    'test/playwright/e2e/menu',
     'test/playwright/e2e/neural-link',
     'test/playwright/e2e/popover',
     'test/playwright/e2e/portal',

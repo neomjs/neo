@@ -43,12 +43,14 @@
 
     /* The spacing sits on the icon's own box: on its ::before it pushed a wide glyph over the title */
     .neo-accordion-header-icon {
-      flex-shrink: 0;
-      margin     : 0 15px 0 10px;
-      text-align : center;
+      flex-shrink  : 0;
+      margin-block : 0;
+      margin-inline: 10px 15px;
+      text-align   : center;
 
       &.no-icon {
-        margin: 0 0 0 10px;
+        margin-block : 0;
+        margin-inline: 10px 0;
       }
     }
 
@@ -76,9 +78,9 @@
   }
 
   .neo-accordion-content {
-    background-color: var(--neo-accordion-item-content-background-color);
-    border-bottom-left-radius: var(--neo-accordion-item-border-radius);
-    border-bottom-right-radius: var(--neo-accordion-item-border-radius);
-    padding: 15px;
+    background-color       : var(--neo-accordion-item-content-background-color);
+    border-end-end-radius  : var(--neo-accordion-item-border-radius);
+    border-end-start-radius: var(--neo-accordion-item-border-radius);
+    padding                : 15px;
   }
 }

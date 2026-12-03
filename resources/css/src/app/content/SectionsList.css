@@ -1,6 +1,6 @@
 .neo-app-content-sections-list.neo-list {
     .neo-h3 {
-        margin-left: 1.5em;
+        margin-inline-start: 1.5em;
     }
 
     .neo-list-item {
@@ -10,21 +10,22 @@
         display         : flex;
         height          : unset;
         margin-bottom   : 0;
-        padding         : 5px 0 5px 5px !important;
+        padding-block   : 5px;
+        padding-inline  : 5px 0;
         white-space     : normal;
 
         &[aria-selected=true] {
             background-color: transparent !important;
             color           : var(--neo-list-item-color-selected) !important;
-            font-weight     : 600 !important;
-            cursor          : default !important;
+            font-weight     : 600;
+            cursor          : default;
         }
 
         .neo-list-icon {
-            height      : 20px;
-            margin-right: 10px;
-            object-fit  : contain;
-            width       : 20px;
+            height          : 20px;
+            margin-inline-end: 10px;
+            object-fit      : contain;
+            width           : 20px;
 
             &:not(.avatar) {
                 align-items: center;

@@ -49,7 +49,7 @@
         font-variant-numeric: tabular-nums;
         line-height         : 1.2;
         padding             : 0 6px;
-        text-align          : right;
+        text-align          : end;
         user-select         : none;
         white-space         : nowrap;
     }
@@ -99,7 +99,7 @@
 
         .neo-button-text,
         .neo-desktop-task-text {
-            clip       : rect(0 0 0 0);
+            clip-path  : inset(50%);
             height     : 1px;
             overflow   : hidden;
             position   : absolute;

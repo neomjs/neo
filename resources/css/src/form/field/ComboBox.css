@@ -33,14 +33,14 @@
         overflow-y: auto;
         text-align: start;
 
-        .neo-highlight-search {
+        .neo-list-item .neo-highlight-search {
             background-color: var(--neo-combobox-list-search-background-color);
-            color           : var(--neo-combobox-list-search-color) !important;
+            color           : var(--neo-combobox-list-search-color);
         }
 
         .neo-selected {
             .neo-highlight-search {
-                color: var(--neo-combobox-list-search-color-selected) !important;
+                color: var(--neo-combobox-list-search-color-selected);
             }
         }
     }
