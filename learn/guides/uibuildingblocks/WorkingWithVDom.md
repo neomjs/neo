@@ -30,7 +30,7 @@ Neo.mjs VDom nodes are plain JavaScript objects that represent DOM elements.
     vtype    : 'vnode',              // VNode type: 'vnode', 'text', 'root'
     static   : false,                // Exclude from delta updates (optimization)
     removeDom: false,                // The recommended way to conditionally render nodes. true removes the element from the DOM while preserving the VDOM structure.
-    data     : {custom: 'value'},    // data-* attributes
+    data     : {custom: 'value', book: {chapter: 'c1'}}, // data-* attributes (supports nested objects & omits null/undefined)
     // Standard HTML attributes
     disabled: true,
     tabIndex: -1,

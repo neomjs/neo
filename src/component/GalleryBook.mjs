@@ -911,8 +911,9 @@ class GalleryBook extends Component {
             offset   = hasToc ? 1 : 0,
             current  = me.spreadIndex(),
             button   = (action, label, disabled) => ({
-                id                : me.id + '-' + action, tag: 'button', type: 'button', text: label,
-                'data-book-action': action, 'aria-disabled': String(Boolean(disabled)),
+                id             : me.id + '-' + action, tag: 'button', type: 'button', text: label,
+                data           : {book: {action}},
+                'aria-disabled': String(Boolean(disabled)),
                 ...(action === 'contents' && {'aria-expanded': String(Boolean(contentsOpen)), 'aria-controls': me.id + '-contents-panel'})
             }),
             stage    = {
@@ -1048,30 +1049,18 @@ class GalleryBook extends Component {
                             return {tag: 'li', cn: [{cls: ['neo-book-chapter-link'], cn: innerNodes}]}
                         }
 
-                        if (href) {
-                            return {
-                                tag: 'li',
-                                cn : [{
-                                    tag                    : 'a',
-                                    cls                    : ['neo-book-chapter-link'],
-                                    'data-book-chapter'    : chapter.id,
-                                    'data-book-page'       : chapter.pageId,
-                                    'data-neo-worker-click': 'true',
-                                    href,
-                                    cn                     : innerNodes
-                                }]
-                            }
-                        }
-
                         return {
                             tag: 'li',
                             cn : [{
-                                tag                : 'button',
-                                cls                : ['neo-book-chapter-link'],
-                                'data-book-chapter': chapter.id,
-                                'data-book-page'   : chapter.pageId,
-                                type               : 'button',
-                                cn                 : innerNodes
+                                tag : href ? 'a' : 'button',
+                                cls : ['neo-book-chapter-link'],
+                                data: {
+                                    book: {chapter: chapter.id, page: chapter.pageId},
+                                    neo : {workerClick: href ? 'true' : null}
+                                },
+                                href: href || undefined,
+                                type: href ? undefined : 'button',
+                                cn  : innerNodes
                             }]
                         }
                     })
@@ -1121,10 +1110,10 @@ class GalleryBook extends Component {
                 cn : (pages || []).map(page => ({
                     tag: 'li',
                     cn : [{
-                        tag             : 'button',
-                        type            : 'button',
-                        text            : page.title,
-                        'data-book-page': page.id,
+                        tag : 'button',
+                        type: 'button',
+                        text: page.title,
+                        data: {book: {page: page.id}},
                         ...(activePageIds.has(page.id) && {'aria-current': 'page', cls: ['neo-book-contents-active']})
                     }]
                 }))
@@ -1148,19 +1137,16 @@ class GalleryBook extends Component {
 
             chapterItems.push({
                 tag: 'li',
-                cn : [contentsHref ? {
-                    tag                    : 'a',
-                    cls                    : ['neo-book-contents-chapter'],
-                    'data-book-action'     : 'contents-page',
-                    'data-neo-worker-click': 'true',
-                    href                   : contentsHref,
-                    text                   : 'Opening contents'
-                } : {
-                    tag               : 'button',
-                    cls               : ['neo-book-contents-chapter'],
-                    'data-book-action': 'contents-page',
-                    text              : 'Opening contents',
-                    type              : 'button'
+                cn : [{
+                    tag : contentsHref ? 'a' : 'button',
+                    cls : ['neo-book-contents-chapter'],
+                    data: {
+                        book: {action: 'contents-page'},
+                        neo : {workerClick: contentsHref ? 'true' : null}
+                    },
+                    href: contentsHref || undefined,
+                    text: 'Opening contents',
+                    type: contentsHref ? undefined : 'button'
                 }]
             })
         }
@@ -1173,22 +1159,16 @@ class GalleryBook extends Component {
 
             chapterItems.push({
                 tag: 'li',
-                cn : [href ? {
-                    tag                    : 'a',
+                cn : [{
+                    tag : href ? 'a' : 'button',
                     cls,
-                    'data-book-chapter'    : chapter.id,
-                    'data-book-page'       : chapter.pageId,
-                    'data-neo-worker-click': 'true',
-                    href,
-                    text                   : label,
-                    ...(isActive && {'aria-current': 'true'})
-                } : {
-                    tag                : 'button',
-                    cls,
-                    'data-book-chapter': chapter.id,
-                    'data-book-page'   : chapter.pageId,
-                    text               : label,
-                    type               : 'button',
+                    data: {
+                        book: {chapter: chapter.id, page: chapter.pageId},
+                        neo : {workerClick: href ? 'true' : null}
+                    },
+                    href: href || undefined,
+                    text: label,
+                    type: href ? undefined : 'button',
                     ...(isActive && {'aria-current': 'true'})
                 }]
             })
@@ -1241,9 +1221,10 @@ class GalleryBook extends Component {
                     cn : [
                         {tag: 'h2', text: title},
                         ...(pages?.length ? [{
-                            tag: visual ? 'span' : 'button',
-                            cls: ['neo-book-open-button'],
-                            ...(visual ? {} : {type: 'button', 'data-book-action': 'open'}),
+                            tag : visual ? 'span' : 'button',
+                            cls : ['neo-book-open-button'],
+                            data: visual ? undefined : {book: {action: 'open'}},
+                            type: visual ? undefined : 'button',
                             text: 'Open book'
                         }] : [])
                     ]
