@@ -124,7 +124,7 @@
             text-underline-offset: .18em;
         }
     }
-    .neo-book-page-number {color: var(--neo-gallery-book-muted); font-variant-numeric: tabular-nums; margin-left: auto;}
+    .neo-book-page-number {color: var(--neo-gallery-book-muted); font-variant-numeric: tabular-nums; margin-inline-start: auto;}
 
     .neo-book-cover {
         background: repeating-linear-gradient(90deg, transparent 0 2px, rgba(0,0,0,.07) 2px 3px), var(--neo-gallery-book-cloth);

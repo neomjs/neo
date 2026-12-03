@@ -69,7 +69,7 @@
 
     .image-wrap {
         &.neo-reflection img {
-            -webkit-box-reflect: below 2px -webkit-gradient(linear, left top, left bottom, from(transparent), color-stop(0.5, transparent), to(rgba(0, 0, 0, 0.3)));
+            -webkit-box-reflect: below 2px linear-gradient(to bottom, transparent 0%, transparent 50%, rgba(0, 0, 0, 0.3) 100%);
             transform-style    : flat;
         }
     }
@@ -93,6 +93,6 @@
     }
 
     .image-wrap.neo-selected img {
-        -webkit-box-reflect: unset !important;
+        -webkit-box-reflect: unset;
     }
 }

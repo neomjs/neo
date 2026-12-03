@@ -13,21 +13,21 @@
         .neo-tab-header-toolbar {
             background-color       : var(--neo-live-preview-header-background-color);
             border                 : 1px solid var(--neo-live-preview-border-color);
-            border-top-left-radius : calc(var(--neo-tab-strip-height) + var(--neo-live-preview-container-border-radius));
-            border-top-right-radius: calc(var(--neo-tab-strip-height) + var(--neo-live-preview-container-border-radius));
+            border-start-start-radius: calc(var(--neo-tab-strip-height) + var(--neo-live-preview-container-border-radius));
+            border-start-end-radius  : calc(var(--neo-tab-strip-height) + var(--neo-live-preview-container-border-radius));
             padding                : var(--neo-tab-strip-height);
         }
 
         .neo-tab-strip {
-            margin-top: calc(var(--neo-tab-strip-height) * (-1) - 1px);
+            margin-block-start: calc(var(--neo-tab-strip-height) * (-1) - 1px);
         }
 
         .neo-tab-body-container {
-            background-color          : transparent;
-            border                    : 1px solid var(--neo-live-preview-border-color);
-            border-bottom-left-radius : calc(var(--neo-tab-strip-height) + var(--neo-live-preview-container-border-radius));
-            border-bottom-right-radius: calc(var(--neo-tab-strip-height) + var(--neo-live-preview-container-border-radius));
-            border-top                : 0;
+            background-color        : transparent;
+            border                  : 1px solid var(--neo-live-preview-border-color);
+            border-end-start-radius : calc(var(--neo-tab-strip-height) + var(--neo-live-preview-container-border-radius));
+            border-end-end-radius   : calc(var(--neo-tab-strip-height) + var(--neo-live-preview-container-border-radius));
+            border-block-start      : 0;
         }
     }
 }
