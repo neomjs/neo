@@ -1,0 +1,134 @@
+[
+  {
+    "browser": "chromium",
+    "version": "159.0.8154.6",
+    "action": "Open book",
+    "frames": 45,
+    "distinct": 44,
+    "ms": 733,
+    "medianGap": 17,
+    "p95Gap": 17,
+    "longestGap": 33
+  },
+  {
+    "browser": "chromium",
+    "version": "159.0.8154.6",
+    "action": "Next",
+    "frames": 39,
+    "distinct": 38,
+    "ms": 633,
+    "medianGap": 17,
+    "p95Gap": 17,
+    "longestGap": 33
+  },
+  {
+    "browser": "chromium",
+    "version": "159.0.8154.6",
+    "action": "Next",
+    "frames": 39,
+    "distinct": 38,
+    "ms": 633,
+    "medianGap": 17,
+    "p95Gap": 17,
+    "longestGap": 33
+  },
+  {
+    "browser": "chromium",
+    "version": "159.0.8154.6",
+    "action": "Previous",
+    "frames": 39,
+    "distinct": 38,
+    "ms": 633,
+    "medianGap": 17,
+    "p95Gap": 17,
+    "longestGap": 33
+  },
+  {
+    "browser": "webkit",
+    "version": "27.2",
+    "action": "Open book",
+    "frames": 45,
+    "distinct": 44,
+    "ms": 732,
+    "medianGap": 17,
+    "p95Gap": 17,
+    "longestGap": 33
+  },
+  {
+    "browser": "webkit",
+    "version": "27.2",
+    "action": "Next",
+    "frames": 39,
+    "distinct": 38,
+    "ms": 629,
+    "medianGap": 17,
+    "p95Gap": 18,
+    "longestGap": 29
+  },
+  {
+    "browser": "webkit",
+    "version": "27.2",
+    "action": "Next",
+    "frames": 39,
+    "distinct": 38,
+    "ms": 634,
+    "medianGap": 17,
+    "p95Gap": 18,
+    "longestGap": 34
+  },
+  {
+    "browser": "webkit",
+    "version": "27.2",
+    "action": "Previous",
+    "frames": 39,
+    "distinct": 38,
+    "ms": 634,
+    "medianGap": 17,
+    "p95Gap": 18,
+    "longestGap": 34
+  },
+  {
+    "browser": "firefox",
+    "version": "159.0",
+    "action": "Open book",
+    "frames": 88,
+    "distinct": 87,
+    "ms": 725,
+    "medianGap": 8,
+    "p95Gap": 9,
+    "longestGap": 17
+  },
+  {
+    "browser": "firefox",
+    "version": "159.0",
+    "action": "Next",
+    "frames": 51,
+    "distinct": 50,
+    "ms": 625,
+    "medianGap": 16,
+    "p95Gap": 17,
+    "longestGap": 17
+  },
+  {
+    "browser": "firefox",
+    "version": "159.0",
+    "action": "Next",
+    "frames": 52,
+    "distinct": 51,
+    "ms": 633,
+    "medianGap": 16,
+    "p95Gap": 17,
+    "longestGap": 17
+  },
+  {
+    "browser": "firefox",
+    "version": "159.0",
+    "action": "Previous",
+    "frames": 54,
+    "distinct": 53,
+    "ms": 633,
+    "medianGap": 9,
+    "p95Gap": 17,
+    "longestGap": 17
+  }
+]
