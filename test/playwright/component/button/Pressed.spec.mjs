@@ -15,14 +15,14 @@ const ROLE_THEMES   = ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-l
       PRIMARY_BG    = {
           'neo-theme-neo-light': 'rgb(62, 99, 221)',
           'neo-theme-neo-dark' : 'rgb(62, 99, 221)',
-          'neo-theme-light'    : 'rgb(36, 115, 183)',
-          'neo-theme-dark'     : 'rgb(36, 115, 183)'
+          'neo-theme-light'    : 'rgb(76, 115, 150)',
+          'neo-theme-dark'     : 'rgb(76, 115, 150)'
       },
       BORDER_ACCENT = {
           'neo-theme-neo-light': 'rgb(62, 99, 221)',
           'neo-theme-neo-dark' : 'rgb(62, 99, 221)',
-          'neo-theme-light'    : 'rgb(36, 115, 183)',
-          'neo-theme-dark'     : 'rgb(88, 164, 235)'
+          'neo-theme-light'    : 'rgb(76, 115, 150)',
+          'neo-theme-dark'     : 'rgb(123, 163, 199)'
       };
 
 let componentIds = [];
@@ -257,5 +257,88 @@ test.describe('Neo.button.Base — pressed', () => {
         await linkStylesheets(page, ['/dist/development/css/src/button/Base.css']);
 
         expect((await readColors(page, 'pressed-tab-on')).background).toBe((await readColors(page, 'pressed-tab-off')).background)
+    });
+
+    test('Classic Dark isolates pressed/disabled flat backgrounds without breaking inherited gradients or nested themes', async ({page}) => {
+        const readBackgroundImage = id => page.evaluate(
+            buttonId => getComputedStyle(document.getElementById(buttonId)).backgroundImage,
+            id
+        );
+
+        const gradient = 'linear-gradient(rgb(10, 20, 30), rgb(40, 50, 60))',
+              extraIds = [];
+
+        try {
+            for (const [index, ui] of [null, 'secondary'].entries()) {
+                const id = `pressed-${ui || 'default'}-disabled`;
+
+                await page.evaluate(async ({id, index, ui}) => {
+                    const result = await Neo.worker.App.createNeoInstance({
+                        disabled  : true,
+                        id,
+                        importPath: '../button/Base.mjs',
+                        ntype     : 'button',
+                        parentId  : 'component-test-viewport',
+                        style     : {left: `${index * 160}px`, position: 'absolute', top: '180px'},
+                        text      : `${ui || 'default'} disabled`,
+                        ui
+                    });
+
+                    if (!result.success) {
+                        throw new Error(`Disabled button creation failed: ${result.error.message}`)
+                    }
+                }, {id, index, ui});
+
+                await page.waitForSelector(`#${id}`, {state: 'attached'});
+                extraIds.push(id)
+            }
+
+            // 1. Neo Light preserves an ancestor-inherited --neo-button-background-image across rest, pressed, and disabled
+            await applyTheme(page, 'neo-theme-neo-light');
+            await page.evaluate(value => {
+                document.getElementById('component-test-viewport').style.setProperty('--neo-button-background-image', value)
+            }, gradient);
+
+            expect(await readBackgroundImage('pressed-default-off'), 'neo-light rest inherits gradient').toBe(gradient);
+            expect(await readBackgroundImage('pressed-default-on'), 'neo-light pressed preserves gradient').toBe(gradient);
+            expect(await readBackgroundImage('pressed-default-disabled'), 'neo-light disabled preserves gradient').toBe(gradient);
+
+            await page.evaluate(() => {
+                document.getElementById('component-test-viewport').style.removeProperty('--neo-button-background-image')
+            });
+
+            // 2. Classic Dark draws bevel gradients at rest and paints flat ('none') when pressed or disabled
+            await applyTheme(page, 'neo-theme-dark');
+
+            expect(await readBackgroundImage('pressed-default-off'), 'classic-dark default rest gradient').toMatch(/^linear-gradient\(/);
+            expect(await readBackgroundImage('pressed-secondary-off'), 'classic-dark secondary rest gradient').toMatch(/^linear-gradient\(/);
+            expect(await readBackgroundImage('pressed-default-on'), 'classic-dark default pressed flat').toBe('none');
+            expect(await readBackgroundImage('pressed-secondary-on'), 'classic-dark secondary pressed flat').toBe('none');
+            expect(await readBackgroundImage('pressed-default-disabled'), 'classic-dark default disabled flat').toBe('none');
+            expect(await readBackgroundImage('pressed-secondary-disabled'), 'classic-dark secondary disabled flat').toBe('none');
+
+            // 3. Nested neo-light inside Classic Dark resets --neo-button-background-image-{pressed,disabled} back to initial
+            await page.evaluate(value => {
+                const viewport = document.getElementById('component-test-viewport');
+
+                viewport.classList.add('neo-theme-neo-light');
+                viewport.style.setProperty('--neo-button-background-image', value)
+            }, gradient);
+
+            expect(await readBackgroundImage('pressed-default-off'), 'nested neo-light rest gradient').toBe(gradient);
+            expect(await readBackgroundImage('pressed-default-on'), 'nested neo-light pressed preserves gradient').toBe(gradient);
+            expect(await readBackgroundImage('pressed-default-disabled'), 'nested neo-light disabled preserves gradient').toBe(gradient)
+        } finally {
+            await page.evaluate(async ids => {
+                const viewport = document.getElementById('component-test-viewport');
+
+                viewport?.classList.remove('neo-theme-neo-light');
+                viewport?.style.removeProperty('--neo-button-background-image');
+
+                for (const id of ids) {
+                    await Neo.worker.App.destroyNeoInstance(id)
+                }
+            }, extraIds)
+        }
     })
 });

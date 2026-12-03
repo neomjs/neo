@@ -398,7 +398,8 @@
         --neo-button-color            : var(--neo-button-color-pressed);
         --neo-button-color-hover      : var(--neo-button-color-pressed);
 
-        border: var(--neo-button-border-pressed);
+        background-image: var(--neo-button-background-image-pressed, var(--neo-button-background-image));
+        border          : var(--neo-button-border-pressed);
     }
 }
 
@@ -406,6 +407,7 @@
     .neo-button,
     &.neo-button {
         background-color: var(--neo-button-background-color-disabled);
+        background-image: var(--neo-button-background-image-disabled, var(--neo-button-background-image));
         border          : var(--neo-button-border-disabled);
         color           : inherit;
         cursor          : default;

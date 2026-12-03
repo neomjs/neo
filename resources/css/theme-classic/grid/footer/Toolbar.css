@@ -1,0 +1,5 @@
+/* Classic grid footer toolbar: steel-blue bar with crisp white text in light. */
+:where(.neo-theme-light) {
+    --neo-grid-footer-toolbar-background-color: var(--neo-color-background-accent);
+    --neo-grid-footer-toolbar-color           : var(--neo-color-text-on-accent);
+}

@@ -34,8 +34,8 @@
 
 .neo-grid-column-menu,
 .neo-grid-column-menu-hint {
-    background-color: var(--neo-grid-header-button-background-color);
-    border          : 1px solid var(--neo-grid-header-button-border-right-color);
+    background-color: var(--neo-grid-column-menu-background-color);
+    border          : 1px solid var(--neo-grid-column-menu-border-color);
     border-radius   : var(--neo-grid-column-menu-border-radius);
     box-shadow      : var(--neo-grid-column-menu-box-shadow);
     padding         : 8px;
@@ -48,6 +48,6 @@
         /* Its rows sit on the menu's surface: a standalone list's row colour reads as a band here */
         --neo-list-item-background-color: transparent;
 
-        background-color: var(--neo-grid-header-button-background-color);
+        background-color: var(--neo-grid-column-menu-background-color);
     }
 }

@@ -129,7 +129,7 @@ test.describe('Global.css role bindings in neo.roles', () => {
         expect(classicBody.fontFamily).toContain('Helvetica Neue');
         expect(classicH1.fontSize).toBe('40px');
         expect(classicH1.fontWeight).toBe('600');
-        expect(classicMark.backgroundColor).toBe('oklch(0.949 0.0254 249)');
+        expect(classicMark.backgroundColor).toBe('oklch(0.949 0.018 246)');
 
         const roleOnlyCss = await buildRoleSheet(
             fs.readFileSync(path.join(repoRoot, 'resources/css/theme-neo/Global.css'), 'utf8')
