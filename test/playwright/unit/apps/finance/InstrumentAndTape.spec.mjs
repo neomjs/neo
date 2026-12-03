@@ -200,7 +200,7 @@ test.describe('Finance.view.Instrument and Finance.view.Tape', () => {
         expect(lineNode.d).not.toContain('NaN');
         expect(lastLabel.text).toBe('$189.40');
         expect(priorLabel.text).toBe('Prev $185.00');
-        expect(xTicks.map(t => t.text)).toEqual(['14:30:00', '14:30:10', '14:30:30']);
+        expect(xTicks.map(t => t.text)).toEqual(['14:30:00', '14:30:15', '14:30:30']);
 
         // In-place Company Record mutation via store.updateRows must update Instrument even without changing selectedHistory
         harness.store.updateRows([{
@@ -241,6 +241,50 @@ test.describe('Finance.view.Instrument and Finance.view.Tape', () => {
         expect(downDelta.text).toBe('▼ −$3.50 (−1.89%)');
         expect(downDelta.cls).toContain('finance-tone-negative');
         expect(footer[1].text).toContain('Down 1.89% vs prior close');
+    });
+
+    test('aligns the center X-axis tick with the 50% elapsed-time midpoint for irregular and two-observation histories', () => {
+        const instrument = Neo.create(Instrument, {market: harness.market});
+        panes.push(instrument);
+
+        // Irregularly spaced observations: index midpoint (T0 + 4s) plots at x = 8.4, while 50% is T0 + 30s
+        const irregular = [
+            {time: T0,          price: 185.0},
+            {time: T0 + 4_000,  price: 186.0},
+            {time: T0 + 10_000, price: 187.5},
+            {time: T0 + 60_000, price: 189.0}
+        ];
+
+        harness.market.setData('selectedHistory', irregular);
+
+        const
+            irregularGeometry = instrument.computeChartGeometry(irregular, harness.store.getRow('AAPL')),
+            irregularTicks    = findVdomNodes(instrument.vdom, n => n.cls?.includes('finance-chart-axis-x'));
+
+        expect(irregularGeometry.points[1].x).toBe(8.4);
+        expect(irregularGeometry.ticksX[1].x).toBe(50);
+        expect(irregularTicks.map(t => t.text)).toEqual(['14:30:00', '14:30:30', '14:31:00']);
+
+        // Two-observation history: center tick must show the halfway time rather than repeating firstT
+        harness.market.setData('selectedHistory', [
+            {time: T0,          price: 185.0},
+            {time: T0 + 30_000, price: 190.0}
+        ]);
+
+        const twoPointTicks = findVdomNodes(instrument.vdom, n => n.cls?.includes('finance-chart-axis-x'));
+        expect(twoPointTicks.map(t => t.text)).toEqual(['14:30:00', '14:30:15', '14:30:30']);
+
+        // Uneven three-point live-like span (00:01:09 .. 00:02:43 -> midpoint 00:01:56, not middle sample 00:01:54)
+        const baseLive = Date.UTC(2026, 11, 3, 0, 1, 9);
+
+        harness.market.setData('selectedHistory', [
+            {time: baseLive,          price: 185.0},
+            {time: baseLive + 45_000, price: 187.0},
+            {time: baseLive + 94_000, price: 189.0}
+        ]);
+
+        const liveTicks = findVdomNodes(instrument.vdom, n => n.cls?.includes('finance-chart-axis-x'));
+        expect(liveTicks.map(t => t.text)).toEqual(['00:01:09', '00:01:56', '00:02:43'])
     });
 
     test('selecting a symbol from Tape updates Instrument history and survives watchlist filter changes', () => {
