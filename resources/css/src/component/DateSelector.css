@@ -41,32 +41,32 @@
     &.neo-hide-inner-borders {
         .neo-dateselector-content {
             .neo-row {
-                border: none !important;
+                border: none;
 
                 .neo-cell {
-                    border: none !important;
+                    border: none;
                 }
             }
         }
     }
 
     .neo-dateselector-content {
-        border        : 1px solid var(--neo-dateselector-border-color);
-        border-top    : var(--neo-dateselector-content-border-top);
-        display       : flex;
-        flex          : 1;
-        flex-direction: column;
-        font-size     : 12px;
+        border            : 1px solid var(--neo-dateselector-border-color);
+        border-block-start: var(--neo-dateselector-content-border-top);
+        display           : flex;
+        flex              : 1;
+        flex-direction    : column;
+        font-size         : 12px;
 
         .neo-row {
-            border-bottom: 1px solid var(--neo-dateselector-border-color);
-            display      : flex;
-            flex         : 1;
+            border-block-end: 1px solid var(--neo-dateselector-border-color);
+            display         : flex;
+            flex            : 1;
 
             &.neo-header-row {
-                border-bottom: var(--neo-dateselector-header-cell-border-bottom) !important;
-                flex         : none;
-                height       : 30px;
+                border-block-end: var(--neo-dateselector-header-cell-border-bottom);
+                flex            : none;
+                height          : 30px;
 
                 .neo-cell {
                     background-color: var(--neo-dateselector-header-cell-background-color);
@@ -77,26 +77,26 @@
             }
 
             &:last-child {
-                border-bottom: 0;
+                border-block-end: 0;
             }
 
             .neo-cell {
-                align-items     : center;
-                background-color: var(--neo-dateselector-cell-background-color);
-                border-right    : 1px solid var(--neo-dateselector-border-color);
-                color           : var(--neo-dateselector-cell-color);
-                cursor          : pointer;
-                display         : flex;
-                flex            : 1;
-                padding         : 2px;
-                justify-content : center;
+                align-items      : center;
+                background-color : var(--neo-dateselector-cell-background-color);
+                border-inline-end: 1px solid var(--neo-dateselector-border-color);
+                color            : var(--neo-dateselector-cell-color);
+                cursor           : pointer;
+                display          : flex;
+                flex             : 1;
+                padding          : 2px;
+                justify-content  : center;
 
                 &:focus {
                     outline: 0;
                 }
 
                 &:last-child {
-                    border-right: 0;
+                    border-inline-end: 0;
                 }
 
                 &.neo-disabled {
@@ -120,9 +120,9 @@
                         color           : var(--neo-dateselector-cell-color-selected);
 
                         &:before {
-                            content    : '';
-                            display    : inline-block;
-                            padding-top: 100%;
+                            content          : '';
+                            display          : inline-block;
+                            padding-block-start: 100%;
                         }
                     }
                 }
@@ -157,7 +157,7 @@
     .neo-dateselector-header {
         background-color: var(--neo-dateselector-header-background-color);
         border          : 1px solid var(--neo-dateselector-border-color);
-        border-bottom   : var(--neo-dateselector-header-border-bottom);
+        border-block-end: var(--neo-dateselector-header-border-bottom);
         display         : flex;
         min-height      : 30px;
 
@@ -181,11 +181,11 @@
             }
 
             .neo-year-text {
-                align-items: center;
-                color      : var(--neo-dateselector-header-year-color);
-                display    : flex;
-                flex       : 1;
-                margin-left: .25em;
+                align-items        : center;
+                color              : var(--neo-dateselector-header-year-color);
+                display            : flex;
+                flex               : 1;
+                margin-inline-start: .25em;
             }
         }
 
@@ -213,7 +213,7 @@
         }
 
         .neo-next-button {
-            border-left: var(--neo-dateselector-nav-button-inner-border);
+            border-inline-start: var(--neo-dateselector-nav-button-inner-border);
 
             &:before {
                 content: "\f138";
@@ -221,7 +221,7 @@
         }
 
         .neo-prev-button {
-            border-right: var(--neo-dateselector-nav-button-inner-border);
+            border-inline-end: var(--neo-dateselector-nav-button-inner-border);
 
             &:before {
                 content: "\f137";

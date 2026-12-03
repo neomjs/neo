@@ -14,7 +14,7 @@
     &.neo-horizontal {
         border-left : none;
         border-right: none;
-        cursor      : ns-resize !important;
+        cursor      : ns-resize;
         margin      : var(--neo-splitter-margin-horizontal);
     }
 

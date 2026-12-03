@@ -13,7 +13,7 @@
 
         &.neo-toast-has-title {
             .neo-toast-text {
-                text-align: left;
+                text-align: start;
             }
         }
 
@@ -28,9 +28,9 @@
         }
 
         .neo-toast-icon {
-            border-right: 2px solid var(--neo-toast-color);
-            flex        : 1;
-            font-size   : 1.5em;
+            border-inline-end: 2px solid var(--neo-toast-color);
+            flex             : 1;
+            font-size        : 1.5em;
         }
 
         .neo-toast-text {
@@ -42,19 +42,19 @@
             }
 
             .neo-toast-title {
-                padding-bottom: 0.2em;
-                text-transform: uppercase;
+                padding-block-end: 0.2em;
+                text-transform   : uppercase;
             }
         }
 
         .neo-toast-close {
-            background : transparent;
-            border     : 0;
-            color      : inherit;
-            cursor     : pointer;
-            font-size  : 1.5rem;
-            line-height: 1.5;
-            margin-left: auto;
+            background        : transparent;
+            border            : 0;
+            color             : inherit;
+            cursor            : pointer;
+            font-size         : 1.5rem;
+            line-height       : 1.5;
+            margin-inline-start: auto;
         }
 
         .neo-toast-action {
@@ -79,7 +79,7 @@
         .neo-toast-inner {
 
             .neo-toast-icon {
-                border-right: 2px solid var(--neo-toast-danger-color);
+                border-inline-end: 2px solid var(--neo-toast-danger-color);
             }
         }
     }
@@ -95,13 +95,13 @@
         .neo-toast-inner {
 
             .neo-toast-icon {
-                border-right: 2px solid var(--neo-toast-success-color);
+                border-inline-end: 2px solid var(--neo-toast-success-color);
             }
         }
     }
 }
 
-/* Toast positions */
+/* Toast positions (physical viewport corners & slide vectors stay physical) */
 .neo-toast:is(.neo-toast-bl, .neo-toast-bc, .neo-toast-br) {
     top: auto;
 }
