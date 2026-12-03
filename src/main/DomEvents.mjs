@@ -890,7 +890,9 @@ class DomEvents extends Base {
     }
 
     /**
-     * @summary Preserves native input defaults, including an open select's focused option, inside selection regions.
+     * @summary Preserves native editing defaults and cancels plain keys owned by a worker-driven region.
+     * A focus region can name its space-separated keys with `data-neo-worker-keys`. Its descendants inherit
+     * that policy, and a nested region can supply its own. Modified shortcuts keep their browser behavior.
      * @param {KeyboardEvent} event
      */
     onKeyDown(event) {
@@ -922,7 +924,10 @@ class DomEvents extends Base {
             // When the target is `document.body`, callers register against `'document.body'` because body often has no id.
             const preventId = target === document.body ? (target.id || 'document.body') : target.id;
 
-            if (preventDefaultKeys[preventId]?.includes(event.key)) {
+            const regionKeys = !isInput && !target.isContentEditable && !event.altKey && !event.ctrlKey &&
+                !event.metaKey && !event.shiftKey && target.closest?.('[data-neo-worker-keys]')?.dataset?.neoWorkerKeys;
+
+            if (preventDefaultKeys[preventId]?.includes(event.key) || regionKeys && regionKeys.split(' ').includes(event.key)) {
                 event.preventDefault()
             }
 
