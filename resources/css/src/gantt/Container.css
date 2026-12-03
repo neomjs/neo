@@ -43,6 +43,7 @@
         height       : 10px;
         opacity      : 0;
         position     : absolute;
+        /* Physical right: pairs with JS time-axis x-coordinates (finish edge) */
         right        : -10px;
         top          : calc(50% - 5px);
         transform    : scale(.5);
@@ -92,10 +93,10 @@
 
     .neo-grid-row {
         .neo-grid-cell.neo-locked-start {
-            align-items : center;
-            border-right: 1px solid var(--neo-gantt-divider-border-color);
-            display     : flex;
-            font-weight : 500;
+            align-items      : center;
+            border-inline-end: 1px solid var(--neo-gantt-divider-border-color);
+            display          : flex;
+            font-weight      : 500;
         }
     }
 
@@ -106,6 +107,7 @@
     }
 
     .neo-gantt-dependency-layer {
+        /* Physical left: SVG paths use JS time-axis x-offsets */
         left          : 0;
         overflow      : visible;
         pointer-events: none;
@@ -229,6 +231,7 @@
             color        : var(--neo-grid-cell-color, var(--neo-gantt-label-color, CanvasText));
             font-size    : 12px;
             font-weight  : 600;
+            /* Physical left: milestone bars sit at JS style.left */
             left         : calc(100% + 14px);
             line-height  : 1.25;
             max-width    : none;
@@ -274,6 +277,7 @@ body:has(.neo-gantt.neo-is-dragging) .neo-gantt.neo-is-dragging {
     height          : 0;
     pointer-events  : none;
     position        : fixed;
+    /* Physical screen-space rotated arrow driven by JS linkOrigin dx/dy */
     transform-origin: left center;
     z-index         : 10000;
 

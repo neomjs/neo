@@ -8,10 +8,10 @@
     &.neo-hide-inner-borders {
         .neo-day-view {
             .neo-row {
-                border: none !important;
+                border: none;
 
                 .neo-cell {
-                    border: none !important;
+                    border: none;
                 }
             }
         }
@@ -38,7 +38,7 @@
             flex         : 1;
 
             &.neo-header-row {
-                border-bottom: var(--neo-dateselector-header-cell-border-bottom) !important;
+                border-bottom: var(--neo-dateselector-header-cell-border-bottom);
                 flex         : none;
                 height       : 30px;
 
@@ -55,22 +55,22 @@
             }
 
             .neo-cell {
-                align-items     : center;
-                background-color: var(--neo-dateselector-cell-background-color);
-                border-right    : 1px solid var(--neo-dateselector-border-color);
-                color           : var(--neo-dateselector-cell-color);
-                cursor          : pointer;
-                display         : flex;
-                flex            : 1;
-                padding         : 2px;
-                justify-content : center;
+                align-items      : center;
+                background-color : var(--neo-dateselector-cell-background-color);
+                border-inline-end: 1px solid var(--neo-dateselector-border-color);
+                color            : var(--neo-dateselector-cell-color);
+                cursor           : pointer;
+                display          : flex;
+                flex             : 1;
+                padding          : 2px;
+                justify-content  : center;
 
                 &:focus {
                     outline: 0;
                 }
 
                 &:last-child {
-                    border-right: 0;
+                    border-inline-end: 0;
                 }
 
                 &.neo-disabled {

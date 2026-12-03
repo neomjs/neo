@@ -1,6 +1,8 @@
 [class*="neo-theme-"] { /* .neo-calendar-maincontainer */
-    --neo-calendar-border-color              : var(--neo-color-border-default);
-    --neo-calendar-event-focus-outline       : 2px solid currentColor;
+    --neo-calendar-border-color                    : var(--neo-color-border-default);
+    --neo-calendar-delete-button-border-color-hover: var(--neo-color-border-danger);
+    --neo-calendar-delete-button-color             : var(--neo-color-text-danger);
+    --neo-calendar-event-focus-outline             : 2px solid currentColor;
     --neo-calendar-event-focus-outline-offset: -3px;
     --neo-calendar-event-label-color         : var(--neo-color-text-default);
     --neo-calendar-header-period-color       : var(--neo-color-text-default);

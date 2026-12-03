@@ -8,20 +8,19 @@
         }
 
         .neo-cell {
-            border-right: 1px solid var(--neo-calendar-year-cell-border-color);
+            border-inline-end: 1px solid var(--neo-calendar-year-cell-border-color);
         }
 
         .neo-top-left-spacer {
-            border-left : 1px solid transparent;
-            border-right: 1px solid transparent;
+            border-inline: 1px solid transparent;
         }
 
         .neo-weekday-cell {
-            border-right: 1px solid transparent;
+            border-inline-end: 1px solid transparent;
         }
 
         .neo-weeknumber-cell {
-            border-left: 1px solid var(--neo-calendar-year-cell-border-color);
+            border-inline-start: 1px solid var(--neo-calendar-year-cell-border-color);
         }
     }
 
@@ -75,7 +74,7 @@
         }
 
         .neo-prev-button {
-            margin-left: auto;
+            margin-inline-start: auto;
 
             &:before {
                 content: "\f139";
