@@ -22,6 +22,7 @@ At a fixed viewport size, reload the same URL for each fresh capture. Use the bu
 1. Click Beacon’s Name cell to select it and its row. Move the pointer over Cedar’s row for a separate hover state.
 2. Press F2 in Beacon’s Name cell, enter `Beacon edit`, and press Enter. Move focus to Note. The edited cell keeps its modified corner after blur.
 3. Tab to the Status input for a keyboard focus frame. Open its picker and capture the selected Draft option. Escape closes the picker and retains that selection. The disabled Locked field is visible in the same form.
-4. Click Show toast to capture a transient floating notification. Toast still has theme-specific paint values. A new pair needs its own Toast declarations for that frame.
+4. Replace Code's value with `N1` and press Tab for an invalid frame. The field stays invalid until its value has four characters again.
+5. Click Show toast to capture a transient floating notification. Toast still has theme-specific paint values. A new pair needs its own Toast declarations for that frame.
 
 To compare a selected-row override independently of the picker, set the pair’s `--neo-grid-cellrowmodel-row-cell-background-color-selected` per scheme, rebuild the themes, and repeat the scene. The picker selection reads `--neo-list-item-background-color-selected`. Compare Draft’s painted option in both open-picker frames.

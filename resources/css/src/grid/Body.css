@@ -1,4 +1,13 @@
+@property --neo-grid-body-scroll-translation {
+    syntax       : "<length>";
+    inherits     : true;
+    initial-value: 0px;
+}
+
 .neo-grid-body {
+    /* Resolve the signed scroll length once for this body. */
+    --neo-grid-body-scroll-translation: calc(var(--neo-grid-scroll-left, 0px) * -1);
+
     height    : 100%;
     overflow-x: visible;
     position  : relative;
@@ -74,7 +83,8 @@
              contain          : layout paint style;
              display          : flex;
              font-family      : var(--neo-grid-cell-font-family);
-             height           : inherit;
+             /* Reuse the row’s resolved height so cell styles can be shared. */
+             height           : var(--neo-grid-row-cell-height, inherit);
              padding          : 2px 10px 2px;
              position         : absolute;
              width            : fit-content;
@@ -112,10 +122,16 @@
                  z-index: 5;
              }
 
-             /* selection.CellModel */
+             /* selection.CellModel; selection.ColumnModel marks a selected column's cells with the same class. */
              &.neo-selected {
                  background-color: var(--neo-grid-cellmodel-cell-background-color-selected) !important;
                  color           : var(--neo-grid-cell-active-modified-color, var(--neo-grid-cellmodel-cell-color-selected)) !important;
+
+                 /* Only a cell selection sets `aria-selected`, so a theme's layers mark the selected cell, never every
+                    cell of a selected column. */
+                 &[aria-selected="true"] {
+                     background: var(--neo-grid-cellmodel-cell-background-selected);
+                 }
              }
 
              &.selected-column-cell {
@@ -134,7 +150,7 @@
          }
 
          .neo-grid-cell:not(.neo-locked-start):not(.neo-locked-end) {
-             transform: translateX(calc(var(--neo-grid-scroll-left, 0px) * -1));
+             transform: translateX(var(--neo-grid-body-scroll-translation, 0px));
          }
 
          /* selection.RowModel */
@@ -158,6 +174,18 @@
             }
         }
     }
+}
+
+/* A theme may mark a selected record's leading edge, as a debugger marks its gutter. Locked regions give a record one
+   row per body, and the view holds its bodies in visual order, so only the first body's row takes the mark. Above
+   locked cells; the edge follows the writing direction. */
+.neo-grid-body:first-child .neo-grid-row.neo-selected::before {
+    border-inline-start: var(--neo-grid-row-border-inline-start-selected);
+    content            : '';
+    inset              : 0;
+    pointer-events     : none;
+    position           : absolute;
+    z-index            : 6;
 }
 
 .neo-selection-cellrowmodel,

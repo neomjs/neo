@@ -194,6 +194,11 @@ class GridBody extends Component {
          */
         pluginAnimateRowsConfig: null,
         /**
+         * The grid region this body renders (`'start'`, `'center'`, or `'end'`), set by {@link Neo.grid.View}.
+         * @member {'start'|'center'|'end'} region='center'
+         */
+        region: 'center',
+        /**
          * @member {String} role='rowgroup'
          * @reactive
          */
@@ -391,7 +396,7 @@ class GridBody extends Component {
             Performance.markEnd('grid.scroll:' + me.id)
         }
 
-        me.rowGeometry && me.gridContainer.view.scheduleRowMeasure()
+        me.rowGeometry && me.gridContainer.view.fire('rowMeasureRequest')
     }
 
     /**
@@ -493,9 +498,9 @@ class GridBody extends Component {
             // scrollbar's scrollport to the center clip width — keeping its scrollLeft range
             // identical to the center toolbar's, so the addon's verbatim copy stays exact.
             if (scrollbar) {
-                if      (me === gridContainer.body)      {scrollbar.centerWidth = value}
-                else if (me === gridContainer.bodyStart) {scrollbar.startWidth  = value}
-                else if (me === gridContainer.bodyEnd)   {scrollbar.endWidth    = value}
+                if      (me.region === 'center') {scrollbar.centerWidth = value}
+                else if (me.region === 'start')  {scrollbar.startWidth  = value}
+                else if (me.region === 'end')    {scrollbar.endWidth    = value}
             }
         }
     }
@@ -657,14 +662,13 @@ class GridBody extends Component {
     }
 
     /**
-     * Refreshes rows after a stripe change. The View can set the initial value before the Grid has
-     * normalized its columns, so the first layout handles rendering in that case.
+     * Refreshes rows after a stripe change.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetStripedRows(value, oldValue) {
-        if (oldValue !== undefined && this.gridContainer?.isConstructed !== false) {
+        if (oldValue !== undefined) {
             this.createViewData(false, true)
         }
     }
@@ -980,7 +984,7 @@ class GridBody extends Component {
             me.update();
 
             // Standalone renders still know the provisional scroll extent of an incoming chunk.
-            if (view && me.gridContainer.body === me && view.updateEmptyRowRules()) {
+            if (view && me.region === 'center' && view.updateEmptyRowRules()) {
                 view.update()
             }
         }
@@ -1292,9 +1296,10 @@ class GridBody extends Component {
             return null
         }
 
-        let ids = [gridContainer.body, gridContainer.bodyEnd]
-            .filter(body => body && body !== me && body.items.length > 0)
-            .map(body => body.items[rowIndex % body.items.length].id);
+        let targets = me.region === 'start' ? [gridContainer.body, gridContainer.bodyEnd] : [gridContainer.bodyEnd],
+            ids     = targets
+                .filter(body => body?.items.length > 0)
+                .map(body => body.items[rowIndex % body.items.length].id);
 
         return ids.length > 0 ? ids.join(' ') : null
     }
@@ -1306,20 +1311,9 @@ class GridBody extends Component {
      * @returns {Boolean}
      */
     get isAriaLeadRegion() {
-        let {gridContainer} = this;
+        let me = this;
 
-        return !gridContainer || (gridContainer.bodyStart || gridContainer.body) === this
-    }
-
-    /**
-     * @summary The region this body renders: `'start'`, `'center'` or `'end'`, resolved by identity against its grid,
-     * like the scrollbar feed in {@link #afterSetAvailableWidth}.
-     * @returns {'start'|'center'|'end'}
-     */
-    get region() {
-        let {gridContainer} = this;
-
-        return gridContainer?.bodyStart === this ? 'start' : gridContainer?.bodyEnd === this ? 'end' : 'center'
+        return me.region === 'start' || (me.region === 'center' && !me.gridContainer?.lockedStartColumns?.length)
     }
 
     /**
@@ -1996,7 +1990,7 @@ class GridBody extends Component {
                 silent && (me.hasSilentVdomChanges = true)
             }
 
-            view?.scrollPages && me.gridContainer.body === me && view.updateScrollPages();
+            view?.scrollPages && me.region === 'center' && view.updateScrollPages(me);
             !silent && me.update()
         }
     }

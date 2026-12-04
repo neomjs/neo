@@ -15,6 +15,7 @@ import {
     inspectThemePalettes,
     parseColor
 }                                  from '../../../../buildScripts/util/check-theme-palette.mjs';
+import {findFaceViolations}  from '../../../../buildScripts/util/check-theme-value-files.mjs';
 import {collectThemeCensus}  from '../../../../buildScripts/util/theme-census.mjs';
 import {extractThemeClasses} from '../../../../buildScripts/util/themeCss.mjs';
 import {
@@ -167,6 +168,24 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
         expect(snapshot(base)).toEqual(before);
     });
 
+    test("keeps a base theme's @font-face blocks after its variables, copied and with a new ramp", () => {
+        const base = path.join(engineRoot, 'resources/css/theme-neo/Global.css'),
+              ramp = {hue: 250, chroma: 0.1};
+
+        write(base, `${read(base)}\n@font-face {\n    font-family: 'Source Sans 3';\n    src: url('../../resources/fonts/source-sans-3/source-sans-3-latin-normal.woff2') format('woff2');\n}\n`);
+
+        generate({baseTheme: 'theme-neo'});
+        generate({baseTheme: 'theme-neo', themeName: 'theme-acme-ramp', palette: Object.fromEntries(PALETTE_SLOTS.map(slot => [slot, ramp]))});
+
+        for (const theme of ['theme-acme', 'theme-acme-ramp']) {
+            const sheet = path.join(cssRoot, theme, 'Global.css'),
+                  last  = postcss.parse(read(sheet)).nodes.filter(node => node.type !== 'comment').at(-1);
+
+            expect(`@${last.name} ${last.first.value}`).toBe("@font-face 'Source Sans 3'");
+            expect(findFaceViolations(sheet, true)).toEqual([])
+        }
+    });
+
     test('the noninteractive CLI produces a theme that the real consumer builder builds and maps', () => {
         test.setTimeout(60_000);
 
@@ -193,7 +212,7 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
         const scope = postcss.parse(button).nodes.find(node => node.name === 'layer' && node.nodes).first;
         expect(scope.name).toBe('scope');
         expect(scope.params).toBe('(.neo-theme-acme) to (:is(.neo-theme-acme, .neo-theme-dark, .neo-theme-light, .neo-theme-neo-dark, .neo-theme-neo-light))');
-        expect(scope.first.selector).toBe(':where(:scope.neo-theme-acme, .neo-theme-scope)');
+        expect(scope.first.selector).toBe(':where(:scope.neo-theme-acme), :where(.neo-theme-scope)');
         expect(scope.first.first.prop).toBe('--neo-button-background-color');
         expect(map.Neo.Global).toContain('theme-acme');
         expect(map.Neo.button.Base).toEqual(expect.arrayContaining(['src', 'theme-acme']));

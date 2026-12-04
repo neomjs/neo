@@ -14,6 +14,7 @@ import {
     isCssTargetFolder,
     readThemeMapFile,
     resolveThemeClassMap,
+    resolveThemeFaces,
     resolveThemeSchemes,
     skippedCssFolders
 }                                from '../util/themeCss.mjs';
@@ -147,19 +148,21 @@ if (programOpts.info) {
         }
 
         /**
-         * @summary Copies each font family folder of the engine's `resources/fonts` (the faces a shipped theme names)
-         * to `dist/<mode>/resources/fonts`, where the `@font-face` rules of `src/Global.css` resolve them from
-         * `dist/<mode>/css/src`, in the engine and in a workspace alike. A loose file there belongs to one app (the
-         * Portal hero's face) and stays in the source tree.
+         * @summary Copies the font family folders beside each theme root (`fonts` next to its `css`: the engine's, each
+         * declaring package's, then the workspace's) to `dist/<mode>/resources/fonts`, where the `@font-face` rules
+         * resolve them from `dist/<mode>/css/<folder>`. A later root's file replaces an earlier one at the same path,
+         * as its sheets do. A loose file there belongs to one app (the Portal hero's face) and stays in the source tree.
          * @param {String} mode development, esm or production
          */
         function copyFontFaces(mode) {
-            const source = path.join(neoPath, 'resources/fonts');
+            for (const root of cssRoots) {
+                const source = path.join(root, '../fonts');
 
-            if (fs.existsSync(source)) {
-                for (const entry of fs.readdirSync(source, {withFileTypes: true})) {
-                    if (entry.isDirectory()) {
-                        fs.copySync(path.join(source, entry.name), path.join(cwd, 'dist', mode, 'resources/fonts', entry.name))
+                if (fs.existsSync(source)) {
+                    for (const entry of fs.readdirSync(source, {withFileTypes: true})) {
+                        if (entry.isDirectory()) {
+                            fs.copySync(path.join(source, entry.name), path.join(cwd, 'dist', mode, 'resources/fonts', entry.name))
+                        }
                     }
                 }
             }
@@ -175,6 +178,7 @@ if (programOpts.info) {
             themeMap = engineSeedMap ? structuredClone(engineSeedMap) : {};
             themeMap.themes  = themesByClass;
             themeMap.schemes = schemes;
+            themeMap.fonts   = fonts;
 
             await buildFiles(getAllCssFiles('src'), mode, 'src');
             copyFontFaces(mode);
@@ -360,6 +364,7 @@ if (programOpts.info) {
               }),
               boundaries    = themeBoundarySelectors(themesByClass),
               schemes       = resolveThemeSchemes({cssRoots: activeRoots, themes: themesByClass}),
+              fonts         = resolveThemeFaces({cssRoots: activeRoots, themes: themesByClass}),
               hookManifest  = JSON.stringify(createThemeHookManifest(activeRoots));
 
         // dist/development

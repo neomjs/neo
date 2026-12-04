@@ -223,6 +223,60 @@ test.describe('check-theme-var-references — every fallback-free var() in a the
         expect(collect({root, runtimeProperties: {}})).toEqual([]);
     });
 
+    test('FIRES: a component variable a theme sets, a shared sheet reads and theme-base never declares', () => {
+        const root = makeTree({
+            'src/Base.css'      : '.neo-x {min-width: var(--neo-x-min-width, 4em)}',
+            'theme-base/X.css'  : '[class*="neo-theme-"] {--neo-x-gap: 1px}',
+            'theme-a/Global.css': ':where(.neo-theme-a) {}',
+            'theme-a/X.css'     : ':where(.neo-theme-a) {\n    --neo-x-min-width: 6em;\n}'
+        });
+
+        expect(collect({root, runtimeProperties: {}})).toEqual([
+            '[nested-leak] theme-a sets --neo-x-min-width, which a shared sheet reads and theme-base never declares, so a theme nested inside inherits it: theme-a/X.css:2'
+        ]);
+    });
+
+    test('PASSES: theme-base declares the variable, `initial` included, and a theme may keep an alias only it reads', () => {
+        const root = makeTree({
+            'src/Base.css'      : '.neo-x {min-width: var(--neo-x-min-width, 4em)}',
+            'theme-base/X.css'  : '[class*="neo-theme-"] {--neo-x-min-width: initial}',
+            'theme-a/Global.css': ':where(.neo-theme-a) {}',
+            'theme-a/X.css'     : ':where(.neo-theme-a) {--neo-x-min-width: 6em; --neo-x-alias: 2px; --neo-x-gap: var(--neo-x-alias)}'
+        });
+
+        expect(collect({root, runtimeProperties: {}})).toEqual([]);
+    });
+
+    test('PASSES: a tree without theme-base has no nesting contract to hold', () => {
+        const root = makeTree({
+            'src/Base.css'      : '.neo-x {min-width: var(--neo-x-min-width, 4em)}',
+            'theme-a/Global.css': ':where(.neo-theme-a) {}',
+            'theme-a/X.css'     : ':where(.neo-theme-a) {--neo-x-min-width: 6em}'
+        });
+
+        expect(collect({root, runtimeProperties: {}})).toEqual([]);
+    });
+
+    test('FIRES and PASSES: a theme\'s sheet for an app obeys the nesting reset rule once theme-base declares it', () => {
+        const root = makeTree({
+            'src/apps/x/View.css'       : '.x-view {color: var(--neo-x-heading-color, gray)}',
+            'theme-base/apps/x/View.css': '[class*="neo-theme-"] {--neo-x-color: black}',
+            'theme-a/Global.css'        : ':where(.neo-theme-a) {}',
+            'theme-a/apps/x/View.css'   : ':where(.neo-theme-a) {\n    --neo-x-heading-color: white;\n}'
+        });
+
+        expect(collect({root, runtimeProperties: {}})).toEqual([
+            '[nested-leak] theme-a sets --neo-x-heading-color, which a shared sheet reads and theme-base never declares, so a theme nested inside inherits it: theme-a/apps/x/View.css:2'
+        ]);
+
+        fs.writeFileSync(
+            path.join(root, 'theme-base/apps/x/View.css'),
+            '[class*="neo-theme-"] {--neo-x-color: black; --neo-x-heading-color: initial}'
+        );
+
+        expect(collect({root, runtimeProperties: {}})).toEqual([]);
+    });
+
     test('FAILS CLOSED: a root without src/ or theme directories is a failure, never a vacuous green', () => {
         const failures = collect({root: path.join(tmpRoot, 'does-not-exist')});
 

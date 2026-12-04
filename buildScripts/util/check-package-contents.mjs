@@ -36,8 +36,8 @@ const ROOT       = path.resolve(__dirname, '../..');
  * ## What it does NOT do
  *
  * It does not audit `.npmignore` line by line, and it is not an allowlist of everything that may
- * ship. It names the directories and the file classes that must never ship, so that a future pattern
- * which quietly stops matching fails here instead of in the registry.
+ * ship. It checks forbidden directories and file classes, and protects the documented localization
+ * files that a consumer imports from an installed package.
  */
 
 /**
@@ -124,6 +124,24 @@ export function findForbiddenEntries(packedPaths, rules = [...FORBIDDEN_PREFIXES
 export const FRAME_RULE = `A pull request's frames do not belong in the tree. Commit them, link them pinned to that
 commit (https://github.com/neomjs/neo/blob/<sha>/<path>?raw=true), and remove them in a later commit of the
 same pull request; its ref keeps the commit served.`;
+
+/**
+ * @summary Finds missing parts of the installed Grid localization contract in an npm pack report.
+ * @param {String[]} packedPaths Tarball-relative file paths reported by npm.
+ * @returns {String[]} Required files missing from the package.
+ */
+export function findMissingLocalizationFiles(packedPaths) {
+    const files = new Set(packedPaths);
+
+    return [
+        'learn/gettingstarted/Workspaces.md',
+        'src/grid/SearchToolbar.mjs',
+        'src/grid/SearchToolbarMessages.mjs',
+        'src/localization/Catalog.mjs',
+        'src/localization/Provider.mjs',
+        'src/localization/catalogs/de.mjs'
+    ].filter(file => !files.has(file))
+}
 
 /**
  * @summary The baseline's own path in the tarball, which is a file the guard must not read as evidence.
@@ -329,6 +347,13 @@ An .npmignore rule that used to cover these has stopped covering them. Do not fi
 patterns — that is what produced the defects this check exists for. Change the rule, re-run this
 check, and let the pack decide.`);
 
+        process.exit(1)
+    }
+
+    const missing = findMissingLocalizationFiles(files);
+
+    if (missing.length) {
+        console.error('check-package-contents: missing localization files:\n  ' + missing.join('\n  '));
         process.exit(1)
     }
 

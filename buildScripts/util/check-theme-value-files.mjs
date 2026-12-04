@@ -42,10 +42,16 @@
  *
  * **Sunset:** the guard is permanent — it is the rule's enforcement. The BASELINE retires: when it
  * reaches zero entries the file is deleted and this loader treats a missing baseline as empty.
+ *
+ * ## Faces
+ *
+ * One rule may stand beside the variables: a theme's `Global.css` may declare `@font-face`, after its variables, for
+ * the families its `--neo-font-family-*` roles name. {@link findFaceViolations} keeps that exact.
  */
 import fs                    from 'node:fs';
 import path                  from 'node:path';
 import {fileURLToPath}       from 'node:url';
+import postcss               from 'postcss';
 import isEntryModule         from './isEntryModule.mjs';
 import {resolveThemeFolders} from './themeCss.mjs';
 
@@ -99,7 +105,8 @@ export const SCAN_SURFACE = Object.freeze([
  *
  * The test is the rule itself rather than a proxy for it: a top-level block may declare custom
  * properties and nothing else. Failing on "more than one top-level block" would also have worked on
- * today's tree, and would ban a legitimate second variables-only scope; this does not.
+ * today's tree, and would ban a legitimate second variables-only scope; this does not. A top-level `@font-face`
+ * declares a face, not a value: {@link findFaceViolations} owns it.
  * @param {String} file Absolute path.
  * @returns {{line: Number, text: String}[]}
  */
@@ -112,6 +119,7 @@ export function findSelectorBlocks(file) {
             .replace(/(['"])(?:\\.|(?!\1).)*\1/g, '');
 
     let depth  = 0,
+        face   = false,
         line   = 1,
         buffer = '';
 
@@ -124,7 +132,7 @@ export function findSelectorBlocks(file) {
 
         // Only DIRECTLY inside the theme's own scope. Deeper text already belongs to a nested block
         // that was reported when it opened.
-        depth === 1 && declaration && !declaration[1].startsWith('--') && !buffer.trim().startsWith('@') &&
+        depth === 1 && !face && declaration && !declaration[1].startsWith('--') && !buffer.trim().startsWith('@') &&
             blocks.push({kind: 'top-level property', line: at, text: buffer.trim().slice(0, 90)});
 
         buffer = ''
@@ -139,6 +147,7 @@ export function findSelectorBlocks(file) {
             depth > 0 && !buffer.trim().startsWith('@') && buffer.trim() &&
                 blocks.push({kind: 'nested selector', line, text: buffer.trim().slice(0, 90)});
 
+            depth === 0 && (face = /^@font-face\b/i.test(buffer.trim()));
             depth++;
             buffer = '';
             continue
@@ -159,6 +168,56 @@ export function findSelectorBlocks(file) {
     }
 
     return blocks
+}
+
+/**
+ * @summary Finds every `@font-face` a sheet may not declare.
+ *
+ * Only a theme folder's `Global.css` declares faces, as top-level rules after every variables block, each for a
+ * family one of its `--neo-font-family-*` stacks names: the palette and the roles stay the file's first screen, and a
+ * self-hosted family is dozens of blocks. A sheet without a face is not parsed.
+ * @param {String}  file        Absolute path.
+ * @param {Boolean} themeGlobal The sheet is a theme folder's `Global.css`
+ * @returns {{line: Number, text: String}[]}
+ */
+export function findFaceViolations(file, themeGlobal) {
+    const source = fs.readFileSync(file, 'utf8');
+
+    if (!/@font-face/i.test(source)) return [];
+
+    const
+        root       = postcss.parse(source, {from: file}),
+        isFace     = node => node.type === 'atrule' && node.name.toLowerCase() === 'font-face',
+        // A family name as CSS compares it: quoted as written, unquoted with its spaces collapsed, in any case
+        familyName = value => {
+            const name = value.trim();
+
+            return (/^(['"]).*\1$/s.test(name) ? name.slice(1, -1) : name.replace(/\s+/g, ' ')).toLowerCase()
+        },
+        nodes      = root.nodes.filter(node => node.type !== 'comment'),
+        lastValues = nodes.findLastIndex(node => !isFace(node)),
+        families   = new Set(),
+        violations = [];
+
+    root.walkDecls(/^--neo-font-family-/, ({value}) => {
+        postcss.list.comma(value).forEach(name => families.add(familyName(name)))
+    });
+
+    root.walkAtRules(/^font-face$/i, face => {
+        let family = '';
+
+        face.walkDecls(/^font-family$/i, ({value}) => {family = familyName(value)});
+
+        const reason =
+            !themeGlobal                     ? "only a theme folder's Global.css declares faces" :
+            face.parent !== root             ? 'a face is a top-level rule, never nested'         :
+            nodes.indexOf(face) < lastValues ? 'faces follow the variables, never precede them'   :
+            !families.has(family)            ? `no --neo-font-family-* role names "${family}"`    : null;
+
+        reason && violations.push({line: face.source.start.line, text: reason})
+    });
+
+    return violations
 }
 
 /**
@@ -229,10 +288,16 @@ export function collectThemeValueFileFailures({
 
     for (const file of files) {
         const
-            blocks   = findSelectorBlocks(path.join(rootRepo, file)),
-            recorded = baseline.get(file);
+            absolute = path.join(rootRepo, file),
+            blocks   = findSelectorBlocks(absolute),
+            recorded = baseline.get(file),
+            sheet    = path.relative(root, absolute).replaceAll('\\', '/');
 
         recorded && seen.add(file);
+
+        findFaceViolations(absolute, /^(?!theme-base\/)[^/]+\/Global\.css$/.test(sheet)).forEach(({line, text}) => {
+            failures.push(`[face] ${file}:${line} ${text}`)
+        });
 
         if (!blocks.length) {
             // A baselined file that is now clean must lose its entry in the same commit, or the

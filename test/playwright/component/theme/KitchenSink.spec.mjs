@@ -128,6 +128,49 @@ test.describe('Theme kitchen sink', () => {
         expect(errors).toEqual([])
     });
 
+    test('a card of another theme resets a hook its parent theme sets, and a role-only scope keeps it', async ({page}) => {
+        const {errors, view} = await openKitchenSink(page, 'neo-theme-teal-alloy-light'),
+              card           = view.locator('.neo-kitchen-sink-card', {has: page.locator('h2', {hasText: /^Button$/})}),
+              corner         = selector => card.locator(selector).first().evaluate(node => getComputedStyle(node).borderRadius),
+              ghost          = () => corner('.neo-button-ghost'),
+              plain          = () => corner('.neo-button:not(.neo-button-ghost)'),
+              worker         = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs')),
+              pill           = await ghost();
+
+        expect(pill, 'Teal Alloy gives the ghost button a corner of its own').not.toBe(await plain());
+
+        await card.evaluate(node => node.classList.add('neo-theme-scope'));
+        expect(await ghost(), 'a role-only scope inside one theme keeps that theme\'s value').toBe(pill);
+        await card.evaluate(node => node.classList.remove('neo-theme-scope'));
+
+        await worker.evaluate(([id, theme]) => {Neo.getComponent(id).theme = theme}, [await card.getAttribute('id'), 'neo-theme-clio-light']);
+        await expect(card).toHaveClass(/\bneo-theme-clio-light\b/);
+
+        await expect.poll(async () => await ghost() === await plain(), {message: 'the nested theme\'s ghost button takes its own button corner'}).toBe(true);
+        expect(errors).toEqual([])
+    });
+
+    test('theme Clio paints no elevation ring beside a card\'s border, in either scheme', async ({page}) => {
+        const {errors, view} = await openKitchenSink(page, 'neo-theme-clio-light'),
+              card           = view.locator('.neo-kitchen-sink-card').first(),
+              edge           = () => card.evaluate(node => {
+                  const style = getComputedStyle(node),
+                        ring  = style.boxShadow.split(/,(?![^(]*\))/).map(shadow => shadow.trim())
+                            .find(shadow => shadow.endsWith(' 0px 0px 0px 1px'));
+
+                  return {border: style.borderTopWidth, ring: ring?.replace(' 0px 0px 0px 1px', '') ?? null}
+              });
+
+        for (const theme of ['neo-theme-clio-light', 'neo-theme-clio-dark']) {
+            await switchTheme(page, theme);
+            await expect(view).toHaveClass(new RegExp(`\\b${theme}\\b`));
+            await expect.poll(edge, {message: `${theme}: the border is the card's one edge`})
+                .toEqual({border: '1px', ring: 'rgba(0, 0, 0, 0)'})
+        }
+
+        expect(errors).toEqual([])
+    });
+
     test('the filter narrows the cards by family or purpose', async ({page}) => {
         const {errors, view} = await openKitchenSink(page, DARK),
               filter         = view.getByPlaceholder('Filter by family or purpose'),
@@ -165,14 +208,19 @@ test.describe('Theme kitchen sink', () => {
                   minBodyH   = Math.min(...allCards.map(el => el.querySelector('.neo-kitchen-sink-card-body').getBoundingClientRect().height)),
                   maxClipped = Math.max(...allCards.map(el => el.scrollHeight - el.clientHeight));
 
+            const sink = node.closest('.neo-kitchen-sink');
+
             const result = {
                 cardBg    : getComputedStyle(card).backgroundColor,
                 cardShadow: getComputedStyle(card).boxShadow,
+                chromeBg  : getComputedStyle(sink.querySelector('.neo-kitchen-sink-chrome')).backgroundColor,
                 gridCols  : getComputedStyle(node).gridTemplateColumns.split(' ').length,
                 maxClipped,
                 minBodyH,
                 overflowX : node.scrollWidth - node.clientWidth,
-                raisedBg  : getComputedStyle(probe).backgroundColor
+                pageBg    : getComputedStyle(sink).backgroundColor,
+                raisedBg  : getComputedStyle(probe).backgroundColor,
+                stageBg   : getComputedStyle(node).backgroundColor
             };
 
             probe.remove();
@@ -185,6 +233,9 @@ test.describe('Theme kitchen sink', () => {
         expect(surface.maxClipped).toBeLessThanOrEqual(2);
         expect(surface.cardBg).toBe(surface.raisedBg);
         expect(surface.cardShadow).not.toBe('none');
+        // The header is part of the page and the stage shows it, so the cards are the only sheets
+        expect(surface.chromeBg).toBe(surface.pageBg);
+        expect(surface.stageBg).toBe('rgba(0, 0, 0, 0)');
         expect(errors).toEqual([])
     });
 

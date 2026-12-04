@@ -14,6 +14,27 @@ class Stylesheet extends Base {
      */
     dynamicStyleSheetId = 'neo-dynamic-stylesheet';
     /**
+     * Theme class → text role (`sans`, `display`, `mono`) → face files under `dist/<mode>/`, populated from
+     * `resources/theme-map.json`, see {@link #preloadFaces}.
+     * @member {Object<String,Object<String,String[]>>|null} fontMap=null
+     * @protected
+     */
+    fontMap = null;
+    /**
+     * Stylesheet requests still in flight, keyed by resolved URL: a second request for one joins it instead of
+     * appending another `<link>`. An entry leaves when its request settles, so a failed sheet can be requested again,
+     * and a loaded one is found in `document.styleSheets` from then on.
+     * @member {Map<String,Promise<void>>} pendingStyleSheets
+     * @protected
+     */
+    pendingStyleSheets = new Map();
+    /**
+     * Resolved URLs of the face files this window preloaded, so each is preloaded once.
+     * @member {Set<String>} preloadedFaces
+     * @protected
+     */
+    preloadedFaces = new Set();
+    /**
      * Theme class → CSS folder list populated from `resources/theme-map.json`.
      * @member {Object<String,String[]>|null} themeMap=null
      * @protected
@@ -44,6 +65,7 @@ class Stylesheet extends Base {
                 'createStyleSheet',
                 'deleteCssRules',
                 'insertCssRules',
+                'resolveThemeVariables',
                 'setCssVariable',
                 'setThemeMap',
                 'swapStyleSheet'
@@ -97,25 +119,17 @@ class Stylesheet extends Base {
      * @param {String[]} [data.themes]
      */
     async addThemeFiles(data) {
-        let {config}  = Neo,
-            env       = config.environment,
-            file      = getThemeSheetPath(data.className),
-            path      = env.startsWith('dist/') ? '' : config.appPath.includes('docs') ? `../dist/${env}/` : `../../dist/${env}/`,
+        let file      = getThemeSheetPath(data.className),
             promises  = [],
-            rootPath  = config.basePath.substring(6),
+            root      = this.getThemeAssetRoot(),
             available = new Set(data.folders),
-            ordered   = ['src', 'theme-base', ...this.resolveThemeFolders(data.themes ?? config.themes)],
+            ordered   = ['src', 'theme-base', ...this.resolveThemeFolders(data.themes ?? Neo.config.themes)],
             seen      = new Set();
 
         for (const folder of ordered) {
             if (available.has(folder) && !seen.has(folder)) {
                 seen.add(folder);
-
-                const href = `${rootPath}${path}css/${folder}/${file}`;
-
-                if (!this.hasStyleSheet(href)) {
-                    promises.push(this.createStyleSheet({href}))
-                }
+                promises.push(this.loadStyleSheet(`${root}css/${folder}/${file}`))
             }
         }
 
@@ -124,13 +138,15 @@ class Stylesheet extends Base {
 
     /**
      * Use either name for a neo theme (e.g. 'neo-theme-dark.css') or pass a href
-     * @param {Object} data
-     * @param {String} [data.name]
-     * @param {String} [data.id]
-     * @param {String} [data.href]
+     * @param {Object}  data
+     * @param {String}  [data.name]
+     * @param {String}  [data.id]
+     * @param {String}  [data.href]
+     * @param {Boolean} [data.removeOnError=false] Removes the `<link>` when its load fails: a browser can keep listing
+     * the failed link's empty sheet, which would make its URL look loaded
      * @returns {Promise<void>}
      */
-    async createStyleSheet({name, id, href}) {
+    async createStyleSheet({name, id, href, removeOnError=false}) {
         if (!name && !href) {
             throw new Error('createStyleSheet: you need to either pass a name or a href')
         }
@@ -151,7 +167,10 @@ class Stylesheet extends Base {
                 link.id = id
             }
 
-            link.addEventListener('error', function() {reject(new Error(`Stylesheet failed to load: ${url}`))})
+            link.addEventListener('error', function() {
+                removeOnError && link.remove();
+                reject(new Error(`Stylesheet failed to load: ${url}`))
+            })
             link.addEventListener('load',  function() {resolve()})
 
             document.head.appendChild(link)
@@ -185,17 +204,33 @@ class Stylesheet extends Base {
     }
 
     /**
-     * @param {String} token
+     * @summary The page-relative URL of the build's `dist/<mode>/` folder, which holds the theme sheets (`css/`) and
+     * the faces they declare (`resources/fonts/`).
+     * @returns {String}
+     * @protected
+     */
+    getThemeAssetRoot() {
+        let {config} = Neo,
+            env      = config.environment;
+
+        return config.basePath.substring(6) +
+            (env.startsWith('dist/') ? '' : config.appPath.includes('docs') ? `../dist/${env}/` : `../../dist/${env}/`)
+    }
+
+    /**
+     * @summary Whether a loaded stylesheet has `href`'s URL, resolved against the document as a `<link>` resolves it.
+     *
+     * `document.styleSheets` lists absolute URLs, while theme hrefs are relative (`../../dist/development/css/…`,
+     * `../../css/…`), so `href` is resolved before the comparison. A sheet still in flight is not listed yet:
+     * `loadStyleSheet()` joins those.
+     * @param {String} href Relative or absolute
      * @returns {Boolean}
      */
-    hasStyleSheet(token) {
-        let i   = 0,
-            len = document.styleSheets.length,
-            sheet;
+    hasStyleSheet(href) {
+        let url = new URL(href, document.baseURI).href;
 
-        for (; i < len; i++) {
-            sheet = document.styleSheets[i];
-            if (sheet.href?.includes(token)) {
+        for (const sheet of document.styleSheets) {
+            if (sheet.href === url) {
                 return true
             }
         }
@@ -226,6 +261,61 @@ class Stylesheet extends Base {
         for (; i < len; i++) {
             styleSheet.insertRule(data.rules[i], styleSheet.cssRules.length)
         }
+    }
+
+    /**
+     * @summary Loads a stylesheet once per resolved URL: a listed sheet resolves at once, a request in flight is joined,
+     * and a failed one leaves nothing behind, so the next request appends a fresh `<link>`.
+     * @param {String} href Relative or absolute
+     * @returns {Promise<void>}
+     * @protected
+     */
+    loadStyleSheet(href) {
+        let me      = this,
+            url     = new URL(href, document.baseURI).href,
+            pending = me.pendingStyleSheets,
+            request = pending.get(url);
+
+        if (!request) {
+            if (me.hasStyleSheet(url)) {
+                return Promise.resolve()
+            }
+
+            request = me.createStyleSheet({href, removeOnError: true}).finally(() => pending.delete(url));
+            pending.set(url, request)
+        }
+
+        return request
+    }
+
+    /**
+     * @summary Preloads the faces a theme sets its text in (`sans` and `display` in {@link #fontMap}), each once, so
+     * a first paint in that theme need not set fallback text first. `mono` loads on its first use, since a page may
+     * set no code, and a preload nothing uses only costs bandwidth.
+     * @param {String} theme Theme class
+     * @protected
+     */
+    preloadFaces(theme) {
+        let me    = this,
+            faces = me.fontMap?.[theme] || {},
+            root  = me.getThemeAssetRoot();
+
+        new Set([...(faces.sans || []), ...(faces.display || [])]).forEach(file => {
+            let href = new URL(root + file, document.baseURI).href;
+
+            if (!me.preloadedFaces.has(href)) {
+                me.preloadedFaces.add(href);
+
+                // A font fetch is a CORS request, so a preload without crossOrigin would not be the one it uses
+                document.head.appendChild(Object.assign(document.createElement('link'), {
+                    as         : 'font',
+                    crossOrigin: 'anonymous',
+                    href,
+                    rel        : 'preload',
+                    type       : 'font/woff2'
+                }))
+            }
+        })
     }
 
     /**
@@ -337,6 +427,72 @@ class Stylesheet extends Base {
     }
 
     /**
+     * @summary Resolves CSS custom properties on a DOM node into canvas-ready values in one style pass.
+     *
+     * Color properties (`colors`) are evaluated through hidden child probes inside `node`, so the browser resolves
+     * `var()`, `light-dark()` against `node`'s live `color-scheme`, `color-mix()`, and `@scope` rules into concrete
+     * `<color>` strings usable inside an `OffscreenCanvas` worker. Non-color properties (`values`) are read directly
+     * via `getPropertyValue()`. Unset or empty variables are omitted so callers retain their defaults.
+     *
+     * @param {Object}   data
+     * @param {String[]} [data.colors=[]] Custom property names whose values resolve as CSS `<color>` strings
+     * @param {String}   data.id          DOM element id whose computed theme scope owns the variables
+     * @param {String[]} [data.values=[]] Custom property names returned as trimmed raw strings
+     * @returns {{colors: Object<String,String>, values: Object<String,String>}}
+     */
+    resolveThemeVariables({colors=[], id, values=[]}) {
+        let node   = DomAccess.getElement(id),
+            result = {colors: {}, values: {}};
+
+        if (!node) {
+            return result
+        }
+
+        let computed = window.getComputedStyle(node),
+            probes   = [];
+
+        for (const name of values) {
+            const raw = computed.getPropertyValue(name).trim();
+
+            if (raw) {
+                result.values[name] = raw
+            }
+        }
+
+        if (colors.length > 0) {
+            const holder = document.createElement('span');
+
+            holder.style.display = 'none';
+
+            for (const name of colors) {
+                if (computed.getPropertyValue(name).trim()) {
+                    const probe = document.createElement('span');
+
+                    probe.style.color = `var(${name})`;
+                    holder.appendChild(probe);
+                    probes.push([name, probe])
+                }
+            }
+
+            if (probes.length > 0) {
+                node.appendChild(holder);
+
+                for (const [name, probe] of probes) {
+                    const resolved = window.getComputedStyle(probe).color;
+
+                    if (resolved) {
+                        result.colors[name] = resolved
+                    }
+                }
+
+                holder.remove()
+            }
+        }
+
+        return result
+    }
+
+    /**
      * @summary Updates a CSS custom property on the rule mapped to `data.theme`, walking into `@layer` blocks and skipping `<style>` sheets.
      * @param {Object} data
      * @param {String[]} [data.folders] Resolved folders for `data.theme`
@@ -415,12 +571,20 @@ class Stylesheet extends Base {
     }
 
     /**
-     * @summary Stores the `class → folders` section from `resources/theme-map.json` on this window's Stylesheet addon.
+     * @summary Stores the `class → folders` and `class → faces` sections from `resources/theme-map.json` on this
+     * window's Stylesheet addon, and preloads the faces of the theme the window paints first, the body's.
      * @param {Object} data
-     * @param {Object<String,String[]>} data.themes
+     * @param {Object<String,Object<String,String[]>>} [data.fonts]
+     * @param {Object<String,String[]>}                data.themes
      */
-    setThemeMap({themes}) {
-        this.themeMap = themes || {}
+    setThemeMap({fonts, themes}) {
+        let me    = this,
+            theme = Neo.config.themes?.[0];
+
+        me.fontMap  = fonts  || {};
+        me.themeMap = themes || {};
+
+        theme && me.preloadFaces(theme)
     }
 
     /**

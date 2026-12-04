@@ -22,8 +22,8 @@ class Tree extends ComponentColumn {
                 cls.push('show-helper-lines')
             }
 
-            // Content-sized rows wrap the label, which grid.View measures; a fixed-height row keeps the one-line ellipsis
-            if (column.wrapText && gridContainer.contentSizedRows) {
+            // Content-sized rows wrap the label, which ContentSizedRows measures; a fixed-height row keeps the one-line ellipsis
+            if (column.wrapText && (gridContainer.contentSizedRows || gridContainer.view?.rowGeometry)) {
                 cls.push('neo-wrap-text')
             }
 

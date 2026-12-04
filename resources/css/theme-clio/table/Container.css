@@ -1,0 +1,4 @@
+/* A table is ruled like the grid: row rules, no column rules, no frame. */
+:where(.neo-theme-clio-light, .neo-theme-clio-dark) {
+    --neo-table-container-border-color: transparent;
+}

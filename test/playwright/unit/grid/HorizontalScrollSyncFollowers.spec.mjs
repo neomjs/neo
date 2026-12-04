@@ -58,7 +58,7 @@ const
     documentRef       = new PhasedDocument(),
     windowRef         = new EventTarget();
 
-documentRef.body           = {};
+documentRef.body           = new PhasedDocument();
 documentRef.getElementById = () => null;
 documentRef.querySelector  = () => null;
 
@@ -119,6 +119,7 @@ test.describe('GridHorizontalScrollSync & ScrollManager follower rows', () => {
                     });
 
                     documentRef.fire(event, true);
+                    documentRef.body.fire(event, true);
 
                     for (const node of path) {
                         (node._listeners[type] || []).forEach(fn => fn(event));

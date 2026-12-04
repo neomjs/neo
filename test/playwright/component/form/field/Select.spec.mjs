@@ -77,7 +77,7 @@ test.describe('Neo.form.field.Select', () => {
         const cases = [
             ['neo-theme-light',          '23px'],
             ['neo-theme-dark',           '23px'],
-            ['neo-theme-cyberpunk',      '2px'],
+            ['neo-theme-cyberpunk',      '0px'],
             ['neo-theme-material-light', '23px 23px 0px 0px'],
             ['neo-theme-material-dark',  '23px 23px 0px 0px']
         ];

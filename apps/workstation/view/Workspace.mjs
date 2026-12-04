@@ -185,6 +185,13 @@ class Workspace extends VesselWorkspace {
      */
     paneCache = {}
 
+    /**
+     * Identifies the latest theme selection, so a toggle still loading or revealing commits only while it is current.
+     * @member {Number} themeRequest=0
+     * @protected
+     */
+    themeRequest = 0
+
 
     /**
      * @summary A valid document for a workspace that owns no panes.
@@ -815,12 +822,15 @@ class Workspace extends VesselWorkspace {
      * iterating it would let a Workstation toggle retheme an unrelated co-hosted app. The
      * name-keyed registry is the same set restricted to this app's own render targets — one window
      * today, one per open vessel tomorrow.
+     *
+     * Every selection, the Tour's included, supersedes a toggle still loading or revealing ({@link #toggleWorkspaceTheme}).
      * @param {String} theme
      * @returns {String}
      */
     setWorkspaceTheme(theme) {
         const me = this, previousTheme = me.theme;
 
+        me.themeRequest++;
         me.theme = theme;
         me.syncThemeToggle(theme);
 
@@ -870,13 +880,32 @@ class Workspace extends VesselWorkspace {
      * Raw pointer coordinates go to the engine rather than a radius computed here: the App worker
      * knows where the pointer was, not how a pseudo-element resolves a length, so the unit decision
      * stays in `DomUtils.createRevealAnimation()` instead of gaining a copy per app.
+     *
+     * The other scheme loads into this window before the transition starts (`loadTheme`), as
+     * `Neo.button.ThemeSwitcher`'s choice does: a load inside the delay would race the capture. A toggle that a
+     * later selection superseded while it loaded or revealed, or a failed load, flips nothing.
      * @param {Object} [data] The click event. Absent coordinates yield NO circular reveal:
      * `createRevealAnimation()` returns null, the transition still runs as the browser's default
      * cross-fade, and the flip is unaffected. Nothing here throws on a missing event
-     * @returns {Promise<String>} The newly applied theme: the worn theme's other scheme.
+     * @returns {Promise<String>} The newly applied theme: the worn theme's other scheme, or the worn theme when
+     * the toggle flipped nothing.
      */
     async toggleWorkspaceTheme(data) {
-        const me = this;
+        const
+            me      = this,
+            request = ++me.themeRequest,
+            {theme} = me,
+            next    = theme.endsWith('-light') ? theme.replace(/-light$/, '-dark') : theme.replace(/-dark$/, '-light');
+
+        let loaded = false;
+
+        try {
+            loaded = await me.loadTheme(next)
+        } catch {
+            // The failure leaves the worn theme, and toggling again retries it
+        }
+
+        if (!loaded || me.isDestroyed) return me.theme;
 
         // The catch is the decorative promise kept. The engine resolves rather than rejects — no API
         // returns false, a failed reveal is caught inside — but this is a REMOTE method, and the
@@ -889,11 +918,7 @@ class Workspace extends VesselWorkspace {
             windowId: me.windowId
         }).catch(() => {});
 
-        const {theme} = me;
-
-        return me.setWorkspaceTheme(theme.endsWith('-light')
-            ? theme.replace(/-light$/, '-dark')
-            : theme.replace(/-dark$/, '-light'))
+        return me.isDestroyed || me.themeRequest !== request ? me.theme : me.setWorkspaceTheme(next)
     }
 
     /**

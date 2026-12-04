@@ -1,10 +1,9 @@
 :where(.neo-theme-cyberpunk) { /* .neo-desktop-app-window: the dialog's cyan edge and glow on the alternate ground */
-    --neo-desktop-app-window-background-color: var(--neo-color-background-surface-raised);
-    --neo-desktop-app-window-border-color    : var(--neo-dialog-border-color, var(--neo-color-border-accent));
-    --neo-desktop-app-window-color           : var(--neo-color-text-default);
-    --neo-desktop-app-window-glyph-color     : #fff;
-    --neo-desktop-app-window-icon-color      : var(--neo-dialog-icon-color, var(--neo-color-text-accent));
-    --neo-desktop-app-window-box-shadow          : var(--neo-dialog-box-shadow, 0 0 10px var(--neo-color-border-accent));
-    --neo-desktop-app-window-border-radius   : 16px;
-    --neo-desktop-app-window-icon-border-radius : 7px;
+    --neo-desktop-app-window-background-color  : var(--neo-color-background-surface-raised);
+    --neo-desktop-app-window-border-color      : var(--neo-dialog-border-color, var(--neo-color-border-accent));
+    --neo-desktop-app-window-glyph-color       : var(--neo-color-text-strong);
+    --neo-desktop-app-window-icon-color        : var(--neo-dialog-icon-color, var(--neo-color-text-accent));
+    --neo-desktop-app-window-box-shadow        : var(--neo-dialog-box-shadow, 0 0 10px var(--neo-color-border-accent));
+    --neo-desktop-app-window-border-radius     : 0;
+    --neo-desktop-app-window-icon-border-radius: 0;
 }

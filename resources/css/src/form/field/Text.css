@@ -604,10 +604,12 @@
             }
 
             &:not(.label-inline) > :is(.neo-textfield-input, .neo-input-wrapper) {
-                /* Paint the pattern once, just inside the rounded bottom border. */
+                /* Paint the pattern once, just inside the rounded bottom border. A theme's focused background
+                   replaces both, e.g. to layer a mark over the box. */
                 --neo-textfield-pattern-background: var(--neo-textfield-focus-pattern) bottom /
                     100% var(--neo-textfield-bottom-edge) no-repeat var(--neo-textfield-input-background-color);
-                background: var(--neo-textfield-pattern-background, var(--neo-textfield-input-background-color));
+                background: var(--neo-textfield-input-background-focus,
+                    var(--neo-textfield-pattern-background, var(--neo-textfield-input-background-color)));
             }
 
             &:not(.label-inline) > .neo-input-wrapper > .neo-textfield-input {
@@ -617,6 +619,18 @@
             &.label-inline > .neo-label-wrapper::after {
                 background-image: var(--neo-textfield-focus-pattern, var(--neo-textfield-focus-paint));
             }
+        }
+    }
+
+    /* A theme's invalid background replaces the box's field colour until the value is valid. An empty required
+       field is pending input, not a find, and keeps its alert border only. */
+    &.neo-invalid:not(.neo-disabled, .neo-readonly, .neo-empty-required, .label-inline) {
+        > :is(.neo-textfield-input, .neo-input-wrapper) {
+            background: var(--neo-textfield-input-background-invalid, var(--neo-textfield-input-background-color));
+        }
+
+        > .neo-input-wrapper > .neo-textfield-input {
+            background-color: var(--neo-textfield-wrapped-input-background-color-invalid, var(--neo-textfield-input-background-color));
         }
     }
 

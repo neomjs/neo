@@ -148,6 +148,81 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         }
     });
 
+    test('every mode\'s theme map lists the shipped faces each theme\'s roles name (#23318)', () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-faces-'));
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+            bugs   : {url: 'https://example.invalid'},
+            name   : 'neo.mjs-fixture',
+            version: '1.0.0'
+        }));
+
+        const css = path.join(root, 'resources/css');
+
+        fs.mkdirSync(path.join(css, 'src'),       {recursive: true});
+        fs.mkdirSync(path.join(css, 'theme-fog'), {recursive: true});
+        fs.writeFileSync(path.join(css, 'src/Global.css'),
+            "@font-face {font-family: 'Fog Sans'; src: url('../../resources/fonts/fog-sans/fog-sans-latin.woff2') format('woff2');}\n");
+        fs.writeFileSync(path.join(css, 'theme-fog/Global.css'),
+            ".neo-theme-fog {--neo-color-scheme: dark; --neo-font-family-sans: 'Fog Sans', sans-serif; --neo-font-family-mono: monospace}\n");
+
+        runBuild(root, 'all');
+
+        for (const mode of ['development', 'esm', 'production']) {
+            const map = JSON.parse(fs.readFileSync(path.join(root, 'dist', mode, 'resources/theme-map.json'), 'utf8'));
+
+            expect(map.fonts, mode).toEqual({'neo-theme-fog': {sans: ['resources/fonts/fog-sans/fog-sans-latin.woff2']}})
+        }
+    });
+
+    test('a workspace build copies the font family folders of its declaring packages and its own into every mode, a later root\'s file replacing an earlier one\'s', () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-workspace-fonts-'));
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+            bugs        : {url: 'https://example.invalid'},
+            dependencies: {'@acme/grid-ext': '1.0.0'},
+            name        : 'demo-workspace',
+            version     : '1.0.0'
+        }));
+        writeSource(root, 'apps/demo/Widget.css');
+
+        const engineFonts    = path.join(root, 'node_modules/neo.mjs/resources/fonts'),
+              packageRoot    = path.join(root, 'node_modules/@acme/grid-ext'),
+              packageFonts   = path.join(packageRoot, 'resources/fonts'),
+              workspaceFonts = path.join(root, 'resources/fonts');
+
+        fs.mkdirSync(path.join(engineFonts, 'source-sans-3'), {recursive: true});
+        fs.writeFileSync(path.join(engineFonts, 'source-sans-3/Face.woff2'), 'engine face', 'utf8');
+        fs.writeFileSync(path.join(engineFonts, 'source-sans-3/LICENSE.md'), 'engine license', 'utf8');
+
+        // A declaring package ships a family of its own and a cut of an engine family the workspace replaces again
+        writeSource(packageRoot, 'grid/Ext.css');
+        fs.writeFileSync(path.join(packageRoot, 'package.json'),
+            JSON.stringify({name: '@acme/grid-ext', neo: {css: 'resources/css'}, version: '1.0.0'}));
+        fs.mkdirSync(path.join(packageFonts, 'grid-icons'), {recursive: true});
+        fs.mkdirSync(path.join(packageFonts, 'source-sans-3'), {recursive: true});
+        fs.writeFileSync(path.join(packageFonts, 'grid-icons/Face.woff2'), 'package face', 'utf8');
+        fs.writeFileSync(path.join(packageFonts, 'source-sans-3/Face.woff2'), 'package cut', 'utf8');
+        fs.writeFileSync(path.join(packageFonts, 'source-sans-3/LICENSE.md'), 'package license', 'utf8');
+
+        // A theme created in the workspace names its own face, and may ship a newer cut of an engine family
+        fs.mkdirSync(path.join(workspaceFonts, 'brand-sans'), {recursive: true});
+        fs.mkdirSync(path.join(workspaceFonts, 'source-sans-3'), {recursive: true});
+        fs.writeFileSync(path.join(workspaceFonts, 'brand-sans/Face.woff2'), 'brand face', 'utf8');
+        fs.writeFileSync(path.join(workspaceFonts, 'source-sans-3/Face.woff2'), 'workspace face', 'utf8');
+        fs.writeFileSync(path.join(workspaceFonts, 'Hero.otf'), 'app', 'utf8');
+
+        runBuild(root, 'all');
+
+        for (const mode of ['development', 'esm', 'production']) {
+            const fonts = path.join(root, 'dist', mode, 'resources/fonts');
+
+            expect(fs.readFileSync(path.join(fonts, 'brand-sans/Face.woff2'), 'utf8'), mode).toBe('brand face');
+            expect(fs.readFileSync(path.join(fonts, 'grid-icons/Face.woff2'), 'utf8'), mode).toBe('package face');
+            expect(fs.readFileSync(path.join(fonts, 'source-sans-3/Face.woff2'), 'utf8'), mode).toBe('workspace face');
+            expect(fs.readFileSync(path.join(fonts, 'source-sans-3/LICENSE.md'), 'utf8'), mode).toBe('package license');
+            expect(fs.existsSync(path.join(fonts, 'Hero.otf')), mode).toBe(false)
+        }
+    });
+
     test('publishes the same effective hook manifest in source and all build modes', () => {
         root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-hooks-'));
         fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({name: 'demo-workspace', version: '1.0.0'}));

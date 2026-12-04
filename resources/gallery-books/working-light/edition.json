@@ -1,0 +1,175 @@
+{
+    "id": "working-light",
+    "label": "Working Light",
+    "cover": {
+        "title": "Working Light",
+        "image": "images/cover.jpg",
+        "alt": "Working Light. A coastal transect, an architectural elevation and a geometric drawing introduce a book of working interfaces.",
+        "style": "cloth"
+    },
+    "exampleIds": [
+        "copper-signal-desk"
+    ],
+    "chapters": [
+        {
+            "id": "shoreline",
+            "title": "Sound the inlet",
+            "subtitle": "Margin Rule by Euclid · Shoreline Survey",
+            "pageId": "shoreline-light"
+        },
+        {
+            "id": "north-jetty",
+            "title": "Listen at North Jetty",
+            "subtitle": "Copper Threshold by Sophie · Copper Signal Desk",
+            "pageId": "north-jetty-light"
+        },
+        {
+            "id": "campanile",
+            "title": "Revise the tower",
+            "subtitle": "Campanile by Julia · Campanile Studio",
+            "pageId": "campanile-light"
+        },
+        {
+            "id": "floor-sheet",
+            "title": "Find the crossings",
+            "subtitle": "Floor Sheet by Maryam · A Poincaré disk",
+            "pageId": "floor-sheet-light"
+        },
+        {
+            "id": "note-g",
+            "title": "Check the printed program",
+            "subtitle": "Two Pans by Ada · Note G",
+            "pageId": "note-g-light"
+        },
+        {
+            "id": "last-connection",
+            "title": "Catch the last connection",
+            "subtitle": "Amber Thread by Emmy · Last Connection",
+            "pageId": "last-connection-light"
+        }
+    ],
+    "pages": [
+        {
+            "id": "shoreline-light",
+            "title": "The inlet in daylight",
+            "image": "images/shoreline-light.jpg",
+            "alt": "A highlighted line crosses the coastal chart from shore to transect B. The log names Inlet Approach, and the depth profile beside it descends to 39 metres.",
+            "linkText": "Open Shoreline Survey",
+            "theme": "neo-theme-euclid-light",
+            "targetPath": "examples/theme/shorelineSurvey/index.html",
+            "href": "https://neomjs.com/examples/theme/shorelineSurvey/index.html?theme=neo-theme-euclid-light"
+        },
+        {
+            "id": "shoreline-dark",
+            "title": "The same transect after dark",
+            "image": "images/shoreline-dark.jpg",
+            "alt": "The dark chart follows the same inlet transect. Its selected line, soundings and 39-metre profile let the two surveys be compared.",
+            "linkText": "Open Shoreline Survey",
+            "theme": "neo-theme-euclid-dark",
+            "targetPath": "examples/theme/shorelineSurvey/index.html",
+            "href": "https://neomjs.com/examples/theme/shorelineSurvey/index.html?theme=neo-theme-euclid-dark"
+        },
+        {
+            "id": "north-jetty-light",
+            "title": "Locate the passing wake",
+            "image": "../preview-01/images/copper-signal-desk-light.jpg",
+            "alt": "The North Jetty recording is open in the copper-colored cue desk. Passing wake is selected from 0:26 to 0:51 and the saved field note sits beside the waveform.",
+            "linkText": "Open Copper Signal Desk",
+            "exampleId": "copper-signal-desk",
+            "theme": "neo-theme-sophie-light",
+            "targetPath": "examples/theme/copperSignalDesk/index.html",
+            "href": "https://neomjs.com/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-light"
+        },
+        {
+            "id": "north-jetty-dark",
+            "title": "Read the note against the waveform",
+            "image": "../preview-01/images/copper-signal-desk-dark.jpg",
+            "alt": "The same 25-second passage is highlighted against the dark waveform. The cue list and its saved note identify the crest and the fade.",
+            "linkText": "Open Copper Signal Desk",
+            "exampleId": "copper-signal-desk",
+            "theme": "neo-theme-sophie-dark",
+            "targetPath": "examples/theme/copperSignalDesk/index.html",
+            "href": "https://neomjs.com/examples/theme/copperSignalDesk/index.html?theme=neo-theme-sophie-dark"
+        },
+        {
+            "id": "campanile-light",
+            "title": "Record the Bell Chamber",
+            "image": "images/campanile-light.jpg",
+            "alt": "A dimensioned elevation shows the Bell Chamber selected at the top of the tower. The recorded design has a 20-foot bay and 45-percent arch rise.",
+            "linkText": "Open Campanile Studio",
+            "theme": "neo-theme-julia-light",
+            "targetPath": "examples/theme/campanileStudio/index.html",
+            "href": "https://neomjs.com/examples/theme/campanileStudio/index.html?theme=neo-theme-julia-light"
+        },
+        {
+            "id": "campanile-dark",
+            "title": "Widen the Plinth Arcade",
+            "image": "images/campanile-dark.jpg",
+            "alt": "Plinth Arcade is selected in the night drawing. The bay is widened to 24 feet, arch rise is 55 percent, wall batter is 12 inches, and the field specification is still a draft.",
+            "linkText": "Open Campanile Studio",
+            "theme": "neo-theme-julia-dark",
+            "targetPath": "examples/theme/campanileStudio/index.html",
+            "href": "https://neomjs.com/examples/theme/campanileStudio/index.html?theme=neo-theme-julia-dark"
+        },
+        {
+            "id": "floor-sheet-light",
+            "title": "Pin the saffron diameter",
+            "image": "images/floor-sheet-light.jpg",
+            "alt": "Four geodesics cross a gridded Poincaré disk. The pinned saffron diameter joins 20° and 200°. Three crossing nodes are marked, one at the center.",
+            "linkText": "Open Floor Sheet",
+            "theme": "neo-theme-maryam-light",
+            "targetPath": "examples/theme/floorSheet/index.html",
+            "href": "https://neomjs.com/examples/theme/floorSheet/index.html?theme=neo-theme-maryam-light"
+        },
+        {
+            "id": "floor-sheet-dark",
+            "title": "Where the curves cross",
+            "image": "images/floor-sheet-dark.jpg",
+            "alt": "The dark drawing shows the same geodesic study with its boundary angles, intersection marks and the corresponding curve ledger.",
+            "linkText": "Open Floor Sheet",
+            "theme": "neo-theme-maryam-dark",
+            "targetPath": "examples/theme/floorSheet/index.html",
+            "href": "https://neomjs.com/examples/theme/floorSheet/index.html?theme=neo-theme-maryam-dark"
+        },
+        {
+            "id": "note-g-light",
+            "title": "Compare the two readings",
+            "image": "images/note-g-light.jpg",
+            "alt": "Both runs of Ada Lovelace’s Note G have finished. The printed operand order yields −139/630 and the corrected order yields −1/30. The results occupy matching pans beside the table of operations.",
+            "linkText": "Open Note G",
+            "theme": "neo-theme-ada-light",
+            "targetPath": "examples/theme/noteG/index.html",
+            "href": "https://neomjs.com/examples/theme/noteG/index.html?theme=neo-theme-ada-light"
+        },
+        {
+            "id": "note-g-dark",
+            "title": "Trace the difference to operation 4",
+            "image": "images/note-g-dark.jpg",
+            "alt": "On the dark plate, operation 4 shows the printed division struck through beside its correction. Both final fractions remain visible so the swapped operands can be compared with their consequences.",
+            "linkText": "Open Note G",
+            "theme": "neo-theme-ada-dark",
+            "targetPath": "examples/theme/noteG/index.html",
+            "href": "https://neomjs.com/examples/theme/noteG/index.html?theme=neo-theme-ada-dark"
+        },
+        {
+            "id": "last-connection-light",
+            "title": "Eight minutes to change",
+            "image": "images/last-connection-light.jpg",
+            "alt": "The station desk pairs a timetable with the passenger’s connection. Eight minutes remain to change trains before the final departure.",
+            "linkText": "Open Last Connection",
+            "theme": "neo-theme-emmy-light",
+            "targetPath": "examples/theme/lastConnection/index.html",
+            "href": "https://neomjs.com/examples/theme/lastConnection/index.html?theme=neo-theme-emmy-light"
+        },
+        {
+            "id": "last-connection-dark",
+            "title": "The six-minute delay",
+            "image": "images/last-connection-dark.jpg",
+            "alt": "A six-minute arrival delay moves the interchange across midnight. The desk marks the connection missed and shows a three-minute shortfall after the walk.",
+            "linkText": "Open Last Connection",
+            "theme": "neo-theme-emmy-dark",
+            "targetPath": "examples/theme/lastConnection/index.html",
+            "href": "https://neomjs.com/examples/theme/lastConnection/index.html?theme=neo-theme-emmy-dark"
+        }
+    ]
+}

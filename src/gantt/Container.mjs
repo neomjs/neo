@@ -82,6 +82,13 @@ class Container extends SchedulerContainer {
          */
         baseCls: ['neo-gantt', 'neo-grid-container'],
         /**
+         * @member {Object} body={module:GanttBody}
+         * @reactive
+         */
+        body: {
+            module: GanttBody
+        },
+        /**
          * Dependency arithmetic and downstream cascade collaborator, normalized via
          * {@link Neo.util.ClassSystem#beforeSetInstance}. Pass `{module: CustomCascade}`, a class, or an instance;
          * `null` instantiates the default {@link Neo.gantt.Cascade} class (use {@link #cascadeDependencies} to disable edit cascades).
@@ -598,21 +605,6 @@ class Container extends SchedulerContainer {
         } finally {
             me._movingTask = previous
         }
-    }
-
-    /**
-     * @summary Creates the grid body that mounts the dependency layer.
-     * @param {Neo.gantt.Body|Object|null} value
-     * @returns {Neo.gantt.Body}
-     * @protected
-     */
-    beforeSetBody(value) {
-        const me = this;
-
-        return ClassSystemUtil.beforeSetInstance(value, GanttBody, {
-            flex : 1, gridContainer: me, parentId: me.id, store: me.store,
-            theme: me.theme, useInternalId: me.useInternalId
-        })
     }
 
     /**

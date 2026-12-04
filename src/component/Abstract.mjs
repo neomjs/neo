@@ -74,6 +74,8 @@ class Abstract extends Base {
         /**
          * Text direction attribute (`'ltr'`, `'rtl'`, or `'auto'`) applied to this component's VDOM root.
          * `null` leaves the attribute unset so direction inherits from the host document or ancestor.
+         * When configured explicitly on an overlay rendered outside its locale owner's DOM root, this
+         * value wins over the locale provider's derived direction.
          * @member {String|null} dir_=null
          * @reactive
          */
@@ -97,6 +99,8 @@ class Abstract extends Base {
         },
         /**
          * BCP 47 language attribute applied to this component's VDOM root (never mutates `document.documentElement`).
+         * When configured explicitly on an overlay rendered outside its locale owner's DOM root, this
+         * value wins over the locale provider's derived language.
          * @member {String|null} lang_=null
          * @reactive
          */
@@ -177,6 +181,12 @@ class Abstract extends Base {
     }
 
     /**
+     * Locale provider currently mirroring derived `lang`/`dir` attributes onto this component's root.
+     * @member {Neo.localization.Provider|null} #attributeLocaleProvider=null
+     * @private
+     */
+    #attributeLocaleProvider = null
+    /**
      * True once this component has rendered at least one VDOM `i18n` pseudo-attribute declaration.
      * @member {Boolean} hasVdomI18n=false
      * @protected
@@ -201,6 +211,13 @@ class Abstract extends Base {
      * @private
      */
     #registeredLocaleProvider = null
+    /**
+     * Last owning locale provider resolved for this localized component, used to fire `onLocaleChange` when
+     * reparenting or swapping providers moves an already-constructed component under a different locale owner.
+     * @member {Neo.localization.Provider|null|undefined} #resolvedLocaleOwner=undefined
+     * @private
+     */
+    #resolvedLocaleOwner = undefined
 
     /**
      * Convenience shortcut to access the App this component belongs to
@@ -358,13 +375,7 @@ class Abstract extends Base {
      * @protected
      */
     afterSetLocaleProvider(value, oldValue) {
-        let me = this;
-
-        if (value && me.#ownsLocaleProvider) {
-            value.syncComponentLocaleAttributes()
-        }
-
-        me.syncLocaleRegistration(true)
+        this.syncLocaleRegistration(true)
     }
 
     /**
@@ -591,32 +602,53 @@ class Abstract extends Base {
     /**
      * Find an instance stored inside a config via optionally passing a ntype.
      * Returns this[configName] or the closest parent component with a match.
-     * Used by getController() & getStateProvider()
+     * Used by getController(), getStateProvider() & getLocaleProvider()
      * @param {String} configName
      * @param {String} [ntype]
      * @returns {Neo.core.Base|null}
      */
     getConfigInstanceByNtype(configName, ntype) {
-        let me                = this,
-            config            = me[configName],
-            {parentComponent} = me;
+        let current = this,
+            slow    = this,
+            step    = false;
 
-        if (config && (!ntype || ntype === config.ntype)) {
-            return config
-        }
+        while (current) {
+            let config = current[configName];
 
-        if (!parentComponent && me.parentId) {
-            parentComponent = me.parent || Neo.get(me.parentId);
-        }
+            if (config && (!ntype || ntype === config.ntype)) {
+                return config
+            }
 
-        if (parentComponent) {
-            if (parentComponent === me) {
-                console.error('Circular parent reference detected', me.id);
+            let next = current.parentComponent;
+
+            if (!next && current.parentId && current.parentId !== 'document.body') {
+                next = current.parent || Neo.get(current.parentId)
+            }
+
+            if (!next) {
                 return null
             }
 
-            // todo: We need ?. until functional.component.Base supports controllers
-            return parentComponent.getConfigInstanceByNtype?.(configName, ntype)
+            if (next === current) {
+                console.error('Circular parent reference detected', current.id);
+                return null
+            }
+
+            current = next;
+
+            if (step) {
+                slow = slow.parentComponent || (
+                    slow.parentId && slow.parentId !== 'document.body'
+                        ? (slow.parent || Neo.get(slow.parentId))
+                        : null
+                );
+
+                if (slow === current) {
+                    return null
+                }
+            }
+
+            step = !step
         }
 
         return null
@@ -843,16 +875,59 @@ class Abstract extends Base {
     }
 
     /**
-     * Synchronizes this component's membership in its current owning locale provider's `Set<Component>`,
-     * optionally cascading to descendants when reparenting or swapping providers.
-     * @param {Boolean} [cascade=false] True to re-synchronize all descendant components as well
+     * Synchronizes derived root `lang` and `dir` attributes for this component through the owning
+     * locale provider instance, clearing previously applied attributes when switching or detaching.
+     * @param {Neo.localization.Provider|null} provider Active locale owner, or `null` to clear derived attributes
+     * @param {Object}                         [options={}]
+     * @param {Boolean}                        [options.silent=false] True applies updates without triggering a VDOM flush
+     * @protected
+     */
+    syncLocaleAttributes(provider, options={}) {
+        let me           = this,
+            prevProvider = me.#attributeLocaleProvider,
+            nextProvider = provider && !provider.isDestroyed ? provider : null,
+            prevDir      = me.dir,
+            prevLang     = me.lang;
+
+        if (prevProvider && prevProvider !== nextProvider) {
+            me.#attributeLocaleProvider = null;
+            prevProvider.clearTargetLocaleAttributes(me, nextProvider ? {silent: true} : options)
+        }
+
+        if (nextProvider) {
+            me.#attributeLocaleProvider = nextProvider;
+            nextProvider.syncTargetLocaleAttributes(me, options)
+        }
+
+        if (!options.silent && me.mounted && !me.needsVdomUpdate && (me.lang !== prevLang || me.dir !== prevDir)) {
+            me.update()
+        }
+    }
+
+    /**
+     * Synchronizes this component's membership in its current owning locale provider's `Set<Component>`
+     * and mirrors the owner's `lang` and effective `dir` when rendered outside its DOM root, optionally
+     * cascading through owned descendants (including detached overlays) on reparenting or provider swaps.
+     * @param {Boolean} [cascade=false] True to re-synchronize all owned descendant components as well
      * @protected
      */
     syncLocaleRegistration(cascade=false) {
-        let me           = this,
-            isLocalized  = Boolean(me.localized || me.hasVdomI18n),
-            nextProvider = (!me.isDestroyed && isLocalized) ? me.getLocaleProvider() : null,
-            prevProvider = me.#registeredLocaleProvider;
+        let me                 = this,
+            isLocalized        = Boolean(me.localized || me.hasVdomI18n),
+            needsAttributeSync = Boolean(
+                me.parentId === 'document.body' ||
+                me.floating ||
+                me.localeProvider ||
+                me.#attributeLocaleProvider
+            ),
+            resolvedProvider   = (!me.isDestroyed && !me.isDestroying && (isLocalized || needsAttributeSync))
+                ? me.getLocaleProvider()
+                : null,
+            validProvider      = resolvedProvider && !resolvedProvider.isDestroyed
+                ? resolvedProvider
+                : null,
+            nextProvider       = isLocalized ? validProvider : null,
+            prevProvider       = me.#registeredLocaleProvider;
 
         if (prevProvider && prevProvider !== nextProvider) {
             prevProvider.unregisterComponent(me);
@@ -864,13 +939,42 @@ class Abstract extends Base {
             me.#registeredLocaleProvider = nextProvider
         }
 
-        if (cascade && !me.isDestroyed) {
-            let children = ComponentManager.getChildComponents(me),
-                i        = 0,
-                len      = children.length;
+        if (needsAttributeSync && !me.isDestroyed && !me.isDestroying) {
+            let nextAttrProvider = validProvider?.isLocaleAttributeTarget(me) ? validProvider : null;
 
-            for (; i < len; i++) {
-                children[i].syncLocaleRegistration?.(false)
+            me.syncLocaleAttributes(nextAttrProvider)
+        }
+
+        if (isLocalized && !me.isDestroying && !me.isDestroyed) {
+            let lastOwner = me.#resolvedLocaleOwner;
+
+            me.#resolvedLocaleOwner = nextProvider;
+
+            if (lastOwner !== undefined && lastOwner !== nextProvider && me.isConstructed) {
+                me.onLocaleChange({
+                    dir     : nextProvider?.getEffectiveDir() ?? null,
+                    locale  : nextProvider?.getLocale() ?? (Catalog.normalizeLocale(Neo.config.locale) || 'en'),
+                    provider: nextProvider,
+                    reason  : 'owner'
+                })
+            }
+        }
+
+        if (cascade && !me.isDestroyed) {
+            let queue   = [...ComponentManager.getOwnedChildren(me)],
+                visited = new Set([me]),
+                child;
+
+            while (queue.length > 0) {
+                child = queue.shift();
+
+                if (!child || child.isDestroyed || visited.has(child)) {
+                    continue
+                }
+
+                visited.add(child);
+                child.syncLocaleRegistration?.(false);
+                queue.push(...ComponentManager.getOwnedChildren(child))
             }
         }
     }
@@ -946,12 +1050,18 @@ class Abstract extends Base {
      * @protected
      */
     unregisterFromLocaleProvider() {
-        let me       = this,
-            provider = me.#registeredLocaleProvider;
+        let me           = this,
+            provider     = me.#registeredLocaleProvider,
+            attrProvider = me.#attributeLocaleProvider;
 
         if (provider) {
             me.#registeredLocaleProvider = null;
             provider.unregisterComponent(me)
+        }
+
+        if (attrProvider) {
+            me.#attributeLocaleProvider = null;
+            attrProvider.detachAttributeTarget(me)
         }
     }
 }

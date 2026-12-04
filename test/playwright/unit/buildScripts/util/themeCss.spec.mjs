@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 
 import {
     resolveThemeClassMap,
+    resolveThemeFaces,
     resolveThemeSchemes,
     skippedCssFolders
 } from '../../../../../buildScripts/util/themeCss.mjs';
@@ -83,6 +84,108 @@ test.describe('themeCss — resolveThemeSchemes', () => {
         expect(resolveThemeSchemes({cssRoots: [pkg, workspace], themes})).toEqual({});
 
         [pkg, workspace].forEach(root => fs.rmSync(root, {recursive: true, force: true}))
+    })
+});
+
+/**
+ * @summary Unit suite for `resolveThemeFaces`: the shipped face files each theme's text roles name, which a
+ * window's boot preloads for the theme it paints first.
+ */
+test.describe('themeCss — resolveThemeFaces', () => {
+    test('reads the shipped faces of each Engine theme\'s roles, and none for a face the Engine does not ship', () => {
+        const themes = resolveThemeClassMap({cssRoots: [cssRoot], includeWorkspaceMap: false}),
+              fonts  = resolveThemeFaces({cssRoots: [cssRoot], themes}),
+              sans   = 'resources/fonts/source-sans-3/source-sans-3-latin.woff2';
+
+        expect(fonts['neo-theme-neo-dark']).toEqual({
+            display: [sans],
+            mono   : ['resources/fonts/source-code-pro/source-code-pro-latin.woff2'],
+            sans   : [sans]
+        });
+        // A role's first family is the one the browser tries: Plex, not its Source Sans 3 fallback
+        expect(fonts['neo-theme-grace-light']).toEqual({
+            display: ['resources/fonts/ibm-plex-sans/ibm-plex-sans-latin.woff2'],
+            mono   : ['resources/fonts/ibm-plex-mono/ibm-plex-mono-latin-400.woff2'],
+            sans   : ['resources/fonts/ibm-plex-sans/ibm-plex-sans-latin.woff2']
+        });
+        // Classic and Material name faces the Engine does not ship; Mnemosyne's display face loads from elsewhere
+        expect(fonts['neo-theme-light']).toBeUndefined();
+        expect(fonts['neo-theme-material-dark']).toBeUndefined();
+        expect(fonts['neo-theme-mnemosyne-light']).toEqual({
+            mono: ['resources/fonts/source-code-pro/source-code-pro-latin.woff2'],
+            sans: [sans]
+        })
+    });
+
+    test('takes the upright Latin file at weight 400 from the faces of the roots in override order', () => {
+        const [pkg, workspace] = ['pkg', 'workspace'].map(name => fs.mkdtempSync(path.join(os.tmpdir(), `theme-faces-${name}-`))),
+              write            = (root, file, css) => {
+                  fs.mkdirSync(path.dirname(path.join(root, file)), {recursive: true});
+                  fs.writeFileSync(path.join(root, file), css)
+              },
+              face             = (family, file, {range='U+0000-00FF, U+2000-206F', style='normal', weight='100 900'} = {}) =>
+                  `@font-face {font-family: '${family}'; font-style: ${style}; font-weight: ${weight}; ` +
+                  `src: url('../../resources/fonts/${file}') format('woff2'); unicode-range: ${range};}`,
+              themes           = {'neo-theme-sea-dark': ['theme-sea'], 'neo-theme-sea-light': ['theme-sea']};
+
+        write(pkg, 'src/Global.css', [
+            face('Brand Sans', 'brand-sans/brand-sans-latin-ext.woff2', {range: 'U+0100-02BA'}),
+            face('Brand Sans', 'brand-sans/brand-sans-latin-italic.woff2', {style: 'italic'}),
+            face('Brand Sans', 'brand-sans/brand-sans-latin.woff2'),
+            face('Brand Mono', 'brand-mono/brand-mono-latin-600.woff2', {weight: '600'}),
+            face('Brand Mono', 'brand-mono/brand-mono-latin-400.woff2', {weight: '400'})
+        ].join('\n'));
+        write(pkg, 'theme-sea/Global.css', [
+            '.neo-theme-sea-light, .neo-theme-sea-dark {',
+            '    --neo-font-family-sans   : "Brand Sans", system-ui, sans-serif;',
+            '    --neo-font-family-display: var(--neo-font-family-sans);',
+            '    --neo-font-family-mono   : Brand Mono, monospace;',
+            '}'
+        ].join('\n'));
+
+        const shipped = {
+            display: ['resources/fonts/brand-sans/brand-sans-latin.woff2'],
+            mono   : ['resources/fonts/brand-mono/brand-mono-latin-400.woff2'],
+            sans   : ['resources/fonts/brand-sans/brand-sans-latin.woff2']
+        };
+
+        expect(resolveThemeFaces({cssRoots: [pkg], themes})).toEqual({'neo-theme-sea-dark': shipped, 'neo-theme-sea-light': shipped});
+
+        // A workspace src/Global.css replaces the package's, so only the faces it declares ship
+        write(workspace, 'src/Global.css', face('Brand Mono', 'brand-mono/brand-mono-latin.woff2', {weight: '300 700'}));
+
+        const mono = {mono: ['resources/fonts/brand-mono/brand-mono-latin.woff2']};
+
+        expect(resolveThemeFaces({cssRoots: [pkg, workspace], themes})).toEqual({'neo-theme-sea-dark': mono, 'neo-theme-sea-light': mono});
+
+        [pkg, workspace].forEach(root => fs.rmSync(root, {recursive: true, force: true}))
+    });
+
+    test('reads the same faces whatever order the filesystem lists folders in', () => {
+        const root          = fs.mkdtempSync(path.join(os.tmpdir(), 'theme-faces-order-')),
+              {readdirSync} = fs,
+              themes        = {'neo-theme-sea-light': ['theme-sea'], 'neo-theme-tide-light': ['theme-tide']};
+
+        // Two folders declare one family, each with its own file
+        for (const name of ['sea', 'tide']) {
+            fs.mkdirSync(path.join(root, `theme-${name}`));
+            fs.writeFileSync(path.join(root, `theme-${name}/Global.css`),
+                `.neo-theme-${name}-light {--neo-font-family-sans: 'Brand Sans', sans-serif}\n` +
+                `@font-face {font-family: 'Brand Sans'; src: url('../../resources/fonts/brand-sans/${name}.woff2') format('woff2');}`)
+        }
+
+        const listed = resolveThemeFaces({cssRoots: [root], themes});
+
+        expect(listed['neo-theme-sea-light'].sans, 'both folders count').toHaveLength(2);
+
+        fs.readdirSync = (...args) => readdirSync(...args).reverse();
+
+        try {
+            expect(resolveThemeFaces({cssRoots: [root], themes})).toEqual(listed)
+        } finally {
+            fs.readdirSync = readdirSync;
+            fs.rmSync(root, {recursive: true, force: true})
+        }
     })
 });
 

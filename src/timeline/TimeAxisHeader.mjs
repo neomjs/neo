@@ -500,6 +500,11 @@ class TimeAxisHeader extends Component {
         me.#gridCleanups.forEach(cleanup => cleanup());
         me.#gridCleanups = [];
 
+        if (gridContainer) {
+            gridContainer.on('bodiesChange', me.onBodiesChange, me);
+            me.#gridCleanups.push(() => gridContainer.un('bodiesChange', me.onBodiesChange, me))
+        }
+
         if (toolbar instanceof Component) {
             me.scrollLeft = toolbar.scrollLeft || 0;
 
@@ -673,6 +678,15 @@ class TimeAxisHeader extends Component {
             timeAxis          : this.timeAxis,
             viewportWidth
         })
+    }
+
+    /**
+     * @summary Rebinds body and scrollbar observers and re-projects ticks when the grid's installed body regions change.
+     * @protected
+     */
+    onBodiesChange() {
+        this.bindGridContext();
+        this.project()
     }
 
     /**

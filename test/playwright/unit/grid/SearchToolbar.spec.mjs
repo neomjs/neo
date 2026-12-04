@@ -10,7 +10,11 @@ setup({
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
+import Catalog        from '../../../../src/localization/Catalog.mjs';
+import Container      from '../../../../src/container/Base.mjs';
+import de             from '../../../../src/localization/catalogs/de.mjs';
 import Grid           from '../../../../src/grid/Container.mjs';
+import LocaleProvider from '../../../../src/localization/Provider.mjs';
 import SearchToolbar  from '../../../../src/grid/SearchToolbar.mjs';
 import SearchFilter   from '../../../../src/collection/SearchFilter.mjs';
 import Store          from '../../../../src/data/Store.mjs';
@@ -647,5 +651,214 @@ test.describe('Grid record search toolbar', () => {
         expect(recreatedGrid.searchToolbar.getSearchFilter()).toBe(secondFilter);
         expect(recreatedGrid.searchToolbar.getItem('query').value).toBe('retry');
         expect(ids(firstStore)).toEqual([101, 102, 103])
+    });
+
+    test('the German bundle covers each English toolbar message and keeps its named arguments', () => {
+        const messages = SearchToolbar.i18n;
+
+        expect(Object.keys(de).sort()).toEqual(Object.keys(messages).sort());
+        for (const [id, entry] of Object.entries(messages)) {
+            const params = Catalog.extractParamNames(entry.default).sort();
+
+            expect(entry.context.trim(), id).not.toBe('');
+            expect((entry.params ?? []).slice().sort(), id).toEqual(params);
+            expect(typeof de[id], id).toBe('string');
+            expect(de[id].trim(), id).not.toBe('');
+            expect(Catalog.extractParamNames(de[id]).sort(), id).toEqual(params)
+        }
+    });
+
+    test('resolves all visible and accessible strings via Catalog/Provider and reconciles filter chips in place', async () => {
+        const germanCatalog = {
+            ...de,
+            'neo.grid.searchToolbar.chip.label'          : '{column} = {value}',
+            'neo.grid.searchToolbar.scope.fieldSeparator': ' · '
+        };
+
+        // Control-owned defaults and translator context are registered in Catalog manifest
+        const manifestEntries = Catalog.getManifest().filter(entry => entry.id.startsWith('neo.grid.searchToolbar.'));
+        expect(manifestEntries.length).toBe(Object.keys(SearchToolbar.i18n).length);
+        expect(manifestEntries.every(entry => entry.owner === 'Neo.grid.SearchToolbar' && entry.context.length > 0)).toBe(true);
+        expect(manifestEntries.find(entry => entry.id === 'neo.grid.searchToolbar.chip.remove')).toMatchObject({
+            default: 'Remove {column} filter',
+            params : ['column']
+        });
+
+        const store = await storeFor({
+                model: {module: Model, fields: [
+                    {name: 'id', type: 'Int'}, {name: 'state', type: 'String'},
+                    {name: 'title', type: 'String'}, {name: 'summary', type: 'String'},
+                    {name: 'area', type: 'String'}, {name: 'opened', type: 'Date'}
+                ]},
+                data   : rows.map(row => ({...row, opened: new Date('2026-10-16T00:00:00Z')})),
+                filters: [
+                    {ownerRole: 'application', filterBy: ({item}) => item.id !== 999},
+                    {ownerRole: 'application', property: 'state', value: 'open'},
+                    {ownerRole: 'header-inline', property: 'title', operator: 'like', value: 'Falcon'}
+                ]
+            }),
+            provider = create(LocaleProvider, {
+                catalogs: {
+                    de     : germanCatalog,
+                    'de-AT': {'neo.grid.searchToolbar.clear': 'Filter leeren (AT)'}
+                },
+                locale: 'en'
+            }),
+            grid = await initializedGridFor(store, {
+                columns: [
+                    {dataField: 'title', text: 'Title', width: 160},
+                    {dataField: 'state', text: '', width: 100},
+                    {dataField: 'opened', text: 'Opened', width: 120}
+                ],
+                localeProvider: provider,
+                searchToolbar : {}
+            }),
+            toolbar     = grid.searchToolbar,
+            query       = toolbar.getItem('query'),
+            caseButton  = toolbar.getItem('case'),
+            scopeButton = toolbar.getItem('scope'),
+            clearButton = toolbar.getItem('clear'),
+            entries     = toolbar.getItem('entries');
+
+        toolbar.writeSearch({value: 'Falcon', caseSensitive: true});
+        toolbar.updateScopeMenu();
+        await scopeButton.menuListReady;
+
+        // Initial English state & chip reference before switch
+        expect(query.labelText).toBe('Search records');
+        expect(query.placeholderText).toBe('Search records');
+        expect(query.getInputEl()['aria-label']).toBe('Search records');
+        expect(caseButton.text).toBe('Aa');
+        expect(caseButton.ariaLabel).toBe('Match case');
+        expect(caseButton.tooltip.text).toBe('Match case');
+        expect(caseButton.pressed).toBe(true);
+        expect(scopeButton.text).toBe('Grid columns');
+        expect(clearButton.text).toBe('Clear filters');
+
+        const chipBefore        = entries.items.find(item => item.ariaLabel === 'Remove Title filter');
+        const restrictionBefore = entries.items.find(item => item.text === 'Application restriction');
+        expect(chipBefore).toBeTruthy();
+        expect(restrictionBefore).toBeTruthy();
+
+        // Live switch en -> de-AT (regional fallback + app-exact clear override)
+        provider.locale = 'de-AT';
+
+        expect(query.value).toBe('Falcon');
+        expect(query.labelText).toBe('Datensätze durchsuchen');
+        expect(query.placeholderText).toBe('Datensätze suchen');
+        expect(query.getInputEl()['aria-label']).toBe('Datensätze durchsuchen');
+        expect(caseButton.text).toBe('Gg');
+        expect(caseButton.ariaLabel).toBe('Groß-/Kleinschreibung beachten');
+        expect(caseButton.vdom['aria-label']).toBe('Groß-/Kleinschreibung beachten');
+        expect(caseButton.tooltip.text).toBe('Groß-/Kleinschreibung beachten');
+        expect(caseButton.pressed).toBe(true);
+        expect(scopeButton.text).toBe('Tabellenspalten');
+        expect(clearButton.text).toBe('Filter leeren (AT)');
+
+        // Filter chip & restriction reconciled IN PLACE (exact same component instances & ids!)
+        const chipAfter = entries.items.find(item => item.id === chipBefore.id);
+        expect(chipAfter).toBe(chipBefore);
+        expect(chipAfter.text).toBe('Title = Falcon');
+        expect(chipAfter.ariaLabel).toBe('Filter Title entfernen');
+        expect(chipAfter.vdom['aria-label']).toBe('Filter Title entfernen');
+
+        const restrictionAfter = entries.items.find(item => item.id === restrictionBefore.id);
+        expect(restrictionAfter).toBe(restrictionBefore);
+        expect(restrictionAfter.text).toBe('Anwendungsbeschränkung');
+        expect(entries.items.some(item => item.text === 'Anwendungsbeschränkung: state')).toBe(true);
+
+        // Initialized scope menuList refreshed synchronously on locale switch
+        const menuTexts = scopeButton.menuList.items.map(item => item.text).filter(Boolean);
+        expect(menuTexts).toContain('Tabellenspalten');
+        expect(menuTexts).toContain('Alle Datensatzfelder');
+        expect(menuTexts).toContain('Durchsucht auch Felder, die in dieser Tabelle nicht angezeigt werden');
+        expect(menuTexts).toContain('Unbenannte Spalte');
+        expect(menuTexts).toContain('Opened (nicht durchsuchbar)');
+        expect(menuTexts).toContain('Suche in: Title · Unbenannte Spalte');
+
+        // Multi-field count, record field fallback, status notices, and refusal notices all localize
+        toolbar.writeSearch({fields: ['title', 'summary']});
+        expect(scopeButton.text).toBe('Ausgewählte Felder (2)');
+        toolbar.updateScopeMenu();
+        expect(scopeButton.menuList.items.some(item => item.text === 'Suche in: Title · Datensatzfeld: summary')).toBe(true);
+
+        toolbar.writeSearch({fields: ['summary']});
+        expect(scopeButton.text).toBe('Datensatzfeld: summary');
+
+        toolbar.writeSearch({value: '   '});
+        expect(entries.items.some(item => item.text === 'Suchbegriff eingeben')).toBe(true);
+
+        toolbar.getSearchFilter().disabled = true;
+        expect(entries.items.some(item => item.text === 'Suche wurde von der Anwendung deaktiviert')).toBe(true);
+        toolbar.getSearchFilter().disabled = false;
+
+        toolbar.writeSearch({fields: []});
+        expect(scopeButton.text).toBe('Keine Suchfelder');
+        expect(entries.items.some(item => item.text === 'Kein Feld ist durchsuchbar')).toBe(true);
+        toolbar.updateScopeMenu();
+        expect(scopeButton.menuList.items.some(item => item.text === 'Suche in: keine')).toBe(true);
+
+        toolbar.writeSearch({fields: ['missing']});
+        expect(entries.items.some(item => item.text === 'Das ausgewählte Suchfeld ist nicht mehr verfügbar')).toBe(true);
+    });
+
+    test('preserves partial app overrides across locale switches and syncs on dynamic adoption', async () => {
+        Catalog.clearEngineCatalogs();
+        Catalog.registerEngineCatalog('de', {
+            'neo.grid.searchToolbar.case.tooltip'     : 'Engine DE Groß-/Kleinschreibung',
+            'neo.grid.searchToolbar.clear'            : 'Engine DE Filter leeren',
+            'neo.grid.searchToolbar.query.label'      : 'Engine DE Datensätze durchsuchen',
+            'neo.grid.searchToolbar.query.placeholder': 'Engine DE Datensätze suchen',
+            'neo.grid.searchToolbar.scope.columns'    : 'Engine DE Spalten'
+        });
+
+        try {
+            const store    = await storeFor(),
+                  provider = create(LocaleProvider, {
+                      catalogs: {
+                          de: {'neo.grid.searchToolbar.clear': 'App DE Filter löschen'}
+                      },
+                      locale: 'en'
+                  }),
+                  grid = await initializedGridFor(store, {
+                      localeProvider: provider,
+                      searchToolbar : {
+                          i18nOverrides: {
+                              'neo.grid.searchToolbar.query.placeholder': 'Find bookings'
+                          }
+                      }
+                  }),
+                  toolbar = grid.searchToolbar,
+                  query   = toolbar.getItem('query');
+
+            expect(query.placeholderText).toBe('Find bookings');
+            expect(query.getInputEl()['aria-label']).toBe('Search records');
+
+            provider.locale = 'de-AT';
+
+            // Level-1 instance override survives switch; Level-3 app-base beats Engine; untouched keys use Level-5 Engine base
+            expect(query.placeholderText).toBe('Find bookings');
+            expect(query.labelText).toBe('Engine DE Datensätze durchsuchen');
+            expect(query.getInputEl()['aria-label']).toBe('Engine DE Datensätze durchsuchen');
+            expect(toolbar.getItem('clear').text).toBe('App DE Filter löschen');
+            expect(toolbar.getItem('scope').text).toBe('Engine DE Spalten');
+            expect(toolbar.getItem('case').tooltip.text).toBe('Engine DE Groß-/Kleinschreibung');
+
+            // Standalone toolbar adopted into a German container refreshes immediately
+            const adoptedStore = await storeFor(),
+                  standalone   = await toolbarFor(adoptedStore),
+                  germanHost   = create(Container, {
+                      appName,
+                      localeProvider: {locale: 'de'},
+                      items         : []
+                  });
+
+            expect(standalone.getItem('scope').text).toBe('All record fields');
+            germanHost.add(standalone);
+            expect(standalone.getItem('clear').text).toBe('Engine DE Filter leeren');
+            expect(standalone.getItem('case').tooltip.text).toBe('Engine DE Groß-/Kleinschreibung');
+        } finally {
+            Catalog.clearEngineCatalogs()
+        }
     });
 });

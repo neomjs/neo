@@ -66,6 +66,13 @@ test.describe('Neo.core.Util style helpers', () => {
         expect(Util.createStyles(style)).toBe('--brandTint:red;--brand-tint:blue;background-color:white;')
     });
 
+    test('createStyleObject keeps vendor-prefixed property names as written', () => {
+        const style = Util.createStyleObject('display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical');
+
+        expect(style).toEqual({display: '-webkit-box', '-webkit-line-clamp': 2, '-webkit-box-orient': 'vertical'});
+        expect(Util.createStyles(style)).toBe('display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;')
+    });
+
     test('createStyleObject patterns are static members', () => {
         expect("a: url('x;y'); b: 1".split(Util.styleDeclarationRegEx)).toEqual(["a: url('x;y')", ' b: 1']);
         expect('a: http://x'.split(Util.stylePropertyRegEx)).toEqual(['a', ' http://x', '']);

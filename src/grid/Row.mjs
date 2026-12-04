@@ -93,7 +93,7 @@ class Row extends Component {
     afterExecuteVdomUpdate() {
         let gridBody = this.parent;
 
-        gridBody?.rowGeometry && gridBody.gridContainer.view.scheduleRowMeasure()
+        gridBody?.rowGeometry && gridBody.gridContainer.view.fire('rowMeasureRequest')
     }
 
     /**
@@ -407,8 +407,32 @@ class Row extends Component {
         if (!record) {
             // Only the record claim goes, never the `data` object: `rowId` identifies the pool
             // SLOT, which the row still is once its record is gone, and pooled updates need it.
+            // Withdraw only what selection writers painted so hidden pool slots never match
+            // `.neo-selected` or report `aria-selected="true"` while renderer classes stay intact.
             // Staged either way — under `silent`, nothing below reaches the browser from here.
+            let view               = gridContainer?.view,
+                selectionModel     = view?.selectionModel ?? null,
+                cellSelectionModel = view?.cellSelectionModel ?? null,
+                selectedColumns    = selectionModel?.selectedColumns,
+                selectedColCls     = selectionModel?.selectedColumnCellCls || 'neo-selected';
+
             delete vdom.data?.recordId;
+
+            view?.rowSelectionModel ? view.rowSelectionModel.applyRowSelection(me, null) : delete vdom['aria-selected'];
+
+            if (Array.isArray(vdom.cn)) {
+                for (let cell of vdom.cn) {
+                    if (cell) {
+                        let field = cell.data?.field;
+
+                        cellSelectionModel?.applyCellSelection(cell, null, field);
+
+                        if (Array.isArray(cell.cls) && selectedColumns?.includes(field)) {
+                            NeoArray.remove(cell.cls, selectedColCls)
+                        }
+                    }
+                }
+            }
 
             vdom.style = {display: 'none'};
             silent ? (gridBody && (gridBody.hasSilentVdomChanges = true)) : me.update();
@@ -433,13 +457,15 @@ class Row extends Component {
             cache          = {ariaColumnOffset, cellSelectionModel, colspanField, columnPositions, editSession, editsCells, gridBody, gridContainer, highlightModifiedCells, selectionModel, store};
 
         me.renderedPageOffset = gridBody.pageOffset;
+        const rowHeight = me.getRowHeight(rowIndex) + 'px';
 
         Object.assign(vdom, {
             data : {recordId, rowId: rowIndex},
             // Content-sized rows take height and offset from the view's geometry, fixed rows multiply
             style: {
                 display  : null, // Reset display in case it was hidden
-                height   : me.getRowHeight(rowIndex) + 'px',
+                height   : rowHeight,
+                '--neo-grid-row-cell-height': rowHeight,
                 transform: me.getRowTransform(gridBody.getRowOffset(rowIndex))
             }
         });
@@ -493,19 +519,10 @@ class Row extends Component {
             rowCls.push('neo-even')
         }
 
-        let selectedRows = gridContainer?.view?.selectedRows;
-
-        if (selectedRows?.length > 0 && selectedRows.includes(recordId)) {
-            rowCls.push('neo-selected');
-            ariaRow ? (vdom['aria-selected'] = true) : delete vdom['aria-selected'];
-            // Note: fire('select') should ideally be handled by the SelectionModel observing the store/records,
-            // or we keep it here but suppress events during rendering if needed.
-            // gridContainer.fire('select', {record})
-        } else {
-            delete vdom['aria-selected']
-        }
-
         vdom.cls = rowCls;
+
+        // The View's row model writes its own answer, as on a granular repaint
+        view?.rowSelectionModel ? view.rowSelectionModel.applyRowSelection(me, record) : delete vdom['aria-selected'];
 
         let countPositions      = columnPositions.getCount(),
             columnItems         = columns._items,

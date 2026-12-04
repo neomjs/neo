@@ -547,6 +547,9 @@ class Column extends BaseColumn {
             return
         }
 
+        gridContainer.on('bodiesChange', me.onBodiesChange, me);
+        me.#gridCleanups.push(() => gridContainer.un('bodiesChange', me.onBodiesChange, me));
+
         const header = me.headerComponent;
 
         if (header) {
@@ -1121,6 +1124,14 @@ class Column extends BaseColumn {
             timeAxis          : this.timeAxis,
             viewportWidth
         })
+    }
+
+    /**
+     * @summary Rebinds body and scrollbar observers when the grid's installed body regions change.
+     * @protected
+     */
+    onBodiesChange() {
+        this.bindGridContext()
     }
 
     /**

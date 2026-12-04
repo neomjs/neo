@@ -1,16 +1,17 @@
-import BaseContainer from '../../container/Base.mjs';
-import GroupRow      from './GroupRow.mjs';
-import VNodeUtil     from '../../util/VNode.mjs';
+import BaseContainer   from '../../container/Base.mjs';
+import ClassSystemUtil from '../../util/ClassSystem.mjs';
+import GroupRow        from './GroupRow.mjs';
+import Toolbar         from './Toolbar.mjs';
+import VNodeUtil       from '../../util/VNode.mjs';
 
 /**
  * @summary The dedicated orchestrator for a grid's header region within the multi-body architecture.
  *
  * `Neo.grid.header.Wrapper` is the header-side counterpart to {@link Neo.grid.View} (which owns the bodies).
- * It is strictly responsible for the lifecycle of the up-to-three header toolbars of a multi-body grid:
+ * It creates and owns all up-to-three header toolbars of a multi-body grid from {@link Neo.grid.Container#headerToolbar}:
  *
  * 1. `headerStart` — the locked-start toolbar (created on demand, owned here).
- * 2. `headerToolbar` — the scrollable centre toolbar (owned as a reactive config by {@link Neo.grid.Container},
- *    placed into this Wrapper for layout).
+ * 2. `headerToolbar` — the scrollable centre toolbar (created and owned here).
  * 3. `headerEnd` — the locked-end toolbar (created on demand, owned here).
  *
  * Extracting this responsibility out of `grid.Container` removes header instantiation and column-button
@@ -43,7 +44,7 @@ class Wrapper extends BaseContainer {
         flex: 'none',
         /**
          * Back-reference to the owning grid.Container (the macro layer). The Wrapper reaches up to the
-         * container for the column distribution and the centre `headerToolbar` it does not own.
+         * container for the column distribution and raw `headerToolbar` config.
          * @member {Neo.grid.Container|null} gridContainer=null
          */
         gridContainer: null,
@@ -68,6 +69,12 @@ class Wrapper extends BaseContainer {
          * @protected
          */
         headerStart: null,
+        /**
+         * The scrollable center header toolbar. Created from the grid's `headerToolbar` config and owned by this Wrapper.
+         * @member {Neo.grid.header.Toolbar|null} headerToolbar=null
+         * @protected
+         */
+        headerToolbar: null,
         /**
          * @member {Object} layout={ntype:'hbox',align:'stretch'}
          * @protected
@@ -143,7 +150,7 @@ class Wrapper extends BaseContainer {
         };
 
         applyRegion(lockedStartColumns, me.headerStart);
-        applyRegion(centerColumns,      me.gridContainer.headerToolbar);
+        applyRegion(centerColumns,      me.headerToolbar);
         applyRegion(lockedEndColumns,   me.headerEnd);
 
         // Re-homed and shifted buttons, and every button after a region count changes, re-sync
@@ -188,7 +195,7 @@ class Wrapper extends BaseContainer {
         let me = this;
 
         return me.headerStart?.getColumn(dataField) ||
-               me.gridContainer.headerToolbar?.getColumn(dataField) ||
+               me.headerToolbar?.getColumn(dataField) ||
                me.headerEnd?.getColumn(dataField) ||
                null
     }
@@ -201,37 +208,66 @@ class Wrapper extends BaseContainer {
     getToolbars() {
         let me = this;
 
-        return [me.headerStart, me.gridContainer.headerToolbar, me.headerEnd].filter(Boolean)
+        return [me.headerStart, me.headerToolbar, me.headerEnd].filter(Boolean)
     }
 
     /**
-     * Creates, updates or destroys the locked-start and locked-end header toolbars to match the current
-     * locked-column state, refreshes the centre toolbar buttons, and (re)assembles all toolbars into this
-     * Wrapper in left-to-right order. Invoked by {@link Neo.grid.Container#createOrUpdateSubGrids}.
+     * @summary Creates one header toolbar from the grid's `headerToolbar` config for the given region.
+     *
+     * An `id` or `reference` in the grid's `headerToolbar` config names the center toolbar only; locked
+     * toolbars receive fresh ids and no reference.
+     * @param {Object[]} items
+     * @param {'start'|'end'|null} [layoutLock=null]
+     * @returns {Neo.grid.header.Toolbar}
+     * @protected
+     */
+    createToolbar(items, layoutLock=null) {
+        let me              = this,
+            {gridContainer} = me,
+            center          = me.headerToolbar,
+            rawConfig       = gridContainer.getHeaderToolbarConfig(),
+            toolbarConfig   = rawConfig ? Neo.clone(rawConfig, true, true) : {},
+            headerWide      = source => ({
+                showHeaderFilters : source.showHeaderFilters,
+                sortable          : source.sortable,
+                useTriStateSorting: source.useTriStateSorting
+            });
+
+        if (layoutLock) {
+            delete toolbarConfig.id;
+            toolbarConfig.reference = null
+        }
+
+        // The center toolbar starts from the grid's values under its config. A toolbar created later takes the
+        // center's current values, so the header stays uniform whatever changed in between.
+        return ClassSystemUtil.beforeSetInstance({
+            ...headerWide(gridContainer),
+            ...toolbarConfig,
+            ...center && headerWide(center),
+            appName: gridContainer.appName,
+            flex   : layoutLock ? 'none' : 1,
+            gridContainer,
+            items,
+            ...layoutLock ? {layoutLock} : {},
+            parentId: me.id,
+            theme   : gridContainer.theme,
+            windowId: gridContainer.windowId
+        }, Toolbar)
+    }
+
+    /**
+     * Creates, updates or destroys the center, locked-start and locked-end header toolbars to match the current
+     * column state, refreshes their buttons, and (re)assembles all toolbars into this Wrapper in left-to-right
+     * order. Invoked by {@link Neo.grid.Container#createOrUpdateSubGrids}.
      * @param {Object[]} [lockedStartButtons]
      * @param {Object[]} [centerButtons]
      * @param {Object[]} [lockedEndButtons]
      */
     updateHeaders(lockedStartButtons, centerButtons, lockedEndButtons) {
-        let me                                                                                    = this,
-            {gridContainer}                                                                       = me,
-            {centerColumns, headerToolbar, lockedEndColumns, lockedStartColumns, theme, windowId} = gridContainer,
-            // A locked toolbar is the center toolbar's class with its configs, holding the locked buttons.
-            // The clone starts from construction configs, so the header-wide ones take the center's current values.
-            lockedToolbar   = (items, layoutLock) => Neo.cloneNeoInstance(headerToolbar, {
-                flex              : 'none',
-                gridContainer,
-                items,
-                layoutLock,
-                parentId          : me.id,
-                reference         : null,
-                showHeaderFilters : headerToolbar.showHeaderFilters,
-                sortable          : headerToolbar.sortable,
-                theme,
-                useTriStateSorting: headerToolbar.useTriStateSorting,
-                windowId
-            }),
-            destroyReplacedButtons = (toolbar, nextButtons) => {
+        let me                                                    = this,
+            {gridContainer}                                       = me,
+            {centerColumns, lockedEndColumns, lockedStartColumns} = gridContainer,
+            destroyReplacedButtons                                = (toolbar, nextButtons) => {
                 if (toolbar?.items) {
                     const retired = {};
 
@@ -247,16 +283,18 @@ class Wrapper extends BaseContainer {
             };
 
         // --- Center (Default) ---
-        if (centerColumns.length > 0 && centerButtons) {
-            destroyReplacedButtons(headerToolbar, centerButtons);
-            headerToolbar.items = centerButtons;
-            headerToolbar.createItems()
+        if (!me.headerToolbar) {
+            me.headerToolbar = me.createToolbar(centerButtons || [])
+        } else if (centerButtons) {
+            destroyReplacedButtons(me.headerToolbar, centerButtons);
+            me.headerToolbar.items = centerButtons;
+            me.headerToolbar.createItems()
         }
 
         // --- Start (Left) ---
         if (lockedStartColumns.length > 0) {
             if (!me.headerStart) {
-                me.headerStart = lockedToolbar(lockedStartButtons || [], 'start')
+                me.headerStart = me.createToolbar(lockedStartButtons || [], 'start')
             } else if (lockedStartButtons) {
                 destroyReplacedButtons(me.headerStart, lockedStartButtons);
                 me.headerStart.items = lockedStartButtons;
@@ -267,7 +305,7 @@ class Wrapper extends BaseContainer {
         // --- End (Right) ---
         if (lockedEndColumns.length > 0) {
             if (!me.headerEnd) {
-                me.headerEnd = lockedToolbar(lockedEndButtons || [], 'end')
+                me.headerEnd = me.createToolbar(lockedEndButtons || [], 'end')
             } else if (lockedEndButtons) {
                 destroyReplacedButtons(me.headerEnd, lockedEndButtons);
                 me.headerEnd.items = lockedEndButtons;

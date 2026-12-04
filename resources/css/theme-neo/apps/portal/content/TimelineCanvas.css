@@ -1,0 +1,12 @@
+/* Theme Neo released timeline canvas palettes. */
+:where(.neo-theme-neo-light) {
+    --neo-portal-timeline-canvas-pulse-color       : #40C4FF;
+    --neo-portal-timeline-canvas-spine-center-color: rgba(150, 150, 150, 0.3);
+    --neo-portal-timeline-canvas-spine-edge-color  : rgba(150, 150, 150, 0.1);
+}
+
+:where(.neo-theme-neo-dark) {
+    --neo-portal-timeline-canvas-pulse-color       : #40C4FF;
+    --neo-portal-timeline-canvas-spine-center-color: rgba(64, 196, 255, 0.4);
+    --neo-portal-timeline-canvas-spine-edge-color  : rgba(62, 99, 221, 0.2);
+}

@@ -54,6 +54,58 @@ If `node_modules/neo.mjs` links to a local Neo.mjs checkout instead of a publish
 
 For information about shipping SCSS files with an independently maintained component package, see [Styling and Theming in Neo.mjs](../guides/uibuildingblocks/StylingAndTheming.md#8-theming-in-a-workspace).
 
+### Adding a language to grid search
+
+The [grid search toolbar](../guides/datahandling/Grids.md#grid-search-toolbar) starts in English. Its
+[message manifest](../../src/grid/SearchToolbarMessages.mjs) ships beside the control in the installed
+package. Search that file for the English phrase or the stable key. Each entry gives the English default
+and a note for the translator. For example, `neo.grid.searchToolbar.chip.remove` is the accessible name of
+a remove button. Its `{column}` argument is the application's column caption and must survive translation.
+
+To use the bundled [German dictionary](../../src/localization/catalogs/de.mjs), register it at startup in the
+App Worker. Here are the imports and startup hook for `apps/bookings/app.mjs`, with a grid in the generated viewport
+that has `searchToolbar: {}`.
+
+```javascript readonly
+import Catalog  from '../../node_modules/neo.mjs/src/localization/Catalog.mjs';
+import de       from '../../node_modules/neo.mjs/src/localization/catalogs/de.mjs';
+import Viewport from './view/Viewport.mjs';
+
+export const onStart = () => {
+    Catalog.registerEngineCatalog('de', de);
+
+    return Neo.app({
+        name: 'Bookings',
+        mainView: {
+            module: Viewport,
+            localeProvider: {
+                locale: 'de-AT',
+                catalogs: {
+                    de: {'app.booking.count': {one: '{count} Buchung', other: '{count} Buchungen'}},
+                    en: {'app.booking.count': {one: '{count} booking', other: '{count} bookings'}}
+                }
+            }
+        }
+    })
+};
+```
+
+The search input now says **Datensätze suchen**. The view requests Austrian German and finds the German
+toolbar text through the base language `de`. To change a single label for this application, add its
+manifest key to the view's `catalogs.de` dictionary. The remaining labels keep their Engine translations.
+In `apps/bookings/view/Viewport.mjs`, add a component to the viewport's `items` to show the booking count.
+The generated file already imports `Component`. The named argument selects the plural form and supplies its number.
+
+```javascript readonly
+{
+    module: Component,
+    vdom: {tag: 'p', i18n: {text: 'app.booking.count', params: {count: 2}}}
+}
+```
+
+The view shows **2 Buchungen**. Set `this.getLocaleProvider().locale = 'en'` in the viewport
+to change the sentence to **2 bookings** and the search input to **Search records**.
+
 ## Browsing the workspace
 
 If you run

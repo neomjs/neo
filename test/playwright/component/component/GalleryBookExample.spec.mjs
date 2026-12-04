@@ -3,6 +3,44 @@ import {expect, test} from '@playwright/test';
 const route = '/examples/component/galleryBook/index.html';
 
 test.describe('Standalone GalleryBook example', () => {
+    test('a reader can choose Working Light, share a chapter and return to Preview 01', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.goto(route + '?theme=neo-theme-neo-dark');
+
+        const editions = page.getByRole('navigation', {name: 'Editions'}),
+              next     = editions.getByRole('link', {name: 'Working Light'}),
+              book     = page.locator('.neo-gallery-book');
+
+        await expect(editions.getByRole('link', {name: 'Preview 01'})).toHaveAttribute('aria-current', 'page');
+        await expect(next).toHaveAttribute('href', '?edition=working-light&theme=neo-theme-neo-dark');
+        await next.focus();
+        await page.keyboard.press('Enter');
+        await expect(book.getByRole('heading', {name: 'Working Light'})).toBeVisible();
+        await expect(next).toHaveAttribute('aria-current', 'page');
+        await book.getByRole('button', {name: 'Open book'}).click();
+
+        const list = book.locator('.neo-book-contents-page .neo-book-chapter-list');
+        await expect(list).toBeVisible();
+        for (const width of [390, 1280]) {
+            await page.setViewportSize({width, height: 844});
+            await expect.poll(() => list.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1)
+        }
+
+        const chapter = book.locator('.neo-book-contents-page').getByRole('link', {name: /Revise the tower/});
+        await chapter.click();
+        await expect(book.getByRole('link', {name: 'Open Campanile Studio'}).first())
+            .toHaveAttribute('href', /campanileStudio\/index\.html\?theme=neo-theme-julia-light$/);
+
+        await page.setViewportSize({width: 390, height: 844});
+        await page.reload();
+        await expect(book.getByRole('heading', {name: 'Record the Bell Chamber'})).toBeVisible();
+        await expect(page).toHaveURL(/page=campanile-light/);
+        await editions.getByRole('link', {name: 'Preview 01'}).click();
+        await expect(book.getByRole('heading', {name: 'Theme studies'})).toBeVisible();
+        await page.goBack();
+        await expect(book.getByRole('heading', {name: 'Record the Bell Chamber'})).toBeVisible()
+    });
+
     test('opens Preview 01 cover by default, navigates via controls and Contents, and keeps history duplicate-free', async ({page}) => {
         await page.emulateMedia({reducedMotion: 'reduce'});
         await page.setViewportSize({width: 1280, height: 860});

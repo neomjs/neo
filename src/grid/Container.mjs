@@ -1,17 +1,19 @@
 import BaseContainer       from '../container/Base.mjs';
 import ClassSystemUtil     from '../util/ClassSystem.mjs';
-import Collection          from '../collection/Base.mjs';
-import GridBody            from './Body.mjs';
-import ScrollManager       from './ScrollManager.mjs';
-import Store               from '../data/Store.mjs';
+import Columns             from './Columns.mjs';
 import FooterToolbar       from './footer/Toolbar.mjs';
-import SearchToolbar       from './SearchToolbar.mjs';
 import HorizontalScrollbar from './HorizontalScrollbar.mjs';
+import ScrollManager       from './ScrollManager.mjs';
+import SearchToolbar       from './SearchToolbar.mjs';
+import Store               from '../data/Store.mjs';
 import VerticalScrollbar   from './VerticalScrollbar.mjs';
 import View                from './View.mjs';
-import * as column         from './column/_export.mjs';
 import * as header         from './header/_export.mjs';
 import {isDescriptor}      from '../core/ConfigSymbols.mjs';
+
+const
+    BODY_OWNED_KEYS   = new Set(['appName', 'flex', 'gridContainer', 'id', 'module', 'parentId', 'reference', 'region', 'rowHeight', 'store', 'stripedRows', 'theme', 'useInternalId', 'windowId']),
+    HEADER_OWNED_KEYS = new Set(['appName', 'flex', 'gridContainer', 'id', 'items', 'layoutLock', 'module', 'parentId', 'reference', 'theme', 'windowId']);
 
 /**
  * @summary The main entry point for creating Data Grids in Neo.mjs.
@@ -34,28 +36,13 @@ import {isDescriptor}      from '../core/ConfigSymbols.mjs';
  */
 class GridContainer extends BaseContainer {
     /**
-     * Built-in column `type` map; external column classes can be passed via a column config's `module`.
+     * Built-in column `type` map, owned by {@link Neo.grid.Columns}. A subclass that declares its own map adds
+     * types for its grids ({@link Neo.grid.Columns#resolveColumnClass}).
      * @member {Object} columnTypes
      * @protected
      * @static
      */
-    static columnTypes = {
-        animatedChange  : column.AnimatedChange,
-        animatedCurrency: column.AnimatedCurrency,
-        column          : column.Base,
-        component       : column.Component,
-        countryFlag     : column.CountryFlag,
-        currency        : column.Currency,
-        githubOrgs      : column.GitHubOrgs,
-        githubUser      : column.GitHubUser,
-        icon            : column.Icon,
-        iconLink        : column.IconLink,
-        index           : column.Index,
-        linkedin        : column.LinkedIn,
-        progress        : column.Progress,
-        sparkline       : column.Sparkline,
-        tree            : column.Tree
-    }
+    static columnTypes = Columns.columnTypes
     /**
      * @member {Object} delayable
      * @protected
@@ -89,13 +76,14 @@ class GridContainer extends BaseContainer {
          */
         baseCls: ['neo-grid-container'],
         /**
-         * Configs for Neo.grid.Body
-         * @member {Object|null} [body_={[isDescriptor]: true, merge: 'deep', value: null}]
+         * Config object (or Body class shorthand) for every {@link Neo.grid.Body} region created by {@link #view}.
+         * Reading `grid.body` returns the live center body; writing an object on a live grid merges into all bodies.
+         * @member {Object|Function|null} body_=null
          * @reactive
          */
         body_: {
             [isDescriptor]: true,
-            merge         : 'deep',
+            merge         : (defaultValue, instanceValue) => GridContainer.mergeModuleConfig(defaultValue, instanceValue),
             value         : null
         },
         /**
@@ -153,13 +141,15 @@ class GridContainer extends BaseContainer {
          */
         searchToolbar_: {[isDescriptor]: true, merge: 'deep', value: null},
         /**
-         * Configs for Neo.grid.header.Toolbar
-         * @member {Object|null} [headerToolbar_={[isDescriptor]:true,merge:'deep',value:null}]
+         * Config object (or Toolbar class shorthand) for every {@link Neo.grid.header.Toolbar} region created by
+         * {@link #headerWrapper}. Reading `grid.headerToolbar` returns the live center toolbar; writing an object
+         * on a live grid merges into all header toolbars.
+         * @member {Object|Function|null} headerToolbar_=null
          * @reactive
          */
         headerToolbar_: {
             [isDescriptor]: true,
-            merge         : 'deep',
+            merge         : (defaultValue, instanceValue) => GridContainer.mergeModuleConfig(defaultValue, instanceValue),
             value         : null
         },
         /**
@@ -253,9 +243,7 @@ class GridContainer extends BaseContainer {
          */
         view_: {
             [isDescriptor]: true,
-            merge         : (defaultValue, instanceValue) => Neo.mergeConfig(
-                GridContainer.toViewConfig(defaultValue), GridContainer.toViewConfig(instanceValue), 'deep'
-            ),
+            merge         : (defaultValue, instanceValue) => GridContainer.mergeModuleConfig(defaultValue, instanceValue),
             value         : null
         }
     }
@@ -267,36 +255,22 @@ class GridContainer extends BaseContainer {
      */
     cellEditingReady = null
     /**
-     * @member {Object[]|Neo.grid.column.Base[]} centerColumns=[]
-     * @protected
+     * Settles with the plugin `responsiveLockPolicy` creates behind an import. Null when the plugin was
+     * declared in `plugins` or `responsiveLockPolicy` was never enabled.
+     * @member {Promise<Neo.grid.plugin.ResponsiveLockPolicy>|null} responsiveLockPolicyReady=null
      */
-    centerColumns = []
-    /**
-     * @member {Object[]|Neo.grid.column.Base[]} lockedEndColumns=[]
-     * @protected
-     */
-    lockedEndColumns = []
-    /**
-     * @member {Object[]|Neo.grid.column.Base[]} lockedStartColumns=[]
-     * @protected
-     */
-    lockedStartColumns = []
+    responsiveLockPolicyReady = null
     /**
      * @member {Neo.grid.ScrollManager|null} scrollManager=null
      * @protected
      */
     scrollManager = null
     /**
-     * @member {Number|null} responsiveLockPolicyActiveMaxWidth=null
-     * @protected
-     */
-    responsiveLockPolicyActiveMaxWidth = null
-    /**
-     * The merged view config while the configs are applied, see {@link #beforeSetView}
-     * @member {Object|Function|null} #pendingView=null
+     * Deduplicates concurrent lazy imports of {@link Neo.grid.plugin.ResponsiveLockPolicy}.
+     * @member {Promise<Neo.grid.plugin.ResponsiveLockPolicy|null>|null} #responsiveLockPolicyFlight=null
      * @private
      */
-    #pendingView = null
+    #responsiveLockPolicyFlight = null
 
     /**
      * Convenience accessor delegating to {@link Neo.grid.View#bodyEnd}, which owns the locked-end body lifecycle.
@@ -319,23 +293,31 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * @summary Unpinned (center-region) columns owned by {@link #columns}.
+     * @member {Neo.grid.column.Base[]} centerColumns
+     * @protected
+     * @readonly
+     */
+    get centerColumns() {
+        return this._columns?.centerColumns || []
+    }
+
+    /**
      * @summary The `dataField` of every column that has one, in display order: locked start, center, locked end.
      * {@link #getCellValues} reads these columns by default, so `values[row][column]` maps back to a column.
      * @member {String[]} dataFields
      * @readonly
      */
     get dataFields() {
-        let me = this;
-
-        return [...me.lockedStartColumns, ...me.centerColumns, ...me.lockedEndColumns].map(column => column.dataField).filter(Boolean)
+        return this._columns?.dataFields || []
     }
 
     /**
-     * @member {Boolean} hasLockedColumns=false
+     * @member {Boolean} hasLockedColumns
      * @readonly
      */
     get hasLockedColumns() {
-        return this.columns?.items.some(col => col.locked === 'start' || col.locked === 'end') || false
+        return this._columns?.hasLockedColumns || false
     }
 
     /**
@@ -348,6 +330,26 @@ class GridContainer extends BaseContainer {
      */
     get headerRowCount() {
         return this.headerWrapper?.groupRow ? 2 : 1
+    }
+
+    /**
+     * @summary End-locked columns owned by {@link #columns}.
+     * @member {Neo.grid.column.Base[]} lockedEndColumns
+     * @protected
+     * @readonly
+     */
+    get lockedEndColumns() {
+        return this._columns?.lockedEndColumns || []
+    }
+
+    /**
+     * @summary Start-locked columns owned by {@link #columns}.
+     * @member {Neo.grid.column.Base[]} lockedStartColumns
+     * @protected
+     * @readonly
+     */
+    get lockedStartColumns() {
+        return this._columns?.lockedStartColumns || []
     }
 
     /**
@@ -380,17 +382,17 @@ class GridContainer extends BaseContainer {
 
         me.items = me.items || [];
 
+        // Top-down order: columns → headerWrapper → View → toolbars & bodies
+        me._columns = me.createColumns(me.columns);
+
         me.headerWrapper = Neo.create(header.Wrapper, {
             appName,
             gridContainer: me,
             theme        : me.theme,
-            windowId,
-            items        : [me.headerToolbar]
+            windowId
         });
 
-        // The View holds the bodies, so it is created here, from the config it was given
-        me.view         = me.#pendingView;
-        me.#pendingView = null;
+        me._view = me.createView(me._view);
 
         me.view.addDomListeners({resize: {fn: me.onViewResize, scope: me}});
 
@@ -437,7 +439,8 @@ class GridContainer extends BaseContainer {
 
         me.items.push(me.verticalScrollbar);
 
-        me._columns = me.createColumns(me.columns);
+        me.createOrUpdateSubGrids(...me.columns.getRegionHeaderButtons());
+
         me.updateColCount();
 
         // The View registers its selection model while it is created above, before this container has an
@@ -564,8 +567,8 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     async afterSetColumns(value, oldValue) {
-        let me              = this,
-            {headerToolbar} = me;
+        let me            = this,
+            headerToolbar = me.headerWrapper?.headerToolbar;
 
         me.syncValueBandingFields();
         me.configsApplied && me.updateColCount();
@@ -694,15 +697,15 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * Triggered after the responsiveLockPolicy config got changed.
+     * Triggered after the responsiveLockPolicy config got changed. Defers initial lazy plugin import until
+     * {@link #onConstructed} so a plugin declared directly in `plugins` attaches synchronously without starting
+     * a redundant import.
      * @param {Object|null} value
      * @param {Object|null} oldValue
      * @protected
      */
     afterSetResponsiveLockPolicy(value, oldValue) {
-        if (oldValue !== undefined) {
-            this.responsiveLockPolicyActiveMaxWidth = null
-        }
+        this.isConstructed && this.syncResponsiveLockPolicyPlugin(value, oldValue)
     }
 
     /**
@@ -713,14 +716,14 @@ class GridContainer extends BaseContainer {
      */
     afterSetRowHeight(value, oldValue) {
         if (value > 0) {
-            let {body, view} = this,
-                rowGeometry  = view?.rowGeometry;
+            let {view}      = this,
+                rowGeometry = view?.rowGeometry;
 
             // Content-sized rows: rowHeight is the estimate for every row whose height is not known yet. It
             // changes first, so the bodies' extent updates below read it.
             if (rowGeometry) rowGeometry.estimate = value;
 
-            (view?.bodies || (body ? [body] : [])).forEach(item => {item.rowHeight = value});
+            view?.bodies.forEach(item => {item.rowHeight = value});
 
             // rowHeight is also the floor of measured rows. Deriving them again refreshes the geometry if one changed.
             if (rowGeometry) {
@@ -741,7 +744,7 @@ class GridContainer extends BaseContainer {
      */
     afterSetShowHeaderFilters(value, oldValue) {
         if (oldValue !== undefined) {
-            this.headerWrapper.getToolbars().forEach(toolbar => {toolbar.showHeaderFilters = value})
+            this.headerWrapper?.getToolbars().forEach(toolbar => {toolbar.showHeaderFilters = value})
         }
     }
 
@@ -753,7 +756,7 @@ class GridContainer extends BaseContainer {
      */
     afterSetSortable(value, oldValue) {
         if (oldValue !== undefined) {
-            this.headerWrapper.getToolbars().forEach(toolbar => {toolbar.sortable = value})
+            this.headerWrapper?.getToolbars().forEach(toolbar => {toolbar.sortable = value})
         }
     }
 
@@ -765,7 +768,7 @@ class GridContainer extends BaseContainer {
      */
     afterSetUseTriStateSorting(value, oldValue) {
         if (oldValue !== undefined) {
-            this.headerWrapper.getToolbars().forEach(toolbar => {toolbar.useTriStateSorting = value})
+            this.headerWrapper?.getToolbars().forEach(toolbar => {toolbar.useTriStateSorting = value})
         }
     }
 
@@ -794,7 +797,7 @@ class GridContainer extends BaseContainer {
 
         // in case we dynamically change the store (incl. a state.Provider store binding resolving
         // after construction), grid.Body + the scrollbar need to get the new reference
-        (me.view?.bodies || (me.body ? [me.body] : [])).forEach(body => {body.store = value});
+        me.view?.bodies.forEach(body => {body.store = value});
         if (me.verticalScrollbar) me.verticalScrollbar.store = value
 
         // the View follows the store for the one selection field it owns
@@ -821,7 +824,7 @@ class GridContainer extends BaseContainer {
      */
     afterSetUseInternalId(value, oldValue) {
         if (oldValue !== undefined) {
-            (this.view?.bodies || (this.body ? [this.body] : [])).forEach(body => {body.useInternalId = value})
+            this.view?.bodies.forEach(body => {body.useInternalId = value})
         }
     }
 
@@ -885,22 +888,47 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * Triggered before the body config gets changed.
-     * @param {Object|Neo.grid.Body|null} value
-     * @param {Object|Neo.grid.Body|null} oldValue
+     * @summary Returns the live center body owned by {@link #view}, or `null` before the View creates it.
+     * @returns {Neo.grid.Body|null}
+     * @protected
+     */
+    beforeGetBody() {
+        return this.view?.body || null
+    }
+
+    /**
+     * @summary Returns the live center header toolbar owned by {@link #headerWrapper}, or `null` before it exists.
+     * @returns {Neo.grid.header.Toolbar|null}
+     * @protected
+     */
+    beforeGetHeaderToolbar() {
+        return this.headerWrapper?.headerToolbar || null
+    }
+
+    /**
+     * @summary Returns the live {@link Neo.grid.View} instance once constructed, or `null` while the raw config is staged.
+     * @param {Neo.grid.View|Object|Function|null} value
+     * @returns {Neo.grid.View|null}
+     * @protected
+     */
+    beforeGetView(value) {
+        return Neo.typeOf(value) === 'NeoInstance' ? value : null
+    }
+
+    /**
+     * @summary Keeps `body` as a config object and merges live writes into every mounted body.
+     *
+     * Accepts config objects (or a Body class shorthand), never a pre-created {@link Neo.grid.Body} instance:
+     * {@link Neo.grid.View} creates and owns every body so no body can exist before its View. On a live grid,
+     * an object merges into the stored config (for future locked regions) and into every existing body, excluding
+     * keys owned by the grid or View.
+     * @param {Object|Function|null} value
+     * @param {Object|null}          oldValue
+     * @returns {Object|null}
      * @protected
      */
     beforeSetBody(value, oldValue) {
-        const me = this;
-
-        return ClassSystemUtil.beforeSetInstance(value, GridBody, {
-            flex         : 1,
-            gridContainer: me,
-            parentId     : me.id,
-            store        : me.store,
-            theme        : me.theme,
-            useInternalId: me.useInternalId
-        })
+        return this.mergeSubGridConfig(value, oldValue, BODY_OWNED_KEYS, this.view?.bodies, '_body', 'body')
     }
 
     /**
@@ -950,24 +978,54 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * Triggered before the headerToolbar config gets changed.
-     * @param {Object|Neo.grid.header.Toolbar|null} value
-     * @param {Object|Neo.grid.header.Toolbar|null} oldValue
-     * @returns {Neo.toolbar.Base|null}
+     * @summary Keeps `headerToolbar` as a config object and merges live writes into every header toolbar.
+     *
+     * Accepts config objects (or a Toolbar class shorthand), never a pre-created {@link Neo.grid.header.Toolbar}
+     * instance: {@link Neo.grid.header.Wrapper} creates and owns every toolbar. On a live grid, an object merges
+     * into the stored config (for future locked regions) and into every existing toolbar, excluding keys owned by
+     * the grid or Wrapper.
+     * @param {Object|Function|null} value
+     * @param {Object|null}          oldValue
+     * @returns {Object|null}
      * @protected
      */
     beforeSetHeaderToolbar(value, oldValue) {
-        const me = this;
+        return this.mergeSubGridConfig(value, oldValue, HEADER_OWNED_KEYS, this.headerWrapper?.getToolbars(), '_headerToolbar', 'headerToolbar')
+    }
 
-        return ClassSystemUtil.beforeSetInstance(value, header.Toolbar, {
-            flex              : 1,
-            gridContainer     : me,
-            parentId          : me.id,
-            showHeaderFilters : me.showHeaderFilters,
-            sortable          : me.sortable,
-            theme             : me.theme,
-            useTriStateSorting: me.useTriStateSorting
-        })
+    /**
+     * @summary Normalizes a sub-grid config (`body` or `headerToolbar`), rejecting pre-created instances and
+     * merging live object writes into all mounted regions while keeping grid/orchestrator-owned keys untouched.
+     * @param {Object|Function|null} value
+     * @param {Object|null}          oldValue
+     * @param {Set<String>}          owned
+     * @param {Object[]|undefined}   targets
+     * @param {String}               backingKey
+     * @param {String}               configName
+     * @returns {Object|null}
+     * @protected
+     */
+    mergeSubGridConfig(value, oldValue, owned, targets, backingKey, configName) {
+        if (Neo.typeOf(value) === 'NeoInstance') {
+            throw new Error(`grid.Container#${configName} accepts a config object (or class), not a pre-created instance`)
+        }
+
+        let config = this.constructor.toViewConfig(value);
+
+        if (!targets) {
+            return config
+        }
+
+        if (Neo.typeOf(config) === 'Object') {
+            let filtered = Object.fromEntries(Object.entries(config).filter(([key]) => !owned.has(key))),
+                merged   = Neo.mergeConfig(oldValue, filtered, 'deep');
+
+            this[backingKey] = merged;
+            targets.forEach(target => target.set(filtered));
+            return merged
+        }
+
+        return oldValue
     }
 
     /**
@@ -985,40 +1043,68 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * Triggered before the view config gets changed. The View holds the bodies, so {@link #construct} creates it once
-     * the configs are applied, and `view` stays `null` until then. A 14.0 body config's `stripedRows` seeds the View's,
-     * the configured View wins over the seed, and {@link #getOwnedViewConfig} wins over both. On a live grid, an
-     * object merges into the existing View, which keeps its identity, and the keys the grid owns are left out.
+     * Triggered before the view config gets changed. During initial config application the merged value is retained
+     * in the backing slot for {@link #createView} (called once by {@link #construct} after columns and the header
+     * wrapper exist). On a live grid, an object merges into the existing View, which keeps its identity, and the
+     * keys the grid or View owns are left out.
      * @param {Object|Function|null} value    A config object or a View class
-     * @param {Neo.grid.View|null}   oldValue The live View, or null before it exists
-     * @returns {Neo.grid.View|null}
+     * @param {Neo.grid.View|null}   oldValue The live View, or undefined before it exists
+     * @returns {Neo.grid.View|Object|Function|null}
      * @protected
      */
     beforeSetView(value, oldValue) {
-        let me = this,
-            body, owned;
+        let me = this;
 
-        if (!me.configsApplied) {
-            me.#pendingView = value;
-            return null
-        }
+        if (Neo.typeOf(oldValue) === 'NeoInstance') {
+            let owned = me.getOwnedViewConfig();
 
-        owned = me.getOwnedViewConfig();
-
-        if (oldValue) {
             // The setter parks the incoming object in the backing field, and the bodies the merge renders read the View
             me._view = oldValue;
-            Neo.typeOf(value) === 'Object' && oldValue.set(Object.fromEntries(Object.entries(value).filter(([key]) => !(key in owned))));
+            Neo.typeOf(value) === 'Object' && oldValue.set(Object.fromEntries(
+                Object.entries(value).filter(([key]) => !(key in owned) && key !== 'items' && key !== 'body' && key !== 'bodyStart' && key !== 'bodyEnd')
+            ));
             return oldValue
         }
 
-        body = me.body;
+        return value
+    }
+
+    /**
+     * @summary Instantiates the grid's {@link Neo.grid.View} once from the merged `view` config.
+     *
+     * A 14.0 body config's `stripedRows` seeds the View's, the configured View wins over the seed, and
+     * {@link #getOwnedViewConfig} wins over both.
+     * @param {Object|Function|null} viewConfig
+     * @returns {Neo.grid.View}
+     * @protected
+     */
+    createView(viewConfig) {
+        let me         = this,
+            bodyConfig = me.getBodyConfig();
 
         return ClassSystemUtil.beforeSetInstance({
-            ...Object.hasOwn(body.originalConfig || {}, 'stripedRows') && {stripedRows: body.stripedRows},
-            ...me.constructor.toViewConfig(value),
-            ...owned
+            ...Object.hasOwn(bodyConfig || {}, 'stripedRows') && {stripedRows: bodyConfig.stripedRows},
+            ...me.constructor.toViewConfig(viewConfig),
+            ...me.getOwnedViewConfig()
         }, View)
+    }
+
+    /**
+     * @summary Returns the raw merged `body` config object without passing through {@link #beforeGetBody}.
+     * @returns {Object|null}
+     * @protected
+     */
+    getBodyConfig() {
+        return this._body
+    }
+
+    /**
+     * @summary Returns the raw merged `headerToolbar` config object without passing through {@link #beforeGetHeaderToolbar}.
+     * @returns {Object|null}
+     * @protected
+     */
+    getHeaderToolbarConfig() {
+        return this._headerToolbar
     }
 
     /**
@@ -1031,158 +1117,42 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary Builds or updates the grid's column collection and synchronizes header and body sub-grids.
+     * @summary Creates or updates the grid's {@link Neo.grid.Columns} model and synchronizes sub-grids on runtime replacement.
      *
-     * At runtime (when an existing {@link Neo.collection.Base} is present), reuses the collection in place
-     * via `clearSilent()` and a silent `splice()`, destroys replaced {@link Neo.grid.column.Base} instances,
-     * fires no intermediate `mutate` event, and delegates the post-swap container measurement and view-data
-     * refresh to {@link #afterSetColumns} (which the config setter's reference-equality check would otherwise skip).
+     * Kept as an override point for subclasses (e.g. {@link Neo.scheduler.Container#createColumns}) that enrich or
+     * filter raw column configs before handing them to {@link Neo.grid.Columns#replaceColumns}.
      *
      * @param {Object[]} columns
-     * @param {Neo.collection.Base|Object[]} [oldColumns=this._columns]
-     * @returns {Neo.collection.Base}
+     * @param {Neo.grid.Columns|Object[]} [oldColumns=this._columns]
+     * @returns {Neo.grid.Columns}
      */
     createColumns(columns, oldColumns=this._columns) {
         let me                 = this,
-            {columnDefaults}   = me,
-            centerButtons      = [],
-            lockedEndButtons   = [],
-            lockedStartButtons = [],
-            sorters            = me.store?.sorters,
             existingCollection = Neo.typeOf(oldColumns) === 'NeoInstance'
                 ? oldColumns
                 : Neo.typeOf(me._columns) === 'NeoInstance'
                     ? me._columns
                     : null,
-            oldCount           = existingCollection?.count || 0,
-            buttonConfig, columnClass, renderer;
-
-        if (columns) {
-            columns = me.flattenColumns(columns);
-
-            if (columnDefaults) {
-                columns.forEach(column => Neo.assignDefaults(column, columnDefaults))
-            }
-
-            columns = me.sortColumns(columns);
-
-            for (let index = 0, len = columns.length; index < len; index++) {
-                let column = columns[index];
-                renderer = column.renderer;
-
-                if (renderer && Neo.isString(renderer) && me[renderer]) {
-                    column.renderer = me[renderer]
-                }
-
-                if (sorters?.[0] && column.dataField === sorters[0].property) {
-                    column.isSorted = sorters[0].direction
-                }
-
-                column.isFiltered = me.isColumnFiltered(column.dataField);
-
-                column.listeners = {
-                    sort : me.onSortColumn,
-                    scope: me
-                };
-
-                buttonConfig = {...column, columnMenu: column.columnMenu ?? me.columnMenu};
-
-                // An id or module the app gave the column names the column, not its header button
-                delete buttonConfig.id;
-                delete buttonConfig.module;
-
-                if (column.locked === 'start') {
-                    lockedStartButtons.push(buttonConfig);
-                } else if (column.locked === 'end') {
-                    lockedEndButtons.push(buttonConfig);
-                } else {
-                    centerButtons.push(buttonConfig);
-                }
-
-                if (column.component && !column.type) {
-                    column.type = 'component'
-                }
-
-                columnClass = column.module || me.constructor.columnTypes[column.type || 'column'];
-                delete column.module;
-                delete column.type;
-
-                columns[index] = Neo.create(columnClass, {
-                    parent  : me,
-                    windowId: me.windowId,
-                    ...column
-                })
-            }
-        }
-
-        me.lockedStartColumns = columns.filter(c => c.locked === 'start');
-        me.centerColumns      = columns.filter(c => !c.locked);
-        me.lockedEndColumns   = columns.filter(c => c.locked === 'end');
+            oldCount           = existingCollection?.count || 0;
 
         if (existingCollection) {
-            for (const oldColumn of existingCollection.items) {
-                if (!columns?.includes(oldColumn)) {
-                    oldColumn.destroy()
-                }
-            }
-
-            existingCollection.clearSilent();
-            existingCollection.splice(null, null, columns, true);
-
+            existingCollection.replaceColumns(columns);
             me._columns = existingCollection;
 
-            me.createOrUpdateSubGrids(lockedStartButtons, centerButtons, lockedEndButtons);
+            me.createOrUpdateSubGrids(...existingCollection.getRegionHeaderButtons());
             me.afterSetColumns(existingCollection, {count: oldCount});
 
             return existingCollection
         }
 
-        me.createOrUpdateSubGrids(lockedStartButtons, centerButtons, lockedEndButtons);
-
-        return Neo.create(Collection, {
-            keyProperty: 'dataField',
-            items      : columns,
-            listeners  : {mutate: me.onColumnsMutate, scope: me}
-        })
-    }
-
-    /**
-     * @summary Replaces each `{text, columns: [...]}` header group with its columns, in order, each carrying the
-     * group as `headerGroup`.
-     *
-     * The group's `locked` replaces its columns' own, so the group stays in one region. Grouped columns are copies:
-     * the group entry the app declared stays intact, so setting the same `columns` again rebuilds the same groups.
-     * An entry without `columns` passes through as it is.
-     * @param {Object[]} columns
-     * @returns {Object[]} The column configs, groups resolved
-     * @protected
-     */
-    flattenColumns(columns) {
-        let me     = this,
-            result = [];
-
-        columns.forEach((entry, index) => {
-            if (!Array.isArray(entry?.columns)) {
-                result.push(entry);
-                return
-            }
-
-            let group = {id: entry.id || `${me.id}__header-group-${index}`, text: entry.text ?? ''};
-
-            me.flattenColumns(entry.columns).forEach(child => {
-                let column = {...child, headerGroup: group};
-
-                if (entry.locked) {
-                    column.locked = entry.locked
-                } else {
-                    delete column.locked
-                }
-
-                result.push(column)
-            })
+        let collection = Neo.create(Columns, {
+            gridContainer: me,
+            listeners    : {mutate: me.onColumnsMutate, scope: me}
         });
 
-        return result
+        collection.replaceColumns(columns);
+
+        return collection
     }
 
     /**
@@ -1199,119 +1169,6 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary Applies the first matching responsive locked-column breakpoint, coalescing multi-column transitions
-     * into one rebuild.
-     * @param {Object|Number} data Resize payload or measured width
-     * @returns {Boolean} true when at least one column lock state changed
-     */
-    applyResponsiveLockPolicy(data) {
-        let me          = this,
-            policy      = me.responsiveLockPolicy,
-            width       = me.resolveResponsiveLockPolicyWidth(data),
-            breakpoints = me.getResponsiveLockPolicyBreakpoints(policy),
-            lastColumn  = null;
-
-        if (!width || breakpoints.length === 0) {
-            return false
-        }
-
-        let hysteresis = Math.max(0, Number(policy.hysteresis) || 0),
-            breakpoint = me.getResponsiveLockPolicyBreakpoint(width, breakpoints, hysteresis),
-            columns    = breakpoint?.columns;
-
-        me.responsiveLockPolicyActiveMaxWidth = breakpoint?.maxWidth ?? null;
-
-        if (!columns) {
-            return false
-        }
-
-        me.syncingGroupLock = true;
-
-        try {
-            for (let key in columns) {
-                let column = me.getResponsiveLockPolicyColumn(key),
-                    locked = me.normalizeResponsiveLockValue(columns[key]);
-
-                if (column && locked !== undefined && column.locked !== locked) {
-                    column.locked = locked;
-                    lastColumn    = column;
-                    me.syncHeaderGroupLock(column)
-                }
-            }
-        } finally {
-            me.syncingGroupLock = false
-        }
-
-        if (lastColumn) {
-            me.onColumnLockChange(lastColumn);
-            return true
-        }
-
-        return false
-    }
-
-    /**
-     * @param {Object|null} policy
-     * @returns {Object[]}
-     * @protected
-     */
-    getResponsiveLockPolicyBreakpoints(policy) {
-        let breakpoints = policy?.breakpoints;
-
-        if (!Array.isArray(breakpoints)) {
-            return []
-        }
-
-        return breakpoints
-            .map(breakpoint => {
-                let maxWidth = Number(breakpoint?.maxWidth);
-
-                return {
-                    ...breakpoint,
-                    maxWidth
-                }
-            })
-            .filter(breakpoint =>
-                Number.isFinite(breakpoint.maxWidth) &&
-                breakpoint.maxWidth > 0 &&
-                breakpoint.columns &&
-                Neo.typeOf(breakpoint.columns) === 'Object'
-            )
-            .sort((a, b) => a.maxWidth - b.maxWidth)
-    }
-
-    /**
-     * @param {Number} width
-     * @param {Object[]} breakpoints
-     * @param {Number} hysteresis
-     * @returns {Object|null}
-     * @protected
-     */
-    getResponsiveLockPolicyBreakpoint(width, breakpoints, hysteresis) {
-        let me             = this,
-            activeMaxWidth = me.responsiveLockPolicyActiveMaxWidth,
-            active         = breakpoints.find(breakpoint => breakpoint.maxWidth === activeMaxWidth),
-            candidate      = breakpoints.find(breakpoint => width <= breakpoint.maxWidth) || null;
-
-        if (active && (!candidate || candidate.maxWidth > active.maxWidth) && width <= active.maxWidth + hysteresis) {
-            return active
-        }
-
-        return candidate
-    }
-
-    /**
-     * @param {String} key
-     * @returns {Neo.grid.column.Base|null}
-     * @protected
-     */
-    getResponsiveLockPolicyColumn(key) {
-        let {columns} = this;
-
-        return columns?.get(key) || columns?.items.find(column => column.id === key || column.dataField === key) || null
-    }
-
-    /**
      * @param args
      */
     destroy(...args) {
@@ -1319,7 +1176,6 @@ class GridContainer extends BaseContainer {
 
         me.store = null; // remove the listeners
 
-        me._columns?.items?.forEach(column => column.destroy());
         me._columns?.destroy?.();
 
         me.verticalScrollbar?.destroy();
@@ -1347,81 +1203,30 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary True while a multi-column lock batch ({@link #onColumnLockChange} group sync or
-     * {@link #applyResponsiveLockPolicy}) updates `locked` setters before a single rebuild.
-     * @member {Boolean} syncingGroupLock=false
-     * @protected
-     */
-    syncingGroupLock = false
-
-    /**
-     * @summary Propagates `column.locked` to every sibling sharing `column.headerGroup.id`.
-     * @param {Neo.grid.column.Base} column
-     * @protected
-     */
-    syncHeaderGroupLock(column) {
-        let {headerGroup, locked} = column;
-
-        if (headerGroup) {
-            this.columns.items.forEach(sibling => {
-                if (sibling.headerGroup?.id === headerGroup.id && sibling.locked !== locked) {
-                    sibling.locked = locked
-                }
-            })
-        }
-    }
-
-    /**
-     * @summary Triggered by `grid.column.Base#afterSetLocked`. Re-sorts the internal columns collection, the header
-     * items, and triggers a layout refresh.
-     *
-     * A header group stays in one region: a column under a `headerGroup` takes every sibling of its group along to
-     * its new `locked`, and the whole group is re-sorted once.
+     * @summary Triggered by `grid.column.Base#afterSetLocked`. Holds an active cell edit while
+     * {@link Neo.grid.Columns} syncs header-group siblings and commits the new region order, then
+     * refreshes header sizes and body rows.
      * @param {Neo.grid.column.Base} column
      */
     async onColumnLockChange(column) {
         let me = this;
 
         // A sibling taking its group's region re-enters here through its own afterSetLocked: the first call re-sorts
-        if (me.syncingGroupLock) {
+        if (me.columns?.syncingGroupLock) {
             return
         }
 
         let cellEditing = me.getPlugin('grid-cell-editing'),
-            holds       = !!cellEditing?.session,
-            sortedColumns;
+            holds       = !!cellEditing?.session;
 
-        if (column.headerGroup) {
-            me.syncingGroupLock = true;
-
-            try {
-                me.syncHeaderGroupLock(column)
-            } finally {
-                me.syncingGroupLock = false
-            }
-        }
+        me.columns.syncHeaderGroupLock(column);
 
         // An open edit leaves its cell before the bodies swap columns, and returns once they have, or failed to
         holds && await cellEditing.holdEdit();
 
         try {
-            sortedColumns = me.sortColumns([...me.columns.items]);
+            me.columns.commitLockOrder();
 
-            // Sync the Collection
-            // clearSilent() and add() is the safest way to reset internal indices.
-            // add() is NON-silent: it fires the collection's mutate event, which IS this container's
-            // registered onColumnsMutate listener — the sub-grid layout sync runs exactly once through
-            // that path. An additional explicit onColumnsMutate() call here would run the rebuild
-            // twice in the same tick: two racing `view.items` assignments diff against a stale vnode
-            // and insert duplicate region-body DOM nodes (the second copy renders the same columns
-            // beside the first — "duplicated columns" after a cross-region drop).
-            me.columns.clearSilent();
-            me.columns.add(sortedColumns);
-
-            // onColumnsMutate re-homed the header buttons across the region toolbars; each region's
-            // body still holds the columnPositions / availableWidth of its OLD membership. Rebuild
-            // them from the new toolbar memberships before re-rendering the rows, or the gaining
-            // region renders without the column and the losing region keeps a hidden ghost position.
             await Promise.all(me.headerWrapper.getToolbars().map(toolbar => toolbar.passSizeToBody()));
 
             if (me.isDestroyed) {
@@ -1436,47 +1241,12 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @param {Object[]|Neo.grid.column.Base[]} columns
-     * @returns {Object[]|Neo.grid.column.Base[]}
-     */
-    sortColumns(columns) {
-        let lockedEnd   = [],
-            lockedStart = [],
-            unlocked    = [];
-
-        for (let i = 0, len = columns.length; i < len; i++) {
-            let column = columns[i];
-
-            if (column.locked === 'start') {
-                lockedStart.push(column)
-            } else if (column.locked === 'end') {
-                lockedEnd.push(column)
-            } else {
-                unlocked.push(column)
-            }
-        }
-
-        return [...lockedStart, ...unlocked, ...lockedEnd]
-    }
-
-    /**
-     * @summary The count of columns rendered before a region, which turns a region-local column index into the
-     * grid-wide `aria-colindex` WAI-ARIA requires.
-     *
-     * `aria-colindex` positions a cell "with respect to the total number of columns", which `aria-colcount` sets
-     * from `columns.count`. A region body or header toolbar indexes only its own columns, so it adds this offset:
-     * 0 for `start`, the locked-start count for `center`, and the locked-start plus center counts for `end`.
+     * @summary Delegates WAI-ARIA region column offset calculation to {@link Neo.grid.Columns#getAriaColumnOffset}.
      * @param {'start'|'center'|'end'} region
      * @returns {Number}
      */
     getAriaColumnOffset(region) {
-        let me = this;
-
-        if (region === 'start') {
-            return 0
-        }
-
-        return region === 'end' ? me.lockedStartColumns.length + me.centerColumns.length : me.lockedStartColumns.length
+        return this._columns?.getAriaColumnOffset(region) || 0
     }
 
     /**
@@ -1546,22 +1316,6 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * Recomputes the region-grouped column arrays from the global `columns` collection. These
-     * arrays are the engine's region+index oracle — they must refresh on EVERY column-order
-     * mutation, including within-region drag reorders, which mutate the collection via
-     * `columns.move()` (event-silent: no `mutate` fires, so `onColumnsMutate` alone cannot
-     * keep them fresh).
-     * @protected
-     */
-    refreshRegionColumns() {
-        let me = this;
-
-        me.lockedStartColumns = me._columns.items.filter(c => c.locked === 'start');
-        me.centerColumns      = me._columns.items.filter(c => !c.locked);
-        me.lockedEndColumns   = me._columns.items.filter(c => c.locked === 'end')
-    }
-
-    /**
      * @summary Re-renders every mounted row of every body, including rows whose record and index did not change.
      *
      * For state a cell derives from the grid rather than from its record, such as whether it can be edited:
@@ -1583,7 +1337,7 @@ class GridContainer extends BaseContainer {
 
         return {
             appName  : me.appName, contentSizedRows: me.contentSizedRows, flex: 1, gridContainer: me,
-            isLoading: me.isLoading, items: [me.body], theme: me.theme, windowId: me.windowId
+            isLoading: me.isLoading, theme: me.theme, windowId: me.windowId
         }
     }
 
@@ -1593,7 +1347,8 @@ class GridContainer extends BaseContainer {
     onColumnsMutate(data) {
         let me = this;
 
-        me.refreshRegionColumns();
+        // An add or a remove on the collection: its move, lock commit and column replacement refresh themselves
+        me.columns.refreshRegions();
 
         me.createOrUpdateSubGrids();
 
@@ -1664,7 +1419,9 @@ class GridContainer extends BaseContainer {
             gridContainer   : me,
             rowScrollPinning: me.useRowScrollPinning,
             windowId        : me.windowId
-        })
+        });
+
+        me.responsiveLockPolicy && me.syncResponsiveLockPolicyPlugin(me.responsiveLockPolicy)
     }
 
     /**
@@ -1684,7 +1441,15 @@ class GridContainer extends BaseContainer {
     async onResize(data) {
         let me = this;
 
-        me.applyResponsiveLockPolicy(data);
+        if (me.responsiveLockPolicy) {
+            let plugin = me.getPlugin('grid-responsive-lock-policy') || await me.responsiveLockPolicyReady?.catch(() => null);
+
+            if (me.isDestroyed) {
+                return
+            }
+
+            plugin?.apply(data)
+        }
 
         await me.passSizeToBody(true);
 
@@ -1703,7 +1468,7 @@ class GridContainer extends BaseContainer {
 
         // Showing a previously hidden grid at its original widths skips refreshColumns(true), so resume
         // any pending content-sized row measurement (e.g. a font refresh deferred while 0x0) directly.
-        me.view.rowGeometry && me.view.scheduleRowMeasure();
+        me.view.rowGeometry && me.view.fire('rowMeasureRequest');
 
         await me.restoreLostScroll()
     }
@@ -1715,19 +1480,6 @@ class GridContainer extends BaseContainer {
      */
     onViewResize() {
         return this.passSizeToBody()
-    }
-
-    /**
-     * @param {*} value
-     * @returns {String|null|undefined}
-     * @protected
-     */
-    normalizeResponsiveLockValue(value) {
-        if (value === false || value === null) {
-            return null
-        }
-
-        return value === 'start' || value === 'end' ? value : undefined
     }
 
     /**
@@ -1822,22 +1574,53 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @param {Object|Number} data
-     * @returns {Number|null}
+     * @summary Lazily imports and syncs {@link Neo.grid.plugin.ResponsiveLockPolicy} when `responsiveLockPolicy` is set.
+     *
+     * Deduplicates concurrent imports, leaves a destroyed container untouched, and skips importing when the plugin
+     * was already declared directly in `plugins`.
+     * @param {Object|null} value
+     * @param {Object|null} [oldValue]
      * @protected
      */
-    resolveResponsiveLockPolicyWidth(data) {
-        let width = Neo.typeOf(data) === 'Number' ? data :
-            data?.width ??
-            data?.contentRect?.width ??
-            data?.rect?.width ??
-            data?.containerWidth ??
-            data?.borderBoxSize?.inlineSize ??
-            data?.contentBoxSize?.inlineSize;
+    syncResponsiveLockPolicyPlugin(value, oldValue) {
+        let me     = this,
+            plugin = me.getPlugin('grid-responsive-lock-policy');
 
-        width = Number(width);
+        if (plugin) {
+            if (oldValue !== undefined || value) {
+                plugin.set({disabled: !value, policy: value})
+            }
+        } else if (value) {
+            me.responsiveLockPolicyReady = me.#responsiveLockPolicyFlight ??= import('./plugin/ResponsiveLockPolicy.mjs')
+                .then(module => {
+                    if (me.isDestroyed) {
+                        return null
+                    }
 
-        return Number.isFinite(width) && width > 0 ? width : null
+                    let settled = me.getPlugin('grid-responsive-lock-policy');
+
+                    if (settled) {
+                        settled.set({disabled: !me.responsiveLockPolicy, policy: me.responsiveLockPolicy});
+                        return settled
+                    }
+
+                    let plugins = me.plugins || [];
+
+                    plugins.push({
+                        module  : module.default,
+                        appName : me.appName,
+                        disabled: !me.responsiveLockPolicy,
+                        policy  : me.responsiveLockPolicy
+                    });
+
+                    me.plugins = plugins;
+
+                    return me.getPlugin('grid-responsive-lock-policy')
+                })
+                .finally(() => {
+                    me.#responsiveLockPolicyFlight = null
+                })
+        }
     }
 
     /**
@@ -2067,6 +1850,19 @@ class GridContainer extends BaseContainer {
             store             : me.store?.toJSON(),
             useTriStateSorting: me.useTriStateSorting
         }
+    }
+
+    /**
+     * @summary Deep-merges two class-or-config descriptor values (`body`, `headerToolbar`, or `view`) after
+     * normalizing class shorthands via {@link #toViewConfig}.
+     * @param {Object|Function|null} defaultValue
+     * @param {Object|Function|null} instanceValue
+     * @returns {Object|null}
+     */
+    static mergeModuleConfig(defaultValue, instanceValue) {
+        return Neo.mergeConfig(
+            GridContainer.toViewConfig(defaultValue), GridContainer.toViewConfig(instanceValue), 'deep'
+        )
     }
 
     /**

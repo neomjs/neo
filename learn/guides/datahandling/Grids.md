@@ -57,7 +57,23 @@ export default Neo.setupClass(MainView);
 
 In this example, we create a simple grid with two columns. The `dataField` in each column configuration maps to a
 field in the store's model. You can further customize the grid's behavior and appearance
-by providing `body` and `headerToolbarConfig`.
+by providing `body`, `view` and `headerToolbar` configs.
+
+### The Parts of a Grid
+
+A grid is more than one component, and those configs name its parts:
+
+- `Neo.grid.Container` is what you create. It holds the public configs and the chrome around the rows: the search
+  toolbar, the footer and the scrollbars.
+- The header holds one toolbar per region. Columns you lock to the start or the end get a toolbar of their own, so
+  they stay in place while the centre columns scroll. `headerToolbar` configures them.
+- `Neo.grid.View` holds the bodies, one per region, and keeps them in step: they scroll together, share one
+  selection and show the same records row by row. `view` configures it.
+- A `Neo.grid.Body` renders the rows of one region from a pool of recycled row components. `body` configures every
+  body, and `grid.body` answers the centre one.
+
+Which part owns what, and why no feature lets one body run ahead of another, is recorded in
+[ADR 0047: Grid ownership](../../agentos/decisions/0047-grid-ownership.md).
 
 ## Integrating with Stores
 
@@ -363,6 +379,9 @@ header-filter chip removes that contribution. The toolbar's Clear filters action
 header, and value-picker filter roles together; application-owned filters remain active. Remote projections and tree
 grids cannot provide the complete local flat population this search requires, so the toolbar reports that limitation
 instead of applying a partial result.
+
+For translated toolbar labels, menu items and accessible names, see
+[Adding a language to grid search](../../gettingstarted/Workspaces.md#adding-a-language-to-grid-search).
 
 ### Column Value Menus
 
