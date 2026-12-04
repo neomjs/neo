@@ -217,6 +217,19 @@ test.describe('Gantt office-move cascade example', () => {
         await page.getByRole('button', {name: 'Reset'}).click();
         await expect(page.locator('.cascade-move-pill')).toHaveText('Move day: Mon 16 Nov');
 
+        // Manually scheduled mid-chain task stays put when upstream moves, while direct edits cascade onward
+        const badgesSeed = await readTask('badges');
+        const cratesSeed = await readTask('crates');
+        await app.callMethod(ganttId, 'moveTask', ['badges', {fields: {manuallyScheduled: true}}]);
+        await app.callMethod(ganttId, 'moveTask', ['screens', {startDate: '2026-11-12T00:00:00Z', endDate: '2026-11-14T00:00:00Z'}]);
+        expect((await readTask('badges')).startDate).toBe(badgesSeed.startDate);
+        expect((await readTask('crates')).startDate).toBe(cratesSeed.startDate);
+        await app.callMethod(ganttId, 'moveTask', ['badges', {startDate: '2026-11-14T00:00:00Z', endDate: '2026-11-15T00:00:00Z'}]);
+        expect((await readTask('crates')).startDate).toBe('2026-11-15T00:00:00.000Z');
+        await app.callMethod(ganttId, 'moveTask', ['badges', {fields: {manuallyScheduled: false}}]);
+        await page.getByRole('button', {name: 'Reset'}).click();
+        await expect(page.locator('.cascade-move-pill')).toHaveText('Move day: Mon 16 Nov');
+
         // Phone viewport (390 × 844) + switch through all 5 configured themes
         await page.setViewportSize({width: 390, height: 844});
         await expect(page.locator('.cascade-viewport.cascade-is-compact')).toBeVisible();
