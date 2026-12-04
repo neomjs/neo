@@ -128,6 +128,28 @@ test.describe('Theme kitchen sink', () => {
         expect(errors).toEqual([])
     });
 
+    test('a card of another theme resets a hook its parent theme sets, and a role-only scope keeps it', async ({page}) => {
+        const {errors, view} = await openKitchenSink(page, 'neo-theme-teal-alloy-light'),
+              card           = view.locator('.neo-kitchen-sink-card', {has: page.locator('h2', {hasText: /^Button$/})}),
+              corner         = selector => card.locator(selector).first().evaluate(node => getComputedStyle(node).borderRadius),
+              ghost          = () => corner('.neo-button-ghost'),
+              plain          = () => corner('.neo-button:not(.neo-button-ghost)'),
+              worker         = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs')),
+              pill           = await ghost();
+
+        expect(pill, 'Teal Alloy gives the ghost button a corner of its own').not.toBe(await plain());
+
+        await card.evaluate(node => node.classList.add('neo-theme-scope'));
+        expect(await ghost(), 'a role-only scope inside one theme keeps that theme\'s value').toBe(pill);
+        await card.evaluate(node => node.classList.remove('neo-theme-scope'));
+
+        await worker.evaluate(([id, theme]) => {Neo.getComponent(id).theme = theme}, [await card.getAttribute('id'), 'neo-theme-clio-light']);
+        await expect(card).toHaveClass(/\bneo-theme-clio-light\b/);
+
+        await expect.poll(async () => await ghost() === await plain(), {message: 'the nested theme\'s ghost button takes its own button corner'}).toBe(true);
+        expect(errors).toEqual([])
+    });
+
     test('the filter narrows the cards by family or purpose', async ({page}) => {
         const {errors, view} = await openKitchenSink(page, DARK),
               filter         = view.getByPlaceholder('Filter by family or purpose'),
