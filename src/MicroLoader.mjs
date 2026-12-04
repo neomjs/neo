@@ -1,5 +1,3 @@
-import {resolveStartTheme} from './util/Theme.mjs';
-
 /**
  * @summary Loads the generated theme catalog before Main resolves the start theme. Keeps configured choices first
  * and places each matching light/dark pair together without adding an unregistered opposite scheme.
@@ -47,6 +45,35 @@ function readStoredTheme(key) {
     } catch {
         return null
     }
+}
+
+/**
+ * @summary The theme the window paints first, by the rules of `Neo.util.Theme#resolveStartTheme`: `?theme=` when it is
+ * configured, else the first configured theme with the requested light or dark suffix, else the stored choice when it
+ * is configured, else `neo-theme-neo-dark` when the system prefers dark and that theme is configured, else the first
+ * configured theme. This module ships alone (builds copy it, and a workspace keeps its own copy), so it cannot import
+ * that function: `test/playwright/unit/main/MicroLoaderStartTheme.spec.mjs` drives both over one table.
+ * @param {Object}      config
+ * @param {Boolean}     [config.prefersDarkTheme] Whether the system prefers a dark theme
+ * @param {String|null} [config.stored]           The theme the user chose on an earlier visit
+ * @param {String[]}    config.themes             The configured theme names
+ * @param {Object|URL}  [config.url]              The page location, whose search may name a theme
+ * @returns {String}
+ */
+function resolveStartTheme({prefersDarkTheme, stored, themes, url}) {
+    const requested = new URLSearchParams(url?.search).get('theme'),
+          dark      = 'neo-theme-neo-dark';
+
+    if (themes.includes(requested)) return requested;
+
+    const scheme   = /^neo-theme-(?:[\w-]+-)?(light|dark)$/.exec(requested)?.[1],
+          fallback = scheme && themes.find(theme => theme.startsWith('neo-theme-') && theme.endsWith('-' + scheme));
+
+    if (fallback) return fallback;
+    if (themes.includes(stored)) return stored;
+    if (prefersDarkTheme && themes.includes(dark)) return dark;
+
+    return themes[0]
 }
 
 import(new URL('./neo-config.json', document.baseURI).href, {with: {type: 'json'}}).then(async ({default: {themeCatalog, ...config}}) => {
