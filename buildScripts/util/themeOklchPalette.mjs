@@ -331,10 +331,42 @@ export function extractBaseLightnessLadder(globalCss, baseTheme = 'base theme') 
     return normalizeLightnessLadder(ladder)
 }
 
+function normalizeSlotScalarValue(slot, property, rawValue, {index, max, min = 0}) {
+    const label = index === undefined ? `Slot '${slot}' ${property}` : `Slot '${slot}' ${property}[${index}]`;
+
+    if (rawValue === '' || rawValue === null || rawValue === undefined || typeof rawValue === 'boolean') {
+        throw new Error(`Slot '${slot}' requires numeric hue and chroma.`)
+    }
+
+    const numeric = Number(rawValue);
+
+    if (!Number.isFinite(numeric) || numeric < min || (max !== undefined && numeric > max)) {
+        const range = max !== undefined ? `in [${min}, ${max}]` : `>= ${min}`;
+
+        throw new Error(`${label} must be a finite number ${range} (got '${rawValue}').`)
+    }
+
+    return numeric
+}
+
+function normalizeSlotChannelValues(slot, property, rawValue, {max, min = 0}) {
+    if (Array.isArray(rawValue)) {
+        if (rawValue.length !== PALETTE_GRADES.length) {
+            throw new Error(
+                `Slot '${slot}' ${property} array must have ${PALETTE_GRADES.length} values (got ${rawValue.length}).`
+            )
+        }
+
+        return rawValue.map((entry, index) => normalizeSlotScalarValue(slot, property, entry, {index, max, min}))
+    }
+
+    return normalizeSlotScalarValue(slot, property, rawValue, {max, min})
+}
+
 /**
- * @summary Validates and normalizes the 7 functional slot `{hue, chroma}` inputs.
- * @param {Object<String, {chroma: Number, hue: Number}|Number[]>} palette Raw slot map.
- * @returns {Map<String, {chroma: Number, hue: Number}>}
+ * @summary Validates and normalizes the 7 functional slot `{hue, chroma}` inputs (scalar or 11-grade arrays).
+ * @param {Object<String, {chroma: Number|Number[], hue: Number|Number[]}|Array>} palette Raw slot map.
+ * @returns {Map<String, {chroma: Number|Number[], hue: Number|Number[]}>}
  */
 export function normalizeSlotInputs(palette) {
     if (!palette || typeof palette !== 'object' || Array.isArray(palette)) {
@@ -372,22 +404,9 @@ export function normalizeSlotInputs(palette) {
             throw new Error(`Slot '${slot}' must be {hue, chroma} or [hue, chroma].`)
         }
 
-        if (rawHue === '' || rawHue === null || typeof rawHue === 'boolean' ||
-            rawChroma === '' || rawChroma === null || typeof rawChroma === 'boolean') {
-            throw new Error(`Slot '${slot}' requires numeric hue and chroma.`)
-        }
-
         const
-            hue    = Number(rawHue),
-            chroma = Number(rawChroma);
-
-        if (!Number.isFinite(hue) || hue < 0 || hue > 360) {
-            throw new Error(`Slot '${slot}' hue must be a finite number in [0, 360] (got '${rawHue}').`)
-        }
-
-        if (!Number.isFinite(chroma) || chroma < 0) {
-            throw new Error(`Slot '${slot}' chroma must be a finite number >= 0 (got '${rawChroma}').`)
-        }
+            hue    = normalizeSlotChannelValues(slot, 'hue', rawHue, {max: 360, min: 0}),
+            chroma = normalizeSlotChannelValues(slot, 'chroma', rawChroma, {min: 0});
 
         normalized.set(slot, {chroma, hue})
     }
@@ -512,8 +531,10 @@ export function buildOklchPaletteRamps({lightnessLadder, slots}) {
     for (const [slot, {chroma: desiredChroma, hue}] of slots) {
         PALETTE_GRADES.forEach((grade, index) => {
             const
-                prop   = `--neo-palette-${slot}-${grade}`,
-                fitted = fitOklchChromaToSrgb(lightnessLadder[index], desiredChroma, hue);
+                gradeChroma = Array.isArray(desiredChroma) ? desiredChroma[index] : desiredChroma,
+                gradeHue    = Array.isArray(hue) ? hue[index] : hue,
+                prop        = `--neo-palette-${slot}-${grade}`,
+                fitted      = fitOklchChromaToSrgb(lightnessLadder[index], gradeChroma, gradeHue);
 
             ramps.set(prop, {
                 ...fitted,

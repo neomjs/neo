@@ -866,4 +866,91 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
             expect(snapshot(root)).toEqual(before);
         }
     });
+
+    test('round-trips per-grade hue and chroma arrays through --palette and rejects non-11 array lengths cleanly', () => {
+        const
+            ladder = [0.985, 0.96, 0.875, 0.79, 0.7, 0.61, 0.544, 0.47, 0.39, 0.28, 0.168],
+            slots  = {
+                neutral: {
+                    chroma: [0.002, 0.004, 0.012, 0.021, 0.031, 0.04, 0.042, 0.04, 0.034, 0.022, 0.008],
+                    hue   : [265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275]
+                },
+                accent: {
+                    chroma: [0.004, 0.014, 0.045, 0.075, 0.1, 0.12, 0.115, 0.105, 0.09, 0.065, 0.035],
+                    hue   : [262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272]
+                },
+                brand: {
+                    chroma: [0.004, 0.014, 0.045, 0.075, 0.1, 0.12, 0.115, 0.105, 0.09, 0.065, 0.035],
+                    hue   : [262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272]
+                },
+                danger: {
+                    chroma: [0.004, 0.014, 0.045, 0.075, 0.095, 0.11, 0.105, 0.095, 0.08, 0.055, 0.03],
+                    hue   : [22, 23, 24, 25, 25.5, 26, 26.5, 27, 28, 29, 30]
+                },
+                warning: {
+                    chroma: [0.004, 0.014, 0.045, 0.075, 0.09, 0.085, 0.075, 0.065, 0.05, 0.035, 0.02],
+                    hue   : [68, 69, 69.5, 70, 70, 70.5, 71, 71.5, 72, 72.5, 73]
+                },
+                success: {
+                    chroma: [0.004, 0.014, 0.045, 0.075, 0.09, 0.085, 0.075, 0.065, 0.05, 0.035, 0.02],
+                    hue   : [146, 147, 148, 149, 149.5, 150, 150.5, 151, 152, 153, 154]
+                },
+                info: {
+                    chroma: [0.004, 0.014, 0.045, 0.075, 0.09, 0.085, 0.075, 0.065, 0.05, 0.035, 0.02],
+                    hue   : [236, 237, 238, 239, 239.5, 240, 240.5, 241, 242, 243, 244]
+                }
+            },
+            paletteFile = path.join(root, 'ramps.json');
+
+        write(paletteFile, JSON.stringify({lightness: ladder, slots}));
+
+        const res = spawnSync(process.execPath, [
+            createPath, '--name', 'theme-roundtrip', '--base', 'theme-neo', '--noquestions', '--palette', paletteFile
+        ], {cwd: root, encoding: 'utf8', timeout: 10000});
+
+        expect(res.status, res.stderr).toBe(0);
+
+        const
+            generatedCss     = read(path.join(cssRoot, 'theme-roundtrip/Global.css')),
+            generatedEntries = verifySerializedPaletteGamut(generatedCss, LINEAR_SRGB_GAMUT_TOLERANCE).entries;
+
+        expect(generatedEntries.size).toBe(77);
+
+        for (const [slot, ramp] of Object.entries(slots)) {
+            PALETTE_GRADES.forEach((grade, index) => {
+                const actual = generatedEntries.get(`--neo-palette-${slot}-${grade}`);
+
+                expect(actual.lightness).toBeCloseTo(ladder[index], 4);
+                expect(actual.chroma).toBeCloseTo(ramp.chroma[index], 4);
+                expect(actual.hue).toBeCloseTo(ramp.hue[index], 3);
+            });
+        }
+
+        const before = snapshot(root);
+
+        for (const [slot, prop, values] of [
+            ['neutral', 'hue',    ladder.slice(0, 10).map(() => 250)],
+            ['accent',  'chroma', ladder.concat([0.05]).map(() => 0.1)]
+        ]) {
+            const badFile = path.join(root, `bad-${slot}-${prop}.json`);
+
+            write(badFile, JSON.stringify({
+                ...slots,
+                [slot]: {...slots[slot], [prop]: values}
+            }));
+
+            const snapWithInput = snapshot(root),
+                  badRes        = spawnSync(process.execPath, [
+                      createPath, '--name', 'theme-bad-ramp', '--base', 'theme-neo', '--noquestions', '--palette', badFile
+                  ], {cwd: root, encoding: 'utf8', timeout: 5000});
+
+            expect(badRes.status).toBeGreaterThan(0);
+            expect(badRes.stderr).toContain(slot);
+            expect(badRes.stderr).toContain(prop);
+            expect(badRes.stderr).toContain('11');
+            expect(snapshot(root)).toEqual(snapWithInput);
+        }
+
+        expect(before.length).toBeGreaterThan(0);
+    });
 });

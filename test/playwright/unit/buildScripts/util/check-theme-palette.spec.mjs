@@ -668,7 +668,22 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
             encoding: 'utf8'
         });
         expect(missing.status).toBe(1);
-        expect(missing.stderr).toContain('background-missing')
+        expect(missing.stderr).toContain('background-missing');
+
+        const writtenStdout = execFileSync(process.execPath, [
+            modulePath, '--contrast', '--neo-color-text-default', '--neo-color-background-selected'
+        ], {
+            cwd     : repoRoot,
+            encoding: 'utf8'
+        });
+        expect(writtenStdout).toBe(stdout);
+
+        const unknownOption = spawnSync(process.execPath, [modulePath, '--contrast', '--unknown-flag', 'background-canvas'], {
+            cwd     : repoRoot,
+            encoding: 'utf8'
+        });
+        expect(unknownOption.status).toBe(1);
+        expect(unknownOption.stderr).toContain('Usage:')
     });
 
     test('contrast selects the named theme in a tree with two palettes', () => {

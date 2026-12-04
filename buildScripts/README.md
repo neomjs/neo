@@ -273,8 +273,9 @@ Validates every palette-bearing theme `Global.css` and product palette against t
 # Default CI guard across all palettes and product overlays
 npm run check-theme-palette
 
-# Measure one foreground/background pair across light and dark schemes
+# Measure one foreground/background pair across light and dark schemes (short or full CSS custom property names)
 npm run theme-contrast -- text-default background-selected
+npm run theme-contrast -- --neo-color-text-muted --neo-color-background-surface --theme neo
 
 # Print every checked CONTRAST_PAIRS row (ratio, floor, PASS/FAIL verdict) for an author's theme pair or all themes
 npm run theme-contrast-report -- --theme neo
@@ -364,7 +365,7 @@ to see them in your app. This is a snapshot of the base's current values. Future
 snapshot includes the base's seven motion roles in its `Global.css`. The Engine's `src/Global.css`
 sets the duration roles to zero when reduced motion is enabled.
 
-To scaffold an editable light/dark OKLCH palette ramp on a palette-and-roles base (`theme-neo` by default), pass hue (`0..360`) and target chroma (`>= 0`) for all seven functional slots via `--slot <slot=hue,chroma>` (or `--palette <json-or-file>` mapping slots to `{hue, chroma}` or `[hue, chroma]`, optionally wrapped as `{slots, lightness}`), plus an optional 11-grade descending `--lightness` ladder:
+To scaffold an editable light/dark OKLCH palette ramp on a palette-and-roles base (`theme-neo` by default), pass hue (`0..360`) and target chroma (`>= 0`) for all seven functional slots via `--slot <slot=hue,chroma>` (or `--palette <json-or-file>` mapping slots to `{hue, chroma}` or `[hue, chroma]`, where `hue` and `chroma` may each be a scalar or an 11-number per-grade array matching grades `50..950`, optionally wrapped as `{slots, lightness}`), plus an optional 11-grade descending `--lightness` ladder:
 
 ```bash
 npm run create-theme -- \
@@ -378,6 +379,21 @@ npm run create-theme -- \
   --slot warning=68,0.145 \
   --slot success=150,0.160 \
   --slot info=235,0.130
+```
+
+A `--palette` JSON file can also supply 11-number per-grade `hue` and/or `chroma` arrays (for grades `50..950`) on any slot alongside scalar slots and a shared `lightness` ladder:
+
+```json
+{
+  "lightness": [0.985, 0.96, 0.875, 0.79, 0.7, 0.61, 0.544, 0.47, 0.39, 0.28, 0.168],
+  "slots": {
+    "neutral": {
+      "hue": [264, 264, 264, 264, 264, 264, 264, 264, 264, 264, 264],
+      "chroma": [0.002, 0.004, 0.008, 0.015, 0.025, 0.036, 0.042, 0.036, 0.026, 0.014, 0.008]
+    },
+    "accent": { "hue": 258, "chroma": 0.165 }
+  }
+}
 ```
 
 At each grade (`50..950`), `create-theme` holds lightness and hue fixed across slots, reduces chroma only as needed so unclamped linear-sRGB channels stay inside `[0, 1]` (within `1e-6` tolerance), writes `resources/css/theme-studio/Global.css` only (inheriting shared widget bindings from `theme-base` without copying base `apps/`, `examples/`, or per-widget override sheets — omit `--slot`/`--palette` for a full copy-only snapshot), and runs `check-theme-palette` to surface any remaining role-contrast warnings for manual tuning.
