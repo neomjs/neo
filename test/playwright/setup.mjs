@@ -99,9 +99,12 @@ Neo.currentWorker ??= {
     }),
     // Every window is visible until a spec says otherwise
     hiddenTick      : {isHidden: () => false},
+    // Every window paints every theme until a spec holds its loads (`util/heldThemeLoads.mjs`)
+    canPaintTheme   : () => true,
     insertThemeFiles: () => {},
     isDeparture     : () => false,
     isSharedWorker  : false,
+    loadThemeFiles  : async () => {},
     on              : () => {},
     un              : () => {},
     promiseMessage  : async (dest, msg) => {

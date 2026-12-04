@@ -14,3 +14,13 @@
 .neo-themeswitcher-menu [role="menuitemradio"][aria-checked="true"]::after {
     visibility: visible;
 }
+
+/* A choice whose theme loads shows a faint check until the theme applies */
+.neo-themeswitcher-menu [role="menuitemradio"][aria-busy="true"] {
+    cursor: progress;
+
+    &::after {
+        opacity   : .5;
+        visibility: visible;
+    }
+}

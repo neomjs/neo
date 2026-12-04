@@ -1,0 +1,4 @@
+/* The now line is the thread: where time stands is the one warm line on a time axis. */
+:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
+    --neo-timeline-now-color: var(--neo-color-border-accent);
+}
