@@ -278,7 +278,7 @@
 
     /* ── Elevation: one lamp, to the left, so every shadow falls down and to the right ─────────────────── */
     --neo-elevation-0                 : none;
-    --neo-elevation-1                 : 0 0 0 1px var(--neo-color-shadow-ring), 1px 2px 0 var(--neo-color-shadow);
+    --neo-elevation-1                 : 0 0 0 1px var(--neo-color-shadow-ring), 1px 2px 3px var(--neo-color-shadow); /* soft: a hard offset beside a border read as a second rule */
     --neo-elevation-2                 : 0 0 0 1px var(--neo-color-shadow-ring), 3px 5px 12px var(--neo-color-shadow);
     --neo-elevation-3                 : 0 0 0 1px var(--neo-color-shadow-ring), 6px 10px 26px var(--neo-color-shadow);
     --neo-elevation-4                 : 0 0 0 1px var(--neo-color-shadow-ring), 2px 3px 8px var(--neo-color-shadow-strong), 8px 14px 36px var(--neo-color-shadow-strong), 18px 30px 80px -24px var(--neo-color-shadow);

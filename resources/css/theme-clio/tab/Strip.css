@@ -1,0 +1,4 @@
+/* The chosen tab is underlined in lamplight: a line, never a fill. */
+:where(.neo-theme-clio-light, .neo-theme-clio-dark) {
+    --neo-tab-indicator-background-color-active: var(--neo-color-border-brand);
+}
