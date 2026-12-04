@@ -629,13 +629,9 @@ class App extends Base {
         }
 
         if (Neo.ns(mapClassName, false, cssMap.fileInfo)) {
-            // A class an SSR server rendered (`config.cssMap`) arrived with its sheets
-            if (Neo.ns(`${windowId}.${className}`, false, cssMap)) {
-                me.registerThemeClass(windowId, mapClassName, true)
-            } else {
-                me.registerThemeClass(windowId, mapClassName);
-                me.requestThemeSheets(windowId, mapClassName, me.getWindowThemes(windowId), true)
-            }
+            // A class an SSR server rendered (`config.cssMap`) arrived with its listed themes' sheets
+            me.registerThemeClass(windowId, mapClassName, !!Neo.ns(`${windowId}.${className}`, false, cssMap));
+            me.requestThemeSheets(windowId, mapClassName, me.getWindowThemes(windowId), true)
         }
     }
 
@@ -1334,13 +1330,15 @@ class App extends Base {
      */
     registerThemeClass(windowId, mapClassName, delivered=false) {
         let me       = this,
+            {themes} = Neo.windowConfigs?.[windowId] || Neo.config,
             registry = me.getThemeRegistry(windowId),
             entries  = registry.get(mapClassName);
 
         if (!entries) {
             registry.set(mapClassName, entries = new Map());
 
-            delivered && me.getThemeFolders(mapClassName, me.getWindowThemes(windowId)).forEach(folder => {
+            // Not getWindowThemes(): a theme the window loads at runtime is no part of what the server delivered
+            delivered && me.getThemeFolders(mapClassName, themes || []).forEach(folder => {
                 entries.set(folder, {state: 'loaded'})
             })
         }

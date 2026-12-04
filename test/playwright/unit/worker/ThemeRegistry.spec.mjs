@@ -288,6 +288,44 @@ test.describe('Neo.worker.App theme registry', () => {
         })
     });
 
+    test('an SSR server delivered only the listed themes, so a class it rendered requests a theme loaded before it registered', async () => {
+        const report = await runCase(`
+            const {fileInfo} = Neo.cssMap;
+
+            Neo.windowConfigs.cold = {themes: ['neo-theme-light'], useSSR: true};
+            Neo.windowConfigs.warm = {themes: ['neo-theme-light'], useSSR: true};
+
+            // Cold: the load starts before the theme map, and the rendered class registers as the map lands
+            delete Neo.cssMap;
+            Object.assign(Neo.config, {useSSR: true, cssMap: {cold: {Neo: {component: {Base: true}}}}});
+            app.themedWindows.add('cold');
+            app.insertThemeFiles('cold', null, 'Neo.component.Base');
+
+            const cold = app.loadThemeFiles('cold', 'neo-theme-neo-dark');
+            await tick();
+            app.createThemeMap(fileInfo);
+            await tick();
+            report.cold = brief(calls.splice(0));
+            await settle();
+            await cold;
+
+            // Warm: the map is present, and the rendered class registers after the load
+            Neo.cssMap.warm = {Neo: {component: {Base: true}}};
+            app.initWindowThemes('warm');
+
+            const warm = app.loadThemeFiles('warm', 'neo-theme-neo-dark');
+            await settle();
+            await warm;
+            app.insertThemeFiles('warm', null, 'Neo.component.Base');
+            report.warm = brief(calls.splice(0))
+        `);
+
+        expect(report).toEqual({
+            cold: ['setThemeMap', 'Neo.component.Base: theme-neo', 'Neo.Global: theme-neo'],
+            warm: ['setThemeMap', 'Neo.Global: theme-neo', 'Neo.component.Base: theme-neo']
+        })
+    });
+
     test('a window without themes boots no sheet and loads a theme at runtime; a blank first theme boots as before', async () => {
         const report = await runCase(`
             app.initWindowThemes('bare');
