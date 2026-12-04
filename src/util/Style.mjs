@@ -38,11 +38,9 @@ class Style extends Base {
             }
 
             return Object.entries(style).reduce((normalized, [key, value]) => {
-                const
-                    cssKey = Neo.styleKeyToCssProperty(key),
-                    isVendorKey = key.startsWith('-') && key.includes('-') || /^webkit[A-Z]/.test(key) || /^Webkit[A-Z]/.test(key) || /^Moz[A-Z]/.test(key) || /^Ms[A-Z]/.test(key) || /^O[A-Z]/.test(key);
+                const cssKey = Neo.styleKeyToCssProperty(key);
 
-                normalized[isVendorKey ? cssKey : key] = value;
+                normalized[cssKey.startsWith('-') ? cssKey : key] = value;
                 return normalized
             }, {})
         };

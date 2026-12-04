@@ -47,7 +47,11 @@ test.describe('Neo component vendor style keys', () => {
         await page.evaluate(id => {
             Neo.worker.App.setConfigs({
                 id,
-                style: {WebkitLineClamp: 3}
+                style: {
+                    display         : '-webkit-box',
+                    WebkitLineClamp : 3,
+                    WebkitBoxOrient : 'vertical'
+                }
             })
         }, result.id);
 
@@ -75,7 +79,11 @@ test.describe('Neo component vendor style keys', () => {
         await page.evaluate(id => {
             Neo.worker.App.setConfigs({
                 id,
-                style: {WebkitLineClamp: 3}
+                style: {
+                    display         : '-webkit-box',
+                    WebkitLineClamp : 3,
+                    WebkitBoxOrient : 'vertical'
+                }
             })
         }, result.id);
 

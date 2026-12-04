@@ -30,6 +30,13 @@ class Util {
      * @static
      */
     static stylePropertyRegEx = /:(.+)/
+    /**
+     * A regex to match camel-cased vendor style keys
+     * @member {RegExp} vendorStyleKeyRegEx=/^(webkit|Webkit|Moz|Ms|O)([A-Z].*)$/
+     * @protected
+     * @static
+     */
+    static vendorStyleKeyRegEx = /^(webkit|Webkit|Moz|Ms|O)([A-Z].*)$/
 
     /**
      * @param {Object} scope
@@ -259,11 +266,7 @@ class Util {
             return key
         }
 
-        let match = /^(webkit)([A-Z].*)$/.exec(key);
-
-        if (!match) {
-            match = /^(Webkit|Moz|Ms|O)([A-Z].*)$/.exec(key)
-        }
+        const match = Util.vendorStyleKeyRegEx.exec(key);
 
         if (match) {
             return '-' + match[1].toLowerCase() + '-' + Util.decamel(match[2])
@@ -278,23 +281,23 @@ ns.Util = Util;
 
 // aliases
 Neo.applyFromNs(Neo, Util, {
-    bindMethods       : 'bindMethods',
-    createStyleObject : 'createStyleObject',
-    createStyles      : 'createStyles',
-    decamel           : 'decamel',
-    isArray           : 'isArray',
-    isBoolean         : 'isBoolean',
-    isDefined         : 'isDefined',
-    isEmpty           : 'isEmpty',
-    isFunction        : 'isFunction',
-    isNumber          : 'isNumber',
-    isObject          : 'isObject',
-    isPromise         : 'isPromise',
-    isRecord          : 'isRecord',
-    isString          : 'isString',
-    snakeToCamel      : 'snakeToCamel',
-    styleKeyToCssProperty: 'styleKeyToCssProperty',
-    toArray           : 'toArray'
+    bindMethods          : 'bindMethods',
+    createStyleObject    : 'createStyleObject',
+    createStyles         : 'createStyles',
+    decamel              : 'decamel',
+    isArray              : 'isArray',
+    isBoolean            : 'isBoolean',
+    isDefined            : 'isDefined',
+    isEmpty              : 'isEmpty',
+    isFunction           : 'isFunction',
+    isNumber             : 'isNumber',
+    isObject             : 'isObject',
+    isPromise            : 'isPromise',
+    isRecord             : 'isRecord',
+    isString             : 'isString',
+    snakeToCamel         : 'snakeToCamel',
+    styleKeyToCssProperty : 'styleKeyToCssProperty',
+    toArray              : 'toArray'
 }, true);
 
 export default Util;
