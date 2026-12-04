@@ -264,5 +264,26 @@
             "dist_prod": "dist/production/apps/umbra/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "middle-watch",
+        "family": "apps",
+        "order": 1348,
+        "component": "Theme",
+        "name": "Middle Watch",
+        "environments": ["Desktop", "Mobile"],
+        "image": "devmode/middle-watch-14.jpg",
+        "hasLightCover": true,
+        "feature": "A ship's watch as a tree grid, a form and a timeline, handed over from night to day.",
+        "lookFor": "Edit a thread's next check and tie it, then hand over the watch: night turns into day and what is still open carries over.",
+        "keywords": ["handover", "night watch", "tree grid", "timeline", "logbook", "theme", "Kept Knot"],
+        "sourceUrl": "examples/theme/middleWatch",
+        "urls": {
+            "devmode": "examples/theme/middleWatch/index.html",
+            "dist_dev": "dist/development/examples/theme/middleWatch/index.html",
+            "dist_esm": "dist/esm/examples/theme/middleWatch/index.html",
+            "dist_prod": "dist/production/examples/theme/middleWatch/index.html"
+        },
+        "hiddenIn": []
     }
 ]
