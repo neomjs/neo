@@ -10,7 +10,7 @@ import StateProvider             from '../../../src/state/Provider.mjs';
 import ViewportController        from './ViewportController.mjs';
 
 /**
- * @summary Standalone showcase host for `Neo.component.GalleryBook`, loading a versioned preview edition,
+ * @summary Standalone showcase host for `Neo.component.GalleryBook`, loading versioned illustrated editions,
  * synchronizing page URLs with browser history, and resolving themed launch targets for the active build.
  *
  * @class Neo.examples.component.galleryBook.Viewport
@@ -88,6 +88,24 @@ class Viewport extends BaseViewport {
                             cls   : ['neo-gallery-book-example-subtitle'],
                             tag   : 'p'
                         }]
+                    }, {
+                        module: Container,
+                        layout: 'hbox',
+                        tag   : 'nav',
+                        vdom  : {'aria-label': 'Editions'},
+                        items : [
+                            ['preview-01', 'Preview 01'],
+                            ['working-light', 'Working Light']
+                        ].map(([slug, text]) => ({
+                            module: Button,
+                            bind  : {
+                                ariaCurrent: data => data.editionSlug === slug ? 'page' : null,
+                                url        : data => '?edition=' + slug + (data.routeTheme ? '&theme=' + encodeURIComponent(data.routeTheme) : '')
+                            },
+                            text,
+                            ui       : 'ghost',
+                            urlTarget: null
+                        }))
                     }, {
                         module: Container,
                         cls   : ['neo-gallery-book-example-actions'],
@@ -180,11 +198,13 @@ class Viewport extends BaseViewport {
             data  : {
                 coverStyle      : 'cloth',
                 editionLabel    : 'Preview 01',
+                editionSlug     : null,
                 editionSummary  : 'Loading illustrated edition…',
                 editionTitle    : 'Gallery Book',
                 failed          : false,
                 isDefaultEdition: true,
                 ready           : false,
+                routeTheme      : null,
                 status          : 'Loading illustrated edition…'
             }
         }
