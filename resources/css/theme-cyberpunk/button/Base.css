@@ -94,7 +94,7 @@
     --neo-button-secondary-background-color-active  : var(--neo-color-background-surface-raised);
     --neo-button-secondary-background-color-disabled: inherit;
     --neo-button-secondary-background-color-hover   : var(--neo-color-background-accent-hover);
-    --neo-button-secondary-background-color-pressed : var(--neo-color-background-accent-active);
+    --neo-button-secondary-background-color-pressed : var(--neo-color-background-accent);
     --neo-button-secondary-badge-background-color   : var(--neo-color-background-danger-subtle);
     --neo-button-secondary-badge-color              : var(--neo-color-text-danger);
     --neo-button-secondary-border                   : 1px solid var(--neo-color-border-accent);
