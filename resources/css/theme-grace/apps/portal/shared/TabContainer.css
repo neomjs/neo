@@ -1,0 +1,8 @@
+/* The tabs lie on the canvas, not on a band of colour. A resting tab is muted, the chosen one is ink, and the moth's
+   cyan marks it. */
+:where(.neo-theme-grace-light, .neo-theme-grace-dark) {
+    --neo-portal-tab-color                     : var(--neo-color-text-muted);
+    --neo-portal-tab-color-pressed             : var(--neo-color-text-strong);
+    --neo-portal-tab-indicator-background-color: var(--neo-color-focus-ring);
+    --neo-portal-tab-toolbar-background-color  : var(--neo-color-background-surface);
+}
