@@ -293,6 +293,7 @@ class Component extends Abstract {
          * Assigning `null` to the item resumes inheritance from its container.
          * When the container switches themes, only inheriting items follow the switch.
          * A theme the window cannot paint yet waits for its load: until it is in, `theme` keeps the painted one (see {@link #beforeSetTheme}).
+         * An own theme moving into such a window waits the same way, while the component paints its inherited theme (see {@link #holdOwnTheme}).
          * @member {String|null} theme_=null
          * @reactive
          */
@@ -1094,6 +1095,24 @@ class Component extends Abstract {
     }
 
     /**
+     * @summary Holds this component's own theme when it moves into a window that cannot paint it: the theme becomes the
+     * pending intent and loads there ({@link #holdTheme}). Meanwhile the component paints its inherited theme, and the
+     * theme stays its choice, so its container's switches pass it by.
+     * @protected
+     */
+    holdOwnTheme() {
+        let me                 = this,
+            {ownsTheme, theme} = me;
+
+        // A `null` write by the component releases its theme to its container's; this one only stops painting it
+        me.ownsTheme &&= false;
+        me.theme       = null;
+        me.ownsTheme   = ownsTheme;
+
+        me.holdTheme(theme)
+    }
+
+    /**
      * @summary Holds a `theme` write until this component's window can paint the theme. The write becomes this
      * component's one pending intent, replacing any other, and loads once the component has a window: a component
      * without one waits for it ({@link #afterSetWindowId}). Its load commits it as an ordinary write.
@@ -1317,6 +1336,10 @@ class Component extends Abstract {
             } else {
                 me.loadThemeIntent(intent)
             }
+        }
+        // An own theme this window cannot paint waits for its load here, as a write of it would
+        else if (value && !me.isConfiguring && me.ownsTheme !== false && me.theme && !me.canPaintTheme(me.theme)) {
+            me.holdOwnTheme()
         }
     }
 
