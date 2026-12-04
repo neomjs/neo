@@ -201,6 +201,13 @@ class Abstract extends Base {
      * @private
      */
     #registeredLocaleProvider = null
+    /**
+     * Last owning locale provider resolved for this localized component, used to fire `onLocaleChange` when
+     * reparenting or swapping providers moves an already-constructed component under a different locale owner.
+     * @member {Neo.localization.Provider|null|undefined} #resolvedLocaleOwner=undefined
+     * @private
+     */
+    #resolvedLocaleOwner = undefined
 
     /**
      * Convenience shortcut to access the App this component belongs to
@@ -862,6 +869,21 @@ class Abstract extends Base {
         if (nextProvider && nextProvider !== prevProvider) {
             nextProvider.registerComponent(me);
             me.#registeredLocaleProvider = nextProvider
+        }
+
+        if (isLocalized && !me.isDestroying && !me.isDestroyed) {
+            let lastOwner = me.#resolvedLocaleOwner;
+
+            me.#resolvedLocaleOwner = nextProvider;
+
+            if (lastOwner !== undefined && lastOwner !== nextProvider && me.isConstructed) {
+                me.onLocaleChange({
+                    dir     : nextProvider?.getEffectiveDir() ?? null,
+                    locale  : nextProvider?.getLocale() ?? (Catalog.normalizeLocale(Neo.config.locale) || 'en'),
+                    provider: nextProvider,
+                    reason  : 'owner'
+                })
+            }
         }
 
         if (cascade && !me.isDestroyed) {
