@@ -100,4 +100,19 @@ test.describe('Neo.util.Theme resolveStartTheme', () => {
     test('tolerates a missing url', () => {
         expect(resolveStartTheme({prefersDarkTheme: false, themes})).toBe('neo-theme-light');
     });
+
+    test('opens the stored choice above the OS preference and below an explicit request', () => {
+        const stored = 'neo-theme-neo-light',
+              offer  = ['neo-theme-light', 'neo-theme-neo-light', 'neo-theme-neo-dark'];
+
+        expect(resolveStartTheme({prefersDarkTheme: true, stored, themes: offer, url: new URL('https://neomjs.com/')})).toBe(stored);
+        expect(resolveStartTheme({prefersDarkTheme: true, stored, themes: offer, url: new URL('https://neomjs.com/?theme=neo-theme-neo-dark')})).toBe('neo-theme-neo-dark');
+    });
+
+    test('ignores a stored choice that is not configured', () => {
+        const offer = ['neo-theme-light', 'neo-theme-neo-dark'];
+
+        expect(resolveStartTheme({prefersDarkTheme: true, stored: 'neo-theme-gone', themes: offer, url: new URL('https://neomjs.com/')})).toBe('neo-theme-neo-dark');
+        expect(resolveStartTheme({prefersDarkTheme: false, stored: null, themes: offer, url: new URL('https://neomjs.com/')})).toBe('neo-theme-light');
+    });
 });

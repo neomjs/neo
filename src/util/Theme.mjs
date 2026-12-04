@@ -129,16 +129,17 @@ export function getThemeResourcePath(filename, {environment, workerBasePath}) {
 
 /**
  * @summary Resolves the theme an app starts in: the theme `?theme=` names when it is configured, else
- * the first configured theme with the requested light or dark suffix, else
- * `neo-theme-neo-dark` when the system prefers dark and that theme is configured, else the first
- * configured theme. An explicit request outranks the system preference.
+ * the first configured theme with the requested light or dark suffix, else the user's stored choice when it is
+ * configured, else `neo-theme-neo-dark` when the system prefers dark and that theme is configured, else the first
+ * configured theme. An explicit request outranks a stored choice, and both outrank the system preference.
  * @param {Object} config
  * @param {Boolean} [config.prefersDarkTheme] Whether the system prefers a dark theme.
+ * @param {String|null} [config.stored] The theme the user chose on an earlier visit, as the app stored it.
  * @param {String[]} config.themes The configured theme names.
  * @param {Object|URL} [config.url] The current URL as Neo.config.url holds it ({base, href, search}), or a URL; its search is read for a theme query parameter.
  * @returns {String} The theme name to start in.
  */
-export function resolveStartTheme({prefersDarkTheme, themes, url}) {
+export function resolveStartTheme({prefersDarkTheme, stored, themes, url}) {
     const requested = new URLSearchParams(url?.search).get('theme'),
           dark      = 'neo-theme-neo-dark';
 
@@ -148,6 +149,7 @@ export function resolveStartTheme({prefersDarkTheme, themes, url}) {
           fallback = scheme && themes.find(theme => theme.startsWith('neo-theme-') && theme.endsWith('-' + scheme));
 
     if (fallback) return fallback;
+    if (themes.includes(stored)) return stored;
     if (prefersDarkTheme && themes.includes(dark)) return dark;
 
     return themes[0]
