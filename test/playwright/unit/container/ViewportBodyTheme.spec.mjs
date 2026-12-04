@@ -28,14 +28,15 @@ const appName = 'ViewportBodyThemeTest';
  * exists to remove, arriving through its own fix.
  */
 test.describe('Neo.container.Viewport — body-theme publication', () => {
-    let applyBodyCalls    = [],
-        calls             = [],
-        departed          = false,
-        original          = null,
-        originalDeparted  = undefined,
-        originalDeparture = undefined,
-        rejectWith        = null,
-        viewport          = null;
+    let applyBodyCalls       = [],
+        calls                = [],
+        departed             = false,
+        original             = null,
+        originalDeparted     = undefined,
+        originalDeparture    = undefined,
+        originalWindowThemes = undefined,
+        rejectWith           = null,
+        viewport             = null;
 
     test.beforeEach(() => {
         applyBodyCalls = [];
@@ -44,8 +45,9 @@ test.describe('Neo.container.Viewport — body-theme publication', () => {
         departed       = false;
 
         Neo.currentWorker ??= {};
-        originalDeparted   = Neo.currentWorker.isWindowDeparted;
-        originalDeparture  = Neo.currentWorker.isDeparture;
+        originalDeparted     = Neo.currentWorker.isWindowDeparted;
+        originalDeparture    = Neo.currentWorker.isDeparture;
+        originalWindowThemes = Neo.currentWorker.getWindowThemes;
         Neo.currentWorker.isWindowDeparted = () => departed;
         // The real predicate over the stubbed evidence: the site asks `isDeparture`, which reads both halves.
         Neo.currentWorker.isDeparture = WorkerBase.prototype.isDeparture;
@@ -77,7 +79,8 @@ test.describe('Neo.container.Viewport — body-theme publication', () => {
         Neo.main.DomAccess.applyBodyCls    = original.applyBodyCls;
         Neo.main.DomAccess.setBodyCls      = original.setBodyCls;
         Neo.currentWorker.isWindowDeparted = originalDeparted;
-        Neo.currentWorker.isDeparture      = originalDeparture
+        Neo.currentWorker.isDeparture      = originalDeparture;
+        Neo.currentWorker.getWindowThemes  = originalWindowThemes
     });
 
     /** @returns {String|null} the theme the last publication put on the body */
@@ -126,6 +129,36 @@ test.describe('Neo.container.Viewport — body-theme publication', () => {
         // the publisher. An implementation that published `getTheme()` unconditionally passes every arm
         // above and fails this one.
         expect(calls).toHaveLength(0);
+    });
+
+    test('a switch removes every theme the window admits, one it loaded at runtime that the viewport never wrote included', () => {
+        // An earlier viewport or another writer left a runtime theme on the body: it is neither listed nor `oldValue`
+        Neo.currentWorker.getWindowThemes = windowId => [...originalWindowThemes(windowId), 'neo-theme-cyberpunk'];
+
+        viewport = Neo.create(Viewport, {appName, autoMount: false, theme: 'neo-theme-neo-light'});
+        viewport.theme = 'neo-theme-neo-dark';
+
+        expect(published()).toBe('neo-theme-neo-dark');
+        expect(calls.at(-1).remove).toContain('neo-theme-cyberpunk');
+        expect(calls.at(-1).remove).not.toContain('neo-theme-neo-dark')
+    });
+
+    test('a reset in a window without themes adds no class, and removes the explicit one', () => {
+        const {themes} = Neo.config;
+
+        Neo.config.themes = [];
+
+        try {
+            viewport = Neo.create(Viewport, {appName, autoMount: false, theme: 'neo-theme-neo-light'});
+            viewport.theme = null;
+
+            expect(viewport.getTheme(), 'no theme resolves').toBeUndefined();
+            // Strict: toEqual() reads `[undefined]`, the class `undefined` on <body>, as `[]`
+            expect(calls.at(-1).add, 'no class is added').toStrictEqual([]);
+            expect(calls.at(-1).remove).toEqual(['neo-theme-neo-light'])
+        } finally {
+            Neo.config.themes = themes
+        }
     });
 
     test('a publication into a window this worker RECORDED as departed settles silently', async () => {
