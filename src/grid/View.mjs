@@ -1572,6 +1572,10 @@ class View extends Base {
         me.updateAvailableRows(true);
         me.updateScrollHeight(true);
 
+        if (busy && me.rowGeometry) {
+            me.#dirtyWindow = true
+        }
+
         if (!shrinks) {
             scrollbar?.updateScrollHeight();
             me.syncBodies(me.scrollTop, force)
@@ -2027,7 +2031,7 @@ class View extends Base {
                 return
             }
 
-            if (force || windowChanged || columnsChanged || pageChanged) {
+            if (force || windowChanged || columnsChanged || pageChanged || rowGeometry) {
                 me.createViewData(false, force)
             }
 

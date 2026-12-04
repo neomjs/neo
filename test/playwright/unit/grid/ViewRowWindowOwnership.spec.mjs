@@ -725,5 +725,92 @@ test.describe('grid.View row-window, store-subscription, and single-flush owners
             releaseFlight?.();
             VdomHelper.updateBatch = originalUpdateBatch
         }
+    });
+
+    test('re-projects content-sized row geometry updates arriving while a View flight is dispatched', async () => {
+        const {grid, store} = track(await createLockedGrid({
+                  count     : 40,
+                  gridConfig: {
+                      body            : {bufferRowRange: 2},
+                      contentSizedRows: true
+                  }
+              })),
+              {body, bodyEnd, bodyStart, view} = grid,
+              bodies                           = [bodyStart, body, bodyEnd],
+              originalUpdateBatch              = VdomHelper.updateBatch;
+        let   holdNext      = false,
+              flightEntered = false,
+              releaseFlight;
+
+        await expect.poll(() => Boolean(view.rowGeometry)).toBe(true);
+        await settleGrid(grid);
+
+        VdomHelper.updateBatch = async function(data) {
+            if (holdNext && data.updates[view.id]) {
+                holdNext      = false;
+                flightEntered = true;
+                await new Promise(resolve => { releaseFlight = resolve })
+            }
+            return originalUpdateBatch.call(this, data)
+        };
+
+        try {
+            const record2       = store.get(2),
+                  record3       = store.get(3),
+                  record9       = store.get(9),
+                  record10      = store.get(10),
+                  record2Id     = view.getRecordId(record2),
+                  record3Id     = view.getRecordId(record3),
+                  record9Id     = view.getRecordId(record9),
+                  mountedBefore = [...view.mountedRows];
+
+            // 1. Measured row height growth while a real View flight is dispatched, keeping mountedRows unchanged
+            holdNext      = true;
+            flightEntered = false;
+            store.updateRows([{key: 0, values: {code: 'B-0', name: 'Busy 0', tail: 'T-0'}}]);
+            await expect.poll(() => flightEntered).toBe(true);
+
+            view.setRowHeights(new Map([[record9Id, 75]]));
+            expect(view.mountedRows, 'mounted row window stayed unchanged during busy measurement').toEqual(mountedBefore);
+
+            releaseFlight();
+            await settleGrid(grid);
+
+            for (const regionBody of bodies) {
+                expect(regionBody.getRow(record9).vnode.style.height, `${regionBody.region} row 9 height`).toBe('75px');
+                expect(regionBody.getRow(record10).vnode.style.transform, `${regionBody.region} row 10 shifted`).toContain('435px')
+            }
+
+            // 2. Zero-net-extent height swap (+20 / -20) inside the viewport while a View flight is dispatched
+            view.setRowHeights(new Map([[record3Id, 75]]));
+            await settleGrid(grid);
+
+            const totalBefore       = view.rowGeometry.totalHeight,
+                  mountedBeforeSwap = [...view.mountedRows];
+
+            holdNext      = true;
+            flightEntered = false;
+            store.updateRows([{key: 1, values: {code: 'B-1', name: 'Busy 1', tail: 'T-1'}}]);
+            await expect.poll(() => flightEntered).toBe(true);
+
+            view.setRowHeights(new Map([
+                [record2Id, 60],
+                [record3Id, 55]
+            ]));
+            expect(view.rowGeometry.totalHeight, 'net scroll extent stayed unchanged').toBe(totalBefore);
+            expect(view.mountedRows, 'mounted row window stayed unchanged during same-extent swap').toEqual(mountedBeforeSwap);
+
+            releaseFlight();
+            await settleGrid(grid);
+
+            for (const regionBody of bodies) {
+                expect(regionBody.getRow(record2).vnode.style.height, `${regionBody.region} row 2 height`).toBe('60px');
+                expect(regionBody.getRow(record3).vnode.style.height, `${regionBody.region} row 3 height`).toBe('55px');
+                expect(regionBody.getRow(record3).vnode.style.transform, `${regionBody.region} row 3 shifted`).toContain('140px')
+            }
+        } finally {
+            releaseFlight?.();
+            VdomHelper.updateBatch = originalUpdateBatch
+        }
     })
 });
