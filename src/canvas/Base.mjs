@@ -52,6 +52,7 @@ class Base extends NeoBase {
                 'initGraph',
                 'pause',
                 'resume',
+                'setPalette',
                 'setTheme',
                 'updateMouseState',
                 'updateSize'
@@ -168,6 +169,12 @@ class Base extends NeoBase {
      */
     mouse = this.constructor.idleMouseState()
     /**
+     * Host-supplied resolved theme palette merged over `static colors[this.theme]`, or `null` when using defaults.
+     * @member {Object|null} palette=null
+     * @protected
+     */
+    palette = null
+    /**
      * Global simulation time.
      * @member {Number} time=0
      */
@@ -180,11 +187,15 @@ class Base extends NeoBase {
 
     /**
      * Triggered after the `theme` config is changed.
-     * Updates the resource cache (gradients, colors) to reflect the new theme immediately.
+     * Clears any previous scheme's host palette override and refreshes the resource cache immediately.
      * @param {String} value
      * @param {String} oldValue
      */
     afterSetTheme(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.palette = null
+        }
+
         if (value && this.canvasSize) {
             this.updateResources?.(this.canvasSize.width, this.canvasSize.height)
         }
@@ -246,7 +257,21 @@ class Base extends NeoBase {
         me.isPaused    = false;
         me.gradients   = {};
         me.mouse       = me.constructor.idleMouseState();
+        me.palette     = null;
         me.time        = 0
+    }
+
+    /**
+     * @summary Returns the active color palette for the current scheme, merging any host-supplied theme overrides
+     * over `static colors[this.theme]`.
+     * @returns {Object|undefined}
+     * @protected
+     */
+    getColors() {
+        let me   = this,
+            base = me.constructor.colors?.[me.theme];
+
+        return me.palette ? {...base, ...me.palette} : base
     }
 
     /**
@@ -321,6 +346,22 @@ class Base extends NeoBase {
         if (me.isPaused) {
             me.isPaused = false;
             me.renderLoop()
+        }
+    }
+
+    /**
+     * @summary Applies a resolved theme palette from the host component and rebuilds cached gradients/resources.
+     * @param {Object}      data
+     * @param {Object|null} [data.palette=null]
+     * @param {String}      [data.windowId]
+     */
+    setPalette(data) {
+        let me = this;
+
+        me.palette = data?.palette || null;
+
+        if (me.canvasSize) {
+            me.updateResources?.(me.canvasSize.width, me.canvasSize.height)
         }
     }
 

@@ -1,5 +1,8 @@
-/* Campanile Portal footer: raised limestone/walnut plinth with terracotta keystone hover highlight. */
+/* Campanile Portal footer: raised limestone/walnut plinth with terracotta and plum-iris particle field. */
 :where(.neo-theme-julia-light, .neo-theme-julia-dark) {
-    --neo-portal-footer-background-color: var(--neo-color-background-surface-raised);
-    --neo-portal-footer-highlight-color : var(--neo-color-text-brand);
+    --neo-portal-footer-background-color  : var(--neo-color-background-surface-raised);
+    --neo-portal-footer-canvas-core-color : var(--neo-color-text-strong);
+    --neo-portal-footer-canvas-inner-color: var(--neo-color-border-brand);
+    --neo-portal-footer-canvas-outer-color: var(--neo-color-border-accent);
+    --neo-portal-footer-highlight-color   : var(--neo-color-text-brand);
 }

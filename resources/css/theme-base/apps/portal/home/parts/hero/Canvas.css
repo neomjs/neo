@@ -1,0 +1,16 @@
+/* Portal hero round table canvas, every theme: role defaults. Theme Neo keeps its released values in theme-neo. */
+[class*="neo-theme-"] {
+    --neo-portal-hero-canvas-card-background-color: color-mix(in srgb, var(--neo-color-background-surface-raised) 95%, transparent);
+    --neo-portal-hero-canvas-chord-opacity        : 0.8;
+    --neo-portal-hero-canvas-door-color           : var(--neo-color-text-default);
+    --neo-portal-hero-canvas-ground-end-color     : color-mix(in srgb, var(--neo-color-background-brand) 8%, transparent);
+    --neo-portal-hero-canvas-ground-start-color   : color-mix(in srgb, var(--neo-color-background-accent) 8%, transparent);
+    --neo-portal-hero-canvas-group-claude-color   : var(--neo-color-text-accent);
+    --neo-portal-hero-canvas-group-gemini-color   : var(--neo-color-text-info);
+    --neo-portal-hero-canvas-group-gpt-color      : var(--neo-color-text-success);
+    --neo-portal-hero-canvas-ink-color            : var(--neo-color-text-default);
+    --neo-portal-hero-canvas-ink-dim-color        : var(--neo-color-text-muted);
+    --neo-portal-hero-canvas-line-color           : color-mix(in srgb, var(--neo-color-border-strong) 30%, transparent);
+    --neo-portal-hero-canvas-merge-color          : var(--neo-color-text-strong);
+    --neo-portal-hero-canvas-warn-color           : var(--neo-color-text-warning);
+}

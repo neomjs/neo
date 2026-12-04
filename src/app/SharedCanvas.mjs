@@ -49,6 +49,13 @@ class SharedCanvas extends Canvas {
          */
         rendererImportPath: null,
         /**
+         * CSS custom properties read from this canvas element whenever its theme, mount, or window changes:
+         * `{colors: String[], values?: String[]}`. Subclasses translate resolved entries in {@link #buildThemePalette}
+         * or {@link #applyThemeVariables}.
+         * @member {Object|null} themeVariables=null
+         */
+        themeVariables: null,
+        /**
          * @member {Object} _vdom
          */
         _vdom:
@@ -89,6 +96,13 @@ class SharedCanvas extends Canvas {
      * @protected
      */
     rendererGraph = null
+    /**
+     * Monotonic counter invalidating stale main-thread theme-variable reads across theme switches, unmounts, and
+     * window transfers.
+     * @member {Number} themeRead=0
+     * @protected
+     */
+    themeRead = 0
 
     /** @summary Transfers only after this host admitted its renderer; shell mounting remains independent. */
     get canTransferOffscreenCanvas() {
@@ -105,6 +119,7 @@ class SharedCanvas extends Canvas {
         if (value) {
             me.renderer?.setTheme({canvasId: me.getCanvasId(), theme: me.resolveColorScheme(), windowId: me.windowId});
             (me.hostPaused || me.windowHidden) && me.renderer?.pause({canvasId: me.getCanvasId(), windowId: me.windowId});
+            me.readThemeVariables();
             me.fire('canvasReady')
         }
     }
@@ -180,12 +195,31 @@ class SharedCanvas extends Canvas {
     }
 
     /**
-     * @summary Sends the resolved color scheme to the renderer, once the canvas is ready.
+     * @summary Sends the resolved color scheme and refreshes CSS theme variables once the canvas is ready.
      * @protected
      */
     applyColorScheme() {
-        if (this.isCanvasReady) {
-            this.renderer.setTheme({canvasId: this.getCanvasId(), theme: this.resolveColorScheme(), windowId: this.windowId})
+        let me = this;
+
+        if (me.isCanvasReady) {
+            me.renderer.setTheme({canvasId: me.getCanvasId(), theme: me.resolveColorScheme(), windowId: me.windowId});
+            me.readThemeVariables()
+        }
+    }
+
+    /**
+     * @summary Forwards resolved CSS theme variables to the renderer. Subclasses with custom look shapes
+     * (such as `RoundTable`) override this hook directly; standard `Neo.canvas.Base` renderers override
+     * {@link #buildThemePalette}.
+     * @param {{colors: Object<String,String>, values: Object<String,String>}} resolved
+     * @protected
+     */
+    applyThemeVariables(resolved) {
+        let me      = this,
+            palette = me.buildThemePalette(resolved);
+
+        if (palette && me.isCanvasReady && me.renderer?.setPalette) {
+            me.renderer.setPalette({canvasId: me.getCanvasId(), palette, windowId: me.windowId})
         }
     }
 
@@ -203,8 +237,19 @@ class SharedCanvas extends Canvas {
 
         if (oldValue) {
             Neo.apps[oldValue]?.un('visibilitychange', me.onWindowVisibility, me);
-            me.listenToWindow()
+            me.listenToWindow();
+            me.isCanvasReady && me.readThemeVariables()
         }
+    }
+
+    /**
+     * @summary Maps resolved CSS custom properties into a renderer palette object, or `null` when nothing applies.
+     * @param {{colors: Object<String,String>, values: Object<String,String>}} resolved
+     * @returns {Object|null}
+     * @protected
+     */
+    buildThemePalette(resolved) {
+        return null
     }
 
     /**
@@ -261,6 +306,7 @@ class SharedCanvas extends Canvas {
 
         if (!graph) return;
 
+        me.themeRead++;
         me.rendererGraph = null;
         me.isCanvasReady = false;
 
@@ -537,6 +583,73 @@ class SharedCanvas extends Canvas {
     async onDomResize(data) {
         super.onDomResize(data);
         await this.updateSize(data.contentRect, data.rect)
+    }
+
+    /**
+     * @summary Returns the nearest ancestor (or self) whose explicit `theme` owns this canvas's theme class.
+     * @returns {Neo.component.Base}
+     * @protected
+     */
+    getThemeOwner() {
+        let node = this;
+
+        while (node && !(node.theme && node.ownsTheme !== false) && node.parent) {
+            node = node.parent
+        }
+
+        return node
+    }
+
+    /**
+     * @summary Reads {@link #themeVariables} from this canvas element on the main thread after any pending
+     * theme-class VDOM update has settled, and forwards them to {@link #applyThemeVariables}. Stale reads from
+     * an earlier theme switch, departed window, or cleared graph are ignored.
+     * @returns {Promise<void>}
+     */
+    async readThemeVariables() {
+        let me   = this,
+            vars = me.themeVariables;
+
+        if (!vars || !me.mounted || me.isDestroyed) return;
+
+        let read       = ++me.themeRead,
+            graph      = me.rendererGraph,
+            {windowId} = me,
+            owner      = me.getThemeOwner(),
+            Stylesheet, resolved;
+
+        if (owner?.mounted && (owner.isVdomUpdating || owner.needsVdomUpdate || owner.silentVdomUpdate)) {
+            await owner.promiseUpdate().catch(() => null)
+        } else {
+            await Promise.resolve()
+        }
+
+        if (read !== me.themeRead || !me.mounted || me.isDestroyed || me.windowId !== windowId || me.rendererGraph !== graph) {
+            return
+        }
+
+        try {
+            Stylesheet = Neo.main?.addon?.Stylesheet?.resolveThemeVariables
+                ? Neo.main.addon.Stylesheet
+                : await Neo.currentWorker?.getAddon?.('Stylesheet', windowId);
+
+            if (!Stylesheet?.resolveThemeVariables) {
+                return
+            }
+
+            resolved = await Stylesheet.resolveThemeVariables({
+                colors: vars.colors || [],
+                id    : me.id,
+                values: vars.values || [],
+                windowId
+            })
+        } catch {
+            return
+        }
+
+        if (read === me.themeRead && me.mounted && !me.isDestroyed && me.windowId === windowId && me.rendererGraph === graph && resolved) {
+            me.applyThemeVariables(resolved)
+        }
     }
 
     /**

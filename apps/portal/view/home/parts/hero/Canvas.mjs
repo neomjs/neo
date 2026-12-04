@@ -57,7 +57,80 @@ class CanvasComponent extends RoundTableCanvas {
         /**
          * @member {String} recordUrl='../../apps/portal/resources/data/record-week.json'
          */
-        recordUrl: '../../apps/portal/resources/data/record-week.json'
+        recordUrl: '../../apps/portal/resources/data/record-week.json',
+        /**
+         * @member {Object} themeVariables
+         */
+        themeVariables: {
+            colors: [
+                '--neo-portal-hero-canvas-card-background-color',
+                '--neo-portal-hero-canvas-door-color',
+                '--neo-portal-hero-canvas-ground-end-color',
+                '--neo-portal-hero-canvas-ground-start-color',
+                '--neo-portal-hero-canvas-group-claude-color',
+                '--neo-portal-hero-canvas-group-gemini-color',
+                '--neo-portal-hero-canvas-group-gpt-color',
+                '--neo-portal-hero-canvas-ink-color',
+                '--neo-portal-hero-canvas-ink-dim-color',
+                '--neo-portal-hero-canvas-line-color',
+                '--neo-portal-hero-canvas-merge-color',
+                '--neo-portal-hero-canvas-warn-color'
+            ],
+            values: [
+                '--neo-portal-hero-canvas-chord-opacity'
+            ]
+        }
+    }
+
+    /**
+     * @summary Applies resolved `--neo-portal-hero-canvas-*` CSS variables to the active scheme palette and
+     * forwards the updated look to {@link Neo.canvas.RoundTable#setLook}.
+     * @param {{colors: Object<String,String>, values: Object<String,String>}} resolved
+     * @protected
+     */
+    applyThemeVariables({colors, values}) {
+        let me     = this,
+            scheme = me.resolveColorScheme(),
+            base   = me.look?.palettes?.[scheme];
+
+        if (!base || !me.isCanvasReady || !me.renderer?.setLook) {
+            return
+        }
+
+        let groundStart = colors?.['--neo-portal-hero-canvas-ground-start-color'],
+            groundEnd   = colors?.['--neo-portal-hero-canvas-ground-end-color'],
+            claude      = colors?.['--neo-portal-hero-canvas-group-claude-color'],
+            gemini      = colors?.['--neo-portal-hero-canvas-group-gemini-color'],
+            gpt         = colors?.['--neo-portal-hero-canvas-group-gpt-color'],
+            chord       = parseFloat(values?.['--neo-portal-hero-canvas-chord-opacity']),
+            palette     = {
+                ...base,
+                ...(colors?.['--neo-portal-hero-canvas-card-background-color'] ? {card  : colors['--neo-portal-hero-canvas-card-background-color']} : {}),
+                ...(colors?.['--neo-portal-hero-canvas-door-color']            ? {door  : colors['--neo-portal-hero-canvas-door-color']}            : {}),
+                ...(groundStart && groundEnd                                   ? {ground: [groundStart, groundEnd]}                                  : {}),
+                ...(colors?.['--neo-portal-hero-canvas-ink-color']             ? {ink   : colors['--neo-portal-hero-canvas-ink-color']}             : {}),
+                ...(colors?.['--neo-portal-hero-canvas-ink-dim-color']         ? {inkDim: colors['--neo-portal-hero-canvas-ink-dim-color']}         : {}),
+                ...(colors?.['--neo-portal-hero-canvas-line-color']            ? {line  : colors['--neo-portal-hero-canvas-line-color']}            : {}),
+                ...(colors?.['--neo-portal-hero-canvas-merge-color']           ? {merge : colors['--neo-portal-hero-canvas-merge-color']}           : {}),
+                ...(colors?.['--neo-portal-hero-canvas-warn-color']            ? {warn  : colors['--neo-portal-hero-canvas-warn-color']}            : {}),
+                ...(Number.isFinite(chord)                                     ? {chord}                                                             : {}),
+                groups: {
+                    ...base.groups,
+                    ...(claude ? {claude} : {}),
+                    ...(gemini ? {gemini} : {}),
+                    ...(gpt    ? {gpt}    : {})
+                }
+            };
+
+        me.renderer.setLook({
+            ...me.look,
+            canvasId: me.getCanvasId(),
+            palettes: {
+                ...me.look.palettes,
+                [scheme]: palette
+            },
+            windowId: me.windowId
+        })
     }
 }
 
