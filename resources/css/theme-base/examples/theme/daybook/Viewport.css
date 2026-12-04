@@ -1,0 +1,15 @@
+/* Daybook under any theme: the voice on the theme's canvas, the record on its page, one sheet raised beside it. */
+[class*="neo-theme-"] {
+    --neo-daybook-background-color      : var(--neo-color-background-canvas);
+    --neo-daybook-caption-color         : var(--neo-color-text-subtle);
+    --neo-daybook-color                 : var(--neo-color-text-default);
+    --neo-daybook-hint-color            : var(--neo-color-text-muted);
+    --neo-daybook-mono-font-family      : var(--neo-font-family-mono);
+    --neo-daybook-page-rule-border-color: var(--neo-color-border-default);
+    --neo-daybook-refusal-color         : var(--neo-color-text-danger);
+    --neo-daybook-sans-font-family      : var(--neo-font-family-sans);
+    --neo-daybook-slip-background-color : var(--neo-color-background-surface-raised);
+    --neo-daybook-slip-box-shadow       : var(--neo-elevation-2);
+    --neo-daybook-strong-color          : var(--neo-color-text-strong);
+    --neo-daybook-unsourced-border-color: var(--neo-color-border-danger);
+}

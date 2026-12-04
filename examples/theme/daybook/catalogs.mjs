@@ -1,0 +1,111 @@
+/**
+ * @module examples/theme/daybook/catalogs
+ * @summary The page's own sentences, one dictionary per voice, keyed by locale tag. A message is a string, or a
+ * plural map the voice's own plural rules choose from: `{count}` is the number and `{total}` the same number set
+ * in the voice's digit grouping. The search toolbar's sentences are the Engine's, registered in `app.mjs`.
+ *
+ * The third voice, `de-x-clio`, is a private-use tag: German sentences with the English terms of the trade. It holds
+ * only what it says differently, and the provider falls back to `de` for the rest.
+ */
+export default {
+    de: {
+        'daybook.column.commits': 'Commits',
+        'daybook.column.date'   : 'Datum',
+        'daybook.column.entry'  : 'Eintrag',
+        'daybook.column.kind'   : 'Art',
+        'daybook.column.no'     : 'Nr.',
+        'daybook.column.source' : 'Quelle',
+        'daybook.erase'         : 'Radieren',
+        'daybook.head.kept'     : 'festgehalten',
+        'daybook.head.said'     : 'gesagt',
+        'daybook.keep'          : 'Festhalten',
+        'daybook.lede'          : 'Die Zeilen sind das eigene Protokoll der Engine, aus git gelesen: ihr erster Commit und jedes Major-Release. Was gesagt wird, wechselt mit der Stimme; was festgehalten ist, nicht.',
+        'daybook.refusal'       : {
+            one  : '{count} Zeile hat keine Quelle und bleibt Bleistift.',
+            other: '{count} Zeilen haben keine Quelle und bleiben Bleistift.'
+        },
+        'daybook.rule'                  : 'Ohne Quelle wird nichts festgehalten.',
+        'daybook.slip.add'              : 'Mit Bleistift eintragen',
+        'daybook.slip.entry'            : 'Eintrag',
+        'daybook.slip.entryRequired'    : 'Eine Zeile braucht einen Eintrag.',
+        'daybook.slip.hint'             : 'Eine Zeile steht mit Bleistift da, bis sie festgehalten ist.',
+        'daybook.slip.source'           : 'Quelle',
+        'daybook.slip.sourcePlaceholder': 'ein Link, ein Hash, eine Seite',
+        'daybook.slip.title'            : 'Eine neue Zeile',
+        'daybook.sum'                   : {
+            one  : '{total} Commit steht hinter diesen Zeilen.',
+            other: '{total} Commits stehen hinter diesen Zeilen.'
+        },
+        'daybook.tally.kept'            : {
+            one  : '{count} Zeile festgehalten',
+            other: '{count} Zeilen festgehalten'
+        },
+        'daybook.tally.pencil'          : {
+            one  : '{count} Zeile mit Bleistift',
+            other: '{count} Zeilen mit Bleistift'
+        },
+        'daybook.title'      : 'Journal',
+        'daybook.voice.label': 'Stimme'
+    },
+    'de-x-clio': {
+        'daybook.column.source': 'Source',
+        'daybook.erase'        : 'Drafts verwerfen',
+        'daybook.refusal'      : {
+            one  : '{count} Zeile hat keine Source und bleibt Draft.',
+            other: '{count} Zeilen haben keine Source und bleiben Draft.'
+        },
+        'daybook.rule'       : 'Ohne Source steht nichts fest.',
+        'daybook.slip.add'   : 'Als Draft eintragen',
+        'daybook.slip.hint'  : 'Eine Zeile ist Draft, bis sie feststeht.',
+        'daybook.slip.source': 'Source',
+        'daybook.slip.title' : 'Ein neuer Draft',
+        'daybook.tally.kept' : {
+            one  : '{count} Zeile steht fest',
+            other: '{count} Zeilen stehen fest'
+        },
+        'daybook.tally.pencil': {
+            one  : '{count} Zeile ist Draft',
+            other: '{count} Zeilen sind Draft'
+        },
+        'daybook.title': 'Daybook'
+    },
+    en: {
+        'daybook.column.commits': 'Commits',
+        'daybook.column.date'   : 'Date',
+        'daybook.column.entry'  : 'Entry',
+        'daybook.column.kind'   : 'Kind',
+        'daybook.column.no'     : 'No.',
+        'daybook.column.source' : 'Source',
+        'daybook.erase'         : 'Erase',
+        'daybook.head.kept'     : 'kept',
+        'daybook.head.said'     : 'said',
+        'daybook.keep'          : 'Keep',
+        'daybook.lede'          : 'The lines are the Engine\'s own record, read from git: its first commit and every major release. What is said changes with the voice; what is kept does not.',
+        'daybook.refusal'       : {
+            one  : '{count} line has no source and stays in pencil.',
+            other: '{count} lines have no source and stay in pencil.'
+        },
+        'daybook.rule'                  : 'Nothing is kept without a source.',
+        'daybook.slip.add'              : 'Pencil it in',
+        'daybook.slip.entry'            : 'Entry',
+        'daybook.slip.entryRequired'    : 'A line needs an entry.',
+        'daybook.slip.hint'             : 'A line stands in pencil until it is kept.',
+        'daybook.slip.source'           : 'Source',
+        'daybook.slip.sourcePlaceholder': 'a link, a hash, a page',
+        'daybook.slip.title'            : 'A new line',
+        'daybook.sum'                   : {
+            one  : '{total} commit stands behind these lines.',
+            other: '{total} commits stand behind these lines.'
+        },
+        'daybook.tally.kept'            : {
+            one  : '{count} line kept',
+            other: '{count} lines kept'
+        },
+        'daybook.tally.pencil'          : {
+            one  : '{count} line in pencil',
+            other: '{count} lines in pencil'
+        },
+        'daybook.title'      : 'Daybook',
+        'daybook.voice.label': 'Voice'
+    }
+};
