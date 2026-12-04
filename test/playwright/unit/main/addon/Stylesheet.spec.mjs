@@ -34,6 +34,7 @@ documentRef.createElement = () => {
     return link
 };
 documentRef.head    = {appendChild: () => {}};
+documentRef.baseURI = 'https://neo.test/apps/portal/index.html';
 globalThis.document = documentRef;
 
 if (previousDomAccess && previousDomAccess.className !== 'Neo.main.DomAccess') {
@@ -141,7 +142,8 @@ test.describe('Neo.main.addon.Stylesheet map-driven loading and variable updates
                 'neo-theme-neo-dark' : ['theme-neo'],
                 'neo-theme-neo-light': ['theme-neo']
             };
-            instance.unmappedThemes = new Set();
+            instance.unmappedThemes     = new Set();
+            instance.pendingStyleSheets = new Map();
             instance.createStyleSheet = ({href}) => {
                 createdLinks.push({href});
                 documentRef.styleSheets.push({href});
@@ -231,5 +233,138 @@ test.describe('Neo.main.addon.Stylesheet map-driven loading and variable updates
         expect(neoDarkRule.store.get('--probe-color')).toBe('#112233');
         expect(neoLightRule.store.get('--probe-color')).toBe('#ddeeff');
         expect(classicRule.store.get('--probe-color')).toBe('#445566')
+    });
+});
+
+/**
+ * @summary `addThemeFiles` requests each sheet once per resolved URL.
+ *
+ * Theme hrefs are relative (`../../dist/development/css/…` in development, `../../css/…` in the dist modes), while a
+ * browser lists a loaded sheet under its absolute URL. These cases list sheets the way a browser does, resolving the
+ * requested href against the document, and drive concurrent and failed requests through the addon's own request path.
+ */
+test.describe('Neo.main.addon.Stylesheet requests each sheet once per resolved URL', () => {
+    const data  = {className: 'Neo.button.Base', folders: ['src', 'theme-base', 'theme-neo']},
+          modes = [
+              {environment: 'development',      basePath: '../../',       baseURI: 'https://neo.test/apps/portal/index.html'},
+              {environment: 'dist/esm',         basePath: '../../../../', baseURI: 'https://neo.test/dist/esm/apps/portal/index.html'},
+              {environment: 'dist/development', basePath: '../../../../', baseURI: 'https://neo.test/dist/development/apps/portal/index.html'},
+              {environment: 'dist/production',  basePath: '../../../../', baseURI: 'https://neo.test/dist/production/apps/portal/index.html'}
+          ];
+
+    let originalBaseURI, originalConfig;
+
+    /**
+     * @summary An addon instance that loads `neo-theme-neo-light`, with `createStyleSheet` replaced by `create`.
+     * @param {Function} create Receives `{href}` and returns the request's promise
+     * @returns {Neo.main.addon.Stylesheet}
+     */
+    const createInstance = create => {
+        const instance = Object.create(Stylesheet.prototype);
+
+        instance.themeMap           = {'neo-theme-neo-light': ['theme-neo']};
+        instance.unmappedThemes     = new Set();
+        instance.pendingStyleSheets = new Map();
+        instance.createStyleSheet   = create;
+
+        return instance
+    };
+
+    /**
+     * @summary Lists a loaded sheet the way a browser does: under its absolute URL.
+     * @param {String} href The href the link was created with
+     */
+    const listSheet = href => documentRef.styleSheets.push({href: new URL(href, documentRef.baseURI).href});
+
+    test.beforeEach(() => {
+        originalBaseURI         = documentRef.baseURI;
+        originalConfig          = Neo.clone(Neo.config, true);
+        globalThis.document     = documentRef;
+        documentRef.styleSheets = [];
+
+        Object.assign(Neo.config, {appPath: 'apps/portal/app.mjs', basePath: '../../', environment: 'development', themes: ['neo-theme-neo-light']})
+    });
+
+    test.afterEach(() => {
+        documentRef.baseURI = originalBaseURI;
+
+        // Mutate in place so cached module references (`const NeoConfig = Neo.config`) stay attached
+        Object.keys(Neo.config).forEach(key => {
+            if (!Object.hasOwn(originalConfig, key)) {
+                delete Neo.config[key]
+            }
+        });
+        Object.assign(Neo.config, originalConfig)
+    });
+
+    for (const {basePath, baseURI, environment} of modes) {
+        test(`a sheet the document already lists is not requested again (${environment})`, async () => {
+            const requested = [],
+                  instance  = createInstance(({href}) => {
+                      requested.push(href);
+                      listSheet(href);
+                      return Promise.resolve()
+                  });
+
+            Object.assign(Neo.config, {basePath, environment});
+            documentRef.baseURI = baseURI;
+
+            await instance.addThemeFiles(data);
+
+            expect(requested).toHaveLength(3);
+            // the requested hrefs are relative: only resolving them can find the listed sheets
+            expect(requested.every(href => href.startsWith('../'))).toBe(true);
+
+            await instance.addThemeFiles(data);
+
+            expect(requested).toHaveLength(3)
+        })
+    }
+
+    test('two concurrent requests for one sheet append one link, and both settle when it loads', async () => {
+        const held     = [],
+              instance = createInstance(({href}) => new Promise(resolve => held.push({href, resolve}))),
+              first    = instance.addThemeFiles(data),
+              second   = instance.addThemeFiles(data);
+
+        expect(held.map(({href}) => href)).toEqual([
+            '../../dist/development/css/src/button/Base.css',
+            '../../dist/development/css/theme-base/button/Base.css',
+            '../../dist/development/css/theme-neo/button/Base.css'
+        ]);
+
+        held.forEach(({href, resolve}) => {
+            listSheet(href);
+            resolve()
+        });
+
+        await expect(Promise.all([first, second])).resolves.toEqual([undefined, undefined])
+    });
+
+    test('a sheet whose load failed is requested again by the next call, and only that sheet', async () => {
+        let failed = false;
+
+        const requested = [],
+              instance  = createInstance(({href, removeOnError}) => {
+                  requested.push(href);
+
+                  if (!failed && href.includes('/theme-neo/')) {
+                      failed = true;
+                      // as Chromium does: the failed link's empty sheet stays listed unless the link is removed
+                      removeOnError || listSheet(href);
+                      return Promise.reject(new Error(`Stylesheet failed to load: ${href}`))
+                  }
+
+                  listSheet(href);
+                  return Promise.resolve()
+              });
+
+        await expect(instance.addThemeFiles(data)).rejects.toThrow('/theme-neo/');
+        expect(requested).toHaveLength(3);
+
+        await instance.addThemeFiles(data);
+
+        expect(requested).toHaveLength(4);
+        expect(requested[3]).toBe('../../dist/development/css/theme-neo/button/Base.css')
     });
 });
