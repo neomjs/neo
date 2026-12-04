@@ -1978,7 +1978,7 @@
   },
   "src/grid/View.mjs": {
     "compact-jsdoc-loss": ["View.baseCls","View.layout"],
-    "no-private-methods": ["View.#alignedScrollTop","View.#changeRowHeights","View.#correctScrollTop","View.#isShown","View.#pageScroll","View.#pendingDistance","View.#queueCorrection","View.#showsText"],
+    "no-private-methods": ["View.#pageScroll","View.#pendingDistance","View.#queueCorrection"],
     "static-config-order": ["View.gridContainer","View.selectedRecordField"]
   },
   "src/grid/column/AnimatedChange.mjs": {

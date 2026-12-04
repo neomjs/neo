@@ -71,8 +71,10 @@ test.describe('Grid content-sized mount budget', () => {
             columns       : [{dataField: 'name', text: 'Name', locked: 'start', width: 150, wrapText: true},
                 {dataField: 'id', text: 'ID', width: 80}, {dataField: 'note', text: 'Note', width: 200, wrapText: true}]});
 
-        const measure = grid.view.measureRowHeights;
-        grid.view.measureRowHeights = function() {counts.measures++; return measure.apply(this, arguments)};
+        grid.view.contentSizedRowsReady.then(plugin => {
+            const measure = plugin.measureRowHeights;
+            plugin.measureRowHeights = function() {counts.measures++; return measure.apply(this, arguments)}
+        });
 
         oldAccess = Neo.main.DomAccess;
         Neo.main.DomAccess = {...oldAccess,

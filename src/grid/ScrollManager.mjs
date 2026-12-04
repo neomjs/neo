@@ -88,7 +88,7 @@ class ScrollManager extends Base {
      */
     get usesRowScrollAddon() {
         let {gridContainer} = this;
-        return this.rowScrollPinning || !!gridContainer?.contentSizedRows || !!gridContainer?.view?.paged
+        return this.rowScrollPinning || !!gridContainer?.contentSizedRows || !!gridContainer?.view?.rowGeometry || !!gridContainer?.view?.paged
     }
 
     /**
