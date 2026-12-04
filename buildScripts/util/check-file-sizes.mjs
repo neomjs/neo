@@ -573,6 +573,23 @@ function formatRow(row) {
 }
 
 /**
+ * @summary Discovers `.mjs` files under literal repo-relative scan roots without treating root characters as globs.
+ * @param {String[]} roots Literal repo-relative directory prefixes.
+ * @param {String} targetRepoRoot Target repository root.
+ * @returns {Promise<String[]>}
+ */
+function scanRootFiles(roots, targetRepoRoot) {
+    return fg(roots.map(root => `${fg.escapePath(root)}/**/*.mjs`), {
+        absolute : false,
+        cwd      : targetRepoRoot,
+        dot      : false,
+        onlyFiles: true,
+        unique   : true,
+        ignore   : ['**/node_modules/**']
+    })
+}
+
+/**
  * @summary Runs the code-line audit CLI and exits non-zero on measurement or ratchet violations.
  * @returns {Promise<void>}
  */
@@ -629,26 +646,11 @@ async function main() {
             // measurement population and no longer says which paths this change actually touched.
             const diffFiles = compareBase ? changedFilesAtRef(options.base, {repoRoot: targetRepoRoot, roots: scanRoots}) : null;
             changedFiles    = diffFiles ? new Set(diffFiles) : null;
-            selected        = diffFiles
-                ?? await fg(scanRoots.map(root => `${root}/**/*.mjs`), {
-                    absolute : false,
-                    cwd      : targetRepoRoot,
-                    dot      : false,
-                    onlyFiles: true,
-                    unique   : true,
-                    ignore   : ['**/node_modules/**']
-                })
+            selected        = diffFiles ?? await scanRootFiles(scanRoots, targetRepoRoot)
         } else if (program.args.length > 0) {
             selected = program.args.filter(file => isInScopePath(file, scanRoots))
         } else {
-            selected = await fg(scanRoots.map(root => `${root}/**/*.mjs`), {
-                absolute : false,
-                cwd      : targetRepoRoot,
-                dot      : false,
-                onlyFiles: true,
-                unique   : true,
-                ignore   : ['**/node_modules/**']
-            })
+            selected = await scanRootFiles(scanRoots, targetRepoRoot)
         }
 
         selected = [...new Set([

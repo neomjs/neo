@@ -631,6 +631,34 @@ test.describe('check-file-sizes', () => {
                     '--target', '5', '--yellow', '8', '--red', '10'
                 ]);
                 expect(declaredGrowth.status).toBe(0);
+
+                // Literal scan roots containing glob metacharacters must not enroll matching sibling directories
+                const literalBaseline = 'ai/scripts/lint/literal-root-baseline.json';
+                mkdirSync(path.join(tempRepo, 'ai/service[ab]'), {recursive: true});
+                mkdirSync(path.join(tempRepo, 'ai/serviceb'), {recursive: true});
+                writeFileSync(path.join(tempRepo, 'ai/service[ab]/large.mjs'), makeCode(7));
+                writeFileSync(path.join(tempRepo, 'ai/serviceb/large.mjs'), makeCode(7));
+
+                const literalBootstrap = runCli([
+                    '--repo-root', tempRepo,
+                    '--roots', 'ai/service[ab]',
+                    '--baseline', literalBaseline,
+                    '--target', '5', '--yellow', '8', '--red', '10',
+                    '--fix'
+                ]);
+                expect(literalBootstrap.status).toBe(0);
+                expect(JSON.parse(readFileSync(path.join(tempRepo, literalBaseline), 'utf8'))).toEqual({
+                    'ai/service[ab]/large.mjs': 7
+                });
+
+                const literalBaseBootstrap = runCli([
+                    '--repo-root', tempRepo,
+                    '--roots', 'ai/service[ab]',
+                    '--baseline', literalBaseline,
+                    '--base', baseSha,
+                    '--target', '5', '--yellow', '8', '--red', '10'
+                ]);
+                expect(literalBaseBootstrap.status).toBe(0);
             } finally {
                 rmSync(tempRepo, {force: true, recursive: true})
             }
