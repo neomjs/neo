@@ -417,10 +417,6 @@ class SortZone extends BaseSortZone {
                 me.moveItem(fromIndex + index, toIndex + index)
             }
         }
-
-        // collection.move() is event-silent (no mutate fires), so the region-grouped column
-        // arrays — the engine's region+index oracle — must refresh explicitly here.
-        me.owner.gridContainer.refreshRegionColumns()
     }
 
     /**
