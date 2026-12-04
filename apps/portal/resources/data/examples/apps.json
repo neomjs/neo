@@ -274,9 +274,9 @@
         "environments": ["Desktop", "Mobile"],
         "image": "devmode/middle-watch-14.jpg",
         "hasLightCover": true,
-        "feature": "A ship's night watch and its handover: one record as a tree grid, a form, a time axis and a list.",
+        "feature": "A ship's watch as a tree grid, a form and a timeline, handed over from night to day.",
         "lookFor": "Edit a thread's next check and tie it, then hand over the watch: night turns into day and what is still open carries over.",
-        "keywords": ["handover", "night watch", "tree grid", "time axis", "logbook", "theme", "Kept Knot"],
+        "keywords": ["handover", "night watch", "tree grid", "timeline", "logbook", "theme", "Kept Knot"],
         "sourceUrl": "examples/theme/middleWatch",
         "urls": {
             "devmode": "examples/theme/middleWatch/index.html",
