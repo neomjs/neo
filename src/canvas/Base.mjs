@@ -175,6 +175,13 @@ class Base extends NeoBase {
      */
     palette = null
     /**
+     * Cached merged color palette for the active scheme and host override so `getColors()` allocates nothing
+     * during `render()`. Cleared whenever `theme`, `palette`, or the graph resets.
+     * @member {Object|null} resolvedColors=null
+     * @protected
+     */
+    resolvedColors = null
+    /**
      * Global simulation time.
      * @member {Number} time=0
      */
@@ -195,6 +202,8 @@ class Base extends NeoBase {
         if (oldValue !== undefined) {
             this.palette = null
         }
+
+        this.resolvedColors = null;
 
         if (value && this.canvasSize) {
             this.updateResources?.(this.canvasSize.width, this.canvasSize.height)
@@ -256,22 +265,27 @@ class Base extends NeoBase {
         me.animationId = null;
         me.isPaused    = false;
         me.gradients   = {};
-        me.mouse       = me.constructor.idleMouseState();
-        me.palette     = null;
-        me.time        = 0
+        me.mouse          = me.constructor.idleMouseState();
+        me.palette        = null;
+        me.resolvedColors = null;
+        me.time           = 0
     }
 
     /**
-     * @summary Returns the active color palette for the current scheme, merging any host-supplied theme overrides
-     * over `static colors[this.theme]`.
+     * @summary Returns the cached active color palette for the current scheme, merging any host-supplied theme
+     * overrides over `static colors[this.theme]` without allocating inside `render()`.
      * @returns {Object|undefined}
      * @protected
      */
     getColors() {
-        let me   = this,
-            base = me.constructor.colors?.[me.theme];
+        let me = this;
 
-        return me.palette ? {...base, ...me.palette} : base
+        if (!me.resolvedColors) {
+            let base = me.constructor.colors?.[me.theme];
+            me.resolvedColors = me.palette ? {...base, ...me.palette} : base || null
+        }
+
+        return me.resolvedColors || undefined
     }
 
     /**
@@ -358,7 +372,8 @@ class Base extends NeoBase {
     setPalette(data) {
         let me = this;
 
-        me.palette = data?.palette || null;
+        me.palette        = data?.palette || null;
+        me.resolvedColors = null;
 
         if (me.canvasSize) {
             me.updateResources?.(me.canvasSize.width, me.canvasSize.height)

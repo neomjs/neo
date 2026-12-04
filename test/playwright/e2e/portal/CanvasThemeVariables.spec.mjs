@@ -1,4 +1,5 @@
 import {expect, test} from '../../fixtures.mjs';
+import {decodePng}    from '../utils/pngPixels.mjs';
 
 const
     PORTAL_HOME   = '/apps/portal/index.html',
@@ -143,6 +144,66 @@ test.describe('Portal canvas CSS theme variables', () => {
         expect(dark.hero.colors['--neo-portal-hero-canvas-ink-color']).not.toBe(
             light.hero.colors['--neo-portal-hero-canvas-ink-color']
         )
+    });
+
+    test('Theme Julia paints warm Campanile pixels on .app-header-canvas (not Neo Blue)', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(`${PORTAL_HOME}?theme=neo-theme-julia-dark#/home`);
+        await readResolvedCanvasVariables(page);
+
+        const headerCanvas = page.locator('.app-header-canvas');
+
+        await expect.poll(async () => {
+            const {channels, pixels} = decodePng(await headerCanvas.screenshot());
+            let   r                  = 0, b = 0, count = 0;
+
+            for (let i = 0; i < pixels.length; i += channels) {
+                if (channels < 4 || pixels[i + 3] > 0) {
+                    r += pixels[i];
+                    b += pixels[i + 2];
+                    count++
+                }
+            }
+
+            return count > 0 && r > b
+        }, {
+            message: 'Campanile dark header canvas did not paint warm red-above-blue pixels',
+            timeout: 30000
+        }).toBe(true)
+    });
+
+    test('Themes without custom hero group variables inherit distinct scheme family colours', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(`${PORTAL_HOME}?theme=neo-theme-clio-light#/home`);
+
+        await expect.poll(async () => page.evaluate(({heroColors}) => {
+            const stylesheet = window.Neo?.main?.addon?.Stylesheet,
+                  heroNode   = document.querySelector('.portal-home-hero-canvas');
+
+            if (!stylesheet?.resolveThemeVariables || !heroNode?.id) {
+                return null
+            }
+
+            const resolved = stylesheet.resolveThemeVariables({colors: heroColors, id: heroNode.id});
+
+            return resolved.colors['--neo-portal-hero-canvas-ink-color'] ? resolved.colors : null
+        }, {heroColors: HERO_COLORS}).catch(() => null), {
+            message: 'Hero canvas non-group theme variables resolved on neo-theme-clio-light',
+            timeout: 30000
+        }).toEqual(expect.objectContaining({
+            '--neo-portal-hero-canvas-ink-color': expect.any(String)
+        }));
+
+        const colors = await page.evaluate(({heroColors}) => {
+            const stylesheet = window.Neo.main.addon.Stylesheet,
+                  heroNode   = document.querySelector('.portal-home-hero-canvas');
+
+            return stylesheet.resolveThemeVariables({colors: heroColors, id: heroNode.id}).colors
+        }, {heroColors: HERO_COLORS});
+
+        expect(colors['--neo-portal-hero-canvas-group-claude-color']).toBeUndefined();
+        expect(colors['--neo-portal-hero-canvas-group-gemini-color']).toBeUndefined();
+        expect(colors['--neo-portal-hero-canvas-group-gpt-color']).toBeUndefined()
     });
 
     for (const [theme, expectedOpacity] of [

@@ -210,7 +210,7 @@ class SharedCanvas extends Canvas {
     /**
      * @summary Forwards resolved CSS theme variables to the renderer. Subclasses with custom look shapes
      * (such as `RoundTable`) override this hook directly; standard `Neo.canvas.Base` renderers override
-     * {@link #buildThemePalette}.
+     * {@link #buildThemePalette}. Returning `null` leaves the renderer's active palette untouched.
      * @param {{colors: Object<String,String>, values: Object<String,String>}} resolved
      * @protected
      */

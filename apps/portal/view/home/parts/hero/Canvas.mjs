@@ -5,7 +5,8 @@ import RoundTableCanvas from '../../../../../../src/app/roundtable/Canvas.mjs';
  *
  * The scene, its record and what the statement keeps free are the engine's ({@link Neo.app.roundtable.Canvas},
  * {@link Neo.canvas.RoundTable}). This class names the Portal's part: the file the record comes from
- * (`buildScripts/docs/recordWeek.mjs` writes it) and the colours per theme. A model family's colour is its
+ * (`buildScripts/docs/recordWeek.mjs` writes it), the `--neo-portal-hero-canvas-*` CSS theme variables resolved
+ * from the active theme, and the scheme fallback palettes in `look.palettes`. A model family's colour is its
  * identity on this page only; the warning colour is the one warm thing, so a change request is the event the eye
  * finds.
  *

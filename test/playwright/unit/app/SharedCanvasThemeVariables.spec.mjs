@@ -293,31 +293,49 @@ test.describe('SharedCanvas theme variable resolution & renderer palette bridgin
         expect(calls.filter(([name]) => name === 'setPalette')).toEqual([])
     });
 
-    test('Neo.canvas.Base#setPalette, getColors, afterSetTheme, and clearGraph manage palette overrides cleanly', () => {
+    test('Neo.canvas.Base#setPalette, getColors, afterSetTheme, and clearGraph manage cached palette references cleanly', () => {
         const instance = Neo.create(BaseRenderer, {theme: 'dark'});
         instances.push(instance);
 
-        expect(instance.getColors()).toEqual({primary: '#111111', secondary: '#222222'});
+        const defaultDarkA = instance.getColors(),
+              defaultDarkB = instance.getColors();
+
+        expect(defaultDarkA).toEqual({primary: '#111111', secondary: '#222222'});
+        expect(defaultDarkB, 'consecutive getColors() calls must return the same cached reference').toBe(defaultDarkA);
 
         instance.canvasSize = {width: 400, height: 100};
         instance.setPalette({palette: {primary: '#abcdef'}});
 
-        expect(instance.getColors()).toEqual({primary: '#abcdef', secondary: '#222222'});
+        const overrideA = instance.getColors(),
+              overrideB = instance.getColors();
+
+        expect(overrideA).toEqual({primary: '#abcdef', secondary: '#222222'});
+        expect(overrideB, 'consecutive getColors() calls with a palette must not allocate').toBe(overrideA);
+        expect(overrideA).not.toBe(defaultDarkA);
         expect(instance.resourceUpdates).toEqual([[400, 100]]);
 
-        // Scheme change clears previous scheme overrides and refreshes resources
+        // Scheme change clears previous scheme overrides, invalidates cache, and refreshes resources
         instance.theme = 'light';
         expect(instance.palette).toBeNull();
-        expect(instance.getColors()).toEqual({primary: '#eeeeee', secondary: '#dddddd'});
+        const defaultLightA = instance.getColors(),
+              defaultLightB = instance.getColors();
+        expect(defaultLightA).toEqual({primary: '#eeeeee', secondary: '#dddddd'});
+        expect(defaultLightB).toBe(defaultLightA);
+        expect(defaultLightA).not.toBe(overrideA);
         expect(instance.resourceUpdates).toEqual([[400, 100], [400, 100]]);
 
-        // clearGraph resets palette override
+        // clearGraph resets palette override and cached reference
         instance.setPalette({palette: {secondary: '#123456'}});
-        expect(instance.getColors()).toEqual({primary: '#eeeeee', secondary: '#123456'});
+        const lightOverrideA = instance.getColors();
+        expect(lightOverrideA).toEqual({primary: '#eeeeee', secondary: '#123456'});
+        expect(instance.getColors()).toBe(lightOverrideA);
 
         instance.clearGraph();
         expect(instance.palette).toBeNull();
-        expect(instance.getColors()).toEqual({primary: '#eeeeee', secondary: '#dddddd'})
+        const afterClear = instance.getColors();
+        expect(afterClear).toEqual({primary: '#eeeeee', secondary: '#dddddd'});
+        expect(afterClear).not.toBe(lightOverrideA);
+        expect(instance.getColors()).toBe(afterClear)
     });
 
     test('Neo.app.header.Canvas#buildThemePalette maps all 16 --neo-header-canvas-* vars into Header palette shape', () => {
