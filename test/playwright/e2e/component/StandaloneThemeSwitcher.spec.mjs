@@ -244,7 +244,7 @@ test.describe('Multi-Window Country Gallery launch themes', () => {
             expect(moved.properties.windowId).toBe(child.properties.windowId);
 
             for (const scheme of [opposite, requested]) {
-                await popup.getByRole('button', {name: `Switch to ${scheme === 'light' ? 'Light' : 'Dark'}`}).click();
+                await popup.getByRole('button', {name: `Switch to Classic ${scheme === 'light' ? 'Light' : 'Dark'}`, exact: true}).click();
                 await expectTheme(page, app, galleryView, scheme);
                 await expectTheme(popup, app, childView, scheme)
             }

@@ -226,8 +226,8 @@ test.describe('Gantt office-move cascade example', () => {
             switcher = page.locator('.neo-themeswitcher').first(),
             menu     = page.getByRole('menu'),
             themes   = [
-                ['Light',     'neo-theme-light'],
-                ['Dark',      'neo-theme-dark'],
+                ['Classic Light', 'neo-theme-light'],
+                ['Classic Dark',  'neo-theme-dark'],
                 ['Cyberpunk', 'neo-theme-cyberpunk'],
                 ['Neo Light', 'neo-theme-neo-light'],
                 ['Neo Dark',  'neo-theme-neo-dark']

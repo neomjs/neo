@@ -158,9 +158,11 @@ test.describe('portal stored theme at boot', () => {
               target      = labels.findIndex(label => label.trim() === 'Copper Threshold Light');
 
         expect(target).toBeGreaterThan(0);
+        await expect(page.getByRole('textbox', {name: 'Search themes'})).toBeFocused();
+        await page.keyboard.press('ArrowDown');
         await expect(options.first()).toBeFocused();
         for (let index = 1; index <= target; index++) {
-            await page.keyboard.press('ArrowDown');
+            await page.keyboard.press('ArrowRight');
             await expect(options.nth(index)).toBeFocused()
         }
         await expect(copperLight).toBeFocused();

@@ -106,13 +106,13 @@ test('refreshes workspace theme labels in the trigger and menu while retaining b
         await switcher.menuListReady;
 
         expect(switcher.ariaLabel).toBe('Theme: Atlas Preview');
-        expect(choices()).toEqual([[light, 'Neo Light'], [dark, 'Neo Dark'], [classic, 'Dark'], [studio, 'Atlas Preview']]);
+        expect(choices()).toEqual([[light, 'Neo Light'], [dark, 'Neo Dark'], [classic, 'Classic Dark'], [studio, 'Atlas Preview']]);
 
         switcher.themeLabels = {[light]: 'Day shift', [studio]: 'Atlas Night'};
         await switcher.menuListReady;
 
         expect(switcher.ariaLabel).toBe('Theme: Atlas Night');
-        expect(choices()).toEqual([[light, 'Day shift'], [dark, 'Neo Dark'], [classic, 'Dark'], [studio, 'Atlas Night']]);
+        expect(choices()).toEqual([[light, 'Day shift'], [dark, 'Neo Dark'], [classic, 'Classic Dark'], [studio, 'Atlas Night']]);
         expect(host.getTheme()).toBe(studio)
     } finally {
         switcher.destroy();
@@ -212,7 +212,8 @@ test.describe('ThemeSwitcher with themes loaded on demand', () => {
     test('a new target ends the pending choice and its mark, on the trigger and in the menu', async () => {
         const next = Neo.create(Container, {appName, theme: light, windowId}),
               menu = Neo.create(ThemeSwitcher, {appName, target: viewport, themes: [light, dark, classic], windowId}),
-              busy = () => menu.menuList.getVdomRoot().cn.filter(row => row['aria-busy'] === 'true').length;
+              busy = () => menu.menuList.store.items.filter(record =>
+                  menu.menuList.getReference('results').choiceState(record.id)['aria-busy'] === 'true').length;
 
         try {
             await menu.menuListReady;

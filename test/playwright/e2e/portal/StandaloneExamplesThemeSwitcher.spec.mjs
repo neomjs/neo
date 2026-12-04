@@ -10,16 +10,16 @@ import {expect, test} from '../../fixtures.mjs';
 const
     THEME_LABELS = {
         'neo-theme-cyberpunk': 'Cyberpunk',
-        'neo-theme-dark'     : 'Dark',
-        'neo-theme-light'    : 'Light',
+        'neo-theme-dark'     : 'Classic Dark',
+        'neo-theme-light'    : 'Classic Light',
         'neo-theme-neo-dark' : 'Neo Dark',
         'neo-theme-neo-light': 'Neo Light'
     },
     CONTEXT_MENU_THEMES = {
-        'Neo Dark' : 'neo-theme-neo-dark',
-        'Neo Light': 'neo-theme-neo-light',
-        Dark       : 'neo-theme-dark',
-        Light      : 'neo-theme-light'
+        'Neo Dark'     : 'neo-theme-neo-dark',
+        'Neo Light'    : 'neo-theme-neo-light',
+        'Classic Dark' : 'neo-theme-dark',
+        'Classic Light': 'neo-theme-light'
     },
     TOGGLE_EXAMPLES = [
         {appName: 'Neo.examples.grid.animatedRowSorting', path: 'grid/animatedRowSorting', themes: ['neo-theme-dark',      'neo-theme-light']},
@@ -135,7 +135,7 @@ test.describe('Standalone Examples ThemeSwitcher Rollout', () => {
             await expect.poll(() => page.evaluate(cls => document.body.classList.contains(cls), startTheme)).toBe(true);
 
             const selectTheme = async targetTheme => {
-                const hasMenu = (await switcher.getAttribute('aria-haspopup')) === 'menu';
+                const hasMenu = (await switcher.getAttribute('aria-haspopup')) === 'dialog';
                 await switcher.click();
                 if (hasMenu) {
                     const menu = page.locator('.neo-themeswitcher-menu');
