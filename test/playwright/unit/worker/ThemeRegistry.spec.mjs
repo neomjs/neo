@@ -477,5 +477,27 @@ test.describe('Neo.worker.App theme registry', () => {
             set    : [{folders: ['theme-neo'], key: 'probe-color', theme: 'neo-theme-neo-dark', value: '#112233', windowId: 'main'}],
             loaded : {requests: 0, sets: 1}
         })
+    });
+
+    test('a failed load of its theme still asks Main, which answers for the sheets that are in', async () => {
+        const report = await runCase(`
+            const sets = [];
+
+            app.windowAddons.main = {Stylesheet: true};
+            Neo.main.addon.Stylesheet.setCssVariable = async data => {sets.push(data.key); return true};
+
+            app.initWindowThemes('main');
+            app.insertThemeFiles('main', null, 'Neo.component.Base');
+            await settle();
+
+            const set = app.setCssVariable({key: 'probe-color', theme: 'neo-theme-neo-dark', value: '#112233', windowId: 'main'}).then(
+                result => ({result}), error => ({rejected: error.message}));
+            await tick();
+            await settle(true);
+            report.outcome = await set;
+            report.sets    = sets
+        `);
+
+        expect(report).toEqual({outcome: {result: true}, sets: ['probe-color']})
     })
 });
