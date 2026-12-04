@@ -12,6 +12,7 @@ import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
 import Catalog        from '../../../../src/localization/Catalog.mjs';
 import Container      from '../../../../src/container/Base.mjs';
+import de             from '../../../../src/localization/catalogs/de.mjs';
 import Grid           from '../../../../src/grid/Container.mjs';
 import LocaleProvider from '../../../../src/localization/Provider.mjs';
 import SearchToolbar  from '../../../../src/grid/SearchToolbar.mjs';
@@ -652,36 +653,26 @@ test.describe('Grid record search toolbar', () => {
         expect(ids(firstStore)).toEqual([101, 102, 103])
     });
 
+    test('the German bundle covers each English toolbar message and keeps its named arguments', () => {
+        const messages = SearchToolbar.i18n;
+
+        expect(Object.keys(de).sort()).toEqual(Object.keys(messages).sort());
+        for (const [id, entry] of Object.entries(messages)) {
+            const params = Catalog.extractParamNames(entry.default).sort();
+
+            expect(entry.context.trim(), id).not.toBe('');
+            expect((entry.params ?? []).slice().sort(), id).toEqual(params);
+            expect(typeof de[id], id).toBe('string');
+            expect(de[id].trim(), id).not.toBe('');
+            expect(Catalog.extractParamNames(de[id]).sort(), id).toEqual(params)
+        }
+    });
+
     test('resolves all visible and accessible strings via Catalog/Provider and reconciles filter chips in place', async () => {
         const germanCatalog = {
-            'neo.grid.searchToolbar.case.label'              : 'Gg',
-            'neo.grid.searchToolbar.case.tooltip'            : 'Groß-/Kleinschreibung beachten',
-            'neo.grid.searchToolbar.chip.label'              : '{column} = {value}',
-            'neo.grid.searchToolbar.chip.remove'             : 'Filter {column} entfernen',
-            'neo.grid.searchToolbar.clear'                   : 'Filter zurücksetzen',
-            'neo.grid.searchToolbar.query.label'             : 'Datensätze durchsuchen',
-            'neo.grid.searchToolbar.query.placeholder'       : 'Datensätze suchen',
-            'neo.grid.searchToolbar.refusal.remoteProjection': 'Suche benötigt lokal geladene Datensätze',
-            'neo.grid.searchToolbar.refusal.treePopulation'  : 'Suche für Baumdaten nicht verfügbar',
-            'neo.grid.searchToolbar.refusal.unavailable'     : 'Suche für diese Datensätze nicht verfügbar',
-            'neo.grid.searchToolbar.refusal.unknownField'    : 'Das ausgewählte Suchfeld ist nicht mehr verfügbar',
-            'neo.grid.searchToolbar.refusal.unsupportedField': 'Die ausgewählte Spalte kann nicht durchsucht werden',
-            'neo.grid.searchToolbar.restriction'             : 'Anwendungsbeschränkung',
-            'neo.grid.searchToolbar.restrictionField'        : 'Anwendungsbeschränkung: {column}',
-            'neo.grid.searchToolbar.scope.all'               : 'Alle Datensatzfelder',
-            'neo.grid.searchToolbar.scope.allHint'           : 'Alle Datensatzfelder umfasst Werte außerhalb dieser Tabelle',
-            'neo.grid.searchToolbar.scope.columns'           : 'Tabellenspalten',
-            'neo.grid.searchToolbar.scope.fieldSeparator'    : ' · ',
-            'neo.grid.searchToolbar.scope.none'              : 'Keine Suchfelder',
-            'neo.grid.searchToolbar.scope.notSearchable'     : '{column} (nicht durchsuchbar)',
-            'neo.grid.searchToolbar.scope.recordField'       : 'Datensatzfeld: {field}',
-            'neo.grid.searchToolbar.scope.searching'         : 'Suche in: {fields}',
-            'neo.grid.searchToolbar.scope.searchingNone'     : 'keine',
-            'neo.grid.searchToolbar.scope.selected'          : 'Ausgewählte Felder ({count})',
-            'neo.grid.searchToolbar.scope.unnamedColumn'     : 'Unbenannte Spalte',
-            'neo.grid.searchToolbar.status.disabled'         : 'Suche wurde von der Anwendung deaktiviert',
-            'neo.grid.searchToolbar.status.enterTerm'        : 'Suchbegriff eingeben',
-            'neo.grid.searchToolbar.status.noSearchableField': 'Kein Feld ist durchsuchbar'
+            ...de,
+            'neo.grid.searchToolbar.chip.label'          : '{column} = {value}',
+            'neo.grid.searchToolbar.scope.fieldSeparator': ' · '
         };
 
         // Control-owned defaults and translator context are registered in Catalog manifest
@@ -780,7 +771,7 @@ test.describe('Grid record search toolbar', () => {
         const menuTexts = scopeButton.menuList.items.map(item => item.text).filter(Boolean);
         expect(menuTexts).toContain('Tabellenspalten');
         expect(menuTexts).toContain('Alle Datensatzfelder');
-        expect(menuTexts).toContain('Alle Datensatzfelder umfasst Werte außerhalb dieser Tabelle');
+        expect(menuTexts).toContain('Durchsucht auch Felder, die in dieser Tabelle nicht angezeigt werden');
         expect(menuTexts).toContain('Unbenannte Spalte');
         expect(menuTexts).toContain('Opened (nicht durchsuchbar)');
         expect(menuTexts).toContain('Suche in: Title · Unbenannte Spalte');
