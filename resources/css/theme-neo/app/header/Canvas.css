@@ -1,0 +1,38 @@
+/* Theme Neo released header wave palettes (light and night-sky dark). */
+:where(.neo-theme-neo-light) {
+    --neo-header-canvas-background-center-color        : rgba(64, 196, 255, 0.2);
+    --neo-header-canvas-background-edge-color          : rgba(62, 99, 221, 0.1);
+    --neo-header-canvas-background-secondary-edge-color: rgba(139, 166, 255, 0.1);
+    --neo-header-canvas-helix-primary-color            : #046c8c;
+    --neo-header-canvas-helix-secondary-color          : #6541bd;
+    --neo-header-canvas-helix-tertiary-color           : #5187b6;
+    --neo-header-canvas-highlight-color                : #00BFFF;
+    --neo-header-canvas-hot-core-color                 : #FFFFFF;
+    --neo-header-canvas-hover-color                    : #3E63DD;
+    --neo-header-canvas-primary-color                  : #3E63DD;
+    --neo-header-canvas-ribbon-background-center-color : rgba(64, 196, 255, 0.05);
+    --neo-header-canvas-ribbon-background-edge-color   : rgba(62, 99, 221, 0.02);
+    --neo-header-canvas-ribbon-foreground-center-color : rgba(64, 196, 255, 0.1);
+    --neo-header-canvas-ribbon-foreground-edge-color   : rgba(62, 99, 221, 0.05);
+    --neo-header-canvas-secondary-color                : #536DFE;
+    --neo-header-canvas-selection-wash-color           : rgba(80, 114, 211, 0.15);
+}
+
+:where(.neo-theme-neo-dark) {
+    --neo-header-canvas-background-center-color        : rgba(64, 196, 255, 0.2);
+    --neo-header-canvas-background-edge-color          : rgba(62, 99, 221, 0.1);
+    --neo-header-canvas-background-secondary-edge-color: rgba(139, 166, 255, 0.1);
+    --neo-header-canvas-helix-primary-color            : #7ff7ef;
+    --neo-header-canvas-helix-secondary-color          : #b59bff;
+    --neo-header-canvas-helix-tertiary-color           : #88ddeb;
+    --neo-header-canvas-highlight-color                : #00BFFF;
+    --neo-header-canvas-hot-core-color                 : #FFFFFF;
+    --neo-header-canvas-hover-color                    : #00BFFF;
+    --neo-header-canvas-primary-color                  : #3E63DD;
+    --neo-header-canvas-ribbon-background-center-color : rgba(64, 196, 255, 0.05);
+    --neo-header-canvas-ribbon-background-edge-color   : rgba(62, 99, 221, 0.02);
+    --neo-header-canvas-ribbon-foreground-center-color : rgba(64, 196, 255, 0.05);
+    --neo-header-canvas-ribbon-foreground-edge-color   : rgba(62, 99, 221, 0.025);
+    --neo-header-canvas-secondary-color                : #536DFE;
+    --neo-header-canvas-selection-wash-color           : rgba(106, 156, 241, 0.22);
+}

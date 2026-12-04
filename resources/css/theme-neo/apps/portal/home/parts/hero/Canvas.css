@@ -1,0 +1,32 @@
+/* Theme Neo released hero round table palettes. */
+:where(.neo-theme-neo-light) {
+    --neo-portal-hero-canvas-card-background-color: rgba(255, 255, 255, 0.96);
+    --neo-portal-hero-canvas-chord-opacity        : 0.9;
+    --neo-portal-hero-canvas-door-color           : #39425C;
+    --neo-portal-hero-canvas-ground-end-color     : rgba(139, 166, 255, 0.05);
+    --neo-portal-hero-canvas-ground-start-color   : rgba(62, 99, 221, 0.05);
+    --neo-portal-hero-canvas-group-claude-color   : #6D4AE6;
+    --neo-portal-hero-canvas-group-gemini-color   : #1F6FEB;
+    --neo-portal-hero-canvas-group-gpt-color      : #0E8F82;
+    --neo-portal-hero-canvas-ink-color            : #1B2440;
+    --neo-portal-hero-canvas-ink-dim-color        : #5A6788;
+    --neo-portal-hero-canvas-line-color           : rgba(62, 99, 221, 0.28);
+    --neo-portal-hero-canvas-merge-color          : #0F172A;
+    --neo-portal-hero-canvas-warn-color           : #B45309;
+}
+
+:where(.neo-theme-neo-dark) {
+    --neo-portal-hero-canvas-card-background-color: rgba(13, 18, 36, 0.94);
+    --neo-portal-hero-canvas-chord-opacity        : 0.7;
+    --neo-portal-hero-canvas-door-color           : #F2F4FA;
+    --neo-portal-hero-canvas-ground-end-color     : rgba(139, 166, 255, 0.15);
+    --neo-portal-hero-canvas-ground-start-color   : rgba(62, 99, 221, 0.15);
+    --neo-portal-hero-canvas-group-claude-color   : #B49BFF;
+    --neo-portal-hero-canvas-group-gemini-color   : #5EA2FF;
+    --neo-portal-hero-canvas-group-gpt-color      : #3DD6C4;
+    --neo-portal-hero-canvas-ink-color            : #E8ECF8;
+    --neo-portal-hero-canvas-ink-dim-color        : #8E9BBF;
+    --neo-portal-hero-canvas-line-color           : rgba(160, 178, 255, 0.28);
+    --neo-portal-hero-canvas-merge-color          : #FFFFFF;
+    --neo-portal-hero-canvas-warn-color           : #FFB454;
+}
