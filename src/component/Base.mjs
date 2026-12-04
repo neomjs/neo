@@ -911,7 +911,6 @@ class Component extends Abstract {
 
                 plugins.push({
                     module : module.default,
-                    appName: me.appName,
                     value
                 });
 

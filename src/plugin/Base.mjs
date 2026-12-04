@@ -21,6 +21,12 @@ class Plugin extends Base {
          */
         ntype: 'plugin',
         /**
+         * The name of the App this instance belongs to, seeded from `owner.appName`
+         * @member {String|null} appName_=null
+         * @reactive
+         */
+        appName_: null,
+        /**
          * @member {Neo.component.Base} owner=null
          * @protected
          */
@@ -49,6 +55,16 @@ class Plugin extends Base {
         if (owner?.isConfig?.('windowId')) {
             me.observeConfig(owner, 'windowId', value => {
                 me.windowId = value
+            })
+        }
+
+        if (owner?.appName && me.appName === null) {
+            me.appName = owner.appName
+        }
+
+        if (owner?.isConfig?.('appName')) {
+            me.observeConfig(owner, 'appName', value => {
+                me.appName = value
             })
         }
 
@@ -106,6 +122,10 @@ class Plugin extends Base {
 
         if (owner.windowId) {
             this.windowId = owner.windowId
+        }
+
+        if (owner.appName && this.appName === null) {
+            this.appName = owner.appName
         }
     }
 
