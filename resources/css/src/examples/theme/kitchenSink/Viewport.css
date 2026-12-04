@@ -102,6 +102,7 @@
     .neo-kitchen-sink-cards {
         align-content        : start;
         align-items          : stretch;
+        background-color     : transparent;
         box-sizing           : border-box;
         display              : grid;
         gap                  : 20px;
