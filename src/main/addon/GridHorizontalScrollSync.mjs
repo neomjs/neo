@@ -7,8 +7,8 @@ import DomAccess from '../DomAccess.mjs';
  * The scrollbar is the single source: its scroll moves the body and the header, and a scroll the header makes on its
  * own moves the scrollbar first.
  *
- * The addon listens to the document once and routes each `scroll` and `wheel` by the Neo id of a registered node
- * (`DomAccess.getNodeId()`, for either DOM identity mode). A grid may register before its nodes are in the document,
+ * The addon delegates scroll and wheel by the Neo id of a registered node (`DomAccess.getNodeId()`). It handles
+ * scroll at body capture after DomEvents. A grid may register before its nodes are in the document,
  * since the App worker's call can arrive ahead of the VDom worker's delta, and a node replaced later keeps its sync.
  * @class Neo.main.addon.GridHorizontalScrollSync
  * @extends Neo.main.addon.Base
@@ -49,8 +49,8 @@ class GridHorizontalScrollSync extends Base {
     registrations = new Map()
 
     /**
-     * @summary Listens to the document's `scroll` events in the capture phase, since a scroll does not bubble, and to
-     * `wheel` events as they bubble, so a nested control that consumes a wheel keeps it from the grid.
+     * @summary Captures scroll on the body after DomEvents reads the native offsets and dimensions. Wheel bubbles
+     * to the document so a nested control can consume it first.
      * @param {Object} config
      */
     construct(config) {
@@ -60,18 +60,18 @@ class GridHorizontalScrollSync extends Base {
 
         Neo.bindMethods(me, ['onDocumentScroll', 'onDocumentWheel']);
 
-        document.addEventListener('scroll', me.onDocumentScroll, {capture: true});
+        document.body.addEventListener('scroll', me.onDocumentScroll, {capture: true});
         document.addEventListener('wheel',  me.onDocumentWheel,  {passive: true})
     }
 
     /**
-     * @summary Stops listening to the document.
+     * @summary Stops listening to scroll on the body and wheel on the document.
      * @param {...*} args
      */
     destroy(...args) {
         let me = this;
 
-        document.removeEventListener('scroll', me.onDocumentScroll, {capture: true});
+        document.body.removeEventListener('scroll', me.onDocumentScroll, {capture: true});
         document.removeEventListener('wheel',  me.onDocumentWheel);
 
         super.destroy(...args)
@@ -89,6 +89,19 @@ class GridHorizontalScrollSync extends Base {
             this.onScroll(node.registration, event)
         } else if (node?.role === 'header') {
             this.onHeaderScroll(node.registration, event)
+        }
+    }
+
+    /**
+     * @summary Reads the current centre scrollbar offset for a registered Grid view.
+     * @param {HTMLElement} target
+     * @returns {Number|undefined}
+     */
+    getViewScrollLeft(target) {
+        const node = this.nodes.get(DomAccess.getNodeId(target));
+
+        if (node?.role === 'view' && node.registration.viewId) {
+            return DomAccess.getElement(node.registration.scrollerId)?.scrollLeft
         }
     }
 
@@ -252,8 +265,7 @@ class GridHorizontalScrollSync extends Base {
             groupHeaderNode = registration.groupHeaderId && DomAccess.getElement(registration.groupHeaderId),
             scrollLeft      = scrollerNode.scrollLeft;
 
-        // Synchronously update every node in the identical animation frame
-        if (bodyNode)   { bodyNode.style.setProperty('--neo-grid-scroll-left', scrollLeft + 'px'); }
+        // Finish native scroll operations before the inherited style write invalidates the Grid subtree.
         if (headerNode) {
             headerNode.scrollLeft         = scrollLeft;
             // What the header actually holds: it may clamp a value past its own range
@@ -261,6 +273,8 @@ class GridHorizontalScrollSync extends Base {
         }
         // Looked up per scroll: the group row comes and goes with the grid's groups, under one id
         if (groupHeaderNode) { groupHeaderNode.scrollLeft = scrollLeft }
+
+        if (bodyNode)   { bodyNode.style.setProperty('--neo-grid-scroll-left', scrollLeft + 'px'); }
 
         if (registration.followerIds) {
             for (let followerId of registration.followerIds) {

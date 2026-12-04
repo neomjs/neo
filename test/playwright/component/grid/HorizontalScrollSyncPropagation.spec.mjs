@@ -86,6 +86,53 @@ test.beforeEach(async ({page}) => {
 });
 
 test.describe('Neo.main.addon.GridHorizontalScrollSync in the browser', () => {
+    test('a vertical scroll carries the registered horizontal offset and its existing epoch', async ({page}) => {
+        const samples = await page.evaluate(() => {
+            const view = document.getElementById('probe-view'),
+                  scroller = document.getElementById('probe-scroller'),
+                  manager = Neo.worker.Manager,
+                  send = manager.sendMessage,
+                  records = [];
+
+            view.style.overflowY = 'auto';
+            view.firstElementChild.style.height = '300px';
+            view.dataset.scrollEpoch = '12';
+            view.scrollTop = 70;
+            scroller.dir = 'rtl';
+            scroller.scrollLeft = -40;
+
+            manager.sendMessage = function(...args) {
+                const message = args[1];
+                if (message?.action === 'domEvent' && message.eventName === 'scroll') {
+                    const {gridScrollLeft, target} = message.data;
+                    if (target.id === 'probe-view' || target.id === 'probe-scroller') {
+                        records.push({id: target.id, gridScrollLeft, epoch: target.data?.scrollEpoch, top: target.scrollTop})
+                    }
+                }
+                return send.apply(this, args)
+            };
+
+            try {
+                view.dispatchEvent(new Event('scroll'));
+                scroller.dispatchEvent(new Event('scroll'));
+                scroller.scrollLeft = 0;
+                view.dispatchEvent(new Event('scroll'));
+                Neo.main.addon.GridHorizontalScrollSync.unregister({id: 'probe__h_scroll'});
+                view.dispatchEvent(new Event('scroll'));
+            } finally {
+                manager.sendMessage = send;
+            }
+            return records
+        });
+
+        expect(samples).toEqual([
+            {id: 'probe-view', gridScrollLeft: -40, epoch: '12', top: 70},
+            {id: 'probe-scroller', gridScrollLeft: undefined, epoch: undefined, top: 0},
+            {id: 'probe-view', gridScrollLeft: 0, epoch: '12', top: 70},
+            {id: 'probe-view', gridScrollLeft: undefined, epoch: '12', top: 70}
+        ]);
+    });
+
     test('a grid registered before its nodes syncs, and a nested control keeps the wheel it consumes', async ({page}) => {
         await wheel(page, false);
         await expect.poll(() => read(page)).toEqual({body: '40px', header: 40, scroller: 40});

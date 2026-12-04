@@ -1,4 +1,13 @@
+@property --neo-grid-body-scroll-translation {
+    syntax       : "<length>";
+    inherits     : true;
+    initial-value: 0px;
+}
+
 .neo-grid-body {
+    /* Resolve the signed scroll length once for this body. */
+    --neo-grid-body-scroll-translation: calc(var(--neo-grid-scroll-left, 0px) * -1);
+
     height    : 100%;
     overflow-x: visible;
     position  : relative;
@@ -141,7 +150,7 @@
          }
 
          .neo-grid-cell:not(.neo-locked-start):not(.neo-locked-end) {
-             transform: translateX(calc(var(--neo-grid-scroll-left, 0px) * -1));
+             transform: translateX(var(--neo-grid-body-scroll-translation, 0px));
          }
 
          /* selection.RowModel */

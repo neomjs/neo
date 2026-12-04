@@ -194,16 +194,22 @@ class ScrollManager extends Base {
 
     /**
      * @param {Object} data
+     * @param {Number} [data.gridScrollLeft] Centre scrollbar offset sampled on a registered view event
      * @param {Number} data.scrollLeft
      * @param {Number} data.scrollTop
      * @param {Object} data.target
      */
-    onContainerScroll({ scrollLeft, scrollTop, target }) {
+    onContainerScroll({ gridScrollLeft, scrollLeft, scrollTop, target }) {
         let me        = this,
             container = me.gridContainer,
             isView    = target.id === container.view?.id;
 
         if (isView) {
+            if (Number.isFinite(gridScrollLeft)) {
+                me.scrollLeft = gridScrollLeft;
+                container.headerToolbar && (container.headerToolbar.scrollLeft = gridScrollLeft);
+            }
+
             me.scrollTop = container.view.reconcileScrollTop(target.scrollTop ?? scrollTop, target.data?.scrollEpoch);
 
             let startedScrolling = !container.body.isScrolling;
