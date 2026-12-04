@@ -602,32 +602,48 @@ class Abstract extends Base {
     /**
      * Find an instance stored inside a config via optionally passing a ntype.
      * Returns this[configName] or the closest parent component with a match.
-     * Used by getController() & getStateProvider()
+     * Used by getController(), getStateProvider() & getLocaleProvider()
      * @param {String} configName
      * @param {String} [ntype]
      * @returns {Neo.core.Base|null}
      */
     getConfigInstanceByNtype(configName, ntype) {
-        let me                = this,
-            config            = me[configName],
-            {parentComponent} = me;
+        let current = this,
+            visited = null;
 
-        if (config && (!ntype || ntype === config.ntype)) {
-            return config
-        }
+        while (current) {
+            let config = current[configName];
 
-        if (!parentComponent && me.parentId && me.parentId !== 'document.body') {
-            parentComponent = me.parent || Neo.get?.(me.parentId);
-        }
+            if (config && (!ntype || ntype === config.ntype)) {
+                return config
+            }
 
-        if (parentComponent) {
-            if (parentComponent === me) {
-                console.error('Circular parent reference detected', me.id);
+            let next = current.parentComponent;
+
+            if (!next && current.parentId && current.parentId !== 'document.body') {
+                next = current.parent || Neo.get?.(current.parentId)
+            }
+
+            if (!next) {
                 return null
             }
 
-            // todo: We need ?. until functional.component.Base supports controllers
-            return parentComponent.getConfigInstanceByNtype?.(configName, ntype)
+            if (next === current) {
+                console.error('Circular parent reference detected', current.id);
+                return null
+            }
+
+            if (visited?.has(next)) {
+                return null
+            }
+
+            if (!visited) {
+                visited = new Set([current])
+            } else {
+                visited.add(current)
+            }
+
+            current = next
         }
 
         return null
