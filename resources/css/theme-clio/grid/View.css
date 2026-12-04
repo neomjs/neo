@@ -1,0 +1,4 @@
+/* Below the last record the page stays ruled, fainter: the rows that have not happened yet. */
+:where(.neo-theme-clio-light, .neo-theme-clio-dark) {
+    --neo-grid-empty-row-border-color: var(--neo-color-border-subtle);
+}

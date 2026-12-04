@@ -1,0 +1,7 @@
+/* A header is the voice: it names the record, so it keeps the sans face and sits on the cloth. A column has no
+   rule; its seam shows under the pointer, on an opaque surface that a pinned header needs. */
+:where(.neo-theme-clio-light, .neo-theme-clio-dark) {
+    --neo-grid-header-button-background-color      : var(--neo-color-background-canvas);
+    --neo-grid-header-button-background-color-hover: var(--neo-color-background-surface-raised);
+    --neo-grid-header-button-border-right-color    : transparent;
+}

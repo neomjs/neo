@@ -1,0 +1,6 @@
+/* A toast is a slip handed across the desk. By day it is a raised sheet; at night it is the one strip of paper in
+   the room, in ink. */
+:where(.neo-theme-clio-light, .neo-theme-clio-dark) {
+    --neo-toast-background-color: light-dark(var(--neo-color-background-surface-raised), var(--neo-color-background-inverse));
+    --neo-toast-color           : light-dark(var(--neo-color-text-default), var(--neo-color-text-inverse));
+}
