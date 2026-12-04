@@ -185,6 +185,13 @@ class Workspace extends VesselWorkspace {
      */
     paneCache = {}
 
+    /**
+     * Identifies the latest theme selection, so a toggle still loading or revealing commits only while it is current.
+     * @member {Number} themeRequest=0
+     * @protected
+     */
+    themeRequest = 0
+
 
     /**
      * @summary A valid document for a workspace that owns no panes.
@@ -815,12 +822,15 @@ class Workspace extends VesselWorkspace {
      * iterating it would let a Workstation toggle retheme an unrelated co-hosted app. The
      * name-keyed registry is the same set restricted to this app's own render targets — one window
      * today, one per open vessel tomorrow.
+     *
+     * Every selection, the Tour's included, supersedes a toggle still loading or revealing ({@link #toggleWorkspaceTheme}).
      * @param {String} theme
      * @returns {String}
      */
     setWorkspaceTheme(theme) {
         const me = this, previousTheme = me.theme;
 
+        me.themeRequest++;
         me.theme = theme;
         me.syncThemeToggle(theme);
 
@@ -872,8 +882,8 @@ class Workspace extends VesselWorkspace {
      * stays in `DomUtils.createRevealAnimation()` instead of gaining a copy per app.
      *
      * The other scheme loads into this window before the transition starts (`loadTheme`), as
-     * `Neo.button.ThemeSwitcher`'s choice does: a load inside the delay would race the capture. A toggle
-     * a later one superseded meanwhile, or a failed load, flips nothing.
+     * `Neo.button.ThemeSwitcher`'s choice does: a load inside the delay would race the capture. A toggle that a
+     * later selection superseded while it loaded or revealed, or a failed load, flips nothing.
      * @param {Object} [data] The click event. Absent coordinates yield NO circular reveal:
      * `createRevealAnimation()` returns null, the transition still runs as the browser's default
      * cross-fade, and the flip is unaffected. Nothing here throws on a missing event
@@ -883,6 +893,7 @@ class Workspace extends VesselWorkspace {
     async toggleWorkspaceTheme(data) {
         const
             me      = this,
+            request = ++me.themeRequest,
             {theme} = me,
             next    = theme.endsWith('-light') ? theme.replace(/-light$/, '-dark') : theme.replace(/-dark$/, '-light');
 
@@ -907,7 +918,7 @@ class Workspace extends VesselWorkspace {
             windowId: me.windowId
         }).catch(() => {});
 
-        return me.setWorkspaceTheme(next)
+        return me.isDestroyed || me.themeRequest !== request ? me.theme : me.setWorkspaceTheme(next)
     }
 
     /**

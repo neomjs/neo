@@ -4001,6 +4001,43 @@ test.describe('Workspace — the theme toggle reveals from the pointer (#18125)'
             }
         })
     }
+
+    test('a theme the Tour selects while the reveal captures wins: the toggle flips neither the workspace nor its vessel', async () => {
+        const dark           = 'neo-theme-neo-dark',
+              held           = holdThemeLoads([dark, 'neo-theme-neo-light']),
+              domAccess      = Neo.main.DomAccess ?? Neo.ns('Neo.main.DomAccess', true),
+              original       = domAccess.startViewTransition,
+              originalByName = Neo.appsByName;
+
+        let capture, vessel, workspace;
+
+        domAccess.startViewTransition = () => new Promise(resolve => {capture = resolve});
+
+        try {
+            workspace      = Neo.create(Workspace, {appName: 'WorkstationWorkspaceTest', theme: dark, windowId: Neo.config.windowId});
+            vessel         = Neo.create(Container, {theme: dark, windowId: `${Neo.config.windowId}-vessel`});
+            Neo.appsByName = {...originalByName, [workspace.appName]: [{mainView: vessel}]};
+
+            const toggling = workspace.toggleWorkspaceTheme({clientX: 120, clientY: 40});
+
+            held.loads[0].finish();
+            await new Promise(resolve => setTimeout(resolve));
+
+            expect(typeof capture, 'the reveal holds the toggle').toBe('function');
+
+            await TourController.prototype.executeCue.call({workspace}, {type: 'theme', theme: dark});
+            capture(true);
+
+            expect(await toggling).toBe(dark);
+            expect([workspace.theme, vessel.theme]).toEqual([dark, dark])
+        } finally {
+            Neo.appsByName = originalByName;
+            original ? domAccess.startViewTransition = original : delete domAccess.startViewTransition;
+            vessel?.destroy();
+            workspace?.destroy();
+            held.release()
+        }
+    });
 });
 
 test.describe('getRefreshOptions — the geometry admission is the ENGINE\'s, not a list this host keeps', () => {
