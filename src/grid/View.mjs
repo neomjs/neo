@@ -185,6 +185,12 @@ class View extends Base {
      */
     #contentSizedRowsFlight = null
     /**
+     * Height calls made in content-sized mode before the lazy plugin attached, as `[method, args]` pairs, replayed in
+     * order on attach. See {@link #callContentSizedRows}.
+     * @member {Array[]|null} #heightCalls=null
+     */
+    #heightCalls = null
+    /**
      * Bodies whose silent mutations were collected into the active View payload, cleared once {@link #afterVnodeSync} lands.
      * @member {Set<Neo.grid.Body>|null} #inFlightSilentBodies=null
      */
@@ -339,13 +345,42 @@ class View extends Base {
     /**
      * Triggered after the contentSizedRows config got changed. Defers initial lazy plugin import until
      * {@link #onConstructed} so a plugin declared directly in `plugins` attaches synchronously without starting
-     * a redundant import.
+     * a redundant import. Turning the mode off drops the height calls still waiting for the plugin, as it drops the
+     * geometry they were meant for.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetContentSizedRows(value, oldValue) {
-        this.isConstructed && this.syncContentSizedRowsPlugin(value, oldValue)
+        let me = this;
+
+        value || (me.#heightCalls = null);
+        me.isConstructed && me.syncContentSizedRowsPlugin(value, oldValue)
+    }
+
+    /**
+     * @summary Calls a height method of {@link Neo.grid.plugin.ContentSizedRows}, or queues the call while content-sized
+     * mode is on and the lazy import has not attached the plugin yet.
+     * The attach replays the queue in order, so a height set in `onConstructed()` or on the first store load is not
+     * lost. A queued `Map` is copied, so the caller may reuse its own.
+     * @param {String} method The plugin's height method
+     * @param {Array}  args   Its arguments
+     * @returns {*} The plugin's result, or `false` while the call waits or outside content-sized mode
+     * @protected
+     */
+    callContentSizedRows(method, args) {
+        let me     = this,
+            plugin = me.getPlugin('grid-content-sized-rows');
+
+        if (plugin) {
+            return plugin[method](...args)
+        }
+
+        if (me.contentSizedRows) {
+            (me.#heightCalls ??= []).push([method, args.map(arg => arg instanceof Map ? new Map(arg) : arg)])
+        }
+
+        return false
     }
 
     /**
@@ -608,6 +643,7 @@ class View extends Base {
     destroy(...args) {
         let me = this;
 
+        me.#heightCalls = null;
         me.bindStore(null, me.store);
         me.selectionModel?.destroy?.();
         me.scrollPages?.destroy();
@@ -1074,10 +1110,10 @@ class View extends Base {
     }
 
     /**
-     * @summary Forgets every measured row height and re-renders; delegates to {@link Neo.grid.plugin.ContentSizedRows}.
+     * @summary Forgets every measured row height and re-renders; delegates through {@link #callContentSizedRows}.
      */
     resetRowHeights() {
-        this.getPlugin('grid-content-sized-rows')?.resetRowHeights()
+        this.callContentSizedRows('resetRowHeights', [])
     }
 
     /**
@@ -1118,12 +1154,12 @@ class View extends Base {
     }
 
     /**
-     * @summary Scrolls the row at `index` to an edge of the view in content-sized mode; delegates to {@link Neo.grid.plugin.ContentSizedRows}.
+     * @summary Scrolls the row at `index` to an edge of the view in content-sized mode; delegates through {@link #callContentSizedRows}.
      * @param {Number} index
      * @param {String} edge `'top'` or `'bottom'`
      */
     scrollRowIntoView(index, edge) {
-        this.getPlugin('grid-content-sized-rows')?.scrollRowIntoView(index, edge)
+        this.callContentSizedRows('scrollRowIntoView', [index, edge])
     }
 
     /**
@@ -1151,22 +1187,22 @@ class View extends Base {
     }
 
     /**
-     * @summary Applies extra row heights in content-sized mode; delegates to {@link Neo.grid.plugin.ContentSizedRows}.
+     * @summary Applies extra row heights in content-sized mode; delegates through {@link #callContentSizedRows}.
      * @param {Map<Number|String, Number|null>} heights Extra heights in px, keyed by record id
      * @returns {Boolean} True if at least one extra height changed now
      */
     setRowExtraHeights(heights) {
-        return this.getPlugin('grid-content-sized-rows')?.setRowExtraHeights(heights) ?? false
+        return this.callContentSizedRows('setRowExtraHeights', [heights])
     }
 
     /**
-     * @summary Applies known row heights in content-sized mode; delegates to {@link Neo.grid.plugin.ContentSizedRows}.
+     * @summary Applies known row heights in content-sized mode; delegates through {@link #callContentSizedRows}.
      * @param {Map<Number|String, Number>} heights Heights in px, keyed by record id
      * @param {Boolean} [estimateFromMeasurements=false] Refines unseen rows from the measured mean in this same mutation
      * @returns {Boolean} True if at least one height changed now
      */
     setRowHeights(heights, estimateFromMeasurements=false) {
-        return this.getPlugin('grid-content-sized-rows')?.setRowHeights(heights, estimateFromMeasurements) ?? false
+        return this.callContentSizedRows('setRowHeights', [heights, estimateFromMeasurements])
     }
 
     /**
@@ -1191,23 +1227,31 @@ class View extends Base {
                         return null
                     }
 
-                    let settled = me.getPlugin('grid-content-sized-rows');
+                    let plugin = me.getPlugin('grid-content-sized-rows'),
+                        calls  = me.#heightCalls;
 
-                    if (settled) {
-                        settled.disabled = !me.contentSizedRows;
-                        return settled
+                    if (plugin) {
+                        plugin.disabled = !me.contentSizedRows
+                    } else {
+                        let plugins = me.plugins || [];
+
+                        plugins.push({
+                            module  : module.default,
+                            disabled: !me.contentSizedRows
+                        });
+
+                        me.plugins = plugins;
+                        plugin     = me.getPlugin('grid-content-sized-rows')
                     }
 
-                    let plugins = me.plugins || [];
+                    me.#heightCalls = null;
+                    calls?.forEach(([method, args]) => plugin[method](...args));
 
-                    plugins.push({
-                        module  : module.default,
-                        disabled: !me.contentSizedRows
-                    });
+                    // A mounted view refreshes its extents with each replayed call; an unmounted one renders its
+                    // bodies from the geometry, but the scrollbar sized itself before the geometry existed
+                    calls && !me.mounted && me.gridContainer?.verticalScrollbar?.updateScrollHeight();
 
-                    me.plugins = plugins;
-
-                    return me.getPlugin('grid-content-sized-rows')
+                    return plugin
                 })
                 .finally(() => {
                     me.#contentSizedRowsFlight = null

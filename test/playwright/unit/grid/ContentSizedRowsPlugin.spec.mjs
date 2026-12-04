@@ -273,6 +273,78 @@ test.describe('Grid ContentSizedRows plugin contract', () => {
         ).length).toBe(before)
     });
 
+    test('height calls made while the lazy plugin loads land as they do on a declared plugin', async () => {
+        const
+            calls = view => {
+                let known = new Map([[3, 80]]);
+
+                view.setRowHeights(new Map([[1, 90], [3, 70]]));
+                view.resetRowHeights();
+                view.setRowHeights(known);
+                view.setRowExtraHeights(new Map([[2, 30]]));
+                // A caller may reuse its map once the call returned
+                known.set(3, 999)
+            },
+            state = view => ({
+                known: [0, 1, 2, 3, 4].map(id => view.rowGeometry.hasHeight(id)),
+                mean : view.rowGeometry.measuredMean,
+                // Re-applying an extra height that is already in place changes nothing
+                extraAgain: view.setRowExtraHeights(new Map([[2, 30]]))
+            });
+
+        grid = createGrid({view: {plugins: [ContentSizedRows]}});
+        calls(grid.view);
+
+        const expected = state(grid.view);
+
+        grid.destroy();
+        store.destroy();
+
+        grid = createGrid({contentSizedRows: true});
+
+        let {view} = grid;
+
+        expect(view.getPlugin('grid-content-sized-rows'), 'precondition: the import is in flight').toBeFalsy();
+        calls(view);
+
+        await view.contentSizedRowsReady;
+
+        expect(expected, 'precondition: the declared plugin holds the last known height and the extra height')
+            .toEqual({known: [false, false, false, true, false], mean: 80, extraAgain: false});
+        expect(state(view), 'the queued calls replay in order, each with the map it was given').toEqual(expected)
+    });
+
+    test('turning content-sized rows off while the plugin loads drops the queued height calls', async () => {
+        grid = createGrid({contentSizedRows: true});
+
+        let {view} = grid;
+
+        view.setRowExtraHeights(new Map([[2, 30]]));
+        grid.contentSizedRows = false;
+        // Outside content-sized mode a height call is a no-op, so it is not queued either
+        view.setRowExtraHeights(new Map([[3, 50]]));
+        grid.contentSizedRows = true;
+
+        await view.contentSizedRowsReady;
+
+        expect(view.rowGeometry.extraHeightAt(2), 'the call queued before the toggle-off is gone').toBe(0);
+        expect(view.rowGeometry.extraHeightAt(3), 'the call made while off was never queued').toBe(0)
+    });
+
+    test('destroying the View with queued height calls attaches no plugin and replays nothing', async () => {
+        grid = createGrid({contentSizedRows: true});
+
+        let {view}  = grid,
+            pending = view.contentSizedRowsReady;
+
+        view.setRowHeights(new Map([[1, 90]]));
+        grid.destroy();
+        grid = null;
+
+        expect(await pending).toBeNull();
+        expect(countPlugins(view)).toBe(0)
+    });
+
     test('AC-3: declaring ContentSizedRows in view.plugins provides rowGeometry synchronously on frame 1', async () => {
         grid = createGrid({
             view: {plugins: [ContentSizedRows]}

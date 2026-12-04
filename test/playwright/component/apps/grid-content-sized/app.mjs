@@ -1,4 +1,3 @@
-import ContentSizedRows from '../../../../../src/grid/plugin/ContentSizedRows.mjs';
 import GridContainer    from '../../../../../src/grid/Container.mjs';
 import Model            from '../../../../../src/data/Model.mjs';
 import Store            from '../../../../../src/data/Store.mjs';
@@ -55,12 +54,11 @@ GridContentSizedStore = Neo.setupClass(GridContentSizedStore);
  */
 class GridContentSizedGrid extends GridContainer {
     static config = {
-        className: 'Neo.test.playwright.GridContentSizedGrid',
-        view     : {plugins: [ContentSizedRows]}
+        className: 'Neo.test.playwright.GridContentSizedGrid'
     }
 
     /**
-     * Applies the record heights before the first layout
+     * Hands the record heights to the View as soon as it exists; while the lazy plugin loads, the View holds them
      */
     onConstructed() {
         super.onConstructed();
