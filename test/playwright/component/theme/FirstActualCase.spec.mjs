@@ -12,9 +12,9 @@ const field = (page, label) => page.locator('.fac-repair .neo-textfield', {hasTe
 
 /**
  * @summary Reads how each of Moth Light's states paints, from computed styles: the catch is eight corner gradients on
- * the active cell or a field's box, and its colour says whether it marks focus or an invalid value; the breakpoint bar
- * is the selected row's leading border; the unsaved mark is a modified cell's corner triangle; a disabled button wears
- * the disabled roles, read from a probe painted in them.
+ * the active cell or a field's box, and its layers' geometry says whether it marks focus or an invalid value, which
+ * also rules its floor; the breakpoint bar is the selected row's leading border; the unsaved mark is a modified cell's
+ * corner triangle; a disabled button wears the disabled roles, read from a probe painted in them.
  * @param {import('@playwright/test').Page} page
  * @returns {Promise<Object>}
  */
@@ -26,9 +26,14 @@ async function statePaints(page) {
               boxOf    = label => [...desk.querySelectorAll('.fac-repair .neo-textfield')]
                   .find(node => node.textContent.includes(label)).querySelector('.neo-input-wrapper'),
               catchOf  = node => {
-                  const image = getComputedStyle(node).backgroundImage;
+                  const style = getComputedStyle(node),
+                        image = style.backgroundImage;
 
-                  return {colour: image.match(/(oklch|rgb)\([^)]*\)/)?.[0] ?? null, layers: (image.match(/linear-gradient/g) || []).length}
+                  return {
+                      colour  : image.match(/(oklch|rgb)\([^)]*\)/)?.[0] ?? null,
+                      geometry: `${style.backgroundSize} | ${style.backgroundPosition}`,
+                      layers  : (image.match(/linear-gradient/g) || []).length
+                  }
               },
               row70    = cellOf(70),
               after    = getComputedStyle(row70.querySelector('[data-field="measured"]'), '::after'),
@@ -57,16 +62,17 @@ async function statePaints(page) {
 }
 
 /**
- * @summary Checks that the six states paint apart: the catch on the active cell and on the focused field, the danger
- * catch on the invalid one in a different colour, the bar on the selected row, the unsaved corner, and the faded
- * disabled button.
+ * @summary Checks that the six states paint apart in grayscale while the focus sits in a field: the active cell keeps
+ * only its clear, the catch closes on the focused field, the danger catch on the invalid one also rules its floor, the
+ * bar marks the selected row, the unsaved corner stays, and the disabled button is faded.
  * @param {Object} paints See {@link statePaints}
  */
 function expectDistinct(paints) {
-    expect(paints.activeCell.layers, 'the catch closes on the active cell').toBeGreaterThanOrEqual(8);
+    expect(paints.activeCell.layers, 'away from the grid, the active cell keeps only its clear').toBe(1);
     expect(paints.resting.layers, 'a resting cell carries none').toBe(0);
     expect(paints.focus.layers, 'the catch closes on the focused field').toBe(8);
-    expect(paints.invalid.layers, 'the danger catch holds the invalid field').toBe(8);
+    expect(paints.invalid.layers, 'the danger catch holds the invalid field and rules its floor').toBe(9);
+    expect(paints.invalid.geometry, 'in another shape than focus, which grayscale keeps').not.toBe(paints.focus.geometry);
     expect(paints.invalid.colour, 'in another colour than focus').not.toBe(paints.focus.colour);
     expect(paints.selection, 'the breakpoint bar marks the selected row').toBe('4px solid');
     expect(paints.unsaved, 'the corrected reading keeps its unsaved mark').toBe(true);
@@ -114,6 +120,9 @@ test('the arrows find relay 70, every state paints apart in both schemes, and th
     await expect(reading).toHaveClass(/neo-selected/);
     await expect(row70).toHaveClass(/neo-selected/);
     await expect(field(page, 'Relay').locator('input')).toHaveValue('70');
+
+    // While the grid holds the focus, the catch closes on the active cell over its clear
+    expect((await statePaints(page)).activeCell.layers, 'the catch closes on the active cell').toBe(9);
 
     // Its reading corrected stays unsaved, and the slip's replacement is still no spare in stock
     await page.keyboard.press('Enter');
