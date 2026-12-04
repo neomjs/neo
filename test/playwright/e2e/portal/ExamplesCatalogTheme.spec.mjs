@@ -68,14 +68,17 @@ async function startThemeOf(context, href) {
 }
 
 test.describe('Examples catalog: an example opens on the catalog\'s theme', () => {
-    for (const [name, id, folder, theme, width, height] of [
+    // `opens` defaults to the catalog's theme; a record with `launchThemes` opens in the one of the catalog's scheme
+    for (const [name, id, folder, theme, width, height, opens = theme] of [
         ['Copper Signal Desk', 'copper-signal-desk', 'copperSignalDesk', 'neo-theme-sophie-dark',     390,  844],
         ['Copper Signal Desk', 'copper-signal-desk', 'copperSignalDesk', LIGHT,                       1440, 900],
         ['Middle Watch',       'middle-watch',       'middleWatch',      'neo-theme-mnemosyne-dark',  390,  844],
         ['Middle Watch',       'middle-watch',       'middleWatch',      'neo-theme-mnemosyne-light', 1440, 900],
-        ['Middle Watch',       'middle-watch',       'middleWatch',      LIGHT,                       1440, 900]
+        ['Middle Watch',       'middle-watch',       'middleWatch',      LIGHT,                       1440, 900],
+        ['Seed Library',       'seed-library',       'seedLibrary',      DARK,                        390,  844, 'neo-theme-vega-dark'],
+        ['Seed Library',       'seed-library',       'seedLibrary',      LIGHT,                       1440, 900, 'neo-theme-vega-light']
     ]) {
-        test(`${name} opens in ${theme} at ${width}px`, async ({page, neuralLink, context}) => {
+        test(`${name} opens in ${opens} at ${width}px`, async ({page, neuralLink, context}) => {
             await page.setViewportSize({width, height});
             await bootCatalog(page, neuralLink, theme);
             await page.goto(`${PORTAL}#/examples/apps`);
@@ -85,8 +88,8 @@ test.describe('Examples catalog: an example opens on the catalog\'s theme', () =
                   link = card.getByRole('link', {name, exact: true});
 
             await expect(card).toBeVisible();
-            await expect(link).toHaveAttribute('href', `https://neomjs.com/examples/theme/${folder}/index.html?theme=${theme}`);
-            expect(await startThemeOf(context, await link.getAttribute('href'))).toBe(theme)
+            await expect(link).toHaveAttribute('href', `https://neomjs.com/examples/theme/${folder}/index.html?theme=${opens}`);
+            expect(await startThemeOf(context, await link.getAttribute('href'))).toBe(opens)
         })
     }
 

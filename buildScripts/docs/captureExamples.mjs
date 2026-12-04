@@ -7,6 +7,7 @@ import {parseArgs}                        from 'node:util';
 import {chromium, expect}                 from '@playwright/test';
 import isEntryModule                      from '../util/isEntryModule.mjs';
 import {EXAMPLES_DIR, readExampleCatalog} from '../util/exampleCatalog.mjs';
+import {resolveStartTheme}                from '../../src/util/Theme.mjs';
 
 /**
  * @module buildScripts.docs.captureExamples
@@ -166,7 +167,9 @@ function catalogTiles(listed, catalog) {
  * A recipe needs a declared family. A tile (`kind: 'component'`) takes its crop from the `tiles` list. A covered card
  * without a recipe, in any family, gets a landing entry (`landing: true`) per scheme in `PAIR_THEMES`: its cover is the
  * frame a visitor lands on, dark under the base file name and light as its `-light` partner, opened on the scheme's
- * first theme and accepted on any theme it `accepts`; its catalog id names the cover file under a recipe's rule.
+ * first theme and accepted on any theme it `accepts`; its catalog id names the cover file under a recipe's rule. A
+ * record with `launchThemes` opens, and is accepted only, on the one a launch from that scheme's catalog picks
+ * (`resolveStartTheme`, as `Portal.model.Example.href()` resolves it).
  * @param {Object} manifest Raw version1 recipe manifest.
  * @param {Object[]} catalog The catalog's records, from `readExampleCatalog()`.
  * @returns {Object} Validated manifest; recipes carry derived `family`, `url` and `name`, tiles their `id` and `url`.
@@ -230,7 +233,11 @@ export function validateCaptureRecipes(manifest, catalog) {
             insist(typeof record.id === 'string' && FILENAME_ID.test(record.id), `catalog.${record.id}.id`, 'expected a filename-safe catalog id');
             text(record.urls?.devmode, `catalog.${record.id}.urls.devmode`);
             for (const {scheme, variant, themes} of PAIR_THEMES) {
-                recipes.push({id: record.id, ...structuredClone(LANDING), theme: scheme === 'dark' ? 'dark' : 'default', variant, accepts: [...themes], landing: true, family: record.family, url: landingUrl(record.urls.devmode, themes[0]), name: record.name || record.id})
+                const launch = record.launchThemes?.length
+                    ? resolveStartTheme({themes: record.launchThemes, url: {search: new URLSearchParams({theme: themes[0]})}})
+                    : null;
+
+                recipes.push({id: record.id, ...structuredClone(LANDING), theme: scheme === 'dark' ? 'dark' : 'default', variant, accepts: launch ? [launch] : [...themes], landing: true, family: record.family, url: landingUrl(record.urls.devmode, launch || themes[0]), name: record.name || record.id})
             }
         }
     }
