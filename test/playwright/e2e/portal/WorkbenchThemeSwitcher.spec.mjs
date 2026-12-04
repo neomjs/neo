@@ -6,7 +6,8 @@ import {expect, test} from '../../fixtures.mjs';
  */
 
 const
-    labelOf = theme => theme.slice('neo-theme-'.length).split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' '),
+    classic = {'neo-theme-light': 'Classic Light', 'neo-theme-dark': 'Classic Dark'},
+    labelOf = theme => classic[theme] ?? theme.slice('neo-theme-'.length).split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' '),
     // The theme a node's custom properties resolve against: the closest theme class at or above it
     themeOf = node => [...(node.closest('[class*="neo-theme-"]')?.classList ?? [])].find(cls => cls.startsWith('neo-theme-')) ?? null;
 
@@ -28,7 +29,7 @@ test.describe('Workbench Inspector ThemeSwitcher', () => {
             painted   = [];
 
         await expect(example).toBeVisible();
-        await expect(switcher).toHaveText('Light');
+        await expect(switcher).toHaveText('Classic Light');
 
         const response = await page.request.get('/resources/theme-map.json');
         expect(response.ok()).toBe(true);
@@ -41,7 +42,7 @@ test.describe('Workbench Inspector ThemeSwitcher', () => {
         await expect(entries).toHaveCount(keys.length);
 
         const labels = await entries.allTextContents();
-        expect(labels[0]).toBe('Light');
+        expect(labels[0]).toBe('Classic Light');
         expect([...labels].sort()).toEqual(keys.map(labelOf).sort());
 
         for (const dark of keys.filter(theme => theme.endsWith('-dark'))) {
