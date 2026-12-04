@@ -179,7 +179,7 @@
         },
         {
             "id": "middle-watch-night",
-            "title": "Bring the next check forward",
+            "title": "03:12 · The 03:30 edit is pending",
             "image": "images/middle-watch-night.jpg",
             "alt": "At 03:12 the port generator is selected. Its next oil-pressure check reads 03:30. A lit corner and the note that it used to be 04:10 mark the edit as pending.",
             "linkText": "Open Middle Watch",
@@ -189,7 +189,7 @@
         },
         {
             "id": "middle-watch-day",
-            "title": "Read the same record at 04:00",
+            "title": "04:00 · The 03:30 check is saved",
             "image": "images/middle-watch-day.jpg",
             "alt": "At 04:00 the morning watch sees the same port generator and its 03:30 check, now marked due. The corner has cleared and the form reads “Everything here is kept.”",
             "linkText": "Open Middle Watch",
