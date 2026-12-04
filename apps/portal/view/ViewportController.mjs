@@ -302,6 +302,10 @@ class ViewportController extends Controller {
 
     /**
      * @summary Switches appearance and refreshes the header geometry once the new layout lands.
+     *
+     * A theme the window has not loaded comes in first (`loadTheme`), as `Neo.button.ThemeSwitcher`'s does: a load
+     * inside the transition's delay would race its capture. A switch superseded meanwhile, or a failed load, keeps the
+     * painted theme.
      * @param {Object} data
      * @param {String} [theme] Explicit choice from the appearance menu. Otherwise flip the current scheme.
      */
@@ -312,7 +316,8 @@ class ViewportController extends Controller {
         let me       = this,
             viewport = me.component,
             oldTheme = viewport.getTheme(),
-            newTheme = theme || oldTheme.replace(/(dark|light)$/, scheme => scheme === 'light' ? 'dark' : 'light');
+            newTheme = theme || oldTheme.replace(/(dark|light)$/, scheme => scheme === 'light' ? 'dark' : 'light'),
+            loaded   = false;
 
         const config = Neo.windowConfigs?.[me.windowId] || Neo.config;
         if (!config.themes?.includes(newTheme)) return;
@@ -321,6 +326,14 @@ class ViewportController extends Controller {
             me.setTheme(newTheme);
             return
         }
+
+        try {
+            loaded = await viewport.loadTheme(newTheme)
+        } catch {
+            // The failure leaves the painted theme, and choosing the theme again retries it
+        }
+
+        if (!loaded || me.isDestroyed || me.themeRequest !== request) return;
 
         // The reveal geometry belongs to the realm that owns the DOM: the App worker knows where
         // the pointer was, not how a pseudo-element resolves a length. Passing the raw coordinates

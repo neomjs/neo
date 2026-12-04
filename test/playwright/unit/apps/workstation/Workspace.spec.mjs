@@ -34,6 +34,7 @@ import PopupWorkspace     from '../../../../../apps/workstation/view/PopupWorksp
 import GestureDriver      from '../../../../../apps/workstation/tour/GestureDriver.mjs';
 import TourController     from '../../../../../apps/workstation/view/TourController.mjs';
 import DockService        from '../../../../../src/ai/client/DockService.mjs';
+import {holdThemeLoads}   from '../../../util/heldThemeLoads.mjs';
 
 import {initialDocument} from '../../../../../apps/workstation/tour/denseWorkstation.mjs';
 
@@ -3961,7 +3962,45 @@ test.describe('Workspace — the theme toggle reveals from the pointer (#18125)'
         expect(calls[0].reveal, 'no origin is fabricated').toEqual({x: undefined, y: undefined});
 
         expect(themeAfter, 'and the flip still happens').toBe('neo-theme-neo-dark')
-    })
+    });
+
+    for (const fails of [false, true]) {
+        test(fails
+            ? 'a failed load of the other scheme flips nothing and starts no transition'
+            : 'the other scheme loads into the window before the transition starts', async () => {
+            const held      = holdThemeLoads(['neo-theme-neo-light']),
+                  domAccess = Neo.main.DomAccess ?? Neo.ns('Neo.main.DomAccess', true),
+                  original  = domAccess.startViewTransition,
+                  calls     = [];
+
+            let workspace;
+
+            domAccess.startViewTransition = async payload => {calls.push(payload); return true};
+
+            try {
+                workspace = Neo.create(Workspace, {theme: 'neo-theme-neo-light', windowId: Neo.config.windowId});
+
+                const toggling = workspace.toggleWorkspaceTheme({clientX: 120, clientY: 40});
+
+                await new Promise(resolve => setTimeout(resolve));
+
+                expect(held.loads.map(load => load.theme), 'the toggle loads the other scheme').toEqual(['neo-theme-neo-dark']);
+                expect(calls, 'and starts no transition while it loads').toEqual([]);
+
+                fails ? held.loads[0].fail(new Error('sheet unreachable')) : held.loads[0].finish();
+
+                const theme = fails ? 'neo-theme-neo-light' : 'neo-theme-neo-dark';
+
+                expect(await toggling).toBe(theme);
+                expect(calls).toHaveLength(fails ? 0 : 1);
+                expect(workspace.theme).toBe(theme)
+            } finally {
+                original ? domAccess.startViewTransition = original : delete domAccess.startViewTransition;
+                workspace?.destroy();
+                held.release()
+            }
+        })
+    }
 });
 
 test.describe('getRefreshOptions — the geometry admission is the ENGINE\'s, not a list this host keeps', () => {
