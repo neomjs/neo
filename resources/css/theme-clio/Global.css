@@ -3,7 +3,7 @@
  *
  * The record is mono on the page and the voice is sans on the cloth; the value files assign the two faces.
  * Loden is the cloth and the one solid colour: the coat by day on pale stone, the same cloth in lamplight at
- * night, where the frame is the cloth and the page is nearly black. Amber is the look and the lamp: the focus
+ * night, when the room is dark and the lamp lifts the page off it. Amber is the look and the lamp: the focus
  * ring and the tint on what is chosen, never a fill. A seam is a hairline. The grades keep their own lightness
  * table, and contrast is measured per palette.
  */
@@ -28,23 +28,23 @@
     --neo-palette-tint-1              : rgb(250 247 238 / .09);
     --neo-palette-tint-2              : rgb(250 247 238 / .16);
 
-    /* neutral: paper at the light end, loden cloth at the dark end, so the hue walks from 95 to 135. 950 is the
-       page at night, warm and nearly black */
+    /* neutral: paper at the light end, loden cloth at the dark end, so the hue walks from 95 to 135. The chroma
+       stays low all the way down: at night more of it read as swamp. 950 is the dark room, warm and nearly black */
     --neo-palette-neutral-50          : oklch(0.985 0.006 95.0); /* #fbfaf6 */
     --neo-palette-neutral-100         : oklch(0.950 0.012 118.0); /* #edf0e7 */
     --neo-palette-neutral-200         : oklch(0.895 0.014 120.0); /* #dbded4 */
     --neo-palette-neutral-300         : oklch(0.810 0.016 122.0); /* #bfc3b7 */
-    --neo-palette-neutral-400         : oklch(0.710 0.019 126.0); /* #9ea497 */
-    --neo-palette-neutral-500         : oklch(0.610 0.022 129.0); /* #7f8678 */
-    --neo-palette-neutral-600         : oklch(0.530 0.024 131.0); /* #676f60 */
-    --neo-palette-neutral-700         : oklch(0.450 0.026 133.0); /* #50594a */
-    --neo-palette-neutral-800         : oklch(0.340 0.028 135.0); /* #323b2d */
-    --neo-palette-neutral-900         : oklch(0.255 0.030 135.0); /* #1d2617 */
+    --neo-palette-neutral-400         : oklch(0.710 0.017 126.0); /* #9fa498 */
+    --neo-palette-neutral-500         : oklch(0.610 0.018 129.0); /* #80857a */
+    --neo-palette-neutral-600         : oklch(0.530 0.018 131.0); /* #686e63 */
+    --neo-palette-neutral-700         : oklch(0.450 0.018 133.0); /* #51584d */
+    --neo-palette-neutral-800         : oklch(0.340 0.018 135.0); /* #343a31 */
+    --neo-palette-neutral-900         : oklch(0.255 0.016 135.0); /* #20251d */
     --neo-palette-neutral-950         : oklch(0.170 0.008 100.0); /* #10100c */
 
     /* accent: loden, the cloth as the colour of an action. Low chroma: a coat, not a signal */
     --neo-palette-accent-50           : oklch(0.985 0.010 142.0); /* #f6fcf6 */
-    --neo-palette-accent-100          : oklch(0.950 0.016 142.0); /* #e9f1e8 */
+    --neo-palette-accent-100          : oklch(0.950 0.026 142.0); /* #e5f3e3 */
     --neo-palette-accent-200          : oklch(0.895 0.028 142.0); /* #d2e1d0 */
     --neo-palette-accent-300          : oklch(0.810 0.040 142.0); /* #b3c8b0 */
     --neo-palette-accent-400          : oklch(0.710 0.050 142.0); /* #90aa8d */
@@ -126,31 +126,33 @@
        The second word is what the role paints, and it is the property a component variable ends with:
        …-background-color binds to background, …-color to text, …-border-color to border. */
 
-    /* background: regions. Cloth is the canvas; paper is every region that holds the record. At night the frame
-       is the cloth and the page is nearly black */
-    --neo-color-background-canvas           : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-900));
-    --neo-color-background-surface          : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
+    /* background: regions. Cloth is the canvas; paper is every region that holds the record. The lamp lifts the
+       page off the canvas in both schemes, so depth never flips between day and night */
+    --neo-color-background-canvas           : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-950));
+    --neo-color-background-surface          : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-900));
     --neo-color-background-surface-raised   : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-800));
     --neo-color-background-field            : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-950));
     --neo-color-background-inverse          : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-neutral-50));
     /* background: what dims the room under a modal surface, in the cloth's own shade */
     --neo-color-background-scrim            : light-dark(var(--neo-palette-shade-4),     var(--neo-palette-shade-5));
     /* background: a neutral control. Translucent, so one value works on cloth and on paper. At night a disabled
-       control is a veil too: every solid grade there equals the cloth, the page or a raised sheet */
+       control is a veil too: every solid grade there equals the room, the page or a raised sheet */
     --neo-color-background-neutral-hover    : light-dark(var(--neo-palette-shade-1),     var(--neo-palette-tint-1));
     --neo-color-background-neutral-active   : light-dark(var(--neo-palette-shade-2),     var(--neo-palette-tint-2));
     --neo-color-background-disabled         : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-tint-1));
     /* background: tracks and their handles. One track for both schemes holds 3:1 on either canvas. The handle is
-       what text-on-accent is, paper by day and the page at night, so it holds 3:1 on a track and on the accent */
+       what text-on-accent is, paper by day and the dark of the room at night, so it holds 3:1 on a track and on
+       the accent */
     --neo-color-background-track            : var(--neo-palette-neutral-500);
     --neo-color-background-track-hover      : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-400));
     --neo-color-background-handle           : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-950));
     /* background: accent, the cloth as the one solid fill: the coat by day, the same cloth in lamplight at night.
-       Hover and active walk away from the canvas. accent-subtle is one step off the page: a grid's hover */
+       Hover and active walk away from the canvas. accent-subtle is one step darker than the page in both schemes:
+       a grid's hover, opaque so a pinned cell can wear it */
     --neo-color-background-accent           : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-300));
     --neo-color-background-accent-hover     : light-dark(var(--neo-palette-accent-800),  var(--neo-palette-accent-200));
     --neo-color-background-accent-active    : light-dark(var(--neo-palette-accent-900),  var(--neo-palette-accent-400));
-    --neo-color-background-accent-subtle    : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-accent-900));
+    --neo-color-background-accent-subtle    : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-accent-950));
     /* background: the lamp falls on the line being read; selected-strong is the cell under the eye. Ink stays
        on both */
     --neo-color-background-selected         : light-dark(var(--neo-palette-brand-200),   var(--neo-palette-brand-800));
@@ -158,12 +160,13 @@
     /* background: a solid brand fill is the cloth too. The lamp is light, and a light is never a fill */
     --neo-color-background-brand            : var(--neo-palette-accent-800);
 
-    /* background: tinted regions for identity marks and the four statuses */
+    /* background: tinted regions for identity marks and the four statuses. At night a status tint sits one grade
+       above the page, since the page shares grade 900's lightness */
     --neo-color-background-brand-subtle     : light-dark(var(--neo-palette-brand-100),   var(--neo-palette-brand-900));
-    --neo-color-background-danger-subtle    : light-dark(var(--neo-palette-danger-100),  var(--neo-palette-danger-900));
-    --neo-color-background-warning-subtle   : light-dark(var(--neo-palette-warning-100), var(--neo-palette-warning-900));
-    --neo-color-background-success-subtle   : light-dark(var(--neo-palette-success-100), var(--neo-palette-success-900));
-    --neo-color-background-info-subtle      : light-dark(var(--neo-palette-info-100),    var(--neo-palette-info-900));
+    --neo-color-background-danger-subtle    : light-dark(var(--neo-palette-danger-100),  var(--neo-palette-danger-800));
+    --neo-color-background-warning-subtle   : light-dark(var(--neo-palette-warning-100), var(--neo-palette-warning-800));
+    --neo-color-background-success-subtle   : light-dark(var(--neo-palette-success-100), var(--neo-palette-success-800));
+    --neo-color-background-info-subtle      : light-dark(var(--neo-palette-info-100),    var(--neo-palette-info-800));
 
     /* text: ink on paper. muted is graphite, the pencil of an unsaved value; subtle is a placeholder and stays
        lighter than pencil. Icons and glyphs take text roles too */

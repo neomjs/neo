@@ -1,17 +1,20 @@
 /* A field's content is the record, so it takes the mono face; its label stays the voice. Pencil until kept: a
-   dirty value is slanted graphite. Focus is the look, so the edge of a focused field is lamplight, and the line
-   being written on is the thick one. An error gets a proofreader's mark: a dashed underline in the danger role
-   until the value is valid, which tells an invalid field from a focused one without colour. The wrapped input
-   stays transparent, so the mark also runs under the triggers. */
+   dirty value is slanted graphite. Focus is the look: lamplight on the line being written on, drawn as an underline,
+   so a focused field never reads like the grid's framed cell. An error gets a proofreader's mark: a dashed
+   underline below the value in the danger role until the value is valid, which tells an invalid field from a
+   focused one without colour. The wrapped input stays transparent, so both marks also run under the triggers. */
 :where(.neo-theme-clio-light, .neo-theme-clio-dark) {
-    --neo-textfield-border-bottom-width-active            : var(--neo-border-width-thick);
-    --neo-textfield-border-color-active                   : var(--neo-color-focus-ring);
+    --neo-textfield-border-color-active                   : var(--neo-color-border-strong-hover);
+    --neo-textfield-input-background-focus                :
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom / 100% var(--neo-border-width-thick) no-repeat,
+        var(--neo-textfield-input-background-color);
     --neo-textfield-input-background-invalid              :
         repeating-linear-gradient(to right, var(--neo-color-border-danger) 0 6px, transparent 6px 10px)
-            bottom / 100% var(--neo-border-width-thick) no-repeat,
+            left bottom 3px / 100% var(--neo-border-width-thick) no-repeat,
         var(--neo-textfield-input-background-color);
     --neo-textfield-input-color-dirty                     : var(--neo-color-text-muted);
     --neo-textfield-input-font-family                     : var(--neo-font-family-mono);
     --neo-textfield-input-font-style-dirty                : italic;
+    --neo-textfield-wrapped-input-background-color-focus  : transparent;
     --neo-textfield-wrapped-input-background-color-invalid: transparent;
 }
