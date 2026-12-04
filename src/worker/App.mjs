@@ -1558,19 +1558,31 @@ class App extends Base {
 
     /**
      * @summary Resolves `data.theme` to its mapped CSS folders and updates the custom property via `main.addon.Stylesheet`.
+     *
+     * The theme loads into the window first ({@link #loadThemeFiles}), joining a load in flight: Main answers `false`
+     * for a sheet that is not in, as it does for an undeclared variable. A call without `windowId` has no window to load
+     * into.
      * @param {Object} data
      * @param {String} data.key
      * @param {String} [data.priority] optionally pass 'important'
      * @param {String} [data.theme=Neo.config.themes[0]]
      * @param {String} data.value
      * @param {String} [data.windowId]
-     * @returns {Promise<Boolean>}
+     * @returns {Promise<Boolean>} Rejects when the theme's load fails
      */
     async setCssVariable(data) {
-        let appConfig  = Neo.windowConfigs?.[data.windowId] || Neo.config,
-            Stylesheet = await this.getAddon('Stylesheet', data.windowId),
+        let me         = this,
+            {windowId} = data,
+            appConfig  = Neo.windowConfigs?.[windowId] || Neo.config,
+            Stylesheet = await me.getAddon('Stylesheet', windowId),
             theme      = data.theme || appConfig.themes?.[0],
-            folders    = theme ? Neo.cssMap?.fileInfo?.themes?.[theme] : undefined;
+            folders;
+
+        if (theme && windowId != null) {
+            await me.loadThemeFiles(windowId, theme)
+        }
+
+        folders = theme ? Neo.cssMap?.fileInfo?.themes?.[theme] : undefined;
 
         return Stylesheet.setCssVariable({
             ...data,
