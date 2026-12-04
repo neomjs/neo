@@ -119,7 +119,7 @@ async function settleGrid(grid) {
  * @param {Object}  [options.gridConfig={}]
  * @returns {Promise<{grid: Neo.grid.Container, store: Neo.data.Store}>}
  */
-async function createLockedGrid({gridConfig = {}, withComponentCell = false} = {}) {
+async function createLockedGrid({count = 20, gridConfig = {}, withComponentCell = false} = {}) {
     const store = Neo.create(Store, {
         keyProperty: 'id',
         model      : {
@@ -130,7 +130,7 @@ async function createLockedGrid({gridConfig = {}, withComponentCell = false} = {
                 {name: 'tail', type: 'String'}
             ]
         },
-        data: Array.from({length: 20}, (_, index) => ({
+        data: Array.from({length: count}, (_, index) => ({
             code: `C-${index}`,
             id  : index,
             name: `Name ${index}`,
@@ -507,11 +507,13 @@ test.describe('grid.View row-window, store-subscription, and single-flush owners
             expect(adoptCalls).toBe(0);
 
             const flightGate = new Promise(resolve => { releaseFlight = resolve });
-            let   first      = true;
+            let   first      = true,
+                  flightEntered = false;
 
             VdomHelper.updateBatch = async function(data) {
                 if (first) {
-                    first = false;
+                    first         = false;
+                    flightEntered = true;
                     await flightGate
                 }
                 return originalUpdateBatch.call(this, data)
@@ -523,7 +525,7 @@ test.describe('grid.View row-window, store-subscription, and single-flush owners
             };
 
             view.syncBodies(200);
-            await expect.poll(() => view.isVdomUpdating).toBe(true);
+            await expect.poll(() => flightEntered).toBe(true);
             renderCalls = 0;
 
             // Back-to-back buffer-crossing scrolls while in flight coalesce into one renderBodies pass on landing
@@ -602,18 +604,20 @@ test.describe('grid.View row-window, store-subscription, and single-flush owners
 
             // 3. getVdomUpdateMeta reports last rendered scrollTop, never an unrendered deferred offset
             const flightGate = new Promise(resolve => { releaseFlight = resolve });
-            let   holdFirst  = true;
+            let   holdFirst  = true,
+                  flightEntered = false;
 
             VdomHelper.updateBatch = async function(data) {
                 if (holdFirst) {
-                    holdFirst = false;
+                    holdFirst     = false;
+                    flightEntered = true;
                     await flightGate
                 }
                 return originalBatch.call(this, data)
             };
 
             view.syncBodies(200);
-            await expect.poll(() => view.isVdomUpdating).toBe(true);
+            await expect.poll(() => flightEntered).toBe(true);
             expect(view.getVdomUpdateMeta().scrollTop).toBe(200);
 
             view.syncBodies(800);
@@ -630,6 +634,96 @@ test.describe('grid.View row-window, store-subscription, and single-flush owners
             grid.getLayoutRect     = originalRect;
             view.createViewData    = originalCvd;
             VdomHelper.updateBatch = originalBatch
+        }
+    });
+
+    test('syncBodies joins an uncollected View flight (feed or continuation) and defers once dispatched', async () => {
+        const {grid, store} = track(await createLockedGrid({
+                  count     : 80,
+                  gridConfig: {
+                      columns: [
+                          {dataField: 'code', locked: 'start', text: 'Code', width: 100},
+                          {dataField: 'name',                  text: 'Name', width: 200, type: 'component', component: ({record}) => ({module: OwnershipCellBadge, text: record.name})},
+                          {dataField: 'tail', locked: 'end',   text: 'Tail', width: 100}
+                      ]
+                  }
+              })),
+              {body, view}        = grid,
+              originalUpdateBatch = VdomHelper.updateBatch,
+              sentScrollTops      = [];
+        let   holdNext      = false,
+              flightEntered = false,
+              releaseFlight;
+
+        VdomHelper.updateBatch = async function(data) {
+            if (data.updates[view.id]) {
+                sentScrollTops.push(data.updates[view.id].meta?.scrollTop)
+            }
+            if (holdNext) {
+                holdNext      = false;
+                flightEntered = true;
+                await new Promise(resolve => { releaseFlight = resolve })
+            }
+            return originalUpdateBatch.call(this, data)
+        };
+
+        try {
+            // 1. Uncollected feed-origin View flight + pending body.promiseUpdate: scroll joins into ONE payload at Y=1400
+            store.updateRows([0, 1, 2, 3, 4].map(key => ({key, values: {code: `F-${key}`, name: `Feed ${key}`, tail: `E-${key}`}})));
+            let bodySettled = 0;
+            body.addCls('joined-feed-cls');
+            const bodyPromise = body.promiseUpdate().then(() => { bodySettled++ });
+
+            expect(view.isVdomUpdating, 'feed flight opened View update').toBe(true);
+            view.syncBodies(1400);
+
+            await bodyPromise;
+            await settleGrid(grid);
+
+            expect(sentScrollTops, 'uncollected feed flight joined into a single Y=1400 payload').toEqual([1400]);
+            expect(bodySettled, 'merged body.promiseUpdate settles once').toBe(1);
+            expect(body.vnode.className).toContain('joined-feed-cls');
+            expect(body.getRow(store.get(35)), 'target row at Y=1400 rendered').toBeTruthy();
+
+            // 2. Uncollected continuation flight (triggered by onScrollEnd after prior flight resolves): incoming scroll joins into ONE payload
+            sentScrollTops.length = 0;
+            view.setBodiesScrolling(true);
+            holdNext      = true;
+            flightEntered = false;
+            view.syncBodies(200);
+            await expect.poll(() => flightEntered).toBe(true);
+
+            // Scroll-end while Y=200 is dispatched queues continuation without redundant preUpdate projection
+            view.setBodiesScrolling(false);
+            view.syncBodies(200);
+
+            releaseFlight();
+            // Continuation starts synchronously inside resolveVdomUpdate and sits in awaitingCollectionSet
+            await expect.poll(() => view.isVdomUpdating).toBe(true);
+            view.syncBodies(800);
+            await settleGrid(grid);
+
+            expect(sentScrollTops, 'scroll arriving during uncollected continuation joins into [200, 800]').toEqual([200, 800]);
+            expect(body.getRow(store.get(20)), 'target row at Y=800 rendered').toBeTruthy();
+
+            // 3. Already-dispatched feed flight retains deferral and sends [800, 0] honestly
+            sentScrollTops.length = 0;
+            holdNext      = true;
+            flightEntered = false;
+            store.updateRows([18, 19, 20, 21, 22].map(key => ({key, values: {code: `D-${key}`, name: `Disp ${key}`, tail: `T-${key}`}})));
+            await expect.poll(() => flightEntered).toBe(true);
+
+            view.syncBodies(0);
+            expect(view.getVdomUpdateMeta().scrollTop, 'dispatched flight keeps old rendered meta').toBe(800);
+
+            releaseFlight();
+            await settleGrid(grid);
+
+            expect(sentScrollTops, 'dispatched feed flight followed by deferred scroll sends [800, 0]').toEqual([800, 0]);
+            expect(vnodeCellText(grid.bodyStart.getRow(store.get(0)), 'code')).toBe('F-0')
+        } finally {
+            releaseFlight?.();
+            VdomHelper.updateBatch = originalUpdateBatch
         }
     })
 });

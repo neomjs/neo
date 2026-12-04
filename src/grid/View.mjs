@@ -1998,7 +1998,16 @@ class View extends Base {
             }
         });
 
-        if (me.isVdomUpdating) {
+        let canJoinUncollected = me.isVdomUpdating
+            && VDomUpdate.isAwaitingCollection(me.id)
+            && !VDomUpdate.hasDispatchedDescendants(me.id)
+            && !me.#deferredViewData
+            && !rowGeometry
+            && !me.paged
+            && me.#scrollCorrection === 0
+            && !me.gridContainer?.editSession;
+
+        if (me.isVdomUpdating && !canJoinUncollected) {
             if (me.store && !me.store.isLoading && me.availableRows > 0) {
                 me.updateMountedAndVisibleRows()
             }
@@ -2017,7 +2026,10 @@ class View extends Base {
                 return
             }
 
-            me.createViewData(false, force);
+            if (force || windowChanged || columnsChanged) {
+                me.createViewData(false, force)
+            }
+
             me.flushWindow();
             return
         }
@@ -2031,7 +2043,7 @@ class View extends Base {
             return
         }
 
-        me.flushWindow()
+        canJoinUncollected ? me.prepareWindowFlush() : me.flushWindow()
     }
 
     /**

@@ -270,10 +270,35 @@ test.describe('Grid ownership multi-thread acceptance (App Worker & Main)', () =
             await page.mouse.wheel(0, 600)
         }
 
-        await expect.poll(async () => page.evaluate(rowId => {
-            const row = document.getElementById(rowId);
-            return row?.dataset.recordId || null
-        }, initial.rowId)).not.toBe(initial.recordId);
+        // Wait for the 12-wheel burst AND the App Worker's View projection to settle so trailing wheel
+        // events cannot recycle the pooled row again between capturing `recycled` and remounting its cell.
+        let prevScrollTop = -1;
+        await expect.poll(async () => {
+            const state = await page.evaluate(rowId => {
+                const view = document.querySelector('.neo-grid-view'),
+                      row  = document.getElementById(rowId);
+
+                return {
+                    recordId : row?.dataset.recordId || null,
+                    scrollTop: view ? Math.round(view.scrollTop) : 0
+                }
+            }, initial.rowId);
+
+            const workerState = await inAppWorker(page, 'Neo.examples.grid.bigData.GridContainer', grid => ({
+                scrollTop: Math.round(grid.view.scrollTop),
+                updating : grid.view.isVdomUpdating
+            }));
+
+            const settled = state.recordId !== null
+                && state.recordId !== initial.recordId
+                && state.scrollTop > 0
+                && state.scrollTop === prevScrollTop
+                && !workerState.updating
+                && Math.abs(workerState.scrollTop - state.scrollTop) <= 1;
+
+            prevScrollTop = state.scrollTop;
+            return settled
+        }).toBe(true);
 
         const recycled = await page.evaluate(rowId => {
             const row = document.getElementById(rowId);
