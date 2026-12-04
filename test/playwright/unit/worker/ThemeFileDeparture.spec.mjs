@@ -139,23 +139,26 @@ test.describe('Neo.worker.App theme-file loads of a departed window', () => {
             const report = await runCase(`
                 openWindow('live');
                 Neo.appsByName = {Demo: [{appThemeFolder: ${JSON.stringify(projection)}}]};
-                Neo.cssMap = {fileInfo: {apps: {${folder}: {section: {view: {Card: ['src', 'theme-light']}}}}}};
+                Neo.cssMap = {fileInfo: {
+                    themes: {'neo-theme-light': ['theme-light']},
+                    apps  : {${folder}: {section: {view: {Card: ['src', 'theme-light']}}}}
+                }};
                 const calls = [];
                 Neo.main.addon.Stylesheet.addThemeFiles = data => {
                     calls.push(data);
                     return Promise.resolve()
                 };
                 app.insertThemeFiles('live', null, 'Demo.view.section.view.Card');
-                await Promise.resolve();
+                await tick();
                 report.calls = calls;
-                report.cached = Neo.cssMap.live.apps.demo.section.view.Card;
+                report.registered = [...app.themeRegistry.get('live').keys()];
                 report.loading = app.countLoadingThemeFiles;
             `);
 
             expect(report).toEqual({
-                calls  : [{className: expected, folders: ['src', 'theme-light'], windowId: 'live'}],
-                cached : true,
-                loading: 0
+                calls     : [{className: expected, folders: ['src', 'theme-light'], themes: ['neo-theme-light'], windowId: 'live'}],
+                registered: [expected],
+                loading   : 0
             })
         })
     }
