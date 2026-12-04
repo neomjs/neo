@@ -93,7 +93,7 @@ class GridHorizontalScrollSync extends Base {
     }
 
     /**
-     * Reads the current centre scrollbar offset for a registered Grid view.
+     * @summary Reads the current centre scrollbar offset for a registered Grid view.
      * @param {HTMLElement} target
      * @returns {Number|undefined}
      */
