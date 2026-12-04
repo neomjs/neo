@@ -351,6 +351,13 @@ class CellEditing extends Plugin {
             return Promise.resolve()
         }
 
+        // Holding an embodied edit out of its cell across a body swap destroys the old projection;
+        // a column that cannot suspend cancels immediately rather than waiting on a deferred render.
+        if (session.wasEmbodied && me.owner.columns.get(session.dataField)?.cancelEditOnProjectionLoss) {
+            me.cancelEdit('projectionLoss');
+            return Promise.resolve()
+        }
+
         // Only the first of overlapping lock changes renders the editor out; later callers await that same render
         if (session.held++) {
             return session.holdPromise || Promise.resolve()

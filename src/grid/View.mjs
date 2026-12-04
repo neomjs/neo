@@ -254,6 +254,13 @@ class View extends Base {
      * @member {Neo.grid.ScrollPages|null} scrollPages=null
      */
     scrollPages = null
+    /**
+     * True while {@link Neo.grid.Container#passSizeToBody} is writing `containerWidth` and `availableHeight`
+     * so reactive observers fire while coalescing all body repaints into one View flush.
+     * @member {Boolean} sizingBodies=false
+     * @protected
+     */
+    sizingBodies = false
 
     /**
      * In-flight dynamic import of {@link Neo.grid.plugin.AnimateRows}, deduplicating toggles while loading.
@@ -308,6 +315,17 @@ class View extends Base {
      * @member {Boolean} #refusedPages=false
      */
     #refusedPages = false
+    /**
+     * Page offset paired with {@link #renderedScrollTop} for the last projected window.
+     * @member {Number} #renderedPageOffset=0
+     */
+    #renderedPageOffset = 0
+    /**
+     * Logical scroll offset the currently staged row VDOM was rendered for; reported by {@link #getVdomUpdateMeta}
+     * so `GridRowScrollPinning` never clears a pin against a deferred, unrendered scroll offset.
+     * @member {Number} #renderedScrollTop=0
+     */
+    #renderedScrollTop = 0
     /**
      * The distance in px scroll corrections moved the scroll origin since the last update. The next update hands it
      * to the main thread, which moves the scroll offset by it.
@@ -478,7 +496,7 @@ class View extends Base {
      * @protected
      */
     afterSetAvailableRows(value, oldValue) {
-        value > 0 && this.createViewData()
+        value > 0 && !this.sizingBodies && this.createViewData()
     }
 
     /**
@@ -689,7 +707,10 @@ class View extends Base {
         me.fire('storeChange', {oldValue, value});
 
         // a store that already holds its records fires no load for them
-        value?.count && me.adoptSelectedRecords()
+        if (value?.count) {
+            me.adoptSelectedRecords();
+            me.updateScrollHeight(!me.mounted)
+        }
     }
 
     /**
@@ -858,10 +879,10 @@ class View extends Base {
 
         if (total && items?.length < total) {
             me.#initialTotalSize = total;
-            me.createViewData(false, forceViewData === true);
+            me.availableRows < 1 ? me.updateScrollHeight(!me.mounted) : me.createViewData(false, forceViewData === true);
             me.#initialTotalSize = 0
         } else {
-            me.createViewData(false, forceViewData === true)
+            me.availableRows < 1 ? me.updateScrollHeight(!me.mounted) : me.createViewData(false, forceViewData === true)
         }
 
         if (me.mounted && !postChunkLoad) {
@@ -1289,7 +1310,7 @@ class View extends Base {
      */
     getVdomUpdateMeta() {
         let me   = this,
-            meta = {scrollEpoch: me.#scrollEpoch, scrollTop: me.scrollTop - me.pageOffset};
+            meta = {scrollEpoch: me.#scrollEpoch, scrollTop: me.#renderedScrollTop - me.#renderedPageOffset};
 
         if (me.#scrollCorrection !== 0) {
             meta.scrollCorrection = me.#scrollCorrection;
@@ -1890,6 +1911,8 @@ class View extends Base {
         }
 
         me.updateMountedAndVisibleRows();
+        me.#renderedScrollTop  = me.scrollTop;
+        me.#renderedPageOffset = me.pageOffset;
 
         let [mountedStart, mountedEnd] = me.mountedRows,
             countRecords               = store.count,
@@ -1986,6 +2009,11 @@ class View extends Base {
                 columnsChanged = me.bodies.some(body => body.hasMountedColumnsChanged());
 
             if (!force && !windowChanged && !columnsChanged && !me.#dirtyWindow && me.#scrollCorrection === 0) {
+                if (!me.#deferredViewData) {
+                    me.#renderedScrollTop  = scrollTop;
+                    me.#renderedPageOffset = me.pageOffset
+                }
+
                 return
             }
 
@@ -1995,6 +2023,9 @@ class View extends Base {
         }
 
         let dirty = me.renderBodies({force, updatePages: false});
+
+        me.#renderedScrollTop  = scrollTop;
+        me.#renderedPageOffset = me.pageOffset;
 
         if (!force && !dirty && !me.#dirtyWindow && me.#scrollCorrection === 0) {
             return
@@ -2193,18 +2224,25 @@ class View extends Base {
             bodyConfig.reference = null
         }
 
-        return ClassSystemUtil.beforeSetInstance({
-            ...bodyConfig,
-            appName      : gridContainer.appName,
-            flex         : region === 'center' ? 1 : 'none',
-            gridContainer,
-            parentId     : me.id,
-            region,
-            stripedRows  : me.stripedRows,
-            theme        : gridContainer.theme,
-            useInternalId: gridContainer.useInternalId,
-            windowId     : gridContainer.windowId
-        }, GridBody)
+        let body = ClassSystemUtil.beforeSetInstance({
+                ...bodyConfig,
+                appName      : gridContainer.appName,
+                flex         : region === 'center' ? 1 : 'none',
+                gridContainer,
+                parentId     : me.id,
+                region,
+                stripedRows  : me.stripedRows,
+                theme        : gridContainer.theme,
+                useInternalId: gridContainer.useInternalId,
+                windowId     : gridContainer.windowId
+            }, GridBody),
+            countRecords = me.#initialTotalSize || me.store?.count || 0;
+
+        if (countRecords > 0 && me.rowHeight > 0) {
+            body.setScrollHeight(`${Math.min(me.getScrollExtent(), me.maxScrollHeight)}px`)
+        }
+
+        return body
     }
 
     /**
@@ -2265,8 +2303,12 @@ class View extends Base {
             VNodeUtil.unlinkRetiredReferences(me.vnode, retiredBodies)
         }
 
-        me.items = me.bodies;
-        me.createItems();
+        let bodiesChanged = prevStart !== me.bodyStart || prevBody !== me.body || prevEnd !== me.bodyEnd;
+
+        if (bodiesChanged || me.items.length !== me.bodies.length) {
+            me.items = me.bodies;
+            me.createItems()
+        }
 
         if (me.bodyStart) {
             let startCls = [...(me.bodyStart.wrapperCls || [])];
@@ -2289,7 +2331,7 @@ class View extends Base {
             }
         }
 
-        if (prevStart !== me.bodyStart || prevBody !== me.body || prevEnd !== me.bodyEnd) {
+        if (bodiesChanged) {
             gridContainer.fire('bodiesChange', {bodies: me.bodies, body: me.body, bodyEnd: me.bodyEnd, bodyStart: me.bodyStart})
         }
     }

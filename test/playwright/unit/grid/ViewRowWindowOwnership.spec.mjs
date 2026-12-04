@@ -543,5 +543,93 @@ test.describe('grid.View row-window, store-subscription, and single-flush owners
             view.renderBodies         = originalRender;
             VdomHelper.updateBatch    = originalUpdateBatch
         }
+    });
+
+    test('pre-mount scroll height seeding, passSizeToBody observers, and renderedScrollTop meta guard', async () => {
+        // 1. Pre-mount body height is seeded immediately from store + rowHeight (before passSizeToBody measures)
+        const seededStore = Neo.create(Store, {
+                  keyProperty: 'id',
+                  model      : {fields: [{name: 'id', type: 'Integer'}, {name: 'name', type: 'String'}]},
+                  data       : [{id: 1, name: 'Row 1'}, {id: 2, name: 'Row 2'}]
+              }),
+              seededGrid  = Neo.create(GridContainer, {
+                  appName,
+                  height   : 150,
+                  rowHeight: 32,
+                  store    : seededStore,
+                  width    : 380,
+                  columns  : [
+                      {dataField: 'id',   text: 'ID',   width: 100},
+                      {dataField: 'name', text: 'Name', width: 200}
+                  ]
+              });
+
+        track({grid: seededGrid, store: seededStore});
+        expect(seededGrid.body.vdom.height, 'initial body vdom.height reflects (2 + 1) * 32px before mount').toBe('96px');
+
+        // 2. passSizeToBody fires reactive observeConfig observers while coalescing createViewData to one call
+        const {grid, store} = track(await createLockedGrid({count: 80})),
+              {body, view}  = grid,
+              seen          = {height: [], width: []},
+              originalRect  = grid.getLayoutRect,
+              originalCvd   = view.createViewData,
+              originalBatch = VdomHelper.updateBatch;
+        let cvdCalls = 0,
+              releaseFlight;
+
+        const cleanups = [
+            grid.observeConfig(body, 'containerWidth',  value => seen.width.push(value)),
+            grid.observeConfig(view, 'availableHeight', value => seen.height.push(value))
+        ];
+
+        grid.getLayoutRect = async () => [
+            {height: 520, top: 0, width: 720},
+            {height: 40,  top: 0, width: 720},
+            {height: 480, top: 40, width: 720}
+        ];
+
+        view.createViewData = function(...args) {
+            cvdCalls++;
+            return originalCvd.apply(this, args)
+        };
+
+        try {
+            await grid.passSizeToBody();
+            expect(seen.width,  'observeConfig fires on body.containerWidth').toEqual([720]);
+            expect(seen.height, 'observeConfig fires on view.availableHeight').toEqual([480]);
+            expect(cvdCalls,    'passSizeToBody coalesces all region writes into one View#createViewData').toBe(1);
+            await settleGrid(grid);
+
+            // 3. getVdomUpdateMeta reports last rendered scrollTop, never an unrendered deferred offset
+            const flightGate = new Promise(resolve => { releaseFlight = resolve });
+            let   holdFirst  = true;
+
+            VdomHelper.updateBatch = async function(data) {
+                if (holdFirst) {
+                    holdFirst = false;
+                    await flightGate
+                }
+                return originalBatch.call(this, data)
+            };
+
+            view.syncBodies(200);
+            await expect.poll(() => view.isVdomUpdating).toBe(true);
+            expect(view.getVdomUpdateMeta().scrollTop).toBe(200);
+
+            view.syncBodies(800);
+            expect(view.scrollTop, 'logical scrollTop tracks incoming scroll').toBe(800);
+            expect(view.getVdomUpdateMeta().scrollTop, 'meta stays at rendered offset while 800 is deferred').toBe(200);
+
+            releaseFlight();
+            await settleGrid(grid);
+
+            expect(view.getVdomUpdateMeta().scrollTop, 'meta advances once deferred render lands').toBe(800)
+        } finally {
+            releaseFlight?.();
+            cleanups.forEach(fn => fn());
+            grid.getLayoutRect     = originalRect;
+            view.createViewData    = originalCvd;
+            VdomHelper.updateBatch = originalBatch
+        }
     })
 });

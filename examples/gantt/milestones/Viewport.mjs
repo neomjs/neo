@@ -438,7 +438,7 @@ class LaunchGatesViewport extends Viewport {
         const
             gantt           = this.getReference('gantt'),
             containerWidth  = gantt?.body?.containerWidth || 0,
-            availableHeight = gantt?.body?.availableHeight || 0;
+            availableHeight = gantt?.view?.availableHeight || 0;
 
         if (!(containerWidth > 0) || !gantt?.timeAxis) {
             return

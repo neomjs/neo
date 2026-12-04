@@ -139,10 +139,22 @@ test.describe('standalone dock: heavy split content', () => {
      * @returns {Promise<void>}
      */
     async function assertGeometry(app, page, pane, label) {
-        const readWorker = () => app.getComponent(pane.bodyId, [
-            'containerWidth', 'availableWidth', 'scrollLeft', 'scrollTop', 'columnPositions.items',
-            'isVdomUpdating', 'needsVdomUpdate'
-        ]);
+        const readWorker = async () => {
+            const [body, view] = await Promise.all([
+                app.getComponent(pane.bodyId, [
+                    'containerWidth', 'availableWidth', 'scrollLeft', 'columnPositions.items',
+                    'isVdomUpdating', 'needsVdomUpdate'
+                ]),
+                app.getComponent(pane.viewId, ['scrollTop', 'isVdomUpdating', 'needsVdomUpdate'])
+            ]);
+
+            return {
+                ...body,
+                isVdomUpdating : body.isVdomUpdating || view.isVdomUpdating,
+                needsVdomUpdate: body.needsVdomUpdate || view.needsVdomUpdate,
+                scrollTop      : view.scrollTop
+            }
+        };
 
         await expect.poll(async () => {
             const worker = await readWorker(), matrix = await readMatrix(page, pane.id);
@@ -225,7 +237,7 @@ test.describe('standalone dock: heavy split content', () => {
 
             const panes = [];
             for (const [index, id] of ids.entries()) {
-                const properties = await app.getComponent(id, ['body.id', 'store.id', 'isTreeGrid']),
+                const properties = await app.getComponent(id, ['body.id', 'view.id', 'store.id', 'isTreeGrid']),
                       storeId    = properties['store.id'],
                       store      = await app.inspectStore(storeId, 2, 0);
                 expect(storeId).toBe('heavy-' + (index ? 'tree' : 'flat') + '-store-' + axis);
@@ -237,7 +249,7 @@ test.describe('standalone dock: heavy split content', () => {
                         {id: 'leaf-0', parentId: 'folder-root', isLeaf: true}
                     ])
                 }
-                panes.push({id, storeId, bodyId: properties['body.id'], columnCount: index ? 19 : 18});
+                panes.push({id, storeId, bodyId: properties['body.id'], viewId: properties['view.id'], columnCount: index ? 19 : 18});
                 expect((await readMatrix(page, id)).bufferedRows, 'large data uses a bounded row pool').toBeLessThan(100);
                 await assertGeometry(app, page, panes[index], axis + ': boot')
             }

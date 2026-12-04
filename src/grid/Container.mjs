@@ -1574,10 +1574,17 @@ class GridContainer extends BaseContainer {
         scrollbar = me.verticalScrollbar;
         scrollbar && (scrollbar.style = {...scrollbar.style, top: `${viewRect.top}px`, height: `${viewRect.height}px`, bottom: 'auto'});
 
-        // Horizontal width belongs to each body; vertical height belongs to the View once
-        view.bodies.forEach(body => body.setSilent({containerWidth: containerRect.width}));
-        view.setSilent({availableHeight: viewRect.height});
-        view.updateAvailableRows(true);
+        // Horizontal width belongs to each body; vertical height belongs to the View once.
+        // Batch under `view.sizingBodies` so reactive observers on `containerWidth`, `availableHeight`,
+        // and `availableRows` fire while coalescing all body repaints into one View flush.
+        view.sizingBodies = true;
+
+        try {
+            view.bodies.forEach(body => body[silent ? 'setSilent' : 'set']({containerWidth: containerRect.width}));
+            view[silent ? 'setSilent' : 'set']({availableHeight: viewRect.height})
+        } finally {
+            view.sizingBodies = false
+        }
 
         if (!silent) {
             view.bodies.forEach(body => body.updateMountedAndVisibleColumns(false, true));

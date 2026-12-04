@@ -370,7 +370,7 @@ class GridBody extends Component {
      * @protected
      */
     afterSetContainerWidth(value, oldValue) {
-        if (value > 0) {
+        if (value > 0 && !this.view?.sizingBodies) {
             // A width-invariant region — e.g. a single-column locked-end body whose mounted range is
             // always [0, 0] regardless of width — would never render its rows once measured if we
             // relied on the mounted-range side effect. refreshColumns() guarantees the repaint.
