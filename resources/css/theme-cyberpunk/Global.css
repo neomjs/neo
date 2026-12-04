@@ -23,7 +23,7 @@
     --neo-palette-neutral-200         : oklch(0.836 0.014 254.0); /* #c3cad2 */
     --neo-palette-neutral-300         : oklch(0.800 0.014 254.0); /* #b8bec7 */
     --neo-palette-neutral-400         : oklch(0.669 0.014 254.0); /* #8f969e */
-    --neo-palette-neutral-500         : oklch(0.603 0.014 254.0); /* #7b828a */
+    --neo-palette-neutral-500         : #7b828a;
     --neo-palette-neutral-600         : oklch(0.548 0.014 254.0); /* #6b7279 */
     --neo-palette-neutral-700         : oklch(0.455 0.014 254.0); /* #51575f */
     --neo-palette-neutral-800         : #30363d;
