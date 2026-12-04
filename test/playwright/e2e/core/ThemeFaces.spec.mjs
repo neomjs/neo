@@ -23,6 +23,12 @@ const
         {family: 'JetBrains Mono',    role: 'mono', style: 'normal', file: 'jetbrains-mono/jetbrains-mono-latin.woff2'},
         {family: 'JetBrains Mono',    role: 'mono', style: 'italic', file: 'jetbrains-mono/jetbrains-mono-latin-italic.woff2'}
     ],
+    ADA_FACES = [
+        {family: 'Atkinson Hyperlegible Next', role: 'sans', style: 'normal', file: 'atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin.woff2'},
+        {family: 'Atkinson Hyperlegible Next', role: 'sans', style: 'italic', file: 'atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-italic.woff2'},
+        {family: 'Source Code Pro',            role: 'mono', style: 'normal', file: 'source-code-pro/source-code-pro-latin.woff2'},
+        {family: 'Source Code Pro',            role: 'mono', style: 'italic', file: 'source-code-pro/source-code-pro-latin-italic.woff2'}
+    ],
     GRACE_FACES = [
         {family: 'IBM Plex Sans', role: 'sans', style: 'normal', file: 'ibm-plex-sans/ibm-plex-sans-latin.woff2'},
         {family: 'IBM Plex Sans', role: 'sans', style: 'italic', file: 'ibm-plex-sans/ibm-plex-sans-latin-italic.woff2'},
@@ -92,6 +98,10 @@ test('theme Maryam (Floor Sheet) renders its faces from the engine\'s own files'
 
 test('theme Julia (Campanile) renders its faces from the engine\'s own files', async ({page}) => {
     await verifyThemeFaces(page, 'neo-theme-julia-light', JULIA_FACES)
+});
+
+test('theme Ada (Two Pans) renders its faces from the engine\'s own files', async ({page}) => {
+    await verifyThemeFaces(page, 'neo-theme-ada-light', ADA_FACES)
 });
 
 test('theme Grace (Moth Light) renders its faces from the engine\'s own files', async ({page}) => {
