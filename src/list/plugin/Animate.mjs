@@ -141,7 +141,13 @@ class Animate extends Base {
          * The id of the setTimeout() call which gets triggered after a transition is done.
          * @member {Number|null} transitionTimeoutId=null
          */
-        transitionTimeoutId: null
+        transitionTimeoutId: null,
+        /**
+         * The owner's shipped stylesheet supplies the containing block and item transitions.
+         * Avoids inserting a runtime style element in windows with a strict style policy.
+         * @member {Boolean} useOwnerStyles=false
+         */
+        useOwnerStyles: false
     }
 
     /**
@@ -445,7 +451,7 @@ class Animate extends Base {
         let me = this;
 
         if (oldValue !== undefined && me.isConstructed && me.owner) {
-            if (oldValue) {
+            if (oldValue && !me.useOwnerStyles) {
                 CssUtil.deleteRules(oldValue, [me.ownerSelector, `${me.ownerSelector} .neo-list-item`])
             }
 
@@ -525,7 +531,7 @@ class Animate extends Base {
 
         me.owner?.un({createItems: me.onOwnerCreateItems, scope: me});
         me.addResizeObserver(false);
-        ownerId && CssUtil.deleteRules(me.windowId, [me.ownerSelector, `${me.ownerSelector} .neo-list-item`]);
+        ownerId && !me.useOwnerStyles && CssUtil.deleteRules(me.windowId, [me.ownerSelector, `${me.ownerSelector} .neo-list-item`]);
 
         super.destroy(...args)
     }
@@ -1054,6 +1060,7 @@ class Animate extends Base {
      * @protected
      */
     async updateTransitionDetails(deleteRule=false) {
+        if (this.useOwnerStyles) return;
         let me       = this,
             selector = me.ownerSelector;
 

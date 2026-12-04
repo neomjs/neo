@@ -1,8 +1,8 @@
 .neo-menu-list.neo-themepicker-cards {
     --neo-themepicker-height-limit: min(47dvh, 440px);
     @supports (height: round(down, 10px, 2px)) {
-        --neo-themepicker-height-limit: calc(var(--neo-themepicker-gap) + round(down,
-            clamp(var(--neo-themepicker-row), 47dvh - var(--neo-themepicker-gap), 432px), var(--neo-themepicker-row)));
+        --neo-themepicker-height-limit: calc(var(--neo-themepicker-gap, 0px) + round(down,
+            clamp(var(--neo-themepicker-row, 1px), 47dvh - var(--neo-themepicker-gap, 0px), 432px), var(--neo-themepicker-row, 1px)));
     }
     background    : var(--neo-color-background-canvas);
     border        : 0;
@@ -13,6 +13,7 @@
     overflow      : hidden auto;
     overscroll-behavior: contain;
     padding       : 0;
+    position      : relative;
     scrollbar-gutter: stable;
     transition    : height calc(var(--neo-themepicker-list-duration, var(--neo-duration-stage)) / 2.5) ease-out;
     width         : 100%;
@@ -38,6 +39,9 @@
         overflow      : hidden;
         padding       : 0;
         text-align    : start;
+        transition-property: opacity, transform;
+        transition-duration: var(--neo-themepicker-list-duration, var(--neo-duration-stage));
+        transition-timing-function: ease-in-out;
     }
 
     .neo-list-item:hover, .neo-list-item:focus-visible {

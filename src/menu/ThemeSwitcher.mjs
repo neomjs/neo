@@ -24,7 +24,7 @@ class ThemeSwitcher extends List {
         /** @member {Number} itemHeight=86 */
         itemHeight: 86,
         /** @member {Object} pluginAnimateConfig Fluid card widths and filter timing. */
-        pluginAnimateConfig: {itemMargin: 8, minItemWidth: 140, transitionDuration: 400},
+        pluginAnimateConfig: {itemMargin: 8, minItemWidth: 140, transitionDuration: 400, useOwnerStyles: true},
         /** @member {String} role='menu' */
         role: 'menu',
         /** @member {Boolean} showSubMenuOnHover=false */

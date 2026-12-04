@@ -1,7 +1,7 @@
-import fs                        from 'node:fs';
-import {readThemeDeclarations}   from './check-theme-palette.mjs';
-import {effectiveThemeGlobals}   from './themeCss.mjs';
-import {createSchemeColorReader} from './themePaletteContrast.mjs';
+import fs                                             from 'node:fs';
+import postcss                                        from 'postcss';
+import {effectiveThemeGlobals, walkThemeDeclarations} from './themeCss.mjs';
+import {createSchemeColorReader}                      from './themePaletteContrast.mjs';
 
 /**
  * @summary Resolves the picker miniature's four paints while building the theme catalog. A chooser can display
@@ -20,7 +20,14 @@ export function resolveThemePreviews({cssRoots, themes}) {
             const file = globals.get(folder);
             if (!file) continue;
 
-            if (!sheets.has(file)) sheets.set(file, readThemeDeclarations(fs.readFileSync(file, 'utf8')));
+            if (!sheets.has(file)) {
+                const declarations = new Map(), css = postcss.parse(fs.readFileSync(file, 'utf8'));
+                walkThemeDeclarations(css, /^--/, (name, prop, value) => {
+                    if (!declarations.has(name)) declarations.set(name, new Map());
+                    declarations.get(name).set(prop, value)
+                });
+                sheets.set(file, declarations)
+            }
             for (const [key, value] of sheets.get(file).get(theme) || []) values.set(key, value)
         }
 
