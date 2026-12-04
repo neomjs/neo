@@ -3,7 +3,7 @@
     --neo-textfield-border-color                   : var(--neo-color-border-strong);
     --neo-textfield-border-color-alert             : var(--neo-color-border-brand);
     --neo-textfield-border-color-disabled          : var(--neo-color-border-default);
-    --neo-textfield-border-color-hover             : color-mix(in srgb, var(--neo-color-border-accent) 65%, var(--neo-color-border-default));
+    --neo-textfield-border-color-hover             : var(--neo-color-border-strong-hover);
     --neo-textfield-border-radius                  : 0;
     --neo-textfield-border-width                   : 1px;
     --neo-textfield-input-background-color         : var(--neo-color-background-canvas);

@@ -3,7 +3,7 @@
     --neo-selectfield-background-color-disabled           : var(--neo-color-background-canvas);
     --neo-selectfield-border-color                        : var(--neo-color-border-strong);
     --neo-selectfield-border-color-disabled               : var(--neo-color-border-default);
-    --neo-selectfield-border-color-hover                  : color-mix(in srgb, var(--neo-color-border-accent) 65%, var(--neo-color-border-default));
+    --neo-selectfield-border-color-hover                  : var(--neo-color-border-strong-hover);
     --neo-selectfield-border-radius                       : 0;
     --neo-selectfield-border-width                        : 1px;
     --neo-selectfield-color-disabled                      : var(--neo-color-text-default);
