@@ -85,6 +85,12 @@
         margin-top  : .3em;
     }
 
+    /* A mended field keeps its rest border under another name, so every rest edge follows it and the hover,
+       focus and invalid rules still paint over it */
+    &.neo-repaired:not(.neo-disabled, .neo-readonly) {
+        --neo-textfield-border-color: var(--neo-textfield-border-color-repaired);
+    }
+
     &.neo-focus {
         --neo-textfield-bottom-edge: var(--neo-textfield-border-bottom-width-active, var(--neo-textfield-border-bottom-width, var(--neo-textfield-border-width)));
 

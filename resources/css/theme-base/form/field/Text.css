@@ -10,6 +10,7 @@
     --neo-textfield-border-color-hover               : var(--neo-color-border-strong-hover);
     --neo-textfield-border-color-invalid             : var(--neo-color-border-danger);
     --neo-textfield-border-color-readonly            : var(--neo-color-border-default);
+    --neo-textfield-border-color-repaired            : var(--neo-color-border-repaired);
     --neo-textfield-border-inline-width              : initial;
     --neo-textfield-border-radius                    : var(--neo-radius-small);
     --neo-textfield-border-top-width                 : initial;

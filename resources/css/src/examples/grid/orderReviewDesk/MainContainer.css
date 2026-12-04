@@ -20,6 +20,7 @@ body:has(.neo-examples-grid-order-review-desk) .neo-dragproxy [class*=neo-theme-
     --neo-grid-cellmodel-cell-color-selected         : var(--order-desk-title);
     --neo-textfield-border-color                     : var(--order-desk-border);
     --neo-textfield-border-color-active              : var(--order-desk-accent);
+    --neo-textfield-border-color-repaired            : var(--order-desk-border);
     --neo-textfield-input-background-color           : var(--order-desk-surface);
     --neo-textfield-input-color                      : var(--order-desk-title);
 }
