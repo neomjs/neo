@@ -203,6 +203,29 @@ test.describe('portal stored theme at boot', () => {
         }
     });
 
+    test('Seam and Sprig Light and Dark chosen from the appearance menu apply at once and survive a reload', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(`${PORTAL}#/home`);
+
+        const appearance = page.locator('.portal-header-toolbar').getByRole('button', {name: /^Theme: /});
+
+        for (const scheme of ['Light', 'Dark']) {
+            const label = `Seam and Sprig ${scheme}`,
+                  theme = `neo-theme-vega-${scheme.toLowerCase()}`;
+
+            await appearance.click();
+            await page.getByRole('menuitemradio', {name: label, exact: true}).click();
+            await expect(appearance).toHaveAccessibleName(`Theme: ${label}`);
+            await expectWindowTheme(page, theme);
+            await expect.poll(() => page.evaluate(key => localStorage.getItem(key), STORAGE_KEY)).toBe(theme);
+
+            await page.reload();
+            expect(new URL(page.url()).searchParams.has('theme')).toBe(false);
+            await expect(appearance).toHaveAccessibleName(`Theme: ${label}`);
+            await expectWindowTheme(page, theme)
+        }
+    });
+
     test('an explicit supported URL beats storage for this visit and leaves the preference intact', async ({page}) => {
         await seedStoredTheme(page, LIGHT);
         await page.goto('/apps/portal/index.html?theme=neo-theme-emmy-dark');
