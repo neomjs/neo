@@ -48,6 +48,11 @@
         margin     : 0;
     }
 
+    .neo-gallery-book-example-header nav [aria-current="page"] .neo-button-text {
+        text-decoration      : underline;
+        text-underline-offset: .25em;
+    }
+
     .neo-gallery-book-example-actions {
         align-items    : center;
         display        : flex;
@@ -103,6 +108,14 @@
                 margin-block  : 14px 4px;
                 padding-block : 12px;
                 padding-inline: 16px;
+            }
+
+            .neo-book-chapter-list:has(> li:nth-child(6)) {
+                gap: 0;
+
+                .neo-book-chapter-link {
+                    padding-block: 3px;
+                }
             }
         }
     }
