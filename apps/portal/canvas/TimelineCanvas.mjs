@@ -39,9 +39,11 @@ const PHYSICS = {
 class TimelineCanvas extends Base {
     static colors = {
         dark : {
+            pulse: '#40C4FF',
             spine: ['rgba(62, 99, 221, 0.2)', 'rgba(64, 196, 255, 0.4)', 'rgba(62, 99, 221, 0.2)']
         },
         light: {
+            pulse: '#40C4FF',
             spine: ['rgba(150, 150, 150, 0.1)', 'rgba(150, 150, 150, 0.3)', 'rgba(150, 150, 150, 0.1)']
         }
     }
@@ -176,6 +178,29 @@ class TimelineCanvas extends Base {
     }
 
     /**
+     * Parsed RGB channels for the active pulse base color.
+     * @member {{r: Number, g: Number, b: Number}} basePulseColor
+     * @protected
+     */
+    basePulseColor = BASE_COLOR
+    /**
+     * Cached 1x1 canvas context used to convert modern CSS colors (such as `oklch()`) into sRGB channels.
+     * @member {OffscreenCanvasRenderingContext2D|null} #colorProbeCtx=null
+     * @private
+     */
+    #colorProbeCtx = null
+
+    /**
+     * @summary Re-parses the base pulse RGB when the scheme or host palette changes.
+     * @param {String} value
+     * @param {String} oldValue
+     */
+    afterSetTheme(value, oldValue) {
+        super.afterSetTheme(value, oldValue);
+        this.syncBasePulseColor()
+    }
+
+    /**
      * Helper to parse hex to rgb
      * @param {String} hex
      * @returns {Object} {r,g,b}
@@ -192,6 +217,63 @@ class TimelineCanvas extends Base {
             g: parseInt(result[2], 16),
             b: parseInt(result[3], 16)
         } : null
+    }
+
+    /**
+     * @summary Converts any resolved CSS `<color>` string (`#hex`, `rgb()`, `oklch()`, etc.) into `{r, g, b}` channels.
+     * @param {String|null} color
+     * @returns {{r: Number, g: Number, b: Number}|null}
+     * @protected
+     */
+    parseColorToRgb(color) {
+        if (!color) return null;
+
+        let trimmed = color.trim();
+
+        if (trimmed.startsWith('#')) {
+            return this.hexToRgb(trimmed)
+        }
+
+        const rgb = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(trimmed);
+
+        if (rgb) {
+            return {r: Number(rgb[1]), g: Number(rgb[2]), b: Number(rgb[3])}
+        }
+
+        if (typeof OffscreenCanvas === 'function') {
+            this.#colorProbeCtx ??= new OffscreenCanvas(1, 1).getContext('2d', {willReadFrequently: true});
+
+            const probe = this.#colorProbeCtx;
+
+            if (probe) {
+                probe.clearRect(0, 0, 1, 1);
+                probe.fillStyle = trimmed;
+                probe.fillRect(0, 0, 1, 1);
+
+                const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
+
+                return {r, g, b}
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Applies host-resolved palette colors and refreshes the cached base pulse RGB channels.
+     * @param {Object} data
+     */
+    setPalette(data) {
+        super.setPalette(data);
+        this.syncBasePulseColor()
+    }
+
+    /**
+     * @summary Refreshes {@link #basePulseColor} from the active palette's `pulse` entry.
+     * @protected
+     */
+    syncBasePulseColor() {
+        this.basePulseColor = this.parseColorToRgb(this.getColors()?.pulse) || BASE_COLOR
     }
 
     /**
@@ -294,7 +376,7 @@ class TimelineCanvas extends Base {
 
         // Color Interpolation (Chameleon Effect)
         // The pulse "absorbs" the color of the node it is currently passing.
-        let {r, g, b} = BASE_COLOR;
+        let {r, g, b} = me.basePulseColor;
 
         // If near a colored node (within 100px), interpolate to its color
         if (nearNode && nearNode.color && minDist < 100) {
@@ -314,7 +396,7 @@ class TimelineCanvas extends Base {
 
         // 3. Draw Neural Connections (The "Spine")
         const
-            themeColors = me.constructor.colors[me.theme],
+            themeColors = me.getColors(),
             gradient    = ctx.createLinearGradient(0, 0, 0, height);
 
         gradient.addColorStop(0,   themeColors.spine[0]);

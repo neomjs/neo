@@ -444,5 +444,60 @@ test.describe('Neo.worker.App theme registry', () => {
             },
             reaped: {registry: false, runtimeThemes: false}
         })
+    });
+
+    test('setting a variable of a theme its window has not loaded loads the theme first, then asks Main with its folders', async () => {
+        const report = await runCase(`
+            const sets = [];
+
+            app.windowAddons.main = {Stylesheet: true};
+            Neo.main.addon.Stylesheet.setCssVariable = async data => {sets.push(data); return true};
+
+            app.initWindowThemes('main');
+            app.insertThemeFiles('main', null, 'Neo.component.Base');
+            await settle();
+            calls.splice(0);
+
+            const set = app.setCssVariable({key: 'probe-color', theme: 'neo-theme-neo-dark', value: '#112233', windowId: 'main'});
+            await tick();
+            report.loading = {requests: brief(calls.splice(0)), sets: sets.length};
+
+            await settle();
+            report.result = await set;
+            report.set    = sets.splice(0);
+
+            await app.setCssVariable({key: 'probe-color', theme: 'neo-theme-neo-dark', value: '#445566', windowId: 'main'});
+            report.loaded = {requests: calls.splice(0).length, sets: sets.length}
+        `);
+
+        // Main is asked once the theme's sheets are in; a theme already in asks Main at once
+        expect(report).toEqual({
+            loading: {requests: ['Neo.Global: theme-neo', 'Neo.component.Base: theme-neo'], sets: 0},
+            result : true,
+            set    : [{folders: ['theme-neo'], key: 'probe-color', theme: 'neo-theme-neo-dark', value: '#112233', windowId: 'main'}],
+            loaded : {requests: 0, sets: 1}
+        })
+    });
+
+    test('a failed load of its theme still asks Main, which answers for the sheets that are in', async () => {
+        const report = await runCase(`
+            const sets = [];
+
+            app.windowAddons.main = {Stylesheet: true};
+            Neo.main.addon.Stylesheet.setCssVariable = async data => {sets.push(data.key); return true};
+
+            app.initWindowThemes('main');
+            app.insertThemeFiles('main', null, 'Neo.component.Base');
+            await settle();
+
+            const set = app.setCssVariable({key: 'probe-color', theme: 'neo-theme-neo-dark', value: '#112233', windowId: 'main'}).then(
+                result => ({result}), error => ({rejected: error.message}));
+            await tick();
+            await settle(true);
+            report.outcome = await set;
+            report.sets    = sets
+        `);
+
+        expect(report).toEqual({outcome: {result: true}, sets: ['probe-color']})
     })
 });

@@ -1,0 +1,258 @@
+import {expect, test} from '@playwright/test';
+
+const app = scheme => `/examples/theme/seedLibrary/index.html?theme=neo-theme-vega-${scheme}`;
+
+/**
+ * @summary Lists the visible elements whose computed colours carry hue: chroma 0.02 or more in OKLCH.
+ * Colours arrive as `rgb()`, `oklch()`, `oklab()` or `color(srgb …)`; a transparent one is skipped.
+ * @param {import('@playwright/test').Page} page
+ * @param {String} [exclude] A selector whose subtree is not counted
+ * @returns {Promise<String[]>} One line per hued colour: the element, the property and the value
+ */
+async function huedElements(page, exclude) {
+    // A mended field's edge eases from danger to ink over the theme's state duration: read colours at rest, not mid-way
+    await page.evaluate(() => Promise.all(document.getAnimations()
+        .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map(animation => animation.finished.catch(() => null))));
+
+    return page.evaluate(exclude => {
+        const props         = ['color', 'backgroundColor', 'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor'],
+              linear        = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+              chromaOfSrgb  = (r, g, b) => {
+                  [r, g, b] = [r, g, b].map(linear);
+
+                  const l  = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b),
+                        m  = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b),
+                        s  = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b),
+                        a  = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                        b2 = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+
+                  return Math.hypot(a, b2)
+              },
+              chroma = value => {
+                  const numbers = value.match(/-?[\d.]+(e-?\d+)?%?/g)?.map(n => n.endsWith('%') ? parseFloat(n) / 100 : parseFloat(n)) || [];
+
+                  if (value === 'transparent' || /\/\s*0(\.0+)?\)$/.test(value) || (value.startsWith('rgba') && numbers[3] === 0)) return 0;
+                  if (value.startsWith('oklch')) return numbers[1];
+                  if (value.startsWith('oklab')) return Math.hypot(numbers[1], numbers[2]);
+                  if (value.startsWith('color(srgb')) return chromaOfSrgb(numbers[0], numbers[1], numbers[2]);
+                  if (value.startsWith('rgb')) return chromaOfSrgb(numbers[0] / 255, numbers[1] / 255, numbers[2] / 255);
+
+                  return 0
+              },
+              root  = document.querySelector('.seed-library'),
+              hued  = [];
+
+        [root, ...root.querySelectorAll('*'), ...document.querySelectorAll('.neo-toast, .neo-toast *')].forEach(element => {
+            if (exclude && element.closest(exclude)) return;
+            if (!element.getClientRects().length || getComputedStyle(element).visibility === 'hidden') return;
+
+            const style = getComputedStyle(element);
+
+            props.forEach(prop => {
+                if (chroma(style[prop]) >= 0.02) {
+                    hued.push(`${element.tagName.toLowerCase()}.${[...element.classList].join('.')} ${prop} ${style[prop]}`)
+                }
+            })
+        });
+
+        return hued
+    }, exclude)
+}
+
+/**
+ * @summary Resolves a theme role to its computed colour, the way the page's own elements would.
+ * @param {import('@playwright/test').Page} page
+ * @param {String} role A custom property, e.g. `--neo-color-text-danger`
+ * @returns {Promise<String>}
+ */
+async function roleColour(page, role) {
+    return page.evaluate(role => {
+        const probe = document.createElement('span');
+
+        probe.style.color = `var(${role})`;
+        document.querySelector('.seed-library').appendChild(probe);
+
+        const colour = getComputedStyle(probe).color;
+
+        probe.remove();
+        return colour
+    }, role)
+}
+
+/**
+ * @summary The names of the slip's fields that show an error.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<String[]>}
+ */
+async function failingFields(page) {
+    return page.locator('.seed-library-slip .neo-textfield.neo-invalid input').evaluateAll(inputs => inputs.map(input => input.name))
+}
+
+for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
+    test(`${scheme}: at rest nothing has hue, a returned slip is mended and lands as the only green`, async ({page}) => {
+        const pageErrors = [];
+        page.on('pageerror', error => pageErrors.push(error.message));
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(app(scheme));
+
+        const library = page.locator('.seed-library'),
+              note    = page.locator('.seed-library-slip-note'),
+              tally   = page.locator('.seed-library-tally'),
+              title   = page.locator('.seed-library-slip-title'),
+              deposit = page.getByRole('button', {name: 'Deposit', exact: true}),
+              field   = name => page.getByRole('textbox', {name, exact: true}),
+              errorOf = name => page.locator('.seed-library-slip .neo-textfield').filter({has: page.locator(`input[name="${name}"]`)}).locator('.neo-textfield-error');
+
+        await expect(library).toHaveClass(new RegExp(`neo-theme-vega-${scheme}`));
+        await expect(tally).toHaveText('36 deposits on the shelves. Three slips came back to be mended.');
+        await expect(page.getByRole('gridcell', {name: 'Lazy Housewife'})).toBeVisible();
+
+        // Rule 1: at rest, nothing on the page carries hue. A returned slip is found by its weight, not a colour.
+        // The theme's sheets load after the first paint: read the page once they all have
+        await page.waitForLoadState('networkidle');
+        expect(await huedElements(page)).toEqual([]);
+        await expect(page.locator('.seed-library-returned')).toHaveText(['Returned', 'Returned', 'Returned']);
+        await expect(page.locator('.seed-library-returned').first()).toHaveCSS('font-weight', '600');
+
+        // Opening a returned slip shows exactly its failing fields, in the danger role, with how to mend them
+        await page.getByRole('gridcell', {name: 'Lazy Housewife'}).click();
+        await expect(title).toHaveText('Returned: Lazy Housewife');
+        await expect.poll(() => failingFields(page)).toEqual(['germination', 'drawer']);
+        await expect(errorOf('germination')).toHaveText('How many of 100 seeds sprouted: 0 to 100.');
+        await expect(errorOf('drawer')).toHaveText('A letter A to F, a dash, two digits: B-04.');
+        await expect(errorOf('germination')).toHaveCSS('color', await roleColour(page, '--neo-color-text-danger'));
+
+        // A deposit that still fails lands nothing, names the count and focuses the first failing field
+        await deposit.click();
+        await expect(note).toHaveText('Two fields still need mending.');
+        await expect(field('Germination')).toBeFocused();
+        await expect(page.getByRole('row').filter({hasText: 'Lazy Housewife'})).toContainText('Returned');
+
+        // Mending clears each error and the note counts down; the other fields keep what they hold
+        await field('Germination').fill('92');
+        await expect(note).toHaveText('One field still needs mending.');
+        await field('Drawer').fill('B-04');
+        await expect(note).toHaveText('');
+        await expect.poll(() => failingFields(page)).toEqual([]);
+        await expect(field('Variety')).toHaveValue('Lazy Housewife');
+        await expect(field('Packets')).toHaveValue('12');
+
+        // Rule 3: the landing. Status changes under the grid's change mark and reads in the success role; a toast confirms
+        await deposit.click();
+        // The mark lives for AnimatedChange's markDuration (1000ms), so it is read first
+        await expect(page.getByRole('row').filter({hasText: 'Lazy Housewife'}).locator('.neo-grid-cell.neo-animated')).toHaveText('Deposited');
+
+        const landed  = page.locator('.seed-library-landed'),
+              success = await roleColour(page, '--neo-color-text-success'),
+              toast   = page.locator('.neo-toast');
+
+        await expect(landed).toHaveText('Deposited');
+        await expect(landed).toHaveCSS('color', success);
+        await expect(toast).toHaveText('Lazy Housewife, 12 packets, is in drawer B-04.');
+        await expect(toast).toHaveClass(/neo-toast-success/);
+        await expect(toast).toHaveCSS('color', success);
+        expect(await huedElements(page, '.neo-toast, .seed-library-landed')).toEqual([]);
+        await expect(page.getByRole('row').filter({hasText: 'Lazy Housewife'})).toContainText('B-04');
+        await expect(tally).toHaveText('37 deposits on the shelves. Two slips came back to be mended.');
+        await expect(title).toHaveText('A new slip');
+        await expect(toast).toHaveCount(0, {timeout: 6000});
+
+        // The green arrives once: the next act returns the landed row to ink
+        await page.getByRole('button', {name: 'Next returned slip'}).click();
+        await expect(title).toHaveText('Returned: Boston Marrow');
+        await expect(landed).toHaveCount(0);
+
+        // A scheme switch mid-repair keeps the slip's values and its errors
+        await expect.poll(() => failingFields(page)).toEqual(['harvested', 'packets']);
+        await field('Packets').fill('3');
+        await expect.poll(() => failingFields(page)).toEqual(['harvested']);
+        await page.getByRole('button', {name: `Switch to Seam and Sprig ${other === 'dark' ? 'Dark' : 'Light'}`, exact: true}).click();
+        await expect(library).toHaveClass(new RegExp(`neo-theme-vega-${other}`));
+        await expect(field('Packets')).toHaveValue('3');
+        await expect(field('Harvested')).toHaveValue('2205');
+        expect(await failingFields(page)).toEqual(['harvested']);
+        await expect(errorOf('harvested')).toHaveText('A harvest year from 2000 to this year.');
+
+        expect(pageErrors).toEqual([])
+    })
+}
+
+test('a new slip validates as it is filled and lands at the top of the ledger', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(app('light'));
+
+    const field = name => page.getByRole('textbox', {name, exact: true});
+
+    await expect(page.locator('.seed-library-slip-title')).toHaveText('A new slip');
+    expect(await failingFields(page)).toEqual([]);
+
+    await field('Variety').fill('Sungold');
+    await field('Kind').fill('Tomato');
+    await field('Harvested').fill('2025');
+    await field('Germination').fill('140');
+    await expect.poll(() => failingFields(page)).toEqual(['germination']);
+    await field('Germination').fill('89');
+    await field('Packets').fill('1');
+    await field('Drawer').fill('A-08');
+    // A visitor deposits once the slip holds: the mend reaches the App Worker before the click does
+    await expect.poll(() => failingFields(page)).toEqual([]);
+    await page.getByRole('button', {name: 'Deposit', exact: true}).click();
+
+    await expect(page.locator('.neo-toast')).toHaveText('Sungold, 1 packet, is in drawer A-08.');
+    await expect(page.getByRole('row').nth(1)).toContainText('Sungold');
+    // The reset to a new slip after the deposit leaves the landing visible
+    await expect(page.getByRole('row').nth(1).locator('.seed-library-landed')).toHaveText('Deposited');
+    await expect(page.locator('.seed-library-tally')).toHaveText('37 deposits on the shelves. Three slips came back to be mended.');
+
+    // Writing the next slip is the visitor's next act: the landed row returns to ink
+    await field('Variety').fill('Buttercup');
+    await expect(page.locator('.seed-library-landed')).toHaveCount(0)
+});
+
+test('choosing a deposited line is an act, so the latest landing returns to ink', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(app('dark'));
+
+    const field  = name => page.getByRole('textbox', {name, exact: true}),
+          landed = page.locator('.seed-library-landed');
+
+    await page.getByRole('button', {name: 'Next returned slip'}).click();
+    await field('Germination').fill('92');
+    await field('Drawer').fill('B-04');
+    await expect.poll(() => failingFields(page)).toEqual([]);
+    await page.getByRole('button', {name: 'Deposit', exact: true}).click();
+    await expect(landed).toHaveText('Deposited');
+
+    await page.getByRole('gridcell', {name: 'Brandywine'}).click();
+    await expect(landed).toHaveCount(0);
+    await expect(page.locator('.seed-library-slip-title')).toHaveText('A new slip')
+});
+
+test.describe('at phone width', () => {
+    test.use({hasTouch: true, viewport: {width: 390, height: 844}});
+
+    test('the slip stands above the ledger and every act works by touch', async ({page}) => {
+        await page.goto(app('light'));
+
+        const slip   = page.locator('.seed-library-slip'),
+              ledger = page.locator('.seed-library-ledger'),
+              field  = name => page.getByRole('textbox', {name, exact: true});
+
+        await expect(slip).toBeVisible();
+        expect((await slip.boundingBox()).y).toBeLessThan((await ledger.boundingBox()).y);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+
+        await page.getByRole('button', {name: 'Next returned slip'}).tap();
+        await expect(page.locator('.seed-library-slip-title')).toHaveText('Returned: Lazy Housewife');
+        await field('Germination').tap();
+        await field('Germination').fill('92');
+        await field('Drawer').tap();
+        await field('Drawer').fill('B-04');
+        await expect.poll(() => failingFields(page)).toEqual([]);
+        await page.getByRole('button', {name: 'Deposit', exact: true}).tap();
+
+        await expect(page.locator('.neo-toast')).toHaveText('Lazy Housewife, 12 packets, is in drawer B-04.');
+        await expect(page.locator('.seed-library-tally')).toHaveText('37 deposits on the shelves. Two slips came back to be mended.')
+    })
+});

@@ -207,7 +207,7 @@ class Header extends Base {
         me.particles = [];
         const
             count       = 60,
-            themeColors = me.constructor.colors[me.theme],
+            themeColors = me.getColors(),
             alphas      = themeColors.particleAlpha;
 
         for (let i = 0; i < count; i++) {
@@ -443,7 +443,7 @@ class Header extends Base {
         let me = this;
 
         const
-            themeColors = me.constructor.colors[me.theme],
+            themeColors = me.getColors(),
             pColor      = themeColors.particle;
 
         me.particles.forEach(p => {
@@ -545,7 +545,7 @@ class Header extends Base {
         if (!rect || !me.waveBuffers.helix) return;
 
         const {fgA, fgB, helix} = me.waveBuffers,
-              palette           = me.constructor.colors[me.theme],
+              palette           = me.getColors(),
               colors            = palette.helix ?? palette.grad1,
               step              = 2,
               first             = Math.max(0, Math.ceil(rect.x / step)),
@@ -622,7 +622,7 @@ class Header extends Base {
             endI        = Math.min(Math.ceil(width / step) - 1, Math.floor((rect.x + rect.width) / step)),
             bufA        = me.waveBuffers.fgA,
             bufB        = me.waveBuffers.fgB,
-            themeColors = me.constructor.colors[me.theme];
+            themeColors = me.getColors();
 
         if (endI <= startI) return;
         ctx.save();
@@ -750,10 +750,10 @@ class Header extends Base {
 
         const
             {shimmerA, shimmerB, count} = geometry,
-            bufA        = me.waveBuffers.fgA,
-            bufB        = me.waveBuffers.fgB,
-            step        = 2,
-            themeColors = me.constructor.colors[me.theme];
+            bufA                        = me.waveBuffers.fgA,
+            bufB                        = me.waveBuffers.fgB,
+            step                        = 2,
+            themeColors                 = me.getColors();
 
         // --- 2. RIBBON FILL (The 3D Surface) ---
         ctx.fillStyle = me.gradients.fgRibbon;
@@ -777,8 +777,10 @@ class Header extends Base {
 
         // Helper to draw a strand from buffer
         const drawStrand = (buffer, gradient, shimmer, color, isCore, overlayGradient, heat) => {
+            const coreColor = themeColors.hotCore || '#FFFFFF';
+
             ctx.beginPath();
-            ctx.strokeStyle = isCore ? '#FFFFFF' : gradient;
+            ctx.strokeStyle = isCore ? coreColor : gradient;
             ctx.lineWidth   = isCore ? 1 : 3;
             ctx.globalAlpha = isCore ? (shimmer + 0.2) : shimmer;
 
@@ -802,7 +804,7 @@ class Header extends Base {
                 ctx.lineWidth   = 3;
                 ctx.globalAlpha = heat; // Fade in based on scroll speed
                 ctx.shadowBlur  = 20;   // Hotter glow
-                ctx.shadowColor = '#FFFFFF';
+                ctx.shadowColor = coreColor;
 
                 ctx.moveTo(0, buffer[0]);
                 for (let i = 1; i < count; i++) {
@@ -937,7 +939,7 @@ class Header extends Base {
 
         if (me.shockwaves.length === 0) return;
 
-        const themeColors = me.constructor.colors[me.theme];
+        const themeColors = me.getColors();
 
         for (let i = me.shockwaves.length - 1; i >= 0; i--) {
             let wave = me.shockwaves[i];
@@ -1076,7 +1078,7 @@ class Header extends Base {
         // 2. Cache Gradients
         if (!ctx) return;
 
-        const themeColors = me.constructor.colors[me.theme];
+        const themeColors = me.getColors();
 
         // Foreground Gradients
         const grad1 = ctx.createLinearGradient(0, 0, width, 0);

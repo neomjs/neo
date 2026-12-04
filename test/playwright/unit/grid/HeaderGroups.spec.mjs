@@ -4,7 +4,7 @@
  * the grid in place and in order, each carrying its group as `headerGroup`, the group's `locked` decides their
  * region, and the app's declaration stays intact, so setting or replacing `columns` regroups.
  *
- * @see Neo.grid.Container#flattenColumns
+ * @see Neo.grid.Columns#flattenColumns
  */
 import {setup} from '../../setup.mjs';
 

@@ -188,6 +188,12 @@
     z-index            : 6;
 }
 
+/* The selection shows where the View's focus is (`View.css`). Once focus leaves the grid, a theme may quiet the
+   selected cell's layers: the cell stays found and stops reading as focus. */
+.neo-grid-view:not(:focus-within) .neo-grid-body .neo-grid-cell.neo-selected[aria-selected="true"] {
+    background: var(--neo-grid-cellmodel-cell-background-selected-blurred, var(--neo-grid-cellmodel-cell-background-selected));
+}
+
 .neo-selection-cellrowmodel,
 .neo-selection-cellcolumnrowmodel{
     .neo-grid-row {

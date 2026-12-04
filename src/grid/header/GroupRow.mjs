@@ -4,7 +4,7 @@ import VDomUtil  from '../../util/VDom.mjs';
 /**
  * @summary The header row above a grid's leaf headers: one cell per run of columns that share a `headerGroup`.
  *
- * It exists only while a column carries a `headerGroup` ({@link Neo.grid.Container#flattenColumns}).
+ * It exists only while a column carries a `headerGroup` ({@link Neo.grid.Columns#flattenColumns}).
  * {@link Neo.grid.header.Wrapper} owns it as its first item and, while it exists, lays itself out as a CSS grid: the
  * region toolbars fill the second row, and this row spans the first as a subgrid, so each region's part sits exactly
  * over its toolbar. The leaf row underneath stays the flat row of buttons that sorting, resizing, filters, menus and

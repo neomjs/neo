@@ -293,6 +293,7 @@ class Component extends Abstract {
          * Assigning `null` to the item resumes inheritance from its container.
          * When the container switches themes, only inheriting items follow the switch.
          * A theme the window cannot paint yet waits for its load: until it is in, `theme` keeps the painted one (see {@link #beforeSetTheme}).
+         * An own theme moving into such a window waits the same way, while the component paints its inherited theme (see {@link #holdOwnTheme}).
          * @member {String|null} theme_=null
          * @reactive
          */
@@ -929,8 +930,7 @@ class Component extends Abstract {
                 let plugins = me.plugins || [];
 
                 plugins.push({
-                    module : module.default,
-                    appName: me.appName,
+                    module: module.default,
                     value
                 });
 
@@ -1091,6 +1091,24 @@ class Component extends Abstract {
             windowId = me.windowId;
 
         return parent?.theme === theme && parent.windowId === windowId || Neo.currentWorker.canPaintTheme(windowId, theme)
+    }
+
+    /**
+     * @summary Holds this component's own theme when it moves into a window that cannot paint it: its latest choice, a
+     * held write else that theme, becomes the pending intent and loads there ({@link #holdTheme}). Meanwhile the
+     * component paints its inherited theme, and the theme stays its choice, so its container's switches pass it by.
+     * @protected
+     */
+    holdOwnTheme() {
+        let me                            = this,
+            {heldTheme, ownsTheme, theme} = me;
+
+        // A `null` write by the component releases its theme to its container's; this one only stops painting it
+        me.ownsTheme &&= false;
+        me.theme       = null;
+        me.ownsTheme   = ownsTheme;
+
+        me.holdTheme(heldTheme || theme)
     }
 
     /**
@@ -1309,14 +1327,18 @@ class Component extends Abstract {
         }
 
         // A held write that waited for a window, or loads for the one this component left, now serves this one: it
-        // commits at once when this window paints its theme, before the adopting container's next update.
-        // A container's write waits for the load, since the adoption batch that delivers the window sends its own
-        if (value && intent?.auto) {
-            if (!intent.fromParent && me.canPaintTheme(intent.theme)) {
-                me.theme = intent.theme
-            } else {
-                me.loadThemeIntent(intent)
-            }
+        // commits at once when this window paints its theme, before the adopting container's next update
+        if (value && intent?.auto && !intent.fromParent && me.canPaintTheme(intent.theme)) {
+            me.theme = intent.theme
+        }
+        // An own theme this window cannot paint stops painting, and its latest choice loads here, as a write of it would
+        else if (value && !me.isConfiguring && me.ownsTheme !== false && me.theme && !me.canPaintTheme(me.theme)) {
+            me.holdOwnTheme()
+        }
+        // Any other held write loads here as a fresh intent, which the window it left cannot settle. A container's
+        // write waits for the load, since the adoption batch that delivers the window sends its own
+        else if (value && intent?.auto) {
+            me.loadThemeIntent(me.#themeIntent = {...intent})
         }
     }
 
