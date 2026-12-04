@@ -1958,7 +1958,7 @@
     "static-config-order": ["GridBody.columnPositions_","GridBody.useInternalId","GridBody.useRowRecordIds"]
   },
   "src/grid/Container.mjs": {
-    "compact-jsdoc-loss": ["GridContainer.body_","GridContainer.layout","GridContainer.syncSearchToolbar"],
+    "compact-jsdoc-loss": ["GridContainer.layout","GridContainer.syncSearchToolbar"],
     "static-config-order": ["GridContainer.headerToolbar_","GridContainer.responsiveLockPolicy_"]
   },
   "src/grid/HorizontalScrollbar.mjs": {

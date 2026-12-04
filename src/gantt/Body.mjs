@@ -25,7 +25,7 @@ class Body extends GridBody {
     createRowPool() {
         super.createRowPool();
 
-        if (this !== this.gridContainer?.body) {
+        if (this.region !== 'center') {
             return
         }
 
@@ -45,7 +45,7 @@ class Body extends GridBody {
     createViewData(silent=false, force=false) {
         super.createViewData(silent, force);
         let chart = this.gridContainer;
-        if (this === chart?.body) {
+        if (this.region === 'center' && chart) {
             chart.dependencyLayer?.syncScrollPage(this);
             chart.checkKeyboardLinkSource()
         }
@@ -57,7 +57,7 @@ class Body extends GridBody {
      */
     onFocusLeave(data) {
         super.onFocusLeave(data);
-        if (this === this.gridContainer?.body) this.gridContainer.cancelKeyboardLink()
+        if (this.region === 'center') this.gridContainer?.cancelKeyboardLink()
     }
 }
 

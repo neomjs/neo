@@ -70,15 +70,11 @@ test.describe('Neo.grid.HorizontalScrollbar scrollport scoping', () => {
         // `this` only needs the members the method reads).
         const scrollbar     = {centerWidth: -1, startWidth: -1, endWidth: -1};
         const gridContainer = {horizontalScrollbar: scrollbar};
-        const makeBody      = () => ({gridContainer, vdom: {}, update() {}});
+        const makeBody      = region => ({gridContainer, region, vdom: {}, update() {}});
 
-        const center = makeBody();
-        const start  = makeBody();
-        const end    = makeBody();
-
-        gridContainer.body      = center;
-        gridContainer.bodyStart = start;
-        gridContainer.bodyEnd   = end;
+        const center = makeBody('center');
+        const start  = makeBody('start');
+        const end    = makeBody('end');
 
         Body.prototype.afterSetAvailableWidth.call(center, 3036, 0);
         Body.prototype.afterSetAvailableWidth.call(start,  370,  0);
