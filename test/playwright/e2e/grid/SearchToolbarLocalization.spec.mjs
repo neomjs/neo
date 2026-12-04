@@ -138,7 +138,7 @@ test.describe('Neo.grid.SearchToolbar localization & shared Tooltip live sync', 
         await evaluateInAppWorker(browser, 'globalThis.__stlTestApi.setLocale("A", "de")');
         await expect(scopeMenu).toContainText('Tabellenspalten');
         await expect(scopeMenu).toContainText('Alle Datensatzfelder');
-        await expect(scopeMenu).toContainText('Alle Datensatzfelder umfasst Werte außerhalb dieser Tabelle');
+        await expect(scopeMenu).toContainText('Durchsucht auch Felder, die in dieser Tabelle nicht angezeigt werden');
         await expect(scopeMenu).toContainText('Opened (nicht durchsuchbar)');
         await expect(scopeMenu).toContainText('Suche in: Title, State');
 

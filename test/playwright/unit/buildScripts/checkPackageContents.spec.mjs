@@ -7,6 +7,24 @@ import {fileURLToPath}   from 'node:url';
 import {test, expect}    from '@playwright/test';
 import {parsePackOutput} from '../../../../buildScripts/util/check-package-contents.mjs';
 
+test('the installed localization authoring surface requires exact tarball paths', async () => {
+    const {findMissingLocalizationFiles} = await import('../../../../buildScripts/util/check-package-contents.mjs'),
+          files                          = [
+              'learn/gettingstarted/Workspaces.md',
+              'src/grid/SearchToolbar.mjs',
+              'src/grid/SearchToolbarMessages.mjs',
+              'src/localization/Catalog.mjs',
+              'src/localization/Provider.mjs',
+              'src/localization/catalogs/de.mjs'
+          ];
+
+    expect(findMissingLocalizationFiles(files)).toEqual([]);
+    for (const missing of files) {
+        const remaining = files.filter(file => file !== missing);
+        expect(findMissingLocalizationFiles([...remaining, missing + '.bak'])).toEqual([missing])
+    }
+});
+
 /**
  * The check's value is entirely in WHICH packed paths it fires on, so the assertions are the two
  * populations rather than the message text.

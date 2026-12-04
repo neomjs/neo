@@ -1,41 +1,12 @@
 import Catalog       from '../../../../../../src/localization/Catalog.mjs';
 import Container     from '../../../../../../src/container/Base.mjs';
+import de            from '../../../../../../src/localization/catalogs/de.mjs';
 import GridContainer from '../../../../../../src/grid/Container.mjs';
 import Model         from '../../../../../../src/data/Model.mjs';
 import Store         from '../../../../../../src/data/Store.mjs';
 import Viewport      from '../../../../../../src/container/Viewport.mjs';
 
 const APP_NAME = 'SearchToolbarLocalizationFixture';
-
-const ENGINE_DE_CATALOG = {
-    'neo.grid.searchToolbar.case.label'              : 'Gg',
-    'neo.grid.searchToolbar.case.tooltip'            : 'Groß-/Kleinschreibung beachten',
-    'neo.grid.searchToolbar.chip.label'              : '{column}: {value}',
-    'neo.grid.searchToolbar.chip.remove'             : 'Filter {column} entfernen',
-    'neo.grid.searchToolbar.clear'                   : 'Filter zurücksetzen',
-    'neo.grid.searchToolbar.query.label'             : 'Datensätze durchsuchen',
-    'neo.grid.searchToolbar.query.placeholder'       : 'Datensätze suchen',
-    'neo.grid.searchToolbar.refusal.remoteProjection': 'Suche benötigt lokal geladene Datensätze',
-    'neo.grid.searchToolbar.refusal.treePopulation'  : 'Suche für Baumdaten nicht verfügbar',
-    'neo.grid.searchToolbar.refusal.unavailable'     : 'Suche für diese Datensätze nicht verfügbar',
-    'neo.grid.searchToolbar.refusal.unknownField'    : 'Das ausgewählte Suchfeld ist nicht mehr verfügbar',
-    'neo.grid.searchToolbar.refusal.unsupportedField': 'Die ausgewählte Spalte kann nicht durchsucht werden',
-    'neo.grid.searchToolbar.restriction'             : 'Anwendungsbeschränkung',
-    'neo.grid.searchToolbar.restrictionField'        : 'Anwendungsbeschränkung: {column}',
-    'neo.grid.searchToolbar.scope.all'               : 'Alle Datensatzfelder',
-    'neo.grid.searchToolbar.scope.allHint'           : 'Alle Datensatzfelder umfasst Werte außerhalb dieser Tabelle',
-    'neo.grid.searchToolbar.scope.columns'           : 'Tabellenspalten',
-    'neo.grid.searchToolbar.scope.none'              : 'Keine Suchfelder',
-    'neo.grid.searchToolbar.scope.notSearchable'     : '{column} (nicht durchsuchbar)',
-    'neo.grid.searchToolbar.scope.recordField'       : 'Datensatzfeld: {field}',
-    'neo.grid.searchToolbar.scope.searching'         : 'Suche in: {fields}',
-    'neo.grid.searchToolbar.scope.searchingNone'     : 'keine',
-    'neo.grid.searchToolbar.scope.selected'          : 'Ausgewählte Felder ({count})',
-    'neo.grid.searchToolbar.scope.unnamedColumn'     : 'Unbenannte Spalte',
-    'neo.grid.searchToolbar.status.disabled'         : 'Suche wurde von der Anwendung deaktiviert',
-    'neo.grid.searchToolbar.status.enterTerm'        : 'Suchbegriff eingeben',
-    'neo.grid.searchToolbar.status.noSearchableField': 'Kein Feld ist durchsuchbar'
-};
 
 const APP_FR_CATALOG = {
     'neo.grid.searchToolbar.case.label'         : 'Cc',
@@ -59,7 +30,7 @@ const APP_FR_CATALOG = {
     'neo.grid.searchToolbar.scope.unnamedColumn': 'Colonne sans nom'
 };
 
-Catalog.registerEngineCatalog('de', ENGINE_DE_CATALOG);
+Catalog.registerEngineCatalog('de', de);
 
 class FixtureRecordModel extends Model {
     static config = {

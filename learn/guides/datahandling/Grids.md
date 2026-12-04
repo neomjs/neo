@@ -380,6 +380,9 @@ header, and value-picker filter roles together; application-owned filters remain
 grids cannot provide the complete local flat population this search requires, so the toolbar reports that limitation
 instead of applying a partial result.
 
+For translated toolbar labels, menu items and accessible names, see
+[Adding a language to grid search](../../gettingstarted/Workspaces.md#adding-a-language-to-grid-search).
+
 ### Column Value Menus
 
 Set `columnMenu: true` on [Neo.grid.Container](../../../src/grid/Container.mjs) to add a value picker to its column headers.
