@@ -5,7 +5,7 @@
     "src/component/Base.mjs": 1063,
     "src/dashboard/dock/Workspace.mjs": 1089,
     "src/data/Store.mjs": 1142,
-    "src/grid/View.mjs": 1176,
+    "src/grid/View.mjs": 1197,
     "src/main/DomAccess.mjs": 1109,
     "src/manager/DomEvent.mjs": 1058
 }

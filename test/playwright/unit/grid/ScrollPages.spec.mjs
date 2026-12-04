@@ -447,6 +447,93 @@ test.describe('Grid scroll pages: fixed rows past the cap', () => {
             } finally {
                 Neo.main.DomAccess.scrollTo = original
             }
+        });
+
+        test('a same-window page crossing while a View flight is dispatched still re-projects row transforms and metadata', async () => {
+            let {body, view}        = grid,
+                offset              = Math.round(step),
+                originalUpdateBatch = VdomHelper.updateBatch,
+                holdNext            = false,
+                flightEntered       = false,
+                releaseFlight;
+
+            // Land 1px below the 2,000px page boundary so crossing to 2,001 keeps identical mountedRows
+            view.syncBodies(1999);
+            await view.promiseUpdate();
+            expect(view.pageOffset).toBe(0);
+
+            const mountedBefore = [...view.mountedRows];
+            metas.length = 0;
+
+            VdomHelper.updateBatch = async function(data) {
+                if (holdNext) {
+                    holdNext      = false;
+                    flightEntered = true;
+                    await new Promise(resolve => { releaseFlight = resolve })
+                }
+                return originalUpdateBatch.call(this, data)
+            };
+
+            try {
+                // Hold a real rowsChange flight after payload collection
+                holdNext = true;
+                store.updateRows([{key: mountedBefore[0], values: {name: 'In-flight tick'}}]);
+                await expect.poll(() => flightEntered).toBe(true);
+
+                // Cross 1999 -> 2001 across the page boundary with identical mountedRows
+                view.syncBodies(2001);
+                expect(view.mountedRows, 'same buffered row window across 2px crossing').toEqual(mountedBefore);
+                expect(view.pageOffset).toBe(offset);
+
+                releaseFlight();
+                await expect.poll(() => view.isVdomUpdating || view.needsVdomUpdate).toBe(false);
+
+                expect(metas.filter(meta => meta.scrollCorrection)).toEqual([
+                    {scrollCorrection: -offset, scrollEpoch: 1, scrollTop: 2001 - offset}
+                ]);
+
+                body.items.filter(row => row.record).forEach(row => {
+                    expect(row.vdom.style.transform).toBe(transformAt(row.rowIndex * rowHeight - offset))
+                });
+
+                // Acknowledge epoch 1 (as Main thread does) then test thumb-drag crossing where pageOffset
+                // changes while scrollCorrection stays 0 and mountedRows stays identical
+                view.reconcileScrollTop(0, '1');
+                view.bufferRowRange = 80;
+                view.syncBodies(0);
+                await expect.poll(() => view.isVdomUpdating || view.needsVdomUpdate).toBe(false);
+                expect(view.pageOffset).toBe(0);
+
+                const thumbMountedBefore = [...view.mountedRows];
+
+                metas.length  = 0;
+                holdNext      = true;
+                flightEntered = false;
+                store.updateRows([{key: thumbMountedBefore[0], values: {name: 'Thumb-drag tick'}}]);
+                await expect.poll(() => flightEntered).toBe(true);
+
+                // Under thumb drag, physical 1050 selects page 1 (pageOffset = step) with scrollCorrection === 0,
+                // while logical 1050 + pageOffset stays within the 80-row buffer so mountedRows stays identical.
+                view.isThumbDragging = true;
+                view.syncBodies(1050);
+                const thumbPageOffset = view.pageOffset;
+                expect(view.mountedRows, 'same buffered row window across thumb-drag page crossing').toEqual(thumbMountedBefore);
+                expect(thumbPageOffset).toBe(offset);
+                view.isThumbDragging = false;
+
+                releaseFlight();
+                await expect.poll(() => view.isVdomUpdating || view.needsVdomUpdate).toBe(false);
+
+                expect(metas.some(meta => meta.scrollCorrection)).toBe(false);
+                expect(view.getVdomUpdateMeta().scrollTop).toBe(1050);
+                body.items.filter(row => row.record).forEach(row => {
+                    expect(row.vdom.style.transform).toBe(transformAt(row.rowIndex * rowHeight - thumbPageOffset))
+                })
+            } finally {
+                releaseFlight?.();
+                view.isThumbDragging   = false;
+                VdomHelper.updateBatch = originalUpdateBatch
+            }
         })
     })
 });

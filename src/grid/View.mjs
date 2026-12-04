@@ -2015,9 +2015,10 @@ class View extends Base {
             let windowChanged = me.mountedRows[0] !== prevMountedStart
                     || me.mountedRows[1] !== prevMountedEnd
                     || Boolean(rowGeometry && me.startIndex !== prevStartIndex),
-                columnsChanged = me.bodies.some(body => body.hasMountedColumnsChanged());
+                columnsChanged = me.bodies.some(body => body.hasMountedColumnsChanged()),
+                pageChanged    = me.#scrollCorrection !== 0 || me.#renderedPageOffset !== me.pageOffset;
 
-            if (!force && !windowChanged && !columnsChanged && !me.#dirtyWindow && me.#scrollCorrection === 0) {
+            if (!force && !windowChanged && !columnsChanged && !me.#dirtyWindow && !pageChanged) {
                 if (!me.#deferredViewData) {
                     me.#renderedScrollTop  = scrollTop;
                     me.#renderedPageOffset = me.pageOffset
@@ -2026,7 +2027,7 @@ class View extends Base {
                 return
             }
 
-            if (force || windowChanged || columnsChanged) {
+            if (force || windowChanged || columnsChanged || pageChanged) {
                 me.createViewData(false, force)
             }
 
