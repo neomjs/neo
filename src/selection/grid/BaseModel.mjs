@@ -144,6 +144,37 @@ class BaseModel extends Model {
     }
 
     /**
+     * @summary Writes this model's answer for one row onto its vdom: `selectedCls`, and `aria-selected` on the row of
+     * the ARIA lead region only. `grid.Row` calls it on every paint and {@link #updateBodyRows} on a granular repaint,
+     * so both paint alike, as {@link #applyCellSelection} does for cells. A `null` record withdraws the answer.
+     * @param {Neo.grid.Row} row    The row component
+     * @param {Object|null}  record The row's record, or null
+     * @returns {Boolean} true if the row's vdom changed
+     */
+    applyRowSelection(row, record) {
+        let me       = this,
+            {vdom}   = row,
+            body     = row.parent,
+            selected = !!record && me.isSelectedRow(body.getRecordId(record)),
+            aria     = selected && body.isAriaLeadRegion,
+            changed  = false;
+
+        vdom.cls ??= [];
+
+        if (selected !== vdom.cls.includes(me.selectedCls)) {
+            NeoArray.toggle(vdom.cls, me.selectedCls, selected);
+            changed = true
+        }
+
+        if (aria !== (vdom['aria-selected'] === true)) {
+            aria ? (vdom['aria-selected'] = true) : delete vdom['aria-selected'];
+            changed = true
+        }
+
+        return changed
+    }
+
+    /**
      * @summary Admits arrow navigation after the grid's edit terminal: inputs keep their own arrows, and an open
      * edit on the View must commit or return to its invalid editor before selection can move.
      * @param {Object} data
@@ -200,8 +231,7 @@ class BaseModel extends Model {
             processed = new Set();
 
         recordIds.forEach(recordId => {
-            let hasChanged = false,
-                record, row;
+            let record, row;
 
             if (!processed.has(recordId)) {
                 processed.add(recordId);
@@ -210,26 +240,8 @@ class BaseModel extends Model {
                 if (record) {
                     row = body.getRow(record);
 
-                    if (row) {
-                        let isSelected    = me.isSelectedRow(recordId),
-                            alreadySelect = row.vdom.cls?.includes(me.selectedCls);
-
-                        if (isSelected !== alreadySelect) {
-                            // Mutate VDOM directly: Toggle selection class on the row
-                            NeoArray[isSelected ? 'add' : 'remove'](row.vdom.cls, me.selectedCls);
-
-                            if (isSelected) {
-                                row.vdom['aria-selected'] = true
-                            } else {
-                                delete row.vdom['aria-selected']
-                            }
-
-                            hasChanged = true
-                        }
-
-                        if (hasChanged && !silent) {
-                            row.update()
-                        }
+                    if (row && me.applyRowSelection(row, record) && !silent) {
+                        row.update()
                     }
                 }
             }

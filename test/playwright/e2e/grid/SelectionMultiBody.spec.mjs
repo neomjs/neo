@@ -64,6 +64,12 @@ test.describe('Desktop (1920x1080): lockedColumns Multi-Body Neural Link Selecti
         await expect(leftBodyRow).toHaveClass(/neo-selected/);
         await expect(rightBodyRow).toHaveClass(/neo-selected/);
 
+        // One ARIA row per record: only the lead region's row announces the selection
+        const ariaSelected = page.locator(`.neo-grid-row[data-record-id="${recordId}"][aria-selected="true"]`);
+
+        await expect(ariaSelected).toHaveCount(1);
+        await expect(ariaSelected).toHaveAttribute('role', 'row');
+
         const selectedRows = (await app.getComponent(gridId, ['view.selectionModel.selectedRows']))['view.selectionModel.selectedRows'];
         expect(selectedRows).toContain(recordId);
     });
