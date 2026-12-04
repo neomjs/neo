@@ -28,6 +28,7 @@
     --neo-watch-strong-color                    : var(--neo-color-text-strong);
     --neo-watch-subtle-color                    : var(--neo-color-text-subtle);
     --neo-watch-thread-background-color-selected: var(--neo-color-background-selected);
+    --neo-watch-thread-color-due                : var(--neo-color-text-warning);
     --neo-watch-thread-color-tied               : var(--neo-color-text-subtle);
     --neo-watch-thread-marker-color-selected    : var(--neo-color-border-strong);
 }

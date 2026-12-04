@@ -183,20 +183,27 @@
             color: var(--neo-watch-thread-color-tied);
         }
 
+        /* A check the clock has reached is due: its time leans and takes the warning's colour */
+        .mw-due .neo-grid-cell[data-field="nextCheck"] {
+            color     : var(--neo-watch-thread-color-due);
+            font-style: italic;
+        }
+
         .neo-grid-row.neo-selected .neo-grid-cell[data-field="label"] {
             box-shadow: inset 2px 0 0 var(--neo-watch-thread-marker-color-selected);
         }
 
         /* A header sits over its column's values: the two time columns read from the right */
-        .neo-grid-header-button:nth-child(n+3) {
-            justify-content: flex-end;
+        .neo-grid-header-button:nth-child(n+3) .neo-button-text {
+            margin-left: auto;
         }
     }
 
     /* The thread's record */
     .mw-record {
-        overflow-y: auto;
-        padding   : 18px 26px;
+        container-type: inline-size;
+        overflow-y    : auto;
+        padding       : 18px 26px;
 
         .mw-record-title {
             font-size     : 27px;
@@ -237,6 +244,34 @@
 
                 textarea {
                     min-height: 88px;
+                }
+            }
+        }
+
+        /* A pane too narrow for three equal columns weights them by what they hold. The note and the readings
+           take the same tracks, so the three rows share their edges */
+        @container (max-width: 499px) {
+            .mw-form,
+            .mw-two {
+                grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.7fr);
+            }
+
+            .mw-two .mw-note {
+                grid-column: span 2;
+            }
+        }
+
+        /* Narrower still, the form has two columns and the note sits above the readings */
+        @container (max-width: 379px) {
+            .mw-form {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .mw-two {
+                grid-template-columns: minmax(0, 1fr);
+
+                .mw-note {
+                    grid-column: auto;
                 }
             }
         }
@@ -537,14 +572,6 @@
 
     .middle-watch .mw-record {
         padding: 16px;
-
-        .mw-form {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-
-        .mw-two {
-            grid-template-columns: minmax(0, 1fr);
-        }
     }
 
     .middle-watch .mw-header .mw-clock {

@@ -108,7 +108,7 @@ class ViewportController extends ComponentController {
                 id      : 'next',
                 next    : true,
                 // The relief reads at 04:00: a check the watch planned before that is due now
-                text : +WatchTimeline.at(thread.nextCheck) <= +WatchTimeline.at(me.getClock()) ? 'Next check, due' : 'Next check',
+                text : WatchTimeline.isDue(thread.nextCheck, me.getClock()) ? 'Next check, due' : 'Next check',
                 time : thread.nextCheck,
                 value: ''
             })
@@ -461,10 +461,15 @@ class ViewportController extends ComponentController {
      * @param {Boolean} day True for the relief
      */
     setWatch(day) {
-        let me = this;
+        let me = this,
+            clock;
 
         me.getStateProvider().setData('day', day);
-        me.getReference('timeline').setClock(me.getClock());
+
+        clock = me.getClock();
+
+        me.getReference('thread-grid').body.clock = clock;
+        me.getReference('timeline').setClock(clock);
 
         if (me.thread) {
             day && me.getStore('threads').keepAll();
