@@ -182,6 +182,7 @@ test.describe('Grid AnimateRows with content-sized rows', () => {
 
         // No store event: the switch alone takes the transitions off, before measured heights move any row
         grid.contentSizedRows = true;
+        await view.contentSizedRowsReady;
         expect(body.cls).not.toContain('neo-animate-rows');
         expect(warnings.length).toBe(1);
 
@@ -209,6 +210,7 @@ test.describe('Grid AnimateRows with content-sized rows', () => {
         grid.body.getPlugin('grid-animate-rows').destroy();
 
         grid.contentSizedRows = true;
+        await grid.view.contentSizedRowsReady;
         await grid.view.promiseUpdate();
 
         expect(warnings).toEqual([])

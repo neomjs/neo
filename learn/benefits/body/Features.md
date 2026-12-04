@@ -11,7 +11,7 @@ the capabilities that set it apart.
 
 Everything a real application needs is already in the box, built on one class system and one config system:
 
-*   **Grids** (`src/grid/`, 39 classes): locked columns, header groups, cell editing, tree, sparkline, progress and
+*   **Grids** (`src/grid/`, 40 classes): locked columns, header groups, cell editing, tree, sparkline, progress and
     currency columns, and buffered rendering of 100,000 rows that keeps scrolling smooth.
 *   **Forms** (`src/form/`): 26 field types, nested and lazy-loaded forms, and a state provider built into every form.
     See the [Forms Engine](FormsEngine.md).

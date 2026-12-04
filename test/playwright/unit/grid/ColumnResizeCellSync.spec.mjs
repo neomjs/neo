@@ -327,12 +327,14 @@ test.describe('grid column resize — header/cell width sync', () => {
     test('REGRESSION: onResize with unchanged column geometry skips refreshColumns while resuming rowGeometry measurement', async () => {
         const {body, view}    = grid,
               originalRefresh = body.refreshColumns,
-              originalMeasure = view.scheduleRowMeasure,
               originalRect    = grid.getLayoutRect;
         let   measures  = 0,
               refreshes = 0;
 
         grid.contentSizedRows = true;
+        const plugin          = await view.contentSizedRowsReady,
+              originalMeasure = plugin.scheduleRowMeasure;
+
         grid.getLayoutRect = async () => [
             {height: 400, width: 600, top: 0},
             {height: 40,  width: 600, top: 0},
@@ -343,7 +345,7 @@ test.describe('grid column resize — header/cell width sync', () => {
             refreshes++;
             return originalRefresh.apply(this, args)
         };
-        view.scheduleRowMeasure = function(...args) {
+        plugin.scheduleRowMeasure = function(...args) {
             measures++;
             return originalMeasure.apply(this, args)
         };
@@ -354,9 +356,9 @@ test.describe('grid column resize — header/cell width sync', () => {
             await expect.poll(() => measures).toBe(1);
             expect(refreshes).toBe(0)
         } finally {
-            body.refreshColumns     = originalRefresh;
-            view.scheduleRowMeasure = originalMeasure;
-            grid.getLayoutRect      = originalRect
+            body.refreshColumns       = originalRefresh;
+            plugin.scheduleRowMeasure = originalMeasure;
+            grid.getLayoutRect        = originalRect
         }
     })
 });

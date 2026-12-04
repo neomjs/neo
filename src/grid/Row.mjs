@@ -93,7 +93,7 @@ class Row extends Component {
     afterExecuteVdomUpdate() {
         let gridBody = this.parent;
 
-        gridBody?.rowGeometry && gridBody.gridContainer.view.scheduleRowMeasure()
+        gridBody?.rowGeometry && gridBody.gridContainer.view.fire('rowMeasureRequest')
     }
 
     /**

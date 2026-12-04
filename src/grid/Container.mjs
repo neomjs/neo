@@ -1703,7 +1703,7 @@ class GridContainer extends BaseContainer {
 
         // Showing a previously hidden grid at its original widths skips refreshColumns(true), so resume
         // any pending content-sized row measurement (e.g. a font refresh deferred while 0x0) directly.
-        me.view.rowGeometry && me.view.scheduleRowMeasure();
+        me.view.rowGeometry && me.view.fire('rowMeasureRequest');
 
         await me.restoreLostScroll()
     }
