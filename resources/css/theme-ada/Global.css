@@ -242,11 +242,11 @@
     --neo-control-radius              : var(--neo-radius-medium);
     --neo-control-border-width        : var(--neo-border-width-thin);
 
-    /* ── Type: Atkinson Hyperlegible Next, drawn by the Braille Institute for readers with low vision.
-          Legibility is how rigour reads as care. The mono stays the stock face ──────────────────────────── */
+    /* ── Type: Atkinson Hyperlegible Next and Mono, drawn by the Braille Institute for readers with low vision.
+          Legibility is how rigour reads as care, and a figure is never mistaken for its neighbour ─────────── */
     --neo-font-family-sans            : 'Atkinson Hyperlegible Next', sans-serif;
     --neo-font-family-display         : var(--neo-font-family-sans);
-    --neo-font-family-mono            : 'Source Code Pro', monospace;
+    --neo-font-family-mono            : 'Atkinson Hyperlegible Mono', monospace;
     --neo-font-smoothing              : antialiased;
     --neo-font-weight-regular         : 400;
     --neo-font-weight-medium          : 500;
