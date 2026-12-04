@@ -321,4 +321,27 @@ test.describe('Stylesheet theme-map loading and layered setCssVariable', () => {
         const destroyed = await page.evaluate(id => Neo.worker.App.destroyNeoInstance(id), buttonId);
         expect(destroyed.success).toBe(true)
     });
+
+    test('a sheet loads once per resolved URL: a loaded sheet is found by its relative href, and concurrent requests share one link', async ({page}) => {
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await expect(page.locator('#component-test-viewport')).toBeAttached();
+
+        const actual = await page.evaluate(async () => {
+            const {Stylesheet} = Neo.main.addon,
+                  links        = suffix => [...document.querySelectorAll('link[rel="stylesheet"]')].filter(link => link.href.endsWith(suffix)),
+                  // the href exactly as `addThemeFiles` built it: relative, with `../` segments
+                  relative     = links('/css/src/Global.css')[0].getAttribute('href'),
+                  request      = () => Stylesheet.addThemeFiles({className: 'Neo.button.Base', folders: ['src']});
+
+            await Promise.all([request(), request()]);
+
+            return {
+                found      : Stylesheet.hasStyleSheet(relative),
+                relative   : relative.startsWith('../'),
+                buttonLinks: links('/css/src/button/Base.css').length
+            }
+        });
+
+        expect(actual).toEqual({found: true, relative: true, buttonLinks: 1})
+    });
 });

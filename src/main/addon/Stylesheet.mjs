@@ -14,6 +14,14 @@ class Stylesheet extends Base {
      */
     dynamicStyleSheetId = 'neo-dynamic-stylesheet';
     /**
+     * Stylesheet requests still in flight, keyed by resolved URL: a second request for one joins it instead of
+     * appending another `<link>`. An entry leaves when its request settles, so a failed sheet can be requested again,
+     * and a loaded one is found in `document.styleSheets` from then on.
+     * @member {Map<String,Promise<void>>} pendingStyleSheets
+     * @protected
+     */
+    pendingStyleSheets = new Map();
+    /**
      * Theme class → CSS folder list populated from `resources/theme-map.json`.
      * @member {Object<String,String[]>|null} themeMap=null
      * @protected
@@ -110,12 +118,7 @@ class Stylesheet extends Base {
         for (const folder of ordered) {
             if (available.has(folder) && !seen.has(folder)) {
                 seen.add(folder);
-
-                const href = `${rootPath}${path}css/${folder}/${file}`;
-
-                if (!this.hasStyleSheet(href)) {
-                    promises.push(this.createStyleSheet({href}))
-                }
+                promises.push(this.loadStyleSheet(`${rootPath}${path}css/${folder}/${file}`))
             }
         }
 
@@ -185,17 +188,19 @@ class Stylesheet extends Base {
     }
 
     /**
-     * @param {String} token
+     * @summary Whether a loaded stylesheet has `href`'s URL, resolved against the document as a `<link>` resolves it.
+     *
+     * `document.styleSheets` lists absolute URLs, while theme hrefs are relative (`../../dist/development/css/…`,
+     * `../../css/…`), so `href` is resolved before the comparison. A sheet still in flight is not listed yet:
+     * `loadStyleSheet()` joins those.
+     * @param {String} href Relative or absolute
      * @returns {Boolean}
      */
-    hasStyleSheet(token) {
-        let i   = 0,
-            len = document.styleSheets.length,
-            sheet;
+    hasStyleSheet(href) {
+        let url = new URL(href, document.baseURI).href;
 
-        for (; i < len; i++) {
-            sheet = document.styleSheets[i];
-            if (sheet.href?.includes(token)) {
+        for (const sheet of document.styleSheets) {
+            if (sheet.href === url) {
                 return true
             }
         }
@@ -226,6 +231,31 @@ class Stylesheet extends Base {
         for (; i < len; i++) {
             styleSheet.insertRule(data.rules[i], styleSheet.cssRules.length)
         }
+    }
+
+    /**
+     * @summary Loads a stylesheet once per resolved URL: a listed sheet resolves at once, a request in flight is joined,
+     * and a failed one leaves nothing behind, so the next request appends a fresh `<link>`.
+     * @param {String} href Relative or absolute
+     * @returns {Promise<void>}
+     * @protected
+     */
+    loadStyleSheet(href) {
+        let me      = this,
+            url     = new URL(href, document.baseURI).href,
+            pending = me.pendingStyleSheets,
+            request = pending.get(url);
+
+        if (!request) {
+            if (me.hasStyleSheet(url)) {
+                return Promise.resolve()
+            }
+
+            request = me.createStyleSheet({href}).finally(() => pending.delete(url));
+            pending.set(url, request)
+        }
+
+        return request
     }
 
     /**
