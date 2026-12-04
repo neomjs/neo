@@ -559,10 +559,15 @@ class ViewportController extends ComponentController {
         let query               = value?.query || {},
             rawEdition          = me.normalizeQueryParam(query.edition),
             slug                = me.normalizeEditionSlug(query.edition),
+            routeTheme          = me.normalizeQueryParam(query.theme),
             requestedPageId     = me.normalizeQueryParam(query.page),
             requestedCoverStyle = me.normalizeCoverStyle(query.cover);
 
-        me.lastRouteTheme   = me.normalizeQueryParam(query.theme);
+        if (!me.routeInitialized || slug !== me.activeEditionSlug || routeTheme !== me.lastRouteTheme) {
+            me.getStateProvider().setData({editionSlug: slug, routeTheme})
+        }
+
+        me.lastRouteTheme   = routeTheme;
         me.routeInitialized = true;
 
         if (!slug) {
@@ -658,7 +663,8 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * Builds the absolute `edition.json` URL from `Neo.config.resourcesPath` and the document base.
+     * @summary Finds the edition under the configured resource root. ESM includes its own copy of the books
+     * beside the built examples, while its default `basePath` points back to the installation root.
      * @param {String} slug         Validated edition slug.
      * @param {String} documentBase Document base URL for the current example page.
      * @returns {String}
@@ -666,7 +672,12 @@ class ViewportController extends ComponentController {
      */
     resolveEditionUrl(slug, documentBase) {
         let config        = this.getWindowConfig(),
-            resourcesPath = config.resourcesPath || `${config.basePath || '../../../'}resources/`;
+            defaultPath   = `${config.basePath || '../../../'}resources/`,
+            resourcesPath = config.resourcesPath || defaultPath;
+
+        if (config.environment === 'dist/esm' && resourcesPath === defaultPath) {
+            resourcesPath = '../../../resources/'
+        }
 
         return new URL(`${resourcesPath}gallery-books/${slug}/edition.json`, documentBase).href
     }

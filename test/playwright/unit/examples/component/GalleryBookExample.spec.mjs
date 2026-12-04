@@ -96,6 +96,19 @@ test.describe('GalleryBook standalone host controller and catalog registration',
         Neo.config.resourcesPath = '../../../resources/'
     });
 
+    test('a standalone ESM host reads its packaged editions and still honors a custom resource root', () => {
+        controller = createController();
+        const base   = 'https://reader.example/dist/esm/examples/component/galleryBook/',
+              config = {basePath: '../../../../../', environment: 'dist/esm', resourcesPath: '../../../../../resources/'};
+
+        controller.getWindowConfig = () => config;
+        expect(controller.resolveEditionUrl('working-light', base))
+            .toBe('https://reader.example/dist/esm/resources/gallery-books/working-light/edition.json');
+        config.resourcesPath = 'https://assets.example/books/';
+        expect(controller.resolveEditionUrl('working-light', base))
+            .toBe('https://assets.example/books/gallery-books/working-light/edition.json')
+    });
+
     test('recovers unknown page IDs to null while keeping valid recto and chaptered contents page IDs intact', () => {
         controller = createController();
 

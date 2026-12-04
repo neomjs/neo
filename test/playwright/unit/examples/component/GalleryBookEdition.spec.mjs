@@ -1,10 +1,43 @@
 import {expect, test}       from '@playwright/test';
-import {readFile}           from 'node:fs/promises';
+import {access, readFile}   from 'node:fs/promises';
 import {fileURLToPath}      from 'node:url';
 import {readExampleCatalog} from '../../../../../buildScripts/util/exampleCatalog.mjs';
 
 const root    = new URL('../../../../../', import.meta.url),
       edition = new URL('resources/gallery-books/preview-01/edition.json', root);
+
+test('Working Light pairs each chapter with two real launches in the pictured schemes', async () => {
+    const url                      = new URL('resources/gallery-books/working-light/edition.json', root),
+          {cover, chapters, pages} = JSON.parse(await readFile(url, 'utf8'));
+
+    expect(chapters.length).toBeGreaterThanOrEqual(5);
+    expect(pages).toHaveLength(chapters.length * 2);
+    expect(new Set(pages.map(page => page.id)).size).toBe(pages.length);
+    expect(chapters.map(chapter => chapter.pageId)).toEqual(pages.filter((_, i) => i % 2 === 0).map(page => page.id));
+
+    for (const plate of [cover, ...pages]) {
+        expect(plate.alt).toBeTruthy();
+        const bytes = await readFile(new URL(plate.image, url));
+        expect(bytes.readUInt16BE(0)).toBe(0xffd8);
+        expect(bytes.readUInt16BE(bytes.length - 2)).toBe(0xffd9)
+    }
+
+    for (let i = 0; i < pages.length; i += 2) {
+        const pair   = pages.slice(i, i + 2),
+              target = new URL(pair[0].targetPath, root),
+              config = JSON.parse(await readFile(new URL('neo-config.json', target), 'utf8'));
+
+        await access(target);
+        expect(pair[1].targetPath).toBe(pair[0].targetPath);
+        const themes = pair.map(page => page.theme).sort();
+        expect(themes[0]).toMatch(/-dark$/);
+        expect(themes[1]).toBe(themes[0].replace(/-dark$/, '-light'));
+        for (const page of pair) {
+            expect(config.themes).toContain(page.theme);
+            expect(page.href).toBe('https://neomjs.com/' + page.targetPath + '?theme=' + page.theme)
+        }
+    }
+});
 
 test('Preview 01 pairs six actual plates with the canonical examples in the pictured themes', async () => {
     const {id, cover, chapters, pages, exampleIds} = JSON.parse(await readFile(edition, 'utf8')),

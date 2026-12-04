@@ -1,0 +1,5 @@
+/* A count on a button is a tag in the light of where you are: graphite at night, a gold wash by day. */
+:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
+    --neo-button-badge-background-color: var(--neo-color-background-selected-strong);
+    --neo-button-badge-color           : var(--neo-color-text-strong);
+}

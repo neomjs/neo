@@ -1,0 +1,4 @@
+/* A command's icon is ink: the thread marks where something is open, and a menu at rest has nothing open. */
+:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
+    --neo-menu-list-item-icon-color: var(--neo-color-text-muted);
+}
