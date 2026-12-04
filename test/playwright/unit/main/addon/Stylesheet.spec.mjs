@@ -243,6 +243,65 @@ test.describe('Neo.main.addon.Stylesheet map-driven loading and variable updates
  * browser lists a loaded sheet under its absolute URL. These cases list sheets the way a browser does, resolving the
  * requested href against the document, and drive concurrent and failed requests through the addon's own request path.
  */
+/**
+ * @summary A window's boot preloads the faces its first theme sets text in: the `sans` and `display`
+ * files `theme-map.json` lists for the body's theme, once each, never `mono`.
+ */
+test.describe('Neo.main.addon.Stylesheet preloads the faces of the theme a window paints first', () => {
+    const plexSans = 'resources/fonts/ibm-plex-sans/ibm-plex-sans-latin.woff2',
+          fonts    = {
+              'neo-theme-grace-dark': {
+                  display: [plexSans],
+                  mono   : ['resources/fonts/ibm-plex-mono/ibm-plex-mono-latin-400.woff2'],
+                  sans   : [plexSans]
+              },
+              'neo-theme-neo-dark': {sans: ['resources/fonts/source-sans-3/source-sans-3-latin.woff2']}
+          },
+          addon    = () => Object.assign(Object.create(Stylesheet.prototype), {preloadedFaces: new Set()}),
+          links    = () => createdLinks.map(({as, crossOrigin, href, rel, type}) => ({as, crossOrigin, href, rel, type}));
+
+    let originalConfig;
+
+    test.beforeEach(() => {
+        originalConfig = Neo.clone(Neo.config, true);
+
+        Object.assign(Neo.config, {appPath: 'apps/portal/app.mjs', basePath: '../../', environment: 'development'})
+    });
+
+    test.afterEach(() => {
+        Object.keys(Neo.config).forEach(key => {
+            Object.hasOwn(originalConfig, key) || delete Neo.config[key]
+        });
+        Object.assign(Neo.config, originalConfig)
+    });
+
+    test('setThemeMap preloads the text face of the body\'s theme once, as the font request it serves, and not its mono face', () => {
+        const instance = addon();
+
+        Neo.config.themes = ['neo-theme-grace-dark', 'neo-theme-neo-dark'];
+
+        instance.setThemeMap({fonts, themes: {}});
+        instance.setThemeMap({fonts, themes: {}});
+
+        expect(links()).toEqual([{
+            as         : 'font',
+            crossOrigin: 'anonymous',
+            href       : `https://neo.test/dist/development/${plexSans}`,
+            rel        : 'preload',
+            type       : 'font/woff2'
+        }])
+    });
+
+    test('a theme naming no shipped face, a blank first theme and a window without themes preload nothing', () => {
+        for (const themes of [['neo-theme-light'], [''], []]) {
+            Neo.config.themes = themes;
+            addon().setThemeMap({fonts, themes: {}})
+        }
+
+        expect(links()).toEqual([])
+    })
+});
+
 test.describe('Neo.main.addon.Stylesheet requests each sheet once per resolved URL', () => {
     const data  = {className: 'Neo.button.Base', folders: ['src', 'theme-base', 'theme-neo']},
           modes = [

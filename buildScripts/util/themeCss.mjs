@@ -428,6 +428,143 @@ export function resolveThemeSchemes({cssRoots, themes}) {
     return schemes
 }
 
+const FACE_ROLE     = /^--neo-font-family-(display|mono|sans)$/,
+      FACE_ROLE_VAR = /^var\(\s*--neo-font-family-(display|mono|sans)\s*\)$/;
+
+/**
+ * @summary Whether a face's `unicode-range` covers Latin capitals; a face without one covers everything.
+ * @param {String} [range]
+ * @returns {Boolean}
+ */
+function coversLatin(range) {
+    return !range || range.split(',').some(part => {
+        const [start, end=start] = part.trim().replace(/^U\+/i, '').split('-');
+
+        return parseInt(start.replace(/\?/g, '0'), 16) <= 0x41 && 0x41 <= parseInt(end.replace(/\?/g, 'F'), 16)
+    })
+}
+
+/**
+ * @summary Whether a face's `font-weight`, one weight or a variable range, includes the regular weight 400.
+ * @param {String} [weight='normal']
+ * @returns {Boolean}
+ */
+function coversRegularWeight(weight='normal') {
+    const [low, high=low] = weight.trim().split(/\s+/).map(value => ({bold: 700, normal: 400})[value] ?? Number(value));
+
+    return low <= 400 && 400 <= high
+}
+
+/**
+ * @summary The first family of a font stack, unquoted: the one the browser tries first.
+ * @param {String} stack
+ * @returns {String}
+ */
+function firstFamily(stack) {
+    return topLevelArguments(stack)[0].replace(/^(['"])(.*)\1$/, '$2').trim()
+}
+
+/**
+ * @summary The text-role font stacks a theme's `Global.css` declares per theme class, read as
+ * {@link readDeclaredSchemes} reads schemes: on the class, under no at-rule but `@layer`.
+ * @param {String} file
+ * @returns {Object<String, Object<String, String>>} Theme class → role (`sans`, `display`, `mono`) → stack
+ */
+function readFaceRoles(file) {
+    const roles = {};
+
+    postcss.parse(fs.readFileSync(file, 'utf8')).walkDecls(FACE_ROLE, ({parent, prop, value}) => {
+        let scope = parent.parent;
+
+        while (scope?.type === 'atrule' && scope.name.toLowerCase() === 'layer') scope = scope.parent;
+
+        if (parent.type === 'rule' && scope?.type === 'root') {
+            ownThemeClasses(parent.selector.trim()).forEach(themeClass => {
+                (roles[themeClass] ??= {})[prop.match(FACE_ROLE)[1]] = value.trim()
+            })
+        }
+    });
+
+    return roles
+}
+
+/**
+ * @summary The face files the build ships, per family: each upright `@font-face` that covers Latin at weight 400,
+ * from every folder's `Global.css` across `cssRoots`, a later root's sheet replacing an earlier one's.
+ * @param {String[]} cssRoots
+ * @returns {Map<String, String[]>} Family → files under `dist/<mode>/`
+ */
+function readShippedFaces(cssRoots) {
+    const sheets = new Map(),
+          faces  = new Map();
+
+    for (const cssRoot of cssRoots) {
+        if (!fs.existsSync(cssRoot)) continue;
+
+        for (const entry of fs.readdirSync(cssRoot, {withFileTypes: true})) {
+            const sheet = path.join(cssRoot, entry.name, 'Global.css');
+
+            entry.isDirectory() && fs.existsSync(sheet) && sheets.set(entry.name, sheet)
+        }
+    }
+
+    for (const [folder, sheet] of sheets) {
+        postcss.parse(fs.readFileSync(sheet, 'utf8')).walkAtRules(/^font-face$/i, rule => {
+            const decls = {};
+
+            rule.walkDecls(({prop, value}) => {decls[prop.toLowerCase()] = value.trim()});
+
+            const url = decls.src?.match(/url\(\s*['"]?([^'")]+\.woff2)['"]?\s*\)/)?.[1];
+
+            if (url && (decls['font-style'] || 'normal') === 'normal' && coversLatin(decls['unicode-range']) &&
+                coversRegularWeight(decls['font-weight'])) {
+                const family = firstFamily(decls['font-family']);
+
+                faces.set(family, [...new Set([...faces.get(family) || [], path.posix.join('css', folder, url)])])
+            }
+        })
+    }
+
+    return faces
+}
+
+/**
+ * @summary Each theme class's shipped face files per text role, which `theme-map.json` carries so a window's boot
+ * can preload the faces of the theme it paints first.
+ *
+ * A role (`--neo-font-family-sans`, `-display`, `-mono`) names a font stack, and only its first family counts,
+ * because the browser tries it first; a family no `@font-face` ships counts nothing. `display` may read another
+ * role through `var()`. The build and the theme watcher write the result as `fonts`.
+ * @param {Object} options
+ * @param {String[]} options.cssRoots Ordered CSS source roots; a later root's sheet replaces an earlier one's.
+ * @param {Object<String, String[]>} options.themes Theme class → folders, as `resolveThemeClassMap()` returns it.
+ * @returns {Object<String, Object<String, String[]>>} Theme class → role → files under `dist/<mode>/`
+ */
+export function resolveThemeFaces({cssRoots, themes}) {
+    const faces    = readShippedFaces(cssRoots),
+          sheets   = effectiveThemeGlobals(cssRoots),
+          declared = new Map(),
+          fonts    = {};
+
+    for (const [themeClass, folders] of Object.entries(themes)) {
+        for (const folder of folders) {
+            if (!sheets.has(folder)) continue;
+
+            declared.has(folder) || declared.set(folder, readFaceRoles(sheets.get(folder)));
+
+            const roles = declared.get(folder)[themeClass] || {};
+
+            for (const [role, stack] of Object.entries(roles)) {
+                const files = faces.get(firstFamily(roles[stack.match(FACE_ROLE_VAR)?.[1]] ?? stack));
+
+                files && ((fonts[themeClass] ??= {})[role] = files)
+            }
+        }
+    }
+
+    return fonts
+}
+
 /**
  * @summary Resolves the `class → folders` theme map from `theme-map.json` seeds when available
  * and merges live `Global.css` `.neo-theme-*` declarations across `cssRoots` (covering fresh CI

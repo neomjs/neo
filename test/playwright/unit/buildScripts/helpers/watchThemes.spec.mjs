@@ -160,6 +160,30 @@ test.describe('buildScripts/helpers/watchThemes (#15585)', () => {
         expect(schemes()).toEqual([{'neo-theme-fog': 'light'}, {'neo-theme-fog': 'light'}])
     });
 
+    test('a theme\'s shipped faces reach both maps, and a role edit follows them (#23318)', async () => {
+        const
+            root     = createRoot(),
+            {logger} = createLogger(),
+            fonts    = () => ['resources/theme-map.json', 'dist/development/resources/theme-map.json']
+                .map(file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')).fonts),
+            face     = family => `@font-face {font-family: '${family}'; src: url('../../resources/fonts/${family.toLowerCase().replace(' ', '-')}/latin.woff2') format('woff2');}`;
+
+        writeSource(root, 'src/Global.css', [face('Fog Sans'), face('Fog Serif')].join('\n'));
+        writeSource(root, 'theme-fog/Global.css', ".neo-theme-fog {--neo-color-scheme: dark; --neo-font-family-sans: 'Fog Sans', sans-serif}");
+        await reconcileFixture({logger, repoRoot: root});
+
+        const sans = {'neo-theme-fog': {sans: ['resources/fonts/fog-sans/latin.woff2']}};
+
+        expect(fonts()).toEqual([sans, sans]);
+
+        writeSource(root, 'theme-fog/Global.css', ".neo-theme-fog {--neo-color-scheme: dark; --neo-font-family-sans: 'Fog Serif', serif}");
+        await handleThemeWatchEvent('change', 'theme-fog/Global.css', {logger, reconcile: reconcileFixture, repoRoot: root});
+
+        const serif = {'neo-theme-fog': {sans: ['resources/fonts/fog-serif/latin.woff2']}};
+
+        expect(fonts()).toEqual([serif, serif])
+    });
+
     test('a content change copies the source, nesting kept, with a source map back to it', async () => {
         const
             root     = createRoot(),

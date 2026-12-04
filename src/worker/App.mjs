@@ -499,6 +499,7 @@ class App extends Base {
         me.initializedThemeWindows.add(windowId);
 
         Neo.main.addon.Stylesheet.setThemeMap({
+            fonts : cssMap.fileInfo?.fonts  || {},
             themes: cssMap.fileInfo?.themes || {},
             windowId
         });

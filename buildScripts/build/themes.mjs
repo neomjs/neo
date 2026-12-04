@@ -14,6 +14,7 @@ import {
     isCssTargetFolder,
     readThemeMapFile,
     resolveThemeClassMap,
+    resolveThemeFaces,
     resolveThemeSchemes,
     skippedCssFolders
 }                                from '../util/themeCss.mjs';
@@ -175,6 +176,7 @@ if (programOpts.info) {
             themeMap = engineSeedMap ? structuredClone(engineSeedMap) : {};
             themeMap.themes  = themesByClass;
             themeMap.schemes = schemes;
+            themeMap.fonts   = fonts;
 
             await buildFiles(getAllCssFiles('src'), mode, 'src');
             copyFontFaces(mode);
@@ -360,6 +362,7 @@ if (programOpts.info) {
               }),
               boundaries    = themeBoundarySelectors(themesByClass),
               schemes       = resolveThemeSchemes({cssRoots: activeRoots, themes: themesByClass}),
+              fonts         = resolveThemeFaces({cssRoots: activeRoots, themes: themesByClass}),
               hookManifest  = JSON.stringify(createThemeHookManifest(activeRoots));
 
         // dist/development
