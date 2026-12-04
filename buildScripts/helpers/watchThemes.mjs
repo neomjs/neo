@@ -15,6 +15,7 @@ import {
 import {
     cascadeLayer,
     cascadeLayerPlugin,
+    isScopedThemeLayer,
     themeBoundarySelectors
 }                      from '../util/themeCssLayers.mjs';
 import {themeCssRoots} from '../util/themeCssRoots.mjs';
@@ -461,7 +462,7 @@ export async function reconcileThemeStructure({
 
         const shouldBuild = (
             forcedFiles.has(entry.filename) ||
-            (changed && cascadeLayer(entry.root, path.relative(entry.root, entry.filename)) === 'neo.theme') ||
+            (changed && isScopedThemeLayer(cascadeLayer(entry.root, path.relative(entry.root, entry.filename)))) ||
             !outputStat ||
             outputStat.isSymbolicLink() ||
             outputStat.mtimeMs < fs.statSync(entry.sourcePath).mtimeMs

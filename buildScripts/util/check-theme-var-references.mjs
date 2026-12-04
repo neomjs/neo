@@ -8,11 +8,10 @@
  * instead of its error color, and nothing reports it.
  *
  * Themes nest. A nested theme's element declares again only what `theme-base` declares for every theme, and inherits
- * the rest from the theme around it. So a component variable that a theme's widget sheet sets and a shared sheet reads
- * must be declared in `theme-base`; `initial` is such a declaration and leaves the reader's fallback as the value.
- * The rule stops at the `neo.theme` layer, the one whose values the build applies again at every role-only scope
- * (`themeCssLayers.mjs`). An app's sheet has no such second application, so a `theme-base` declaration there would
- * cost a theme its own value inside a density or role scope.
+ * the rest from the theme around it. So a component variable that a theme's widget or app sheet sets and a shared
+ * sheet reads must be declared in `theme-base`; `initial` is such a declaration and leaves the reader's fallback as
+ * the value. The rule covers every scoped theme layer (`neo.theme` and `neo.apps.theme`, via `isScopedThemeLayer`),
+ * whose values the build applies again at every role-only scope (`themeCssLayers.mjs`).
  *
  * Each theme resolves against its own files plus `resources/css/src`, because a page loads one theme.
  * A reference with a fallback is the author's explicit choice and is skipped. General definitions
@@ -34,8 +33,8 @@ import {
     resolveThemeClassMap,
     resolveThemeFolders
 }                                                                   from './themeCss.mjs';
-import {cascadeLayer} from './themeCssLayers.mjs';
-import {kindOf}       from './themeNameShapes.mjs';
+import {cascadeLayer, isScopedThemeLayer} from './themeCssLayers.mjs';
+import {kindOf}                           from './themeNameShapes.mjs';
 
 const
     repoRoot   = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'),
@@ -213,7 +212,7 @@ export function collectThemeVarReferenceFailures({root = cssRoot, runtimePropert
             }
 
             // Without a theme-base nothing resets at a scope, so the tree has no nesting contract to hold
-            if (!isBase && baseFiles.length && layerOf(root, file) === 'neo.theme') {
+            if (!isBase && baseFiles.length && isScopedThemeLayer(layerOf(root, file))) {
                 for (const match of css.matchAll(/(--[\w-]+)\s*:/g)) {
                     const name = match[1];
 

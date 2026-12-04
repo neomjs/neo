@@ -5,7 +5,8 @@ import postcss        from 'postcss';
 import {
     LAYER_ORDER,
     cascadeLayer,
-    cascadeLayerPlugin
+    cascadeLayerPlugin,
+    isScopedThemeLayer
 } from '../../../../../buildScripts/util/themeCssLayers.mjs';
 
 const ORDER = LAYER_ORDER.join(', ');
@@ -109,6 +110,29 @@ test.describe('buildScripts/util/themeCssLayers (#22297)', () => {
         expect(light.next().selector).toBe(':where(.neo-theme-acme-dark, .neo-theme-acme-light)');
         expect(custom.next().selector).toBe('.neo-theme-custom');
         expect(result.map.toJSON().sources).toEqual(['Widget.css'])
+    });
+
+    test('neo.apps.theme scopes app component bindings at role-only scopes while leaving palette and role rules unscoped', async () => {
+        expect(LAYER_ORDER.filter(isScopedThemeLayer)).toEqual(['neo.theme', 'neo.apps.theme']);
+
+        const boundaries = ['.neo-theme-acme-dark', '.neo-theme-acme-light'],
+              source     = [
+                  ':where(.neo-theme-acme-dark, .neo-theme-acme-light) { --neo-portal-footer-background-color: var(--neo-color-background-surface-raised); }',
+                  ':where(.neo-theme-acme-dark) { --neo-color-background-surface: var(--neo-palette-neutral-900); --neo-palette-neutral-900: oklch(0.2 0 0); }'
+              ].join('\n'),
+              result = await postcss([cascadeLayerPlugin({layer: 'neo.apps.theme', boundaries})])
+                  .process(source, {from: 'FooterContainer.css'}),
+              layer  = result.root.nodes[1],
+              scopes = layer.nodes.filter(node => node.name === 'scope');
+
+        expect(scopes).toHaveLength(2);
+        expect(scopes.map(node => node.params)).toEqual([
+            '(.neo-theme-acme-dark) to (:is(.neo-theme-acme-dark, .neo-theme-acme-light))',
+            '(.neo-theme-acme-light) to (:is(.neo-theme-acme-dark, .neo-theme-acme-light))'
+        ]);
+        expect(scopes[0].first.selector).toBe(':where(:scope.neo-theme-acme-dark), :where(.neo-theme-scope)');
+        expect(scopes[1].first.selector).toBe(':where(:scope.neo-theme-acme-light), :where(.neo-theme-scope)');
+        expect(layer.nodes.filter(node => node.type === 'rule')).toHaveLength(2)
     });
 
     test('a sheet that writes @layer itself fails the build', async () => {
