@@ -51,6 +51,7 @@
             {"name": "0043 — VDOM Diff Placement",                     "parentId": "AgentInterfaces/Decisions",                          "id": "agentos/decisions/0043-vdom-diff-placement"},
             {"name": "0045 — Touch Gesture Events",                    "parentId": "AgentInterfaces/Decisions",                          "id": "agentos/decisions/0045-touch-gesture-events"},
             {"name": "0046 — Neo-Native Localization",                 "parentId": "AgentInterfaces/Decisions",                          "id": "agentos/decisions/0046-neo-native-localization"},
+            {"name": "0047 — Grid Ownership",                          "parentId": "AgentInterfaces/Decisions",                          "id": "agentos/decisions/0047-grid-ownership"},
         {"name": "Reference & Contracts",                              "parentId": "AgentInterfaces",                 "isLeaf": false, "id": "AgentInterfaces/Reference", "collapsed": true},
             {"name": "Dock-Zone Model",                                "parentId": "AgentInterfaces/Reference",                          "id": "agentos/DockZoneModel"},
             {"name": "Seat Evidence Capabilities",                     "parentId": "AgentInterfaces/Reference",                          "id": "agentos/process/SeatEvidenceCapabilities"},

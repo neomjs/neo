@@ -1,11 +1,8 @@
 import Base            from '../container/Base.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import NeoArray        from '../util/Array.mjs';
-import RowGeometry     from './RowGeometry.mjs';
-import Row             from './Row.mjs';
 import RowModel        from '../selection/grid/RowModel.mjs';
 import ScrollPages     from './ScrollPages.mjs';
-import StringUtil      from '../util/String.mjs';
 import VNodeUtil       from '../util/VNode.mjs';
 
 /**
@@ -149,11 +146,12 @@ class View extends Base {
     }
 
     /**
-     * The row geometry of this view while {@link #contentSizedRows} is on, else `null`. One instance per view
-     * keeps its start, center and end bodies on the same row heights.
-     * @member {Neo.grid.RowGeometry|null} rowGeometry=null
+     * Resolves with the lazily imported {@link Neo.grid.plugin.ContentSizedRows} plugin once {@link #contentSizedRows}
+     * is turned on, or `null` while content-sized mode has never been requested through that config (or when the
+     * plugin was declared directly in `plugins`).
+     * @member {Promise<Neo.grid.plugin.ContentSizedRows|null>|null} contentSizedRowsReady=null
      */
-    rowGeometry = null
+    contentSizedRowsReady = null
     /**
      * The logical offset in px where the physical scroll range starts: 0 unless fixed rows scroll in pages, see
      * {@link Neo.grid.ScrollPages}. A row renders at its logical offset minus this one, and the main thread's scroll
@@ -162,55 +160,39 @@ class View extends Base {
      */
     pageOffset = 0
     /**
+     * The row geometry of this view while content-sized rows are active, else `null`. Owned and managed by
+     * {@link Neo.grid.plugin.ContentSizedRows}; one instance per view keeps its start, center and end bodies on the
+     * same row heights.
+     * @member {Neo.grid.RowGeometry|null} rowGeometry=null
+     */
+    rowGeometry = null
+    /**
      * Splits the scroll range into pages once fixed rows reach past {@link #maxScrollHeight}
      * @member {Neo.grid.ScrollPages|null} scrollPages=null
      */
     scrollPages = null
 
     /**
-     * Content-sized rows: the padding and borders of a cell in px, per data field, as the last read found them. They
-     * differ by column: a tree cell draws its helper lines without vertical padding.
-     * @member {Map<String, Number>} #chromes
+     * In-flight dynamic import of {@link Neo.grid.plugin.ContentSizedRows}, deduplicating toggles while loading.
+     * @member {Promise<Neo.grid.plugin.ContentSizedRows|null>|null} #contentSizedRowsFlight=null
      */
-    #chromes = new Map()
+    #contentSizedRowsFlight = null
     /**
-     * Content-sized rows: heights that arrived during a thumb drag, applied at its end
-     * @member {Map|null} #heldHeights=null
+     * Bodies whose silent mutations were collected into the active View payload, cleared once {@link #afterVnodeSync} lands.
+     * @member {Set<Neo.grid.Body>|null} #inFlightSilentBodies=null
      */
-    #heldHeights = null
+    #inFlightSilentBodies = null
     /**
-     * Content-sized rows: extra heights that arrived during a thumb drag, applied at its end
-     * @member {Map|null} #heldExtraHeights=null
-     */
-    #heldExtraHeights = null
-    /**
-     * Estimate refinement and font reset held alongside a thumb drag's height batch.
-     * @member {Boolean} #heldEstimate=false
-     */
-    #heldEstimate = false
-    /**
-     * @member {Boolean} #heldReset=false
-     */
-    #heldReset = false
-    /**
-     * Content-sized rows: the cell vdom nodes whose wrapped text was measured, with the width they had then. New
-     * content renders a new node; a recycled node can change its width, which the stored one tells.
-     * @member {WeakMap<Object, String>} #measuredCells
-     */
-    #measuredCells = new WeakMap()
-    /**
-     * Content-sized rows: the row keyboard navigation scrolled to, `{edge, index, landed, scrollTop}`. Once its
-     * scroll lands, height changes keep the row at its edge instead of the row at the top edge, until another scroll,
-     * or a load or filter gives its index another record.
-     * @member {Object|null} #navigationTarget=null
-     */
-    #navigationTarget = null
-    /**
-     * Content-sized rows: the anchor corrections the main thread has not applied yet, `{distance, epoch}`, oldest
-     * first. A scroll offset it reported before applying them lacks their distances, see {@link #reconcileScrollTop}.
+     * The scroll corrections the main thread has not applied yet, `{distance, epoch}`, oldest first. A scroll offset
+     * it reported before applying them lacks their distances, see {@link #reconcileScrollTop}.
      * @member {Object[]} #pendingCorrections=[]
      */
     #pendingCorrections = []
+    /**
+     * Bodies whose {@link Neo.grid.Body#hasSilentVdomChanges} latch {@link #syncBodies} claimed for the next payload collection.
+     * @member {Set<Neo.grid.Body>} #pendingSilentBodies
+     */
+    #pendingSilentBodies = new Set()
     /**
      * The main thread's scroll offset after the last {@link #pageScroll}, its corrections included: a report that moves
      * further than a viewport from it is a jump
@@ -223,78 +205,17 @@ class View extends Base {
      */
     #refusedPages = false
     /**
-     * The scheduled {@link #measureRowHeights} pass, while it is pending
-     * @member {Promise|null} #rowMeasure=null
-     */
-    #rowMeasure = null
-    /**
-     * Content-sized rows: the distance in px height changes moved the anchor row since the last update. The next
-     * update hands it to the main thread, which moves the scroll offset by it.
+     * The distance in px scroll corrections moved the scroll origin since the last update. The next update hands it
+     * to the main thread, which moves the scroll offset by it.
      * @member {Number} #scrollCorrection=0
      */
     #scrollCorrection = 0
     /**
-     * Counts the anchor corrections. An acknowledgement that carries an older count describes the geometry before
+     * Counts scroll corrections. An acknowledgement that carries an older count describes the geometry before
      * the last correction, and the main thread ignores it.
      * @member {Number} #scrollEpoch=0
      */
     #scrollEpoch = 0
-    /**
-     * Content-sized rows: the measured text height in px of each wrapText column, per record id. A row takes the
-     * tallest, so a column that scrolled out horizontally keeps its share, and a column that left the grid drops it.
-     * @member {Map<Number|String, Object>} #textHeights
-     */
-    #textHeights = new Map()
-    /**
-     * Content-sized rows: the data fields of the wrapText columns, as the last measurement pass found them
-     * @member {Set<String>|null} #wrapFields=null
-     */
-    #wrapFields = null
-    /**
-     * Generation of the measurement rules; invalidates replies as well as retained values.
-     * @member {Number} #measureGeneration=0
-     */
-    #measureGeneration = 0
-    /**
-     * Fresh font measurements waiting to replace the retained geometry in one anchored mutation.
-     * @member {Object|null} #fontRefresh=null
-     */
-    #fontRefresh = null
-    /**
-     * Hidden projection's bounded renderer rows, one per body, outside its visible row pool.
-     * @member {Map} #measureRows
-     */
-    #measureRows = new Map()
-    /**
-     * Last actual width/renderer signature for all height-driving columns.
-     * @member {Object[]} #measureLayout
-     */
-    #measureLayout = []
-    /**
-     * Record/field rules whose text height is already known, shared by mounted and hidden passes.
-     * @member {Map} #measureKeys
-     */
-    #measureKeys = new Map()
-    /**
-     * Content revisions of individual records; one edit does not discard another record's valid reply.
-     * @member {Map} #recordVersions
-     */
-    #recordVersions = new Map()
-    /**
-     * One pending hidden batch. Its slot is released on either terminal outcome.
-     * @member {Promise|null} #aheadFlight=null
-     */
-    #aheadFlight = null
-    /**
-     * Bodies whose silent mutations were collected into the active View payload, cleared once {@link #afterVnodeSync} lands.
-     * @member {Set<Neo.grid.Body>|null} #inFlightSilentBodies=null
-     */
-    #inFlightSilentBodies = null
-    /**
-     * Bodies whose {@link Neo.grid.Body#hasSilentVdomChanges} latch {@link #syncBodies} claimed for the next payload collection.
-     * @member {Set<Neo.grid.Body>} #pendingSilentBodies
-     */
-    #pendingSilentBodies = new Set()
 
     /**
      * The active bodies in visual order (`bodyStart`, `body`, `bodyEnd`) — the render/event delegates
@@ -406,18 +327,19 @@ class View extends Base {
     afterVnodeSync(deltas) {
         super.afterVnodeSync(deltas);
         this.#inFlightSilentBodies = null;
-        deltas?.length > 0 && this.rowGeometry && this.scheduleRowMeasure()
+        deltas?.length > 0 && this.rowGeometry && this.fire('rowMeasureRequest')
     }
 
     /**
-     * Triggered after the contentSizedRows config got changed. Creates or retires the {@link #rowGeometry}.
-     * The initial value is applied in {@link #onConstructed}, once the store and the bodies exist.
+     * Triggered after the contentSizedRows config got changed. Defers initial lazy plugin import until
+     * {@link #onConstructed} so a plugin declared directly in `plugins` attaches synchronously without starting
+     * a redundant import.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetContentSizedRows(value, oldValue) {
-        this.isConstructed && this.updateRowGeometry()
+        this.isConstructed && this.syncContentSizedRowsPlugin(value, oldValue)
     }
 
     /**
@@ -463,33 +385,6 @@ class View extends Base {
                     reason !== Neo.isDestroyed &&
                         console.error('grid.View: deferred re-projection failed', {id: me.id, reason})
                 })
-        }
-    }
-
-    /**
-     * Triggered after the isThumbDragging config got changed. The end of a drag applies the heights and extra
-     * heights held during it.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
-     */
-    afterSetIsThumbDragging(value, oldValue) {
-        let me       = this,
-            extras   = me.#heldExtraHeights,
-            heights  = me.#heldHeights,
-            estimate = me.#heldEstimate;
-
-        if (!value) {
-            me.#heldHeights = null;
-            me.#heldExtraHeights = null;
-            me.#heldEstimate = false;
-            if (me.#heldReset) {
-                me.#heldReset = false;
-                me.resetRowHeights()
-            }
-            heights && me.setRowHeights(heights, estimate);
-            extras && me.setRowExtraHeights(extras);
-            me.#fontRefresh?.heights.size && me.commitFontHeights()
         }
     }
 
@@ -543,24 +438,6 @@ class View extends Base {
     }
 
     /**
-     * Triggered after the scrollTop config got changed. The navigation's own scroll lands its target, and any other
-     * scroll ends it. A correction's echo leaves the value unchanged.
-     * @param {Number} value
-     * @param {Number} oldValue
-     * @protected
-     */
-    afterSetScrollTop(value, oldValue) {
-        let me     = this,
-            target = me.#navigationTarget;
-
-        if (target && Math.abs(value - target.scrollTop) < 1) {
-            target.landed = true
-        } else {
-            me.#navigationTarget = null
-        }
-    }
-
-    /**
      * Triggered after the selectionModel config got changed. Registers grid.View (not a body) as the
      * model's `view`, so a single model owns selection state across all bodies.
      * @param {Neo.selection.Model} value
@@ -598,15 +475,15 @@ class View extends Base {
         me.scrollPages = Neo.create(ScrollPages);
         me.selectionModel?.register(me);
         me.bindStore(me.store, null);
-        Neo.currentWorker.on('fontChange', me.onFontChange, me);
         me.bodies.forEach(body => {body.stripedRows = me.stripedRows});
-        me.contentSizedRows && me.updateRowGeometry()
+        me.contentSizedRows && me.syncContentSizedRowsPlugin(true)
     }
 
     /**
      * Listens to the store for the one selection concern the View owns — a record's
-     * {@link #selectedRecordField} — once per grid, however many bodies render the record, and for the loads and
-     * filters that end a keyboard navigation's target. `grid.Container` calls it again when its store changes.
+     * {@link #selectedRecordField} — once per grid, however many bodies render the record, and forwards store
+     * lifecycle events to any attached View plugin (such as {@link Neo.grid.plugin.ContentSizedRows}).
+     * `grid.Container` calls it again when its store changes.
      * @param {Neo.data.Store|null} value
      * @param {Neo.data.Store|null} oldValue
      */
@@ -618,99 +495,20 @@ class View extends Base {
         oldValue?.un({...listeners});
         value   ?.on({...listeners});
 
-        if (me.rowGeometry) {
-            me.rowGeometry.store = value;
-
-            // Like the geometry's heights, the measured texts belong to the old store's records
-            if (oldValue) {
-                me.#measureGeneration++;
-                me.#fontRefresh = null;
-                me.#measuredCells = new WeakMap();
-                me.#textHeights.clear();
-                me.#measureKeys.clear();
-                me.#recordVersions.clear();
-                me.clearMeasureProjection();
-                value && !me.isDestroyed && me.#changeRowHeights(() => {
-                    me.rowGeometry.estimate = me.gridContainer.rowHeight;
-                    return true
-                }, true)
-            }
-        }
-
-        // Heights held during a thumb drag are keyed by the records of the old store
-        if (oldValue) {
-            me.#heldHeights = null;
-            me.#heldExtraHeights = null;
-            me.#heldEstimate = false;
-            me.#heldReset = false
-        }
+        me.fire('storeChange', {oldValue, value});
 
         // a store that already holds its records fires no load for them
         value?.count && me.onStoreLoad()
     }
 
     /**
-     * Content-sized rows: the scroll offset at which a row meets an edge of the view. At the `top` edge its top meets
-     * the view's top. At the `bottom` edge its bottom meets the view's bottom, unless the row is taller than the
-     * view, which shows its top.
-     * @param {Object} target
-     * @param {String} target.edge `'top'` or `'bottom'`
-     * @param {Number} target.index
-     * @returns {Number}
-     * @private
-     */
-    #alignedScrollTop({edge, index}) {
-        let {rowGeometry} = this,
-            top           = rowGeometry.offsetAt(index),
-            bottom        = rowGeometry.offsetAt(index + 1) - this.gridContainer.body.availableHeight;
-
-        return Math.max(0, edge === 'top' ? top : Math.min(top, bottom))
-    }
-
-    /**
-     * Content-sized rows: changes row heights so the visible rows hold still. The row at the scroll offset is the
-     * anchor: a change above it moves it, and the scroll offset moves along by the same distance, which the next
-     * update hands to the main thread as `scrollCorrection`. A change below it moves nothing on screen. After keyboard
-     * navigation, its row is the anchor instead and keeps its edge, see {@link #scrollRowIntoView}. A mounted view
-     * then re-derives its layout.
-     * @param {Function} change Changes the heights of the {@link #rowGeometry}, returns true if any changed
-     * @param {Boolean} [force=false] Re-renders every row
-     * @returns {Boolean} True if a height changed
-     * @private
-     */
-    #changeRowHeights(change, force = false) {
-        let me                       = this,
-            {rowGeometry, scrollTop} = me,
-            anchor                   = rowGeometry.indexAt(scrollTop),
-            offset                   = rowGeometry.offsetAt(anchor),
-            totalHeight              = rowGeometry.totalHeight,
-            correction, target;
-
-        if (!change()) {
-            return false
-        }
-
-        target     = me.#navigationTarget;
-        correction = target?.landed ? me.#alignedScrollTop(target) - scrollTop : rowGeometry.offsetAt(anchor) - offset;
-
-        if (correction !== 0) {
-            // The target follows its own correction, so the new offset does not end it
-            target?.landed && (target.scrollTop = scrollTop + correction);
-            me.#correctScrollTop(correction)
-        }
-
-        me.mounted && me.refreshRowGeometry(force, rowGeometry.totalHeight < totalHeight);
-        return true
-    }
-
-    /**
-     * Content-sized rows: moves the scroll offset by an anchor correction, which the next update hands to the main
-     * thread. The scroll manager's offset moves along: it re-syncs the bodies once a scroll ends, and the offset
-     * from before the correction would render the rows of a place the main thread has already left.
+     * @summary Moves the logical scroll offset by a queued scroll correction and syncs `scrollManager.scrollTop`.
+     * Narrow protected scroll-correction seam consumed by {@link Neo.grid.plugin.ContentSizedRows} so the plugin
+     * never mutates scroll-correction or scroll-manager state directly.
      * @param {Number} correction The distance in px
-     * @private
+     * @protected
      */
-    #correctScrollTop(correction) {
+    applyScrollCorrection(correction) {
         let me              = this,
             {scrollManager} = me.gridContainer;
 
@@ -799,61 +597,6 @@ class View extends Base {
     }
 
     /**
-     * Content-sized rows: true if the row's last landed update rendered the cell as its vdom describes it: the same
-     * content, as HTML or as text, at the same width. Identical bytes render differently in the two modes. A pass can
-     * recycle a row while the view's update waits for other rows', and no flag shows that wait: a read would measure
-     * the text the row showed before.
-     *
-     * A component cell shows once the row rendered its component there, and the component's last landed update
-     * rendered its root's classes and style, which shape the text's box, and its text: a pooled row re-binds its
-     * component silently, and that update can land after the row's. The component's `needsVdomUpdate` does not tell:
-     * the row's update can carry the component's vdom without clearing it.
-     * @param {Neo.grid.Row} row
-     * @param {Object} cell The cell's vdom
-     * @returns {Boolean}
-     * @private
-     */
-    #isShown(row, cell) {
-        let text      = cell.cn[0],
-            cellVnode = VNodeUtil.getById(row.vnode, cell.id),
-            textVnode = cellVnode?.childNodes[0],
-            component;
-
-        if (cellVnode?.style.width !== cell.style.width) {
-            return false
-        }
-
-        if (text.componentId) {
-            component = Neo.getComponent(text.componentId);
-
-            // A tree cell's depth sets its root's indent, so the same label can wrap differently
-            return textVnode?.componentId === text.componentId && !!component?.vnode &&
-                Neo.isEqual(component.vnode.className, component.vdom.cls) &&
-                Neo.isEqual(component.vnode.style, component.vdom.style) &&
-                View.#showsText(VNodeUtil.getById(component.vnode, component.textVdom.id), component.textVdom)
-        }
-
-        return textVnode?.id === text.id && View.#showsText(textVnode, text)
-    }
-
-    /**
-     * Content-sized rows: true if a text's vnode shows the content its vdom describes, as HTML or as text. Identical
-     * bytes render differently in the two modes.
-     * @param {Object|null} vnode
-     * @param {Object} vdom
-     * @returns {Boolean}
-     * @private
-     */
-    static #showsText(vnode, vdom) {
-        if (Object.hasOwn(vdom, 'html')) {
-            return vnode?.innerHTML === vdom.html
-        }
-
-        // The string renderer keeps a text node's content escaped in its vnode
-        return vnode?.textContent === (Neo.config.useDomApiRenderer ? vdom.text : StringUtil.escapeHtml(vdom.text))
-    }
-
-    /**
      * Retires the model the View owns and stops following the store; a body's destruction never
      * touches the model.
      * @param {...*} args
@@ -862,33 +605,30 @@ class View extends Base {
         let me = this;
 
         me.bindStore(null, me.store);
-        Neo.currentWorker.un('fontChange', me.onFontChange, me);
-        me.clearMeasureProjection();
         me.selectionModel?.destroy?.();
-        me.rowGeometry?.destroy();
         me.scrollPages?.destroy();
         super.destroy(...args)
     }
 
     /**
-     * A local filter moves the rows like a load, without firing one: a keyboard navigation's target index names
-     * another record, so it ends.
+     * A local filter moves the rows like a load, without firing one: notifies active content-sized plugins so
+     * keyboard navigation anchors clear.
      */
     onStoreFilter() {
-        this.#navigationTarget = null
+        this.rowGeometry && this.fire('storeFilter')
     }
 
     /**
      * A loaded store's flagged records are the selected rows — adopted here, once, through the one
      * row-selecting model; a paint follows through the model's own row update, never a mutation in
-     * a render. The rows moved, so a keyboard navigation's target index names another record: it ends.
+     * a render.
      */
     onStoreLoad() {
         let me                         = this,
             {rowSelectionModel, store} = me,
             field                      = me.selectedRecordField;
 
-        me.#navigationTarget = null;
+        me.rowGeometry && me.fire('storeLoad');
 
         if (rowSelectionModel && store && field) {
             store.items.forEach(record => {
@@ -908,13 +648,7 @@ class View extends Base {
             {rowSelectionModel} = me,
             field               = fields.find(item => item.name === me.selectedRecordField);
 
-        if (me.rowGeometry && fields.length) {
-            let id = me.getRecordId(record);
-            me.#recordVersions.set(id, (me.#recordVersions.get(id) || 0) + 1);
-            me.#measureKeys.delete(id);
-            me.#textHeights.delete(id);
-            me.scheduleRowMeasure()
-        }
+        me.rowGeometry && fields.length && me.fire('storeRecordChange', {fields, record});
 
         if (field && rowSelectionModel) {
             rowSelectionModel[field.value ? 'selectRow' : 'deselectRow'](me.getRecordId(record))
@@ -1046,369 +780,213 @@ class View extends Base {
     }
 
     /**
-     * Content-sized rows: the height of a measured row, its tallest wrapText column plus the cell's padding and
-     * borders, and never less than `rowHeight`
-     * @param {Object} fields The row's text heights in px, by data field
+     * @summary Clears hidden measurement projection VDOM nodes across all active bodies.
+     * Narrow protected projection seam consumed by {@link Neo.grid.plugin.ContentSizedRows}.
+     * @protected
+     */
+    clearMeasureProjectionNodes() {
+        this.bodies.forEach(body => {body.rowMeasureVdom = null})
+    }
+
+    /**
+     * @summary Returns the viewport height available to rows in px.
+     * Narrow protected geometry seam consumed by {@link Neo.grid.plugin.ContentSizedRows}.
      * @returns {Number}
      * @protected
      */
-    measuredHeight(fields) {
-        let chromes = this.#chromes;
-
-        return Math.max(this.gridContainer.rowHeight, ...Object.entries(fields).map(([field, height]) => height + (chromes.get(field) || 0)))
+    getAvailableHeight() {
+        return this.gridContainer?.body?.availableHeight || 0
     }
 
     /**
-     * @summary Saves a measured field's content and width independently of a physical cell's pooled identity.
-     * @param {Neo.data.Record} record
-     * @param {String} field
-     * @param {String} width
-     * @protected
-     */
-    rememberMeasuredCell(record, field, width) {
-        let id   = this.getRecordId(record),
-            keys = this.#measureKeys.get(id) || new Map();
-
-        keys.set(field, {value: record.get(field), width});
-        this.#measureKeys.set(id, keys)
-    }
-
-    /**
-     * @summary Re-measures this window's wrapped text while retaining the rendered geometry until its replacement
-     * is ready. Supplied geometry without declared text height drivers does not depend on document fonts.
-     * @param {Object} data
-     * @param {String} data.windowId
-     */
-    onFontChange({windowId}) {
-        let me = this;
-
-        if (windowId === me.windowId && me.rowGeometry && me.gridContainer.columns.items.some(column => column.wrapText)) {
-            me.#measureGeneration++;
-            // Only declared text has a hidden batch to replace the geometry with. Without one, e.g. when a tree
-            // column is the only one that wraps, the rows measure again where they show.
-            me.#fontRefresh = me.getMeasureColumns().length > 0 ? {heights: new Map(), textHeights: new Map()} : null;
-            me.#measureKeys.clear();
-            me.#measuredCells = new WeakMap();
-            me.#heldHeights = null;
-            me.#heldEstimate = false;
-            me.#heldReset = false;
-            me.scheduleRowMeasure()
-        }
-    }
-
-    /**
-     * @summary Replaces fallback-font knowledge and the estimate only after a fresh hidden batch is ready.
-     * During a thumb drag the old extent stays authoritative until release.
-     * @protected
-     */
-    commitFontHeights() {
-        let me = this, refresh = me.#fontRefresh;
-
-        if (!refresh || me.isThumbDragging || !me.rowGeometry) return;
-        me.#fontRefresh = null;
-        me.#textHeights = refresh.textHeights;
-        me.#changeRowHeights(() => {
-            me.rowGeometry.clearHeights();
-            me.rowGeometry.setHeights(refresh.heights);
-            me.rowGeometry.estimate = Math.max(me.gridContainer.rowHeight, Math.round(me.rowGeometry.measuredMean || me.gridContainer.rowHeight));
-            return true
-        })
-    }
-
-    /**
-     * @summary Height-driving text columns at their real region widths, including horizontally unmounted columns.
-     * A component column's cells are measured once they show, see {@link #measureRowHeights}.
+     * @summary Returns height-driving text columns at their real region widths, including horizontally unmounted columns.
+     * A component column's cells are measured once they show. Narrow protected seam consumed by
+     * {@link Neo.grid.plugin.ContentSizedRows} so the plugin never inspects `Body` internals directly.
      * @returns {Object[]}
      * @protected
      */
     getMeasureColumns() {
-        let columns = [];
+        let me      = this,
+            columns = [];
 
-        this.bodies.forEach(body => body.columnPositions?.items.forEach((position, index) => {
-            let column = this.gridContainer.columns.get(position.dataField);
+        me.bodies.forEach(body => {
+            let positions = body.columnPositions?.items,
+                lastIndex = (positions?.length || 0) - 1;
 
-            column?.wrapText && !column.cellDepth && position.width > 0 && !column.hidden &&
-                columns.push({body, column, index, width: `${position.width}px`})
-        }));
+            positions?.forEach((position, columnIndex) => {
+                let column = me.gridContainer.columns.get(position.dataField);
+
+                if (column?.wrapText && !column.cellDepth && position.width > 0 && !column.hidden) {
+                    columns.push({
+                        column,
+                        columnIndex,
+                        isLastColumn: columnIndex === lastIndex,
+                        regionId    : body.id,
+                        theme       : body.theme,
+                        width       : `${position.width}px`
+                    })
+                }
+            })
+        });
 
         return columns
     }
 
     /**
-     * @summary Measures a bounded hidden projection beside the visible row pool. Eight rows beyond each overscan edge
-     * cover the nearby input window. Landed renders renew this range; there is no whole-store idle sweep.
-     * Only text output enters this projection. Each region preserves its real body/row/cell ancestry and uses
-     * Row's renderer normalization, but never embeds an editor or enters the physical row/cell pools.
-     * @returns {Promise<void>}
+     * @summary Returns the row CSS class list for a region's hidden measurement row.
+     * @param {String} regionId
+     * @param {Neo.data.Record} record
+     * @param {Number} rowIndex
+     * @returns {String[]}
+     * @protected
      */
-    measureAheadRows() {
-        let me = this, generation = me.#measureGeneration;
+    getMeasureRowClass(regionId, record, rowIndex) {
+        let body = this.bodies.find(item => item.id === regionId);
+        return body ? body.getRowClass(record, rowIndex) : []
+    }
 
-        return me.#aheadFlight ??= me.runAheadMeasure().finally(() => {
-            me.#aheadFlight = null;
-            !me.isDestroyed && me.rowGeometry && generation !== me.#measureGeneration && me.scheduleRowMeasure()
+    /**
+     * @summary Returns the current `[start, end]` mounted row index range.
+     * @returns {Number[]}
+     * @protected
+     */
+    getMountedRowRange() {
+        return this.gridContainer?.body?.mountedRows || [0, 0]
+    }
+
+    /**
+     * @summary Returns all currently mounted row instances across every active region.
+     * @returns {Neo.grid.Row[]}
+     * @protected
+     */
+    getMountedRows() {
+        let rows = [];
+
+        this.bodies.forEach(body => body.items?.forEach(row => rows.push(row)));
+        return rows
+    }
+
+    /**
+     * @summary Returns the configured baseline row height in px.
+     * @returns {Number}
+     * @protected
+     */
+    getRowHeight() {
+        return this.gridContainer?.rowHeight || 0
+    }
+
+    /**
+     * @summary Returns the set of `dataField`s whose columns currently enable `wrapText`.
+     * @returns {Set<String>}
+     * @protected
+     */
+    getWrapTextFields() {
+        return new Set((this.gridContainer?.columns?.items || []).filter(column => column.wrapText).map(column => column.dataField))
+    }
+
+    /**
+     * @summary Checks whether a measurement region id still belongs to an active body on this View.
+     * @param {String} regionId
+     * @returns {Boolean}
+     * @protected
+     */
+    hasMeasureRegion(regionId) {
+        return this.bodies.some(body => !body.isDestroyed && body.id === regionId)
+    }
+
+    /**
+     * @summary Checks whether a hidden measurement projection still contains the given cell VDOM node.
+     * @param {String} regionId
+     * @param {Object} cell
+     * @returns {Boolean}
+     * @protected
+     */
+    hasProjectedMeasureCell(regionId, cell) {
+        let body = this.bodies.find(item => item.id === regionId);
+        return !!body?.rowMeasureVdom?.cn.some(row => row.cn.includes(cell))
+    }
+
+    /**
+     * @summary Returns true while this View or any of its bodies has a VDOM update in flight.
+     * @returns {Boolean}
+     * @protected
+     */
+    isRowUpdatePending() {
+        return this.isVdomUpdating || this.bodies.some(body => body.isVdomUpdating)
+    }
+
+    /**
+     * @summary Publishes hidden measurement projection rows onto their owning regions and waits for DOM settlement.
+     * @param {Map<String, Map<Number, Object>>} regionRows
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async publishMeasureProjection(regionRows) {
+        let me       = this,
+            promises = [];
+
+        regionRows.forEach((bodyRows, regionId) => {
+            let body = me.bodies.find(item => item.id === regionId);
+
+            if (body && !body.isDestroyed) {
+                body.rowMeasureVdom = {
+                    id           : `${body.id}__row_measure`,
+                    cls          : ['neo-grid-row-measure'],
+                    'aria-hidden': 'true',
+                    style        : {visibility: 'hidden', position: 'absolute', pointerEvents: 'none'},
+                    cn           : [...bodyRows.values()]
+                };
+                body.createRowPool();
+                body.updateDepth = 4;
+                body.denseUpdate = true;
+                promises.push(body.promiseUpdate())
+            }
+        });
+
+        await Promise.all(promises)
+    }
+
+    /**
+     * @summary Renders a single text cell for the hidden measurement projection in a region's context.
+     * @param {String} regionId
+     * @param {Neo.grid.Row} projector
+     * @param {Object} data
+     * @param {String} data.cellId
+     * @param {Neo.grid.column.Base} data.column
+     * @param {Number} data.columnIndex
+     * @param {Boolean} data.isLastColumn
+     * @param {Neo.data.Record} data.record
+     * @param {Number} data.rowIndex
+     * @returns {Object|null}
+     * @protected
+     */
+    renderMeasureCell(regionId, projector, {cellId, column, columnIndex, isLastColumn, record, rowIndex}) {
+        let me   = this,
+            body = me.bodies.find(item => item.id === regionId);
+
+        if (!body) {
+            return null
+        }
+
+        return projector.applyRendererOutput({
+            cache : {gridBody: body, gridContainer: me.gridContainer, store: me.store, measureOnly: true},
+            cellId,
+            column,
+            columnIndex,
+            isLastColumn,
+            record,
+            rowIndex,
+            silent: true
         })
     }
 
     /**
-     * @summary Executes a hidden batch after VDom settlement, dropping stale font/content/width/store responses.
-     * @returns {Promise<void>}
+     * @summary Re-derives measured row heights when `rowHeight` changes; delegates to {@link Neo.grid.plugin.ContentSizedRows}.
+     * @returns {Boolean} True if a height changed
      * @protected
      */
-    async runAheadMeasure() {
-        let me        = this,
-            store     = me.store,
-            columns   = me.getMeasureColumns(),
-            signature = columns.map(({body, column, width}) =>
-                [body.id, column.id, column.dataField, width, column.renderer, column.cellCls, me.theme]),
-            targets = [], rows = new Map(), indexes = new Set(), heights = new Map(),
-            fontRefresh = me.#fontRefresh,
-            textHeights = fontRefresh?.textHeights || me.#textHeights,
-            generation, rects, chrome;
-
-        if (!me.rowGeometry || !me.mounted || !store?.count || !columns.length ||
-            me.isVdomUpdating || me.bodies.some(body => body.isVdomUpdating)) return;
-
-        me.#measureRows.forEach((row, body) => {
-            if (body.isDestroyed || !me.bodies.includes(body)) {
-                row.destroy();
-                me.#measureRows.delete(body)
-            }
-        });
-
-        if (!Neo.isEqual(signature, me.#measureLayout)) {
-            if (me.#measureLayout.length) {
-                let changed = new Set();
-
-                me.#measureLayout.forEach(old => {
-                    let current = signature.find(entry => entry[1] === old[1]);
-                    !Neo.isEqual(old, current) && changed.add(old[2])
-                });
-                changed.size && me.#measureGeneration++;
-                me.#measureKeys.forEach(fields => changed.forEach(field => fields.delete(field)));
-                textHeights.forEach(fields => changed.forEach(field => delete fields[field]));
-                me.#measuredCells = new WeakMap();
-                !fontRefresh && me.refreshMeasuredHeights()
-            }
-            me.#measureLayout = signature;
-        }
-
-        generation = me.#measureGeneration;
-        let [start, end] = me.gridContainer.body.mountedRows;
-
-        for (let index = Math.max(0, start - 8); index < Math.min(store.count, end + 8); index++) indexes.add(index);
-
-        for (let index of indexes) {
-            let record = store.getAt(index), id = me.getRecordId(record);
-
-            for (let {body, column, index: columnIndex, width} of columns) {
-                let key = me.#measureKeys.get(id)?.get(column.dataField);
-                if (key?.width === width && key.value === record.get(column.dataField)) continue;
-
-                let projector = me.#measureRows.get(body);
-                if (!projector) {
-                    projector = Neo.create(Row, {appName: me.appName, parentId: body.id, theme: body.theme, windowId: me.windowId});
-                    me.#measureRows.set(body, projector)
-                }
-                projector.record = record;
-                projector.rowIndex = index;
-
-                // The region's last column drops its right border, as in Row#createVdom: 1px of text width
-                let cellId = `${projector.id}__measure_${generation}_${index}_${columnIndex}`,
-                    cell   = projector.applyRendererOutput({
-                        cache: {gridBody: body, gridContainer: me.gridContainer, store, measureOnly: true},
-                        cellId, column, columnIndex, isLastColumn: columnIndex === body.columnPositions.getCount() - 1,
-                        record, rowIndex: index, silent: true
-                    });
-                if (!cell?.cn?.[0]?.cls?.includes('neo-grid-cell-text')) continue;
-
-                cell.style = {...cell.style, width};
-                let bodyRows = rows.get(body) || new Map(), row = bodyRows.get(index);
-                if (!row) {
-                    row = {id: `${projector.id}__measure_${generation}_${index}`, cls: body.getRowClass(record, index),
-                        data : {measureIndex: index},
-                        style: {height: `${me.gridContainer.rowHeight}px`}, cn: []};
-                    bodyRows.set(index, row);
-                    rows.set(body, bodyRows)
-                }
-                row.cn.push(cell);
-                targets.push({body, cell, column, record, id, width, revision: me.#recordVersions.get(id) || 0})
-            }
-        }
-
-        if (targets.length) {
-            // A mounted card can have no layout box. Publishing a hidden batch there would let its
-            // completion hook schedule another unmeasurable batch; its next layout resumes the work.
-            const [box] = await Neo.main.DomAccess.getLayoutRect({id: [me.vdom.id], windowId: me.windowId});
-            if (!box?.width || !box.height || generation !== me.#measureGeneration || store !== me.store) return;
-
-            await Promise.all([...rows].map(([body, bodyRows]) => {
-                body.rowMeasureVdom = {id: `${body.id}__row_measure`, cls: ['neo-grid-row-measure'],
-                    'aria-hidden': 'true', style: {visibility: 'hidden', position: 'absolute', pointerEvents: 'none'},
-                    cn           : [...bodyRows.values()]};
-                body.createRowPool();
-                body.updateDepth = 4;
-                body.denseUpdate = true;
-                return body.promiseUpdate()
-            }));
-            if (me.isDestroyed || generation !== me.#measureGeneration || store !== me.store) return;
-
-            [rects, chrome] = await Promise.all([
-                Neo.main.DomAccess.getLayoutRect({id: targets.map(({cell}) => cell.cn[0].id), windowId: me.windowId}),
-                Neo.main.DomAccess.getComputedStyle({id: targets[0].cell.id,
-                    style: ['border-bottom-width', 'border-top-width', 'padding-bottom', 'padding-top'], windowId: me.windowId})
-            ]);
-            if (me.isDestroyed || !me.rowGeometry || generation !== me.#measureGeneration || store !== me.store ||
-                !Neo.isEqual(signature, me.getMeasureColumns().map(({body, column, width}) =>
-                    [body.id, column.id, column.dataField, width, column.renderer, column.cellCls, me.theme]))) return;
-
-            // The projection renders text cells only, which share their padding and borders
-            chrome = Object.values(chrome).reduce((sum, value) => sum + (parseFloat(value) || 0), 0);
-            targets.forEach(({column}) => me.#chromes.set(column.dataField, chrome));
-            if (fontRefresh && rects.some(rect => !rect?.width)) return;
-            if (fontRefresh && targets.some(({body, cell, id, revision}) => revision !== (me.#recordVersions.get(id) || 0) ||
-                !body.rowMeasureVdom?.cn.some(row => row.cn.includes(cell)))) {
-                me.scheduleRowMeasure();
-                return
-            }
-            targets.forEach(({body, cell, column, record, id, width, revision}, index) => {
-                let rect = rects[index];
-                if (!rect?.width || revision !== (me.#recordVersions.get(id) || 0) ||
-                    !body.rowMeasureVdom?.cn.some(row => row.cn.includes(cell))) return;
-                let fields = textHeights.get(id) || {};
-                fields[column.dataField] = rect.height;
-                textHeights.set(id, fields);
-                me.rememberMeasuredCell(record, column.dataField, width);
-                heights.set(id, me.measuredHeight(fields))
-            });
-            if (fontRefresh) {
-                heights.forEach((height, id) => fontRefresh.heights.set(id, height));
-                heights.size && me.commitFontHeights()
-            } else {
-                heights.size && me.setRowHeights(heights, true)
-            }
-        }
-
-    }
-
-    /**
-     * @summary Retires hidden presentation and its renderer contexts on source replacement, mode exit or destroy.
-     */
-    clearMeasureProjection() {
-        this.#measureRows.forEach(row => row.destroy());
-        this.#measureRows.clear();
-        this.bodies.forEach(body => {body.rowMeasureVdom = null})
-    }
-
-    /**
-     * Content-sized rows: measures the wrapped text of the mounted wrapText cells that are new since the last
-     * pass, in one batched read for all bodies, and feeds the row heights to the {@link #rowGeometry}. A row
-     * takes its tallest wrapText column plus the cell's padding and borders, and never less than `rowHeight`.
-     * A hidden cell waits until it shows. When a wrapText column joins or leaves the grid, the measured rows take
-     * their heights from the new set of columns.
-     *
-     * Only a cell the DOM shows as its vdom describes it is read, see {@link #isShown}. The read crosses to the main
-     * thread while rows go on rendering. A cell whose row rendered it again before the reply (another record, new
-     * content or a new width) is skipped: the node that was read is gone. So is a cell whose box has no width: it was
-     * hidden when read.
-     * @returns {Promise<void>}
-     */
-    async measureRowHeights() {
-        let me              = this,
-            {gridContainer} = me,
-            measured        = me.#measuredCells,
-            textHeights     = me.#textHeights,
-            heights         = new Map(),
-            targets         = [],
-            generation      = me.#measureGeneration,
-            chrome, rects, wrapFields;
-
-        // A render in flight may land before or after the read: the next landed update measures its rows
-        if (!me.rowGeometry || me.#fontRefresh || !me.mounted || me.isVdomUpdating || me.bodies.some(body => body.isVdomUpdating)) {
-            return
-        }
-
-        wrapFields = new Set(gridContainer.columns.items.filter(column => column.wrapText).map(column => column.dataField));
-
-        if (me.#wrapFields?.size !== wrapFields.size || [...wrapFields].some(field => !me.#wrapFields.has(field))) {
-            me.#wrapFields?.forEach(field => !wrapFields.has(field) && textHeights.forEach(fields => delete fields[field]));
-            me.#wrapFields = wrapFields;
-            me.refreshMeasuredHeights()
-        }
-
-        wrapFields.size > 0 && me.bodies.forEach(body => body.items.forEach(row => {
-            row.record && !row.isVdomUpdating && row.vdom.cn.forEach(cell => {
-                let text = cell.cn?.[0],
-                    // A component cell names the vdom of its wrapped text, as grid.column.component.Tree does
-                    textId = text?.cls?.includes('neo-grid-cell-text') ? text.id : row.components?.[cell.data?.field]?.textVdom?.id;
-
-                if (
-                    wrapFields.has(cell.data?.field) && cell.style.display !== 'none' &&
-                    textId && measured.get(cell) !== cell.style.width &&
-                    me.#isShown(row, cell)
-                ) {
-                    targets.push({cell, record: row.record, row, textId, width: cell.style.width})
-                }
-            })
-        }));
-
-        if (targets.length < 1) {
-            return
-        }
-
-        // One cell per field: the padding and borders differ by column
-        let chromeCells = [...new Map(targets.map(({cell}) => [cell.data.field, cell])).values()];
-
-        [rects, ...chrome] = await Promise.all([
-            Neo.main.DomAccess.getLayoutRect({id: targets.map(target => target.textId), windowId: me.windowId}),
-            ...chromeCells.map(cell => Neo.main.DomAccess.getComputedStyle({
-                id      : cell.id,
-                style   : ['border-bottom-width', 'border-top-width', 'padding-bottom', 'padding-top'],
-                windowId: me.windowId
-            }))
-        ]);
-
-        if (me.isDestroyed || !me.rowGeometry || generation !== me.#measureGeneration) {
-            return
-        }
-
-        chromeCells.forEach((cell, index) => {
-            me.#chromes.set(cell.data.field, Object.values(chrome[index]).reduce((sum, value) => sum + (parseFloat(value) || 0), 0))
-        });
-
-        targets.forEach(({cell, record, row, width}, index) => {
-            let rect = rects[index],
-                fields, recordId;
-
-            if (!rect?.width || row.record !== record || !row.vdom.cn.includes(cell) || cell.style.width !== width) {
-                return
-            }
-
-            recordId = me.getRecordId(record);
-            fields   = textHeights.get(recordId) || {};
-
-            fields[cell.data.field] = rect.height;
-            textHeights.set(recordId, fields);
-            me.rememberMeasuredCell(record, cell.data.field, width);
-            measured.set(cell, width);
-            heights.set(recordId, me.measuredHeight(fields))
-        });
-
-        heights.size > 0 && me.setRowHeights(heights)
-    }
-
-    /**
-     * Content-sized rows: derives the height of every measured row again from its stored text heights. The text
-     * did not change, but its derivation did: the set of wrapText columns, or `rowHeight`.
-     * @returns {Boolean} True if a height changed
-     */
     refreshMeasuredHeights() {
-        let me      = this,
-            heights = new Map();
-
-        me.#textHeights.forEach((fields, recordId) => heights.set(recordId, me.measuredHeight(fields)));
-
-        return heights.size > 0 && me.setRowHeights(heights)
+        return this.getPlugin('grid-content-sized-rows')?.refreshMeasuredHeights() ?? false
     }
 
     /**
@@ -1487,57 +1065,10 @@ class View extends Base {
     }
 
     /**
-     * Content-sized rows: forgets every measured height and renders the bodies again, which measures the mounted
-     * rows anew. A change to which columns wrap their text needs it. The row at the scroll offset holds still on
-     * screen, as for {@link #setRowHeights}. The hidden projection retires with the heights it measured: a later
-     * pass may find every nearby row measured where it shows, and must not leave the old generation's cells behind.
+     * @summary Forgets every measured row height and re-renders; delegates to {@link Neo.grid.plugin.ContentSizedRows}.
      */
     resetRowHeights() {
-        let me            = this,
-            {rowGeometry} = me;
-
-        if (rowGeometry) {
-            me.#measureGeneration++;
-            me.#fontRefresh = null;
-            me.#heldHeights = null;
-            me.#heldEstimate = false;
-            me.#measuredCells = new WeakMap();
-            me.#textHeights.clear();
-            me.#measureKeys.clear();
-            me.#measureLayout = [];
-            me.clearMeasureProjection();
-            if (me.isThumbDragging) {
-                me.#heldReset = true;
-                me.scheduleRowMeasure();
-                return
-            }
-            me.#changeRowHeights(() => {
-                rowGeometry.clearHeights();
-                rowGeometry.estimate = me.gridContainer.rowHeight;
-                return true
-            }, true)
-        }
-    }
-
-    /**
-     * Content-sized rows: runs {@link #measureRowHeights} after the current task, once for any number of landed
-     * updates.
-     * @protected
-     */
-    scheduleRowMeasure() {
-        let me = this;
-
-        me.#rowMeasure ??= me.timeout(0)
-            .then(() => {
-                me.#rowMeasure = null;
-                return me.measureRowHeights().then(() => me.measureAheadRows())
-            })
-            .catch(reason => {
-                me.#rowMeasure = null;
-
-                reason !== Neo.isDestroyed && !Neo.currentWorker?.isDeparture?.(reason, me.windowId) &&
-                    console.error('grid.View: measuring row heights failed', {reason, windowId: me.windowId})
-            })
+        this.getPlugin('grid-content-sized-rows')?.resetRowHeights()
     }
 
     /**
@@ -1578,81 +1109,101 @@ class View extends Base {
     }
 
     /**
-     * Content-sized rows: scrolls the row at `index` to an edge of the view, for keyboard navigation. The row stays at
-     * that edge while the rows around it are measured, until another scroll, load or filter.
+     * @summary Scrolls the row at `index` to an edge of the view in content-sized mode; delegates to {@link Neo.grid.plugin.ContentSizedRows}.
      * @param {Number} index
-     * @param {String} edge `'top'` or `'bottom'`, see {@link #alignedScrollTop}
+     * @param {String} edge `'top'` or `'bottom'`
      */
     scrollRowIntoView(index, edge) {
-        let me     = this,
-            target = {edge, index};
-
-        target.scrollTop = me.#alignedScrollTop(target);
-        // Already there: no scroll arrives to land it
-        target.landed    = Math.abs(target.scrollTop - me.scrollTop) < 1;
-
-        me.#navigationTarget = target;
-
-        Neo.main.DomAccess.scrollTo({id: me.id, value: target.scrollTop, windowId: me.windowId})
+        this.getPlugin('grid-content-sized-rows')?.scrollRowIntoView(index, edge)
     }
 
     /**
-     * @summary Applies extra row heights in content-sized mode: room below a row's cells for something that is not
-     * a cell. Each one adds to its row's measured or estimated height, but never to the measured mean that refines the
-     * estimate of unseen rows. Like {@link #setRowHeights}, the row at the scroll offset holds still on screen,
-     * and during a thumb drag the extra heights wait for the drag's end. A wrap or font change keeps them; a new
-     * store clears them.
-     * @param {Map<Number|String, Number|null>} heights Extra heights in px, keyed by record id. `0` or `null`
-     * removes the extra height of a record.
-     * @returns {Boolean} True if at least one extra height changed now. Always false without content-sized rows.
+     * @summary Installs or clears the active {@link #rowGeometry}, syncing the vertical scrollbar, scroll addon, and bodies.
+     * Narrow protected geometry seam consumed by {@link Neo.grid.plugin.ContentSizedRows}. Each body fires
+     * `rowGeometryChange` before re-rendering so body plugins (such as `AnimateRows`) adapt first.
+     * @param {Neo.grid.RowGeometry|null} rowGeometry
+     * @protected
+     */
+    setRowGeometry(rowGeometry) {
+        let me            = this,
+            container     = me.gridContainer,
+            scrollbar     = container?.verticalScrollbar,
+            scrollManager = container?.scrollManager;
+
+        me.rowGeometry = rowGeometry;
+
+        if (scrollbar) {
+            scrollbar.rowGeometry = rowGeometry
+        }
+
+        scrollManager?.mounted && scrollManager.updateRowScrollPinningAddon(scrollManager.usesRowScrollAddon);
+
+        me.bodies.forEach(body => body.fire('rowGeometryChange', {rowGeometry}))
+    }
+
+    /**
+     * @summary Applies extra row heights in content-sized mode; delegates to {@link Neo.grid.plugin.ContentSizedRows}.
+     * @param {Map<Number|String, Number|null>} heights Extra heights in px, keyed by record id
+     * @returns {Boolean} True if at least one extra height changed now
      */
     setRowExtraHeights(heights) {
-        let me = this, {rowGeometry} = me;
-
-        if (!rowGeometry) return false;
-
-        if (me.isThumbDragging) {
-            me.#heldExtraHeights ??= new Map();
-            heights.forEach((extra, recordId) => me.#heldExtraHeights.set(recordId, extra));
-            return false
-        }
-
-        return me.#changeRowHeights(() => rowGeometry.setExtraHeights(heights))
+        return this.getPlugin('grid-content-sized-rows')?.setRowExtraHeights(heights) ?? false
     }
 
     /**
-     * Applies known row heights in content-sized mode. A mounted view re-derives its layout if any height
-     * changed; an unmounted one renders them on its first layout. The row at the scroll offset holds still on
-     * screen: a change above it moves the scroll offset along. During a thumb drag the heights wait for the drag's
-     * end, so the extent under the thumb holds still.
+     * @summary Applies known row heights in content-sized mode; delegates to {@link Neo.grid.plugin.ContentSizedRows}.
      * @param {Map<Number|String, Number>} heights Heights in px, keyed by record id
-     * @param {Boolean} [estimateFromMeasurements=false] Refines unseen rows from the measured mean in this
-     * same mutation using a whole-pixel estimate. Known heights and the grid's minimum rowHeight stay unchanged.
+     * @param {Boolean} [estimateFromMeasurements=false] Refines unseen rows from the measured mean in this same mutation
      * @returns {Boolean} True if at least one height changed now
      */
-    setRowHeights(heights, estimateFromMeasurements = false) {
-        let me = this, {rowGeometry} = me;
+    setRowHeights(heights, estimateFromMeasurements=false) {
+        return this.getPlugin('grid-content-sized-rows')?.setRowHeights(heights, estimateFromMeasurements) ?? false
+    }
 
-        if (!rowGeometry) return false;
+    /**
+     * @summary Synchronizes the lazily imported {@link Neo.grid.plugin.ContentSizedRows} plugin with {@link #contentSizedRows}.
+     * Fixed-height grids never trigger the import. Toggling while the import is in flight admits a single plugin
+     * reflecting the final config state; a destroyed view attaches none. A plugin declared directly in `plugins`
+     * remains its own enablement until `contentSizedRows` actually changes.
+     * @param {Boolean} value
+     * @param {Boolean} [oldValue]
+     * @protected
+     */
+    syncContentSizedRowsPlugin(value, oldValue) {
+        let me     = this,
+            plugin = me.getPlugin('grid-content-sized-rows');
 
-        if (me.isThumbDragging) {
-            me.#heldHeights ??= new Map();
-            me.#heldEstimate ||= estimateFromMeasurements;
-            heights.forEach((height, recordId) => me.#heldHeights.set(recordId, height));
-            return false
+        if (plugin) {
+            oldValue !== undefined && (plugin.disabled = !value)
+        } else if (value) {
+            me.contentSizedRowsReady = me.#contentSizedRowsFlight ??= import('./plugin/ContentSizedRows.mjs')
+                .then(module => {
+                    if (me.isDestroyed) {
+                        return null
+                    }
+
+                    let settled = me.getPlugin('grid-content-sized-rows');
+
+                    if (settled) {
+                        settled.disabled = !me.contentSizedRows;
+                        return settled
+                    }
+
+                    let plugins = me.plugins || [];
+
+                    plugins.push({
+                        module  : module.default,
+                        disabled: !me.contentSizedRows
+                    });
+
+                    me.plugins = plugins;
+
+                    return me.getPlugin('grid-content-sized-rows')
+                })
+                .finally(() => {
+                    me.#contentSizedRowsFlight = null
+                })
         }
-
-        return me.#changeRowHeights(() => {
-            let changed  = rowGeometry.setHeights(heights),
-                estimate = rowGeometry.measuredMean === null ? null :
-                    Math.max(me.gridContainer.rowHeight, Math.round(rowGeometry.measuredMean));
-            if (estimateFromMeasurements && rowGeometry.measuredMean !== null &&
-                rowGeometry.estimate !== estimate) {
-                rowGeometry.estimate = estimate;
-                changed = true
-            }
-            return changed
-        })
     }
 
     /**
@@ -1908,65 +1459,6 @@ class View extends Base {
                 NeoArray.remove(bodyCls, cls);
                 body.wrapperCls = bodyCls
             }
-        }
-    }
-
-    /**
-     * Creates the {@link #rowGeometry} when {@link #contentSizedRows} is on, or retires it when it is off, and
-     * hands it to the vertical scrollbar, the one extent consumer outside the bodies. Each body fires
-     * `rowGeometryChange` before a switch after the first layout re-renders every row through
-     * {@link #refreshRowGeometry}, so a body plugin adapts first. The row at the scroll offset keeps its place: one
-     * mode measures its offset and the other counts it, so the switch scrolls by the difference, as a moved anchor
-     * row does in {@link #changeRowHeights}.
-     * @protected
-     */
-    updateRowGeometry() {
-        let me                       = this,
-            {gridContainer}          = me,
-            {rowHeight}              = gridContainer,
-            scrollbar                = gridContainer.verticalScrollbar,
-            {rowGeometry, scrollTop} = me,
-            anchor                   = rowGeometry ? rowGeometry.indexAt(scrollTop) : Math.floor(scrollTop / rowHeight),
-            offsetOf                 = geometry => geometry ? geometry.offsetAt(anchor) : anchor * rowHeight,
-            heightOf                 = geometry => geometry ? geometry.offsetAt(anchor + 1) - geometry.offsetAt(anchor) : rowHeight,
-            // How far into the anchor row the view starts, as a share of its height
-            inside                   = (scrollTop - offsetOf(rowGeometry)) / (heightOf(rowGeometry) || 1);
-
-        if (me.contentSizedRows && !me.rowGeometry) {
-            // A new geometry knows no heights: every mounted row is measured again
-            me.#measuredCells = new WeakMap();
-            me.#textHeights.clear();
-            me.#measureKeys.clear();
-            me.#recordVersions.clear();
-            me.#measureLayout = [];
-
-            me.rowGeometry = Neo.create({
-                module     : RowGeometry,
-                estimate   : gridContainer.rowHeight,
-                getRecordId: record => me.getRecordId(record),
-                store      : me.store
-            })
-        } else if (!me.contentSizedRows && me.rowGeometry) {
-            me.#measureGeneration++;
-            me.#fontRefresh = null;
-            me.clearMeasureProjection();
-            me.rowGeometry.destroy();
-            me.rowGeometry = null
-        }
-
-        if (scrollbar) {
-            scrollbar.rowGeometry = me.rowGeometry
-        }
-
-        me.bodies.forEach(body => body.fire('rowGeometryChange', {rowGeometry: me.rowGeometry}));
-
-        if (me.mounted) {
-            let next       = me.rowGeometry,
-                correction = Math.round(offsetOf(next) + inside * heightOf(next)) - scrollTop;
-
-            correction !== 0 && me.#correctScrollTop(correction);
-
-            me.refreshRowGeometry(true)
         }
     }
 }

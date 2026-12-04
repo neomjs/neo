@@ -391,7 +391,7 @@ class GridBody extends Component {
             Performance.markEnd('grid.scroll:' + me.id)
         }
 
-        me.rowGeometry && me.gridContainer.view.scheduleRowMeasure()
+        me.rowGeometry && me.gridContainer.view.fire('rowMeasureRequest')
     }
 
     /**

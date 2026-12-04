@@ -1,10 +1,16 @@
 import Base             from '../../core/Base.mjs';
+import Catalog          from '../../localization/Catalog.mjs';
 import ComponentManager from '../../manager/Component.mjs';
+
+const
+    disallowedI18nSlotKeys = new Set(['__proto__', 'cn', 'componentId', 'constructor', 'i18n', 'id', 'prototype', 'static', 'tag']),
+    reservedI18nMetaKeys   = new Set(['context', 'count', 'defaults', 'overrides', 'owner', 'params']);
 
 /**
  * A singleton utility class responsible for recursively building VDOM and VNode trees.
  * It can expand component references within a tree structure into their full VDOM/VNode representations,
- * supporting selective (asymmetric) tree expansion for optimized updates.
+ * supporting selective (asymmetric) tree expansion for optimized updates and pre-handoff App-Worker
+ * VDOM `i18n` resolution.
  * @class Neo.util.vdom.TreeBuilder
  * @extends Neo.core.Base
  * @singleton
@@ -24,16 +30,100 @@ class TreeBuilder extends Base {
     }
 
     /**
+     * Resolves a VDOM node's reserved `i18n` pseudo-attribute on the cloned App-Worker render snapshot,
+     * registers the owning component with its locale provider, and emits a development diagnostic if
+     * the node sits on or beneath a `static: true` ancestor.
+     * @param {Object}                  output          Shallow-cloned VDOM snapshot node (already stripped of `i18n`)
+     * @param {Object}                  i18n            Raw `node.i18n` declaration object
+     * @param {Neo.component.Base|null} ownerComponent  Component owning this VDOM subtree
+     * @param {Boolean}                 inStaticSubtree True when this node or an ancestor sets `static: true`
+     * @protected
+     */
+    applyVdomI18n(output, i18n, ownerComponent, inStaticSubtree) {
+        if (!Neo.isObject(i18n)) {
+            return
+        }
+
+        ownerComponent?.markVdomI18n?.();
+
+        let provider       = ownerComponent?.getLocaleProvider?.() || null,
+            ownerOverrides = ownerComponent?.i18nOverrides || null,
+            ownerDefaults  = ownerComponent?.constructor?.i18n || null,
+            ownerName      = i18n.owner ?? ownerComponent?.className ?? ownerComponent?.id ?? null,
+            entries        = Object.entries(i18n),
+            slotKeys       = [],
+            i              = 0,
+            len            = entries.length,
+            slot, rawSpec, key, params, count, defValue, override, overrides, resolved;
+
+        for (; i < len; i++) {
+            [slot, rawSpec] = entries[i];
+
+            if (reservedI18nMetaKeys.has(slot) || disallowedI18nSlotKeys.has(slot)) {
+                continue
+            }
+
+            if (typeof rawSpec === 'string') {
+                key      = rawSpec;
+                params   = i18n.params ?? null;
+                count    = i18n.count;
+                defValue = i18n.defaults?.[key];
+                override = i18n.overrides?.[key]
+            } else if (Neo.isObject(rawSpec) && typeof rawSpec.key === 'string') {
+                key      = rawSpec.key;
+                params   = rawSpec.params ?? i18n.params ?? null;
+                count    = rawSpec.count ?? i18n.count;
+                defValue = rawSpec.default ?? i18n.defaults?.[key];
+                override = rawSpec.override ?? i18n.overrides?.[key]
+            } else {
+                continue
+            }
+
+            slotKeys.push(key);
+            overrides = ownerOverrides || i18n.overrides ? {...ownerOverrides, ...i18n.overrides} : null;
+
+            let formatOpts = {
+                count,
+                default: defValue,
+                override,
+                overrides,
+                owner  : ownerName,
+                ownerDefaults,
+                params
+            };
+
+            resolved     = provider ? provider.format(key, formatOpts) : Catalog.format(key, formatOpts);
+            output[slot] = resolved
+        }
+
+        if (inStaticSubtree && slotKeys.length > 0) {
+            let diagnostic = {
+                code   : 'I18N_STATIC_ANCESTOR',
+                key    : slotKeys[0],
+                keys   : slotKeys,
+                locale : provider?.getLocale() ?? (Catalog.normalizeLocale(Neo.config.locale) || 'en'),
+                message: `VDOM i18n declaration (${slotKeys.join(', ')}) lies under a static: true ancestor and will not receive live locale updates.`,
+                nodeId : output.id ?? null,
+                owner  : ownerName
+            };
+
+            provider ? provider.emitDiagnostic(diagnostic) : Catalog.warn(diagnostic)
+        }
+    }
+
+    /**
      * Private helper to recursively build a tree, abstracting the child node key.
-     * @param {Object} node The vdom or vnode to process.
-     * @param {Number} depth The current recursion depth.
-     * @param {Set<String>|null} mergedChildIds A set of component IDs to selectively expand.
-     * @param {String} childKey The property name for child nodes ('cn' or 'childNodes').
-     * @param {Set<String>|null} boundaryIds Components that carry their own payload: never expanded.
+     * @param {Object}                  node            The vdom or vnode to process.
+     * @param {Number}                  depth           The current recursion depth.
+     * @param {Set<String>|null}        mergedChildIds  A set of component IDs to selectively expand.
+     * @param {String}                  childKey        The property name for child nodes ('cn' or 'childNodes').
+     * @param {Set<String>|null}        boundaryIds     Components that carry their own payload: never expanded.
+     * @param {Neo.component.Base|null} ownerComponent  Component owning the current VDOM subtree.
+     * @param {Boolean}                 inStaticSubtree True when an ancestor sets `static: true`.
      * @returns {Object}
      * @private
      */
-    #buildTree(node, depth, mergedChildIds, childKey, boundaryIds) {
+    #buildTree(node, depth, mergedChildIds, childKey, boundaryIds, ownerComponent, inStaticSubtree) {
         // We can not use Neo.isObject() here, since inside unit-test scenarios, we will import vdom.Helper into main threads.
         // Inside this scenario, Neo.isObject() returns false for VNode instances
         if (typeof node !== 'object' || node === null) {
@@ -47,7 +137,14 @@ class TreeBuilder extends Base {
             node.id = Neo.getId(node.vtype === 'text' ? 'vtext' : 'vnode')
         }
 
-        let output = {...node}; // Shallow copy
+        let output = {...node}, // Shallow copy
+            nextStatic = inStaticSubtree || node.static === true;
+
+        if (childKey === 'cn' && Object.hasOwn(output, 'i18n')) {
+            let rawI18n = output.i18n;
+            delete output.i18n;
+            this.applyVdomI18n(output, rawI18n, ownerComponent, nextStatic)
+        }
 
         if (node[childKey]) {
             output[childKey] = [];
@@ -55,6 +152,7 @@ class TreeBuilder extends Base {
             for (let i = 0, len = node[childKey].length; i < len; i++) {
                 let item        = node[childKey][i],
                     currentItem = item,
+                    childOwner  = ownerComponent,
                     childDepth;
 
                 // A missing child (a hole in a sparse array, null or undefined) renders nothing, as in vdom.Helper#createVnode
@@ -90,7 +188,8 @@ class TreeBuilder extends Base {
                         // Use the correct tree type based on the childKey
                         const componentTree = childKey === 'cn' ? component?.vdom : component?.vnode;
                         if (componentTree) {
-                            currentItem = componentTree
+                            currentItem = componentTree;
+                            childOwner  = component || ownerComponent
                         }
                     }
                 }
@@ -101,7 +200,7 @@ class TreeBuilder extends Base {
                     childDepth = depth
                 }
 
-                output[childKey].push(this.#buildTree(currentItem, childDepth, mergedChildIds, childKey, boundaryIds))
+                output[childKey].push(this.#buildTree(currentItem, childDepth, mergedChildIds, childKey, boundaryIds, childOwner, nextStatic))
             }
         }
 
@@ -148,16 +247,20 @@ class TreeBuilder extends Base {
     }
 
     /**
-     * Copies a given vdom tree and replaces child component references with their vdom.
-     * @param {Object} vdom
-     * @param {Number} [depth=-1]
-     * @param {Set<String>|null} [mergedChildIds=null]
-     * @param {Set<String>|null} [boundaryIds=null] Components left as `neoIgnore` references at any depth.
+     * Copies a given vdom tree, resolves and strips VDOM `i18n` pseudo-attributes on the App Worker
+     * snapshot before any optional VDom Worker handoff, and replaces child component references with their vdom.
+     * @param {Object}                  vdom
+     * @param {Number}                  [depth=-1]
+     * @param {Set<String>|null}        [mergedChildIds=null]
+     * @param {Set<String>|null}        [boundaryIds=null] Components left as `neoIgnore` references at any depth.
      * Pass the same set to {@link #getVnodeTree}: the diff needs both trees cut at the same nodes.
+     * @param {Neo.component.Base|null} [ownerComponent=null] Component owning the root `vdom` tree.
      * @returns {Object}
      */
-    getVdomTree(vdom, depth=-1, mergedChildIds=null, boundaryIds=null) {
-        return this.#buildTree(vdom, depth, mergedChildIds, 'cn', boundaryIds)
+    getVdomTree(vdom, depth=-1, mergedChildIds=null, boundaryIds=null, ownerComponent=null) {
+        let resolvedOwner = ownerComponent || (vdom?.id ? ComponentManager.get(vdom.id) || null : null);
+
+        return this.#buildTree(vdom, depth, mergedChildIds, 'cn', boundaryIds, resolvedOwner, false)
     }
 
     /**
@@ -169,7 +272,7 @@ class TreeBuilder extends Base {
      * @returns {Object}
      */
     getVnodeTree(vnode, depth=-1, mergedChildIds=null, boundaryIds=null) {
-        return this.#buildTree(vnode, depth, mergedChildIds, 'childNodes', boundaryIds)
+        return this.#buildTree(vnode, depth, mergedChildIds, 'childNodes', boundaryIds, null, false)
     }
 }
 

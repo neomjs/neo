@@ -1,7 +1,9 @@
 import Base             from '../core/Base.mjs';
+import Catalog          from '../localization/Catalog.mjs';
 import ClassSystemUtil  from '../util/ClassSystem.mjs';
 import ComponentManager from '../manager/Component.mjs';
 import DomEvents        from '../mixin/DomEvents.mjs';
+import LocaleProvider   from '../localization/Provider.mjs';
 import Observable       from '../core/Observable.mjs';
 import VdomLifecycle    from '../mixin/VdomLifecycle.mjs';
 import VDomUpdate       from '../manager/VDomUpdate.mjs';
@@ -70,11 +72,49 @@ class Abstract extends Base {
          */
         data_: null,
         /**
+         * Text direction attribute (`'ltr'`, `'rtl'`, or `'auto'`) applied to this component's VDOM root.
+         * `null` leaves the attribute unset so direction inherits from the host document or ancestor.
+         * @member {String|null} dir_=null
+         * @reactive
+         */
+        dir_: null,
+        /**
          * Disabled components will get the neo-disabled cls applied and won't receive DOM events
          * @member {Boolean} disabled_=false
          * @reactive
          */
         disabled_: false,
+        /**
+         * Explicit per-instance localization overrides keyed by message id (highest resolution precedence).
+         * Survives live locale switches on the owning provider.
+         * @member {Object|null} i18nOverrides_={[isDescriptor]:true,merge:'shallow',value:null}
+         * @reactive
+         */
+        i18nOverrides_: {
+            [isDescriptor]: true,
+            merge         : 'shallow',
+            value         : null
+        },
+        /**
+         * BCP 47 language attribute applied to this component's VDOM root (never mutates `document.documentElement`).
+         * @member {String|null} lang_=null
+         * @reactive
+         */
+        lang_: null,
+        /**
+         * Optionally attach a `Neo.localization.Provider` (instance, class, or config object) to own
+         * locale, catalogs, and participating-component notifications for this subtree.
+         * @member {Neo.localization.Provider|Object|null} localeProvider_=null
+         * @reactive
+         */
+        localeProvider_: null,
+        /**
+         * True opts this component into its owning locale provider's `Set<Component>` registry so
+         * `onLocaleChange()` runs on live locale or catalog updates even without VDOM `i18n` declarations.
+         * @member {Boolean} localized_=false
+         * @reactive
+         */
+        localized_: false,
         /**
          * @member {Neo.core.Base[]} mixins=[DomEvents, Observable, VdomLifecycle]
          */
@@ -137,11 +177,37 @@ class Abstract extends Base {
     }
 
     /**
+     * True once this component has rendered at least one VDOM `i18n` pseudo-attribute declaration.
+     * @member {Boolean} hasVdomI18n=false
+     * @protected
+     */
+    hasVdomI18n = false
+    /**
      * Internal flag which will get set to true while a component is waiting for its mountedPromise
      * @member {Boolean} isAwaitingMount=false
      * @protected
      */
     isAwaitingMount = false
+    /**
+     * True when this component created and owns `this.localeProvider` (so `destroy()` destroys it;
+     * shared provider instances passed directly stay externally owned).
+     * @member {Boolean} #ownsLocaleProvider=false
+     * @private
+     */
+    #ownsLocaleProvider = false
+    /**
+     * Locale provider currently holding this component inside its `Set<Component>` registry.
+     * @member {Neo.localization.Provider|null} #registeredLocaleProvider=null
+     * @private
+     */
+    #registeredLocaleProvider = null
+    /**
+     * Last owning locale provider resolved for this localized component, used to fire `onLocaleChange` when
+     * reparenting or swapping providers moves an already-constructed component under a different locale owner.
+     * @member {Neo.localization.Provider|null|undefined} #resolvedLocaleOwner=undefined
+     * @private
+     */
+    #resolvedLocaleOwner = undefined
 
     /**
      * Convenience shortcut to access the App this component belongs to
@@ -217,6 +283,49 @@ class Abstract extends Base {
     }
 
     /**
+     * Triggered after the dir config got changed
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetDir(value, oldValue) {
+        if (value === null && oldValue === undefined) {
+            return
+        }
+
+        let me   = this,
+            root = me.getVdomRoot?.() || me.vdom;
+
+        if (root) {
+            value ? (root.dir = value) : delete root.dir;
+            oldValue !== undefined && me.update()
+        }
+    }
+
+    /**
+     * Triggered after the i18nOverrides config got changed
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
+     * @protected
+     */
+    afterSetI18nOverrides(value, oldValue) {
+        if (oldValue !== undefined) {
+            let me = this;
+
+            if (me.localized || me.hasVdomI18n) {
+                let provider = me.getLocaleProvider();
+
+                me.onLocaleChange({
+                    dir   : provider?.getEffectiveDir() ?? null,
+                    locale: provider?.getLocale() ?? (Catalog.normalizeLocale(Neo.config.locale) || 'en'),
+                    provider,
+                    reason: 'overrides'
+                })
+            }
+        }
+    }
+
+    /**
      * Triggered after the id config got changed
      * @param {String|null} value
      * @param {String|null} oldValue
@@ -227,6 +336,52 @@ class Abstract extends Base {
 
         oldValue && ComponentManager.unregister(oldValue);
         value    && ComponentManager.register(this)
+    }
+
+    /**
+     * Triggered after the lang config got changed
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetLang(value, oldValue) {
+        if (value === null && oldValue === undefined) {
+            return
+        }
+
+        let me   = this,
+            root = me.getVdomRoot?.() || me.vdom;
+
+        if (root) {
+            value ? (root.lang = value) : delete root.lang;
+            oldValue !== undefined && me.update()
+        }
+    }
+
+    /**
+     * Triggered after the localeProvider config got changed
+     * @param {Neo.localization.Provider|null} value
+     * @param {Neo.localization.Provider|null} oldValue
+     * @protected
+     */
+    afterSetLocaleProvider(value, oldValue) {
+        let me = this;
+
+        if (value && me.#ownsLocaleProvider) {
+            value.syncComponentLocaleAttributes()
+        }
+
+        me.syncLocaleRegistration(true)
+    }
+
+    /**
+     * Triggered after the localized config got changed
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetLocalized(value, oldValue) {
+        this.syncLocaleRegistration()
     }
 
     /**
@@ -275,7 +430,8 @@ class Abstract extends Base {
      * @protected
      */
     afterSetParentComponent(value, oldValue) {
-        ComponentManager.onParentComponentChange(this, oldValue)
+        ComponentManager.onParentComponentChange(this, oldValue);
+        oldValue !== undefined && this.syncLocaleRegistration(true)
     }
 
     /**
@@ -285,7 +441,8 @@ class Abstract extends Base {
      * @protected
      */
     afterSetParentId(value, oldValue) {
-        ComponentManager.onParentIdChange(this, oldValue)
+        ComponentManager.onParentIdChange(this, oldValue);
+        oldValue !== undefined && this.syncLocaleRegistration(true)
     }
 
     /**
@@ -295,7 +452,8 @@ class Abstract extends Base {
      * @protected
      */
     afterSetStateProvider(value, oldValue) {
-        value?.createBindings(this)
+        value?.createBindings(this);
+        this.syncLocaleRegistration(true)
     }
 
     /**
@@ -308,7 +466,8 @@ class Abstract extends Base {
         const me = this;
 
         if (value) {
-            me.controller    && (me.controller.windowId    = value);
+            me.controller && (me.controller.windowId = value);
+            me.localeProvider && me.#ownsLocaleProvider && (me.localeProvider.windowId = value);
             me.stateProvider && (me.stateProvider.windowId = value);
 
             Neo.currentWorker.insertThemeFiles(value, me.__proto__)
@@ -329,6 +488,40 @@ class Abstract extends Base {
      */
     beforeGetData(value) {
         return this.getStateProvider()?.getHierarchyData()
+    }
+
+    /**
+     * Triggered before the localeProvider config gets changed.
+     * Creates a `Neo.localization.Provider` when passed a class or config object; preserves shared
+     * provider instances without taking teardown ownership.
+     * @param {Neo.localization.Provider|Object|null} value
+     * @param {Neo.localization.Provider|null}        oldValue
+     * @returns {Neo.localization.Provider|null}
+     * @protected
+     */
+    beforeSetLocaleProvider(value, oldValue) {
+        let me = this;
+
+        if (oldValue && me.#ownsLocaleProvider && !oldValue.isDestroyed) {
+            oldValue.destroy()
+        }
+
+        me.#ownsLocaleProvider = false;
+
+        if (value) {
+            if (value instanceof LocaleProvider) {
+                return value
+            }
+
+            me.#ownsLocaleProvider = true;
+
+            return ClassSystemUtil.beforeSetInstance(value, LocaleProvider, {
+                component: me,
+                windowId : me.windowId
+            })
+        }
+
+        return null
     }
 
     /**
@@ -391,8 +584,10 @@ class Abstract extends Base {
         VDomUpdate.triggerPostUpdates(id);
 
         this.removeDomEvents();
+        this.unregisterFromLocaleProvider();
         ComponentManager.unregister(this);
-        this.stateProvider = null; // triggers destroy()
+        this.localeProvider = null; // triggers destroy() only when owned
+        this.stateProvider  = null; // triggers destroy()
         super.destroy();
 
         // The parent's stored vnode must stop naming a component the registry no longer knows, while the
@@ -429,6 +624,44 @@ class Abstract extends Base {
 
             // todo: We need ?. until functional.component.Base supports controllers
             return parentComponent.getConfigInstanceByNtype?.(configName, ntype)
+        }
+
+        return null
+    }
+
+    /**
+     * Returns this component's `localeProvider`, the closest ancestor component's `localeProvider`,
+     * or a linked companion opener's `localeProvider` reached via `stateProvider.parent`.
+     * @param {String} [ntype]
+     * @returns {Neo.localization.Provider|null}
+     */
+    getLocaleProvider(ntype) {
+        let me       = this,
+            provider = me.getConfigInstanceByNtype('localeProvider', ntype);
+
+        if (provider) {
+            return provider
+        }
+
+        if (Neo.isUsingStateProviders) {
+            let stateProvider = me.getStateProvider?.(),
+                seen          = new Set();
+
+            while (stateProvider && !seen.has(stateProvider)) {
+                seen.add(stateProvider);
+
+                let ownerComponent = stateProvider.component;
+
+                if (ownerComponent && ownerComponent !== me) {
+                    provider = ownerComponent.getConfigInstanceByNtype?.('localeProvider', ntype);
+
+                    if (provider) {
+                        return provider
+                    }
+                }
+
+                stateProvider = stateProvider.parent
+            }
         }
 
         return null
@@ -479,6 +712,43 @@ class Abstract extends Base {
     initConfig(...args) {
         super.initConfig(...args);
         this.getStateProvider()?.createBindings(this)
+    }
+
+    /**
+     * Marks this component as participating via VDOM `i18n` declarations and ensures registration
+     * in its owning locale provider's `Set<Component>`.
+     * @protected
+     */
+    markVdomI18n() {
+        let me = this;
+
+        if (!me.hasVdomI18n) {
+            me.hasVdomI18n = true
+        }
+
+        me.syncLocaleRegistration()
+    }
+
+    /**
+     * Synchronizes locale provider registration once all construction configs have applied.
+     * @protected
+     */
+    onConstructed() {
+        super.onConstructed();
+        this.syncLocaleRegistration()
+    }
+
+    /**
+     * Hook invoked by the owning `Neo.localization.Provider` when locale, catalogs, or overrides change.
+     * Subclasses override this seam to update reactive widget configs (`labelText`, `placeholderText`, `tooltip`);
+     * by default, schedules a VDOM update when this component carries VDOM `i18n` declarations.
+     * @param {Object} payload Locale change payload (`{dir, locale, oldLocale, provider, reason}`)
+     * @protected
+     */
+    onLocaleChange(payload) {
+        if (this.hasVdomI18n && this.vnodeInitialized) {
+            this.update()
+        }
     }
 
     /**
@@ -580,6 +850,98 @@ class Abstract extends Base {
     }
 
     /**
+     * Synchronizes this component's membership in its current owning locale provider's `Set<Component>`,
+     * optionally cascading to descendants when reparenting or swapping providers.
+     * @param {Boolean} [cascade=false] True to re-synchronize all descendant components as well
+     * @protected
+     */
+    syncLocaleRegistration(cascade=false) {
+        let me           = this,
+            isLocalized  = Boolean(me.localized || me.hasVdomI18n),
+            nextProvider = (!me.isDestroyed && isLocalized) ? me.getLocaleProvider() : null,
+            prevProvider = me.#registeredLocaleProvider;
+
+        if (prevProvider && prevProvider !== nextProvider) {
+            prevProvider.unregisterComponent(me);
+            me.#registeredLocaleProvider = null
+        }
+
+        if (nextProvider && nextProvider !== prevProvider) {
+            nextProvider.registerComponent(me);
+            me.#registeredLocaleProvider = nextProvider
+        }
+
+        if (isLocalized && !me.isDestroying && !me.isDestroyed) {
+            let lastOwner = me.#resolvedLocaleOwner;
+
+            me.#resolvedLocaleOwner = nextProvider;
+
+            if (lastOwner !== undefined && lastOwner !== nextProvider && me.isConstructed) {
+                me.onLocaleChange({
+                    dir     : nextProvider?.getEffectiveDir() ?? null,
+                    locale  : nextProvider?.getLocale() ?? (Catalog.normalizeLocale(Neo.config.locale) || 'en'),
+                    provider: nextProvider,
+                    reason  : 'owner'
+                })
+            }
+        }
+
+        if (cascade && !me.isDestroyed) {
+            let children = ComponentManager.getChildComponents(me),
+                i        = 0,
+                len      = children.length;
+
+            for (; i < len; i++) {
+                children[i].syncLocaleRegistration?.(false)
+            }
+        }
+    }
+
+    /**
+     * Translates `key` through this component's owning `Neo.localization.Provider` (falling back to
+     * `Neo.localization.Catalog` when unattached), applying this component's `i18nOverrides` (Level 1)
+     * and owning class `static i18n` defaults (Level 6). Opts this component into provider notifications.
+     * @param {String} key               Message identifier
+     * @param {Object} [paramsOrOptions] Named `{param}` map or full resolution options object
+     * @param {Object} [options]         Additional resolution options when `paramsOrOptions` is a params map
+     * @returns {String}
+     */
+    t(key, paramsOrOptions, options) {
+        let me           = this,
+            provider     = me.getLocaleProvider(),
+            resolvedOpts = options !== undefined
+                ? {...options, params: paramsOrOptions}
+                : (Neo.isObject(paramsOrOptions) && (
+                    Object.hasOwn(paramsOrOptions, 'params') ||
+                    Object.hasOwn(paramsOrOptions, 'default') ||
+                    Object.hasOwn(paramsOrOptions, 'override') ||
+                    Object.hasOwn(paramsOrOptions, 'overrides') ||
+                    Object.hasOwn(paramsOrOptions, 'ownerDefaults') ||
+                    Object.hasOwn(paramsOrOptions, 'fallback')
+                ))
+                    ? {...paramsOrOptions}
+                    : {params: paramsOrOptions ?? null},
+            overrides    = me.i18nOverrides || resolvedOpts.overrides
+                ? {...me.i18nOverrides, ...resolvedOpts.overrides}
+                : null;
+
+        if (!me.localized) {
+            me._localized = true
+        }
+
+        me.syncLocaleRegistration();
+
+        let formatOpts = {
+            ...resolvedOpts,
+            overrides,
+            owner        : resolvedOpts.owner ?? me.className ?? me.id ?? null,
+            ownerDefaults: resolvedOpts.ownerDefaults ?? me.constructor.i18n ?? null
+        };
+
+        return provider ? provider.format(key, formatOpts) : Catalog.format(key, formatOpts)
+    }
+
+    /**
      * Serializes the component into a JSON-compatible object.
      * Extends the core.Base serialization with component-specific properties.
      * @returns {Object}
@@ -589,12 +951,29 @@ class Abstract extends Base {
 
         return {
             ...super.toJSON(),
-            appName      : me.appName,
-            bind         : me.bind ? Object.keys(me.bind) : null,
-            mounted      : me.mounted,
-            parentId     : me.parentId,
-            stateProvider: me.stateProvider?.toJSON(),
-            windowId     : me.windowId
+            appName       : me.appName,
+            bind          : me.bind ? Object.keys(me.bind) : null,
+            dir           : me.dir,
+            lang          : me.lang,
+            localeProvider: me.localeProvider?.toJSON(),
+            mounted       : me.mounted,
+            parentId      : me.parentId,
+            stateProvider : me.stateProvider?.toJSON(),
+            windowId      : me.windowId
+        }
+    }
+
+    /**
+     * Detaches this component from whichever locale provider currently tracks it.
+     * @protected
+     */
+    unregisterFromLocaleProvider() {
+        let me       = this,
+            provider = me.#registeredLocaleProvider;
+
+        if (provider) {
+            me.#registeredLocaleProvider = null;
+            provider.unregisterComponent(me)
         }
     }
 }

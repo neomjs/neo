@@ -112,10 +112,16 @@
                  z-index: 5;
              }
 
-             /* selection.CellModel */
+             /* selection.CellModel; selection.ColumnModel marks a selected column's cells with the same class. */
              &.neo-selected {
                  background-color: var(--neo-grid-cellmodel-cell-background-color-selected) !important;
                  color           : var(--neo-grid-cell-active-modified-color, var(--neo-grid-cellmodel-cell-color-selected)) !important;
+
+                 /* Only a cell selection sets `aria-selected`, so a theme's layers mark the selected cell, never every
+                    cell of a selected column. */
+                 &[aria-selected="true"] {
+                     background: var(--neo-grid-cellmodel-cell-background-selected);
+                 }
              }
 
              &.selected-column-cell {
@@ -158,6 +164,18 @@
             }
         }
     }
+}
+
+/* A theme may mark a selected record's leading edge, as a debugger marks its gutter. Locked regions give a record one
+   row per body, and the view holds its bodies in visual order, so only the first body's row takes the mark. Above
+   locked cells; the edge follows the writing direction. */
+.neo-grid-body:first-child .neo-grid-row.neo-selected::before {
+    border-inline-start: var(--neo-grid-row-border-inline-start-selected);
+    content            : '';
+    inset              : 0;
+    pointer-events     : none;
+    position           : absolute;
+    z-index            : 6;
 }
 
 .neo-selection-cellrowmodel,

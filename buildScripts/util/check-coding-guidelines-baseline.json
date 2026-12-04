@@ -1971,14 +1971,9 @@
     "compact-jsdoc-loss": ["ScrollManager.horizontalScrollFollowerIds"],
     "no-private-methods": ["ScrollManager.#setBodyScrolling"]
   },
-  "src/grid/SearchToolbar.mjs": {
-    "compact-jsdoc-loss": ["SearchToolbar.baseCls","SearchToolbar.className","SearchToolbar.getFieldLabel","SearchToolbar.getScopeKey","SearchToolbar.getScopeLabel","SearchToolbar.gridContainer_","SearchToolbar.ntype","SearchToolbar.refusal","SearchToolbar.store_","SearchToolbar.syncing"],
-    "local-reactive-tag": ["SearchToolbar.gridContainer_","SearchToolbar.store_"],
-    "static-config-order": ["SearchToolbar.fieldText_","SearchToolbar.gridContainer_"]
-  },
   "src/grid/View.mjs": {
     "compact-jsdoc-loss": ["View.baseCls","View.layout"],
-    "no-private-methods": ["View.#alignedScrollTop","View.#changeRowHeights","View.#correctScrollTop","View.#isShown","View.#pageScroll","View.#pendingDistance","View.#queueCorrection","View.#showsText"],
+    "no-private-methods": ["View.#pageScroll","View.#pendingDistance","View.#queueCorrection"],
     "static-config-order": ["View.gridContainer","View.selectedRecordField"]
   },
   "src/grid/column/AnimatedChange.mjs": {

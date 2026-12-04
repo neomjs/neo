@@ -93,7 +93,7 @@ class Row extends Component {
     afterExecuteVdomUpdate() {
         let gridBody = this.parent;
 
-        gridBody?.rowGeometry && gridBody.gridContainer.view.scheduleRowMeasure()
+        gridBody?.rowGeometry && gridBody.gridContainer.view.fire('rowMeasureRequest')
     }
 
     /**
@@ -775,6 +775,22 @@ class Row extends Component {
             style.height    !== me.getRowHeight(rowIndex) + 'px' ||
             style.transform !== me.getRowTransform(gridBody.getRowOffset(rowIndex))
         ))
+    }
+
+    /**
+     * Re-renders this pooled row against its currently bound record when the owning locale provider changes,
+     * ensuring recycled rows never retain stale translated labels or ARIA attributes from prior records.
+     * @param {Object} payload Locale change payload from the owning `Neo.localization.Provider`
+     * @protected
+     */
+    onLocaleChange(payload) {
+        let me = this;
+
+        if (me.record) {
+            me.createVdom(false, false)
+        } else {
+            super.onLocaleChange(payload)
+        }
     }
 
     /**
