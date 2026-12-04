@@ -1,5 +1,4 @@
 import Button            from './Base.mjs';
-import ThemeSwitcherMenu from '../menu/ThemeSwitcher.mjs';
 import {isDescriptor}    from '../core/ConfigSymbols.mjs';
 
 /**
@@ -63,8 +62,8 @@ class ThemeSwitcher extends Button {
             value         : {
                 'neo-theme-neo-light'     : 'Neo Light',
                 'neo-theme-neo-dark'      : 'Neo Dark',
-                'neo-theme-light'         : 'Light',
-                'neo-theme-dark'          : 'Dark',
+                'neo-theme-light'         : 'Classic Light',
+                'neo-theme-dark'          : 'Classic Dark',
                 'neo-theme-cyberpunk'     : 'Cyberpunk',
                 'neo-theme-material-light': 'Material Light',
                 'neo-theme-material-dark' : 'Material Dark'
@@ -210,10 +209,16 @@ class ThemeSwitcher extends Button {
      * @protected
      */
     getThemeLabel(theme) {
-        const {themeLabels} = this;
+        const themeLabels = this.themeLabels, defaults = this.constructor.config.themeLabels;
 
         return themeLabels && Object.hasOwn(themeLabels, theme) ? themeLabels[theme]
+            : Object.hasOwn(defaults, theme) ? defaults[theme]
             : theme.replace(/^neo-theme-/, '').replaceAll('-', ' ').replace(/(^|\s)[a-z]/g, part => part.toUpperCase())
+    }
+
+    /** @summary Loads the searchable picker for multi-theme windows. Two-choice toggles never import it. */
+    loadMenuModule() {
+        return import('../menu/ThemePicker.mjs')
     }
 
     /**
@@ -326,7 +331,7 @@ class ThemeSwitcher extends Button {
               vdom = me.vdom;
 
         vdom['aria-busy']     = me.loadingTheme ? 'true' : null;
-        vdom['aria-haspopup'] = me.menu ? 'menu' : null;
+        vdom['aria-haspopup'] = me.menu ? 'dialog' : null;
         vdom['aria-expanded'] = me.menu ? String(Boolean(me.menuList?.mounted)) : null;
         vdom['aria-disabled'] = me.#choices.length < 2 ? 'true' : null;
         me.update()
@@ -349,15 +354,27 @@ class ThemeSwitcher extends Button {
 
         me.#choices = choices;
 
-        if (!Neo.isEqual(menuItems, me.menu?.items ?? null)) {
+        // Keep configured subsets in caller order. In the automatic catalog, show adjacent variants light first.
+        if (menuItems && !me.themes) {
+            for (let i = 1; i < menuItems.length; i++) {
+                const previous = menuItems[i - 1], current = menuItems[i];
+                if (previous.id.endsWith('-dark') && previous.id.slice(0, -4) + 'light' === current.id) {
+                    [menuItems[i - 1], menuItems[i]] = [current, previous]
+                }
+            }
+        }
+
+        if (menuItems && me.menu) {
+            if (!Neo.isEqual(menuItems, me.menu.choices)) {
+                me.menu.choices = menuItems;
+                if (me.menuList) me.menuList.choices = menuItems
+            }
+            me.menuList?.refreshSelection()
+        } else if (menuItems || me.menu) {
             me.menu = menuItems ? {
-                module: ThemeSwitcherMenu,
-                align : {edgeAlign: 't1-b1', target: me.id},
-                cls   : ['neo-themeswitcher-menu'],
-                items : menuItems
+                align  : {edgeAlign: 't100-b100', axisLock: true, target: me.id},
+                choices: menuItems
             } : null
-        } else {
-            me.menuList?.createItems()
         }
 
         me.set({

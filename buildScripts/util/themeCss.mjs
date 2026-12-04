@@ -368,6 +368,25 @@ export function effectiveThemeGlobals(cssRoots) {
 }
 
 /**
+ * @summary Visits declarations on bare theme classes, including rules under a cascade layer.
+ * Widget selectors, nested overrides and conditional media do not define a theme's catalog defaults.
+ * @param {Object} root Parsed PostCSS stylesheet.
+ * @param {RegExp|String} property Properties to visit.
+ * @param {Function} visit Receives each class, property and trimmed value in source order.
+ */
+export function walkThemeDeclarations(root, property, visit) {
+    root.walkDecls(property, ({parent, prop, value}) => {
+        let scope = parent.parent;
+
+        while (scope?.type === 'atrule' && scope.name.toLowerCase() === 'layer') scope = scope.parent;
+
+        if (parent.type === 'rule' && scope?.type === 'root') {
+            for (const theme of ownThemeClasses(parent.selector.trim())) visit(theme, prop, value.trim())
+        }
+    })
+}
+
+/**
  * @summary The light or dark `--neo-color-scheme` each theme class declares in one stylesheet: in a rule that
  * declares on the class ({@link ownThemeClasses}), under no at-rule but `@layer`. A later declaration wins.
  * @param {String} file
@@ -384,14 +403,8 @@ export function readDeclaredSchemes(file) {
         return schemes
     }
 
-    root.walkDecls(SCHEME_PROPERTY, ({parent, value}) => {
-        let scope = parent.parent;
-
-        while (scope?.type === 'atrule' && scope.name.toLowerCase() === 'layer') scope = scope.parent;
-
-        if (parent.type === 'rule' && scope?.type === 'root' && /^(?:dark|light)$/.test(value.trim())) {
-            ownThemeClasses(parent.selector.trim()).forEach(themeClass => {schemes[themeClass] = value.trim()})
-        }
+    walkThemeDeclarations(root, SCHEME_PROPERTY, (theme, prop, value) => {
+        if (/^(?:dark|light)$/.test(value)) schemes[theme] = value
     });
 
     return schemes
@@ -473,16 +486,8 @@ function firstFamily(stack) {
 function readFaceRoles(file) {
     const roles = {};
 
-    postcss.parse(fs.readFileSync(file, 'utf8')).walkDecls(FACE_ROLE, ({parent, prop, value}) => {
-        let scope = parent.parent;
-
-        while (scope?.type === 'atrule' && scope.name.toLowerCase() === 'layer') scope = scope.parent;
-
-        if (parent.type === 'rule' && scope?.type === 'root') {
-            ownThemeClasses(parent.selector.trim()).forEach(themeClass => {
-                (roles[themeClass] ??= {})[prop.match(FACE_ROLE)[1]] = value.trim()
-            })
-        }
+    walkThemeDeclarations(postcss.parse(fs.readFileSync(file, 'utf8')), FACE_ROLE, (theme, prop, value) => {
+        (roles[theme] ??= {})[prop.match(FACE_ROLE)[1]] = value
     });
 
     return roles

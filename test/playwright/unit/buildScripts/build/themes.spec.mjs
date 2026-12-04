@@ -513,7 +513,13 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
     });
 
     test('a targeted rebuild registers untouched compiled sheets only where their current source exists', () => {
-        const engine = seedTargetWorkspace();
+        const engine    = seedTargetWorkspace();
+        const globalCss = accent => `.neo-theme-neo-light {
+            --neo-color-scheme: light; --neo-color-background-canvas: #ffffff;
+            --neo-color-background-surface-raised: #eeeeee; --neo-color-text-default: #141414;
+            --neo-color-background-accent: ${accent};
+        }`;
+        writeTargetCss(engine, 'theme-neo/Global.css', globalCss('#123456'));
         runBuild(root);
 
         const css          = path.join(root, 'dist/development/css/theme-neo/desktop'),
@@ -522,6 +528,8 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
               retiredSheet = path.join(css, 'Retired.css');
 
         expect(readMap(root).Neo.desktop.AppWindow).toContain('theme-neo');
+        expect(readMap(root).previews['neo-theme-neo-light'].accent).toBe('#123456');
+        writeTargetCss(engine, 'theme-neo/Global.css', globalCss('#f0a012'));
         expect(fs.existsSync(retiredSheet)).toBe(true);
         fs.unlinkSync(path.join(engine, 'resources/css/theme-neo/desktop/Retired.css'));
         writeTargetCss(engine, 'theme-neo/desktop/AppWindow.css', '.neo-theme-neo-light { --window-color: red; }');
@@ -538,6 +546,8 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         expect(fs.existsSync(retiredSheet)).toBe(true);
         expect(fs.readFileSync(compiled, 'utf8')).toBe(original);
         expect(esm.Neo.desktop.AppWindow).toEqual(['src', 'theme-base', 'theme-studio']);
+        expect(development.previews['neo-theme-neo-light'].accent).toBe('#123456');
+        expect(esm.previews['neo-theme-neo-light']).toBeUndefined();
         expect(production.Neo.desktop.AppWindow).toEqual(esm.Neo.desktop.AppWindow);
         expect(fs.existsSync(path.join(root, 'dist/esm/css/theme-neo'))).toBe(false);
         expect(readMap(root)).toEqual(development);

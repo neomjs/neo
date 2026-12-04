@@ -35,6 +35,7 @@ const
         '--neo-portal-hero-canvas-merge-color',
         '--neo-portal-hero-canvas-warn-color'
     ],
+    HERO_GROUPS = HERO_COLORS.filter(token => token.includes('-canvas-group-')),
     HERO_VALUES = [
         '--neo-portal-hero-canvas-chord-opacity'
     ];
@@ -170,6 +171,28 @@ test.describe('Portal canvas CSS theme variables', () => {
             message: 'Campanile dark header canvas did not paint warm red-above-blue pixels',
             timeout: 30000
         }).toBe(true)
+    });
+
+    test('Theme Mnemosyne resolves three round table family colours of its own in dark and light schemes', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+
+        for (const scheme of ['dark', 'light']) {
+            await page.goto(`${PORTAL_HOME}?theme=neo-theme-neo-${scheme}#/home`);
+            const neo = (await readResolvedCanvasVariables(page)).hero.colors;
+
+            await page.goto(`${PORTAL_HOME}?theme=neo-theme-mnemosyne-${scheme}#/home`);
+            const own      = (await readResolvedCanvasVariables(page)).hero.colors,
+                  families = HERO_GROUPS.map(token => own[token]);
+
+            expectConcreteColors(own);
+            expect(new Set(families).size, `${scheme}: the three families differ from each other`).toBe(3);
+            expect(families, `${scheme}: no family takes the Contributors' seat colour`)
+                .not.toContain(own['--neo-portal-hero-canvas-door-color']);
+
+            for (const token of HERO_GROUPS) {
+                expect(families, `${scheme}: no family takes theme Neo's ${token}`).not.toContain(neo[token])
+            }
+        }
     });
 
     test('Themes without custom hero group variables inherit distinct scheme family colours', async ({page}) => {

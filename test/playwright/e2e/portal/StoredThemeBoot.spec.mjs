@@ -196,9 +196,11 @@ test.describe('portal stored theme at boot', () => {
               target      = labels.findIndex(label => label.trim() === 'Copper Threshold Light');
 
         expect(target).toBeGreaterThan(0);
+        await expect(page.getByRole('textbox', {name: 'Search themes'})).toBeFocused();
+        await page.keyboard.press('ArrowDown');
         await expect(options.first()).toBeFocused();
         for (let index = 1; index <= target; index++) {
-            await page.keyboard.press('ArrowDown');
+            await page.keyboard.press('ArrowRight');
             await expect(options.nth(index)).toBeFocused()
         }
         await expect(copperLight).toBeFocused();
@@ -238,6 +240,29 @@ test.describe('portal stored theme at boot', () => {
                 await popup.close({runBeforeUnload: true})
             }
             await expect.poll(() => neo.getConfig(previewId, ['connectedWindowId'])).toEqual([null])
+        }
+    });
+
+    test('Seam and Sprig Light and Dark chosen from the appearance menu apply at once and survive a reload', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(`${PORTAL}#/home`);
+
+        const appearance = page.locator('.portal-header-toolbar').getByRole('button', {name: /^Theme: /});
+
+        for (const scheme of ['Light', 'Dark']) {
+            const label = `Seam and Sprig ${scheme}`,
+                  theme = `neo-theme-vega-${scheme.toLowerCase()}`;
+
+            await appearance.click();
+            await page.getByRole('menuitemradio', {name: label, exact: true}).click();
+            await expect(appearance).toHaveAccessibleName(`Theme: ${label}`);
+            await expectWindowTheme(page, theme);
+            await expect.poll(() => page.evaluate(key => localStorage.getItem(key), STORAGE_KEY)).toBe(theme);
+
+            await page.reload();
+            expect(new URL(page.url()).searchParams.has('theme')).toBe(false);
+            await expect(appearance).toHaveAccessibleName(`Theme: ${label}`);
+            await expectWindowTheme(page, theme)
         }
     });
 
@@ -285,7 +310,8 @@ test.describe('portal stored theme at boot', () => {
         ['Floor Sheet', 'maryam',    'light'], ['Floor Sheet', 'maryam',    'dark'],
         ['In Order',    'clio',      'light'], ['In Order',    'clio',      'dark'],
         ['Kept Knot',   'mnemosyne', 'light'], ['Kept Knot',   'mnemosyne', 'dark'],
-        ['Moth Light',  'grace',     'light', 'Moth Light'], ['Moth Light', 'grace', 'dark']
+        ['Moth Light',  'grace',     'light', 'Moth Light'], ['Moth Light', 'grace', 'dark'],
+        ['Seam and Sprig', 'vega',   'light'], ['Seam and Sprig', 'vega', 'dark']
     ]) {
         test(`${label} ${scheme} URL overrides stored portalTheme on both surfaces with readable hero contrast`, async ({page}) => {
             const theme = `neo-theme-${name}-${scheme}`;

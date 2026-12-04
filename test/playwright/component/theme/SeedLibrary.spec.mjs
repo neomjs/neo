@@ -89,6 +89,19 @@ async function failingFields(page) {
     return page.locator('.seed-library-slip .neo-textfield.neo-invalid input').evaluateAll(inputs => inputs.map(input => input.name))
 }
 
+/**
+ * @summary Every row element one ledger record renders. Variety and Status are locked columns, so a record is a row
+ * per region; the lead row (the ARIA row that owns the others) is found by its text.
+ * @param {import('@playwright/test').Page} page
+ * @param {import('@playwright/test').Locator} lead The record's ARIA row
+ * @returns {Promise<import('@playwright/test').Locator>}
+ */
+async function ledgerRecord(page, lead) {
+    const id = await lead.getAttribute('data-record-id');
+
+    return page.locator(`.seed-library-ledger .neo-grid-row[data-record-id="${id}"]`)
+}
+
 for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
     test(`${scheme}: at rest nothing has hue, a returned slip is mended and lands as the only green`, async ({page}) => {
         const pageErrors = [];
@@ -127,7 +140,10 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
         await deposit.click();
         await expect(note).toHaveText('Two fields still need mending.');
         await expect(field('Germination')).toBeFocused();
-        await expect(page.getByRole('row').filter({hasText: 'Lazy Housewife'})).toContainText('Returned');
+
+        const housewife = await ledgerRecord(page, page.getByRole('row').filter({hasText: 'Lazy Housewife'}));
+
+        await expect(housewife.filter({hasText: 'Returned'})).toHaveCount(1);
 
         // Mending clears each error and the note counts down; the other fields keep what they hold
         await field('Germination').fill('92');
@@ -141,7 +157,7 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
         // Rule 3: the landing. Status changes under the grid's change mark and reads in the success role; a toast confirms
         await deposit.click();
         // The mark lives for AnimatedChange's markDuration (1000ms), so it is read first
-        await expect(page.getByRole('row').filter({hasText: 'Lazy Housewife'}).locator('.neo-grid-cell.neo-animated')).toHaveText('Deposited');
+        await expect(housewife.locator('.neo-grid-cell.neo-animated')).toHaveText('Deposited');
 
         const landed  = page.locator('.seed-library-landed'),
               success = await roleColour(page, '--neo-color-text-success'),
@@ -153,7 +169,7 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
         await expect(toast).toHaveClass(/neo-toast-success/);
         await expect(toast).toHaveCSS('color', success);
         expect(await huedElements(page, '.neo-toast, .seed-library-landed')).toEqual([]);
-        await expect(page.getByRole('row').filter({hasText: 'Lazy Housewife'})).toContainText('B-04');
+        await expect(housewife.filter({hasText: 'B-04'})).toHaveCount(1);
         await expect(tally).toHaveText('37 deposits on the shelves. Two slips came back to be mended.');
         await expect(title).toHaveText('A new slip');
         await expect(toast).toHaveCount(0, {timeout: 6000});
@@ -202,7 +218,7 @@ test('a new slip validates as it is filled and lands at the top of the ledger', 
     await expect(page.locator('.neo-toast')).toHaveText('Sungold, 1 packet, is in drawer A-08.');
     await expect(page.getByRole('row').nth(1)).toContainText('Sungold');
     // The reset to a new slip after the deposit leaves the landing visible
-    await expect(page.getByRole('row').nth(1).locator('.seed-library-landed')).toHaveText('Deposited');
+    await expect((await ledgerRecord(page, page.getByRole('row').nth(1))).locator('.seed-library-landed')).toHaveText('Deposited');
     await expect(page.locator('.seed-library-tally')).toHaveText('37 deposits on the shelves. Three slips came back to be mended.');
 
     // Writing the next slip is the visitor's next act: the landed row returns to ink
@@ -228,6 +244,54 @@ test('choosing a deposited line is an act, so the latest landing returns to ink'
     await expect(landed).toHaveCount(0);
     await expect(page.locator('.seed-library-slip-title')).toHaveText('A new slip')
 });
+
+test.describe('at the cover camera\'s 960 × 540', () => {
+    test.use({viewport: {width: 960, height: 540}});
+
+    for (const scheme of ['light', 'dark']) {
+        test(`${scheme}: Variety and Status stay in the ledger and the slip's actions stay above the fold`, async ({page}) => {
+            await page.goto(app(scheme));
+
+            const ledger = page.locator('.seed-library-ledger'),
+                  header = name => ledger.locator('.neo-grid-header-button').filter({hasText: new RegExp(`^${name}$`)});
+
+            await expect(header('Status')).toBeVisible();
+            const box = await ledger.boundingBox();
+
+            for (const name of ['Variety', 'Status']) {
+                const {x, width} = await header(name).boundingBox();
+                expect(x >= box.x - 1 && x + width <= box.x + box.width + 1, `${name} inside the ledger`).toBe(true)
+            }
+
+            const actions = await page.locator('.seed-library-slip-actions').boundingBox();
+            expect(actions.y + actions.height).toBeLessThanOrEqual(540)
+        })
+    }
+});
+
+for (const width of [390, 320]) {
+    test(`at ${width}px the ledger drops its locks and scrolls whole, so a middle column reads in view`, async ({page}) => {
+        await page.setViewportSize({width, height: 844});
+        await page.goto(app('light'));
+
+        const ledger = page.locator('.seed-library-ledger'),
+              header = ledger.locator('.neo-grid-header-button').filter({hasText: /^Germination$/}),
+              inside = async target => {
+                  const outer = await ledger.boundingBox(), box = await target.boundingBox();
+                  return box !== null && box.x >= outer.x - 1 && box.x + box.width <= outer.x + outer.width + 1
+              };
+
+        await expect(header).toBeAttached();
+        await expect(ledger.locator('.neo-locked-start, .neo-locked-end')).toHaveCount(0);
+
+        // Scroll the ledger's own horizontal scrollbar until Germination starts at its left edge
+        const offset = await header.evaluate(el => el.offsetLeft);
+        await ledger.locator('.neo-grid-horizontal-scrollbar').evaluate((bar, left) => {bar.scrollLeft = left}, offset);
+
+        await expect.poll(() => inside(header)).toBe(true);
+        await expect.poll(() => inside(ledger.getByRole('gridcell', {name: '112', exact: true}))).toBe(true)
+    })
+}
 
 test.describe('at phone width', () => {
     test.use({hasTouch: true, viewport: {width: 390, height: 844}});

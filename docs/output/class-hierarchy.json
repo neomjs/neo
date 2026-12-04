@@ -541,6 +541,7 @@
  "Neo.menu.Model": "Neo.data.Model",
  "Neo.menu.Panel": "Neo.container.Panel",
  "Neo.menu.Store": "Neo.data.Store",
+ "Neo.menu.ThemePicker": "Neo.container.Base",
  "Neo.menu.ThemeSwitcher": "Neo.menu.List",
  "Neo.mixin.DomEvents": "Neo.core.Base",
  "Neo.mixin.StoreLoading": "Neo.core.Base",

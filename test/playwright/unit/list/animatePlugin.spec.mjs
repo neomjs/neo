@@ -387,11 +387,11 @@ test.describe('Neo.list.plugin.Animate', () => {
             list.mounted = true;
             await list.timeout(20);
 
-            expect(calls.some(call => call.op === 'register' && call.id === list.id)).toBe(true);
+            expect(calls.some(call => call.op === 'register' && call.id === list.id && call.componentId === list.id)).toBe(true);
 
             const {id} = list;
             list.destroy();
-            await expect.poll(() => calls.some(call => call.op === 'unregister' && call.id === id)).toBe(true)
+            await expect.poll(() => calls.some(call => call.op === 'unregister' && call.id === id && call.componentId === id)).toBe(true)
         } finally {
             Neo.currentWorker.getAddon = prior
         }

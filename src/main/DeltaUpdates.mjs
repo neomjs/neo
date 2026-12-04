@@ -983,13 +983,18 @@ class DeltaUpdates extends Base {
                                 val = value[key];
                                 let important;
 
+                                if (val === null || val === '') {
+                                    node.style.removeProperty(Neo.styleKeyToCssProperty(key));
+                                    continue
+                                }
+
                                 if (Neo.isString(val) && val.includes('!important')) {
                                     val = val.replace('!important', '').trim();
                                     important = 'important'
                                 }
 
                                 // custom properties (--brandTint) are case-sensitive and keep their name
-                                node.style.setProperty(key.startsWith('--') ? key : Neo.decamel(key), val, important)
+                                node.style.setProperty(Neo.styleKeyToCssProperty(key), val, important)
                             }
                         }
                         break

@@ -1585,7 +1585,7 @@ class DomAccess extends Base {
 
         if (node) {
             Object.entries(data.style).forEach(([key, value]) => {
-                const name = key.startsWith('--') ? key : Neo.decamel(key);
+                const name = Neo.styleKeyToCssProperty(key);
                 if (Neo.isString(value) && value.includes('!important')) {
                     node.style.setProperty(name, value.replace('!important', '').trim(), 'important')
                 } else {

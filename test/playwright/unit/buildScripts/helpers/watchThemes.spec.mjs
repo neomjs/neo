@@ -160,6 +160,26 @@ test.describe('buildScripts/helpers/watchThemes (#15585)', () => {
         expect(schemes()).toEqual([{'neo-theme-fog': 'light'}, {'neo-theme-fog': 'light'}])
     });
 
+    test('the preview of a standalone workspace theme follows a palette edit in both maps', async () => {
+        const root     = createRoot(), {logger} = createLogger(), theme = 'neo-theme-fog',
+              file     = 'theme-fog/Global.css',
+              previews = () => ['resources/theme-map.json', 'dist/development/resources/theme-map.json']
+                  .map(map => JSON.parse(fs.readFileSync(path.join(root, map), 'utf8')).previews[theme]),
+              palette = accent => `.neo-theme-fog {
+                  --neo-color-scheme: dark; --neo-palette-accent-500: ${accent};
+                  --neo-color-background-canvas: #101010; --neo-color-background-surface-raised: #323232;
+                  --neo-color-text-default: #eeeeee; --neo-color-background-accent: var(--neo-palette-accent-500);
+              }`;
+
+        writeSource(root, file, palette('#33aa88'));
+        await reconcileFixture({logger, repoRoot: root});
+        const expected = {canvas: '#101010', surface: '#323232', ink: '#eeeeee', accent: '#33aa88'};
+        expect(previews()).toEqual([expected, expected]);
+        writeSource(root, file, palette('#cc88aa'));
+        await handleThemeWatchEvent('change', file, {logger, reconcile: reconcileFixture, repoRoot: root});
+        expect(previews().map(preview => preview.accent)).toEqual(['#cc88aa', '#cc88aa'])
+    });
+
     test('a theme\'s shipped faces reach both maps, and a role edit follows them (#23318)', async () => {
         const
             root     = createRoot(),

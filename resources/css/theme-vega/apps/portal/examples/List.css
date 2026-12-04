@@ -1,0 +1,17 @@
+/* An example's card is opaque paper with one hairline. The pointer darkens the edge; the chosen card takes the
+   selection's grey step inside an ink ring, as a selected row does. Nothing glints, glows or lifts. */
+:where(.neo-theme-vega-light, .neo-theme-vega-dark) {
+    --neo-portal-examples-list-background-color-selected      : var(--neo-color-focus-ring);
+    --neo-portal-examples-list-band-background-color          : var(--neo-color-background-surface-raised);
+    --neo-portal-examples-list-band-border-color              : var(--neo-color-border-default);
+    --neo-portal-examples-list-border-color-hover             : var(--neo-color-border-strong);
+    --neo-portal-examples-list-border-color-selected          : var(--neo-color-focus-ring);
+    --neo-portal-examples-list-box-shadow                     : none;
+    --neo-portal-examples-list-box-shadow-hover               : none;
+    --neo-portal-examples-list-edge-box-shadow-color          : var(--neo-color-border-default);
+    --neo-portal-examples-list-glint-core-background-color    : transparent;
+    --neo-portal-examples-list-glint-edge-background-color    : transparent;
+    --neo-portal-examples-list-glow-box-shadow-selected       : 0 0 0 0 transparent;
+    --neo-portal-examples-list-light-background-color-hover   : transparent;
+    --neo-portal-examples-list-light-background-color-selected: var(--neo-color-background-selected);
+}
