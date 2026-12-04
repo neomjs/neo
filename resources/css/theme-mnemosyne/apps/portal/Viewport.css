@@ -1,9 +1,11 @@
-/* Kept Knot on the Portal. A card is a pane at rest on the wall. The one you are in is the doorway: light falls in from
-   its lintel and its hairline becomes the thread. No glass, no glint, no lap of light and no tinted backdrop: the wall
-   is stone. A title is ink, so the thread stays with what can be followed. */
+/* Kept Knot on the Portal. A card is a pane at rest on the wall. The one you are in is the doorway: thread light falls
+   in from its lintel and its hairline becomes the thread. No glass, no glint, no lap of light, no tinted backdrop and no
+   field of dust behind a page: the wall is stone. A title is ink; the thread stays with a kicker, a bullet and what can
+   be followed. By day a feature's title is ink too, because gold is a line there, never a headline. */
 :where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
-    --neo-portal-accent-color                           : var(--neo-color-text-default);
-    --neo-portal-decorative-canvas-opacity              : 0.15;
+    --neo-portal-content-box-headline-color             : var(--neo-color-text-strong);
+    --neo-portal-decorative-canvas-opacity              : 0;
+    --neo-portal-feature-headline-color                 : light-dark(var(--neo-color-text-strong), var(--neo-color-text-accent));
     --neo-portal-glass-card-background-color            : var(--neo-color-background-surface);
     --neo-portal-glass-card-border                      : var(--neo-border-width-thin) solid var(--neo-color-border-default);
     --neo-portal-glass-card-border-color-hover          : var(--neo-color-border-accent);
@@ -12,7 +14,7 @@
     --neo-portal-glass-card-box-shadow-hover            : var(--neo-elevation-1);
     --neo-portal-glass-card-glint-core-background-color : transparent;
     --neo-portal-glass-card-glint-edge-background-color : transparent;
-    --neo-portal-glass-card-light-background-color-hover: var(--neo-color-background-selected);
+    --neo-portal-glass-card-light-background-color-hover: color-mix(in srgb, var(--neo-color-border-accent) 14%, transparent);
     --neo-portal-glass-card-sweep-background-color      : transparent;
     --neo-portal-glass-card-sweep-head-background-color : transparent;
     --neo-portal-glass-card-sweep-padding               : var(--neo-border-width-thin);
