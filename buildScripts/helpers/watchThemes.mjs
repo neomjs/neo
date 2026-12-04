@@ -486,8 +486,9 @@ export async function reconcileThemeStructure({
 
 /**
  * @summary Handles one fs.watch event. Ordinary entry-file changes stay on the one-file path;
- * structural events use the wider source-census reconciliation, and so does a change to a theme
- * folder's own `Global.css`, which declares the theme classes and schemes the map carries.
+ * structural events use the wider source-census reconciliation, and so does a change to a `Global.css`
+ * the map reads: a theme folder's, which declares its classes, schemes and roles, and `src`'s, whose faces
+ * the map's `fonts` carry.
  * @param {String} eventType fs.watch event type.
  * @param {String|Buffer} filename Path relative to `resources/css`.
  * @param {Object} [options]
@@ -511,11 +512,11 @@ export async function handleThemeWatchEvent(eventType, filename, {
     if (!normalized.endsWith('.css') && !themeFolderRename) return {action: 'ignored', reason: 'not-css'};
 
     const
-        exists        = fs.existsSync(path.join(repoRoot, 'resources/css', normalized)),
-        folder        = normalized.split(path.sep)[0],
-        declaresTheme = normalized === path.join(folder, 'Global.css') && folder !== 'src' && folder !== 'theme-base';
+        exists   = fs.existsSync(path.join(repoRoot, 'resources/css', normalized)),
+        folder   = normalized.split(path.sep)[0],
+        feedsMap = normalized === path.join(folder, 'Global.css') && folder !== 'theme-base';
 
-    if (eventType === 'change' && exists && !declaresTheme) {
+    if (eventType === 'change' && exists && !feedsMap) {
         await build(normalized, {logger, repoRoot});
         if (folder === 'src' || folder === 'theme-base') regenerateDevelopmentThemeHooks(repoRoot);
         return {action: 'built', built: [normalized], removed: []}

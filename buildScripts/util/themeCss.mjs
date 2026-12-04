@@ -490,25 +490,15 @@ function readFaceRoles(file) {
 
 /**
  * @summary The face files the build ships, per family: each upright `@font-face` that covers Latin at weight 400,
- * from every folder's `Global.css` across `cssRoots`, a later root's sheet replacing an earlier one's.
+ * from the effective `src/Global.css`, then each folder's from {@link effectiveThemeGlobals}, in its sorted order.
  * @param {String[]} cssRoots
  * @returns {Map<String, String[]>} Family → files under `dist/<mode>/`
  */
 function readShippedFaces(cssRoots) {
-    const sheets = new Map(),
-          faces  = new Map();
+    const src   = cssRoots.map(cssRoot => path.join(cssRoot, 'src/Global.css')).findLast(sheet => fs.existsSync(sheet)),
+          faces = new Map();
 
-    for (const cssRoot of cssRoots) {
-        if (!fs.existsSync(cssRoot)) continue;
-
-        for (const entry of fs.readdirSync(cssRoot, {withFileTypes: true})) {
-            const sheet = path.join(cssRoot, entry.name, 'Global.css');
-
-            entry.isDirectory() && fs.existsSync(sheet) && sheets.set(entry.name, sheet)
-        }
-    }
-
-    for (const [folder, sheet] of sheets) {
+    for (const [folder, sheet] of [...(src ? [['src', src]] : []), ...effectiveThemeGlobals(cssRoots)]) {
         postcss.parse(fs.readFileSync(sheet, 'utf8')).walkAtRules(/^font-face$/i, rule => {
             const decls = {};
 

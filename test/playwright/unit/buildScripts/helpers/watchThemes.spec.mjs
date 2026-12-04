@@ -181,7 +181,15 @@ test.describe('buildScripts/helpers/watchThemes (#15585)', () => {
 
         const serif = {'neo-theme-fog': {sans: ['resources/fonts/fog-serif/latin.woff2']}};
 
-        expect(fonts()).toEqual([serif, serif])
+        expect(fonts()).toEqual([serif, serif]);
+
+        // The faces live in src/Global.css: editing one there reaches both maps too
+        writeSource(root, 'src/Global.css', [face('Fog Sans'), face('Fog Serif').replace('latin.woff2', 'latin-v2.woff2')].join('\n'));
+        await handleThemeWatchEvent('change', 'src/Global.css', {logger, reconcile: reconcileFixture, repoRoot: root});
+
+        const serifV2 = {'neo-theme-fog': {sans: ['resources/fonts/fog-serif/latin-v2.woff2']}};
+
+        expect(fonts()).toEqual([serifV2, serifV2])
     });
 
     test('a content change copies the source, nesting kept, with a source map back to it', async () => {

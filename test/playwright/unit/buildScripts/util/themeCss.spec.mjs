@@ -159,6 +159,33 @@ test.describe('themeCss — resolveThemeFaces', () => {
         expect(resolveThemeFaces({cssRoots: [pkg, workspace], themes})).toEqual({'neo-theme-sea-dark': mono, 'neo-theme-sea-light': mono});
 
         [pkg, workspace].forEach(root => fs.rmSync(root, {recursive: true, force: true}))
+    });
+
+    test('reads the same faces whatever order the filesystem lists folders in', () => {
+        const root          = fs.mkdtempSync(path.join(os.tmpdir(), 'theme-faces-order-')),
+              {readdirSync} = fs,
+              themes        = {'neo-theme-sea-light': ['theme-sea'], 'neo-theme-tide-light': ['theme-tide']};
+
+        // Two folders declare one family, each with its own file
+        for (const name of ['sea', 'tide']) {
+            fs.mkdirSync(path.join(root, `theme-${name}`));
+            fs.writeFileSync(path.join(root, `theme-${name}/Global.css`),
+                `.neo-theme-${name}-light {--neo-font-family-sans: 'Brand Sans', sans-serif}\n` +
+                `@font-face {font-family: 'Brand Sans'; src: url('../../resources/fonts/brand-sans/${name}.woff2') format('woff2');}`)
+        }
+
+        const listed = resolveThemeFaces({cssRoots: [root], themes});
+
+        expect(listed['neo-theme-sea-light'].sans, 'both folders count').toHaveLength(2);
+
+        fs.readdirSync = (...args) => readdirSync(...args).reverse();
+
+        try {
+            expect(resolveThemeFaces({cssRoots: [root], themes})).toEqual(listed)
+        } finally {
+            fs.readdirSync = readdirSync;
+            fs.rmSync(root, {recursive: true, force: true})
+        }
     })
 });
 
