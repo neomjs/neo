@@ -174,6 +174,41 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         }
     });
 
+    test('a workspace build copies its own font family folders into every mode too, and its file replaces the engine\'s at the same path', () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-workspace-fonts-'));
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+            bugs   : {url: 'https://example.invalid'},
+            name   : 'demo-workspace',
+            version: '1.0.0'
+        }));
+        writeSource(root, 'apps/demo/Widget.css');
+
+        const engineFonts    = path.join(root, 'node_modules/neo.mjs/resources/fonts'),
+              workspaceFonts = path.join(root, 'resources/fonts');
+
+        fs.mkdirSync(path.join(engineFonts, 'source-sans-3'), {recursive: true});
+        fs.writeFileSync(path.join(engineFonts, 'source-sans-3/Face.woff2'), 'engine face', 'utf8');
+        fs.writeFileSync(path.join(engineFonts, 'source-sans-3/LICENSE.md'), 'engine license', 'utf8');
+
+        // A theme created in the workspace names its own face, and may ship a newer cut of an engine family
+        fs.mkdirSync(path.join(workspaceFonts, 'brand-sans'), {recursive: true});
+        fs.mkdirSync(path.join(workspaceFonts, 'source-sans-3'), {recursive: true});
+        fs.writeFileSync(path.join(workspaceFonts, 'brand-sans/Face.woff2'), 'brand face', 'utf8');
+        fs.writeFileSync(path.join(workspaceFonts, 'source-sans-3/Face.woff2'), 'workspace face', 'utf8');
+        fs.writeFileSync(path.join(workspaceFonts, 'Hero.otf'), 'app', 'utf8');
+
+        runBuild(root, 'all');
+
+        for (const mode of ['development', 'esm', 'production']) {
+            const fonts = path.join(root, 'dist', mode, 'resources/fonts');
+
+            expect(fs.readFileSync(path.join(fonts, 'brand-sans/Face.woff2'), 'utf8'), mode).toBe('brand face');
+            expect(fs.readFileSync(path.join(fonts, 'source-sans-3/Face.woff2'), 'utf8'), mode).toBe('workspace face');
+            expect(fs.readFileSync(path.join(fonts, 'source-sans-3/LICENSE.md'), 'utf8'), mode).toBe('engine license');
+            expect(fs.existsSync(path.join(fonts, 'Hero.otf')), mode).toBe(false)
+        }
+    });
+
     test('publishes the same effective hook manifest in source and all build modes', () => {
         root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-hooks-'));
         fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({name: 'demo-workspace', version: '1.0.0'}));
