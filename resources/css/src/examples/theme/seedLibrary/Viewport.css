@@ -125,6 +125,40 @@
     }
 }
 
+/* Below 1410px the ledger's columns no longer fit beside the slip: the slip takes its narrowest width, and the
+   ledger keeps Variety and Status locked while the columns between them scroll */
+@media (min-width: 760px) and (max-width: 1409px) {
+    .seed-library .seed-library-desk {
+        grid-template-columns: minmax(0, 1fr) 300px;
+    }
+}
+
+/* A short window keeps the slip's actions above the fold: the rule takes one line and the rhythm tightens */
+@media (min-width: 760px) and (max-height: 640px) {
+    .seed-library {
+        gap: 12px;
+        padding-block: 16px;
+
+        .seed-library-head {
+            padding-bottom: 10px;
+
+            h1 {
+                font-size: 2rem;
+            }
+        }
+
+        .seed-library-rule {
+            margin-top: 6px;
+            max-width: none;
+        }
+
+        .seed-library-slip {
+            gap: 8px;
+            padding: 14px 20px;
+        }
+    }
+}
+
 /* A phone does the acts first: the slip stands above the ledger, and the page scrolls */
 @media (max-width: 759px) {
     .seed-library {
