@@ -1,0 +1,274 @@
+import {test, expect}  from '@playwright/test';
+import {execFile}      from 'node:child_process';
+import path            from 'node:path';
+import {promisify}     from 'node:util';
+import {fileURLToPath} from 'node:url';
+
+const root    = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'),
+      execute = promisify(execFile);
+
+/**
+ * @summary Runs one case against the real app worker, with Main's `Stylesheet` addon replaced by a recorder that holds
+ * every `addThemeFiles` reply until the case settles it.
+ *
+ * Runs in a child process: the app worker is a singleton that installs its message handlers and console interceptor
+ * at module load. The case body sees the helpers below and writes its observations into `report`.
+ * @param {String} body
+ * @returns {Promise<Object>} The case's `report`
+ */
+async function runCase(body) {
+    const script = `
+        import Neo       from './src/Neo.mjs';
+        import * as core from './src/core/_export.mjs';
+        import {setup}   from './test/playwright/setup.mjs';
+
+        setup({appConfig: {name: 'ThemeRegistryTest'}, mockMain: false, neoConfig: {unitTestMode: true}});
+
+        globalThis.postMessage = () => {};
+        delete Neo.worker.App;
+
+        const
+            {default: app} = await import('./src/worker/App.mjs'),
+            report         = {},
+            calls          = [],
+            replies        = [],
+            // Long enough for a settled reply to run its bookkeeping
+            tick           = () => new Promise(resolve => setTimeout(resolve, 5));
+
+        Object.assign(app, {isSharedWorker: true, ports: [], promises: {}});
+        app.onRegisterRemote({className: 'Neo.main.addon.Stylesheet', destination: 'app', methods: ['addThemeFiles', 'setThemeMap'], origin: 'main'});
+
+        Object.assign(Neo.main.addon.Stylesheet, {
+            addThemeFiles: data => new Promise((resolve, reject) => {
+                calls.push(data);
+                replies.push({reject, resolve})
+            }),
+            setThemeMap: ({windowId}) => {calls.push({setThemeMap: windowId})}
+        });
+
+        // Answers every held reply, or fails it the way Main reports a sheet whose load failed
+        const settle = async (fail=false) => {
+            replies.splice(0).forEach(reply => fail ? reply.reject(new Error('Stylesheet failed to load')) : reply.resolve());
+            await tick()
+        };
+
+        // A window's registry as {mapClassName: {folder: state}}
+        const registry = windowId => Object.fromEntries([...app.themeRegistry.get(windowId) || []].map(([key, entries]) =>
+            [key, Object.fromEntries([...entries].map(([folder, {state}]) => [folder, state]))]));
+
+        Neo.appsByName = {Demo: [{appThemeFolder: 'palette'}]};
+
+        Neo.cssMap = {fileInfo: {
+            themes: {'neo-theme-light': ['theme-classic'], 'neo-theme-neo-dark': ['theme-neo']},
+            Neo   : {
+                Global   : ['src', 'theme-base', 'theme-classic', 'theme-neo'],
+                button   : {Base: ['src', 'theme-base', 'theme-classic', 'theme-neo']},
+                component: {Base: ['src', 'theme-classic', 'theme-neo']}
+            },
+            apps: {palette: {Card: ['src', 'theme-neo']}}
+        }};
+
+        Neo.windowConfigs = {bare: {themes: []}, blank: {themes: ['']}, main: {themes: ['neo-theme-light']}};
+
+        ${body}
+
+        console.log(JSON.stringify(report));
+        process.exit(0)
+    `;
+
+    const {stdout} = await execute(process.execPath, ['--input-type=module', '-e', script], {
+        cwd: root, encoding: 'utf8', timeout: 15000
+    });
+
+    return JSON.parse(stdout.trim().split('\n').at(-1))
+}
+
+/**
+ * @summary A window's theme registry: each class it holds, keyed by its theme-map key, with the state of every folder
+ * requested for it, so the window can load another theme for all of them at runtime.
+ */
+test.describe('Neo.worker.App theme registry', () => {
+    test('loading a second theme requests its folders for every class the window holds, and a class that mounts afterwards requests both', async () => {
+        const report = await runCase(`
+            app.initWindowThemes('main');
+            app.insertThemeFiles('main', null, 'Neo.component.Base');
+            report.boot = calls.splice(0);
+            await settle();
+
+            const load = app.loadThemeFiles('main', 'neo-theme-neo-dark');
+            report.load = calls.splice(0);
+            await settle();
+            await load;
+
+            app.insertThemeFiles('main', null, 'Neo.button.Base');
+            report.mount = calls.splice(0)
+        `);
+
+        expect(report).toEqual({
+            boot: [
+                {setThemeMap: 'main'},
+                {className: 'Neo.Global',         folders: ['src', 'theme-base', 'theme-classic'], themes: ['neo-theme-light'], windowId: 'main'},
+                {className: 'Neo.component.Base', folders: ['src', 'theme-classic'],               themes: ['neo-theme-light'], windowId: 'main'}
+            ],
+            load: [
+                {className: 'Neo.Global',         folders: ['theme-neo'], themes: ['neo-theme-neo-dark'], windowId: 'main'},
+                {className: 'Neo.component.Base', folders: ['theme-neo'], themes: ['neo-theme-neo-dark'], windowId: 'main'}
+            ],
+            mount: [{
+                className: 'Neo.button.Base',
+                folders  : ['src', 'theme-base', 'theme-classic', 'theme-neo'],
+                themes   : ['neo-theme-light', 'neo-theme-neo-dark'],
+                windowId : 'main'
+            }]
+        })
+    });
+
+    test('a failed load leaves no entry and does not admit its theme, and loading the theme again requests it again', async () => {
+        const report = await runCase(`
+            app.initWindowThemes('main');
+            await settle();
+            calls.splice(0);
+
+            const first = app.loadThemeFiles('main', 'neo-theme-neo-dark').then(() => 'resolved', error => error.message);
+            await settle(true);
+            report.first    = await first;
+            report.failed   = registry('main');
+            report.admitted = app.getWindowThemes('main');
+            report.loading  = app.countLoadingThemeFiles;
+            calls.splice(0);
+
+            const second = app.loadThemeFiles('main', 'neo-theme-neo-dark');
+            report.retry = calls.splice(0);
+            await settle();
+            await second;
+            report.loaded   = registry('main');
+            report.readmitted = app.getWindowThemes('main')
+        `);
+
+        expect(report).toEqual({
+            first     : 'Stylesheet failed to load',
+            failed    : {'Neo.Global': {src: 'loaded', 'theme-base': 'loaded', 'theme-classic': 'loaded'}},
+            admitted  : ['neo-theme-light'],
+            loading   : 0,
+            retry     : [{className: 'Neo.Global', folders: ['theme-neo'], themes: ['neo-theme-neo-dark'], windowId: 'main'}],
+            loaded    : {'Neo.Global': {src: 'loaded', 'theme-base': 'loaded', 'theme-classic': 'loaded', 'theme-neo': 'loaded'}},
+            readmitted: ['neo-theme-light', 'neo-theme-neo-dark']
+        })
+    });
+
+    test('a failed boot sheet reports once and leaves no entry, so loading its listed theme requests it again', async () => {
+        const report = await runCase(`
+            process.on('unhandledRejection', reason => {(report.unhandled ??= []).push(reason.message)});
+
+            app.initWindowThemes('main');
+            calls.splice(0);
+            await settle(true);
+            report.failed  = registry('main');
+            report.loading = app.countLoadingThemeFiles;
+
+            const load = app.loadThemeFiles('main', 'neo-theme-light');
+            report.retry = calls.splice(0);
+            await settle();
+            await load;
+            report.loaded = registry('main')
+        `);
+
+        expect(report).toEqual({
+            unhandled: ['Stylesheet failed to load'],
+            failed   : {'Neo.Global': {}},
+            loading  : 0,
+            retry    : [{className: 'Neo.Global', folders: ['src', 'theme-base', 'theme-classic'], themes: ['neo-theme-light'], windowId: 'main'}],
+            loaded   : {'Neo.Global': {src: 'loaded', 'theme-base': 'loaded', 'theme-classic': 'loaded'}}
+        })
+    });
+
+    test('a load whose sheets are loaded asks Main nothing, and concurrent loads of one theme share its requests', async () => {
+        const report = await runCase(`
+            app.initWindowThemes('main');
+            app.insertThemeFiles('main', null, 'Neo.component.Base');
+            await settle();
+            calls.splice(0);
+
+            await app.loadThemeFiles('main', 'neo-theme-light');
+            report.loaded = calls.splice(0);
+
+            const loads = [app.loadThemeFiles('main', 'neo-theme-neo-dark'), app.loadThemeFiles('main', 'neo-theme-neo-dark')];
+            report.joined  = calls.splice(0).map(({className}) => className);
+            report.pending = registry('main');
+            report.loading = app.countLoadingThemeFiles;
+            await settle();
+            await Promise.all(loads);
+            report.settled = app.countLoadingThemeFiles
+        `);
+
+        expect(report).toEqual({
+            loaded : [],
+            joined : ['Neo.Global', 'Neo.component.Base'],
+            pending: {
+                'Neo.Global'        : {src: 'loaded', 'theme-base': 'loaded', 'theme-classic': 'loaded', 'theme-neo': 'pending'},
+                'Neo.component.Base': {src: 'loaded', 'theme-classic': 'loaded', 'theme-neo': 'pending'}
+            },
+            loading: 2,
+            settled: 0
+        })
+    });
+
+    test('a window without themes boots no sheet and loads a theme at runtime; a blank first theme boots as before', async () => {
+        const report = await runCase(`
+            app.initWindowThemes('bare');
+            app.insertThemeFiles('bare', null, 'Neo.button.Base');
+            report.boot       = calls.splice(0);
+            report.registered = [...app.themeRegistry.get('bare').keys()];
+
+            const load = app.loadThemeFiles('bare', 'neo-theme-neo-dark');
+            report.load = calls.splice(0);
+            await settle();
+            await load;
+            report.loading = app.countLoadingThemeFiles;
+
+            app.initWindowThemes('blank');
+            app.insertThemeFiles('blank', null, 'Neo.button.Base');
+            report.blank = calls.splice(0)
+        `);
+
+        expect(report).toEqual({
+            boot      : [{setThemeMap: 'bare'}],
+            registered: ['Neo.Global', 'Neo.button.Base'],
+            load      : [
+                {className: 'Neo.Global',      folders: ['src', 'theme-base', 'theme-neo'], themes: ['neo-theme-neo-dark'], windowId: 'bare'},
+                {className: 'Neo.button.Base', folders: ['src', 'theme-base', 'theme-neo'], themes: ['neo-theme-neo-dark'], windowId: 'bare'}
+            ],
+            loading: 0,
+            blank  : [
+                {setThemeMap: 'blank'},
+                {className: 'Neo.button.Base', folders: ['src', 'theme-base'], themes: [''], windowId: 'blank'}
+            ]
+        })
+    });
+
+    test('entries are keyed by window, theme-map key and folder, and closing the window drops them', async () => {
+        const report = await runCase(`
+            app.initWindowThemes('main');
+            app.insertThemeFiles('main', null, 'Demo.view.Card');
+            report.keys     = [...app.themeRegistry.keys()];
+            report.registry = registry('main');
+            await settle();
+
+            const load = app.loadThemeFiles('main', 'neo-theme-neo-dark');
+            await settle();
+            await load;
+
+            app.reapWindow('main');
+            report.reaped = {registry: app.themeRegistry.has('main'), runtimeThemes: app.runtimeThemes.has('main')}
+        `);
+
+        expect(report).toEqual({
+            keys    : ['main'],
+            registry: {
+                'Neo.Global'       : {src: 'pending', 'theme-base': 'pending', 'theme-classic': 'pending'},
+                'apps.palette.Card': {src: 'pending'}
+            },
+            reaped: {registry: false, runtimeThemes: false}
+        })
+    })
+});
