@@ -16,6 +16,30 @@ test.describe('Workstation theme projection', () => {
         {name: 'light',   query: '?theme=neo-theme-blue-slate-light', scheme: 'light', action: 'Dark mode',  icon: 'moon'}
     ]) {
         test(`a cold ${name} launch offers the opposite theme`, async ({page}) => {
+            const sheets = [];
+
+            page.on('request', request => {
+                const {pathname} = new URL(request.url());
+
+                /\/css\/theme-[\w-]+\//.test(pathname) && sheets.push(pathname)
+            });
+
+            // Every theme class the body carries from the first script on
+            await page.addInitScript(() => {
+                const seen   = globalThis.bodyThemes = [],
+                      record = () => {
+                          const themes = [...document.body.classList].filter(cls => cls.startsWith('neo-theme-')).join(' ');
+
+                          themes && seen.at(-1) !== themes && seen.push(themes)
+                      },
+                      watch  = () => {
+                          record();
+                          new MutationObserver(record).observe(document.body, {attributeFilter: ['class']})
+                      };
+
+                document.body ? watch() : document.addEventListener('DOMContentLoaded', watch, {once: true})
+            });
+
             await page.goto(`${APP}${query}`);
 
             const viewport = page.locator('.workstation-viewport'),
@@ -24,9 +48,20 @@ test.describe('Workstation theme projection', () => {
             await expect(viewport).toHaveClass(new RegExp(`\\bneo-theme-blue-slate-${scheme}\\b`));
             await expect(toggle.locator(`.fa-${icon}`)).toBeVisible();
 
+            // The carried theme paints from the first frame on, and boot fetches each of its sheets once
+            expect(await page.evaluate(() => globalThis.bodyThemes)).toEqual([`neo-theme-blue-slate-${scheme}`]);
+            expect(sheets.every(sheet => /\/css\/theme-(base|blue-slate)\//.test(sheet)), 'no other theme').toBe(true);
+            expect(sheets).toEqual([...new Set(sheets)]);
+
             if (scheme === 'light') {
+                const surface = () => viewport.evaluate(el => getComputedStyle(el).backgroundColor),
+                      light   = await surface();
+
                 await toggle.click();
                 await expect(viewport).toHaveClass(/\bneo-theme-blue-slate-dark\b/);
+                // Boot admitted only the light scheme: the dark one loads on the toggle and repaints the surface
+                await expect.poll(surface).not.toBe(light);
+                await expect(page.locator('body')).toHaveClass(/\bneo-theme-blue-slate-dark\b/);
 
                 const lightAction = page.getByRole('button', {name: 'Light mode', exact: true});
 
