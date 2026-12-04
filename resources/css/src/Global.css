@@ -1080,6 +1080,14 @@ mark {
     color           : var(--neo-global-selection-color, revert);
 }
 
+/* Gecko resolves native selection on the originating element. */
+@-moz-document url-prefix() {
+    ::selection {
+        background-color: var(--neo-global-selection-background-color, revert);
+        color           : var(--neo-global-selection-color, revert);
+    }
+}
+
 html, .neo-body-viewport {
     align-items    : center;
     display        : flex;
