@@ -3,6 +3,7 @@
     --neo-portal-footer-background-color             : var(--neo-color-background-surface);
     --neo-portal-footer-color                        : var(--neo-color-text-default);
     --neo-portal-footer-button-background-color-hover: var(--neo-color-background-neutral-hover);
+    --neo-portal-footer-heading-color                : initial; /* a heading takes the muted colour unless a theme sets one */
     --neo-portal-footer-highlight-color              : var(--neo-color-text-accent);
     --neo-portal-footer-version-opacity              : 0.6;
 }
