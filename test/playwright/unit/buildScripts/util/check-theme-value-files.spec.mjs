@@ -88,7 +88,7 @@ test.describe('check-theme-value-files.mjs — theme value-only guard and map re
         expect(failures.some(msg => msg.includes('custom-skin/Global.css') && msg.includes('top-level property'))).toBe(true)
     });
 
-    test('accepts @font-face in a theme Global.css after its variables, for any family its font-family roles name', () => {
+    test('accepts @font-face in a theme Global.css after its variables, for any family its font-family roles name as CSS reads them', () => {
         const cssRoot = plant({
             'custom-skin/Global.css': [
                 ':where(.neo-theme-custom) {',
@@ -96,6 +96,15 @@ test.describe('check-theme-value-files.mjs — theme value-only guard and map re
                 '}',
                 "@font-face { font-family: 'Inter Display'; src: url('../fonts/Inter/Inter.woff2') format('woff2'); }",
                 '@font-face { font-family: "source sans 3"; src: url("../fonts/SourceSans3/SourceSans3.woff2"); }'
+            ].join('\n'),
+            // A quoted name keeps its comma, and an unquoted one collapses its spaces
+            'comma-skin/Global.css': [
+                ':where(.neo-theme-comma) {',
+                "    --neo-font-family-sans: 'Brand, Sans', sans-serif;",
+                '    --neo-font-family-mono: Brand   Mono, monospace;',
+                '}',
+                "@font-face { font-family: 'Brand, Sans'; src: url('../fonts/brand/sans.woff2') format('woff2'); }",
+                "@font-face { font-family: 'Brand Mono'; src: url('../fonts/brand/mono.woff2') format('woff2'); }"
             ].join('\n')
         });
 

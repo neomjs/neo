@@ -188,20 +188,25 @@ export function findFaceViolations(file, themeGlobal) {
     const
         root       = postcss.parse(source, {from: file}),
         isFace     = node => node.type === 'atrule' && node.name.toLowerCase() === 'font-face',
-        unquote    = value => value.trim().replace(/^(['"])(.*)\1$/, '$2').toLowerCase(),
+        // A family name as CSS compares it: quoted as written, unquoted with its spaces collapsed, in any case
+        familyName = value => {
+            const name = value.trim();
+
+            return (/^(['"]).*\1$/s.test(name) ? name.slice(1, -1) : name.replace(/\s+/g, ' ')).toLowerCase()
+        },
         nodes      = root.nodes.filter(node => node.type !== 'comment'),
         lastValues = nodes.findLastIndex(node => !isFace(node)),
         families   = new Set(),
         violations = [];
 
     root.walkDecls(/^--neo-font-family-/, ({value}) => {
-        value.split(',').forEach(family => families.add(unquote(family)))
+        postcss.list.comma(value).forEach(name => families.add(familyName(name)))
     });
 
     root.walkAtRules(/^font-face$/i, face => {
         let family = '';
 
-        face.walkDecls(/^font-family$/i, ({value}) => {family = unquote(value)});
+        face.walkDecls(/^font-family$/i, ({value}) => {family = familyName(value)});
 
         const reason =
             !themeGlobal                     ? "only a theme folder's Global.css declares faces" :
