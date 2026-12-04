@@ -1,0 +1,198 @@
+import {expect, test} from '@playwright/test';
+
+const route = '/examples/theme/middleWatch/index.html';
+
+/** @summary The grid row of one thread. */
+const row = (page, title) => page.locator('.mw-threads .neo-grid-row', {hasText: title});
+
+/** @summary A form field of the record pane by the record field it edits. */
+const field = (page, name) => page.locator(`.mw-record :is(input, textarea)[name="${name}"]`);
+
+/**
+ * @summary Paints each selector's computed colour on a canvas and reports whether blue is its strongest channel.
+ * A canvas reads any CSS colour the same way, whether the theme wrote it as `oklch()` or as a hex value.
+ */
+async function isBlue(page, targets) {
+    return page.evaluate(list => {
+        const context = Object.assign(document.createElement('canvas'), {height: 1, width: 1}).getContext('2d');
+
+        return Object.fromEntries(list.map(([name, selector, property, pseudo]) => {
+            const node = document.querySelector(selector);
+
+            context.clearRect(0, 0, 1, 1);
+            context.fillStyle = getComputedStyle(node, pseudo || null)[property];
+            context.fillRect(0, 0, 1, 1);
+
+            const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+
+            return [name, blue > red + 16 && blue > green + 16]
+        }))
+    }, targets)
+}
+
+/** @summary What the theme paints with its thread, and the one place it paints with its mark. */
+async function expectOnlyTheFocusRingBlue(page) {
+    const focused = ['focused field', '.mw-record input[name="heldBy"]', 'borderTopColor'];
+
+    await field(page, 'heldBy').focus();
+    // The field's focus state arrives from the app worker, and its edge eases into the colour
+    await expect.poll(async () => (await isBlue(page, [focused]))['focused field']).toBe(true);
+
+    expect(await isBlue(page, [
+        focused,
+        ['lit pane jamb',  '.mw-pane.mw-lit',                                       'borderLeftColor'],
+        ['selected row',   '.mw-threads .neo-grid-row.neo-selected .neo-grid-cell', 'backgroundColor'],
+        ['selected bar',   '.mw-watch .neo-timeline-bar-highlighted',               'backgroundColor', '::before'],
+        ['mark',           '.mw-mark',                                              'backgroundColor'],
+        ['primary action', '.mw-handover',                                          'backgroundColor'],
+        ['hint',           '.mw-hint',                                              'color'],
+        ['heading',        '.mw-record-title',                                      'color']
+    ])).toEqual({
+        'focused field' : true,
+        'lit pane jamb' : false,
+        'selected row'  : false,
+        'selected bar'  : false,
+        'mark'          : false,
+        'primary action': false,
+        'hint'          : false,
+        'heading'       : false
+    })
+}
+
+test('an edit stays open until its thread is tied', async ({page}) => {
+    await page.goto(route);
+
+    const fog  = row(page, 'Fog bank ahead'),
+          next = fog.locator('[data-field="nextCheck"]'),
+          hint = page.locator('.mw-hint');
+
+    // The watch opens at 03:12 with one value changed and not kept yet
+    await expect(page.locator('.mw-threads .neo-is-modified')).toHaveCount(1);
+    await expect(hint).toHaveText('One value open here: next check, was 04:10');
+
+    // A grid cell
+    await next.dblclick();
+    await page.locator('.neo-grid-editor input').fill('03:40');
+    await page.keyboard.press('Enter');
+    await expect(next).toHaveText('03:40');
+    await expect(next).toHaveClass(/neo-is-modified/);
+
+    // The record pane shows the same thread, and its field is dirty with it
+    await expect(page.locator('.mw-record-title')).toHaveText('Fog bank ahead');
+    await expect(field(page, 'nextCheck')).toHaveValue('03:40');
+    await expect(page.locator('.mw-record .neo-is-dirty')).toHaveCount(1);
+    await expect(hint).toHaveText('One value open here: next check, was 03:30');
+
+    // A form field
+    await field(page, 'planned').fill('Fog signal at 1.5 nm');
+    await expect(page.locator('.mw-record .neo-is-dirty')).toHaveCount(2);
+    await expect(hint).toHaveText('2 values open here: next check, planned');
+
+    await page.getByRole('button', {name: 'Tie this thread'}).click();
+
+    await expect(fog).toHaveClass(/mw-tied/);
+    await expect(fog.locator('.neo-is-modified')).toHaveCount(0);
+    await expect(page.locator('.mw-record .neo-is-dirty')).toHaveCount(0);
+    await expect(hint).toHaveText('Tied at 03:12. Nothing open here.');
+    await expect(page.locator('.mw-kept .neo-list-item')).toHaveCount(6);
+    await expect(page.locator('.mw-kept .neo-list-item').first()).toHaveText('03:12Fog bank ahead');
+    await expect(page.locator('.mw-pane .mw-count').first()).toHaveText('5 open · 2 carried over · 6 tied');
+
+    // The edit of the other thread is still open
+    await expect(page.locator('.mw-threads .neo-is-modified')).toHaveCount(1)
+});
+
+test('choosing Tied in the record ties the thread at the time on the clock', async ({page}) => {
+    await page.goto(route);
+
+    await page.locator('.mw-record .neo-combobox .neo-field-trigger').click();
+    await page.getByRole('option', {name: 'Tied'}).click();
+
+    await expect(page.locator('.mw-record-kicker')).toHaveText('Engine room · tied at 03:12');
+    await expect(row(page, 'Port generator: oil pressure')).toHaveClass(/mw-tied/);
+    await expect(page.locator('.mw-kept .neo-list-item').first()).toHaveText('03:12Port generator: oil pressure');
+    await expect(page.locator('.mw-threads .neo-is-modified')).toHaveCount(0);
+    await expect(page.getByRole('button', {name: 'Tie this thread'})).toBeDisabled()
+});
+
+test('handing over keeps what is open and turns the night into day', async ({page}) => {
+    await page.goto(route);
+
+    const desk = page.locator('.middle-watch'),
+          kept = page.locator('.mw-kept .neo-list-item');
+
+    await expect(desk).toHaveClass(/neo-theme-mnemosyne-dark/);
+    await field(page, 'heldBy').fill('Third engineer');
+    await expect(page.locator('.mw-record .neo-is-dirty')).toHaveCount(2);
+
+    const keptTonight = await kept.allTextContents();
+
+    await page.getByRole('button', {name: 'Hand over the watch'}).click();
+
+    await expect(desk).toHaveClass(/neo-theme-mnemosyne-light/);
+    await expect(page.locator('.mw-title')).toHaveText('Morning Watch');
+    await expect(page.locator('.mw-clock')).toHaveText('04:00');
+    await expect(page.locator('.mw-threads .neo-is-modified')).toHaveCount(0);
+    await expect(page.locator('.mw-record .neo-is-dirty')).toHaveCount(0);
+
+    // The same records: the selected thread, its values and what was kept
+    await expect(row(page, 'Port generator: oil pressure')).toHaveClass(/neo-selected/);
+    await expect(page.locator('.mw-record-title')).toHaveText('Port generator: oil pressure');
+    await expect(field(page, 'heldBy')).toHaveValue('Third engineer');
+    await expect(field(page, 'nextCheck')).toHaveValue('03:30');
+    await expect(kept).toHaveText(keptTonight);
+
+    // The watch is over: no hour is still to stand
+    await expect(page.locator('.mw-watch .neo-timeline-now')).toHaveCount(0);
+    await expectOnlyTheFocusRingBlue(page);
+
+    await page.getByRole('button', {name: 'Accept the watch'}).click();
+
+    await expect(desk).toHaveClass(/neo-theme-mnemosyne-dark/);
+    await expect(page.locator('.mw-title')).toHaveText('Middle Watch');
+    await expect(field(page, 'heldBy')).toHaveValue('Third engineer')
+});
+
+test('the pane you are in is the only lit one, and only the focus ring is blue', async ({page}) => {
+    await page.goto(route);
+
+    const lit = page.locator('.mw-pane.mw-lit');
+
+    await expect(lit).toHaveCount(1);
+    await expect(lit).toHaveClass(/mw-record/);
+
+    // By pointer
+    await row(page, 'Fuel transfer to the day tank').click();
+    await expect(lit).toHaveCount(1);
+    await expect(lit.locator('.mw-threads')).toHaveCount(1);
+    await expect(page.locator('.mw-record-title')).toHaveText('Fuel transfer to the day tank');
+
+    // By keyboard: focus enters the watch, and Enter on a bar selects its thread
+    await page.locator('.mw-watch .neo-timeline-bar[data-event-id="deck-2"]').focus();
+    await expect(lit).toHaveCount(1);
+    await expect(lit.locator('.mw-watch')).toHaveCount(1);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.mw-record-title')).toHaveText('Reefer 14: supply air');
+    await expect(row(page, 'Reefer 14: supply air')).toHaveClass(/neo-selected/);
+
+    await expectOnlyTheFocusRingBlue(page);
+    await expect(lit).toHaveCount(1);
+    await expect(lit).toHaveClass(/mw-record/)
+});
+
+test('at phone width the desk stacks and a thread is still edited and tied', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto(route);
+
+    await expect(page.locator('.mw-record-title')).toHaveText('Port generator: oil pressure');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    expect(await page.locator('.mw-threads').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+
+    await field(page, 'reading').fill('2.6');
+    await expect(page.locator('.mw-hint')).toHaveText('2 values open here: next check, reading');
+    await expect(page.locator('.mw-log .neo-list-item').nth(1)).toContainText('03:12Reading, under the limit');
+
+    await page.getByRole('button', {name: 'Tie this thread'}).click();
+    await expect(row(page, 'Port generator: oil pressure')).toHaveClass(/mw-tied/);
+    await expect(page.locator('.mw-threads .neo-is-modified')).toHaveCount(0)
+});

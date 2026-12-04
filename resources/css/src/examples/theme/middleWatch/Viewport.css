@@ -1,0 +1,523 @@
+.middle-watch {
+    background           : var(--neo-watch-background-color);
+    color                : var(--neo-watch-color);
+    display              : grid;
+    font-variant-numeric : tabular-nums;
+    grid-template-rows   : auto minmax(0, 1fr);
+    overflow             : auto;
+
+    /* A grid, a list and a time axis sit on the desk's panes and bring no surface of their own */
+    --neo-grid-container-cell-background-color     : transparent;
+    --neo-grid-container-cell-background-color-even: transparent;
+    --neo-grid-header-button-background-color      : transparent;
+    --neo-grid-header-button-border-right-color    : transparent;
+    --neo-grid-header-button-padding               : 0 8px;
+    --neo-grid-header-toolbar-background-color     : transparent;
+    --neo-list-container-background-color          : transparent;
+    --neo-list-item-background-color               : transparent;
+    --neo-list-item-background-color-hover         : transparent;
+    --neo-timeline-header-background               : transparent;
+
+    h1,
+    h2,
+    h3 {
+        color      : var(--neo-watch-strong-color);
+        font-family: var(--neo-watch-display-font-family);
+        font-weight: 500;
+        margin     : 0;
+    }
+
+    .mw-caps,
+    .mw-watch .neo-grid-cell[data-field="lane"],
+    .neo-grid-header-button .neo-button-text,
+    .neo-textfield-label {
+        color         : var(--neo-watch-caps-color);
+        font-size     : 11px;
+        font-weight   : 500;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+    }
+
+    /* Nothing here is sorted: a header names its column and offers no glyph */
+    .neo-grid-header-button .neo-button-glyph {
+        display: none;
+    }
+
+    /* The header is part of the wall */
+    .mw-header {
+        align-items: center;
+        background : transparent;
+        display    : flex;
+        flex-wrap  : wrap;
+        gap        : 6px 18px;
+        min-height : 60px;
+        padding    : 8px 20px;
+
+        .mw-mark {
+            background-color: var(--neo-watch-mark-color);
+            height          : 26px;
+            mask            : url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M1 18C7 18 13 16 14 11C15 6 9 4 7 8C5 12 10 18 25 18'/%3E%3C/svg%3E") center / contain no-repeat;
+            width           : 26px;
+        }
+
+        .mw-title {
+            font-size     : 22px;
+            letter-spacing: -.01em;
+            line-height   : 1;
+        }
+
+        .mw-clock {
+            color      : var(--neo-watch-strong-color);
+            font-family: var(--neo-watch-display-font-family);
+            font-size  : 26px;
+            font-weight: 500;
+            line-height: 1;
+            margin-left: auto;
+        }
+
+        .mw-relief {
+            color    : var(--neo-watch-muted-color);
+            font-size: 13px;
+        }
+
+        .neo-button {
+            margin: 0;
+        }
+    }
+
+    .mw-desk {
+        background           : transparent;
+        display              : grid;
+        gap                  : 12px;
+        grid-template-columns: 430px minmax(0, 1fr) 372px;
+        min-height           : 0;
+        padding              : 0 16px 16px;
+    }
+
+    .mw-side {
+        background        : transparent;
+        display           : grid;
+        gap               : 12px;
+        grid-template-rows: auto minmax(0, 1fr);
+        min-height        : 0;
+    }
+
+    /* A pane at rest, and the one you are in */
+    .mw-pane {
+        background    : var(--neo-watch-pane-background-color);
+        border        : 1px solid var(--neo-watch-pane-border-color);
+        border-radius : var(--neo-watch-pane-border-radius);
+        display       : flex;
+        flex-direction: column;
+        min-height    : 0;
+        min-width     : 0;
+        overflow      : hidden;
+
+        &.mw-lit {
+            background         : var(--neo-watch-pane-background-color-lit);
+            border-inline-color: var(--neo-watch-pane-border-inline-color-lit);
+            border-radius      : var(--neo-watch-pane-border-radius-lit);
+            box-shadow         : var(--neo-watch-pane-box-shadow-lit);
+        }
+    }
+
+    .mw-head {
+        align-items: baseline;
+        background : transparent;
+        display    : flex;
+        flex       : none;
+        gap        : 10px;
+        padding    : 14px 16px 10px;
+
+        h2 {
+            font-size  : 17px;
+            line-height: 1.2;
+            white-space: nowrap;
+        }
+
+        .mw-count {
+            color        : var(--neo-watch-subtle-color);
+            font-size    : 13px;
+            margin-left  : auto;
+            min-width    : 0;
+            overflow     : hidden;
+            text-overflow: ellipsis;
+            white-space  : nowrap;
+        }
+    }
+
+    /* The open threads */
+    .mw-threads {
+        flex      : 1;
+        min-height: 0;
+
+        /* An area's row is its name, and its quiet sentence while nothing below it is open */
+        .mw-area {
+            .neo-grid-cell[data-field="label"] {
+                min-width: 100%;
+            }
+
+            .neo-grid-cell:not([data-field="label"]) {
+                display: none;
+            }
+
+            .neo-tree-content {
+                color         : var(--neo-watch-caps-color);
+                font-size     : 11px;
+                font-weight   : 500;
+                letter-spacing: .08em;
+                text-transform: uppercase;
+            }
+        }
+
+        .mw-quiet {
+            font-size     : 13px;
+            font-style    : italic;
+            font-weight   : 400;
+            letter-spacing: 0;
+            margin-left   : 14px;
+            text-transform: none;
+        }
+
+        .mw-tied .neo-grid-cell {
+            color: var(--neo-watch-thread-color-tied);
+        }
+
+        .neo-grid-row.neo-selected .neo-grid-cell[data-field="label"] {
+            box-shadow: inset 2px 0 0 var(--neo-watch-thread-marker-color-selected);
+        }
+    }
+
+    /* The thread's record */
+    .mw-record {
+        overflow-y: auto;
+        padding   : 18px 26px;
+
+        .mw-record-title {
+            font-size     : 27px;
+            letter-spacing: -.015em;
+            line-height   : 1.2;
+            margin        : 6px 0 4px;
+        }
+
+        .mw-record-meta {
+            color    : var(--neo-watch-muted-color);
+            font-size: 13.5px;
+        }
+
+        .mw-form {
+            align-items          : end;
+            background           : transparent;
+            display              : grid;
+            flex                 : none;
+            gap                  : 14px 18px;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            padding-top          : 18px;
+
+            .neo-textfield {
+                margin: 0;
+            }
+        }
+
+        .mw-two {
+            background           : transparent;
+            display              : grid;
+            flex                 : none;
+            gap                  : 18px;
+            grid-template-columns: minmax(0, 1fr) 268px;
+            padding-top          : 14px;
+
+            .mw-note {
+                margin: 0;
+
+                textarea {
+                    min-height: 88px;
+                }
+            }
+        }
+
+        .mw-trend {
+            align-content: start;
+            background   : transparent;
+            display      : grid;
+            gap          : 4px;
+        }
+
+        .mw-trend-card {
+            background   : transparent;
+            border       : 1px solid var(--neo-watch-field-border-color);
+            border-radius: var(--neo-watch-field-border-radius);
+            height       : 104px;
+            position     : relative;
+        }
+
+        .mw-trend-chart {
+            inset   : 0;
+            position: absolute;
+
+            svg {
+                display: block;
+                height : 100%;
+                width  : 100%;
+            }
+
+            .mw-trend-rule {
+                stroke          : var(--neo-watch-subtle-color);
+                stroke-dasharray: 3 4;
+                stroke-width    : 1px;
+                vector-effect   : non-scaling-stroke;
+            }
+
+            .mw-trend-line {
+                fill           : none;
+                stroke         : var(--neo-watch-thread-marker-color-selected);
+                stroke-linejoin: round;
+                stroke-width   : 1.6px;
+                vector-effect  : non-scaling-stroke;
+            }
+
+            .mw-trend-dot {
+                stroke        : var(--neo-watch-thread-marker-color-selected);
+                stroke-linecap: round;
+                stroke-width  : 4.5px;
+                vector-effect : non-scaling-stroke;
+
+                &.mw-trend-dot-last {
+                    stroke      : var(--neo-watch-bar-background-color-selected);
+                    stroke-width: 7px;
+                }
+            }
+        }
+
+        .mw-trend-last {
+            color      : var(--neo-watch-strong-color);
+            font-family: var(--neo-watch-display-font-family);
+            font-size  : 20px;
+            font-weight: 500;
+            line-height: 1;
+            position   : absolute;
+            right      : 10px;
+            top        : 8px;
+
+            &.mw-breached {
+                color: var(--neo-watch-breached-color);
+            }
+        }
+
+        .mw-trend-limit {
+            bottom   : 5px;
+            color    : var(--neo-watch-subtle-color);
+            font-size: 12px;
+            left     : 10px;
+            position : absolute;
+        }
+
+        .mw-actions {
+            align-items: center;
+            background : transparent;
+            display    : flex;
+            flex       : none;
+            flex-wrap  : wrap;
+            gap        : 10px;
+            padding-top: 14px;
+
+            .neo-button {
+                margin: 0;
+            }
+
+            .mw-hint {
+                color      : var(--neo-watch-hint-color);
+                font-size  : 13px;
+                margin-left: auto;
+            }
+        }
+    }
+
+    /* A log is read, not operated */
+    .mw-log {
+        flex   : 1 0 auto;
+        margin : 16px 0 0;
+        padding: 0;
+
+        .neo-list-item {
+            border-top           : 1px solid var(--neo-watch-rule-border-color-subtle);
+            cursor               : default;
+            display              : grid;
+            gap                  : 0 8px;
+            grid-template-columns: 52px minmax(0, 1fr) auto;
+            padding              : 6px 0;
+
+            &:first-child {
+                border-top-color: var(--neo-watch-rule-border-color);
+            }
+
+            &.mw-next {
+                color     : var(--neo-watch-subtle-color);
+                font-style: italic;
+            }
+        }
+
+        .mw-log-time {
+            color: var(--neo-watch-muted-color);
+        }
+
+        .mw-log-text {
+            overflow-wrap: anywhere;
+            white-space  : normal;
+        }
+
+        .mw-log-value {
+            color      : var(--neo-watch-strong-color);
+            font-family: var(--neo-watch-display-font-family);
+            text-align : right;
+
+            &.mw-breached {
+                color: var(--neo-watch-breached-color);
+            }
+        }
+    }
+
+    /* The watch: a thread is a thin line on its lane, and the selected one is lit */
+    .mw-watch {
+        flex  : none;
+        height: 302px;
+
+        /* The body's line marks now; in the header the current hour is named by its colour */
+        .neo-grid-header-toolbar .neo-timeline-now {
+            display: none;
+        }
+
+        --neo-timeline-bar-background              : transparent;
+        --neo-timeline-bar-border-color            : transparent;
+        --neo-timeline-bar-border-color-hover      : transparent;
+        --neo-timeline-bar-box-shadow              : none;
+        --neo-timeline-bar-highlighted-border-color: transparent;
+
+        .neo-timeline-bar {
+            cursor : pointer;
+            padding: 0;
+
+            &::before {
+                background   : var(--neo-watch-bar-background-color);
+                border-radius: 2px;
+                content      : '';
+                height       : 9px;
+                left         : 0;
+                position     : absolute;
+                right        : 0;
+                top          : calc(50% - 4.5px);
+            }
+
+            &.mw-bar-carried::before {
+                background   : var(--neo-watch-bar-background-color-carried);
+                border-radius: 0;
+                height       : 3px;
+                top          : calc(50% - 1.5px);
+            }
+
+            &.mw-bar-tied::before {
+                background: var(--neo-watch-bar-background-color-tied);
+            }
+
+            &.neo-timeline-bar-highlighted::before {
+                background: var(--neo-watch-bar-background-color-selected);
+            }
+
+            .neo-timeline-bar-label {
+                display: none;
+            }
+        }
+
+        /* The hours not yet stood are the wall */
+        .neo-timeline-cell .neo-timeline-now::after {
+            background    : var(--neo-watch-future-background-color);
+            bottom        : 0;
+            content       : '';
+            left          : 100%;
+            opacity       : .8;
+            pointer-events: none;
+            position      : absolute;
+            top           : 0;
+            width         : 100vw;
+        }
+    }
+
+    /* Kept tonight */
+    .mw-kept {
+        flex     : none;
+        font-size: 13.5px;
+        margin   : 0;
+        padding  : 0 16px;
+
+        .neo-list-item {
+            align-items          : baseline;
+            border-top           : 1px solid var(--neo-watch-rule-border-color-subtle);
+            color                : var(--neo-watch-thread-color-tied);
+            cursor               : default;
+            display              : grid;
+            grid-template-columns: 22px 46px minmax(0, 1fr);
+            padding              : 7px 0;
+
+            &:first-child {
+                border-top-color: var(--neo-watch-rule-border-color);
+            }
+        }
+
+        .mw-knot {
+            background-color: currentColor;
+            height          : 11px;
+            mask            : url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 22' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M1 16C7 16 13 14 14 9C15 4 9 2 7 6C5 10 10 16 25 16'/%3E%3C/svg%3E") center / contain no-repeat;
+            transform       : translateY(1px);
+            width           : 13px;
+        }
+    }
+
+    /* The list grows down towards its last line as threads are tied */
+    .mw-kept-foot {
+        border-top: 1px solid var(--neo-watch-rule-border-color-subtle);
+        color     : var(--neo-watch-subtle-color);
+        font-size : 13px;
+        margin    : auto 16px 0;
+        padding   : 10px 0 12px;
+    }
+}
+
+@media (max-width: 1180px) {
+    .middle-watch .mw-desk {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .middle-watch .mw-side {
+        grid-column          : 1 / -1;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows   : auto;
+    }
+}
+
+@media (max-width: 760px) {
+    .middle-watch .mw-desk,
+    .middle-watch .mw-side {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .middle-watch .mw-threads {
+        flex  : none;
+        height: 578px;
+    }
+
+    .middle-watch .mw-record {
+        padding: 16px;
+
+        .mw-form {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .mw-two {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    .middle-watch .mw-header .mw-clock {
+        margin-left: 0;
+    }
+}
