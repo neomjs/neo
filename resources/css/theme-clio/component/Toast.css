@@ -1,4 +1,0 @@
-/* A toast is a slip handed across the desk under the lamp: the lamp's faintest tint, in both schemes. */
-:where(.neo-theme-clio-light, .neo-theme-clio-dark) {
-    --neo-toast-background-color: var(--neo-color-background-brand-subtle);
-}
