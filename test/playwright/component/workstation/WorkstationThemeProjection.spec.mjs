@@ -59,7 +59,7 @@ test.describe('Workstation theme projection', () => {
 
                 await toggle.click();
                 await expect(viewport).toHaveClass(/\bneo-theme-blue-slate-dark\b/);
-                // Boot admitted only the light scheme: the dark one loads on the toggle and repaints the surface
+                // Both schemes share one folder, so boot admits the dark one too: the toggle repaints the surface
                 await expect.poll(surface).not.toBe(light);
                 await expect(page.locator('body')).toHaveClass(/\bneo-theme-blue-slate-dark\b/);
 

@@ -522,20 +522,31 @@ class App extends Base {
     }
 
     /**
-     * @summary The themes a window admits: the theme it paints first (`Neo.util.Theme#getStartTheme`), then those it
-     * loaded at runtime. A class that mounts requests the sheets of every one of them, so boot loads only the painted
-     * theme, and every other listed theme loads on its first use ({@link #loadThemeFiles}). A server-rendered window
-     * admits every listed theme: its server delivered their sheets.
+     * @summary The themes a window admits: the theme it paints first (`Neo.util.Theme#getStartTheme`), those it loaded
+     * at runtime, and every listed theme whose folders those already load, such as the other scheme of a pair. A class
+     * that mounts requests the sheets of every one of them, so boot loads only the painted theme's folders, and every
+     * other listed theme loads on its first use ({@link #loadThemeFiles}). A server-rendered window admits every listed
+     * theme: its server delivered their sheets.
      * @param {String} windowId
      * @returns {String[]}
      * @protected
      */
     getWindowThemes(windowId) {
-        let config  = Neo.windowConfigs?.[windowId] || Neo.config,
-            themes  = config.themes || [],
-            painted = config.useSSR || !themes.length ? themes : [getStartTheme(config)];
+        let config   = Neo.windowConfigs?.[windowId] || Neo.config,
+            folders  = Neo.cssMap?.fileInfo?.themes,
+            themes   = config.themes || [],
+            admitted = new Set([
+                ...config.useSSR || !themes.length ? themes : [getStartTheme(config)],
+                ...this.runtimeThemes.get(windowId) || []
+            ]),
+            loaded   = new Set([...admitted].flatMap(theme => folders?.[theme] || []));
 
-        return [...new Set([...painted, ...(this.runtimeThemes.get(windowId) || [])])]
+        // A theme whose sheets are in already paints at once: admitting it requests nothing new
+        folders && themes.forEach(theme => {
+            folders[theme]?.length && folders[theme].every(folder => loaded.has(folder)) && admitted.add(theme)
+        });
+
+        return [...admitted]
     }
 
     /**
