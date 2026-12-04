@@ -9,6 +9,7 @@ import {
     isCssTargetFolder,
     readThemeMapFile,
     resolveThemeClassMap,
+    resolveThemeFaces,
     resolveThemeSchemes
 }                      from '../util/themeCss.mjs';
 import {
@@ -146,7 +147,7 @@ function addToThemeMap(themeMap, entry) {
 function createDevelopmentThemeMap(census, {repoRoot = REPO_ROOT} = {}) {
     const cssRoots = getThemeSourceRoots(repoRoot),
           themes   = resolveThemeClassMap({cssRoots, includeWorkspaceMap: false}),
-          themeMap = {themes, schemes: resolveThemeSchemes({cssRoots, themes})};
+          themeMap = {themes, schemes: resolveThemeSchemes({cssRoots, themes}), fonts: resolveThemeFaces({cssRoots, themes})};
 
     census.forEach(entry => addToThemeMap(themeMap, entry));
 

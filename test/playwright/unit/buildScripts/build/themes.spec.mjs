@@ -148,6 +148,32 @@ test.describe('build-themes theme-map regeneration (#17222)', () => {
         }
     });
 
+    test('every mode\'s theme map lists the shipped faces each theme\'s roles name (#23318)', () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-faces-'));
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+            bugs   : {url: 'https://example.invalid'},
+            name   : 'neo.mjs-fixture',
+            version: '1.0.0'
+        }));
+
+        const css = path.join(root, 'resources/css');
+
+        fs.mkdirSync(path.join(css, 'src'),       {recursive: true});
+        fs.mkdirSync(path.join(css, 'theme-fog'), {recursive: true});
+        fs.writeFileSync(path.join(css, 'src/Global.css'),
+            "@font-face {font-family: 'Fog Sans'; src: url('../../resources/fonts/fog-sans/fog-sans-latin.woff2') format('woff2');}\n");
+        fs.writeFileSync(path.join(css, 'theme-fog/Global.css'),
+            ".neo-theme-fog {--neo-color-scheme: dark; --neo-font-family-sans: 'Fog Sans', sans-serif; --neo-font-family-mono: monospace}\n");
+
+        runBuild(root, 'all');
+
+        for (const mode of ['development', 'esm', 'production']) {
+            const map = JSON.parse(fs.readFileSync(path.join(root, 'dist', mode, 'resources/theme-map.json'), 'utf8'));
+
+            expect(map.fonts, mode).toEqual({'neo-theme-fog': {sans: ['resources/fonts/fog-sans/fog-sans-latin.woff2']}})
+        }
+    });
+
     test('publishes the same effective hook manifest in source and all build modes', () => {
         root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-themes-hooks-'));
         fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({name: 'demo-workspace', version: '1.0.0'}));

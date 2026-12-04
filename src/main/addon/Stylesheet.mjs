@@ -14,6 +14,13 @@ class Stylesheet extends Base {
      */
     dynamicStyleSheetId = 'neo-dynamic-stylesheet';
     /**
+     * Theme class → text role (`sans`, `display`, `mono`) → face files under `dist/<mode>/`, populated from
+     * `resources/theme-map.json`, see {@link #preloadFaces}.
+     * @member {Object<String,Object<String,String[]>>|null} fontMap=null
+     * @protected
+     */
+    fontMap = null;
+    /**
      * Stylesheet requests still in flight, keyed by resolved URL: a second request for one joins it instead of
      * appending another `<link>`. An entry leaves when its request settles, so a failed sheet can be requested again,
      * and a loaded one is found in `document.styleSheets` from then on.
@@ -21,6 +28,12 @@ class Stylesheet extends Base {
      * @protected
      */
     pendingStyleSheets = new Map();
+    /**
+     * Resolved URLs of the face files this window preloaded, so each is preloaded once.
+     * @member {Set<String>} preloadedFaces
+     * @protected
+     */
+    preloadedFaces = new Set();
     /**
      * Theme class → CSS folder list populated from `resources/theme-map.json`.
      * @member {Object<String,String[]>|null} themeMap=null
@@ -105,20 +118,17 @@ class Stylesheet extends Base {
      * @param {String[]} [data.themes]
      */
     async addThemeFiles(data) {
-        let {config}  = Neo,
-            env       = config.environment,
-            file      = getThemeSheetPath(data.className),
-            path      = env.startsWith('dist/') ? '' : config.appPath.includes('docs') ? `../dist/${env}/` : `../../dist/${env}/`,
+        let file      = getThemeSheetPath(data.className),
             promises  = [],
-            rootPath  = config.basePath.substring(6),
+            root      = this.getThemeAssetRoot(),
             available = new Set(data.folders),
-            ordered   = ['src', 'theme-base', ...this.resolveThemeFolders(data.themes ?? config.themes)],
+            ordered   = ['src', 'theme-base', ...this.resolveThemeFolders(data.themes ?? Neo.config.themes)],
             seen      = new Set();
 
         for (const folder of ordered) {
             if (available.has(folder) && !seen.has(folder)) {
                 seen.add(folder);
-                promises.push(this.loadStyleSheet(`${rootPath}${path}css/${folder}/${file}`))
+                promises.push(this.loadStyleSheet(`${root}css/${folder}/${file}`))
             }
         }
 
@@ -193,6 +203,20 @@ class Stylesheet extends Base {
     }
 
     /**
+     * @summary The page-relative URL of the build's `dist/<mode>/` folder, which holds the theme sheets (`css/`) and
+     * the faces they declare (`resources/fonts/`).
+     * @returns {String}
+     * @protected
+     */
+    getThemeAssetRoot() {
+        let {config} = Neo,
+            env      = config.environment;
+
+        return config.basePath.substring(6) +
+            (env.startsWith('dist/') ? '' : config.appPath.includes('docs') ? `../dist/${env}/` : `../../dist/${env}/`)
+    }
+
+    /**
      * @summary Whether a loaded stylesheet has `href`'s URL, resolved against the document as a `<link>` resolves it.
      *
      * `document.styleSheets` lists absolute URLs, while theme hrefs are relative (`../../dist/development/css/…`,
@@ -261,6 +285,36 @@ class Stylesheet extends Base {
         }
 
         return request
+    }
+
+    /**
+     * @summary Preloads the faces a theme sets its text in (`sans` and `display` in {@link #fontMap}), each once, so
+     * a first paint in that theme need not set fallback text first. `mono` loads on its first use, since a page may
+     * set no code, and a preload nothing uses only costs bandwidth.
+     * @param {String} theme Theme class
+     * @protected
+     */
+    preloadFaces(theme) {
+        let me    = this,
+            faces = me.fontMap?.[theme] || {},
+            root  = me.getThemeAssetRoot();
+
+        new Set([...(faces.sans || []), ...(faces.display || [])]).forEach(file => {
+            let href = new URL(root + file, document.baseURI).href;
+
+            if (!me.preloadedFaces.has(href)) {
+                me.preloadedFaces.add(href);
+
+                // A font fetch is a CORS request, so a preload without crossOrigin would not be the one it uses
+                document.head.appendChild(Object.assign(document.createElement('link'), {
+                    as         : 'font',
+                    crossOrigin: 'anonymous',
+                    href,
+                    rel        : 'preload',
+                    type       : 'font/woff2'
+                }))
+            }
+        })
     }
 
     /**
@@ -450,12 +504,20 @@ class Stylesheet extends Base {
     }
 
     /**
-     * @summary Stores the `class → folders` section from `resources/theme-map.json` on this window's Stylesheet addon.
+     * @summary Stores the `class → folders` and `class → faces` sections from `resources/theme-map.json` on this
+     * window's Stylesheet addon, and preloads the faces of the theme the window paints first, the body's.
      * @param {Object} data
-     * @param {Object<String,String[]>} data.themes
+     * @param {Object<String,Object<String,String[]>>} [data.fonts]
+     * @param {Object<String,String[]>}                data.themes
      */
-    setThemeMap({themes}) {
-        this.themeMap = themes || {}
+    setThemeMap({fonts, themes}) {
+        let me    = this,
+            theme = Neo.config.themes?.[0];
+
+        me.fontMap  = fonts  || {};
+        me.themeMap = themes || {};
+
+        theme && me.preloadFaces(theme)
     }
 
     /**

@@ -97,3 +97,120 @@ test('theme Julia (Campanile) renders its faces from the engine\'s own files', a
 test('theme Grace (Moth Light) renders its faces from the engine\'s own files', async ({page}) => {
     await verifyThemeFaces(page, 'neo-theme-grace-light', GRACE_FACES)
 });
+
+// Chrome's console message for a preload nothing used within a few seconds of the load event
+const UNUSED_PRELOAD = /preloaded using link preload but not used/;
+
+/**
+ * @summary Resolves once the page is 4 s past its load event, when Chrome has reported any preload nothing used.
+ * @param {Object} page
+ * @returns {Promise<void>}
+ */
+async function afterUnusedPreloadWindow(page) {
+    await expect.poll(() => page.evaluate(() => {
+        const [navigation] = performance.getEntriesByType('navigation');
+
+        return navigation?.loadEventEnd > 0 && performance.now() > navigation.loadEventEnd + 4000
+    }), {intervals: [250], timeout: 30000}).toBe(true)
+}
+
+/**
+ * @summary Boots the specimen in theme Neo dark on a throttled link and traces the width of its heading's text on
+ * every animation frame from the start. A face that lands after the first paint swaps the fallback out, which
+ * changes the width; a face in place from the first paint never does.
+ * @param {Object}  page
+ * @param {Boolean} [dropPreloads=false] Drops each preload `<link>` boot appends: the trace before boot preloaded faces
+ * @returns {Promise<{preloads: String[], warnings: String[], widths: Number[]}>}
+ */
+async function traceHeadingWidth(page, dropPreloads=false) {
+    const warnings = [],
+          cdp      = await page.context().newCDPSession(page);
+
+    page.on('console', message => UNUSED_PRELOAD.test(message.text()) && warnings.push(message.text()));
+
+    // The main thread's sheets and faces travel a slow link; the App worker's modules do not
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', {downloadThroughput: 200 * 1024, latency: 300, offline: false, uploadThroughput: 100 * 1024});
+
+    await page.route('**/neo-config.json', async route => {
+        const response = await route.fetch();
+
+        await route.fulfill({response, json: {...await response.json(), themes: ['neo-theme-neo-dark']}})
+    });
+
+    await page.addInitScript(drop => {
+        const widths = globalThis.headingWidths = [],
+              append = Node.prototype.appendChild;
+
+        drop && (Node.prototype.appendChild = function(node) {
+            return node.rel === 'preload' ? node : append.call(this, node)
+        });
+
+        // The text's own extent, not the heading's block box, which spans its container
+        const sample = () => {
+            const heading = document.querySelector('.neo-specimen h1');
+
+            if (heading?.textContent) {
+                const range = document.createRange();
+
+                range.selectNodeContents(heading);
+                widths.push(Math.round(range.getBoundingClientRect().width * 100) / 100)
+            }
+
+            requestAnimationFrame(sample)
+        };
+
+        requestAnimationFrame(sample)
+    }, dropPreloads);
+
+    await page.goto('/examples/theme/specimen/index.html');
+
+    // The trace ends once the face has loaded and a frame has painted with it
+    await expect.poll(() => page.evaluate(() =>
+        [...document.fonts].some(face => face.family.replace(/["']/g, '') === 'Source Sans 3' && face.status === 'loaded')
+    ), {timeout: 60000}).toBe(true);
+
+    const painted = await page.evaluate(() => globalThis.headingWidths.length);
+
+    await expect.poll(() => page.evaluate(() => globalThis.headingWidths.length), {timeout: 5000}).toBeGreaterThan(painted + 5);
+    await afterUnusedPreloadWindow(page);
+
+    return {
+        preloads: await page.evaluate(() => [...document.querySelectorAll('link[rel="preload"]')].map(link => new URL(link.href).pathname)),
+        warnings,
+        widths  : await page.evaluate(() => globalThis.headingWidths)
+    }
+}
+
+test.describe('Boot preloads the faces of the theme it paints first (#23318)', () => {
+    test('control: without the preload, the heading first paints in a fallback face and reflows when its own lands', async ({page}) => {
+        const {preloads, widths} = await traceHeadingWidth(page, true);
+
+        test.info().annotations.push({type: 'frame trace', description: widths.join(', ')});
+
+        expect(preloads).toEqual([]);
+        expect(widths[0], `frame trace ${widths.join(', ')}`).not.toBe(widths.at(-1))
+    });
+
+    test('a cold boot on a slow link paints the heading in its theme\'s own face from the first frame', async ({page}) => {
+        const {preloads, warnings, widths} = await traceHeadingWidth(page);
+
+        test.info().annotations.push({type: 'frame trace', description: widths.join(', ')});
+
+        expect(preloads).toEqual(['/dist/development/resources/fonts/source-sans-3/source-sans-3-latin.woff2']);
+        expect(new Set(widths).size, `frame trace ${widths.join(', ')}`).toBe(1);
+        expect(warnings).toEqual([])
+    });
+
+    test('the Portal boots with its first theme\'s text face preloaded, and uses it', async ({page}) => {
+        const warnings = [];
+
+        page.on('console', message => UNUSED_PRELOAD.test(message.text()) && warnings.push(message.text()));
+
+        await page.goto('/apps/portal/index.html');
+        await expect.poll(() => page.evaluate(() => document.querySelectorAll('link[rel="preload"][as="font"]').length), {timeout: 30000}).toBeGreaterThan(0);
+        await afterUnusedPreloadWindow(page);
+
+        expect(warnings).toEqual([])
+    })
+});
