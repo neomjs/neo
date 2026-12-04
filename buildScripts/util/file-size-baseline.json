@@ -4,7 +4,6 @@
     "src/collection/Base.mjs": 1005,
     "src/dashboard/dock/Workspace.mjs": 1089,
     "src/data/Store.mjs": 1142,
-    "src/grid/Container.mjs": 1039,
     "src/main/DomAccess.mjs": 1109,
     "src/manager/DomEvent.mjs": 1058
 }

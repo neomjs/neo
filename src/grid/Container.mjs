@@ -1,14 +1,13 @@
 import BaseContainer       from '../container/Base.mjs';
 import ClassSystemUtil     from '../util/ClassSystem.mjs';
-import Collection          from '../collection/Base.mjs';
-import ScrollManager       from './ScrollManager.mjs';
-import Store               from '../data/Store.mjs';
+import Columns             from './Columns.mjs';
 import FooterToolbar       from './footer/Toolbar.mjs';
-import SearchToolbar       from './SearchToolbar.mjs';
 import HorizontalScrollbar from './HorizontalScrollbar.mjs';
+import ScrollManager       from './ScrollManager.mjs';
+import SearchToolbar       from './SearchToolbar.mjs';
+import Store               from '../data/Store.mjs';
 import VerticalScrollbar   from './VerticalScrollbar.mjs';
 import View                from './View.mjs';
-import * as column         from './column/_export.mjs';
 import * as header         from './header/_export.mjs';
 import {isDescriptor}      from '../core/ConfigSymbols.mjs';
 
@@ -37,28 +36,12 @@ const
  */
 class GridContainer extends BaseContainer {
     /**
-     * Built-in column `type` map; external column classes can be passed via a column config's `module`.
+     * Built-in column `type` map, owned by {@link Neo.grid.Columns}.
      * @member {Object} columnTypes
      * @protected
      * @static
      */
-    static columnTypes = {
-        animatedChange  : column.AnimatedChange,
-        animatedCurrency: column.AnimatedCurrency,
-        column          : column.Base,
-        component       : column.Component,
-        countryFlag     : column.CountryFlag,
-        currency        : column.Currency,
-        githubOrgs      : column.GitHubOrgs,
-        githubUser      : column.GitHubUser,
-        icon            : column.Icon,
-        iconLink        : column.IconLink,
-        index           : column.Index,
-        linkedin        : column.LinkedIn,
-        progress        : column.Progress,
-        sparkline       : column.Sparkline,
-        tree            : column.Tree
-    }
+    static columnTypes = Columns.columnTypes
     /**
      * @member {Object} delayable
      * @protected
@@ -271,36 +254,22 @@ class GridContainer extends BaseContainer {
      */
     cellEditingReady = null
     /**
-     * @member {Object[]|Neo.grid.column.Base[]} centerColumns=[]
-     * @protected
+     * Settles with the plugin `responsiveLockPolicy` creates behind an import. Null when the plugin was
+     * declared in `plugins` or `responsiveLockPolicy` was never enabled.
+     * @member {Promise<Neo.grid.plugin.ResponsiveLockPolicy>|null} responsiveLockPolicyReady=null
      */
-    centerColumns = []
-    /**
-     * @member {Object[]|Neo.grid.column.Base[]} lockedEndColumns=[]
-     * @protected
-     */
-    lockedEndColumns = []
-    /**
-     * @member {Object[]|Neo.grid.column.Base[]} lockedStartColumns=[]
-     * @protected
-     */
-    lockedStartColumns = []
+    responsiveLockPolicyReady = null
     /**
      * @member {Neo.grid.ScrollManager|null} scrollManager=null
      * @protected
      */
     scrollManager = null
     /**
-     * @member {Number|null} responsiveLockPolicyActiveMaxWidth=null
-     * @protected
-     */
-    responsiveLockPolicyActiveMaxWidth = null
-    /**
-     * Header button configs staged while {@link #construct} builds columns before {@link #headerWrapper} exists.
-     * @member {Array[]|null} #initialHeaderButtons=null
+     * Deduplicates concurrent lazy imports of {@link Neo.grid.plugin.ResponsiveLockPolicy}.
+     * @member {Promise<Neo.grid.plugin.ResponsiveLockPolicy|null>|null} #responsiveLockPolicyFlight=null
      * @private
      */
-    #initialHeaderButtons = null
+    #responsiveLockPolicyFlight = null
 
     /**
      * Convenience accessor delegating to {@link Neo.grid.View#bodyEnd}, which owns the locked-end body lifecycle.
@@ -323,23 +292,31 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * @summary Unpinned (center-region) columns owned by {@link #columns}.
+     * @member {Neo.grid.column.Base[]} centerColumns
+     * @protected
+     * @readonly
+     */
+    get centerColumns() {
+        return this._columns?.centerColumns || []
+    }
+
+    /**
      * @summary The `dataField` of every column that has one, in display order: locked start, center, locked end.
      * {@link #getCellValues} reads these columns by default, so `values[row][column]` maps back to a column.
      * @member {String[]} dataFields
      * @readonly
      */
     get dataFields() {
-        let me = this;
-
-        return [...me.lockedStartColumns, ...me.centerColumns, ...me.lockedEndColumns].map(column => column.dataField).filter(Boolean)
+        return this._columns?.dataFields || []
     }
 
     /**
-     * @member {Boolean} hasLockedColumns=false
+     * @member {Boolean} hasLockedColumns
      * @readonly
      */
     get hasLockedColumns() {
-        return this.columns?.items.some(col => col.locked === 'start' || col.locked === 'end') || false
+        return this._columns?.hasLockedColumns || false
     }
 
     /**
@@ -352,6 +329,26 @@ class GridContainer extends BaseContainer {
      */
     get headerRowCount() {
         return this.headerWrapper?.groupRow ? 2 : 1
+    }
+
+    /**
+     * @summary End-locked columns owned by {@link #columns}.
+     * @member {Neo.grid.column.Base[]} lockedEndColumns
+     * @protected
+     * @readonly
+     */
+    get lockedEndColumns() {
+        return this._columns?.lockedEndColumns || []
+    }
+
+    /**
+     * @summary Start-locked columns owned by {@link #columns}.
+     * @member {Neo.grid.column.Base[]} lockedStartColumns
+     * @protected
+     * @readonly
+     */
+    get lockedStartColumns() {
+        return this._columns?.lockedStartColumns || []
     }
 
     /**
@@ -441,9 +438,7 @@ class GridContainer extends BaseContainer {
 
         me.items.push(me.verticalScrollbar);
 
-        let initialButtons = me.#initialHeaderButtons || [[], [], []];
-        me.#initialHeaderButtons = null;
-        me.createOrUpdateSubGrids(...initialButtons);
+        me.createOrUpdateSubGrids(...me.columns.getRegionHeaderButtons());
 
         me.updateColCount();
 
@@ -701,15 +696,15 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * Triggered after the responsiveLockPolicy config got changed.
+     * Triggered after the responsiveLockPolicy config got changed. Defers initial lazy plugin import until
+     * {@link #onConstructed} so a plugin declared directly in `plugins` attaches synchronously without starting
+     * a redundant import.
      * @param {Object|null} value
      * @param {Object|null} oldValue
      * @protected
      */
     afterSetResponsiveLockPolicy(value, oldValue) {
-        if (oldValue !== undefined) {
-            this.responsiveLockPolicyActiveMaxWidth = null
-        }
+        this.isConstructed && this.syncResponsiveLockPolicyPlugin(value, oldValue)
     }
 
     /**
@@ -1121,159 +1116,43 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary Builds or updates the grid's column collection and synchronizes header and body sub-grids.
+     * @summary Creates or updates the grid's {@link Neo.grid.Columns} model and synchronizes sub-grids on runtime replacement.
      *
-     * At runtime (when an existing {@link Neo.collection.Base} is present), reuses the collection in place
-     * via `clearSilent()` and a silent `splice()`, destroys replaced {@link Neo.grid.column.Base} instances,
-     * fires no intermediate `mutate` event, and delegates the post-swap container measurement and view-data
-     * refresh to {@link #afterSetColumns} (which the config setter's reference-equality check would otherwise skip).
+     * Kept as an override point for subclasses (e.g. {@link Neo.scheduler.Container#createColumns}) that enrich or
+     * filter raw column configs before handing them to {@link Neo.grid.Columns#replaceColumns}.
      *
      * @param {Object[]} columns
-     * @param {Neo.collection.Base|Object[]} [oldColumns=this._columns]
-     * @returns {Neo.collection.Base}
+     * @param {Neo.grid.Columns|Object[]} [oldColumns=this._columns]
+     * @returns {Neo.grid.Columns}
      */
     createColumns(columns, oldColumns=this._columns) {
         let me                 = this,
-            {columnDefaults}   = me,
-            centerButtons      = [],
-            lockedEndButtons   = [],
-            lockedStartButtons = [],
-            sorters            = me.store?.sorters,
             existingCollection = Neo.typeOf(oldColumns) === 'NeoInstance'
                 ? oldColumns
                 : Neo.typeOf(me._columns) === 'NeoInstance'
                     ? me._columns
                     : null,
-            oldCount           = existingCollection?.count || 0,
-            buttonConfig, columnClass, renderer;
-
-        if (columns) {
-            columns = me.flattenColumns(columns);
-
-            if (columnDefaults) {
-                columns.forEach(column => Neo.assignDefaults(column, columnDefaults))
-            }
-
-            columns = me.sortColumns(columns);
-
-            for (let index = 0, len = columns.length; index < len; index++) {
-                let column = columns[index];
-                renderer = column.renderer;
-
-                if (renderer && Neo.isString(renderer) && me[renderer]) {
-                    column.renderer = me[renderer]
-                }
-
-                if (sorters?.[0] && column.dataField === sorters[0].property) {
-                    column.isSorted = sorters[0].direction
-                }
-
-                column.isFiltered = me.isColumnFiltered(column.dataField);
-
-                column.listeners = {
-                    sort : me.onSortColumn,
-                    scope: me
-                };
-
-                buttonConfig = {...column, columnMenu: column.columnMenu ?? me.columnMenu};
-
-                // An id or module the app gave the column names the column, not its header button
-                delete buttonConfig.id;
-                delete buttonConfig.module;
-
-                if (column.locked === 'start') {
-                    lockedStartButtons.push(buttonConfig);
-                } else if (column.locked === 'end') {
-                    lockedEndButtons.push(buttonConfig);
-                } else {
-                    centerButtons.push(buttonConfig);
-                }
-
-                if (column.component && !column.type) {
-                    column.type = 'component'
-                }
-
-                columnClass = column.module || me.constructor.columnTypes[column.type || 'column'];
-                delete column.module;
-                delete column.type;
-
-                columns[index] = Neo.create(columnClass, {
-                    parent  : me,
-                    windowId: me.windowId,
-                    ...column
-                })
-            }
-        }
-
-        me.lockedStartColumns = columns.filter(c => c.locked === 'start');
-        me.centerColumns      = columns.filter(c => !c.locked);
-        me.lockedEndColumns   = columns.filter(c => c.locked === 'end');
+            oldCount           = existingCollection?.count || 0;
 
         if (existingCollection) {
-            for (const oldColumn of existingCollection.items) {
-                if (!columns?.includes(oldColumn)) {
-                    oldColumn.destroy()
-                }
-            }
-
-            existingCollection.clearSilent();
-            existingCollection.splice(null, null, columns, true);
-
+            existingCollection.replaceColumns(columns);
             me._columns = existingCollection;
 
-            me.createOrUpdateSubGrids(lockedStartButtons, centerButtons, lockedEndButtons);
+            me.createOrUpdateSubGrids(...existingCollection.getRegionHeaderButtons());
             me.afterSetColumns(existingCollection, {count: oldCount});
 
             return existingCollection
         }
 
-        // The first build runs before the header wrapper and the View exist: construct() hands these on
-        me.#initialHeaderButtons = [lockedStartButtons, centerButtons, lockedEndButtons];
-
-        return Neo.create(Collection, {
-            keyProperty: 'dataField',
-            items      : columns,
-            listeners  : {mutate: me.onColumnsMutate, scope: me}
-        })
-    }
-
-    /**
-     * @summary Replaces each `{text, columns: [...]}` header group with its columns, in order, each carrying the
-     * group as `headerGroup`.
-     *
-     * The group's `locked` replaces its columns' own, so the group stays in one region. Grouped columns are copies:
-     * the group entry the app declared stays intact, so setting the same `columns` again rebuilds the same groups.
-     * An entry without `columns` passes through as it is.
-     * @param {Object[]} columns
-     * @returns {Object[]} The column configs, groups resolved
-     * @protected
-     */
-    flattenColumns(columns) {
-        let me     = this,
-            result = [];
-
-        columns.forEach((entry, index) => {
-            if (!Array.isArray(entry?.columns)) {
-                result.push(entry);
-                return
-            }
-
-            let group = {id: entry.id || `${me.id}__header-group-${index}`, text: entry.text ?? ''};
-
-            me.flattenColumns(entry.columns).forEach(child => {
-                let column = {...child, headerGroup: group};
-
-                if (entry.locked) {
-                    column.locked = entry.locked
-                } else {
-                    delete column.locked
-                }
-
-                result.push(column)
-            })
+        let collection = Neo.create(Columns, {
+            columnDefaults: me.columnDefaults,
+            gridContainer : me,
+            listeners     : {mutate: me.onColumnsMutate, scope: me}
         });
 
-        return result
+        collection.replaceColumns(columns);
+
+        return collection
     }
 
     /**
@@ -1290,119 +1169,6 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary Applies the first matching responsive locked-column breakpoint, coalescing multi-column transitions
-     * into one rebuild.
-     * @param {Object|Number} data Resize payload or measured width
-     * @returns {Boolean} true when at least one column lock state changed
-     */
-    applyResponsiveLockPolicy(data) {
-        let me          = this,
-            policy      = me.responsiveLockPolicy,
-            width       = me.resolveResponsiveLockPolicyWidth(data),
-            breakpoints = me.getResponsiveLockPolicyBreakpoints(policy),
-            lastColumn  = null;
-
-        if (!width || breakpoints.length === 0) {
-            return false
-        }
-
-        let hysteresis = Math.max(0, Number(policy.hysteresis) || 0),
-            breakpoint = me.getResponsiveLockPolicyBreakpoint(width, breakpoints, hysteresis),
-            columns    = breakpoint?.columns;
-
-        me.responsiveLockPolicyActiveMaxWidth = breakpoint?.maxWidth ?? null;
-
-        if (!columns) {
-            return false
-        }
-
-        me.syncingGroupLock = true;
-
-        try {
-            for (let key in columns) {
-                let column = me.getResponsiveLockPolicyColumn(key),
-                    locked = me.normalizeResponsiveLockValue(columns[key]);
-
-                if (column && locked !== undefined && column.locked !== locked) {
-                    column.locked = locked;
-                    lastColumn    = column;
-                    me.syncHeaderGroupLock(column)
-                }
-            }
-        } finally {
-            me.syncingGroupLock = false
-        }
-
-        if (lastColumn) {
-            me.onColumnLockChange(lastColumn);
-            return true
-        }
-
-        return false
-    }
-
-    /**
-     * @param {Object|null} policy
-     * @returns {Object[]}
-     * @protected
-     */
-    getResponsiveLockPolicyBreakpoints(policy) {
-        let breakpoints = policy?.breakpoints;
-
-        if (!Array.isArray(breakpoints)) {
-            return []
-        }
-
-        return breakpoints
-            .map(breakpoint => {
-                let maxWidth = Number(breakpoint?.maxWidth);
-
-                return {
-                    ...breakpoint,
-                    maxWidth
-                }
-            })
-            .filter(breakpoint =>
-                Number.isFinite(breakpoint.maxWidth) &&
-                breakpoint.maxWidth > 0 &&
-                breakpoint.columns &&
-                Neo.typeOf(breakpoint.columns) === 'Object'
-            )
-            .sort((a, b) => a.maxWidth - b.maxWidth)
-    }
-
-    /**
-     * @param {Number} width
-     * @param {Object[]} breakpoints
-     * @param {Number} hysteresis
-     * @returns {Object|null}
-     * @protected
-     */
-    getResponsiveLockPolicyBreakpoint(width, breakpoints, hysteresis) {
-        let me             = this,
-            activeMaxWidth = me.responsiveLockPolicyActiveMaxWidth,
-            active         = breakpoints.find(breakpoint => breakpoint.maxWidth === activeMaxWidth),
-            candidate      = breakpoints.find(breakpoint => width <= breakpoint.maxWidth) || null;
-
-        if (active && (!candidate || candidate.maxWidth > active.maxWidth) && width <= active.maxWidth + hysteresis) {
-            return active
-        }
-
-        return candidate
-    }
-
-    /**
-     * @param {String} key
-     * @returns {Neo.grid.column.Base|null}
-     * @protected
-     */
-    getResponsiveLockPolicyColumn(key) {
-        let {columns} = this;
-
-        return columns?.get(key) || columns?.items.find(column => column.id === key || column.dataField === key) || null
-    }
-
-    /**
      * @param args
      */
     destroy(...args) {
@@ -1410,7 +1176,6 @@ class GridContainer extends BaseContainer {
 
         me.store = null; // remove the listeners
 
-        me._columns?.items?.forEach(column => column.destroy());
         me._columns?.destroy?.();
 
         me.verticalScrollbar?.destroy();
@@ -1438,81 +1203,30 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary True while a multi-column lock batch ({@link #onColumnLockChange} group sync or
-     * {@link #applyResponsiveLockPolicy}) updates `locked` setters before a single rebuild.
-     * @member {Boolean} syncingGroupLock=false
-     * @protected
-     */
-    syncingGroupLock = false
-
-    /**
-     * @summary Propagates `column.locked` to every sibling sharing `column.headerGroup.id`.
-     * @param {Neo.grid.column.Base} column
-     * @protected
-     */
-    syncHeaderGroupLock(column) {
-        let {headerGroup, locked} = column;
-
-        if (headerGroup) {
-            this.columns.items.forEach(sibling => {
-                if (sibling.headerGroup?.id === headerGroup.id && sibling.locked !== locked) {
-                    sibling.locked = locked
-                }
-            })
-        }
-    }
-
-    /**
-     * @summary Triggered by `grid.column.Base#afterSetLocked`. Re-sorts the internal columns collection, the header
-     * items, and triggers a layout refresh.
-     *
-     * A header group stays in one region: a column under a `headerGroup` takes every sibling of its group along to
-     * its new `locked`, and the whole group is re-sorted once.
+     * @summary Triggered by `grid.column.Base#afterSetLocked`. Holds an active cell edit while
+     * {@link Neo.grid.Columns} syncs header-group siblings and commits the new region order, then
+     * refreshes header sizes and body rows.
      * @param {Neo.grid.column.Base} column
      */
     async onColumnLockChange(column) {
         let me = this;
 
         // A sibling taking its group's region re-enters here through its own afterSetLocked: the first call re-sorts
-        if (me.syncingGroupLock) {
+        if (me.columns?.syncingGroupLock) {
             return
         }
 
         let cellEditing = me.getPlugin('grid-cell-editing'),
-            holds       = !!cellEditing?.session,
-            sortedColumns;
+            holds       = !!cellEditing?.session;
 
-        if (column.headerGroup) {
-            me.syncingGroupLock = true;
-
-            try {
-                me.syncHeaderGroupLock(column)
-            } finally {
-                me.syncingGroupLock = false
-            }
-        }
+        me.columns.syncHeaderGroupLock(column);
 
         // An open edit leaves its cell before the bodies swap columns, and returns once they have, or failed to
         holds && await cellEditing.holdEdit();
 
         try {
-            sortedColumns = me.sortColumns([...me.columns.items]);
+            me.columns.commitLockOrder();
 
-            // Sync the Collection
-            // clearSilent() and add() is the safest way to reset internal indices.
-            // add() is NON-silent: it fires the collection's mutate event, which IS this container's
-            // registered onColumnsMutate listener — the sub-grid layout sync runs exactly once through
-            // that path. An additional explicit onColumnsMutate() call here would run the rebuild
-            // twice in the same tick: two racing `view.items` assignments diff against a stale vnode
-            // and insert duplicate region-body DOM nodes (the second copy renders the same columns
-            // beside the first — "duplicated columns" after a cross-region drop).
-            me.columns.clearSilent();
-            me.columns.add(sortedColumns);
-
-            // onColumnsMutate re-homed the header buttons across the region toolbars; each region's
-            // body still holds the columnPositions / availableWidth of its OLD membership. Rebuild
-            // them from the new toolbar memberships before re-rendering the rows, or the gaining
-            // region renders without the column and the losing region keeps a hidden ghost position.
             await Promise.all(me.headerWrapper.getToolbars().map(toolbar => toolbar.passSizeToBody()));
 
             if (me.isDestroyed) {
@@ -1527,47 +1241,12 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @param {Object[]|Neo.grid.column.Base[]} columns
-     * @returns {Object[]|Neo.grid.column.Base[]}
-     */
-    sortColumns(columns) {
-        let lockedEnd   = [],
-            lockedStart = [],
-            unlocked    = [];
-
-        for (let i = 0, len = columns.length; i < len; i++) {
-            let column = columns[i];
-
-            if (column.locked === 'start') {
-                lockedStart.push(column)
-            } else if (column.locked === 'end') {
-                lockedEnd.push(column)
-            } else {
-                unlocked.push(column)
-            }
-        }
-
-        return [...lockedStart, ...unlocked, ...lockedEnd]
-    }
-
-    /**
-     * @summary The count of columns rendered before a region, which turns a region-local column index into the
-     * grid-wide `aria-colindex` WAI-ARIA requires.
-     *
-     * `aria-colindex` positions a cell "with respect to the total number of columns", which `aria-colcount` sets
-     * from `columns.count`. A region body or header toolbar indexes only its own columns, so it adds this offset:
-     * 0 for `start`, the locked-start count for `center`, and the locked-start plus center counts for `end`.
+     * @summary Delegates WAI-ARIA region column offset calculation to {@link Neo.grid.Columns#getAriaColumnOffset}.
      * @param {'start'|'center'|'end'} region
      * @returns {Number}
      */
     getAriaColumnOffset(region) {
-        let me = this;
-
-        if (region === 'start') {
-            return 0
-        }
-
-        return region === 'end' ? me.lockedStartColumns.length + me.centerColumns.length : me.lockedStartColumns.length
+        return this._columns?.getAriaColumnOffset(region) || 0
     }
 
     /**
@@ -1637,19 +1316,11 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * Recomputes the region-grouped column arrays from the global `columns` collection. These
-     * arrays are the engine's region+index oracle — they must refresh on EVERY column-order
-     * mutation, including within-region drag reorders, which mutate the collection via
-     * `columns.move()` (event-silent: no `mutate` fires, so `onColumnsMutate` alone cannot
-     * keep them fresh).
+     * @summary Delegates region-array refresh to {@link Neo.grid.Columns#refreshRegions}.
      * @protected
      */
     refreshRegionColumns() {
-        let me = this;
-
-        me.lockedStartColumns = me._columns.items.filter(c => c.locked === 'start');
-        me.centerColumns      = me._columns.items.filter(c => !c.locked);
-        me.lockedEndColumns   = me._columns.items.filter(c => c.locked === 'end')
+        this._columns?.refreshRegions()
     }
 
     /**
@@ -1755,7 +1426,9 @@ class GridContainer extends BaseContainer {
             gridContainer   : me,
             rowScrollPinning: me.useRowScrollPinning,
             windowId        : me.windowId
-        })
+        });
+
+        me.responsiveLockPolicy && me.syncResponsiveLockPolicyPlugin(me.responsiveLockPolicy)
     }
 
     /**
@@ -1775,7 +1448,15 @@ class GridContainer extends BaseContainer {
     async onResize(data) {
         let me = this;
 
-        me.applyResponsiveLockPolicy(data);
+        if (me.responsiveLockPolicy) {
+            let plugin = me.getPlugin('grid-responsive-lock-policy') || await me.responsiveLockPolicyReady;
+
+            if (me.isDestroyed) {
+                return
+            }
+
+            plugin?.apply(data)
+        }
 
         await me.passSizeToBody(true);
 
@@ -1806,19 +1487,6 @@ class GridContainer extends BaseContainer {
      */
     onViewResize() {
         return this.passSizeToBody()
-    }
-
-    /**
-     * @param {*} value
-     * @returns {String|null|undefined}
-     * @protected
-     */
-    normalizeResponsiveLockValue(value) {
-        if (value === false || value === null) {
-            return null
-        }
-
-        return value === 'start' || value === 'end' ? value : undefined
     }
 
     /**
@@ -1913,22 +1581,53 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @param {Object|Number} data
-     * @returns {Number|null}
+     * @summary Lazily imports and syncs {@link Neo.grid.plugin.ResponsiveLockPolicy} when `responsiveLockPolicy` is set.
+     *
+     * Deduplicates concurrent imports, leaves a destroyed container untouched, and skips importing when the plugin
+     * was already declared directly in `plugins`.
+     * @param {Object|null} value
+     * @param {Object|null} [oldValue]
      * @protected
      */
-    resolveResponsiveLockPolicyWidth(data) {
-        let width = Neo.typeOf(data) === 'Number' ? data :
-            data?.width ??
-            data?.contentRect?.width ??
-            data?.rect?.width ??
-            data?.containerWidth ??
-            data?.borderBoxSize?.inlineSize ??
-            data?.contentBoxSize?.inlineSize;
+    syncResponsiveLockPolicyPlugin(value, oldValue) {
+        let me     = this,
+            plugin = me.getPlugin('grid-responsive-lock-policy');
 
-        width = Number(width);
+        if (plugin) {
+            if (oldValue !== undefined || value) {
+                plugin.set({disabled: !value, policy: value})
+            }
+        } else if (value) {
+            me.responsiveLockPolicyReady = me.#responsiveLockPolicyFlight ??= import('./plugin/ResponsiveLockPolicy.mjs')
+                .then(module => {
+                    if (me.isDestroyed) {
+                        return null
+                    }
 
-        return Number.isFinite(width) && width > 0 ? width : null
+                    let settled = me.getPlugin('grid-responsive-lock-policy');
+
+                    if (settled) {
+                        settled.set({disabled: !me.responsiveLockPolicy, policy: me.responsiveLockPolicy});
+                        return settled
+                    }
+
+                    let plugins = me.plugins || [];
+
+                    plugins.push({
+                        module  : module.default,
+                        appName : me.appName,
+                        disabled: !me.responsiveLockPolicy,
+                        policy  : me.responsiveLockPolicy
+                    });
+
+                    me.plugins = plugins;
+
+                    return me.getPlugin('grid-responsive-lock-policy')
+                })
+                .finally(() => {
+                    me.#responsiveLockPolicyFlight = null
+                })
+        }
     }
 
     /**
