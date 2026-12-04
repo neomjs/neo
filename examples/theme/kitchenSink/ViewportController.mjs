@@ -239,7 +239,53 @@ class ViewportController extends ComponentController {
         });
 
         me.syncSchemeToggle();
-        me.applyFilters()
+        me.applyFilters();
+        me.loadCatalogCards()
+    }
+
+    /**
+     * @summary Loads the additional focused showcase cards after the first viewport paint.
+     * @returns {Promise<void>}
+     */
+    async loadCatalogCards() {
+        let me = this;
+
+        try {
+            await me.timeout(1000);
+
+            let [components, forms, showcase] = await Promise.all([
+                import('./card/Component.mjs'), import('./card/Form.mjs'), import('./card/Showcase.mjs')
+            ]),
+                modules = [
+                    components.ChipCard, components.StatusBadgeCard, components.EmptyStateCard, components.MarkdownCard,
+                    components.SparklineCard, components.SplitterCard, components.ToastCard,
+                    forms.TextEmailCard, forms.NumberPasswordCard, forms.SelectComboCard, forms.ChipSearchCard,
+                    forms.DateTimeCard, forms.UploadColorCard, forms.CheckRadioCard, forms.SwitchRangeCard, forms.FieldsetTextAreaCard,
+                    showcase.FloatingActionCard, showcase.CommandPaletteCard, showcase.PopoverCard, showcase.DateSelectorCard,
+                    showcase.MonthYearCard, showcase.BreadcrumbCard, showcase.NavigationCard,
+                    showcase.PagingCard, showcase.ClockTimerCard, showcase.ThemeScopeCard
+                ],
+                cards   = me.getReference('cards'),
+                added   = cards.insert(cards.items.length, modules.map(module => ({module})), true),
+                bar     = me.getReference('category-bar'),
+                categories = ['All', ...new Set(me.getCards().map(card => card.category).filter(Boolean)).values()].sort((a, b) => {
+                    if (a === 'All') return -1;
+                    if (b === 'All') return 1;
+                    return a.localeCompare(b)
+                });
+
+            added.forEach(card => card.on('categorySelect', me.onCardCategorySelect, me));
+
+            if (bar) {
+                bar.choices = categories.map(category => ({text: category, value: category}))
+            }
+
+            cards.updateDepth = -1;
+            cards.update();
+            me.applyFilters()
+        } catch (error) {
+            console.error('Kitchen sink showcase cards failed to load', error)
+        }
     }
 
     /**
@@ -398,6 +444,30 @@ class ViewportController extends ComponentController {
         let {appName, windowId} = this.component;
 
         Neo.toast({appName, closable: true, msg: 'Changes saved', theme: this.component.getTheme(), title: 'Toast', windowId})
+    }
+
+    onShowInfoToast() { this.showToast('Info', 'Information saved', 'fa fa-circle-info') }
+    onShowSuccessToast() { this.showToast('Success', 'Changes saved', 'fa fa-circle-check') }
+    onShowWarningToast() { this.showToast('Warning', 'Review this update', 'fa fa-triangle-exclamation') }
+    onShowErrorToast() { this.showToast('Error', 'The action could not be completed', 'fa fa-circle-xmark') }
+
+    showToast(title, msg, iconCls) {
+        let {appName, windowId} = this.component;
+        Neo.toast({appName, closable: true, iconCls, msg, theme: this.component.getTheme(), title, windowId})
+    }
+
+    async onOpenCommandPalette() {
+        let me = this;
+        const {default: CommandPalette} = await import('../../../src/dialog/CommandPalette.mjs');
+        me.commandPalette?.destroy();
+        me.commandPalette = Neo.create({
+            module: CommandPalette, appName: me.component.appName, parentId: me.component.id, windowId: me.component.windowId,
+            theme: me.component.getTheme(), title: 'Kitchen sink commands',
+            commands: [
+                {id: 'saved', name: 'Show saved notification', handler: 'onShowSuccessToast'},
+                {id: 'clear', name: 'Clear filters', handler: 'onClearFilters'}
+            ]
+        })
     }
 
     /**

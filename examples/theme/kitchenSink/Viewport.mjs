@@ -14,12 +14,10 @@ import BoardCard           from './card/Board.mjs';
 import ButtonCard          from './card/Button.mjs';
 import CalendarCard        from './card/Calendar.mjs';
 import CodeCard            from './card/Code.mjs';
-import ComponentCard       from './card/Component.mjs';
 import ContainerCard       from './card/Container.mjs';
 import DashboardCard       from './card/Dashboard.mjs';
 import DateCard            from './card/Date.mjs';
 import DialogCard          from './card/Dialog.mjs';
-import FormCard            from './card/Form.mjs';
 import GanttCard           from './card/Gantt.mjs';
 import GridCard            from './card/Grid.mjs';
 import ListCard            from './card/List.mjs';
@@ -33,6 +31,7 @@ import ToolbarCard         from './card/Toolbar.mjs';
 import TooltipCard         from './card/Tooltip.mjs';
 import TreeCard            from './card/Tree.mjs';
 import TreeGridCard        from './card/TreeGrid.mjs';
+import ProgressProcessCard from './card/ProgressProcess.mjs';
 
 /**
  * @summary Mounts every component family with a theme sheet in a desktop 3-column bento stage under any registered theme.
@@ -96,7 +95,7 @@ class KitchenSinkViewport extends Viewport {
                     module   : Component,
                     cls      : ['neo-kitchen-sink-count'],
                     reference: 'match-count',
-                    text     : '23 of 23'
+                    text     : ''
                 }, '->', {
                     module         : SearchField,
                     flex           : 'none',
@@ -107,15 +106,17 @@ class KitchenSinkViewport extends Viewport {
                     reference      : 'filter',
                     width          : 280
                 }, {
-                    module   : ThemeSwitcher,
-                    listeners: {familyStateChange: 'onFamilyStateChange'},
-                    reference: 'family-switcher',
-                    ui       : 'secondary'
+                    module           : ThemeSwitcher,
+                    listeners        : {familyStateChange: 'onFamilyStateChange'},
+                    reference        : 'family-switcher',
+                    useViewTransition: false,
+                    ui               : 'secondary'
                 }, {
-                    module   : EngineThemeSwitcher,
-                    reference: 'scheme-toggle',
-                    showText : false,
-                    ui       : 'secondary'
+                    module           : EngineThemeSwitcher,
+                    reference        : 'scheme-toggle',
+                    showText         : false,
+                    useViewTransition: false,
+                    ui               : 'secondary'
                 }, {
                     module   : Button,
                     ariaLabel: 'Display settings',
@@ -196,12 +197,11 @@ class KitchenSinkViewport extends Viewport {
                 {module: ButtonCard},
                 {module: CalendarCard},
                 {module: CodeCard},
-                {module: ComponentCard},
+                {module: ProgressProcessCard},
                 {module: ContainerCard},
                 {module: DashboardCard},
                 {module: DateCard},
                 {module: DialogCard},
-                {module: FormCard},
                 {module: GanttCard},
                 {module: GridCard},
                 {module: ListCard},
