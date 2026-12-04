@@ -9,7 +9,7 @@ import DomEventManager     from '../manager/DomEvent.mjs';
 import FocusManager        from '../manager/Focus.mjs';
 import HashHistory         from '../util/HashHistory.mjs';
 import {getThemeNamespace} from '../util/Theme.mjs';
-import {generateUUID}     from '../util/UUID.mjs';
+import {generateUUID}      from '../util/UUID.mjs';
 
 // A terminated worker or closed channel need not deliver either leg or an error event.
 const vdomReplyTimeout = 30_000;
@@ -1558,6 +1558,10 @@ class App extends Base {
 
     /**
      * @summary Resolves `data.theme` to its mapped CSS folders and updates the custom property via `main.addon.Stylesheet`.
+     *
+     * The theme loads into the window first ({@link #loadThemeFiles}), joining a load in flight: Main answers `false`
+     * for a sheet that is not in, as it does for an undeclared variable. A failed load leaves Main to answer for the
+     * sheets that are in. A call without `windowId` has no window to load into.
      * @param {Object} data
      * @param {String} data.key
      * @param {String} [data.priority] optionally pass 'important'
@@ -1567,10 +1571,22 @@ class App extends Base {
      * @returns {Promise<Boolean>}
      */
     async setCssVariable(data) {
-        let appConfig  = Neo.windowConfigs?.[data.windowId] || Neo.config,
-            Stylesheet = await this.getAddon('Stylesheet', data.windowId),
+        let me         = this,
+            {windowId} = data,
+            appConfig  = Neo.windowConfigs?.[windowId] || Neo.config,
+            Stylesheet = await me.getAddon('Stylesheet', windowId),
             theme      = data.theme || appConfig.themes?.[0],
-            folders    = theme ? Neo.cssMap?.fileInfo?.themes?.[theme] : undefined;
+            folders;
+
+        if (theme && windowId != null) {
+            try {
+                await me.loadThemeFiles(windowId, theme)
+            } catch {
+                // Another class's sheet may have failed while the variable's own is in
+            }
+        }
+
+        folders = theme ? Neo.cssMap?.fileInfo?.themes?.[theme] : undefined;
 
         return Stylesheet.setCssVariable({
             ...data,

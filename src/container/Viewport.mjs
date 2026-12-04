@@ -127,15 +127,17 @@ class Viewport extends Container {
      * dark-booted body renders a light background carrying the dark theme's text — measured at 1.13:1
      * contrast, effectively invisible.
      *
-     * Every declared theme is removed rather than only `oldValue`: the class the body carries at boot came
-     * from `themes[0]` and was never this config's value, so `oldValue` is `undefined` on the first change
-     * and cannot name what is actually there.
+     * Every theme the window admits is removed rather than only `oldValue`, its listed `themes` and those it
+     * loaded at runtime ({@link Neo.worker.App#getWindowThemes}): the class the body carries at boot came from
+     * `themes[0]`, and a runtime one from another writer or an earlier viewport, so `oldValue` cannot name
+     * what is actually there.
      *
      * What is published is the EFFECTIVE theme from `getTheme()`, never the `theme` config. The two differ
      * exactly when the config is reset to `null` to return to inheritance: the config says nothing, while
      * `getTheme()` resolves the ancestor's or the window default. Publishing the config there would leave
-     * the body on the last explicit theme forever. The callers decide WHETHER to publish; this decides WHAT.
-     * @param {String} [oldValue] A previous theme outside the declared set, which `themes` cannot name
+     * the body on the last explicit theme forever. The callers decide WHETHER to publish; this decides WHAT,
+     * and adds nothing when no theme resolves (`themes: []`).
+     * @param {String} [oldValue] The previous theme, removed even if the window no longer admits it
      * @protected
      */
     syncBodyTheme(oldValue) {
@@ -147,7 +149,7 @@ class Viewport extends Container {
         }
 
         let theme  = me.getTheme(),
-            remove = new Set((Neo.windowConfigs?.[windowId] || Neo.config).themes || []);
+            remove = new Set(Neo.currentWorker.getWindowThemes(windowId));
 
         oldValue && remove.add(oldValue);
         remove.delete(theme);
@@ -158,7 +160,7 @@ class Viewport extends Container {
         //
         // A body class for a window that closed is moot; an unreachable one that never departed is a
         // failure worth seeing, which is why silence asks `worker.Base#isDeparture` for both halves.
-        Neo.main.DomAccess.setBodyCls({add: [theme], remove: [...remove], windowId})
+        Neo.main.DomAccess.setBodyCls({add: theme ? [theme] : [], remove: [...remove], windowId})
             .catch(reason => {
                 Neo.currentWorker?.isDeparture?.(reason, windowId) ||
                     console.error('container.Viewport: body-theme publication failed', {reason, windowId})
