@@ -212,7 +212,7 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
         const scope = postcss.parse(button).nodes.find(node => node.name === 'layer' && node.nodes).first;
         expect(scope.name).toBe('scope');
         expect(scope.params).toBe('(.neo-theme-acme) to (:is(.neo-theme-acme, .neo-theme-dark, .neo-theme-light, .neo-theme-neo-dark, .neo-theme-neo-light))');
-        expect(scope.first.selector).toBe(':where(:scope.neo-theme-acme, .neo-theme-scope)');
+        expect(scope.first.selector).toBe(':where(:scope.neo-theme-acme), :where(.neo-theme-scope)');
         expect(scope.first.first.prop).toBe('--neo-button-background-color');
         expect(map.Neo.Global).toContain('theme-acme');
         expect(map.Neo.button.Base).toEqual(expect.arrayContaining(['src', 'theme-acme']));

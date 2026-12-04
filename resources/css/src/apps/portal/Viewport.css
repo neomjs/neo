@@ -106,7 +106,7 @@ body {
         text-decoration: none;
 
         .portal-content-box-headline {
-            color         : var(--neo-portal-accent-color);
+            color         : var(--neo-portal-content-box-headline-color, var(--neo-portal-accent-color));
             margin        : 0 0 1rem 0;
             padding-bottom: 0.5rem;
             text-align    : left;

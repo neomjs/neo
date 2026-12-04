@@ -244,8 +244,9 @@ test.describe('portal stored theme at boot', () => {
     });
 
     for (const [label, name, scheme] of [
-        ['Floor Sheet', 'maryam', 'light'], ['Floor Sheet', 'maryam', 'dark'],
-        ['In Order',    'clio',   'light'], ['In Order',    'clio',   'dark']
+        ['Floor Sheet', 'maryam',    'light'], ['Floor Sheet', 'maryam',    'dark'],
+        ['In Order',    'clio',      'light'], ['In Order',    'clio',      'dark'],
+        ['Kept Knot',   'mnemosyne', 'light'], ['Kept Knot',   'mnemosyne', 'dark']
     ]) {
         test(`${label} ${scheme} URL overrides stored portalTheme on both surfaces with readable hero contrast`, async ({page}) => {
             const theme = `neo-theme-${name}-${scheme}`;

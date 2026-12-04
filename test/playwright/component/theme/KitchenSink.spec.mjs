@@ -165,14 +165,19 @@ test.describe('Theme kitchen sink', () => {
                   minBodyH   = Math.min(...allCards.map(el => el.querySelector('.neo-kitchen-sink-card-body').getBoundingClientRect().height)),
                   maxClipped = Math.max(...allCards.map(el => el.scrollHeight - el.clientHeight));
 
+            const sink = node.closest('.neo-kitchen-sink');
+
             const result = {
                 cardBg    : getComputedStyle(card).backgroundColor,
                 cardShadow: getComputedStyle(card).boxShadow,
+                chromeBg  : getComputedStyle(sink.querySelector('.neo-kitchen-sink-chrome')).backgroundColor,
                 gridCols  : getComputedStyle(node).gridTemplateColumns.split(' ').length,
                 maxClipped,
                 minBodyH,
                 overflowX : node.scrollWidth - node.clientWidth,
-                raisedBg  : getComputedStyle(probe).backgroundColor
+                pageBg    : getComputedStyle(sink).backgroundColor,
+                raisedBg  : getComputedStyle(probe).backgroundColor,
+                stageBg   : getComputedStyle(node).backgroundColor
             };
 
             probe.remove();
@@ -185,6 +190,9 @@ test.describe('Theme kitchen sink', () => {
         expect(surface.maxClipped).toBeLessThanOrEqual(2);
         expect(surface.cardBg).toBe(surface.raisedBg);
         expect(surface.cardShadow).not.toBe('none');
+        // The header is part of the page and the stage shows it, so the cards are the only sheets
+        expect(surface.chromeBg).toBe(surface.pageBg);
+        expect(surface.stageBg).toBe('rgba(0, 0, 0, 0)');
         expect(errors).toEqual([])
     });
 

@@ -21,20 +21,22 @@ class AppearanceButton extends ThemeSwitcher {
          * @member {Object} themeLabels
          */
         themeLabels: {
-            'neo-theme-dark'        : 'Classic Dark',
-            'neo-theme-light'       : 'Classic Light',
-            'neo-theme-emmy-dark'   : 'Amber Thread Dark',
-            'neo-theme-emmy-light'  : 'Amber Thread Light',
-            'neo-theme-julia-dark'  : 'Campanile Dark',
-            'neo-theme-julia-light' : 'Campanile Light',
-            'neo-theme-sophie-dark' : 'Copper Threshold Dark',
-            'neo-theme-sophie-light': 'Copper Threshold Light',
-            'neo-theme-euclid-dark' : 'Margin Rule Dark',
-            'neo-theme-euclid-light': 'Margin Rule Light',
-            'neo-theme-maryam-dark' : 'Floor Sheet Dark',
-            'neo-theme-maryam-light': 'Floor Sheet Light',
-            'neo-theme-clio-dark'   : 'In Order Dark',
-            'neo-theme-clio-light'  : 'In Order Light'
+            'neo-theme-dark'           : 'Classic Dark',
+            'neo-theme-light'          : 'Classic Light',
+            'neo-theme-emmy-dark'      : 'Amber Thread Dark',
+            'neo-theme-emmy-light'     : 'Amber Thread Light',
+            'neo-theme-julia-dark'     : 'Campanile Dark',
+            'neo-theme-julia-light'    : 'Campanile Light',
+            'neo-theme-sophie-dark'    : 'Copper Threshold Dark',
+            'neo-theme-sophie-light'   : 'Copper Threshold Light',
+            'neo-theme-euclid-dark'    : 'Margin Rule Dark',
+            'neo-theme-euclid-light'   : 'Margin Rule Light',
+            'neo-theme-maryam-dark'    : 'Floor Sheet Dark',
+            'neo-theme-maryam-light'   : 'Floor Sheet Light',
+            'neo-theme-clio-dark'      : 'In Order Dark',
+            'neo-theme-clio-light'     : 'In Order Light',
+            'neo-theme-mnemosyne-dark' : 'Kept Knot Dark',
+            'neo-theme-mnemosyne-light': 'Kept Knot Light'
         }
     }
 
