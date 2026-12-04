@@ -217,4 +217,46 @@ test.describe('Neo.form.field.Number', () => {
         expect(field.validate(false)).toBe(false);
         expect(field.error).toBe('step-size violation: 0.3 / 0.2');
     });
+
+    // Throws once the spin keeps asking, so a spin that never settles fails the test instead of hanging the worker.
+    const guardedValues = values => {
+        let calls = 0;
+
+        values.includes = function(value) {
+            if (++calls > 50) {
+                throw new Error('excludedValues lookup did not settle')
+            }
+
+            return Array.prototype.includes.call(this, value)
+        };
+
+        return values
+    };
+
+    test('spin buttons skip excluded values between the bounds', () => {
+        const field = createField({maxValue: 60, minValue: 15, stepSize: 15, value: 30});
+
+        field.excludedValues = guardedValues([45]);
+
+        field.onSpinButtonUpClick();
+        expect(field.value).toBe(60);
+
+        field.onSpinButtonDownClick();
+        expect(field.value).toBe(30);
+    });
+
+    test('spin buttons keep the value when the next allowed value would be an excluded bound', () => {
+        const field = createField({maxValue: 60, minValue: 15, stepSize: 15, value: 45});
+
+        field.excludedValues = guardedValues([60]);
+
+        field.onSpinButtonUpClick();
+        expect(field.value).toBe(45);
+
+        field.value          = 30;
+        field.excludedValues = guardedValues([15]);
+
+        field.onSpinButtonDownClick();
+        expect(field.value).toBe(30);
+    });
 });
