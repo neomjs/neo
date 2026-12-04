@@ -29,7 +29,7 @@
 
     .noteg-variable-name {
         color    : var(--noteg-note);
-        font-size: 12px;
+        font-size: 14px;
     }
 
     .noteg-variable-value {

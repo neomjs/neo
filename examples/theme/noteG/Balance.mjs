@@ -1,4 +1,5 @@
 import Component from '../../../src/component/Base.mjs';
+import Notation  from './Notation.mjs';
 
 /**
  * @summary Two pans for the two runs of Note G, at the same size and weight. A pan holds the B₇ its table computed
@@ -101,7 +102,7 @@ class Balance extends Component {
                     cn : [{cls: ['noteg-pan-label'], text: label}, {
                         cls: ['noteg-pan-value'],
                         cn : [
-                            {tag: 'span', cls: ['noteg-pan-symbol'], text: 'B₇ ='},
+                            {...Notation.typeset('B₇ ='), cls: ['noteg-pan-symbol']},
                             {tag: 'span', cls: ['noteg-pan-number'], text: value ?? '?'}
                         ]
                     }, {

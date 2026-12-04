@@ -1,4 +1,5 @@
 import Component from '../../../src/component/Base.mjs';
+import Notation  from './Notation.mjs';
 
 /**
  * @summary The Engine's variables that Note G uses, in the plate's three groups: the data V1 to V3, the working
@@ -101,8 +102,9 @@ class Variables extends Component {
                         ...(written.has(index)    ? ['noteg-written'] : []),
                         ...(values[index] === '0' ? ['noteg-zero']    : [])
                     ],
-                    cn: [
-                        {tag: 'span', cls: ['noteg-variable-name'],  text: me.nameVariable(index)},
+                    data: {variable: String(index)},
+                    cn  : [
+                        {...Notation.typeset(me.nameVariable(index)), cls: ['noteg-variable-name']},
                         {tag: 'span', cls: ['noteg-variable-value'], text: values[index]}
                     ]
                 }))

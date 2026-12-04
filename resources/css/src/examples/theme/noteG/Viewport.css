@@ -73,6 +73,25 @@
         overflow             : visible;
     }
 
+    .noteg-plate {
+        display       : flex;
+        flex-direction: column;
+        gap           : 8px;
+        min-width     : 0;
+        overflow      : visible;
+    }
+
+    .noteg-caption {
+        color    : var(--noteg-note);
+        font-size: 13px;
+    }
+
+    /* the plate's counts and numbers, set in the page's face */
+    sup, sub {
+        font-size  : .75em;
+        line-height: 0;
+    }
+
     .noteg-table {
         border    : 1px solid var(--noteg-rule);
         height    : min(66vh, 1080px);

@@ -5,6 +5,7 @@ import Container     from '../../../src/container/Base.mjs';
 import GridContainer from '../../../src/grid/Container.mjs';
 import Mill          from './Mill.mjs';
 import Operations    from './Operations.mjs';
+import PlateColumn   from './PlateColumn.mjs';
 import Segmented     from '../../../src/button/Segmented.mjs';
 import StateProvider from '../../../src/state/Provider.mjs';
 import TableBody     from './TableBody.mjs';
@@ -80,7 +81,7 @@ class NoteG extends Viewport {
                     bind   : {disabled: data => data.step === 0},
                     handler: ({component}) => component.up('viewport').rewind(),
                     text   : 'Rewind',
-                    ui     : 'ghost'
+                    ui     : 'secondary'
                 }, {
                     module : Button,
                     bind   : {disabled: data => data.step >= data.total},
@@ -105,52 +106,64 @@ class NoteG extends Viewport {
             cls   : ['noteg-workspace'],
             layout: 'base',
             items : [{
-                module        : GridContainer,
-                body          : TableBody,
-                cls           : ['noteg-table'],
-                columnDefaults: {sortable: false},
-                reference     : 'table',
-                rowHeight     : 40,
-                store         : Operations,
+                module: Container,
+                cls   : ['noteg-plate'],
+                layout: 'base',
+                items : [{
+                    module: Component,
+                    cls   : ['noteg-caption'],
+                    text  : 'The plate’s 25 operations. A rule at the left marks operations 4 and 24, the two cards ' +
+                            'the corrected table changes.'
+                }, {
+                    module        : GridContainer,
+                    body          : TableBody,
+                    cls           : ['noteg-table'],
+                    columnDefaults: {headerAlign: 'auto', sortable: false},
+                    reference     : 'table',
+                    rowHeight     : 40,
+                    store         : Operations,
 
-                columns: [{
-                    cellAlign: 'right',
-                    dataField: 'id',
-                    renderer : ({value}) => value || '',
-                    text     : 'No.',
-                    width    : 66
-                }, {
-                    cellAlign: 'center',
-                    dataField: 'op',
-                    renderer : ({record, value}) => record.reading === 'corrected' ? record.correction.op : value,
-                    text     : 'Op',
-                    width    : 66
-                }, {
-                    dataField: 'actedUpon',
-                    renderer : ({record, value}) => record.reading !== 'corrected' ? value : {
-                        tag: 'span',
-                        cn : [{tag: 'span', text: record.correction.actedUpon}, {tag: 's', cls: ['noteg-printed'], text: value}]
-                    },
-                    text : 'Acted upon',
-                    width: 150
-                }, {
-                    dataField: 'receiving',
-                    text     : 'Receiving',
-                    width    : 104
-                }, {
-                    dataField: 'change',
-                    text     : 'Change',
-                    width    : 168
-                }, {
-                    dataField: 'statement',
-                    flex     : 1,
-                    minWidth : 220,
-                    text     : 'Statement of results'
-                }, {
-                    cellAlign: 'right',
-                    dataField: 'value',
-                    text     : 'Value',
-                    width    : 96
+                    columns: [{
+                        cellAlign: 'right',
+                        dataField: 'id',
+                        renderer : ({value}) => value || '',
+                        text     : 'No.',
+                        width    : 66
+                    }, {
+                        module       : PlateColumn,
+                        cellAlign    : 'center',
+                        correctionKey: 'op',
+                        dataField    : 'op',
+                        text         : 'Op',
+                        width        : 66
+                    }, {
+                        module       : PlateColumn,
+                        correctionKey: 'actedUpon',
+                        dataField    : 'actedUpon',
+                        text         : 'Acted upon',
+                        width        : 186
+                    }, {
+                        module   : PlateColumn,
+                        dataField: 'receiving',
+                        text     : 'Receiving',
+                        width    : 104
+                    }, {
+                        module   : PlateColumn,
+                        dataField: 'change',
+                        text     : 'Change',
+                        width    : 168
+                    }, {
+                        module   : PlateColumn,
+                        dataField: 'statement',
+                        flex     : 1,
+                        minWidth : 220,
+                        text     : 'Statement of results'
+                    }, {
+                        cellAlign: 'right',
+                        dataField: 'value',
+                        text     : 'Value',
+                        width    : 96
+                    }]
                 }]
             }, {
                 module: Container,

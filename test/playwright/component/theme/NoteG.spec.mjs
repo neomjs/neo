@@ -29,7 +29,7 @@ for (const scheme of ['light', 'dark']) {
               asPrinted = page.getByRole('button', {name: 'As printed (1843)', exact: true}),
               printed   = page.locator('.noteg-pan-printed'),
               corrected = page.locator('.noteg-pan-corrected'),
-              v11       = page.locator('.noteg-variable').filter({hasText: 'V₁₁'}).locator('.noteg-variable-value');
+              v11       = page.locator('[data-variable="11"] .noteg-variable-value');
 
         await expect(view).toHaveClass(new RegExp('neo-theme-ada-' + scheme));
         await expect(status).toHaveText('The cards are in the Engine. Nothing has run yet.');
@@ -60,7 +60,7 @@ for (const scheme of ['light', 'dark']) {
         await page.getByRole('button', {name: 'As corrected', exact: true}).click();
         await expect(status).toHaveText('The cards are in the Engine. Nothing has run yet.');
         // The corrected card leads, and the printed reading stays legible beside it
-        await expect(page.locator('.noteg-printed').filter({hasText: '²V₅ ÷ ²V₄'})).toHaveCount(1);
+        await expect(page.locator('.noteg-printed').filter({hasText: '2V5 ÷ 2V4'})).toHaveCount(1);
         await expect(page.locator('.noteg-current')).toHaveCount(0);
 
         await step.click();
