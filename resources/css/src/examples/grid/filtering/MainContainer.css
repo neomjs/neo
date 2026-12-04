@@ -25,7 +25,6 @@ body:has(.neo-examples-grid-filtering) .neo-dragproxy [class*=neo-theme-] {
     --neo-textfield-border-color: var(--grid-filtering-border);
     --neo-textfield-border-color-active: var(--grid-filtering-accent);
     --neo-textfield-border-color-hover: var(--grid-filtering-accent);
-    --neo-textfield-border-color-repaired: var(--grid-filtering-border);
     --neo-textfield-input-background-color: var(--grid-filtering-surface);
     --neo-textfield-input-color: var(--grid-filtering-title);
     --neo-textfield-input-placeholder-color: var(--grid-filtering-muted);

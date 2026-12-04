@@ -85,10 +85,29 @@
         margin-top  : .3em;
     }
 
-    /* A mended field keeps its rest border under another name, so every rest edge follows it and the hover,
-       focus and invalid rules still paint over it */
-    &.neo-repaired:not(.neo-disabled, .neo-readonly) {
-        --neo-textfield-border-color: var(--neo-textfield-border-color-repaired);
+    /* A mended field at rest paints its edges in the repaired border a theme may set. Unset, the fallback resolves
+       where it paints, so the field keeps the rest border it inherits, an app's own included. */
+    &.neo-repaired:not(.neo-disabled, .neo-focus, .neo-hovered, .neo-invalid, .neo-readonly) {
+        --neo-textfield-indicator-track-color: var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+
+        &:not(.label-inline) > :is(.neo-textfield-input, .neo-input-wrapper) {
+            border-color: var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+        }
+
+        &.label-inline .neo-label-wrapper {
+            .neo-center-border, .neo-left-border, .neo-right-border {
+                border-bottom-color: var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+                border-top-color   : var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+            }
+
+            .neo-left-border {
+                border-inline-start-color: var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+            }
+
+            .neo-right-border {
+                border-inline-end-color: var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+            }
+        }
     }
 
     &.neo-focus {
