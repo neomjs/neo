@@ -930,8 +930,7 @@ class Component extends Abstract {
                 let plugins = me.plugins || [];
 
                 plugins.push({
-                    module : module.default,
-                    appName: me.appName,
+                    module: module.default,
                     value
                 });
 
