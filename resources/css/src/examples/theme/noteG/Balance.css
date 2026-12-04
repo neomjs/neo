@@ -1,0 +1,77 @@
+/* Both pans share one size, one type and one ink: the balance gives neither result more weight. */
+.noteg-balance {
+    .noteg-beam {
+        border-top: 2px solid var(--noteg-ink);
+        height    : 14px;
+        margin    : 0 16%;
+        position  : relative;
+
+        &::after {
+            border-inline: 7px solid transparent;
+            border-bottom: 10px solid var(--noteg-ink);
+            content      : '';
+            inset-inline : calc(50% - 7px) auto;
+            position     : absolute;
+            top          : 2px;
+        }
+    }
+
+    .noteg-pans {
+        display              : grid;
+        gap                  : clamp(12px, 3vw, 40px);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .noteg-pan {
+        background    : var(--noteg-sheet);
+        border        : 1px solid var(--noteg-rule);
+        border-top    : 2px solid var(--noteg-ink);
+        container     : noteg-pan / inline-size;
+        display       : flex;
+        flex-direction: column;
+        gap           : 6px;
+        min-width     : 0;
+        padding       : 14px 16px;
+    }
+
+    .noteg-pan-label {
+        color      : var(--noteg-ink);
+        font-weight: 600;
+    }
+
+    .noteg-pan-value {
+        align-items: baseline;
+        color      : var(--noteg-ink);
+        column-gap : .4em;
+        display    : flex;
+        flex-wrap  : wrap;
+        font-size  : clamp(20px, 2.4vw, 28px);
+    }
+
+    /* the symbol stays in the text face, which carries the subscript */
+    .noteg-pan-number {
+        font-family         : var(--noteg-mono-font);
+        font-variant-numeric: tabular-nums;
+        overflow-wrap       : anywhere;
+    }
+
+    /* a narrow pan puts every number on its own line, so both pans keep one shape */
+    @container noteg-pan (width < 220px) {
+        .noteg-pan-symbol {
+            flex-basis: 100%;
+        }
+    }
+
+    .noteg-pan-verdict {
+        color    : var(--noteg-note);
+        font-size: 14px;
+    }
+
+    .noteg-true .noteg-pan-verdict {
+        color: var(--noteg-true);
+    }
+
+    .noteg-false .noteg-pan-verdict {
+        color: var(--noteg-false);
+    }
+}
