@@ -36,7 +36,8 @@ const
  */
 class GridContainer extends BaseContainer {
     /**
-     * Built-in column `type` map, owned by {@link Neo.grid.Columns}.
+     * Built-in column `type` map, owned by {@link Neo.grid.Columns}. A subclass that declares its own map adds
+     * types for its grids ({@link Neo.grid.Columns#resolveColumnClass}).
      * @member {Object} columnTypes
      * @protected
      * @static
@@ -1145,9 +1146,8 @@ class GridContainer extends BaseContainer {
         }
 
         let collection = Neo.create(Columns, {
-            columnDefaults: me.columnDefaults,
-            gridContainer : me,
-            listeners     : {mutate: me.onColumnsMutate, scope: me}
+            gridContainer: me,
+            listeners    : {mutate: me.onColumnsMutate, scope: me}
         });
 
         collection.replaceColumns(columns);
@@ -1316,14 +1316,6 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary Delegates region-array refresh to {@link Neo.grid.Columns#refreshRegions}.
-     * @protected
-     */
-    refreshRegionColumns() {
-        this._columns?.refreshRegions()
-    }
-
-    /**
      * @summary Re-renders every mounted row of every body, including rows whose record and index did not change.
      *
      * For state a cell derives from the grid rather than from its record, such as whether it can be edited:
@@ -1355,7 +1347,8 @@ class GridContainer extends BaseContainer {
     onColumnsMutate(data) {
         let me = this;
 
-        me.refreshRegionColumns();
+        // An add or a remove on the collection: its move, lock commit and column replacement refresh themselves
+        me.columns.refreshRegions();
 
         me.createOrUpdateSubGrids();
 
@@ -1449,7 +1442,7 @@ class GridContainer extends BaseContainer {
         let me = this;
 
         if (me.responsiveLockPolicy) {
-            let plugin = me.getPlugin('grid-responsive-lock-policy') || await me.responsiveLockPolicyReady;
+            let plugin = me.getPlugin('grid-responsive-lock-policy') || await me.responsiveLockPolicyReady?.catch(() => null);
 
             if (me.isDestroyed) {
                 return

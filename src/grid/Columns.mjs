@@ -52,11 +52,6 @@ class Columns extends Collection {
          */
         ntype: 'grid-columns',
         /**
-         * Default configs applied to every raw column config during {@link #replaceColumns}.
-         * @member {Object|null} columnDefaults=null
-         */
-        columnDefaults: null,
-        /**
          * Owning grid container. Used to bind `parent`, `windowId`, string renderers, sort/filter state,
          * and lock-change coordination.
          * @member {Neo.grid.Container|null} gridContainer=null
@@ -291,7 +286,10 @@ class Columns extends Collection {
     }
 
     /**
-     * @summary Returns cloned header-button config arrays for `[start, center, end]` in current region order.
+     * @summary Returns cloned creation-time header-button config arrays for `[start, center, end]` in current region order.
+     *
+     * Each entry is the descriptor recorded when the column was instantiated (for initial header construction and full
+     * column replacement); a later caller reads each column's creation-time `locked` state and width.
      * @returns {Array<Object[]>}
      */
     getRegionHeaderButtons() {
@@ -309,14 +307,10 @@ class Columns extends Collection {
      * @summary Moves an item within the collection and keeps the derived region arrays in sync.
      * @param {Number} fromIndex
      * @param {Number} toIndex
-     * @returns {Neo.grid.column.Base|null}
      */
     move(fromIndex, toIndex) {
-        let result = super.move(fromIndex, toIndex);
-
-        this.refreshRegions();
-
-        return result
+        super.move(fromIndex, toIndex);
+        this.refreshRegions()
     }
 
     /**
@@ -339,10 +333,9 @@ class Columns extends Collection {
      * @returns {Neo.grid.Columns}
      */
     replaceColumns(columns) {
-        let me              = this,
-            {gridContainer} = me,
-            columnDefaults  = gridContainer?.columnDefaults ?? me.columnDefaults,
-            instances       = [];
+        let me             = this,
+            columnDefaults = me.gridContainer?.columnDefaults,
+            instances      = [];
 
         if (columns) {
             let normalized = me.flattenColumns(columns);
@@ -373,16 +366,22 @@ class Columns extends Collection {
 
     /**
      * @summary Resolves the column class for a normalized column config from `module`, `component`, or `type`.
+     *
+     * A `type` is looked up in the owning grid class's `columnTypes`, so a grid subclass that declares its own
+     * map adds types for its grids only.
      * @param {Object} columnConfig
      * @returns {Function}
      * @protected
      */
     resolveColumnClass(columnConfig) {
+        let me          = this,
+            columnTypes = me.gridContainer?.constructor.columnTypes || me.constructor.columnTypes;
+
         if (columnConfig.component && !columnConfig.type) {
             columnConfig.type = 'component'
         }
 
-        return columnConfig.module || this.constructor.columnTypes[columnConfig.type || 'column']
+        return columnConfig.module || columnTypes[columnConfig.type || 'column']
     }
 
     /**

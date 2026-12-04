@@ -24,11 +24,23 @@ import {test, expect}     from '@playwright/test';
 import Neo                from '../../../../src/Neo.mjs';
 import * as core          from '../../../../src/core/_export.mjs';
 import Collection         from '../../../../src/collection/Base.mjs';
+import ColumnBase         from '../../../../src/grid/column/Base.mjs';
 import Columns            from '../../../../src/grid/Columns.mjs';
 import GridContainer      from '../../../../src/grid/Container.mjs';
 import Store              from '../../../../src/data/Store.mjs';
 import VdomHelper         from '../../../../src/vdom/Helper.mjs';
 import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs';
+
+class OwnTypeColumn extends ColumnBase {
+    static config = {className: 'Test.grid.columns.OwnTypeColumn'}
+}
+OwnTypeColumn = Neo.setupClass(OwnTypeColumn);
+
+class OwnTypeGrid extends GridContainer {
+    static columnTypes = {...GridContainer.columnTypes, ownType: OwnTypeColumn}
+    static config      = {className: 'Test.grid.columns.OwnTypeGrid'}
+}
+OwnTypeGrid = Neo.setupClass(OwnTypeGrid);
 
 test.describe.serial('Grid Columns & ResponsiveLockPolicy ownership', () => {
     let grid, store;
@@ -94,6 +106,8 @@ test.describe.serial('Grid Columns & ResponsiveLockPolicy ownership', () => {
             }
         }
 
+        // Control: the walk did read the grid's static imports
+        expect(visited.has(path.resolve('src/grid/Columns.mjs'))).toBe(true);
         expect(visited.has(path.resolve('src/grid/plugin/ResponsiveLockPolicy.mjs'))).toBe(false);
 
         await createGrid();
@@ -127,6 +141,43 @@ test.describe.serial('Grid Columns & ResponsiveLockPolicy ownership', () => {
         grid.columns.move(1, 2);
         expect(grid.centerColumns.map(c => c.dataField)).toEqual(['c', 'b']);
         expect(grid.dataFields).toEqual(['a', 'c', 'b', 'd'])
+    });
+
+    test('a new column set takes the grid\'s current columnDefaults, a cleared value included', async () => {
+        await createGrid({columnDefaults: {cellCls: 'first'}});
+
+        expect(grid.columns.get('b').cellCls).toBe('first');
+
+        grid.columnDefaults = null;
+        grid.columns = [{dataField: 'a', text: 'A', width: 100}];
+        await grid.timeout(50);
+        expect(grid.columns.get('a').cellCls).toBeNull();
+
+        grid.columnDefaults = {cellCls: 'second'};
+        grid.columns = [{dataField: 'b', text: 'B', width: 100}];
+        await grid.timeout(50);
+        expect(grid.columns.get('b').cellCls).toBe('second')
+    });
+
+    test('a grid subclass with its own static columnTypes resolves its types', async () => {
+        const ownTypeStore = Neo.create(Store, {
+            keyProperty: 'id',
+            data       : [{id: 1, a: 'A1'}],
+            model      : {fields: [{name: 'id', type: 'Integer'}, {name: 'a', type: 'String'}]}
+        });
+
+        const ownTypeGrid = Neo.create(OwnTypeGrid, {
+            appName: 'GridColumnsOwnershipTest',
+            store  : ownTypeStore,
+            columns: [{dataField: 'a', text: 'A', type: 'ownType'}, {dataField: 'id', text: '#', type: 'index'}]
+        });
+
+        expect(ownTypeGrid.columns.get('a')).toBeInstanceOf(OwnTypeColumn);
+        expect(ownTypeGrid.columns.get('id')).toBeInstanceOf(Columns.columnTypes.index);
+        expect(Columns.columnTypes.ownType).toBeUndefined();
+
+        ownTypeGrid.destroy();
+        ownTypeStore.destroy()
     });
 
     test('drag/setter lock change, policy lock change, and new column set each call createOrUpdateSubGrids once', async () => {

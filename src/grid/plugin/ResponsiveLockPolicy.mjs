@@ -79,7 +79,7 @@ class ResponsiveLockPolicy extends Base {
     apply(data) {
         let me      = this,
             {owner} = me,
-            policy  = me.policy ?? owner?.responsiveLockPolicy;
+            policy  = me.policy;
 
         if (me.disabled || !policy || !owner?.columns) {
             return false
