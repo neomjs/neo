@@ -180,6 +180,32 @@ test('the pane you are in is the only lit one, and only the focus ring is blue',
     await expect(lit).toHaveClass(/mw-record/)
 });
 
+test('by keyboard, arrows move the selected thread and Enter edits its next check', async ({page}) => {
+    await page.goto(route);
+
+    const purifier = row(page, 'Purifier 2 back in service'),
+          editor   = page.locator('.neo-grid-editor input');
+
+    await row(page, 'Fuel transfer to the day tank').locator('[data-field="label"]').click();
+    await expect(page.locator('.mw-record-title')).toHaveText('Fuel transfer to the day tank');
+
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('.mw-record-title')).toHaveText('Purifier 2 back in service');
+
+    for (const column of ['state', 'since', 'nextCheck']) {
+        await page.keyboard.press('ArrowRight');
+        await expect(purifier.locator(`[data-field="${column}"]`)).toHaveClass(/neo-selected/)
+    }
+
+    await page.keyboard.press('Enter');
+    await expect(editor).toHaveValue('03:45');
+    await editor.fill('03:50');
+    await page.keyboard.press('Enter');
+
+    await expect(purifier.locator('[data-field="nextCheck"]')).toHaveClass(/neo-is-modified/);
+    await expect(field(page, 'nextCheck')).toHaveValue('03:50')
+});
+
 test('at phone width the desk stacks and a thread is still edited and tied', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await page.goto(route);
