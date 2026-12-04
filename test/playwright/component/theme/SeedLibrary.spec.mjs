@@ -269,6 +269,30 @@ test.describe('at the cover camera\'s 960 × 540', () => {
     }
 });
 
+for (const width of [390, 320]) {
+    test(`at ${width}px the ledger drops its locks and scrolls whole, so a middle column reads in view`, async ({page}) => {
+        await page.setViewportSize({width, height: 844});
+        await page.goto(app('light'));
+
+        const ledger = page.locator('.seed-library-ledger'),
+              header = ledger.locator('.neo-grid-header-button').filter({hasText: /^Germination$/}),
+              inside = async target => {
+                  const outer = await ledger.boundingBox(), box = await target.boundingBox();
+                  return box !== null && box.x >= outer.x - 1 && box.x + box.width <= outer.x + outer.width + 1
+              };
+
+        await expect(header).toBeAttached();
+        await expect(ledger.locator('.neo-locked-start, .neo-locked-end')).toHaveCount(0);
+
+        // Scroll the ledger's own horizontal scrollbar until Germination starts at its left edge
+        const offset = await header.evaluate(el => el.offsetLeft);
+        await ledger.locator('.neo-grid-horizontal-scrollbar').evaluate((bar, left) => {bar.scrollLeft = left}, offset);
+
+        await expect.poll(() => inside(header)).toBe(true);
+        await expect.poll(() => inside(ledger.getByRole('gridcell', {name: '112', exact: true}))).toBe(true)
+    })
+}
+
 test.describe('at phone width', () => {
     test.use({hasTouch: true, viewport: {width: 390, height: 844}});
 
