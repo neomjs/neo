@@ -495,19 +495,10 @@ class Row extends Component {
             rowCls.push('neo-even')
         }
 
-        let selectedRows = gridContainer?.view?.selectedRows;
-
-        if (selectedRows?.length > 0 && selectedRows.includes(recordId)) {
-            rowCls.push('neo-selected');
-            ariaRow ? (vdom['aria-selected'] = true) : delete vdom['aria-selected'];
-            // Note: fire('select') should ideally be handled by the SelectionModel observing the store/records,
-            // or we keep it here but suppress events during rendering if needed.
-            // gridContainer.fire('select', {record})
-        } else {
-            delete vdom['aria-selected']
-        }
-
         vdom.cls = rowCls;
+
+        // The View's row model writes its own answer, as on a granular repaint
+        view?.rowSelectionModel ? view.rowSelectionModel.applyRowSelection(me, record) : delete vdom['aria-selected'];
 
         let countPositions      = columnPositions.getCount(),
             columnItems         = columns._items,
