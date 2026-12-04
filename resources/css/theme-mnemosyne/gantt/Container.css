@@ -1,0 +1,11 @@
+/* A connector is a thread: at rest between two tasks, lit when it is the one you look at. A milestone is a knot,
+   a ring of thread. A summary is a plain bracket, and what is done on it is thread. */
+:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
+    --neo-gantt-arrow-color           : color-mix(in srgb, var(--neo-color-border-accent) 62%, transparent);
+    --neo-gantt-highlight-color       : var(--neo-color-border-accent-hover);
+    --neo-gantt-milestone-fill        : var(--neo-color-background-surface);
+    --neo-gantt-milestone-stroke      : var(--neo-color-border-accent);
+    --neo-gantt-summary-background    : var(--neo-color-border-strong);
+    --neo-gantt-summary-border-color  : var(--neo-color-border-strong);
+    --neo-gantt-summary-progress-color: var(--neo-color-border-accent);
+}
