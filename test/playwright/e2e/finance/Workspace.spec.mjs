@@ -53,12 +53,18 @@ test('the 1280 × 720 market overview fits its columns, chart axes, range and ta
     await expectOverviewFits(page)
 });
 
+/** @summary Finds the native window action in the dock tab group that owns the named pane. */
+function panePopOut(page, paneName) {
+    const tab = page.getByRole('tab', {name: paneName, exact: true});
+    return page.locator('.neo-dashboard-dock-tabs').filter({has: tab}).getByRole('button', {name: 'pop out', exact: true})
+}
+
 /** @summary Uses the focused instrument header to open a real browser window for this desk. */
 async function openInstrument(page, context) {
     await page.getByRole('tab', {name: 'Instrument', exact: true}).click();
     const [child] = await Promise.all([
         context.waitForEvent('page'),
-        page.locator('.neo-toolbar-action:has(.fa-window-restore)').filter({visible: true}).click()
+        panePopOut(page, 'Instrument').click()
     ]);
     await expect(child.locator('.finance-instrument')).toBeVisible();
     return child
@@ -132,7 +138,7 @@ test('a real tab drag opens a native instrument and a refused popup keeps the pa
     await expect(tab).toBeVisible();
     await page.evaluate(() => {window.open = () => null});
     await tab.click();
-    await page.locator('.neo-toolbar-action:has(.fa-window-restore)').filter({visible: true}).click();
+    await panePopOut(page, 'Instrument').click();
     await expect(page.getByText('Window unavailable.', {exact: false})).toBeVisible();
     await expect(page.locator('.finance-instrument')).toBeVisible();
     expect(context.pages()).toHaveLength(1)
@@ -196,6 +202,7 @@ test('two root desks keep their own selection, pause state and appearance', asyn
     const [firstWindow] = await Promise.all([
         context.waitForEvent('page'), page.getByRole('button', {name: 'Open chart window', exact: true}).click()
     ]);
+    await expect(panePopOut(second, 'Watchlist')).toHaveCount(1);
     const secondWindow = await openInstrument(second, context);
     await expect(firstWindow.locator('.finance-instrument')).toContainText('ADBE');
     await expect(secondWindow.locator('.finance-instrument')).toContainText('AMD');
@@ -206,15 +213,33 @@ test('two root desks keep their own selection, pause state and appearance', asyn
     await second.close()
 });
 
-test('selecting a trade on the tape follows its symbol through chart and watchlist', async ({page}) => {
+test('selecting a trade on the tape follows its symbol through chart and watchlist', async ({browser, page}) => {
     await page.goto(route);
     await page.getByRole('button', {name: 'Stop', exact: true}).click();
-    await expect(page.locator('.finance-status')).toContainText('Paused');
-    const print  = page.locator('.finance-tape-row:not([data-symbol="AAPL"])').first(),
-          symbol = await print.getAttribute('data-symbol');
+    await expect(page.locator('.finance-status')).toContainText('101 of 101 equities · Paused');
+    await expect(page.locator('.finance-instrument-symbol')).toHaveText('AAPL');
+
+    const symbol = 'ON', rootId = await page.locator('.finance-viewport').getAttribute('id'),
+          worker = await attachPageSharedAppWorker({browser, page});
+    expect(worker).toBeTruthy();
+    try {
+        // Fix the input to the journey without changing selection. At 40 ms per tick, the opening
+        // Onsemi print can rotate out before the desk pauses on a slow runner.
+        await worker.evaluate(({rootId, symbol}) => {
+            const market = Neo.get(rootId).stateProvider, quote = market.getStore('companies').getRow(symbol),
+                  print  = market.recordTick(symbol, quote.volume - 1, quote, Date.now());
+            market.setData('prints', [print, ...market.getData('prints').slice(0, -1)])
+        }, {rootId, symbol})
+    } finally {await worker.close()}
+
+    const print  = page.locator(`.finance-tape-row[data-symbol="${symbol}"]`).first(),
+          search = page.locator('.finance-search input');
     await print.focus();
     await print.press('Enter');
     await expect(page.locator('.finance-instrument-symbol')).toHaveText(symbol);
-    await page.locator('.finance-search input').fill(symbol);
+    await search.fill(symbol);
+    await expect(page.locator('.finance-status')).toContainText('78 of 101 equities · Paused');
+    // Narrow the real watchlist so the virtual grid mounts Onsemi's already-selected row.
+    await search.fill('Onsemi');
     await expect(page.locator('.finance-grid .neo-grid-row.neo-selected strong')).toHaveText(symbol)
 });
