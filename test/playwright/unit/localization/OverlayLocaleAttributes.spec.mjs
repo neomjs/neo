@@ -24,6 +24,7 @@ import Dialog         from '../../../../src/dialog/Base.mjs';
 import LocaleProvider from '../../../../src/localization/Provider.mjs';
 import MenuList       from '../../../../src/menu/List.mjs';
 import Toast          from '../../../../src/component/Toast.mjs';
+import ToastManager   from '../../../../src/manager/Toast.mjs';
 import Tooltip        from '../../../../src/tooltip/Base.mjs';
 
 import '../../../../src/manager/Instance.mjs';
@@ -49,7 +50,20 @@ test.describe('ADR 0046 §2.6 — detached overlays carry their locale owner lan
     });
 
     test.afterEach(() => {
-        created.reverse().forEach(instance => instance.isDestroyed || instance.destroy());
+        created.reverse().forEach(instance => {
+            if (instance.isDestroyed) {
+                return
+            }
+
+            if (instance instanceof Toast) {
+                ToastManager.removeToast(instance.id);
+                ToastManager.unregister(instance);
+                Component.prototype.destroy.call(instance);
+                return
+            }
+
+            instance.destroy()
+        });
         created = [];
 
         Neo.main.DomAccess.align    = origAlign;
