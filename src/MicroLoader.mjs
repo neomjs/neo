@@ -48,35 +48,48 @@ function readStoredTheme(key) {
 }
 
 /**
- * @summary The theme the window paints first, by the rules of `Neo.util.Theme#resolveStartTheme`: `?theme=` when it is
- * configured, else the first configured theme with the requested light or dark suffix, else the stored choice when it
- * is configured, else `neo-theme-neo-dark` when the system prefers dark and that theme is configured, else the first
- * configured theme. This module ships alone (builds copy it, and a workspace keeps its own copy), so it cannot import
- * that function: `test/playwright/unit/main/MicroLoaderStartTheme.spec.mjs` drives both over one table.
+ * @summary The theme the window paints first, by the rules of `Neo.util.Theme#resolveStartTheme`: `?theme=` when the
+ * app offers it, else the first offered theme with the requested light or dark suffix, else the stored choice when the
+ * app offers it, else on a dark system `neo-theme-neo-dark` when it is configured or the first configured theme's own
+ * dark scheme, else the first configured theme. This module ships alone (builds copy it, and a workspace keeps its own
+ * copy), so it cannot import that function: `test/playwright/unit/main/MicroLoaderStartTheme.spec.mjs` drives both over
+ * one table.
  * @param {Object}      config
+ * @param {String[]}    [config.offered]          Every theme a request or stored choice may name, `themes` by default
  * @param {Boolean}     [config.prefersDarkTheme] Whether the system prefers a dark theme
  * @param {String|null} [config.stored]           The theme the user chose on an earlier visit
- * @param {String[]}    config.themes             The configured theme names
+ * @param {String[]}    config.themes             The configured theme names, in the app's order
  * @param {Object|URL}  [config.url]              The page location, whose search may name a theme
  * @returns {String}
  */
-function resolveStartTheme({prefersDarkTheme, stored, themes, url}) {
+function resolveStartTheme({offered, prefersDarkTheme, stored, themes, url}) {
     const requested = new URLSearchParams(url?.search).get('theme'),
-          dark      = 'neo-theme-neo-dark';
+          dark      = 'neo-theme-neo-dark',
+          first     = themes[0],
+          available = offered || themes;
 
-    if (themes.includes(requested)) return requested;
+    if (available.includes(requested)) return requested;
 
     const scheme   = /^neo-theme-(?:[\w-]+-)?(light|dark)$/.exec(requested)?.[1],
-          fallback = scheme && themes.find(theme => theme.startsWith('neo-theme-') && theme.endsWith('-' + scheme));
+          fallback = scheme && available.find(theme => theme.startsWith('neo-theme-') && theme.endsWith('-' + scheme));
 
     if (fallback) return fallback;
-    if (themes.includes(stored)) return stored;
-    if (prefersDarkTheme && themes.includes(dark)) return dark;
+    if (available.includes(stored)) return stored;
 
-    return themes[0]
+    if (prefersDarkTheme) {
+        const own = first?.endsWith('-dark') ? first : first?.replace(/-light$/, '-dark');
+
+        if (themes.includes(dark)) return dark;
+        if (themes.includes(own)) return own;
+    }
+
+    return first
 }
 
 import(new URL('./neo-config.json', document.baseURI).href, {with: {type: 'json'}}).then(async ({default: {themeCatalog, ...config}}) => {
+    // The app's own order: a catalog widens what a request may name, never what the system preference picks
+    const configured = config.themes;
+
     if (themeCatalog) {
         const requested = new URLSearchParams(document.location.search).get('theme');
 
@@ -86,9 +99,10 @@ import(new URL('./neo-config.json', document.baseURI).href, {with: {type: 'json'
     // The theme the window paints first, settled before Main stamps it and the workers receive the config.
     if (config.themes?.length) {
         config.startTheme = resolveStartTheme({
+            offered         : config.themes,
             prefersDarkTheme: globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches,
             stored          : readStoredTheme(config.themeStorageKey),
-            themes          : config.themes,
+            themes          : configured?.length ? configured : config.themes,
             url             : document.location
         })
     }
