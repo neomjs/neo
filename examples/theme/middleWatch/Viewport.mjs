@@ -262,7 +262,7 @@ class Viewport extends BaseViewport {
         super.afterSetTheme(value, oldValue);
 
         if (value && oldValue !== undefined) {
-            this.controller.onThemeChange(value)
+            this.controller.onThemeChange(value, oldValue)
         }
     }
 

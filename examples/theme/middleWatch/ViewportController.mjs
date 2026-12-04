@@ -10,8 +10,8 @@ import {declaredScheme}     from '../../../src/util/Theme.mjs';
  *
  * The thread store is the one record. Everything else on the desk is a projection the controller publishes from
  * it: the counts, the kept list, the timeline's events, and the selected thread's kicker, readings and log. The
- * scheme is part of the story: a dark theme is the watch being stood at 03:12, a light theme is the relief reading
- * the same record at 04:00, and the handover is the step from one to the other.
+ * watch is a state of the desk: stood at 03:12, or handed over and read by the relief at 04:00. The scheme tells
+ * the same story where the theme has both: a dark theme is the watch being stood, a light one is the relief.
  *
  * @class Neo.examples.theme.middleWatch.ViewportController
  * @extends Neo.controller.Component
@@ -162,6 +162,19 @@ class ViewportController extends ComponentController {
     }
 
     /**
+     * @summary The configured sibling of a theme that shows a watch the theme itself does not: its light scheme for
+     * the relief, its dark one for the watch being stood.
+     * @param {String}  theme
+     * @param {Boolean} day
+     * @returns {String|null} Null when the theme already shows that watch, or has no such sibling
+     */
+    getSchemeSibling(theme, day) {
+        let target = day ? theme.replace(/-dark$/, '-light') : theme.replace(/-light$/, '-dark');
+
+        return target !== theme && this.isDayTheme(theme) !== day && Neo.config.themes.includes(target) ? target : null
+    }
+
+    /**
      * @summary Whether a theme is a light one: the relief's paper.
      * @param {String} theme
      * @returns {Boolean}
@@ -238,25 +251,20 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary The handover. By night it turns to the day scheme, which keeps every open edit
-     * (`onThemeChange()`); by day it returns to the night.
+     * @summary The handover moves the watch on: to the relief at 04:00, and from there back to 03:12. Where the
+     * theme has the other scheme, the scheme turns and takes the watch with it (`onThemeChange()`). A theme with
+     * one scheme keeps its look, and the watch still changes hands.
      * @param {Object} data The click
      * @returns {Promise<void>}
      */
     async onHandoverClick(data) {
         let me     = this,
             view   = me.component,
-            theme  = view.theme,
-            day    = me.isDayTheme(theme),
-            target = day ? theme.replace(/-light$/, '-dark') : theme.replace(/-dark$/, '-light');
+            day    = !me.getStateProvider().getData('day'),
+            target = me.getSchemeSibling(view.theme, day);
 
-        if (target === theme || !Neo.config.themes.includes(target)) {
-            // A theme without a second scheme still hands over: what is open is kept
-            if (!day) {
-                me.getStore('threads').keepAll();
-                me.syncFields(true)
-            }
-
+        if (!target) {
+            me.setWatch(day);
             return
         }
 
@@ -287,23 +295,17 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Follows the theme: a light one is the relief reading the record at 04:00.
-     * @param {String} theme
+     * @summary Follows the theme. The theme the desk opens in, and every step from one scheme to the other, moves
+     * the watch: a light theme is the relief reading the record at 04:00. Another look in the same scheme does not.
+     * @param {String}      theme
+     * @param {String|null} [oldTheme]
      */
-    onThemeChange(theme) {
+    onThemeChange(theme, oldTheme) {
         let me  = this,
             day = me.isDayTheme(theme);
 
-        me.getStateProvider().setData('day', day);
-        me.getReference('timeline').setClock(me.getClock());
-
-        if (me.thread) {
-            // A watch that reached the day was handed over: nothing in it is still open
-            day && me.getStore('threads').keepAll();
-
-            me.publishDesk();
-            me.publishThread();
-            me.syncFields(true)
+        if (!oldTheme || me.isDayTheme(oldTheme) !== day) {
+            me.setWatch(day)
         }
     }
 
@@ -448,6 +450,26 @@ class ViewportController extends ComponentController {
         if (thread !== me.thread) {
             me.thread = thread;
             me.getReference('timeline').highlight(thread.id);
+            me.publishThread();
+            me.syncFields(true)
+        }
+    }
+
+    /**
+     * @summary Moves the watch: stood at 03:12, or handed over and read by the relief at 04:00. A watch that was
+     * handed over has nothing open, so every edit is kept.
+     * @param {Boolean} day True for the relief
+     */
+    setWatch(day) {
+        let me = this;
+
+        me.getStateProvider().setData('day', day);
+        me.getReference('timeline').setClock(me.getClock());
+
+        if (me.thread) {
+            day && me.getStore('threads').keepAll();
+
+            me.publishDesk();
             me.publishThread();
             me.syncFields(true)
         }

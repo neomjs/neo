@@ -174,6 +174,38 @@ test('handing over keeps what is open and turns the night into day', async ({pag
     await expect(field(page, 'heldBy')).toHaveValue('Third engineer')
 });
 
+test('under a theme with one scheme the watch still changes hands, both ways', async ({page}) => {
+    await page.goto(route + '?theme=neo-theme-cyberpunk');
+
+    const desk  = page.locator('.middle-watch'),
+          clock = page.locator('.mw-clock'),
+          title = page.locator('.mw-title');
+
+    await expect(desk).toHaveClass(/neo-theme-cyberpunk/);
+    await expect(clock).toHaveText('03:12');
+    await field(page, 'heldBy').fill('Third engineer');
+    await expect(page.locator('.mw-record .neo-is-dirty')).toHaveCount(2);
+
+    await page.getByRole('button', {name: 'Hand over the watch'}).click();
+
+    // The relief reads the same record at 04:00, in the only look this theme has
+    await expect(title).toHaveText('Morning Watch');
+    await expect(clock).toHaveText('04:00');
+    await expect(desk).toHaveClass(/neo-theme-cyberpunk/);
+    await expect(page.locator('.mw-threads .neo-is-modified')).toHaveCount(0);
+    await expect(page.locator('.mw-record .neo-is-dirty')).toHaveCount(0);
+    await expect(row(page, 'Port generator: oil pressure')).toHaveClass(/neo-selected/);
+    await expect(field(page, 'heldBy')).toHaveValue('Third engineer');
+
+    await page.getByRole('button', {name: 'Accept the watch'}).click();
+
+    await expect(title).toHaveText('Middle Watch');
+    await expect(clock).toHaveText('03:12');
+    await expect(desk).toHaveClass(/neo-theme-cyberpunk/);
+    await expect(row(page, 'Port generator: oil pressure')).toHaveClass(/neo-selected/);
+    await expect(field(page, 'heldBy')).toHaveValue('Third engineer')
+});
+
 test('the pane you are in is the only lit one, and only the focus ring is blue', async ({page}) => {
     await page.goto(route);
 
