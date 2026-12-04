@@ -34,14 +34,34 @@ async function openFixture(page, themes) {
  * @summary Loads a theme into the page's window through the App Worker's theme registry.
  * @param {import('@playwright/test').Page} page
  * @param {String}                          theme
- * @returns {Promise<Boolean>} Whether the load resolved
+ * @param {String}                          [step] `start` returns once the load runs; `wait` awaits a started one
+ * @returns {Promise<Boolean>} Whether the load (or with `start`, its start) resolved
  */
-async function loadTheme(page, theme) {
-    const {success} = await page.evaluate(({driver, n, theme}) => Neo.worker.App.loadModule({
-        path: `${driver}?theme=${theme}&windowId=${Neo.worker.Manager.windowId}&n=${n}`
-    }), {driver, n: ++driverCount, theme});
+async function loadTheme(page, theme, step='') {
+    const {success} = await page.evaluate(({driver, n, step, theme}) => Neo.worker.App.loadModule({
+        path: `${driver}?step=${step}&theme=${theme}&windowId=${Neo.worker.Manager.windowId}&n=${n}`
+    }), {driver, n: ++driverCount, step, theme});
 
     return success
+}
+
+/**
+ * @summary Holds every request a route matches until the returned release runs.
+ * @param {import('@playwright/test').Page} page
+ * @param {String}                          url
+ * @returns {Promise<Function>} The release
+ */
+async function holdRoute(page, url) {
+    let release;
+
+    const held = new Promise(resolve => {release = resolve});
+
+    await page.route(url, async route => {
+        await held;
+        await route.continue()
+    });
+
+    return release
 }
 
 /**
@@ -68,14 +88,16 @@ function readNeoDarkScheme(page) {
 /**
  * @summary Adds a button to the viewport and waits until it paints: the mount waits for its theme sheets.
  * @param {import('@playwright/test').Page} page
- * @returns {Promise<void>}
+ * @returns {Promise<String>} The button's id
  */
 async function addButton(page) {
     const {id} = await page.evaluate(() => Neo.worker.App.createNeoInstance({
         importPath: '../button/Base.mjs', ntype: 'button', parentId: 'component-test-viewport', text: 'Themed'
     }));
 
-    await expect(page.locator('#' + id)).toBeVisible()
+    await expect(page.locator('#' + id)).toBeVisible();
+
+    return id
 }
 
 /**
@@ -126,5 +148,49 @@ test.describe('Neo.worker.App theme registry in a live window', () => {
         expect(sheets).toEqual(expect.arrayContaining([
             'src/Global.css', 'theme-neo/Global.css', 'src/button/Base.css', 'theme-neo/button/Base.css'
         ]))
-    })
+    });
+
+    test('a window whose first theme is blank loads a theme at runtime with its global sheets', async ({page}) => {
+        await openFixture(page, ['']);
+        await addButton(page);
+
+        expect(await readNeoDarkScheme(page)).toBe('');
+        expect(await loadTheme(page, 'neo-theme-neo-dark')).toBe(true);
+        expect(await readNeoDarkScheme(page)).toBe('dark')
+    });
+
+    test('a painted view keeps updating while a runtime load waits on its sheets', async ({page}) => {
+        const release = await holdRoute(page, '**/dist/development/css/theme-neo/Global.css');
+
+        await openFixture(page, ['neo-theme-light']);
+
+        const id = await addButton(page);
+
+        expect(await loadTheme(page, 'neo-theme-neo-dark', 'start')).toBe(true);
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, text: 'While the sheet loads'}), id);
+        await expect(page.locator('#' + id), 'the update paints with the sheet still held').toHaveText('While the sheet loads');
+
+        release();
+        expect(await loadTheme(page, 'neo-theme-neo-dark', 'wait')).toBe(true);
+        expect(await readNeoDarkScheme(page)).toBe('dark')
+    });
+
+    for (const fail of [false, true]) {
+        test(`a load started before the theme map waits for it, and ${fail ? 'a failed sheet rejects it' : 'resolves once its sheets paint'}`, async ({page}) => {
+            const release = await holdRoute(page, '**/resources/theme-map.json');
+
+            fail && await page.route('**/dist/development/css/theme-neo/Global.css', route => route.fulfill({status: 404, body: ''}));
+
+            // The viewport mounts without the map: its sheets wait in the worker's cache
+            await openFixture(page, ['neo-theme-light']);
+
+            expect(await loadTheme(page, 'neo-theme-neo-dark', 'start')).toBe(true);
+
+            release();
+            expect(await loadTheme(page, 'neo-theme-neo-dark', 'wait')).toBe(!fail);
+            // A failed sheet paints nothing: the probe keeps the light scheme the body passes down
+            expect(await readNeoDarkScheme(page) === 'dark').toBe(!fail)
+        })
+    }
 });

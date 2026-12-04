@@ -52,6 +52,9 @@ async function runCase(body) {
             await tick()
         };
 
+        // Calls as one line each: the setThemeMap marker, or the class and the folders it asks for
+        const brief = list => list.map(({className, folders, setThemeMap}) => setThemeMap ? 'setThemeMap' : \`\${className}: \${folders.join(' ')}\`);
+
         // A window's registry as {mapClassName: {folder: state}}
         const registry = windowId => Object.fromEntries([...app.themeRegistry.get(windowId) || []].map(([key, entries]) =>
             [key, Object.fromEntries([...entries].map(([folder, {state}]) => [folder, state]))]));
@@ -182,7 +185,7 @@ test.describe('Neo.worker.App theme registry', () => {
         })
     });
 
-    test('a load whose sheets are loaded asks Main nothing, and concurrent loads of one theme share its requests', async () => {
+    test('a load whose sheets are loaded asks Main nothing, concurrent loads share requests, and none holds the mount barrier a mounting class holds', async () => {
         const report = await runCase(`
             app.initWindowThemes('main');
             app.insertThemeFiles('main', null, 'Neo.component.Base');
@@ -196,6 +199,9 @@ test.describe('Neo.worker.App theme registry', () => {
             report.joined  = calls.splice(0).map(({className}) => className);
             report.pending = registry('main');
             report.loading = app.countLoadingThemeFiles;
+
+            app.insertThemeFiles('main', null, 'Neo.button.Base');
+            report.mounting = app.countLoadingThemeFiles;
             await settle();
             await Promise.all(loads);
             report.settled = app.countLoadingThemeFiles
@@ -208,8 +214,77 @@ test.describe('Neo.worker.App theme registry', () => {
                 'Neo.Global'        : {src: 'loaded', 'theme-base': 'loaded', 'theme-classic': 'loaded', 'theme-neo': 'pending'},
                 'Neo.component.Base': {src: 'loaded', 'theme-classic': 'loaded', 'theme-neo': 'pending'}
             },
-            loading: 2,
-            settled: 0
+            loading : 0,
+            mounting: 1,
+            settled : 0
+        })
+    });
+
+    for (const [fail, result] of [[false, 'resolved'], [true, 'Stylesheet failed to load']]) {
+        test(`a load started before the theme map waits for it, and its window's cached classes request the theme as it lands (${result})`, async () => {
+            const report = await runCase(`
+                process.on('unhandledRejection', () => {});
+
+                const {fileInfo} = Neo.cssMap;
+
+                delete Neo.cssMap;
+                app.themedWindows.add('main');
+                app.insertThemeFiles('main', null, 'Neo.component.Base');
+
+                const load = app.loadThemeFiles('main', 'neo-theme-neo-dark').then(() => 'resolved', error => error.message);
+                await tick();
+                report.beforeMap = calls.splice(0);
+
+                app.createThemeMap(fileInfo);
+                report.onMap = brief(calls.splice(0));
+                await settle(${fail});
+                report.result = await load
+            `);
+
+            expect(report).toEqual({
+                beforeMap: [],
+                onMap    : [
+                    'setThemeMap',
+                    'Neo.Global: src theme-base theme-classic theme-neo',
+                    'Neo.component.Base: src theme-classic theme-neo'
+                ],
+                result
+            })
+        })
+    }
+
+    test('a class whose boot sheets were left out or delivered registers anyway, so a theme loaded later fetches what it lacks', async () => {
+        const report = await runCase(`
+            // A blank first theme leaves Neo.Global's sheets out at boot
+            app.initWindowThemes('blank');
+            app.insertThemeFiles('blank', null, 'Neo.button.Base');
+            report.blankBoot = brief(calls.splice(0));
+            await settle();
+
+            const blank = app.loadThemeFiles('blank', 'neo-theme-neo-dark');
+            report.blankLoad = brief(calls.splice(0));
+            await settle();
+            await blank;
+
+            // An SSR server delivered the listed theme's sheets of the classes it rendered
+            Neo.windowConfigs.ssr = {themes: ['neo-theme-light'], useSSR: true};
+            Neo.cssMap.ssr        = {Neo: {component: {Base: true}}};
+
+            app.initWindowThemes('ssr');
+            app.insertThemeFiles('ssr', null, 'Neo.component.Base');
+            report.ssrBoot = brief(calls.splice(0));
+
+            const ssr = app.loadThemeFiles('ssr', 'neo-theme-neo-dark');
+            report.ssrLoad = brief(calls.splice(0));
+            await settle();
+            await ssr
+        `);
+
+        expect(report).toEqual({
+            blankBoot: ['setThemeMap', 'Neo.button.Base: src theme-base'],
+            blankLoad: ['Neo.Global: src theme-base theme-neo', 'Neo.button.Base: theme-neo'],
+            ssrBoot  : ['setThemeMap'],
+            ssrLoad  : ['Neo.Global: theme-neo', 'Neo.component.Base: theme-neo']
         })
     });
 
