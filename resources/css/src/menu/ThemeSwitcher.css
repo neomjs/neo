@@ -15,7 +15,7 @@
     padding       : 0;
     position      : relative;
     scrollbar-gutter: stable;
-    transition    : height calc(var(--neo-themepicker-list-duration, var(--neo-duration-stage)) / 2.5) ease-out;
+    transition    : height calc(var(--neo-list-animate-duration, var(--neo-duration-stage)) / 2.5) var(--neo-ease-out);
     width         : 100%;
 
     &::-webkit-scrollbar {width: 8px;}
@@ -40,8 +40,8 @@
         padding       : 0;
         text-align    : start;
         transition-property: opacity, transform;
-        transition-duration: var(--neo-themepicker-list-duration, var(--neo-duration-stage));
-        transition-timing-function: ease-in-out;
+        transition-duration: var(--neo-list-animate-duration, var(--neo-duration-stage));
+        transition-timing-function: var(--neo-list-animate-easing, var(--neo-ease-out));
     }
 
     .neo-list-item:hover, .neo-list-item:focus-visible {

@@ -728,8 +728,11 @@ async function captureTile(browser, tile, manifest, baseUrl, output) {
         const page  = await context.newPage(), errors = [], measures = [], shots = [],
             target  = page.locator('.neo-example-container > *').first(),
             themeOf = () => page.locator('.neo-workbench-stage').first().evaluate(node => [...(node.closest('[class*="neo-theme-"]')?.classList ?? [])].find(cls => cls.startsWith('neo-theme-')) ?? null),
-            // The switcher's menu lists the window's themes in `Neo.config.themes` order, so `offered` indexes its items
-            select  = async theme => {await page.locator('.neo-workbench .neo-themeswitcher').first().click(); await page.locator('.neo-themeswitcher-menu [role="menuitemradio"]').nth(offered.indexOf(theme)).click(); await expect.poll(themeOf).toBe(theme)};
+            select  = async theme => {
+                await page.locator('.neo-workbench .neo-themeswitcher').first().click();
+                await page.locator(`.neo-themeswitcher-menu [role="menuitemradio"][data-theme-id=${JSON.stringify(theme)}]`).click();
+                await expect.poll(themeOf).toBe(theme)
+            };
         page.setDefaultTimeout(15000);
         page.on('pageerror', error => errors.push(error.message));
         await page.goto(url.href, {waitUntil: 'domcontentloaded', timeout: 30000});

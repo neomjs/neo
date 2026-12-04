@@ -1,5 +1,5 @@
 import List             from './List.mjs';
-import Store            from './Store.mjs';
+import Catalog          from '../localization/Catalog.mjs';
 import SearchFilter     from '../collection/SearchFilter.mjs';
 import {declaredScheme} from '../util/Theme.mjs';
 
@@ -11,6 +11,11 @@ import {declaredScheme} from '../util/Theme.mjs';
  * @private
  */
 class ThemeSwitcher extends List {
+    /** @member {Object} i18n English default for an unresolved preview. */
+    static i18n = {
+        'neo.menu.themePicker.previewUnavailable': {default: 'Preview unavailable', context: 'Theme card whose colors could not be resolved'}
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.menu.ThemeSwitcher'
@@ -23,20 +28,17 @@ class ThemeSwitcher extends List {
         cls: ['neo-themepicker-cards'],
         /** @member {Number} itemHeight=86 */
         itemHeight: 86,
+        /**
+         * @member {Boolean} localized=true
+         * @reactive
+         */
+        localized: true,
         /** @member {Object} pluginAnimateConfig Fluid card widths and filter timing. */
         pluginAnimateConfig: {itemMargin: 8, minItemWidth: 140, transitionDuration: 400, useOwnerStyles: true},
         /** @member {String} role='menu' */
         role: 'menu',
         /** @member {Boolean} showSubMenuOnHover=false */
-        showSubMenuOnHover: false,
-        /** @member {Object} store Both filters act on the original theme records. */
-        store: {
-            module : Store,
-            filters: [
-                {module: SearchFilter, fields: ['id', 'text'], value: ''},
-                {property: 'id', filterBy: ({item, value}) => value !== 'all' && declaredScheme(item.id) !== value, value: 'all'}
-            ]
-        }
+        showSubMenuOnHover: false
     }
 
     /** @member {Object|null} #pointer=null @private */
@@ -85,6 +87,7 @@ class ThemeSwitcher extends List {
             delete item['aria-selected'];
             item.role            = 'menuitemradio';
             item['aria-label']   = record.text;
+            item['data-theme-id'] = record.id;
             Object.assign(item, this.choiceState(record.id))
         }
 
@@ -112,7 +115,7 @@ class ThemeSwitcher extends List {
                     {cls: ['neo-themepicker-card-rail']},
                     {cls: ['neo-themepicker-card-sheet'], cn: [{tag: 'i'}, {tag: 'i'}, {tag: 'b'}]}
                 ]}]
-            } : {cls: ['neo-themepicker-card-unavailable'], text: 'Preview unavailable'},
+            } : {cls: ['neo-themepicker-card-unavailable'], i18n: {text: 'neo.menu.themePicker.previewUnavailable'}},
             {cls: ['neo-themepicker-card-label'], text: record.text}
         ]
     }
@@ -120,6 +123,25 @@ class ThemeSwitcher extends List {
     /** @summary Fluid list geometry determines the number of rows the surrounding popup needs. */
     afterSetItemWidth() {
         this.parent?.syncSize?.()
+    }
+
+    /**
+     * @summary Writes only the picker's named Store contribution. A replacement Store or filter list
+     * acquires a missing contribution on its next active query, preserving the caller's filters.
+     * @param {String} ownerRole
+     * @param {String} value
+     */
+    setPickerFilter(ownerRole, value) {
+        const store  = this.store, query = ownerRole === 'theme-query', property = query ? null : 'id',
+              filter = store.getFilter(property, ownerRole);
+
+        if (filter) {
+            filter.value = value
+        } else if (query ? value : value !== 'all') {
+            const config = query ? {module: SearchFilter, fields: ['id', 'text']}
+                : {filterBy: ({item, value}) => value !== 'all' && declaredScheme(item.id) !== value};
+            store.filters = [...store.filters, {...config, ownerRole, property, value}]
+        }
     }
 
     /** @summary Updates selection markers on existing cards without disturbing an in-flight filter animation. */
@@ -178,4 +200,5 @@ class ThemeSwitcher extends List {
     onKeyDownEscape() {this.parent.onDismiss()}
 }
 
+Catalog.registerDefaults(ThemeSwitcher.i18n, 'Neo.menu.ThemeSwitcher');
 export default Neo.setupClass(ThemeSwitcher);

@@ -373,7 +373,6 @@ class ThemeSwitcher extends Button {
         } else if (menuItems || me.menu) {
             me.menu = menuItems ? {
                 align  : {edgeAlign: 't100-b100', axisLock: true, target: me.id},
-                cls    : ['neo-themeswitcher-menu'],
                 choices: menuItems
             } : null
         }

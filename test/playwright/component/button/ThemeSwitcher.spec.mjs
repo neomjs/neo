@@ -288,6 +288,14 @@ test('filtering compacts the dialog, preserves surviving cards and admits a stan
     await trigger.click();
     await expect(rows).toHaveCount(5);
     await expect(cyber).toHaveAttribute('aria-checked', 'true');
+    const worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
+    await worker.evaluate(() => {
+        const cards = Neo.getComponent('theme-switcher-test-button').menuList.getReference('results');
+        cards.getPlugin('list-animate').set({transitionDuration: 250, transitionEasing: 'linear'})
+    });
+    await expect(menu).toHaveCSS('transition-duration', '0.1s');
+    await expect(cyber).toHaveCSS('transition-duration', '0.25s');
+    await expect(cyber).toHaveCSS('transition-timing-function', 'linear');
     await page.getByRole('button', {name: 'Run example'}).click();
     await expect(picker).toBeHidden()
 });
@@ -333,4 +341,122 @@ test('Gallery Book reflows an open picker with the available width and packs a s
     await page.keyboard.press('Escape');
     await expect(picker).toBeHidden();
     expect(otherThemeSheets).toEqual([])
+});
+
+for (const motion of ['reduce', 'no-preference']) {
+    test(`Gallery Book handles an immediate resize and clears its scroll hint after a search (${motion})`, async ({page}) => {
+        await page.emulateMedia({reducedMotion: motion});
+        await page.setViewportSize({width: 1280, height: 844});
+        await page.goto('/examples/component/galleryBook/index.html?theme=neo-theme-blue-slate-dark');
+        await page.locator('.neo-themeswitcher').click();
+        const dialog = page.getByRole('dialog'), menu = dialog.getByRole('menu'), rows = menu.getByRole('menuitemradio');
+        await dialog.waitFor({state: 'visible'});
+        // Resize while the popup is opening, before waiting for its rows or filtering them.
+        await page.setViewportSize({width: 390, height: 844});
+        await expect.poll(() => rows.evaluateAll(items => {
+            if (!items.length) return null;
+            const rects = items.map(item => item.getBoundingClientRect()),
+                  right = items[0].parentNode.getBoundingClientRect().right;
+            return {columns: rects.filter(r => Math.abs(r.top - rects[0].top) < 1).length,
+                fits: rects.every(r => r.right <= right + 1)}
+        })).toEqual({columns: 2, fits: true});
+        await expect(dialog.getByRole('status')).toContainText('Scroll to browse');
+
+        // A bounded five-theme workspace yields two rows of dark choices on a phone. Clearing
+        // a single match grows the list again, but the restored choices all fit in that space.
+        await page.goto(APP);
+        await page.locator('.neo-themeswitcher').click();
+        await dialog.getByRole('button', {name: 'Dark', exact: true}).click();
+        await expect(rows).toHaveCount(3);
+        const search = dialog.getByRole('textbox');
+        await search.fill('cyber');
+        await expect(menu).toHaveCSS('height', '102px');
+        await search.fill('');
+        await expect(rows).toHaveCount(3);
+        await expect(menu).toHaveCSS('height', '196px');
+        await expect.poll(() => menu.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+        await expect(dialog.getByRole('status')).toHaveText('3 themes')
+    })
+}
+
+test('filter reordering and replacement preserve application contributions', async ({page}) => {
+    await page.goto(APP);
+    await page.locator('.neo-themeswitcher').click();
+    const dialog = page.getByRole('dialog'), search = dialog.getByRole('textbox'), rows = dialog.getByRole('menuitemradio'),
+          worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
+    await search.fill('dark');
+    await dialog.getByRole('button', {name: 'Dark', exact: true}).click();
+    await expect(rows).toHaveCount(2);
+    await worker.evaluate(() => {
+        const store = Neo.getComponent('theme-switcher-test-button').menuList.store;
+        store.filters = [{property: 'id', ownerRole: 'workspace', value: 'neo-theme-neo-dark',
+            filterBy: ({item, value}) => item.id === value}, ...store.filters.reverse()];
+        globalThis.workspaceThemeFilter = store.getFilter('id', 'workspace')
+    });
+    await search.fill('');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.filter({hasText: 'Cyberpunk'})).toHaveCount(1);
+    await expect(rows.filter({hasText: 'Classic Dark'})).toHaveCount(1);
+    await worker.evaluate(() => {
+        Neo.getComponent('theme-switcher-test-button').menuList.store.filters = [globalThis.workspaceThemeFilter]
+    });
+    await search.fill('classic');
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toHaveAccessibleName('Classic Dark');
+    expect(await worker.evaluate(() => {
+        const store = Neo.getComponent('theme-switcher-test-button').menuList.store;
+        return store.getFilter('id', 'workspace') === globalThis.workspaceThemeFilter &&
+            store.getFilter('id', 'workspace').value === 'neo-theme-neo-dark'
+    })).toBe(true)
+});
+
+test('retiring an open picker releases its main-view outside listener', async ({page}) => {
+    await page.goto(APP);
+    await page.locator('.neo-themeswitcher').click();
+    await expect(page.getByRole('dialog').getByRole('textbox')).toBeFocused();
+    const worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
+    expect(await worker.evaluate(() => {
+        const button     = Neo.getComponent('theme-switcher-test-button'), picker = button.menuList,
+              owner      = picker.app.mainView,
+              registered = () => owner.domListeners.filter(config => config.scope === picker && config.mousedown === picker.onOutsidePress).length,
+              before     = registered();
+        button.menu = null;
+        return [before, registered(), picker.isDestroyed]
+    })).toEqual([1, 0, true])
+});
+
+test('an open picker updates its copy and plural status without losing focus, query or scheme', async ({page}) => {
+    await page.goto(APP + '?mode=localized');
+    await page.locator('.neo-themeswitcher').click();
+    const dialog = page.getByRole('dialog'), search = dialog.getByRole('textbox'),
+          worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
+    await dialog.getByRole('button', {name: 'Dark', exact: true}).click();
+    await search.fill('cyber');
+    await expect(dialog.getByRole('status')).toHaveText('1 theme');
+    await worker.evaluate(id => {
+        const provider = Neo.getComponent(id).localeProvider,
+              list     = Neo.getComponent('theme-switcher-test-button').menuList.getReference('results');
+        delete Neo.cssMap.fileInfo.previews['neo-theme-cyberpunk'];
+        list.createItems();
+        provider.catalogs = {de: {
+            'neo.menu.themePicker.title'             : 'Thema wählen', 'neo.menu.themePicker.search': 'Themen suchen',
+            'neo.menu.themePicker.scheme'            : 'Farbschema', 'neo.menu.themePicker.dark': 'Dunkel',
+            'neo.menu.themePicker.empty'             : 'Keine Treffer',
+            'neo.menu.themePicker.previewUnavailable': 'Keine Vorschau',
+            'neo.menu.themePicker.count'             : {one: 'Ein Treffer ({count})', other: 'Treffer: {count}'}
+        }};
+        provider.locale = 'de'
+    }, VIEWPORT);
+    await expect(dialog).toHaveAccessibleName('Thema wählen');
+    await expect(search).toHaveAccessibleName('Themen suchen');
+    await expect(search).toHaveAttribute('placeholder', 'Themen suchen');
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue('cyber');
+    await expect(dialog.getByRole('button', {name: 'Dunkel'})).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialog.getByRole('status')).toHaveText('Ein Treffer (1)');
+    await expect(dialog.locator('.neo-themepicker-card-unavailable')).toHaveText('Keine Vorschau');
+    await search.fill('');
+    await expect(dialog.getByRole('status')).toHaveText('Treffer: 3');
+    await search.fill('no matching option');
+    await expect(dialog.getByRole('status')).toHaveText('Keine Treffer')
 });

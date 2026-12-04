@@ -55,6 +55,8 @@ class Animate extends Base {
     motionWindowId = null
     ownerGetVdomUpdateMeta = null
     motionMetaHandler = null
+    /** @member {Object|null} resizeListener The exact DOM listener this plugin installs on the owner. */
+    resizeListener = null
 
     static config = {
         /**
@@ -144,6 +146,7 @@ class Animate extends Base {
         transitionTimeoutId: null,
         /**
          * The owner's shipped stylesheet supplies the containing block and item transitions.
+         * It can read --neo-list-animate-duration and --neo-list-animate-easing to share the plugin's timing.
          * Avoids inserting a runtime style element in windows with a strict style policy.
          * @member {Boolean} useOwnerStyles=false
          */
@@ -223,7 +226,8 @@ class Animate extends Base {
         // (the owner-scoped position:relative rule rides getOwnerRules())
         owner.addCls('neo-animated-list');
 
-        owner.addDomListeners({resize: me.onOwnerResize, scope: me, local: true});
+        me.resizeListener = {resize: me.onOwnerResize, scope: me, local: true};
+        owner.addDomListeners(me.resizeListener);
 
         this.updateTransitionDetails()
     }
@@ -236,7 +240,7 @@ class Animate extends Base {
      * @protected
      */
     async addResizeObserver(mounted) {
-        let {id, windowId} = this.owner,
+        let {owner} = this, {id, windowId} = owner,
             ResizeObserver;
 
         try {
@@ -245,7 +249,11 @@ class Animate extends Base {
             return
         }
 
-        ResizeObserver?.[mounted ? 'register' : 'unregister']({id, windowId})
+        if (mounted && (this.isDestroyed || owner.isDestroyed || !owner.mounted || owner.windowId !== windowId)) return;
+        if (!mounted && !owner.isDestroyed && owner.domListeners.some(listener => listener.resize)) return;
+
+        // The native observer routes an initial or early resize only to registered component IDs.
+        ResizeObserver?.[mounted ? 'register' : 'unregister']({id, componentId: id, windowId})
     }
 
     /**
@@ -530,6 +538,7 @@ class Animate extends Base {
         me.endIndexedMotion();
 
         me.owner?.un({createItems: me.onOwnerCreateItems, scope: me});
+        me.owner.removeDomListeners(me.resizeListener);
         me.addResizeObserver(false);
         ownerId && !me.useOwnerStyles && CssUtil.deleteRules(me.windowId, [me.ownerSelector, `${me.ownerSelector} .neo-list-item`]);
 
@@ -792,12 +801,13 @@ class Animate extends Base {
      */
     onOwnerMounted() {
         let me    = this,
-            owner = me.owner;
+            owner = me.owner, previousRect = me.ownerRect, windowId = owner.windowId;
 
         me.addResizeObserver(true);
 
         owner.getDomRect().then(rect => {
-            me.applyGeometry(rect);
+            if (me.isDestroyed || owner.isDestroyed || !owner.mounted || owner.windowId !== windowId) return;
+            if (me.ownerRect === previousRect && rect?.width) me.applyGeometry(rect);
 
             // if the store got loaded before this plugin is ready, create the items now
             owner.store.getCount() > 0 && owner.createItems()
@@ -1060,7 +1070,13 @@ class Animate extends Base {
      * @protected
      */
     async updateTransitionDetails(deleteRule=false) {
-        if (this.useOwnerStyles) return;
+        if (this.useOwnerStyles) {
+            this.owner.addStyle({
+                '--neo-list-animate-duration': this.transitionDuration + 'ms',
+                '--neo-list-animate-easing'  : this.transitionEasing
+            });
+            return
+        }
         let me       = this,
             selector = me.ownerSelector;
 
