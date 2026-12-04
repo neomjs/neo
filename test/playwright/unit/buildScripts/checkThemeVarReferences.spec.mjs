@@ -257,13 +257,22 @@ test.describe('check-theme-var-references — every fallback-free var() in a the
         expect(collect({root, runtimeProperties: {}})).toEqual([]);
     });
 
-    test('PASSES: a theme\'s sheet for an app is outside the rule, since the build applies it at no second scope', () => {
+    test('FIRES and PASSES: a theme\'s sheet for an app obeys the nesting reset rule once theme-base declares it', () => {
         const root = makeTree({
             'src/apps/x/View.css'       : '.x-view {color: var(--neo-x-heading-color, gray)}',
             'theme-base/apps/x/View.css': '[class*="neo-theme-"] {--neo-x-color: black}',
             'theme-a/Global.css'        : ':where(.neo-theme-a) {}',
-            'theme-a/apps/x/View.css'   : ':where(.neo-theme-a) {--neo-x-heading-color: white}'
+            'theme-a/apps/x/View.css'   : ':where(.neo-theme-a) {\n    --neo-x-heading-color: white;\n}'
         });
+
+        expect(collect({root, runtimeProperties: {}})).toEqual([
+            '[nested-leak] theme-a sets --neo-x-heading-color, which a shared sheet reads and theme-base never declares, so a theme nested inside inherits it: theme-a/apps/x/View.css:2'
+        ]);
+
+        fs.writeFileSync(
+            path.join(root, 'theme-base/apps/x/View.css'),
+            '[class*="neo-theme-"] {--neo-x-color: black; --neo-x-heading-color: initial}'
+        );
 
         expect(collect({root, runtimeProperties: {}})).toEqual([]);
     });

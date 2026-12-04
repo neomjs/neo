@@ -7,6 +7,8 @@
  * `resources/css` writes `@layer` itself: the plugin is the only writer there and rejects a sheet that does.
  */
 
+import {kindOf} from './themeNameShapes.mjs';
+
 /**
  * The cascade layers, weakest first. Every built sheet starts with this order statement, so the order
  * holds whichever sheet arrives first. `neo.vendor` is for vendor sheets loaded from outside
@@ -58,6 +60,15 @@ export function cascadeLayer(root, relativeFile) {
 }
 
 /**
+ * @summary Returns whether a cascade layer re-applies theme variable overrides at `.neo-theme-scope`.
+ * @param {String} layer Cascade layer name from {@link cascadeLayer}.
+ * @returns {Boolean}
+ */
+export function isScopedThemeLayer(layer) {
+    return layer === 'neo.theme' || layer === 'neo.apps.theme'
+}
+
+/**
  * @summary The ordered set of real theme boundaries. A role-only scope keeps its enclosing theme.
  * @param {Object|null} themes The class-to-folder section of a theme map.
  * @returns {String[]}
@@ -68,9 +79,11 @@ export function themeBoundarySelectors(themes) {
 }
 
 /**
- * @summary Re-evaluates a widget's theme bindings against local roles until the next real theme boundary.
- * Browsers without native @scope read the original theme rule. In supporting browsers the equal-weight
- * scoped rule wins by proximity. Emitting it first also directs CSSOM edits to that scheme's role scopes.
+ * @summary Re-evaluates a theme's component or app bindings against local roles until the next real theme boundary.
+ * Palette and role rules (such as a product palette's `Global.css`) are left unscoped so a nested role-only scope
+ * never overwrites an ancestor's inline roles. Browsers without native `@scope` read the original theme rule.
+ * In supporting browsers the equal-weight scoped rule wins by proximity. Emitting it first also directs CSSOM
+ * edits to that scheme's role scopes.
  * @param {Object} root PostCSS root.
  * @param {String[]} boundaries Real class selectors.
  * @param {Function} AtRule PostCSS at-rule constructor.
@@ -79,8 +92,13 @@ function scopeWidgetBindings(root, boundaries, AtRule) {
     const limit = ':is(' + boundaries.join(', ') + ')';
 
     for (const rule of [...root.nodes]) {
-        if (rule.type !== 'rule' || !rule.nodes.every(node => node.type === 'comment' ||
-            (node.type === 'decl' && node.prop.startsWith('--')))) continue;
+        if (rule.type !== 'rule' || !rule.nodes.every(node => {
+            if (node.type === 'comment') return true;
+            if (node.type !== 'decl' || !node.prop.startsWith('--')) return false;
+
+            const kind = kindOf(node.prop);
+            return kind !== 'palette' && kind !== 'role'
+        })) continue;
 
         const where  = rule.selector.match(/^:where\(([^()]*)\)$/),
               owners = (where ? where[1] : rule.selector).split(',').map(owner => owner.trim()),
@@ -120,7 +138,7 @@ export function cascadeLayerPlugin({layer, boundaries = []}) {
                 throw node.error('A sheet under resources/css writes no @layer: the theme build writes its layer (ADR 0044, I3)')
             });
 
-            if (layer === 'neo.theme' && boundaries.length) scopeWidgetBindings(root, boundaries, AtRule);
+            if (isScopedThemeLayer(layer) && boundaries.length) scopeWidgetBindings(root, boundaries, AtRule);
 
             // The generated nodes take the sheet's own span, so the map's only source stays the sheet
             const {source} = root,
