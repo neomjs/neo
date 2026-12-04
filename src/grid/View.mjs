@@ -1,5 +1,6 @@
 import Base            from '../container/Base.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
+import GridBody        from './Body.mjs';
 import NeoArray        from '../util/Array.mjs';
 import RowModel        from '../selection/grid/RowModel.mjs';
 import ScrollPages     from './ScrollPages.mjs';
@@ -34,6 +35,12 @@ class View extends Base {
          * @protected
          */
         baseCls: ['neo-grid-view', 'neo-hide-scrollbar'],
+        /**
+         * The scrollable center body. Created from the grid's `body` config and owned by this View.
+         * @member {Neo.grid.Body|null} body=null
+         * @protected
+         */
+        body: null,
         /**
          * The locked-end body. Created on demand when end-locked columns exist; destroyed once
          * they no longer do. Owned by this View.
@@ -223,10 +230,9 @@ class View extends Base {
      * @returns {Neo.grid.Body[]}
      */
     get bodies() {
-        let me        = this,
-            container = me.gridContainer;
+        let me = this;
 
-        return container ? [me.bodyStart, container.body, me.bodyEnd].filter(Boolean) : []
+        return [me.bodyStart, me.body, me.bodyEnd].filter(Boolean)
     }
 
     /**
@@ -403,7 +409,7 @@ class View extends Base {
             scrollbar.maxScrollHeight = value
         }
 
-        if (oldValue !== undefined && me.mounted && me.gridContainer.body.getScrollExtent() > Math.min(value, oldValue)) {
+        if (oldValue !== undefined && me.mounted && me.body?.getScrollExtent() > Math.min(value, oldValue)) {
             me.bodies.forEach(body => body.updateScrollHeight(true));
             scrollbar?.updateScrollHeight();
             me.syncBodies(me.scrollTop)
@@ -464,9 +470,8 @@ class View extends Base {
     }
 
     /**
-     * Registers the model the View's own configs created, once every config — `keys` and the
-     * bodies included — is in place, and starts following the store for the selection field.
-     * Creates the {@link #scrollPages} and gives the bodies the View's {@link #stripedRows}.
+     * Registers the model the View's own configs created, once `keys` and configs are in place,
+     * starts following the store for the selection field, and creates {@link #scrollPages}.
      */
     onConstructed() {
         let me = this;
@@ -475,7 +480,6 @@ class View extends Base {
         me.scrollPages = Neo.create(ScrollPages);
         me.selectionModel?.register(me);
         me.bindStore(me.store, null);
-        me.bodies.forEach(body => {body.stripedRows = me.stripedRows});
         me.contentSizedRows && me.syncContentSizedRowsPlugin(true)
     }
 
@@ -676,7 +680,7 @@ class View extends Base {
      * @returns {String}
      */
     getDataField(cellId) {
-        return this.gridContainer?.body?.getDataField(cellId)
+        return this.body?.getDataField(cellId)
     }
 
     /**
@@ -687,7 +691,7 @@ class View extends Base {
      * @returns {String}
      */
     getLogicalCellId(record, dataField) {
-        return this.gridContainer?.body?.getLogicalCellId(record, dataField)
+        return this.body?.getLogicalCellId(record, dataField)
     }
 
     /**
@@ -696,16 +700,21 @@ class View extends Base {
      * @returns {Object|null}
      */
     getRecordFromLogicalId(logicalId) {
-        return this.gridContainer?.body?.getRecordFromLogicalId(logicalId) ?? null
+        return this.body?.getRecordFromLogicalId(logicalId) ?? null
     }
 
     /**
-     * Resolves the stable record id for a record. Body-agnostic — delegates to the center body.
+     * Resolves the stable record id for a record. Body-agnostic — delegates to the center body once created,
+     * falling back to the store and `useInternalId` before bodies exist.
      * @param {Object} record
      * @returns {Number|String}
      */
     getRecordId(record) {
-        return this.gridContainer?.body?.getRecordId(record)
+        let {body, gridContainer, store} = this;
+
+        return body
+            ? body.getRecordId(record)
+            : gridContainer?.useInternalId ? store?.getInternalId(record) : store?.getKey(record)
     }
 
     /**
@@ -795,7 +804,7 @@ class View extends Base {
      * @protected
      */
     getAvailableHeight() {
-        return this.gridContainer?.body?.availableHeight || 0
+        return this.body?.availableHeight || 0
     }
 
     /**
@@ -851,7 +860,7 @@ class View extends Base {
      * @protected
      */
     getMountedRowRange() {
-        return this.gridContainer?.body?.mountedRows || [0, 0]
+        return this.body?.mountedRows || [0, 0]
     }
 
     /**
@@ -1077,7 +1086,7 @@ class View extends Base {
      * @param {Number} step
      */
     scrollByRows(index, step) {
-        return this.gridContainer?.body?.scrollByRows(index, step)
+        return this.body?.scrollByRows(index, step)
     }
 
     /**
@@ -1233,15 +1242,14 @@ class View extends Base {
 
         scrollTop = logical;
 
-        let container                         = me.gridContainer,
-            {body, scrollManager}             = container,
-            {bodyEnd, bodyStart, rowGeometry} = me,
-            {bufferRowRange, rowHeight}       = body,
-            newStartIndex                     = rowGeometry ? rowGeometry.indexAt(scrollTop) : Math.floor(scrollTop / rowHeight),
-            bodies                            = [bodyStart, body, bodyEnd].filter(Boolean);
+        let {scrollManager}                         = me.gridContainer,
+            {body, bodyEnd, bodyStart, rowGeometry} = me,
+            {bufferRowRange, rowHeight}             = body,
+            newStartIndex                           = rowGeometry ? rowGeometry.indexAt(scrollTop) : Math.floor(scrollTop / rowHeight),
+            bodies                                  = me.bodies;
 
         let updateBody = _body => {
-            let isCenter = _body === body;
+            let isCenter = _body.region === 'center';
             _body.skipCreateViewData = true;
 
             // Silent so any pending `vdom.cls` mutation on `_body` (from `ScrollManager` toggling `isScrolling`)
@@ -1323,7 +1331,7 @@ class View extends Base {
      * @protected
      */
     updateEmptyRowRules() {
-        let {body} = this.gridContainer;
+        let {body} = this;
 
         if (!(body?.rowHeight > 0)) return false;
 
@@ -1351,11 +1359,14 @@ class View extends Base {
      * @returns {Neo.grid.ScrollPages}
      * @protected
      */
-    updateScrollPages() {
+    updateScrollPages(body=this.body) {
         let me            = this,
-            {body}        = me.gridContainer,
             {rowGeometry} = me,
             pages         = me.scrollPages;
+
+        if (!body) {
+            return pages
+        }
 
         pages.set({extent: body.getScrollExtent(), maxExtent: me.maxScrollHeight, viewHeight: body.availableHeight});
 
@@ -1375,39 +1386,70 @@ class View extends Base {
     }
 
     /**
-     * @summary Creates, retains, or destroys the locked-start and locked-end bodies to match the grid's locked
+     * @summary Creates one body instance for a region (`'start'`, `'center'`, or `'end'`) from the grid's `body` config.
+     *
+     * An `id` or `reference` in the grid's `body` config names the center body only; locked bodies receive
+     * fresh ids and no reference.
+     * @param {'start'|'center'|'end'} region
+     * @returns {Neo.grid.Body}
+     * @protected
+     */
+    createBody(region) {
+        let me              = this,
+            {gridContainer} = me,
+            rawConfig       = gridContainer.getBodyConfig(),
+            bodyConfig      = rawConfig ? Neo.clone(rawConfig, true, true) : {};
+
+        if (region !== 'center') {
+            delete bodyConfig.id;
+            bodyConfig.reference = null
+        }
+
+        return ClassSystemUtil.beforeSetInstance({
+            ...bodyConfig,
+            appName      : gridContainer.appName,
+            flex         : region === 'center' ? 1 : 'none',
+            gridContainer,
+            parentId     : me.id,
+            region,
+            rowHeight    : gridContainer.rowHeight,
+            store        : gridContainer.store,
+            stripedRows  : me.stripedRows,
+            theme        : gridContainer.theme,
+            useInternalId: gridContainer.useInternalId,
+            windowId     : gridContainer.windowId
+        }, GridBody)
+    }
+
+    /**
+     * @summary Creates, retains, or destroys the center, locked-start, and locked-end bodies to match the grid's
      * columns and synchronizes this View's items in visual order (`bodyStart`, `body`, `bodyEnd`).
      *
-     * Counterpart to {@link Neo.grid.header.Wrapper#updateHeaders}: each locked body is cloned from the center
-     * `body` (`Neo.cloneNeoInstance`) so it inherits the center body's class, plugins, and construction configs
-     * while taking its own id, `flex: 'none'`, `reference: null`, and this View as its `parentId`. When a locked
-     * region empties, its body is destroyed, its VNode reference is unlinked from this View's vnode, and its
-     * horizontal-scrollbar scrollport inset (`startWidth` / `endWidth`) is reset.
+     * Counterpart to {@link Neo.grid.header.Wrapper#updateHeaders}: every body is created from the grid's `body`
+     * config with its explicit `region` config (`'start'`, `'center'`, or `'end'`). When a locked region empties,
+     * its body is destroyed, its VNode reference is unlinked from this View's vnode, and its horizontal-scrollbar
+     * scrollport inset (`startWidth` / `endWidth`) is reset. Fires `bodiesChange` on the owning grid whenever the
+     * installed region set changes.
      */
     updateBodies() {
-        let me                                                                                                                  = this,
-            {gridContainer, stripedRows}                                                                                        = me,
-            {body, horizontalScrollbar, lockedEndColumns, lockedStartColumns, rowHeight, store, theme, useInternalId, windowId} = gridContainer,
-            // A locked body is the center body's class with its configs, placed in this view
-            lockedBody      = () => Neo.cloneNeoInstance(body, {
-                flex     : 'none',
-                gridContainer,
-                parentId : me.id,
-                reference: null,
-                rowHeight,
-                store,
-                stripedRows,
-                theme,
-                useInternalId,
-                windowId
-            }),
-            retiredBodies   = {},
-            cls             = 'neo-hide-scrollbar';
+        let me                                                          = this,
+            {gridContainer}                                             = me,
+            {horizontalScrollbar, lockedEndColumns, lockedStartColumns} = gridContainer,
+            prevStart                                                   = me.bodyStart,
+            prevBody                                                    = me.body,
+            prevEnd                                                     = me.bodyEnd,
+            retiredBodies                                               = {},
+            cls                                                         = 'neo-hide-scrollbar';
+
+        // --- Center body ---
+        if (!me.body) {
+            me.body = me.createBody('center')
+        }
 
         // --- Start body (Left) ---
         if (lockedStartColumns.length > 0) {
             if (!me.bodyStart) {
-                me.bodyStart = lockedBody()
+                me.bodyStart = me.createBody('start')
             }
         } else if (me.bodyStart) {
             retiredBodies[me.bodyStart.id] = me.bodyStart.vnode;
@@ -1422,7 +1464,7 @@ class View extends Base {
         // --- End body (Right) ---
         if (lockedEndColumns.length > 0) {
             if (!me.bodyEnd) {
-                me.bodyEnd = lockedBody()
+                me.bodyEnd = me.createBody('end')
             }
         } else if (me.bodyEnd) {
             retiredBodies[me.bodyEnd.id] = me.bodyEnd.vnode;
@@ -1448,17 +1490,21 @@ class View extends Base {
             }
         }
 
-        if (body) {
-            let bodyCls = [...(body.wrapperCls || [])],
+        if (me.body) {
+            let bodyCls = [...(me.body.wrapperCls || [])],
                 hasCls  = bodyCls.includes(cls);
 
             if (me.bodyEnd && !hasCls) {
                 bodyCls.push(cls);
-                body.wrapperCls = bodyCls
+                me.body.wrapperCls = bodyCls
             } else if (!me.bodyEnd && hasCls) {
                 NeoArray.remove(bodyCls, cls);
-                body.wrapperCls = bodyCls
+                me.body.wrapperCls = bodyCls
             }
+        }
+
+        if (prevStart !== me.bodyStart || prevBody !== me.body || prevEnd !== me.bodyEnd) {
+            gridContainer.fire('bodiesChange', {bodies: me.bodies, body: me.body, bodyEnd: me.bodyEnd, bodyStart: me.bodyStart})
         }
     }
 }

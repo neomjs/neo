@@ -1,7 +1,6 @@
 import BaseContainer       from '../container/Base.mjs';
 import ClassSystemUtil     from '../util/ClassSystem.mjs';
 import Collection          from '../collection/Base.mjs';
-import GridBody            from './Body.mjs';
 import ScrollManager       from './ScrollManager.mjs';
 import Store               from '../data/Store.mjs';
 import FooterToolbar       from './footer/Toolbar.mjs';
@@ -12,6 +11,10 @@ import View                from './View.mjs';
 import * as column         from './column/_export.mjs';
 import * as header         from './header/_export.mjs';
 import {isDescriptor}      from '../core/ConfigSymbols.mjs';
+
+const
+    BODY_OWNED_KEYS   = new Set(['appName', 'flex', 'gridContainer', 'id', 'module', 'parentId', 'reference', 'region', 'rowHeight', 'store', 'stripedRows', 'theme', 'useInternalId', 'windowId']),
+    HEADER_OWNED_KEYS = new Set(['appName', 'flex', 'gridContainer', 'id', 'items', 'layoutLock', 'module', 'parentId', 'reference', 'theme', 'windowId']);
 
 /**
  * @summary The main entry point for creating Data Grids in Neo.mjs.
@@ -89,13 +92,14 @@ class GridContainer extends BaseContainer {
          */
         baseCls: ['neo-grid-container'],
         /**
-         * Configs for Neo.grid.Body
-         * @member {Object|null} [body_={[isDescriptor]: true, merge: 'deep', value: null}]
+         * Config object (or Body class shorthand) for every {@link Neo.grid.Body} region created by {@link #view}.
+         * Reading `grid.body` returns the live center body; writing an object on a live grid merges into all bodies.
+         * @member {Object|Function|null} [body_={[isDescriptor]: true, merge: 'deep', value: null}]
          * @reactive
          */
         body_: {
             [isDescriptor]: true,
-            merge         : 'deep',
+            merge         : (defaultValue, instanceValue) => GridContainer.mergeModuleConfig(defaultValue, instanceValue),
             value         : null
         },
         /**
@@ -153,13 +157,15 @@ class GridContainer extends BaseContainer {
          */
         searchToolbar_: {[isDescriptor]: true, merge: 'deep', value: null},
         /**
-         * Configs for Neo.grid.header.Toolbar
-         * @member {Object|null} [headerToolbar_={[isDescriptor]:true,merge:'deep',value:null}]
+         * Config object (or Toolbar class shorthand) for every {@link Neo.grid.header.Toolbar} region created by
+         * {@link #headerWrapper}. Reading `grid.headerToolbar` returns the live center toolbar; writing an object
+         * on a live grid merges into all header toolbars.
+         * @member {Object|Function|null} [headerToolbar_={[isDescriptor]:true,merge:'deep',value:null}]
          * @reactive
          */
         headerToolbar_: {
             [isDescriptor]: true,
-            merge         : 'deep',
+            merge         : (defaultValue, instanceValue) => GridContainer.mergeModuleConfig(defaultValue, instanceValue),
             value         : null
         },
         /**
@@ -253,9 +259,7 @@ class GridContainer extends BaseContainer {
          */
         view_: {
             [isDescriptor]: true,
-            merge         : (defaultValue, instanceValue) => Neo.mergeConfig(
-                GridContainer.toViewConfig(defaultValue), GridContainer.toViewConfig(instanceValue), 'deep'
-            ),
+            merge         : (defaultValue, instanceValue) => GridContainer.mergeModuleConfig(defaultValue, instanceValue),
             value         : null
         }
     }
@@ -292,11 +296,11 @@ class GridContainer extends BaseContainer {
      */
     responsiveLockPolicyActiveMaxWidth = null
     /**
-     * The merged view config while the configs are applied, see {@link #beforeSetView}
-     * @member {Object|Function|null} #pendingView=null
+     * Header button configs staged while {@link #construct} builds columns before {@link #headerWrapper} exists.
+     * @member {Array[]|null} #initialHeaderButtons=null
      * @private
      */
-    #pendingView = null
+    #initialHeaderButtons = null
 
     /**
      * Convenience accessor delegating to {@link Neo.grid.View#bodyEnd}, which owns the locked-end body lifecycle.
@@ -380,17 +384,17 @@ class GridContainer extends BaseContainer {
 
         me.items = me.items || [];
 
+        // Top-down order: columns → headerWrapper → View → toolbars & bodies
+        me._columns = me.createColumns(me.columns);
+
         me.headerWrapper = Neo.create(header.Wrapper, {
             appName,
             gridContainer: me,
             theme        : me.theme,
-            windowId,
-            items        : [me.headerToolbar]
+            windowId
         });
 
-        // The View holds the bodies, so it is created here, from the config it was given
-        me.view         = me.#pendingView;
-        me.#pendingView = null;
+        me._view = me.createView(me._view);
 
         me.view.addDomListeners({resize: {fn: me.onViewResize, scope: me}});
 
@@ -437,7 +441,10 @@ class GridContainer extends BaseContainer {
 
         me.items.push(me.verticalScrollbar);
 
-        me._columns = me.createColumns(me.columns);
+        let initialButtons = me.#initialHeaderButtons || [[], [], []];
+        me.#initialHeaderButtons = null;
+        me.createOrUpdateSubGrids(...initialButtons);
+
         me.updateColCount();
 
         // The View registers its selection model while it is created above, before this container has an
@@ -564,8 +571,8 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     async afterSetColumns(value, oldValue) {
-        let me              = this,
-            {headerToolbar} = me;
+        let me            = this,
+            headerToolbar = me.headerWrapper?.headerToolbar;
 
         me.syncValueBandingFields();
         me.configsApplied && me.updateColCount();
@@ -713,14 +720,14 @@ class GridContainer extends BaseContainer {
      */
     afterSetRowHeight(value, oldValue) {
         if (value > 0) {
-            let {body, view} = this,
-                rowGeometry  = view?.rowGeometry;
+            let {view}      = this,
+                rowGeometry = view?.rowGeometry;
 
             // Content-sized rows: rowHeight is the estimate for every row whose height is not known yet. It
             // changes first, so the bodies' extent updates below read it.
             if (rowGeometry) rowGeometry.estimate = value;
 
-            (view?.bodies || (body ? [body] : [])).forEach(item => {item.rowHeight = value});
+            view?.bodies.forEach(item => {item.rowHeight = value});
 
             // rowHeight is also the floor of measured rows. Deriving them again refreshes the geometry if one changed.
             if (rowGeometry) {
@@ -741,7 +748,8 @@ class GridContainer extends BaseContainer {
      */
     afterSetShowHeaderFilters(value, oldValue) {
         if (oldValue !== undefined) {
-            this.headerWrapper.getToolbars().forEach(toolbar => {toolbar.showHeaderFilters = value})
+            Neo.isObject(this._headerToolbar) && delete this._headerToolbar.showHeaderFilters;
+            this.headerWrapper?.getToolbars().forEach(toolbar => {toolbar.showHeaderFilters = value})
         }
     }
 
@@ -753,7 +761,8 @@ class GridContainer extends BaseContainer {
      */
     afterSetSortable(value, oldValue) {
         if (oldValue !== undefined) {
-            this.headerWrapper.getToolbars().forEach(toolbar => {toolbar.sortable = value})
+            Neo.isObject(this._headerToolbar) && delete this._headerToolbar.sortable;
+            this.headerWrapper?.getToolbars().forEach(toolbar => {toolbar.sortable = value})
         }
     }
 
@@ -765,7 +774,8 @@ class GridContainer extends BaseContainer {
      */
     afterSetUseTriStateSorting(value, oldValue) {
         if (oldValue !== undefined) {
-            this.headerWrapper.getToolbars().forEach(toolbar => {toolbar.useTriStateSorting = value})
+            Neo.isObject(this._headerToolbar) && delete this._headerToolbar.useTriStateSorting;
+            this.headerWrapper?.getToolbars().forEach(toolbar => {toolbar.useTriStateSorting = value})
         }
     }
 
@@ -794,7 +804,7 @@ class GridContainer extends BaseContainer {
 
         // in case we dynamically change the store (incl. a state.Provider store binding resolving
         // after construction), grid.Body + the scrollbar need to get the new reference
-        (me.view?.bodies || (me.body ? [me.body] : [])).forEach(body => {body.store = value});
+        me.view?.bodies.forEach(body => {body.store = value});
         if (me.verticalScrollbar) me.verticalScrollbar.store = value
 
         // the View follows the store for the one selection field it owns
@@ -821,7 +831,7 @@ class GridContainer extends BaseContainer {
      */
     afterSetUseInternalId(value, oldValue) {
         if (oldValue !== undefined) {
-            (this.view?.bodies || (this.body ? [this.body] : [])).forEach(body => {body.useInternalId = value})
+            this.view?.bodies.forEach(body => {body.useInternalId = value})
         }
     }
 
@@ -885,22 +895,47 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * Triggered before the body config gets changed.
-     * @param {Object|Neo.grid.Body|null} value
-     * @param {Object|Neo.grid.Body|null} oldValue
+     * @summary Returns the live center body owned by {@link #view}, or `null` before the View creates it.
+     * @returns {Neo.grid.Body|null}
+     * @protected
+     */
+    beforeGetBody() {
+        return this.view?.body || null
+    }
+
+    /**
+     * @summary Returns the live center header toolbar owned by {@link #headerWrapper}, or `null` before it exists.
+     * @returns {Neo.grid.header.Toolbar|null}
+     * @protected
+     */
+    beforeGetHeaderToolbar() {
+        return this.headerWrapper?.headerToolbar || null
+    }
+
+    /**
+     * @summary Returns the live {@link Neo.grid.View} instance once constructed, or `null` while the raw config is staged.
+     * @param {Neo.grid.View|Object|Function|null} value
+     * @returns {Neo.grid.View|null}
+     * @protected
+     */
+    beforeGetView(value) {
+        return Neo.typeOf(value) === 'NeoInstance' ? value : null
+    }
+
+    /**
+     * @summary Keeps `body` as a config object and merges live writes into every mounted body.
+     *
+     * Accepts config objects (or a Body class shorthand), never a pre-created {@link Neo.grid.Body} instance:
+     * {@link Neo.grid.View} creates and owns every body so no body can exist before its View. On a live grid,
+     * an object merges into the stored config (for future locked regions) and into every existing body, excluding
+     * keys owned by the grid or View.
+     * @param {Object|Function|null} value
+     * @param {Object|null}          oldValue
+     * @returns {Object|null}
      * @protected
      */
     beforeSetBody(value, oldValue) {
-        const me = this;
-
-        return ClassSystemUtil.beforeSetInstance(value, GridBody, {
-            flex         : 1,
-            gridContainer: me,
-            parentId     : me.id,
-            store        : me.store,
-            theme        : me.theme,
-            useInternalId: me.useInternalId
-        })
+        return this.mergeSubGridConfig(value, oldValue, BODY_OWNED_KEYS, this.view?.bodies, '_body', 'body')
     }
 
     /**
@@ -950,24 +985,54 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * Triggered before the headerToolbar config gets changed.
-     * @param {Object|Neo.grid.header.Toolbar|null} value
-     * @param {Object|Neo.grid.header.Toolbar|null} oldValue
-     * @returns {Neo.toolbar.Base|null}
+     * @summary Keeps `headerToolbar` as a config object and merges live writes into every header toolbar.
+     *
+     * Accepts config objects (or a Toolbar class shorthand), never a pre-created {@link Neo.grid.header.Toolbar}
+     * instance: {@link Neo.grid.header.Wrapper} creates and owns every toolbar. On a live grid, an object merges
+     * into the stored config (for future locked regions) and into every existing toolbar, excluding keys owned by
+     * the grid or Wrapper.
+     * @param {Object|Function|null} value
+     * @param {Object|null}          oldValue
+     * @returns {Object|null}
      * @protected
      */
     beforeSetHeaderToolbar(value, oldValue) {
-        const me = this;
+        return this.mergeSubGridConfig(value, oldValue, HEADER_OWNED_KEYS, this.headerWrapper?.getToolbars(), '_headerToolbar', 'headerToolbar')
+    }
 
-        return ClassSystemUtil.beforeSetInstance(value, header.Toolbar, {
-            flex              : 1,
-            gridContainer     : me,
-            parentId          : me.id,
-            showHeaderFilters : me.showHeaderFilters,
-            sortable          : me.sortable,
-            theme             : me.theme,
-            useTriStateSorting: me.useTriStateSorting
-        })
+    /**
+     * @summary Normalizes a sub-grid config (`body` or `headerToolbar`), rejecting pre-created instances and
+     * merging live object writes into all mounted regions while keeping grid/orchestrator-owned keys untouched.
+     * @param {Object|Function|null} value
+     * @param {Object|null}          oldValue
+     * @param {Set<String>}          owned
+     * @param {Object[]|undefined}   targets
+     * @param {String}               backingKey
+     * @param {String}               configName
+     * @returns {Object|null}
+     * @protected
+     */
+    mergeSubGridConfig(value, oldValue, owned, targets, backingKey, configName) {
+        if (Neo.typeOf(value) === 'NeoInstance') {
+            throw new Error(`grid.Container#${configName} accepts a config object (or class), not a pre-created instance`)
+        }
+
+        let config = this.constructor.toViewConfig(value);
+
+        if (!targets) {
+            return config
+        }
+
+        if (Neo.typeOf(config) === 'Object') {
+            let filtered = Object.fromEntries(Object.entries(config).filter(([key]) => !owned.has(key))),
+                merged   = Neo.mergeConfig(oldValue, filtered, 'deep');
+
+            this[backingKey] = merged;
+            targets.forEach(target => target.set(filtered));
+            return merged
+        }
+
+        return oldValue
     }
 
     /**
@@ -985,40 +1050,70 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * Triggered before the view config gets changed. The View holds the bodies, so {@link #construct} creates it once
-     * the configs are applied, and `view` stays `null` until then. A 14.0 body config's `stripedRows` seeds the View's,
-     * the configured View wins over the seed, and {@link #getOwnedViewConfig} wins over both. On a live grid, an
-     * object merges into the existing View, which keeps its identity, and the keys the grid owns are left out.
+     * Triggered before the view config gets changed. During initial config application the merged value is retained
+     * in the backing slot for {@link #createView} (called once by {@link #construct} after columns and the header
+     * wrapper exist). On a live grid, an object merges into the existing View, which keeps its identity, and the
+     * keys the grid or View owns are left out.
      * @param {Object|Function|null} value    A config object or a View class
-     * @param {Neo.grid.View|null}   oldValue The live View, or null before it exists
-     * @returns {Neo.grid.View|null}
+     * @param {Neo.grid.View|null}   oldValue The live View, or undefined before it exists
+     * @returns {Neo.grid.View|Object|Function|null}
      * @protected
      */
     beforeSetView(value, oldValue) {
-        let me = this,
-            body, owned;
+        let me = this;
 
-        if (!me.configsApplied) {
-            me.#pendingView = value;
-            return null
-        }
+        if (Neo.typeOf(oldValue) === 'NeoInstance') {
+            let owned = me.getOwnedViewConfig();
 
-        owned = me.getOwnedViewConfig();
-
-        if (oldValue) {
             // The setter parks the incoming object in the backing field, and the bodies the merge renders read the View
             me._view = oldValue;
-            Neo.typeOf(value) === 'Object' && oldValue.set(Object.fromEntries(Object.entries(value).filter(([key]) => !(key in owned))));
+            Neo.typeOf(value) === 'Object' && oldValue.set(Object.fromEntries(
+                Object.entries(value).filter(([key]) => !(key in owned) && key !== 'items' && key !== 'body' && key !== 'bodyStart' && key !== 'bodyEnd')
+            ));
             return oldValue
         }
 
-        body = me.body;
+        return value
+    }
+
+    /**
+     * @summary Instantiates the grid's {@link Neo.grid.View} once from the merged `view` config.
+     *
+     * A 14.0 body config's `stripedRows` seeds the View's, the configured View wins over the seed, and
+     * {@link #getOwnedViewConfig} wins over both.
+     * @param {Object|Function|null} viewConfig
+     * @returns {Neo.grid.View}
+     * @protected
+     */
+    createView(viewConfig) {
+        let me         = this,
+            bodyConfig = me.getBodyConfig();
 
         return ClassSystemUtil.beforeSetInstance({
-            ...Object.hasOwn(body.originalConfig || {}, 'stripedRows') && {stripedRows: body.stripedRows},
-            ...me.constructor.toViewConfig(value),
-            ...owned
+            ...Object.hasOwn(bodyConfig || {}, 'stripedRows') && {stripedRows: bodyConfig.stripedRows},
+            ...me.constructor.toViewConfig(viewConfig),
+            ...me.getOwnedViewConfig()
         }, View)
+    }
+
+    /**
+     * @summary Returns the raw merged `body` config object without passing through {@link #beforeGetBody}.
+     * @returns {Object|null}
+     * @protected
+     */
+    getBodyConfig() {
+        void this.body;
+        return this._body
+    }
+
+    /**
+     * @summary Returns the raw merged `headerToolbar` config object without passing through {@link #beforeGetHeaderToolbar}.
+     * @returns {Object|null}
+     * @protected
+     */
+    getHeaderToolbarConfig() {
+        void this.headerToolbar;
+        return this._headerToolbar
     }
 
     /**
@@ -1137,7 +1232,11 @@ class GridContainer extends BaseContainer {
             return existingCollection
         }
 
-        me.createOrUpdateSubGrids(lockedStartButtons, centerButtons, lockedEndButtons);
+        if (me.headerWrapper && me.view) {
+            me.createOrUpdateSubGrids(lockedStartButtons, centerButtons, lockedEndButtons)
+        } else {
+            me.#initialHeaderButtons = [lockedStartButtons, centerButtons, lockedEndButtons]
+        }
 
         return Neo.create(Collection, {
             keyProperty: 'dataField',
@@ -1583,7 +1682,7 @@ class GridContainer extends BaseContainer {
 
         return {
             appName  : me.appName, contentSizedRows: me.contentSizedRows, flex: 1, gridContainer: me,
-            isLoading: me.isLoading, items: [me.body], theme: me.theme, windowId: me.windowId
+            isLoading: me.isLoading, theme: me.theme, windowId: me.windowId
         }
     }
 
@@ -2067,6 +2166,19 @@ class GridContainer extends BaseContainer {
             store             : me.store?.toJSON(),
             useTriStateSorting: me.useTriStateSorting
         }
+    }
+
+    /**
+     * @summary Deep-merges two class-or-config descriptor values (`body`, `headerToolbar`, or `view`) after
+     * normalizing class shorthands via {@link #toViewConfig}.
+     * @param {Object|Function|null} defaultValue
+     * @param {Object|Function|null} instanceValue
+     * @returns {Object|null}
+     */
+    static mergeModuleConfig(defaultValue, instanceValue) {
+        return Neo.mergeConfig(
+            GridContainer.toViewConfig(defaultValue), GridContainer.toViewConfig(instanceValue), 'deep'
+        )
     }
 
     /**

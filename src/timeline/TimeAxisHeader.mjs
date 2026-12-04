@@ -215,6 +215,13 @@ class TimeAxisHeader extends Component {
     #ownedAxes = new WeakSet()
 
     /**
+     * Grid container currently observed for `bodiesChange` so region installs and lock changes rebind context.
+     * @member {Neo.grid.Container|null} #bodiesGrid=null
+     * @private
+     */
+    #bodiesGrid = null
+
+    /**
      * Cleanup functions for active parent `headerToolbar` / `gridContainer` config subscriptions.
      * @member {Function[]} #gridCleanups=[]
      * @private
@@ -469,6 +476,8 @@ class TimeAxisHeader extends Component {
         const axis = this.timeAxis;
         this.#axisCleanups.forEach(cleanup => cleanup());
         this.#axisCleanups = [];
+        this.#bodiesGrid?.un('bodiesChange', this.onBodiesChange, this);
+        this.#bodiesGrid = null;
         this.#gridCleanups.forEach(cleanup => cleanup());
         this.#gridCleanups = [];
         super.destroy(...args);
@@ -499,6 +508,12 @@ class TimeAxisHeader extends Component {
 
         me.#gridCleanups.forEach(cleanup => cleanup());
         me.#gridCleanups = [];
+
+        if (me.#bodiesGrid !== gridContainer) {
+            me.#bodiesGrid?.un('bodiesChange', me.onBodiesChange, me);
+            me.#bodiesGrid = gridContainer || null;
+            me.#bodiesGrid?.on('bodiesChange', me.onBodiesChange, me)
+        }
 
         if (toolbar instanceof Component) {
             me.scrollLeft = toolbar.scrollLeft || 0;
@@ -673,6 +688,15 @@ class TimeAxisHeader extends Component {
             timeAxis          : this.timeAxis,
             viewportWidth
         })
+    }
+
+    /**
+     * @summary Rebinds body and scrollbar observers and re-projects ticks when the grid's installed body regions change.
+     * @protected
+     */
+    onBodiesChange() {
+        this.bindGridContext();
+        this.project()
     }
 
     /**
