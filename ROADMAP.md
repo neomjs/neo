@@ -22,7 +22,7 @@ The other repositories ride these lines: [neomjs/neo-agent-skills](https://githu
 
 ## Next: Engine 14.2
 
-14.2 is a polish release. The design system that 14.1 introduced reaches every theme and every maintainer's light and dark pair; the grid gets one owner per axis, behind a benchmark no change may regress; and an app ships in a second language without subclassing a control. The [14.2 milestone](https://github.com/neomjs/neo/milestone/16) holds the full work-set, and the cornerstones below are its load-bearing epics. The operator sets the cut date.
+14.2 is a polish release. The design system that 14.1 introduced reaches every theme and every maintainer's light and dark pair; the grid gets one owner per axis, behind a benchmark no change may regress; and an app ships in a second language without subclassing a control. The [14.2 milestone](https://github.com/neomjs/neo/milestone/16) links the cornerstone epics below; follow their sub-issues for the full work-set. The operator sets the cut date.
 
 ### Cornerstones
 
