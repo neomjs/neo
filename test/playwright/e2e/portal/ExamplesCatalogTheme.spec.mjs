@@ -68,18 +68,24 @@ async function startThemeOf(context, href) {
 }
 
 test.describe('Examples catalog: an example opens on the catalog\'s theme', () => {
-    for (const [theme, width, height] of [['neo-theme-sophie-dark', 390, 844], [LIGHT, 1440, 900]]) {
-        test(`Copper Signal Desk opens in ${theme} at ${width}px`, async ({page, neuralLink, context}) => {
+    for (const [name, id, folder, theme, width, height] of [
+        ['Copper Signal Desk', 'copper-signal-desk', 'copperSignalDesk', 'neo-theme-sophie-dark',     390,  844],
+        ['Copper Signal Desk', 'copper-signal-desk', 'copperSignalDesk', LIGHT,                       1440, 900],
+        ['Middle Watch',       'middle-watch',       'middleWatch',      'neo-theme-mnemosyne-dark',  390,  844],
+        ['Middle Watch',       'middle-watch',       'middleWatch',      'neo-theme-mnemosyne-light', 1440, 900],
+        ['Middle Watch',       'middle-watch',       'middleWatch',      LIGHT,                       1440, 900]
+    ]) {
+        test(`${name} opens in ${theme} at ${width}px`, async ({page, neuralLink, context}) => {
             await page.setViewportSize({width, height});
             await bootCatalog(page, neuralLink, theme);
             await page.goto(`${PORTAL}#/examples/apps`);
             await selectBuild(page, 'Dev mode');
 
-            const card = page.locator(`${CARDS} [data-record-id="copper-signal-desk"]`),
-                  link = card.getByRole('link', {name: 'Copper Signal Desk', exact: true});
+            const card = page.locator(`${CARDS} [data-record-id="${id}"]`),
+                  link = card.getByRole('link', {name, exact: true});
 
             await expect(card).toBeVisible();
-            await expect(link).toHaveAttribute('href', `https://neomjs.com/examples/theme/copperSignalDesk/index.html?theme=${theme}`);
+            await expect(link).toHaveAttribute('href', `https://neomjs.com/examples/theme/${folder}/index.html?theme=${theme}`);
             expect(await startThemeOf(context, await link.getAttribute('href'))).toBe(theme)
         })
     }

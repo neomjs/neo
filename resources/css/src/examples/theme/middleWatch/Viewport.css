@@ -506,6 +506,16 @@
     }
 }
 
+/* Between the phone's stack and the three columns the line of place takes its own row under the title, so the
+   clock and the action keep the first row by night and by day */
+@media (min-width: 761px) and (max-width: 1180px) {
+    .middle-watch .mw-header .mw-where {
+        flex-basis  : 100%;
+        order       : 1;
+        padding-left: 44px;
+    }
+}
+
 @media (max-width: 760px) {
     .middle-watch .mw-desk,
     .middle-watch .mw-side {
