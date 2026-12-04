@@ -93,7 +93,7 @@ function scopeWidgetBindings(root, boundaries, AtRule) {
                   scope = new AtRule({name: 'scope', params: `(${owner}) to (${limit})`, source: rule.source});
 
             let selector = `:where(:scope)${name}, .neo-theme-scope`;
-            if (where) selector = `:where(:scope${name}, .neo-theme-scope)`;
+            if (where) selector = `:where(:scope${name}), :where(.neo-theme-scope)`;
             else if (owner !== name) selector = `:scope${name}, :scope .neo-theme-scope`;
             rule.before(scope.append(rule.clone({selector})))
         }

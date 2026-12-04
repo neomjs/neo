@@ -97,13 +97,13 @@ test.describe('buildScripts/util/themeCssLayers (#22297)', () => {
             expect(scope.params).toBe(`(${boundaries[i]}) to (:is(${boundaries.join(', ')}))`);
             expect(scope.first.source.start.line).toBe(i === 2 ? 2 : 1)
         }
-        expect(dark.first.selector).toBe(':where(:scope.neo-theme-acme-dark, .neo-theme-scope)');
-        expect(light.first.selector).toBe(':where(:scope.neo-theme-acme-light, .neo-theme-scope)');
+        expect(dark.first.selector).toBe(':where(:scope.neo-theme-acme-dark), :where(.neo-theme-scope)');
+        expect(light.first.selector).toBe(':where(:scope.neo-theme-acme-light), :where(.neo-theme-scope)');
         expect(custom.first.selector).toBe(':where(:scope).neo-theme-custom, .neo-theme-scope');
         expect(legacy.params).toBe(`(:root .neo-theme-custom) to (:is(${boundaries.join(', ')}))`);
         expect(legacy.first.selector).toBe(':scope.neo-theme-custom, :scope .neo-theme-scope');
         expect(legacyWhere.params).toBe(legacy.params);
-        expect(legacyWhere.first.selector).toBe(':where(:scope.neo-theme-custom, .neo-theme-scope)');
+        expect(legacyWhere.first.selector).toBe(':where(:scope.neo-theme-custom), :where(.neo-theme-scope)');
         // The CSSOM writer finds the scheme-specific binding before its ordinary fallback.
         expect(dark.next()).toBe(light);
         expect(light.next().selector).toBe(':where(.neo-theme-acme-dark, .neo-theme-acme-light)');
