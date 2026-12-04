@@ -105,17 +105,18 @@ class BaseModel extends Model {
     /**
      * @summary Writes this model's answer for one cell onto its vdom node: the selected class, `aria-selected`
      * and the classes of {@link #getCellCls}. `grid.Row` calls it for every cell it renders and the granular
-     * repaints for the cells they revisit, so both paint alike. It withdraws only what it put on the node. A
-     * model overrides the two answers it reads, not this.
+     * repaints for the cells they revisit, so both paint alike. Passing `record = null` withdraws every class
+     * and `aria-selected` this model previously applied to the node. It withdraws only what it put on the node.
+     * A model overrides the two answers it reads, not this.
      * @param {Object} cell The cell's vdom node
-     * @param {Object} record
+     * @param {Object|null} record Record backing the cell, or `null` when clearing a pooled slot
      * @param {String} dataField
      * @returns {Boolean} true if the node changed
      */
     applyCellSelection(cell, record, dataField) {
         let me      = this,
             applied = me.#cellCls.get(cell),
-            cls     = me.isSelectedCell(record, dataField) ? [me.selectedCls, ...me.getCellCls(record, dataField)] : null,
+            cls     = record && me.isSelectedCell(record, dataField) ? [me.selectedCls, ...me.getCellCls(record, dataField)] : null,
             added;
 
         // The early return compares the wanted answer, which keeps an unchanged cell out of the update; only
@@ -747,7 +748,7 @@ class BaseModel extends Model {
             body.items?.forEach(row => {
                 let hasChanged = false;
 
-                row.vdom.cn?.forEach(cell => {
+                row.record && row.vdom.cn?.forEach(cell => {
                     const
                         field       = cell.data?.field,
                         shouldPaint = me.isSelectedColumn(field);
