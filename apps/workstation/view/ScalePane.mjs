@@ -21,10 +21,7 @@ class ScalePane extends GridContainer {
         /**
          * @member {Object} body
          */
-        // The choreography can grow this pane by 28% of the 1440px reference scene in
-        // one structural update. Ten 50px rows keep that bounded expansion covered while
-        // Grid's resize buffer catches up, without rendering beyond the viewport pool.
-        body: {bufferColumnRange: 2, bufferRowRange: 10},
+        body: {bufferColumnRange: 2},
         /**
          * @member {String[]} cls
          */
@@ -86,7 +83,13 @@ class ScalePane extends GridContainer {
         /**
          * @member {Number} rowHeight=50
          */
-        rowHeight: 50
+        rowHeight: 50,
+        /**
+         * Ten 50px rows keep bounded choreographed expansion covered while Grid's resize buffer catches up.
+         * @member {Object} view={bufferRowRange:10}
+         * @reactive
+         */
+        view: {bufferRowRange: 10}
     }
 }
 

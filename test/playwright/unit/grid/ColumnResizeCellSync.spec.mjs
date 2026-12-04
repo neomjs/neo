@@ -162,12 +162,10 @@ test.describe('grid column resize — header/cell width sync', () => {
         await grid.initVnode();
         grid.mounted = true;
 
-        // The single-thread unit environment has no ResizeObserver, so the body never receives its
+        // The single-thread unit environment has no ResizeObserver, so the view/body never receive their
         // measured box and would render no rows at all. Inject ONLY those two measurements.
-        grid.body.set({
-            availableHeight: 360,
-            containerWidth : 600
-        });
+        grid.body.containerWidth  = 600;
+        grid.view.availableHeight = 360;
 
         // Header buttons carry `flex: 'none'` (truthy), so `passSizeToBody` always takes its
         // `getLayoutRect()` branch — even for a fully fixed-width grid. That call needs main-thread
@@ -217,12 +215,12 @@ test.describe('grid column resize — header/cell width sync', () => {
     });
 
     test('CONTROL (non-vacuity): a bare updateMountedAndVisibleColumns skips the repaint when the range is unchanged', () => {
-        const {body} = grid;
+        const {body, view} = grid;
 
         let   renders                = 0;
-        const originalCreateViewData = body.createViewData;
+        const originalCreateViewData = view.createViewData;
 
-        body.createViewData = function(...args) {
+        view.createViewData = function(...args) {
             renders++;
             return originalCreateViewData.apply(this, args)
         };
@@ -234,16 +232,16 @@ test.describe('grid column resize — header/cell width sync', () => {
 
         expect(renders).toBe(0);
 
-        body.createViewData = originalCreateViewData
+        view.createViewData = originalCreateViewData
     });
 
     test('refreshColumns repaints even when the mounted column range is unchanged', () => {
-        const {body} = grid;
+        const {body, view} = grid;
 
         let   renders                = 0;
-        const originalCreateViewData = body.createViewData;
+        const originalCreateViewData = view.createViewData;
 
-        body.createViewData = function(...args) {
+        view.createViewData = function(...args) {
             renders++;
             return originalCreateViewData.apply(this, args)
         };
@@ -252,7 +250,7 @@ test.describe('grid column resize — header/cell width sync', () => {
 
         expect(renders).toBe(1);
 
-        body.createViewData = originalCreateViewData
+        view.createViewData = originalCreateViewData
     });
 
     test('REGRESSION: on drop, passSizeToBody widens the cells, not just the header', async () => {

@@ -241,7 +241,7 @@ class LaunchGatesViewport extends Viewport {
 
         if (gantt?.body) {
             me.observeConfig(gantt.body, 'containerWidth',  () => me.syncViewportDensity());
-            me.observeConfig(gantt.body, 'availableHeight', () => me.syncViewportDensity());
+            me.observeConfig(gantt.view, 'availableHeight', () => me.syncViewportDensity());
 
             if (gantt.body.containerWidth > 0) {
                 me.syncViewportDensity()
@@ -463,12 +463,11 @@ class LaunchGatesViewport extends Viewport {
 
         if (gantt.rowHeight !== targetRowHeight) {
             gantt.rowHeight = targetRowHeight;
-            (gantt.view?.bodies || [gantt.body]).forEach(body => {
-                if (body?.availableHeight > 0) {
-                    body.availableRows = Math.ceil(body.availableHeight / targetRowHeight) - 1;
-                    body.createViewData(false, true)
-                }
-            })
+
+            if (gantt.view?.availableHeight > 0) {
+                gantt.view.updateAvailableRows(true);
+                gantt.repaintCells()
+            }
         }
 
         const axisUpdates = {};

@@ -665,19 +665,20 @@ store.filters = currentFilters;
 ## Plugins
 
 Neo.mjs grids support various plugins to extend their functionality. Plugins are typically enabled by setting a
-configuration property on the `Neo.grid.Container` or `Neo.grid.Body`. Cell editing is a plugin too, and has a section
-of its own below.
+configuration property on the `Neo.grid.Container`, `Neo.grid.View`, or `Neo.grid.Body`. Cell editing is a plugin too,
+and has a section of its own below.
 
 ### Animated Row Sorting
 
-To animate row sorting, set the `animatedRowSorting` config to `true` on the `Neo.grid.Body` (via `body`).
-The current `AnimateRows` plugin is a flat-store row sorting/filtering affordance. Do not use it as a
-TreeGrid expand/collapse animation path; TreeGrid structural animation must follow the
-[pooled row contract](./PooledGridAnimation.md).
+To animate row sorting, set the `animatedRowSorting` config to `true` on the `Neo.grid.View` (via `view`; passing
+`animatedRowSorting` on `body` at construction also seeds the view). One `AnimateRows` plugin runs on the view and
+keeps locked and center bodies moving in lockstep. The current `AnimateRows` plugin is a flat-store row
+sorting/filtering affordance. Do not use it as a TreeGrid expand/collapse animation path; TreeGrid structural animation
+must follow the [pooled row contract](./PooledGridAnimation.md).
 
 ```javascript readonly
 const myGrid = Neo.create(GridContainer, {
-    body: {
+    view: {
         animatedRowSorting: true
     },
     // ...
@@ -1064,15 +1065,18 @@ reducing memory consumption and improving rendering speed.
 
 ### Optimizing Virtual Rendering
 
-You can fine-tune the virtual rendering behavior with the `bufferRowRange` and `bufferColumnRange` configs in the
-`body`. These settings define how many extra rows and columns to render outside the visible area to provide a
-smoother scrolling experience.
+You can fine-tune virtual rendering with `bufferRowRange` on `view` (one row window shared across every region; passing
+`bufferRowRange` on `body` at construction also seeds the view) and `bufferColumnRange` on `body` (horizontal column
+virtualization per region). These settings define how many extra rows and columns to render outside the visible area
+for smoother scrolling.
 
 ```javascript readonly
 const myGrid = Neo.create(GridContainer, {
+    view: {
+        bufferRowRange: 5 // Render 5 extra rows above and below the visible area
+    },
     body: {
-        bufferRowRange   : 5, // Render 5 extra rows above and below the visible area
-        bufferColumnRange: 2  // Render 2 extra columns to the left and right of the visible area
+        bufferColumnRange: 2 // Render 2 extra columns to the left and right of the visible area
     },
     // ...
 });
@@ -1080,16 +1084,17 @@ const myGrid = Neo.create(GridContainer, {
 
 ### Loading a Corpus Window by Window
 
-A grid over a corpus too large to load at once appends windows as the reader scrolls. The body announces the moment
-for that: `scrollEdge` fires once each time the visible window reaches the store's last `bufferRowRange` rows, and
-again only after the store's visible count changes, so a viewport parked at the end stays quiet, an appended window
-that still touches the end announces once more, and a window a filter hides entirely does not: the viewport saw nothing
-move, and a grid that re-requested on hidden data would walk a filtered corpus with no gesture. The event carries the
-store's `total` behind its filters for consumers that want to show it. Listen on the body, request the next window, and
-append it to the store:
+A grid over a corpus too large to load at once appends windows as the reader scrolls. `Neo.grid.View` owns the vertical
+row window and announces the moment for that: `scrollEdge` fires on the view (and is forwarded on the center
+`myGrid.body`, never on locked bodies) once each time the visible window reaches the store's last `bufferRowRange`
+rows, and again only after the store's visible count changes, so a viewport parked at the end stays quiet, an appended
+window that still touches the end announces once more, and a window a filter hides entirely does not: the viewport saw
+nothing move, and a grid that re-requested on hidden data would walk a filtered corpus with no gesture. The event
+carries the store's `total` behind its filters for consumers that want to show it. Listen on the view, request the next
+window, and append it to the store:
 
 ```javascript readonly
-myGrid.body.on('scrollEdge', async ({total}) => {
+myGrid.view.on('scrollEdge', async ({total}) => {
     // the next window starts after every row the store HOLDS, filtered ones included — `total`,
     // never the visible `count` (with 11 held and 1 visible, `count` would re-request from 1)
     const next = await loadWindow({offset: total}); // your own source; it says when nothing follows

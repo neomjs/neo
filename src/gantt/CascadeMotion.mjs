@@ -117,11 +117,11 @@ class CascadeMotion extends Base {
      */
     #paint() {
         let {chart} = this,
-            {body}  = chart;
+            {view}  = chart;
 
         chart.dependencyLayer?.project();
 
-        body && !body.isDestroyed && body.onStoreRowsChange({
+        view && !view.isDestroyed && view.onStoreRowsChange({
             fields: [chart.startDateField, chart.endDateField],
             keys  : [...this.#moves.values()].map(move => move.key)
         })

@@ -114,8 +114,9 @@ async function createGrid(config) {
     }
 
     grid.view.bodies.forEach(body => {
-        body.set({availableHeight: viewport, containerWidth: 600})
+        body.set({containerWidth: 600})
     });
+    grid.view.availableHeight = viewport;
 
     await expect.poll(() => grid.body.items.some(row => row.record)).toBe(true);
 

@@ -770,6 +770,7 @@ class CellEditing extends Plugin {
         }
 
         row.createVdom(true, false);
+        row.updateDepth = -1;
 
         return row.promiseUpdate().catch(reason => {
             reason !== Neo.isDestroyed && console.error('grid.plugin.CellEditing: repaint failed', {id: row.id, reason})

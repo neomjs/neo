@@ -81,8 +81,10 @@ const createGrid = async (store, selectionModel = {module: RowModel}, columns = 
 
         body.columnPositions.clear();
         body.columnPositions.add(colPos);
-        body.set({availableHeight: 280, containerWidth: 200});
+        body.containerWidth = 200
     }
+
+    grid.view.availableHeight = 280;
 
     await grid.timeout(50);
     return grid
@@ -198,7 +200,7 @@ test.describe('Neo.grid.Row cleared pool slot selection cleanup', () => {
         for (const row of slots) expect(row.vdom.cls, 'precondition: the model paints the row').toContain('neo-selected');
 
         // The existing in-flight guard holds the view data while the store is replaced
-        for (const body of bodies) body.isVdomUpdating = true;
+        grid.view.isVdomUpdating = true;
         store.data = [{id: 1, col1: 'A1', col2: 'B1'}];
         await grid.timeout(20);
 
@@ -207,10 +209,8 @@ test.describe('Neo.grid.Row cleared pool slot selection cleanup', () => {
 
         grid.view.selectionModel = null;
 
-        for (const body of bodies) {
-            body.isVdomUpdating = false;
-            body.createViewData(true)
-        }
+        grid.view.isVdomUpdating = false;
+        grid.view.createViewData(true);
 
         await grid.timeout(40);
 

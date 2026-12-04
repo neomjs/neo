@@ -147,7 +147,7 @@ class Observatory extends Viewport {
         chart.store = pair.tasks;
         chart.dependencyStore = pair.links;
         // Both stores intentionally use the same task keys. Rebind pooled rows to this store's records.
-        chart.view.bodies.forEach(body => body.createViewData(false, true));
+        chart.repaintCells();
         for (const key of selected) if (pair.tasks.get(key)) chart.view.rowSelectionModel?.selectRow(key, true);
         chart.toggleCls('meridian-proposed', proposed);
         const header = this.getReference('sequenceHeading');

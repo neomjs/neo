@@ -261,18 +261,13 @@ class ScrollManager extends Base {
     }
 
     /**
-     * Updates `isScrolling` on every grid body silently so the `neo-is-scrolling` class change
-     * ships inside the immediately following {@link #syncGridBody} `View#syncBodies` transaction
-     * rather than launching a colliding depth-1 child flight ahead of the View.
+     * Updates `isScrolling` on every grid body silently via {@link Neo.grid.View#setBodiesScrolling}
+     * so `neo-is-scrolling` ships inside the immediately following `View#syncBodies` transaction.
      * @param {Boolean} isScrolling
      * @private
      */
     #setBodyScrolling(isScrolling) {
-        let {body, bodyEnd, bodyStart} = this.gridContainer;
-
-        for (let item of [bodyStart, bodyEnd, body]) {
-            item?.setSilent({isScrolling})
-        }
+        this.gridContainer.view?.setBodiesScrolling(isScrolling)
     }
 
     /**

@@ -1,0 +1,547 @@
+/**
+ * @file test/playwright/unit/grid/ViewRowWindowOwnership.spec.mjs
+ * @summary `Neo.grid.View` owns the single row window, store subscription, and VDOM flush across all bodies.
+ *
+ * Verifies the View-owned row-window and single-flush invariants:
+ * - Bodies hold zero vertical window state, zero store subscriptions, and zero silent-latch/sibling-ref machinery.
+ * - A record change or selection toggle across a 3-body locked grid flushes in ONE sparse depth-2 View `updateBatch`
+ *   with exact root membership (`[view.id]` for plain rows, `[view.id, componentRow.id]` when a row has a component
+ *   cell) and every clean sibling row pruned (`neoIgnore: true`).
+ * - `grid.Container#repaintCells()` repaints all regions in one dense View flight even when records are unchanged.
+ * - `scrollEdge` fires once on `grid.View` and forwards on center `grid.body` only (never on locked bodies).
+ * - Construction seeds `bufferRowRange`, `animatedRowSorting`, and `pluginAnimateRowsConfig` from `body:` while
+ *   explicit `view:` config wins; one `AnimateRows` plugin lives on `View` with no `viewBatches` or monkey-patching.
+ *
+ * @see Neo.grid.View
+ * @see Neo.grid.Body
+ * @see Neo.grid.Container#repaintCells
+ * @see Neo.grid.plugin.AnimateRows
+ */
+import {setup} from '../../setup.mjs';
+
+const appName = 'GridViewRowWindowOwnershipTest';
+
+setup({
+    neoConfig: {
+        allowVdomUpdatesInTests: true,
+        unitTestMode           : true,
+        useDomApiRenderer      : true,
+        useVdomWorker          : false
+    },
+    appConfig: {
+        name             : appName,
+        vnodeInitialising: false
+    }
+});
+
+import {test, expect}     from '@playwright/test';
+import Neo                from '../../../../src/Neo.mjs';
+import * as core          from '../../../../src/core/_export.mjs';
+import Component          from '../../../../src/component/Base.mjs';
+import AnimateRows        from '../../../../src/grid/plugin/AnimateRows.mjs';
+import GridBody           from '../../../../src/grid/Body.mjs';
+import GridContainer      from '../../../../src/grid/Container.mjs';
+import Store              from '../../../../src/data/Store.mjs';
+import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs';
+import VdomHelper         from '../../../../src/vdom/Helper.mjs';
+
+class OwnershipCellBadge extends Component {
+    static config = {
+        className: 'Test.Unit.Grid.ViewRowWindowOwnership.CellBadge',
+        ntype    : 'ownership-cell-badge'
+    }
+}
+
+OwnershipCellBadge = Neo.setupClass(OwnershipCellBadge);
+
+/**
+ * Counts pruned (`neoIgnore: true`) row placeholders and expanded row nodes inside a View payload.
+ * @param {Object} viewPayload
+ * @param {Neo.grid.Body[]} bodies
+ * @returns {{expandedIds: String[], prunedIds: String[]}}
+ */
+function inspectBodyRowsInPayload(viewPayload, bodies) {
+    const bodyIdSet   = new Set(bodies.map(body => body.id)),
+          expandedIds = [],
+          prunedIds   = [];
+
+    const walk = node => {
+        if (!node || typeof node !== 'object') {
+            return
+        }
+
+        if (bodyIdSet.has(node.id) && Array.isArray(node.cn)) {
+            node.cn.forEach(child => {
+                if (child.neoIgnore) {
+                    prunedIds.push(child.componentId || child.id)
+                } else {
+                    expandedIds.push(child.id || child.componentId)
+                }
+            });
+            return
+        }
+
+        Array.isArray(node.cn) && node.cn.forEach(walk)
+    };
+
+    walk(viewPayload.vdom);
+
+    return {expandedIds, prunedIds}
+}
+
+/**
+ * Finds the rendered cell text inside a row's vnode for a given dataField.
+ * @param {Neo.grid.Row} row
+ * @param {String}       field
+ * @returns {String|undefined}
+ */
+function vnodeCellText(row, field) {
+    const cell = row?.vnode?.childNodes?.find(node => node.attributes?.['data-field'] === field);
+
+    return cell?.innerHTML ?? cell?.textContent ?? cell?.childNodes?.[0]?.textContent
+}
+
+/**
+ * Drains all pending VDOM flights on the View and its bodies.
+ * @param {Neo.grid.Container} grid
+ */
+async function settleGrid(grid) {
+    await expect.poll(() => Boolean(
+        grid.view.isVdomUpdating || grid.view.needsVdomUpdate ||
+        grid.view.bodies.some(body => body.isVdomUpdating || body.needsVdomUpdate)
+    )).toBe(false)
+}
+
+/**
+ * Creates and mounts a 3-body locked grid (`bodyStart`, `body`, `bodyEnd`) with 20 records.
+ * @param {Object} [options={}]
+ * @param {Boolean} [options.withComponentCell=false]
+ * @param {Object}  [options.gridConfig={}]
+ * @returns {Promise<{grid: Neo.grid.Container, store: Neo.data.Store}>}
+ */
+async function createLockedGrid({gridConfig = {}, withComponentCell = false} = {}) {
+    const store = Neo.create(Store, {
+        keyProperty: 'id',
+        model      : {
+            fields: [
+                {name: 'code', type: 'String'},
+                {name: 'id',   type: 'Integer'},
+                {name: 'name', type: 'String'},
+                {name: 'tail', type: 'String'}
+            ]
+        },
+        data: Array.from({length: 20}, (_, index) => ({
+            code: `C-${index}`,
+            id  : index,
+            name: `Name ${index}`,
+            tail: `T-${index}`
+        }))
+    });
+
+    const centerColumn = withComponentCell
+        ? {
+            component: ({record}) => ({module: OwnershipCellBadge, text: record.name}),
+            dataField: 'name',
+            text     : 'Name',
+            type     : 'component',
+            width    : 200
+        }
+        : {dataField: 'name', text: 'Name', width: 200};
+
+    const grid = Neo.create(GridContainer, {
+        appName,
+        columns: [
+            {dataField: 'code', locked: 'start', text: 'Code', width: 100},
+            centerColumn,
+            {dataField: 'tail', locked: 'end',   text: 'Tail', width: 100}
+        ],
+        height   : 400,
+        rowHeight: 40,
+        store,
+        view     : {bufferRowRange: 2},
+        width    : 600,
+        ...gridConfig
+    });
+
+    await grid.initVnode();
+    grid.mounted = true;
+
+    await Promise.all(grid.headerWrapper.getToolbars().map(toolbar => toolbar.passSizeToBody()));
+    grid.view.bodies.forEach(body => body.set({containerWidth: 600}));
+    grid.view.availableHeight = 360;
+
+    await settleGrid(grid);
+
+    return {grid, store}
+}
+
+test.describe('grid.View row-window, store-subscription, and single-flush ownership (#23286)', () => {
+    const owned = [];
+
+    const track = ({grid, store}) => {
+        owned.push({grid, store});
+        return {grid, store}
+    };
+
+    test.afterEach(async () => {
+        while (owned.length) {
+            const {grid, store} = owned.pop();
+
+            if (grid && !grid.isDestroyed) {
+                await grid.timeout(10);
+                grid.destroy()
+            }
+            store && !store.isDestroyed && store.destroy()
+        }
+    });
+
+    test('AC-2: bodies hold zero vertical state, zero store listeners, zero sibling refs, and zero skipCreateViewData', async () => {
+        const {grid, store}                    = track(await createLockedGrid()),
+              {body, bodyEnd, bodyStart, view} = grid,
+              bodies                           = [bodyStart, body, bodyEnd];
+
+        const removedConfigs = [
+            'animatedRowSorting', 'availableHeight', 'availableRows', 'bufferRowRange',
+            'hasSilentVdomChanges', 'mountedRows', 'pluginAnimateRowsConfig', 'rowPoolSize',
+            'scrollTop', 'skipCreateViewData', 'startIndex', 'visibleRows'
+        ];
+        const removedMethods = [
+            'afterSetStore', 'createViewData', 'getAriaRowOwns', 'getContentHeight',
+            'getRowOffset', 'getScrollExtent', 'onStoreFilter', 'onStoreLoad',
+            'onStoreRecordBaselineChange', 'onStoreRecordChange', 'onStoreRowsChange',
+            'scrollByRows', 'syncAriaRowOwns', 'updateAvailableRows',
+            'updateMountedAndVisibleRows', 'updateScrollHeight'
+        ];
+
+        for (const regionBody of bodies) {
+            for (const key of removedConfigs) {
+                expect(regionBody.isConfig(key), `${regionBody.region} body must not declare config ${key}`).toBe(false);
+                expect(key in regionBody, `${regionBody.region} body must not hold property ${key}`).toBe(false)
+            }
+
+            for (const method of removedMethods) {
+                expect(typeof regionBody[method], `${regionBody.region} body must not define ${method}`).toBe('undefined')
+            }
+        }
+
+        // Exactly ONE View subscription per store event across all 3 bodies
+        const eventMapSym = Object.getOwnPropertySymbols(store).find(sym => sym.description === 'eventMap');
+
+        expect(eventMapSym, 'store exposes its Observable eventMap symbol').toBeDefined();
+
+        for (const eventName of ['filter', 'load', 'recordBaselineChange', 'recordChange', 'rowsChange']) {
+            const listeners = (store[eventMapSym]?.[eventName] || []).filter(entry =>
+                entry.scope === view || bodies.includes(entry.scope)
+            );
+
+            expect(listeners.map(entry => entry.scope), `one View listener for store ${eventName}`).toEqual([view])
+        }
+
+        expect(typeof AnimateRows.viewBatches).toBe('undefined')
+    });
+
+    test('AC-3 (plain 3-body grid): one record change and one selection toggle each emit 1 sparse View root with all clean rows pruned', async () => {
+        const {grid, store}                    = track(await createLockedGrid()),
+              {body, bodyEnd, bodyStart, view} = grid,
+              bodies                           = [bodyStart, body, bodyEnd],
+              originalUpdateBatch              = VdomHelper.updateBatch,
+              batches                          = [];
+
+        VdomHelper.updateBatch = async function(data) {
+            batches.push({
+                roots     : Object.keys(data.updates),
+                inspection: data.updates[view.id] ? inspectBodyRowsInPayload(data.updates[view.id], bodies) : null
+            });
+            return originalUpdateBatch.call(this, data)
+        };
+
+        try {
+            const targetRecord = store.get(2),
+                  targetRows   = bodies.map(item => item.getRow(targetRecord)),
+                  totalRows    = bodies.reduce((sum, item) => sum + item.items.length, 0);
+
+            expect(targetRows.every(Boolean), 'record 2 is mounted in all 3 regions').toBe(true);
+            expect(totalRows, 'pool spans 3 bodies with clean siblings to prune').toBeGreaterThan(3);
+
+            // 1. Single record mutation spanning start, center, and end columns
+            targetRecord.set({code: 'C-2*', name: 'Name 2*', tail: 'T-2*'});
+            await settleGrid(grid);
+
+            expect(batches, 'one VDOM flight across all 3 bodies').toHaveLength(1);
+            expect(batches[0].roots, 'plain rows are carried inside the single View root').toEqual([view.id]);
+
+            const recordInspection = batches[0].inspection;
+
+            expect(recordInspection.expandedIds.sort(), 'only the 3 touched rows are expanded').toEqual(targetRows.map(row => row.id).sort());
+            expect(recordInspection.prunedIds, 'every clean sibling row across all 3 bodies is pruned').toHaveLength(totalRows - 3);
+
+            expect(vnodeCellText(targetRows[0], 'code')).toBe('C-2*');
+            expect(vnodeCellText(targetRows[1], 'name')).toBe('Name 2*');
+            expect(vnodeCellText(targetRows[2], 'tail')).toBe('T-2*');
+
+            // 2. Selection toggle across all 3 bodies
+            const targetId = view.getRecordId(targetRecord);
+
+            batches.length = 0;
+            view.selectionModel.selectRow(targetId);
+            await settleGrid(grid);
+
+            expect(batches, 'selection toggle emits one VDOM flight across all 3 bodies').toHaveLength(1);
+            expect(batches[0].roots, 'selection toggle carries all 3 rows inside the single View root').toEqual([view.id]);
+
+            const selectInspection = batches[0].inspection;
+
+            expect(selectInspection.expandedIds.sort()).toEqual(targetRows.map(row => row.id).sort());
+            expect(selectInspection.prunedIds).toHaveLength(totalRows - 3);
+
+            for (const row of targetRows) {
+                expect(row.vnode.className, `${row.id} carries neo-selected in vnode`).toContain('neo-selected');
+                expect(row.vnode.attributes?.['aria-selected'], `${row.id} carries aria-selected on ARIA lead region only`)
+                    .toBe(row.parent.isAriaLeadRegion ? 'true' : undefined)
+            }
+
+            // 3. Deselection toggle across all 3 bodies
+            batches.length = 0;
+            view.selectionModel.deselectRow(targetId);
+            await settleGrid(grid);
+
+            expect(batches).toHaveLength(1);
+            expect(batches[0].roots).toEqual([view.id]);
+            for (const row of targetRows) {
+                expect(row.vnode.className || []).not.toContain('neo-selected')
+            }
+        } finally {
+            VdomHelper.updateBatch = originalUpdateBatch
+        }
+    });
+
+    test('AC-3 (component-cell 3-body grid): record change emits [view, componentRow] in 1 batch and selection toggle stays [view]', async () => {
+        const {grid, store}                    = track(await createLockedGrid({withComponentCell: true})),
+              {body, bodyEnd, bodyStart, view} = grid,
+              bodies                           = [bodyStart, body, bodyEnd],
+              originalUpdateBatch              = VdomHelper.updateBatch,
+              batches                          = [];
+
+        VdomHelper.updateBatch = async function(data) {
+            batches.push({
+                roots     : Object.keys(data.updates),
+                inspection: data.updates[view.id] ? inspectBodyRowsInPayload(data.updates[view.id], bodies) : null
+            });
+            return originalUpdateBatch.call(this, data)
+        };
+
+        try {
+            const targetRecord = store.get(2),
+                  startRow     = bodyStart.getRow(targetRecord),
+                  centerRow    = body.getRow(targetRecord),
+                  endRow       = bodyEnd.getRow(targetRecord),
+                  totalRows    = bodies.reduce((sum, item) => sum + item.items.length, 0);
+
+            expect(centerRow.components?.name).toBeInstanceOf(OwnershipCellBadge);
+
+            // 1. Record change: plain start/end rows carried inside View, component-cell center row emitted as its own root in the SAME batch
+            targetRecord.set({code: 'C-2-comp', name: 'Badge 2*', tail: 'T-2-comp'});
+            await settleGrid(grid);
+
+            expect(batches, 'one batch carries both View and the component-cell row').toHaveLength(1);
+            expect(batches[0].roots.sort(), 'exact emitted roots: View + component-cell row only')
+                .toEqual([view.id, centerRow.id].sort());
+
+            const inspection = batches[0].inspection;
+
+            expect(inspection.expandedIds.sort(), 'View payload expands only the two plain rows').toEqual([startRow.id, endRow.id].sort());
+            // Clean rows + boundary placeholder for centerRow are all pruned from View's payload
+            expect(inspection.prunedIds).toHaveLength(totalRows - 2);
+            expect(inspection.prunedIds).toContain(centerRow.id);
+
+            expect(vnodeCellText(startRow, 'code')).toBe('C-2-comp');
+            expect(centerRow.components.name.vnode.textContent).toBe('Badge 2*');
+            expect(vnodeCellText(endRow, 'tail')).toBe('T-2-comp');
+
+            // 2. Selection toggle on the same component-cell grid: no child component changed, so View carries all 3 rows in 1 root
+            batches.length = 0;
+            view.selectionModel.selectRow(view.getRecordId(targetRecord));
+            await settleGrid(grid);
+
+            expect(batches).toHaveLength(1);
+            expect(batches[0].roots).toEqual([view.id]);
+            expect(centerRow.vnode.className).toContain('neo-selected');
+
+            // 3. Multi-row batch across > bodies.length component-cell rows collapses to ONE dense View root (no 1+N fragmentation)
+            batches.length = 0;
+            store.updateRows([0, 1, 2, 3, 4].map(key => ({key, values: {code: `B-${key}`, name: `Batch ${key}`, tail: `E-${key}`}})));
+            await settleGrid(grid);
+
+            expect(batches).toHaveLength(1);
+            expect(batches[0].roots).toEqual([view.id]);
+            expect(body.getRow(store.get(4)).components.name.vnode.textContent).toBe('Batch 4')
+        } finally {
+            VdomHelper.updateBatch = originalUpdateBatch
+        }
+    });
+
+    test('Container#repaintCells repaints all 3 bodies in one dense View batch even on unchanged records', async () => {
+        let   renderCalls = 0;
+        const {grid}      = track(await createLockedGrid({
+            gridConfig: {
+                columns: [
+                    {dataField: 'code', locked: 'start', text: 'Code', width: 100, renderer: ({value}) => { renderCalls++; return value }},
+                    {dataField: 'name',                  text: 'Name', width: 200, renderer: ({value}) => { renderCalls++; return value }},
+                    {dataField: 'tail', locked: 'end',   text: 'Tail', width: 100, renderer: ({value}) => { renderCalls++; return value }}
+                ]
+            }
+        }));
+
+        const originalUpdateBatch = VdomHelper.updateBatch,
+              batches             = [];
+
+        VdomHelper.updateBatch = async function(data) {
+            batches.push(Object.keys(data.updates));
+            return originalUpdateBatch.call(this, data)
+        };
+
+        try {
+            renderCalls = 0;
+            grid.repaintCells();
+            await settleGrid(grid);
+
+            expect(batches, 'repaintCells produces one View flight').toEqual([[grid.view.id]]);
+            expect(renderCalls, 'repaintCells re-renders cells across all 3 bodies for unchanged records')
+                .toBeGreaterThanOrEqual(grid.body.items.filter(row => row.record).length * 3)
+        } finally {
+            VdomHelper.updateBatch = originalUpdateBatch
+        }
+    });
+
+    test('AC-4: scrollEdge fires once on View and forwards on center body only — locked bodies never fire it', async () => {
+        const {grid}                           = track(await createLockedGrid()),
+              {body, bodyEnd, bodyStart, view} = grid,
+              viewEdges                        = [],
+              centerEdges                      = [],
+              lockedEdges                      = [];
+
+        view.on('scrollEdge',      event => viewEdges.push(event));
+        body.on('scrollEdge',      event => centerEdges.push(event));
+        bodyStart.on('scrollEdge', event => lockedEdges.push(['start', event]));
+        bodyEnd.on('scrollEdge',   event => lockedEdges.push(['end',   event]));
+
+        // Scroll to the end of the 20-row store
+        view.syncBodies(12 * 40);
+        await settleGrid(grid);
+
+        expect(viewEdges).toHaveLength(1);
+        expect(centerEdges).toHaveLength(1);
+        expect(centerEdges[0].source).toBe(body.id);
+        expect(viewEdges[0].source).toBe(view.id);
+        expect(lockedEdges, 'locked bodies never emit scrollEdge').toEqual([])
+    });
+
+    test('AC-5 & AC-6: body: seeds bufferRowRange / animatedRowSorting / pluginAnimateRowsConfig onto View, and explicit view: wins', async () => {
+        const seeded = track(await createLockedGrid({
+            gridConfig: {
+                body: {
+                    animatedRowSorting     : true,
+                    bufferRowRange         : 5,
+                    pluginAnimateRowsConfig: {transitionDuration: 350}
+                },
+                view: {}
+            }
+        }));
+
+        expect(seeded.grid.view.bufferRowRange).toBe(5);
+        expect(seeded.grid.view.animatedRowSorting).toBe(true);
+        expect(seeded.grid.view.pluginAnimateRowsConfig).toEqual({transitionDuration: 350});
+
+        await expect.poll(() => !!seeded.grid.view.getPlugin('grid-animate-rows')).toBe(true);
+        expect(seeded.grid.view.getPlugin('grid-animate-rows').transitionDuration).toBe(350);
+        seeded.grid.view.bodies.forEach(body => {
+            expect(body.getPlugin('grid-animate-rows')).toBeNull();
+            expect(body.isConfig('bufferRowRange')).toBe(false);
+            expect(body.isConfig('animatedRowSorting')).toBe(false)
+        });
+
+        // Explicit view: config wins over body: seed
+        const explicit = track(await createLockedGrid({
+            gridConfig: {
+                body: {
+                    animatedRowSorting     : true,
+                    bufferRowRange         : 5,
+                    pluginAnimateRowsConfig: {transitionDuration: 350}
+                },
+                view: {
+                    animatedRowSorting     : false,
+                    bufferRowRange         : 2,
+                    pluginAnimateRowsConfig: {transitionDuration: 150}
+                }
+            }
+        }));
+
+        expect(explicit.grid.view.bufferRowRange).toBe(2);
+        expect(explicit.grid.view.animatedRowSorting).toBe(false);
+        expect(explicit.grid.view.pluginAnimateRowsConfig).toEqual({transitionDuration: 150});
+        expect(explicit.grid.view.getPlugin('grid-animate-rows')).toBeNull()
+    });
+
+    test('onStoreFilter skips adoptSelectedRecords and syncBodies coalesces renderBodies while View is in flight', async () => {
+        const {grid, store}       = track(await createLockedGrid({count: 80})),
+              {body, view}        = grid,
+              originalAdopt       = view.adoptSelectedRecords,
+              originalRender      = view.renderBodies,
+              originalUpdateBatch = VdomHelper.updateBatch;
+        let   adoptCalls  = 0,
+              renderCalls = 0,
+              releaseFlight;
+
+        view.adoptSelectedRecords = function(...args) {
+            adoptCalls++;
+            return originalAdopt.apply(this, args)
+        };
+
+        try {
+            store.filters = [{property: 'code', operator: '===', value: 'C-0'}];
+            await settleGrid(grid);
+            expect(adoptCalls, 'filter does not re-scan store records via adoptSelectedRecords').toBe(0);
+
+            store.filters = [];
+            await settleGrid(grid);
+            expect(adoptCalls).toBe(0);
+
+            const flightGate = new Promise(resolve => { releaseFlight = resolve });
+            let   first      = true;
+
+            VdomHelper.updateBatch = async function(data) {
+                if (first) {
+                    first = false;
+                    await flightGate
+                }
+                return originalUpdateBatch.call(this, data)
+            };
+
+            view.renderBodies = function(...args) {
+                renderCalls++;
+                return originalRender.apply(this, args)
+            };
+
+            view.syncBodies(200);
+            await expect.poll(() => view.isVdomUpdating).toBe(true);
+            renderCalls = 0;
+
+            // Back-to-back buffer-crossing scrolls while in flight coalesce into one renderBodies pass on landing
+            view.syncBodies(400);
+            view.syncBodies(600);
+            expect(renderCalls, 'syncBodies defers renderBodies while View flight is in progress').toBe(0);
+            expect(view.needsVdomUpdate).toBe(true);
+
+            releaseFlight();
+            await settleGrid(grid);
+
+            expect(renderCalls, 'coalesced scrolls render once after flight lands').toBe(1);
+            expect(body.getRow(store.get(15))).toBeTruthy()
+        } finally {
+            releaseFlight?.();
+            view.adoptSelectedRecords = originalAdopt;
+            view.renderBodies         = originalRender;
+            VdomHelper.updateBatch    = originalUpdateBatch
+        }
+    })
+});

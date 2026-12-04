@@ -41,7 +41,7 @@ const holdCenterFlight = () => {
     Helper.updateBatch = async data => {
         const response = await update.call(Helper, data);
 
-        if (data.updates?.[grid.body.id]) {
+        if (data.updates?.[grid.view.id]) {
             Helper.updateBatch = update;
             await new Promise(resolve => setTimeout(resolve, 300))
         }
@@ -49,7 +49,7 @@ const holdCenterFlight = () => {
         return response
     };
 
-    grid.body.createViewData(false, true)
+    grid.repaintCells()
 };
 
 const actions = {

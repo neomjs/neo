@@ -290,7 +290,7 @@ test.describe('Grid ownership multi-thread acceptance (App Worker & Main)', () =
         //    its DOM node, then scroll back to remount it on the recycled row
         await inAppWorker(page, 'Neo.examples.grid.bigData.GridContainer', grid => {
             grid.columns.get('countAction').hideMode = 'removeDom';
-            grid.body.createViewData(false, false)
+            grid.view.createViewData(false, false)
         });
 
         const hScroll = page.locator('.neo-grid-horizontal-scrollbar');

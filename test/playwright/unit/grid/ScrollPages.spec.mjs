@@ -82,7 +82,8 @@ async function createGrid(store, config = {}) {
     grid.mounted = true;
 
     await grid.headerToolbar.passSizeToBody();
-    grid.body.set({availableHeight: viewport, containerWidth: 600});
+    grid.body.containerWidth  = 600;
+    grid.view.availableHeight = viewport;
     // The mount reads the browser's cap from the main thread
     await grid.timeout(50);
 
@@ -328,7 +329,7 @@ test.describe('Grid scroll pages: fixed rows past the cap', () => {
 
             expect(view.scrollTop).toBe(2090);
             expect(view.pageOffset).toBe(offset);
-            expect(body.startIndex).toBe(Math.floor(2090 / rowHeight));
+            expect(view.startIndex).toBe(Math.floor(2090 / rowHeight));
             expect(metas.filter(meta => meta.scrollCorrection)).toEqual([{scrollCorrection: -offset, scrollEpoch: 1, scrollTop: 2090 - offset}]);
 
             // Every row moved by the page offset, also the ones whose record stayed
@@ -358,7 +359,7 @@ test.describe('Grid scroll pages: fixed rows past the cap', () => {
             await expect.poll(() => view.isVdomUpdating || view.needsVdomUpdate).toBe(false);
 
             expect(view.pageOffset).toBe(extent - maxHeight);
-            expect(body.mountedRows[1]).toBe(count);
+            expect(view.mountedRows[1]).toBe(count);
             expect(metas.some(meta => meta.scrollCorrection)).toBe(false);
 
             view.isThumbDragging = false
@@ -416,7 +417,7 @@ test.describe('Grid scroll pages: fixed rows past the cap', () => {
             await expect.poll(() => view.scrollTop).toBe(0);
 
             expect(view.pageOffset).toBe(0);
-            expect(grid.body.startIndex).toBe(0);
+            expect(view.startIndex).toBe(0);
 
             // The buffered scroll end re-syncs to the same place, not to the old page's logical offset
             await expect.poll(() => grid.body.isScrolling).toBe(false);
@@ -433,13 +434,13 @@ test.describe('Grid scroll pages: fixed rows past the cap', () => {
             Neo.main.DomAccess.scrollTo = ({value}) => {scrolls.push(value)};
 
             try {
-                body.scrollByRows(0, count - 1);
+                view.scrollByRows(0, count - 1);
                 await view.promiseUpdate();
 
                 expect(scrolls, 'no separate main-thread scroll').toEqual([]);
                 expect(view.scrollTop).toBe(target);
                 expect(view.pageOffset).toBe(extent - maxHeight);
-                expect(body.mountedRows[1]).toBe(count);
+                expect(view.mountedRows[1]).toBe(count);
                 expect(metas.filter(meta => meta.scrollCorrection)).toEqual([
                     {scrollCorrection: target - (extent - maxHeight), scrollEpoch: 1, scrollTop: target - (extent - maxHeight)}
                 ])

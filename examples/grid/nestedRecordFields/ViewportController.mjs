@@ -129,7 +129,7 @@ class ViewportController extends Component {
      * Repaints grid rows once `stores.countries` finishes loading so country names replace ISO codes cleanly.
      */
     onCountryStoreLoad() {
-        this.getReference('grid')?.body?.createViewData(false, true)
+        this.getReference('grid')?.repaintCells()
     }
 
     /**

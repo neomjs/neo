@@ -352,9 +352,6 @@
   "apps/workstation/view/PopupWorkspace.mjs": {
     "compact-jsdoc-loss": ["PopupWorkspace.dockParticipation","PopupWorkspace.getNativeWindowOpenConfig","PopupWorkspace.getNativeWindowOwnerWindowId","PopupWorkspace.getNativeWindowReturnPlacements","PopupWorkspace.onDockWorkspaceReturn"]
   },
-  "apps/workstation/view/ScalePane.mjs": {
-    "missing-config-jsdoc": ["ScalePane.body"]
-  },
   "apps/workstation/view/StatusComponent.mjs": {
     "static-config-order": ["StatusComponent.bind"]
   },

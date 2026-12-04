@@ -49,7 +49,8 @@ test('a failed drag handshake leaves no task or link feedback behind', async () 
         timeAxis:{start:'2026-11-09',end:'2026-11-10',timeZone:'UTC',pxPerMinute:1}
     });
     try {
-        gantt.body.set({availableHeight:200, containerWidth:600});
+        gantt.body.containerWidth  = 600;
+        gantt.view.availableHeight = 200;
         gantt.timelineColumn.refreshMountedRows();
         const row = gantt.body.items.find(item => item.record === gantt.store.get('task'));
         const bar = row.vdom.cn[0].cn[0].cn[0].cn.find(node => node.data?.eventId === 'task');
