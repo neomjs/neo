@@ -239,5 +239,148 @@ test.describe('Neo.grid.SearchToolbar localization & shared Tooltip live sync', 
         }
 
         expect(consoleErrors).toEqual([])
+    });
+
+    test('detached overlays under document.body carry their locale owner lang and dir, follow live switches, isolate across owners/unowned targets, and leave documentElement untouched', async ({browser, page}) => {
+        const consoleErrors = [];
+
+        page.on('console', msg => msg.type() === 'error' && consoleErrors.push(`page: ${msg.text()}`));
+        page.on('pageerror', err => consoleErrors.push(`page: ${err.message}`));
+
+        await page.goto(`${ENTRY}?tag=A&multiApp=1`);
+
+        const toolbar       = page.locator('#stl-toolbar-A'),
+              caseButton    = toolbar.locator('button[aria-pressed]'),
+              peerCaseBtn   = page.locator('#stl-peer-toolbar-A button[aria-pressed]'),
+              unownedBtn    = page.locator('#stl-unowned-A'),
+              sharedTooltip = page.locator('.neo-tooltip'),
+              scopeMenu     = page.locator('.neo-grid-search-scope-menu').filter({visible: true});
+
+        await expect(toolbar.locator('input')).toBeVisible({timeout: 30000});
+
+        const initialDocState = await page.evaluate(() => ({
+            dir      : document.documentElement.getAttribute('dir'),
+            direction: getComputedStyle(document.documentElement).direction,
+            lang     : document.documentElement.getAttribute('lang')
+        }));
+
+        // 1. Set Primary A to {locale: 'de', dir: 'rtl'} -> shared tooltip carries lang="de" and computed dir "rtl"
+        await evaluateInAppWorker(browser, 'globalThis.__stlTestApi.setOwnerState("A", "primary", {dir: "rtl", locale: "de"})');
+        await caseButton.hover();
+        await expect(sharedTooltip).toBeVisible();
+        await expect(sharedTooltip).toHaveText('Groß-/Kleinschreibung beachten');
+
+        const tooltipDeRtl = await page.evaluate(() => {
+            const el = document.querySelector('.neo-tooltip');
+            return {
+                dir      : el?.getAttribute('dir'),
+                direction: el ? getComputedStyle(el).direction : null,
+                lang     : el?.getAttribute('lang'),
+                parentTag: el?.parentElement?.tagName
+            }
+        });
+        expect(tooltipDeRtl).toEqual({
+            dir      : 'rtl',
+            direction: 'rtl',
+            lang     : 'de',
+            parentTag: 'BODY'
+        });
+
+        // Switch Primary A to {locale: 'en', dir: null} while the shared tooltip is shown
+        await evaluateInAppWorker(browser, 'globalThis.__stlTestApi.setOwnerState("A", "primary", {dir: null, locale: "en"})');
+        await expect(sharedTooltip).toHaveText('Match case');
+        await expect.poll(() => page.evaluate(() => {
+            const el = document.querySelector('.neo-tooltip');
+            return {
+                dir      : el?.getAttribute('dir'),
+                direction: el ? getComputedStyle(el).direction : null,
+                lang     : el?.getAttribute('lang')
+            }
+        })).toEqual({
+            dir      : null,
+            direction: initialDocState.direction,
+            lang     : 'en'
+        });
+
+        await page.mouse.move(5, 5);
+        await expect(sharedTooltip).toBeHidden();
+
+        // 2. Set Primary A back to {locale: 'de', dir: 'rtl'}, open scope menu -> carries lang="de" & direction="rtl"
+        await evaluateInAppWorker(browser, 'globalThis.__stlTestApi.setOwnerState("A", "primary", {dir: "rtl", locale: "de"})');
+        await toolbar.getByRole('button', {name: 'Tabellenspalten', exact: true}).click();
+        await expect(scopeMenu).toBeVisible();
+
+        const menuDeRtl = await page.evaluate(() => {
+            const el = document.querySelector('.neo-grid-search-scope-menu');
+            return {
+                dir      : el?.getAttribute('dir'),
+                direction: el ? getComputedStyle(el).direction : null,
+                lang     : el?.getAttribute('lang'),
+                parentTag: el?.parentElement?.tagName
+            }
+        });
+        expect(menuDeRtl).toEqual({
+            dir      : 'rtl',
+            direction: 'rtl',
+            lang     : 'de',
+            parentTag: 'BODY'
+        });
+
+        // Switch Primary A to {locale: 'en', dir: null} while the scope menu stays shown
+        await evaluateInAppWorker(browser, 'globalThis.__stlTestApi.setOwnerState("A", "primary", {dir: null, locale: "en"})');
+        await expect(scopeMenu).toContainText('All record fields');
+        await expect.poll(() => page.evaluate(() => {
+            const el = document.querySelector('.neo-grid-search-scope-menu');
+            return {
+                dir      : el?.getAttribute('dir'),
+                direction: el ? getComputedStyle(el).direction : null,
+                lang     : el?.getAttribute('lang')
+            }
+        })).toEqual({
+            dir      : null,
+            direction: initialDocState.direction,
+            lang     : 'en'
+        });
+
+        await page.keyboard.press('Escape');
+        await expect(scopeMenu).toBeHidden();
+
+        // 3. Two locale owners in one window + unowned target: shared tooltip follows hovered owner and drops attrs on unowned target
+        await evaluateInAppWorker(browser, 'globalThis.__stlTestApi.setOwnerState("A", "primary", {dir: "rtl", locale: "de"})');
+        await evaluateInAppWorker(browser, 'globalThis.__stlTestApi.setOwnerState("A", "peer", {dir: "ltr", locale: "fr"})');
+
+        await caseButton.hover();
+        await expect(sharedTooltip).toBeVisible();
+        await expect(sharedTooltip).toHaveText('Groß-/Kleinschreibung beachten');
+        await expect.poll(() => page.evaluate(() => {
+            const el = document.querySelector('.neo-tooltip');
+            return {dir: el?.getAttribute('dir'), direction: el ? getComputedStyle(el).direction : null, lang: el?.getAttribute('lang')}
+        })).toEqual({dir: 'rtl', direction: 'rtl', lang: 'de'});
+
+        await peerCaseBtn.hover();
+        await expect(sharedTooltip).toHaveText('Respecter la casse');
+        await expect.poll(() => page.evaluate(() => {
+            const el = document.querySelector('.neo-tooltip');
+            return {dir: el?.getAttribute('dir'), direction: el ? getComputedStyle(el).direction : null, lang: el?.getAttribute('lang')}
+        })).toEqual({dir: 'ltr', direction: 'ltr', lang: 'fr'});
+
+        await unownedBtn.hover();
+        await expect(sharedTooltip).toHaveText('Unowned tooltip');
+        await expect.poll(() => page.evaluate(() => {
+            const el = document.querySelector('.neo-tooltip');
+            return {dir: el?.getAttribute('dir'), direction: el ? getComputedStyle(el).direction : null, lang: el?.getAttribute('lang')}
+        })).toEqual({dir: null, direction: initialDocState.direction, lang: null});
+
+        // 4. document.documentElement remains untouched throughout
+        const finalDocState = await page.evaluate(() => ({
+            dir : document.documentElement.getAttribute('dir'),
+            lang: document.documentElement.getAttribute('lang')
+        }));
+        expect(finalDocState).toEqual({
+            dir : initialDocState.dir,
+            lang: initialDocState.lang
+        });
+
+        expect(consoleErrors).toEqual([])
     })
 });

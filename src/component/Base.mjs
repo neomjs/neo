@@ -587,6 +587,7 @@ class Component extends Abstract {
             let me = this;
 
             me.toggleCls('neo-floating', value);
+            me.syncLocaleRegistration();
 
             if (me.mounted) {
                 if (value) {

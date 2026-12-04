@@ -24,6 +24,9 @@ const validDirValues = new Set(['auto', 'ltr', 'rtl']);
  *   while keeping sibling apps (even sharing one `appName` inside a SharedWorker) completely isolated.
  * - Maintains a per-provider `Set<Component>` of participating components with automatic `destroy()` cleanup
  *   and batched reactive notification via `EffectManager.pause()` / `EffectManager.resume()`.
+ * - Mirrors active `lang` and effective `dir` onto the owning component root and every detached overlay
+ *   rendered outside that DOM root (`document.body` floating overlays and the window-scoped shared tooltip),
+ *   preserving explicit `lang` or `dir` configured on the overlay itself.
  * - Resolves messages through the exact six-level chain:
  *   `explicit instance override > app exact > app base > Engine exact > Engine base > owning class default`.
  *
@@ -33,11 +36,26 @@ const validDirValues = new Set(['auto', 'ltr', 'rtl']);
  */
 class Provider extends Base {
     /**
+     * Per-component record of `lang` and `dir` values last applied by any locale provider,
+     * used so provider updates never overwrite explicit attributes configured on a component or overlay.
+     * @member {WeakMap.<Neo.component.Abstract, {dir: String|null, lang: String|null}>} #appliedAttributes
+     * @private
+     * @static
+     */
+    static #appliedAttributes = new WeakMap()
+    /**
      * True automatically applies the core.Observable mixin
      * @member {Boolean} observable=true
      * @static
      */
     static observable = true
+    /**
+     * Maps each detached attribute-synced component to the locale provider currently tracking it.
+     * @member {WeakMap.<Neo.component.Abstract, Neo.localization.Provider>} #registeredAttributeProvider
+     * @private
+     * @static
+     */
+    static #registeredAttributeProvider = new WeakMap()
 
     static config = {
         /**
@@ -100,6 +118,20 @@ class Provider extends Base {
     }
 
     /**
+     * Per-target teardown observer cleanups for detached overlay roots synced by this provider.
+     * @member {Map.<Neo.component.Abstract, Function>} #attributeTargetCleanups
+     * @private
+     */
+    #attributeTargetCleanups = new Map()
+    /**
+     * Detached components rendered outside this provider's DOM root whose root `lang` and `dir`
+     * mirror this provider's active locale and effective direction. Kept separate from `#components`
+     * so overlay attribute mirroring never inflates localized component counts or message re-renders.
+     * @member {Set.<Neo.component.Abstract>} #attributeTargets
+     * @private
+     */
+    #attributeTargets = new Set()
+    /**
      * Per-component teardown observer cleanups keyed by component instance.
      * @member {Map.<Neo.component.Abstract, Function>} #componentCleanups
      * @private
@@ -123,13 +155,6 @@ class Provider extends Base {
      * @private
      */
     #parentCleanups = []
-    /**
-     * Last direction value applied by this provider onto `this.component`, used so unset/reset
-     * never clobbers an explicit `dir` managed independently by the view.
-     * @member {String|null} #providerAppliedDir=null
-     * @private
-     */
-    #providerAppliedDir = null
     /**
      * Per-locale diagnostic deduplication set cleared whenever locale or catalogs change.
      * @member {Set.<String>} #warnedDiagnostics
@@ -292,12 +317,21 @@ class Provider extends Base {
     }
 
     /**
-     * Tears down all parent subscriptions and component registry entries.
+     * Tears down all parent subscriptions, detached attribute targets, and component registry entries.
      */
     destroy() {
         let me = this;
 
         me.detachParentListeners();
+
+        me.#attributeTargets.forEach(target => {
+            if (Provider.#registeredAttributeProvider.get(target) === me) {
+                Provider.#registeredAttributeProvider.delete(target)
+            }
+        });
+        me.#attributeTargetCleanups.forEach(cleanup => cleanup());
+        me.#attributeTargetCleanups.clear();
+        me.#attributeTargets.clear();
 
         me.#componentCleanups.forEach(cleanup => cleanup());
         me.#componentCleanups.clear();
@@ -307,6 +341,24 @@ class Provider extends Base {
         me.component = null;
 
         super.destroy()
+    }
+
+    /**
+     * Detaches `component` from any provider's detached-overlay attribute tracking without mutating VDOM.
+     * Used during component teardown.
+     * @param {Neo.component.Abstract} component
+     * @protected
+     * @static
+     */
+    static detachAttributeTarget(component) {
+        if (!component) {
+            return
+        }
+
+        let provider = Provider.#registeredAttributeProvider.get(component);
+
+        provider?.unregisterAttributeTarget(component);
+        Provider.#appliedAttributes.delete(component)
     }
 
     /**
@@ -454,6 +506,68 @@ class Provider extends Base {
     }
 
     /**
+     * Returns true when `component` is currently tracked as a detached overlay attribute target
+     * or carries provider-applied `lang`/`dir` attributes.
+     * @param {Neo.component.Abstract} component
+     * @returns {Boolean}
+     * @protected
+     * @static
+     */
+    static hasAttributeTarget(component) {
+        return Boolean(
+            component && (
+                Provider.#registeredAttributeProvider.has(component) ||
+                Provider.#appliedAttributes.has(component)
+            )
+        )
+    }
+
+    /**
+     * Returns true when `component` should carry its own root `lang` and effective `dir` attributes
+     * from `provider`: either as the locale owner boundary itself or as a component rendered outside
+     * its locale owner's DOM root (`document.body` overlays, companion roots, or floating portals).
+     * @param {Neo.component.Abstract}  component
+     * @param {Neo.localization.Provider} provider
+     * @returns {Boolean}
+     * @protected
+     * @static
+     */
+    static isLocaleAttributeTarget(component, provider) {
+        if (!component || !(provider instanceof Provider) || provider.isDestroyed) {
+            return false
+        }
+
+        if (component === provider.component || component.localeProvider === provider) {
+            return true
+        }
+
+        if (component.parentId === 'document.body') {
+            return true
+        }
+
+        if (component.floating) {
+            let owner  = provider.component,
+                cursor = component.parentId ? Neo.getComponent?.(component.parentId) : null,
+                seen   = new Set([component]);
+
+            while (cursor && !seen.has(cursor)) {
+                if ((owner && cursor === owner) || cursor.localeProvider === provider) {
+                    return false
+                }
+
+                seen.add(cursor);
+                cursor = cursor.parentId && cursor.parentId !== 'document.body'
+                    ? Neo.getComponent?.(cursor.parentId)
+                    : null
+            }
+
+            return true
+        }
+
+        return false
+    }
+
+    /**
      * Looks up `key` in the app catalog hierarchy (`this` → `parent` chain) for one exact normalized locale tag.
      * @param {String} locale Normalized BCP 47 locale tag
      * @param {String} key    Message identifier
@@ -543,6 +657,37 @@ class Provider extends Base {
     onConstructed() {
         super.onConstructed();
         this.syncComponentLocaleAttributes()
+    }
+
+    /**
+     * Registers a detached component rendered outside this provider's DOM root so live locale or
+     * direction switches keep its root `lang` and `dir` synchronized until teardown or retargeting.
+     * @param {Neo.component.Abstract} component Detached overlay or boundary component
+     * @protected
+     */
+    registerAttributeTarget(component) {
+        let me = this;
+
+        if (!component || component.isDestroyed || me.isDestroyed || component === me.component || me.#attributeTargets.has(component)) {
+            return
+        }
+
+        let prevProvider = Provider.#registeredAttributeProvider.get(component);
+
+        if (prevProvider && prevProvider !== me) {
+            prevProvider.unregisterAttributeTarget(component)
+        }
+
+        me.#attributeTargets.add(component);
+        Provider.#registeredAttributeProvider.set(component, me);
+
+        let cleanup = component.observeConfig?.(component, 'isDestroying', isDestroying => {
+            if (isDestroying) {
+                me.unregisterAttributeTarget(component)
+            }
+        });
+
+        cleanup && me.#attributeTargetCleanups.set(component, cleanup)
     }
 
     /**
@@ -691,47 +836,117 @@ class Provider extends Base {
     }
 
     /**
-     * Reflects active `lang` on the owning component root and applies `dir` only when explicitly
-     * configured on the provider and not owned independently by the view. Never touches `document.documentElement`.
+     * Reflects active `lang` and effective `dir` on the owning component root and every tracked
+     * detached overlay rendered outside that root. Never touches `document.documentElement`.
      * @protected
      */
     syncComponentLocaleAttributes() {
         let me          = this,
-            {component} = me;
+            {component} = me,
+            targets     = [...me.#attributeTargets],
+            i           = 0,
+            len         = targets.length,
+            target;
 
+        if (component && !component.isDestroyed) {
+            Provider.syncTargetLocaleAttributes(component, me)
+        }
+
+        for (; i < len; i++) {
+            target = targets[i];
+
+            if (!target || target.isDestroyed) {
+                me.unregisterAttributeTarget(target);
+                continue
+            }
+
+            if (target.windowId && Neo.currentWorker?.isWindowDeparted?.(target.windowId)) {
+                continue
+            }
+
+            Provider.syncTargetLocaleAttributes(target, me)
+        }
+    }
+
+    /**
+     * Single owner for reflecting a locale provider's `lang` and effective `dir` onto any component
+     * root (owning view root, detached floating overlay under `document.body`, or shared tooltip).
+     * Preserves any explicit `lang` or `dir` configured on the target itself, clears previously
+     * derived attributes when `provider` is `null` or `effectiveDir` becomes `null`, and never
+     * writes to `document.documentElement`.
+     * @param {Neo.component.Abstract}         component       Target component root
+     * @param {Neo.localization.Provider|null} provider        Active locale owner, or `null` to clear derived attributes
+     * @param {Object}                         [options={}]
+     * @param {Boolean}                        [options.silent=false] True applies updates via `setSilent` without triggering a VDOM flush
+     * @protected
+     * @static
+     */
+    static syncTargetLocaleAttributes(component, provider, options={}) {
         if (!component || component.isDestroyed) {
             return
         }
 
-        let locale       = me.getLocale(),
-            effectiveDir = me.getEffectiveDir(),
-            updates      = {};
+        let activeProvider = provider instanceof Provider && !provider.isDestroyed ? provider : null,
+            prevProvider   = Provider.#registeredAttributeProvider.get(component) || null;
 
-        if (component.lang !== locale) {
-            updates.lang = locale
+        if (prevProvider && prevProvider !== activeProvider) {
+            prevProvider.unregisterAttributeTarget(component)
         }
 
-        if (effectiveDir) {
-            let currentDir     = component.dir ?? component.vdom?.dir ?? null,
-                hasExternalDir = Boolean(currentDir) && currentDir !== me.#providerAppliedDir;
+        if (activeProvider && component !== activeProvider.component) {
+            activeProvider.registerAttributeTarget(component)
+        }
 
-            if (!hasExternalDir && currentDir !== effectiveDir) {
-                me.#providerAppliedDir = effectiveDir;
-                updates.dir            = effectiveDir
+        let applied         = Provider.#appliedAttributes.get(component) || {dir: null, lang: null},
+            locale          = activeProvider ? activeProvider.getLocale() : null,
+            effectiveDir    = activeProvider ? activeProvider.getEffectiveDir() : null,
+            currentLang     = component.lang ?? component.vdom?.lang ?? null,
+            currentDir      = component.dir ?? component.vdom?.dir ?? null,
+            hasExternalLang = Boolean(currentLang) && currentLang !== applied.lang,
+            hasExternalDir  = Boolean(currentDir) && currentDir !== applied.dir,
+            updates         = {};
+
+        if (hasExternalLang) {
+            applied.lang = null
+        } else if (locale) {
+            if (currentLang !== locale) {
+                applied.lang = locale;
+                updates.lang = locale
             }
-        } else if (me.#providerAppliedDir !== null) {
-            if (component.dir === me.#providerAppliedDir) {
+        } else if (applied.lang !== null) {
+            if (currentLang === applied.lang) {
+                updates.lang = null
+            }
+
+            applied.lang = null
+        }
+
+        if (hasExternalDir) {
+            applied.dir = null
+        } else if (effectiveDir) {
+            if (currentDir !== effectiveDir) {
+                applied.dir = effectiveDir;
+                updates.dir = effectiveDir
+            }
+        } else if (applied.dir !== null) {
+            if (currentDir === applied.dir) {
                 updates.dir = null
             }
 
-            me.#providerAppliedDir = null
+            applied.dir = null
+        }
+
+        if (applied.lang === null && applied.dir === null) {
+            Provider.#appliedAttributes.delete(component)
+        } else {
+            Provider.#appliedAttributes.set(component, applied)
         }
 
         if (Object.keys(updates).length > 0) {
-            if (component.isConstructed) {
-                component.set(updates)
-            } else {
+            if (options.silent || !component.isConstructed) {
                 component.setSilent(updates)
+            } else {
+                component.set(updates)
             }
         }
     }
@@ -777,6 +992,32 @@ class Provider extends Base {
             locale        : me.getLocale(),
             parent        : me.parent?.id ?? null,
             windowId      : me.windowId
+        }
+    }
+
+    /**
+     * Removes a detached overlay component from this provider's attribute-sync target set.
+     * @param {Neo.component.Abstract} component Detached overlay component
+     * @protected
+     */
+    unregisterAttributeTarget(component) {
+        let me = this;
+
+        if (!component) {
+            return
+        }
+
+        let cleanup = me.#attributeTargetCleanups.get(component);
+
+        if (cleanup) {
+            me.#attributeTargetCleanups.delete(component);
+            cleanup()
+        }
+
+        me.#attributeTargets.delete(component);
+
+        if (Provider.#registeredAttributeProvider.get(component) === me) {
+            Provider.#registeredAttributeProvider.delete(component)
         }
     }
 

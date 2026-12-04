@@ -74,6 +74,8 @@ class Abstract extends Base {
         /**
          * Text direction attribute (`'ltr'`, `'rtl'`, or `'auto'`) applied to this component's VDOM root.
          * `null` leaves the attribute unset so direction inherits from the host document or ancestor.
+         * When configured explicitly on an overlay rendered outside its locale owner's DOM root, this
+         * value wins over the locale provider's derived direction.
          * @member {String|null} dir_=null
          * @reactive
          */
@@ -97,6 +99,8 @@ class Abstract extends Base {
         },
         /**
          * BCP 47 language attribute applied to this component's VDOM root (never mutates `document.documentElement`).
+         * When configured explicitly on an overlay rendered outside its locale owner's DOM root, this
+         * value wins over the locale provider's derived language.
          * @member {String|null} lang_=null
          * @reactive
          */
@@ -612,8 +616,8 @@ class Abstract extends Base {
             return config
         }
 
-        if (!parentComponent && me.parentId) {
-            parentComponent = me.parent || Neo.get(me.parentId);
+        if (!parentComponent && me.parentId && me.parentId !== 'document.body') {
+            parentComponent = me.parent || Neo.get?.(me.parentId);
         }
 
         if (parentComponent) {
@@ -850,16 +854,29 @@ class Abstract extends Base {
     }
 
     /**
-     * Synchronizes this component's membership in its current owning locale provider's `Set<Component>`,
-     * optionally cascading to descendants when reparenting or swapping providers.
-     * @param {Boolean} [cascade=false] True to re-synchronize all descendant components as well
+     * Synchronizes this component's membership in its current owning locale provider's `Set<Component>`
+     * and mirrors the owner's `lang` and effective `dir` when rendered outside its DOM root, optionally
+     * cascading through owned descendants (including detached overlays) on reparenting or provider swaps.
+     * @param {Boolean} [cascade=false] True to re-synchronize all owned descendant components as well
      * @protected
      */
     syncLocaleRegistration(cascade=false) {
-        let me           = this,
-            isLocalized  = Boolean(me.localized || me.hasVdomI18n),
-            nextProvider = (!me.isDestroyed && isLocalized) ? me.getLocaleProvider() : null,
-            prevProvider = me.#registeredLocaleProvider;
+        let me                 = this,
+            isLocalized        = Boolean(me.localized || me.hasVdomI18n),
+            needsAttributeSync = Boolean(
+                me.parentId === 'document.body' ||
+                me.floating ||
+                me.localeProvider ||
+                LocaleProvider.hasAttributeTarget(me)
+            ),
+            resolvedProvider   = (!me.isDestroyed && !me.isDestroying && (isLocalized || needsAttributeSync))
+                ? me.getLocaleProvider()
+                : null,
+            validProvider      = resolvedProvider instanceof LocaleProvider && !resolvedProvider.isDestroyed
+                ? resolvedProvider
+                : null,
+            nextProvider       = isLocalized ? validProvider : null,
+            prevProvider       = me.#registeredLocaleProvider;
 
         if (prevProvider && prevProvider !== nextProvider) {
             prevProvider.unregisterComponent(me);
@@ -869,6 +886,14 @@ class Abstract extends Base {
         if (nextProvider && nextProvider !== prevProvider) {
             nextProvider.registerComponent(me);
             me.#registeredLocaleProvider = nextProvider
+        }
+
+        if (needsAttributeSync && !me.isDestroyed && !me.isDestroying) {
+            if (validProvider && LocaleProvider.isLocaleAttributeTarget(me, validProvider)) {
+                LocaleProvider.syncTargetLocaleAttributes(me, validProvider)
+            } else if (LocaleProvider.hasAttributeTarget(me) && !(me.localeProvider && !(me.localeProvider instanceof LocaleProvider))) {
+                LocaleProvider.syncTargetLocaleAttributes(me, null)
+            }
         }
 
         if (isLocalized && !me.isDestroying && !me.isDestroyed) {
@@ -887,12 +912,20 @@ class Abstract extends Base {
         }
 
         if (cascade && !me.isDestroyed) {
-            let children = ComponentManager.getChildComponents(me),
-                i        = 0,
-                len      = children.length;
+            let queue   = [...ComponentManager.getOwnedChildren(me)],
+                visited = new Set([me]),
+                child;
 
-            for (; i < len; i++) {
-                children[i].syncLocaleRegistration?.(false)
+            while (queue.length > 0) {
+                child = queue.shift();
+
+                if (!child || child.isDestroyed || visited.has(child)) {
+                    continue
+                }
+
+                visited.add(child);
+                child.syncLocaleRegistration?.(false);
+                queue.push(...ComponentManager.getOwnedChildren(child))
             }
         }
     }
@@ -975,6 +1008,8 @@ class Abstract extends Base {
             me.#registeredLocaleProvider = null;
             provider.unregisterComponent(me)
         }
+
+        LocaleProvider.detachAttributeTarget(me)
     }
 }
 
