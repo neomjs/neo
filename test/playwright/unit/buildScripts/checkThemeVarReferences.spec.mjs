@@ -257,6 +257,17 @@ test.describe('check-theme-var-references — every fallback-free var() in a the
         expect(collect({root, runtimeProperties: {}})).toEqual([]);
     });
 
+    test('PASSES: a theme\'s sheet for an app is outside the rule, since the build applies it at no second scope', () => {
+        const root = makeTree({
+            'src/apps/x/View.css'       : '.x-view {color: var(--neo-x-heading-color, gray)}',
+            'theme-base/apps/x/View.css': '[class*="neo-theme-"] {--neo-x-color: black}',
+            'theme-a/Global.css'        : ':where(.neo-theme-a) {}',
+            'theme-a/apps/x/View.css'   : ':where(.neo-theme-a) {--neo-x-heading-color: white}'
+        });
+
+        expect(collect({root, runtimeProperties: {}})).toEqual([]);
+    });
+
     test('FAILS CLOSED: a root without src/ or theme directories is a failure, never a vacuous green', () => {
         const failures = collect({root: path.join(tmpRoot, 'does-not-exist')});
 

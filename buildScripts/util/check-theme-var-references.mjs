@@ -8,8 +8,11 @@
  * instead of its error color, and nothing reports it.
  *
  * Themes nest. A nested theme's element declares again only what `theme-base` declares for every theme, and inherits
- * the rest from the theme around it. So a component variable that a theme sets and a shared sheet reads must be
- * declared in `theme-base`; `initial` is such a declaration and leaves the reader's fallback as the value.
+ * the rest from the theme around it. So a component variable that a theme's widget sheet sets and a shared sheet reads
+ * must be declared in `theme-base`; `initial` is such a declaration and leaves the reader's fallback as the value.
+ * The rule stops at the `neo.theme` layer, the one whose values the build applies again at every role-only scope
+ * (`themeCssLayers.mjs`). An app's sheet has no such second application, so a `theme-base` declaration there would
+ * cost a theme its own value inside a density or role scope.
  *
  * Each theme resolves against its own files plus `resources/css/src`, because a page loads one theme.
  * A reference with a fallback is the author's explicit choice and is skipped. General definitions
@@ -31,7 +34,8 @@ import {
     resolveThemeClassMap,
     resolveThemeFolders
 }                                                                   from './themeCss.mjs';
-import {kindOf}                                                     from './themeNameShapes.mjs';
+import {cascadeLayer} from './themeCssLayers.mjs';
+import {kindOf}       from './themeNameShapes.mjs';
 
 const
     repoRoot   = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'),
@@ -78,6 +82,17 @@ function declarationAt(css, index) {
 
     return head.slice(Math.max(head.lastIndexOf(';'), head.lastIndexOf('{'), head.lastIndexOf('}')) + 1)
         .match(/^\s*(--[\w-]+)\s*:/)?.[1] ?? null
+}
+
+/**
+ * @param {String} root
+ * @param {String} file A sheet below `root`.
+ * @returns {String} The sheet's cascade layer, from its top folder and its path inside it.
+ */
+function layerOf(root, file) {
+    const [folder, ...rest] = path.relative(root, file).split(path.sep);
+
+    return cascadeLayer(folder, rest.join('/'))
 }
 
 /**
@@ -198,7 +213,7 @@ export function collectThemeVarReferenceFailures({root = cssRoot, runtimePropert
             }
 
             // Without a theme-base nothing resets at a scope, so the tree has no nesting contract to hold
-            if (!isBase && baseFiles.length) {
+            if (!isBase && baseFiles.length && layerOf(root, file) === 'neo.theme') {
                 for (const match of css.matchAll(/(--[\w-]+)\s*:/g)) {
                     const name = match[1];
 
