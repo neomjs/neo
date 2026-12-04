@@ -1,0 +1,17 @@
+/* First Actual Case, every theme: the desk reads roles only. The find takes the accent, so in Moth Light it wears the
+   moth's cyan; the tape is a translucent neutral that works on either plate. */
+[class*="neo-theme-"] {
+    --fac-canvas      : var(--neo-color-background-canvas);
+    --fac-display-font: var(--neo-font-family-display);
+    --fac-drop        : 0 1px 2px var(--neo-color-shadow);
+    --fac-find        : var(--neo-color-text-accent);
+    --fac-ink         : var(--neo-color-text-default);
+    --fac-mono-font   : var(--neo-font-family-mono);
+    --fac-moth        : var(--neo-color-text-muted);
+    --fac-muted       : var(--neo-color-text-muted);
+    --fac-plate       : var(--neo-color-background-surface-raised);
+    --fac-radius      : var(--neo-radius-large);
+    --fac-rule        : var(--neo-color-border-default);
+    --fac-strong      : var(--neo-color-text-strong);
+    --fac-tape        : var(--neo-color-background-neutral-active);
+}
