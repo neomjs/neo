@@ -259,6 +259,26 @@ test('by keyboard, arrows move the selected thread and Enter edits its next chec
     await expect(field(page, 'nextCheck')).toHaveValue('03:50')
 });
 
+test('at the cover camera\'s width the clock and the action keep the header\'s first row, by night and by day', async ({page}) => {
+    await page.setViewportSize({width: 960, height: 540});
+    await page.goto(route);
+
+    const title   = page.locator('.mw-title'),
+          sameRow = async selector => {
+              const [a, b] = await Promise.all([title.boundingBox(), page.locator(selector).boundingBox()]);
+
+              return Math.abs(a.y + a.height / 2 - b.y - b.height / 2) < a.height
+          };
+
+    for (const [name, action] of [['Middle Watch', 'Hand over the watch'], ['Morning Watch', 'Accept the watch']]) {
+        await expect(title).toHaveText(name);
+        await expect.poll(() => sameRow('.mw-clock'), `${name}: the clock`).toBe(true);
+        await expect.poll(() => sameRow('.mw-handover'), `${name}: the action`).toBe(true);
+
+        await page.getByRole('button', {name: action}).click()
+    }
+});
+
 test('at phone width the desk stacks and a thread is still edited and tied', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await page.goto(route);
