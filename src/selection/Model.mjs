@@ -46,7 +46,7 @@ class Model extends Base {
             value         : []
         },
         /**
-         * @member {String} selectedCls='selected'
+         * @member {String} selectedCls='neo-selected'
          */
         selectedCls: 'neo-selected',
         /**

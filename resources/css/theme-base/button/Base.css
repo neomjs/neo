@@ -154,6 +154,15 @@
     --neo-button-ghost-badge-color                  : transparent;
     --neo-button-ghost-ripple-background-color      : var(--neo-color-background-neutral-active);
 
+    /* Geometry and face follow the default button unless a theme sets them: src reads each with that fallback */
+    --neo-button-ghost-border-radius                : initial;
+    --neo-button-ghost-height                       : initial;
+    --neo-button-ghost-min-width                    : initial;
+    --neo-button-ghost-padding                      : initial;
+    --neo-button-ghost-text-font-family             : initial;
+    --neo-button-ghost-text-font-weight             : initial;
+    --neo-button-ghost-text-line-height             : initial;
+
     /* {module: Button; ui: --tertiary}  –––––––––––––––––––––––––––––––––––––––––––––––––––
        Background color */
     --neo-button-tertiary-background-color          : transparent;
