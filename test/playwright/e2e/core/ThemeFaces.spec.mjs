@@ -26,8 +26,8 @@ const
     ADA_FACES = [
         {family: 'Atkinson Hyperlegible Next', role: 'sans', style: 'normal', file: 'atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin.woff2'},
         {family: 'Atkinson Hyperlegible Next', role: 'sans', style: 'italic', file: 'atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-italic.woff2'},
-        {family: 'Source Code Pro',            role: 'mono', style: 'normal', file: 'source-code-pro/source-code-pro-latin.woff2'},
-        {family: 'Source Code Pro',            role: 'mono', style: 'italic', file: 'source-code-pro/source-code-pro-latin-italic.woff2'}
+        {family: 'Atkinson Hyperlegible Mono', role: 'mono', style: 'normal', file: 'atkinson-hyperlegible-mono/atkinson-hyperlegible-mono-latin.woff2'},
+        {family: 'Atkinson Hyperlegible Mono', role: 'mono', style: 'italic', file: 'atkinson-hyperlegible-mono/atkinson-hyperlegible-mono-latin-italic.woff2'}
     ],
     GRACE_FACES = [
         {family: 'IBM Plex Sans', role: 'sans', style: 'normal', file: 'ibm-plex-sans/ibm-plex-sans-latin.woff2'},
