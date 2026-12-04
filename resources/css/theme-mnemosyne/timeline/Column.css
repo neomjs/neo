@@ -1,4 +1,9 @@
-/* The now line is the thread: where time stands is the one warm line on a time axis. */
+/* The now line is the thread: where time stands is the one warm line on a time axis. A bar at rest has a plain
+   edge and takes the thread when you are on it, so a category's hue is never mistaken for it. What is done on a
+   bar is a shade of the bar, not ink. */
 :where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
-    --neo-timeline-now-color: var(--neo-color-border-accent);
+    --neo-timeline-bar-border-color       : light-dark(var(--neo-color-text-subtle), var(--neo-color-border-strong));
+    --neo-timeline-bar-border-color-hover : var(--neo-color-border-accent);
+    --neo-timeline-bar-progress-background: light-dark(var(--neo-color-background-neutral-active), color-mix(in srgb, var(--neo-color-background-accent) 20%, transparent));
+    --neo-timeline-now-color              : var(--neo-color-border-accent);
 }
