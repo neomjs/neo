@@ -1,0 +1,33 @@
+/* Middle Watch under any theme: plain panes on the theme's canvas. The pane the watchkeeper is in is no different
+   from the others here; a theme that has a lit place says so in its own sheet. */
+[class*="neo-theme-"] {
+    --neo-watch-background-color                : var(--neo-color-background-canvas);
+    --neo-watch-bar-background-color            : var(--neo-color-border-strong);
+    --neo-watch-bar-background-color-selected   : var(--neo-color-text-strong);
+    --neo-watch-bar-background-color-tied       : var(--neo-color-border-default);
+    --neo-watch-breached-color                  : var(--neo-color-text-warning);
+    --neo-watch-caps-color                      : var(--neo-color-text-subtle);
+    --neo-watch-color                           : var(--neo-color-text-default);
+    --neo-watch-display-font-family             : var(--neo-font-family-display);
+    --neo-watch-field-border-color              : var(--neo-color-border-default);
+    --neo-watch-field-border-radius             : var(--neo-radius-medium);
+    --neo-watch-future-background-color         : var(--neo-color-background-canvas);
+    --neo-watch-hint-color                      : var(--neo-color-text-muted);
+    --neo-watch-kept-color                      : var(--neo-color-text-subtle);
+    --neo-watch-mark-color                      : var(--neo-color-text-strong);
+    --neo-watch-muted-color                     : var(--neo-color-text-muted);
+    --neo-watch-pane-background-color           : var(--neo-color-background-surface);
+    --neo-watch-pane-background-color-lit       : var(--neo-color-background-surface);
+    --neo-watch-pane-border-color               : var(--neo-color-border-subtle);
+    --neo-watch-pane-border-inline-color-lit    : var(--neo-color-border-subtle);
+    --neo-watch-pane-border-radius              : var(--neo-radius-large);
+    --neo-watch-pane-border-radius-lit          : var(--neo-radius-large);
+    --neo-watch-pane-box-shadow-lit             : none;
+    --neo-watch-rule-border-color               : var(--neo-color-border-default);
+    --neo-watch-rule-border-color-subtle        : var(--neo-color-border-subtle);
+    --neo-watch-strong-color                    : var(--neo-color-text-strong);
+    --neo-watch-subtle-color                    : var(--neo-color-text-subtle);
+    --neo-watch-thread-background-color-selected: var(--neo-color-background-selected);
+    --neo-watch-thread-color-tied               : var(--neo-color-text-subtle);
+    --neo-watch-thread-marker-color-selected    : var(--neo-color-border-strong);
+}
