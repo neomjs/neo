@@ -9,7 +9,7 @@ import DomEventManager     from '../manager/DomEvent.mjs';
 import FocusManager        from '../manager/Focus.mjs';
 import HashHistory         from '../util/HashHistory.mjs';
 import {getThemeNamespace} from '../util/Theme.mjs';
-import {generateUUID}     from '../util/UUID.mjs';
+import {generateUUID}      from '../util/UUID.mjs';
 
 // A terminated worker or closed channel need not deliver either leg or an error event.
 const vdomReplyTimeout = 30_000;
