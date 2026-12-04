@@ -427,14 +427,30 @@ class Row extends Component {
             if (Array.isArray(vdom.cn)) {
                 for (let cell of vdom.cn) {
                     if (cell) {
-                        cellSelectionModel?.applyCellSelection(cell, null, cell.data?.field);
-                        delete cell.data?.recordId;
-                        delete cell['aria-selected'];
+                        let cleared = Boolean(cellSelectionModel?.applyCellSelection(cell, null, cell.data?.field));
+
+                        if (cell['aria-selected'] !== undefined) {
+                            delete cell['aria-selected'];
+                            cleared = true
+                        }
 
                         if (Array.isArray(cell.cls)) {
+                            let beforeLen = cell.cls.length;
+
                             NeoArray.remove(cell.cls, 'neo-selected');
                             selectedCls && NeoArray.remove(cell.cls, selectedCls);
-                            selectedColCls && NeoArray.remove(cell.cls, selectedColCls)
+                            selectedColCls && NeoArray.remove(cell.cls, selectedColCls);
+
+                            if (cell.cls.length !== beforeLen) {
+                                cleared = true
+                            }
+                        }
+
+                        // Drop cached recordId only on cells whose selection state was cleared so
+                        // unselected hidden pool rows emit zero extra DOM deltas while cleared
+                        // selected cells re-project cleanly if the same record recycles back.
+                        if (cleared) {
+                            delete cell.data?.recordId
                         }
                     }
                 }

@@ -175,10 +175,10 @@ test.describe('Neo.grid.Row cleared pool slot selection cleanup', () => {
         await grid.timeout(40);
 
         expect(cellRow.record).toBeNull();
+        expect(origCell.data?.recordId, 'selected cell drops cached recordId on clear').toBeUndefined();
         for (const cell of cellRow.vdom.cn) {
             expect(cell?.cls ?? []).not.toContain('neo-selected');
-            expect(cell?.['aria-selected']).toBeUndefined();
-            expect(cell?.data?.recordId).toBeUndefined()
+            expect(cell?.['aria-selected']).toBeUndefined()
         }
 
         // ColumnModel cell selection cleared on hidden pooled cells too
