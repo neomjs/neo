@@ -480,9 +480,23 @@
     }
 }
 
+/* Below the desk's three columns the panes take their own height and the desk scrolls */
 @media (max-width: 1180px) {
+    .middle-watch {
+        display: block;
+    }
+
     .middle-watch .mw-desk {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .middle-watch .mw-threads {
+        flex  : none;
+        height: 612px;
+    }
+
+    .middle-watch .mw-record {
+        overflow-y: visible;
     }
 
     .middle-watch .mw-side {
@@ -499,9 +513,6 @@
     }
 
     .middle-watch .mw-threads {
-        flex  : none;
-        height: 612px;
-
         /* An area's quiet sentence goes below its name */
         .mw-area .neo-tree-content {
             line-height: 14px;

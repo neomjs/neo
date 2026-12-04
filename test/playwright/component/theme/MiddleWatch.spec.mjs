@@ -235,6 +235,12 @@ test('at phone width the desk stacks and a thread is still edited and tied', asy
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     expect(await page.locator('.mw-threads').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
 
+    // The panes keep their own height and the desk scrolls: no pane is squeezed into the screen
+    expect(await page.locator('.middle-watch').evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
+    expect(await page.locator('.mw-record').evaluate(node => node.scrollHeight <= node.clientHeight + 1)).toBe(true);
+    await page.locator('.mw-kept-foot').scrollIntoViewIfNeeded();
+    await expect(page.locator('.mw-kept-foot')).toBeInViewport();
+
     await field(page, 'reading').fill('2.6');
     await expect(page.locator('.mw-hint')).toHaveText('Not kept yet: next check, reading');
     await expect(page.locator('.mw-log .neo-list-item').nth(1)).toContainText('03:12Reading, under the limit');
