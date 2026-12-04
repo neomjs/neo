@@ -1,6 +1,6 @@
-import Base                              from './Base.mjs';
-import DomAccess                         from '../DomAccess.mjs';
-import {getThemeSheetPath, isThemeClass} from '../../util/Theme.mjs';
+import Base                                             from './Base.mjs';
+import DomAccess                                        from '../DomAccess.mjs';
+import {getStartTheme, getThemeSheetPath, isThemeClass} from '../../util/Theme.mjs';
 
 /**
  * Logic to work with stylesheets, e.g. apply & switch Neo based themes
@@ -79,8 +79,9 @@ class Stylesheet extends Base {
     construct(config) {
         super.construct(config);
 
-        let neoConfig = Neo.config,
-            env       = neoConfig.environment,
+        let neoConfig  = Neo.config,
+            env        = neoConfig.environment,
+            startTheme = getStartTheme(neoConfig),
             faPath;
 
         if (!neoConfig.useSSR) {
@@ -94,8 +95,8 @@ class Stylesheet extends Base {
                 DomAccess.loadStylesheet(faPath)
             }
 
-            if (neoConfig.themes.length > 0 && neoConfig.themes[0] !== '') {
-                document.body.classList.add(neoConfig.themes[0])
+            if (startTheme) {
+                document.body.classList.add(startTheme)
             }
         }
     }
@@ -572,14 +573,15 @@ class Stylesheet extends Base {
 
     /**
      * @summary Stores the `class → folders` and `class → faces` sections from `resources/theme-map.json` on this
-     * window's Stylesheet addon, and preloads the faces of the theme the window paints first, the body's.
+     * window's Stylesheet addon, and preloads the faces of the theme the window paints first: `startTheme`, else the
+     * first of `themes`, as `construct()` stamps it on the body.
      * @param {Object} data
      * @param {Object<String,Object<String,String[]>>} [data.fonts]
      * @param {Object<String,String[]>}                data.themes
      */
     setThemeMap({fonts, themes}) {
         let me    = this,
-            theme = Neo.config.themes?.[0];
+            theme = getStartTheme(Neo.config);
 
         me.fontMap  = fonts  || {};
         me.themeMap = themes || {};

@@ -1,5 +1,5 @@
-import {test, expect}                                                        from '@playwright/test';
-import {DENSITY_CLASSES, isDensityClass, needsThemeScope, resolveStartTheme} from '../../../../src/util/Theme.mjs';
+import {test, expect}                                                                       from '@playwright/test';
+import {DENSITY_CLASSES, getStartTheme, isDensityClass, needsThemeScope, resolveStartTheme} from '../../../../src/util/Theme.mjs';
 
 test.describe('Neo.util.Theme density helpers', () => {
     test('exposes frozen official density classes and recognizes them', () => {
@@ -85,6 +85,31 @@ test.describe('Neo.util.Theme resolveStartTheme', () => {
         expect(resolveStartTheme({prefersDarkTheme: true, themes: ['neo-theme-light'], url})).toBe('neo-theme-light');
     });
 
+    test('picks the first theme\'s own dark scheme on a dark system when Neo Dark is not configured', () => {
+        const url = new URL('https://neomjs.com/');
+
+        expect(resolveStartTheme({prefersDarkTheme: true, themes: ['neo-theme-ada-light', 'neo-theme-ada-dark'], url})).toBe('neo-theme-ada-dark');
+        expect(resolveStartTheme({prefersDarkTheme: true, themes: ['neo-theme-mnemosyne-dark', 'neo-theme-mnemosyne-light'], url})).toBe('neo-theme-mnemosyne-dark');
+        expect(resolveStartTheme({prefersDarkTheme: false, themes: ['neo-theme-ada-light', 'neo-theme-ada-dark'], url})).toBe('neo-theme-ada-light')
+    });
+
+    test('a catalog offers more themes to a request, while the OS reads only the configured ones', () => {
+        const offered = ['neo-theme-ada-light', 'neo-theme-ada-dark', 'neo-theme-neo-dark', 'neo-theme-neo-light'],
+              themes  = ['neo-theme-ada-light', 'neo-theme-ada-dark'];
+
+        expect(resolveStartTheme({offered, prefersDarkTheme: true, themes, url: new URL('https://neomjs.com/')})).toBe('neo-theme-ada-dark');
+        expect(resolveStartTheme({offered, prefersDarkTheme: false, themes, url: new URL('https://neomjs.com/?theme=neo-theme-neo-dark')})).toBe('neo-theme-neo-dark')
+    });
+
+    test('getStartTheme resolves the start theme a loader left unset, and keeps one it set', () => {
+        const themes = ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-dark'],
+              url    = {search: '?theme=neo-theme-dark'};
+
+        expect(getStartTheme({themes, url})).toBe('neo-theme-dark');
+        expect(getStartTheme({startTheme: 'neo-theme-neo-dark', themes, url})).toBe('neo-theme-neo-dark');
+        expect(getStartTheme({themes: []})).toBeUndefined()
+    });
+
     test('falls back to the first configured theme on a light system', () => {
         const url = new URL('https://neomjs.com/');
 
@@ -99,5 +124,20 @@ test.describe('Neo.util.Theme resolveStartTheme', () => {
 
     test('tolerates a missing url', () => {
         expect(resolveStartTheme({prefersDarkTheme: false, themes})).toBe('neo-theme-light');
+    });
+
+    test('opens the stored choice above the OS preference and below an explicit request', () => {
+        const stored = 'neo-theme-neo-light',
+              offer  = ['neo-theme-light', 'neo-theme-neo-light', 'neo-theme-neo-dark'];
+
+        expect(resolveStartTheme({prefersDarkTheme: true, stored, themes: offer, url: new URL('https://neomjs.com/')})).toBe(stored);
+        expect(resolveStartTheme({prefersDarkTheme: true, stored, themes: offer, url: new URL('https://neomjs.com/?theme=neo-theme-neo-dark')})).toBe('neo-theme-neo-dark');
+    });
+
+    test('ignores a stored choice that is not configured', () => {
+        const offer = ['neo-theme-light', 'neo-theme-neo-dark'];
+
+        expect(resolveStartTheme({prefersDarkTheme: true, stored: 'neo-theme-gone', themes: offer, url: new URL('https://neomjs.com/')})).toBe('neo-theme-neo-dark');
+        expect(resolveStartTheme({prefersDarkTheme: false, stored: null, themes: offer, url: new URL('https://neomjs.com/')})).toBe('neo-theme-light');
     });
 });

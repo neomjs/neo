@@ -372,6 +372,29 @@ test.describe('Neo.worker.App theme registry', () => {
         })
     });
 
+    test('a window admits each listed theme whose folders its admitted themes already load, so a pair\'s other scheme paints at once', async () => {
+        const report = await runCase(`
+            Object.assign(Neo.cssMap.fileInfo.themes, {'neo-theme-dark': ['theme-classic'], 'neo-theme-neo-light': ['theme-neo']});
+            Neo.windowConfigs.main.themes = ['neo-theme-light', 'neo-theme-neo-dark', 'neo-theme-dark', 'neo-theme-missing'];
+
+            report.admitted = app.getWindowThemes('main');
+
+            app.initWindowThemes('main');
+            app.insertThemeFiles('main', null, 'Neo.component.Base');
+            report.boot = brief(calls.splice(0));
+            await settle();
+
+            report.paints = ['neo-theme-dark', 'neo-theme-neo-dark'].map(theme => app.canPaintTheme('main', theme))
+        `);
+
+        // Classic Dark shares Classic Light's folder; Neo Dark has a folder of its own and loads on first use
+        expect(report).toEqual({
+            admitted: ['neo-theme-light', 'neo-theme-dark'],
+            boot    : ['setThemeMap', 'Neo.Global: src theme-base theme-classic', 'Neo.component.Base: src theme-classic'],
+            paints  : [true, false]
+        })
+    });
+
     test('no window paints a theme, even one the app lists', async () => {
         const report = await runCase(`
             Neo.config.themes = ['neo-theme-light', 'neo-theme-neo-dark'];

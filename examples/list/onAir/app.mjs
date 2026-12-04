@@ -1,17 +1,17 @@
-import BaseViewport from '../../../src/container/Viewport.mjs';
-import Presenter    from './Presenter.mjs';
-import Viewport     from './Viewport.mjs';
+import BaseViewport    from '../../../src/container/Viewport.mjs';
+import Presenter       from './Presenter.mjs';
+import Viewport        from './Viewport.mjs';
+import {getStartTheme} from '../../../src/util/Theme.mjs';
 
 /**
  * @summary Boots the director, or mounts a presenter bound to the desk that opened this exact browser window.
  * @returns {Promise<Neo.controller.Application>}
  */
 export async function onStart() {
-    const windowId  = Neo.bootingWindowId,
-          config    = Neo.windowConfigs?.[windowId] || Neo.config,
-          params    = new URLSearchParams(config.url?.search),
-          requested = params.get('theme'),
-          theme     = config.themes.includes(requested) ? requested : config.themes[0];
+    const windowId = Neo.bootingWindowId,
+          config   = Neo.windowConfigs?.[windowId] || Neo.config,
+          params   = new URLSearchParams(config.url?.search),
+          theme    = getStartTheme(config);
 
     if (params.get('presenter') !== '1') {
         return Neo.app({name: 'OnAir', mainView: {module: Viewport, theme}, windowId})
