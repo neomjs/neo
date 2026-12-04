@@ -23,7 +23,8 @@ import {
     cascadeLayerPlugin,
     themeBoundarySelectors
 }                                from '../util/themeCssLayers.mjs';
-import {themeCssRoots}           from '../util/themeCssRoots.mjs';
+import {themeCssRoots}        from '../util/themeCssRoots.mjs';
+import {resolveThemePreviews} from '../util/themePreviews.mjs';
 
 const
     __dirname        = path.resolve(),
@@ -199,6 +200,9 @@ if (programOpts.info) {
                     }
                 }
             }
+
+            // A targeted build may retain an older compiled sibling or have no output for it yet.
+            themeMap.previews = resolveThemePreviews({cssRoots: [path.join(cwd, 'dist', mode, 'css')], themes: themesByClass});
 
             // Publish the new boundary set only after all its dependent stylesheets were compiled.
             const serialized = JSON.stringify(themeMap),

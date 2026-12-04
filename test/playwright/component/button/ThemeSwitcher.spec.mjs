@@ -5,11 +5,11 @@ const APP      = '/test/playwright/component/apps/theme-switcher/index.html',
       LIGHT    = 'neo-theme-neo-light',
       DARK     = 'neo-theme-neo-dark',
       THEMES   = {
-          'Neo Light': LIGHT,
-          'Neo Dark' : DARK,
-          Light      : 'neo-theme-light',
-          Dark       : 'neo-theme-dark',
-          Cyberpunk  : 'neo-theme-cyberpunk'
+          'Neo Light'    : LIGHT,
+          'Neo Dark'     : DARK,
+          'Classic Light': 'neo-theme-light',
+          'Classic Dark' : 'neo-theme-dark',
+          Cyberpunk      : 'neo-theme-cyberpunk'
       };
 
 /**
@@ -92,7 +92,7 @@ test('two themes toggle from the URL-selected boot theme with a wave from the cl
 
 test('the five-theme menu switches by pointer and keyboard and restores trigger focus', async ({page}) => {
     await page.addInitScript(() => { document.startViewTransition = undefined });
-    await page.goto(`${APP}?theme=${THEMES.Light}`);
+    await page.goto(`${APP}?theme=${THEMES['Classic Light']}`);
 
     const switcher  = page.locator('.neo-themeswitcher'),
           menu      = page.getByRole('menu'),
@@ -100,16 +100,16 @@ test('the five-theme menu switches by pointer and keyboard and restores trigger 
           neoLight  = menu.getByRole('menuitemradio', {name: 'Neo Light', exact: true}),
           neoDark   = menu.getByRole('menuitemradio', {name: 'Neo Dark', exact: true});
 
-    await expect(switcher).toHaveAccessibleName('Theme: Light');
-    await expectTheme(page, THEMES.Light);
-    await expect(switcher).toHaveAttribute('aria-haspopup', 'menu');
+    await expect(switcher).toHaveAccessibleName('Theme: Classic Light');
+    await expectTheme(page, THEMES['Classic Light']);
+    await expect(switcher).toHaveAttribute('aria-haspopup', 'dialog');
     await expect(switcher).toHaveAttribute('aria-expanded', 'false');
     await switcher.click();
-    await expectChoices(menu, 'Light');
+    await expectChoices(menu, 'Classic Light');
     await expect(switcher).toHaveAttribute('aria-expanded', 'true');
     await expect(switcher).not.toHaveClass(/\bneo-theme-/);
     await expect(switcher.locator('.neo-button-glyph')).not.toHaveClass(/\bneo-theme-/);
-    expect(await menu.evaluate(el => [...el.classList].filter(c => c.startsWith('neo-theme-')))).toEqual([THEMES.Light]);
+    await expect(page.getByRole('dialog', {name: 'Choose a theme'})).toHaveClass(/\bneo-theme-light\b/);
     await cyberpunk.click();
     await expectTheme(page, THEMES.Cyberpunk);
     await expect(switcher).toHaveAccessibleName('Theme: Cyberpunk');
@@ -118,10 +118,12 @@ test('the five-theme menu switches by pointer and keyboard and restores trigger 
 
     await page.keyboard.press('Enter');
     await expectChoices(menu, 'Cyberpunk');
-    await expect(cyberpunk).toBeFocused();
+    await expect(page.getByRole('textbox', {name: 'Search themes'})).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitemradio').first()).toBeFocused();
     await page.keyboard.press('Home');
     await expect(neoLight).toBeFocused();
-    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
     await expect(neoDark).toBeFocused();
     await page.keyboard.press('Enter');
     await expectTheme(page, DARK);
@@ -131,7 +133,7 @@ test('the five-theme menu switches by pointer and keyboard and restores trigger 
 
     await page.keyboard.press('Enter');
     await expectChoices(menu, 'Neo Dark');
-    await expect(neoDark).toBeFocused();
+    await expect(page.getByRole('textbox', {name: 'Search themes'})).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await expect(switcher).toHaveAttribute('aria-expanded', 'false');
@@ -247,9 +249,88 @@ test('a theme change from the viewport refreshes the trigger and selected menu r
 
     const worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
 
-    await worker.evaluate(({id, theme}) => { Neo.getComponent(id).theme = theme }, {id: VIEWPORT, theme: THEMES.Dark});
-    await expectTheme(page, THEMES.Dark);
-    await expect(switcher).toHaveAccessibleName('Theme: Dark');
+    await worker.evaluate(({id, theme}) => { Neo.getComponent(id).theme = theme }, {id: VIEWPORT, theme: THEMES['Classic Dark']});
+    await expectTheme(page, THEMES['Classic Dark']);
+    await expect(switcher).toHaveAccessibleName('Theme: Classic Dark');
     await switcher.click();
-    await expectChoices(page.getByRole('menu'), 'Dark')
+    await expectChoices(page.getByRole('menu'), 'Classic Dark')
+});
+
+test('filtering compacts the dialog, preserves surviving cards and admits a standalone dark theme', async ({page}) => {
+    await page.goto(APP);
+    const trigger = page.locator('.neo-themeswitcher');
+    await trigger.click();
+    const picker = page.getByRole('dialog', {name: 'Choose a theme'}),
+          search = picker.getByRole('textbox'), status = picker.getByRole('status'),
+          menu   = picker.getByRole('menu'), rows = menu.getByRole('menuitemradio');
+    await expect(rows).toHaveCount(5);
+    await expect(menu).toHaveCSS('transition-duration', '0.16s');
+    await expect.poll(() => rows.first().evaluate(node => getComputedStyle(node).transitionDuration)).toContain('0.4s');
+    const cyber = rows.filter({hasText: 'Cyberpunk'}), id = await cyber.getAttribute('id');
+    await picker.getByRole('button', {name: 'Dark', exact: true}).click();
+    await expect(rows).toHaveCount(3);
+    await expect(cyber).toHaveAttribute('id', id);
+    await search.fill('x');
+    await search.fill('neo');
+    await search.fill('cyber');
+    await expect(status).toHaveText('1 theme');
+    await expect(rows).toHaveCount(1);
+    await expect(cyber).toHaveAttribute('id', id);
+    await search.fill('no matching option');
+    await expect(status).toHaveText('No matching themes');
+    await expect(menu).toHaveCSS('height', '0px');
+    await search.press('Enter');
+    await expect(picker).toBeVisible();
+    await search.fill('cyber');
+    await search.press('Enter');
+    await expectTheme(page, THEMES.Cyberpunk);
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await expect(rows).toHaveCount(5);
+    await expect(cyber).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('button', {name: 'Run example'}).click();
+    await expect(picker).toBeHidden()
+});
+
+test('Gallery Book reflows an open picker with the available width and packs a single scheme', async ({page}) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.setViewportSize({width: 1280, height: 844});
+    await page.goto('/examples/component/galleryBook/index.html?theme=neo-theme-blue-slate-dark');
+    await expect(page.locator('.neo-gallery-book-example')).toHaveClass(/neo-theme-blue-slate-dark/);
+    const otherThemeSheets = [];
+    page.on('request', request => {
+        const path = new URL(request.url()).pathname;
+        if (/\/css\/theme-(?!base\/|blue-slate\/)[^/]+\/.*\.css$/.test(path)) otherThemeSheets.push(path)
+    });
+    await page.locator('.neo-themeswitcher').click();
+    const picker = page.getByRole('dialog', {name: 'Choose a theme'}), menu = picker.getByRole('menu'),
+          rows   = menu.getByRole('menuitemradio');
+    await expect(menu).toHaveCSS('transition-duration', '0s');
+    await picker.getByRole('button', {name: 'Dark', exact: true}).click();
+    await expect(rows.filter({hasText: 'Cyberpunk'})).toHaveCount(1);
+    await expect(rows.filter({hasText: 'Blue Slate Light'})).toHaveCount(0);
+    await expect(rows.first().locator('.neo-themepicker-card-sample')).toBeVisible();
+    for (const [width, columns] of [[1280, 5], [768, 4], [600, 3], [390, 2]]) {
+        await page.setViewportSize({width, height: 844});
+        await expect.poll(() => rows.evaluateAll(items => {
+            const firstRow = items[0].getBoundingClientRect().top;
+            return items.filter(item => Math.abs(item.getBoundingClientRect().top - firstRow) < 1).length
+        })).toBe(columns);
+        const bounds = await picker.boundingBox();
+        expect(bounds.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width + 1)
+    }
+    await expect(picker.getByRole('status')).toContainText('Scroll to browse');
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect(rows.last()).toBeInViewport();
+    expect(await menu.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    const search = picker.getByRole('textbox');
+    await search.fill('blue slate');
+    await expect(rows).toHaveCount(1);
+    await search.press('ArrowDown');
+    await expect(rows.first()).toBeFocused();
+    await expect(rows.first()).toHaveAccessibleName('Blue Slate Dark');
+    await page.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
+    expect(otherThemeSheets).toEqual([])
 });

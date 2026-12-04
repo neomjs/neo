@@ -4,6 +4,7 @@ import fs                                                                       
 import path                                                                          from 'node:path';
 import postcss                                                                       from 'postcss';
 import isEntryModule                                                                 from '../util/isEntryModule.mjs';
+import {resolveThemePreviews}                                                        from '../util/themePreviews.mjs';
 import {createThemeHookManifest, publishThemeHookManifest, THEME_HOOK_MANIFEST_PATH} from '../util/themeHookManifest.mjs';
 import {
     isCssTargetFolder,
@@ -148,7 +149,8 @@ function addToThemeMap(themeMap, entry) {
 function createDevelopmentThemeMap(census, {repoRoot = REPO_ROOT} = {}) {
     const cssRoots = getThemeSourceRoots(repoRoot),
           themes   = resolveThemeClassMap({cssRoots, includeWorkspaceMap: false}),
-          themeMap = {themes, schemes: resolveThemeSchemes({cssRoots, themes}), fonts: resolveThemeFaces({cssRoots, themes})};
+          schemes  = resolveThemeSchemes({cssRoots, themes}),
+          themeMap = {themes, schemes, fonts: resolveThemeFaces({cssRoots, themes}), previews: resolveThemePreviews({cssRoots, themes})};
 
     census.forEach(entry => addToThemeMap(themeMap, entry));
 

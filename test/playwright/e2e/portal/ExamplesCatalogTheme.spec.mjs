@@ -520,10 +520,10 @@ test.describe('Examples with custom theme toggles (#21973)', () => {
               switcher = page.locator('.neo-configuration-header-toolbar .neo-themeswitcher');
 
         for (const [requested, initial, label, next, nextLabel] of [
-            [LIGHT, LIGHT, 'Neo Light', 'neo-theme-dark', 'Dark'],
-            ['neo-theme-light', 'neo-theme-light', 'Light', LIGHT, 'Neo Light'],
+            [LIGHT, LIGHT, 'Neo Light', 'neo-theme-dark', 'Classic Dark'],
+            ['neo-theme-light', 'neo-theme-light', 'Classic Light', LIGHT, 'Neo Light'],
             [DARK, DARK, 'Neo Dark', 'neo-theme-teal-alloy-light', 'Teal Alloy Light'],
-            [null, 'neo-theme-dark', 'Dark']
+            [null, 'neo-theme-dark', 'Classic Dark']
         ]) {
             await page.goto(requested ? `${url}?theme=${requested}` : url);
 

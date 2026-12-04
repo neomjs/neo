@@ -1,7 +1,11 @@
-import List from './List.mjs';
+import List             from './List.mjs';
+import Store            from './Store.mjs';
+import SearchFilter     from '../collection/SearchFilter.mjs';
+import {declaredScheme} from '../util/Theme.mjs';
 
 /**
- * @summary Presents the host's current theme as a radio selection using the standard menu's navigation and dismissal.
+ * @summary Animated grid of radio choices in the theme picker. Each miniature uses four paints from
+ * the built theme catalog, including when that theme has not been loaded in the window.
  * @class Neo.menu.ThemeSwitcher
  * @extends Neo.menu.List
  * @private
@@ -13,37 +17,57 @@ class ThemeSwitcher extends List {
          * @protected
          */
         className: 'Neo.menu.ThemeSwitcher',
-        /**
-         * @member {String} role='menu'
-         * @protected
-         */
-        role: 'menu'
+        /** @member {Boolean} animate=true */
+        animate: true,
+        /** @member {String[]} cls Identifies the picker card layout. */
+        cls: ['neo-themepicker-cards'],
+        /** @member {Number} itemHeight=86 */
+        itemHeight: 86,
+        /** @member {Object} pluginAnimateConfig Fluid card widths and filter timing. */
+        pluginAnimateConfig: {itemMargin: 8, minItemWidth: 140, transitionDuration: 400},
+        /** @member {String} role='menu' */
+        role: 'menu',
+        /** @member {Boolean} showSubMenuOnHover=false */
+        showSubMenuOnHover: false,
+        /** @member {Object} store Both filters act on the original theme records. */
+        store: {
+            module : Store,
+            filters: [
+                {module: SearchFilter, fields: ['id', 'text'], value: ''},
+                {property: 'id', filterBy: ({item, value}) => value !== 'all' && declaredScheme(item.id) !== value, value: 'all'}
+            ]
+        }
     }
 
     /** @member {Object|null} #pointer=null @private */
     #pointer = null
 
+    /** @member {Object} navigator The worker knows the current columns and immediately filtered membership. */
+    navigator = {workerKeys: ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']}
+
+    /** @summary Maps physical arrow keys onto the painted card grid. */
+    onConstructed() {
+        super.onConstructed();
+        this.addDomListeners({keydown: {fn: this.onCardKey, scope: this, bubble: true}})
+    }
+
     /**
-     * @summary Keeps the trigger expanded state and the menu's keyboard entry in sync with mounting.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
+     * @summary Selects a focus target from the filtered records while other cards are still moving.
+     * @param {Object} data
      */
-    afterSetMounted(value, oldValue) {
-        super.afterSetMounted(value, oldValue);
-
-        const me     = this,
-              button = me.parentComponent;
-
-        if (button?.menuList === me) {
-            button.syncMenuAria();
-
-            if (value) {
-                const record = me.store.get(button.activeTheme) || me.store.getAt(0);
-
-                record && me.focus(me.getItemId(me.getRecordId(record)))
-            }
-        }
+    onCardKey({key, path}) {
+        if (!this.navigator.workerKeys.includes(key)) return;
+        const node = path[this.getInteractiveItemIndex(path)];
+        if (!node) return;
+        const store = this.store, current = store.indexOf(store.get(this.getItemRecordId(node.id))),
+              last  = store.getCount() - 1, columns = this.getPlugin('list-animate')?.columns || 1;
+        if (current < 0 || last < 0) return;
+        const targets = {
+            ArrowLeft: current - 1, ArrowRight: current + 1, ArrowUp: current - columns,
+            ArrowDown: current + columns, Home: 0, End: last
+        };
+        const target = store.getAt(Math.max(0, Math.min(last, targets[key])));
+        this.focus(this.getItemId(this.getRecordId(target)))
     }
 
     /**
@@ -55,17 +79,69 @@ class ThemeSwitcher extends List {
      * @protected
      */
     createItem(record, index, poolIndex=index) {
-        const button = this.parentComponent,
-              item   = super.createItem(record, index, poolIndex);
+        const item = super.createItem(record, index, poolIndex);
 
         if (item) {
             delete item['aria-selected'];
             item.role            = 'menuitemradio';
-            item['aria-busy']    = record.id === button?.loadingTheme ? 'true' : null;
-            item['aria-checked'] = String(record.id === button?.activeTheme)
+            item['aria-label']   = record.text;
+            Object.assign(item, this.choiceState(record.id))
         }
 
         return item
+    }
+
+    /** @summary The radio state of one theme, independent of filters or transient keyboard focus. */
+    choiceState(id) {
+        const button = this.parent?.parentComponent;
+        return {'aria-checked': String(id === button?.activeTheme), 'aria-busy': id === button?.loadingTheme ? 'true' : null}
+    }
+
+    /**
+     * @summary Renders a common sample of canvas, surface, ink and accent, so every theme can be compared at a glance.
+     * @param {Object} record Theme option.
+     * @returns {Object[]}
+     */
+    createItemContent(record) {
+        const colors = Neo.cssMap?.fileInfo?.previews?.[record.id];
+        return [
+            colors ? {
+                cls  : ['neo-themepicker-card-sample'], 'aria-hidden': 'true',
+                style: {'--neo-themepicker-sample-canvas': colors.canvas, '--neo-themepicker-sample-surface': colors.surface, '--neo-themepicker-sample-ink': colors.ink, '--neo-themepicker-sample-accent': colors.accent},
+                cn   : [{cls: ['neo-themepicker-card-window'], cn: [
+                    {cls: ['neo-themepicker-card-rail']},
+                    {cls: ['neo-themepicker-card-sheet'], cn: [{tag: 'i'}, {tag: 'i'}, {tag: 'b'}]}
+                ]}]
+            } : {cls: ['neo-themepicker-card-unavailable'], text: 'Preview unavailable'},
+            {cls: ['neo-themepicker-card-label'], text: record.text}
+        ]
+    }
+
+    /** @summary Fluid list geometry determines the number of rows the surrounding popup needs. */
+    afterSetItemWidth() {
+        this.parent?.syncSize?.()
+    }
+
+    /** @summary Updates selection markers on existing cards without disturbing an in-flight filter animation. */
+    refreshSelection() {
+        for (const row of this.getVdomRoot().cn || []) {
+            if (!row?.id) continue;
+            const record = this.store.get(this.getItemRecordId(row.id));
+            if (record) Object.assign(row, this.choiceState(record.id))
+        }
+        this.update()
+    }
+
+    /**
+     * @summary Takes fading cards out of hit testing and the accessibility tree immediately.
+     * A query can restore the same node before its exit motion finishes.
+     */
+    syncFilteredCards() {
+        const visible = new Set(this.store.items.map(record => this.getItemId(this.getRecordId(record))));
+        for (const row of this.getVdomRoot().cn || []) {
+            if (row?.id) row.inert = visible.has(row.id) ? null : true
+        }
+        this.update()
     }
 
     /**
@@ -94,10 +170,12 @@ class ThemeSwitcher extends List {
               record = nodeId && me.store.get(me.getItemRecordId(nodeId));
 
         if (record) {
-            me.parentComponent?.selectTheme(record.id, me.#pointer);
-            super.onKeyDownEnter(nodeId)
+            me.parent.choose(record.id, me.#pointer)
         }
     }
+
+    /** @summary Escape anywhere in the card grid closes its popup. */
+    onKeyDownEscape() {this.parent.onDismiss()}
 }
 
 export default Neo.setupClass(ThemeSwitcher);
