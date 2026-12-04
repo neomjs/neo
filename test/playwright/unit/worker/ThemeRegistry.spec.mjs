@@ -326,6 +326,67 @@ test.describe('Neo.worker.App theme registry', () => {
         })
     });
 
+    test('a window can paint a theme it admits once every class it holds has the theme\'s sheets loaded or requested behind the mount barrier', async () => {
+        const report = await runCase(`
+            process.on('unhandledRejection', reason => {(report.unhandled ??= []).push(reason.message)});
+
+            const paints = theme => app.canPaintTheme('main', theme);
+
+            report.fresh = [paints('neo-theme-light'), paints('neo-theme-neo-dark')];
+
+            app.initWindowThemes('main');
+            report.booting = paints('neo-theme-light');
+            await settle();
+            report.booted = paints('neo-theme-light');
+
+            app.insertThemeFiles('main', null, 'Neo.component.Base');
+            report.mounting = paints('neo-theme-light');
+            await settle();
+            report.mounted = paints('neo-theme-light');
+
+            const load = app.loadThemeFiles('main', 'neo-theme-neo-dark');
+            report.loading = paints('neo-theme-neo-dark');
+            app.insertThemeFiles('main', null, 'Neo.button.Base');
+            report.mountingWhileLoading = paints('neo-theme-neo-dark');
+            await settle();
+            await load;
+            report.runtime = paints('neo-theme-neo-dark');
+
+            app.insertThemeFiles('main', null, 'Demo.Card');
+            await settle(true);
+            report.failedMount = paints('neo-theme-neo-dark')
+        `);
+
+        // A mount's request holds every paint until its sheets are in; a runtime load holds none
+        expect(report).toEqual({
+            fresh               : [true, false],
+            booting             : true,
+            booted              : true,
+            mounting            : true,
+            mounted             : true,
+            loading             : false,
+            mountingWhileLoading: false,
+            runtime             : true,
+            failedMount         : false,
+            unhandled           : ['Stylesheet failed to load']
+        })
+    });
+
+    test('no window paints a theme, even one the app lists', async () => {
+        const report = await runCase(`
+            Neo.config.themes = ['neo-theme-light', 'neo-theme-neo-dark'];
+
+            report.paints = [
+                app.canPaintTheme(null, 'neo-theme-neo-dark'),
+                app.canPaintTheme(undefined, 'neo-theme-light'),
+                app.canPaintTheme('main', 'neo-theme-light')
+            ]
+        `);
+
+        // A component without a window holds its theme for the window it gets (Neo.component.Base#holdTheme)
+        expect(report).toEqual({paints: [false, false, true]})
+    });
+
     test('a window without themes boots no sheet and loads a theme at runtime; a blank first theme boots as before', async () => {
         const report = await runCase(`
             app.initWindowThemes('bare');

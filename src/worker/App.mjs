@@ -94,9 +94,9 @@ class App extends Base {
     themeMapRequest = null
     /**
      * The theme sheets each window holds: `windowId → mapClassName → folder → entry`. `mapClassName` is a registered
-     * class's theme-map key, `appThemeFolder` included, and an entry is `{state: 'pending', promise}` (one request,
-     * which concurrent loads join) or `{state: 'loaded'}`. A rejected request leaves no entry, so the next load of
-     * its theme requests it again.
+     * class's theme-map key, `appThemeFolder` included, and an entry is `{state: 'pending', holdsMounts, promise}` (one
+     * request, which concurrent loads join, and whether it holds the mount barrier) or `{state: 'loaded'}`. A rejected
+     * request leaves no entry, so the next load of its theme requests it again.
      * @member {Map.<String, Map.<String, Map.<String, Object>>>} themeRegistry
      * @protected
      */
@@ -176,6 +176,31 @@ class App extends Base {
         if (source?.canvasGroup) {
             target.canvasGroup = source.canvasGroup
         }
+    }
+
+    /**
+     * @summary Whether a window can paint a theme now: it admits the theme, and every class it holds has the theme's
+     * sheets loaded or requested behind the mount barrier. A `theme` config naming a theme that fails this waits for its
+     * load (`Neo.component.Base#beforeSetTheme`).
+     *
+     * The barrier holds every mount and update until its requests settle, and a class requests behind it before its
+     * first instance mounts, so nothing paints before those sheets are in. A runtime load holds no paint
+     * ({@link #loadThemeFiles}): its theme fails this until its sheets are in. No window paints anything: a
+     * component without one holds its theme for the window it gets, whatever the app lists.
+     * @param {String|null} windowId
+     * @param {String}      theme
+     * @returns {Boolean}
+     */
+    canPaintTheme(windowId, theme) {
+        let me = this;
+
+        return windowId != null && me.getWindowThemes(windowId).includes(theme) &&
+            [...me.themeRegistry.get(windowId) || []].every(([mapClassName, entries]) =>
+                me.getThemeFolders(mapClassName, [theme]).every(folder => {
+                    let entry = entries.get(folder);
+
+                    return entry?.state === 'loaded' || entry?.holdsMounts === true
+                }))
     }
 
     /**
@@ -1427,7 +1452,7 @@ class App extends Base {
 
             holdMounts && me.countLoadingThemeFiles++;
 
-            folders.forEach(folder => entries.set(folder, {promise: request, state: 'pending'}));
+            folders.forEach(folder => entries.set(folder, {holdsMounts: holdMounts, promise: request, state: 'pending'}));
             requests.push(request)
         }
 

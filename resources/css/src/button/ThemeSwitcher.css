@@ -1,4 +1,12 @@
 .neo-button.neo-themeswitcher {
+    &[aria-busy="true"] {
+        cursor: progress;
+
+        .neo-button-glyph {
+            opacity: .5;
+        }
+    }
+
     .neo-button-glyph {
         align-items    : center;
         display        : inline-flex;
