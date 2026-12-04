@@ -514,6 +514,8 @@ test.describe('Grid ContentSizedRows plugin contract', () => {
                     expect(centerRow, `record ${recordId} present in component-cell region`).toBeDefined();
                     expect(startRow.vdom.style.height, `start height for ${recordId}`).toBe(`${expectedH}px`);
                     expect(centerRow.vdom.style.height, `center height for ${recordId}`).toBe(`${expectedH}px`);
+                    expect(startRow.vdom.style['--neo-grid-row-cell-height'], `start cell height for ${recordId}`).toBe(`${expectedH}px`);
+                    expect(centerRow.vdom.style['--neo-grid-row-cell-height'], `center cell height for ${recordId}`).toBe(`${expectedH}px`);
                     expect(startRow.vdom.style.transform, `start baseline for ${recordId}`).toBe(`translate3d(0px, calc(${expectedY}px + var(--neo-grid-row-pin-offset, 0px)), 0px)`);
                     expect(centerRow.vdom.style.transform, `center baseline for ${recordId}`).toBe(startRow.vdom.style.transform);
                     expect(centerRow.components.badge.html, `component cell renders record ${recordId}`).toBe(startRow.record.badge)

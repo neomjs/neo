@@ -10,7 +10,9 @@
  * A slot is a function, never a hue, so every theme defines these names and an override written once works on all.
  * A grade has the same lightness in every slot (the table below). Contrast is measured per palette (the contrast
  * check), never read off the grade distance: OKLCH lightness is not luminance.
- * light-dark(a, b) picks by the scheme of the element that paints, so a nested dark island needs color-scheme only.
+ * Use .neo-theme-light or .neo-theme-dark on a container to apply the complete Classic palette to a nested island.
+ * Grid paint defaults resolve at that theme scope. A local color-scheme can still change native chrome and other
+ * light-dark() colors.
  */
 :root:has(> .neo-theme-light),
 .neo-theme-light {--neo-color-scheme: light}

@@ -74,7 +74,8 @@
              contain          : layout paint style;
              display          : flex;
              font-family      : var(--neo-grid-cell-font-family);
-             height           : inherit;
+             /* Reuse the row’s resolved height so cell styles can be shared. */
+             height           : var(--neo-grid-row-cell-height, inherit);
              padding          : 2px 10px 2px;
              position         : absolute;
              width            : fit-content;

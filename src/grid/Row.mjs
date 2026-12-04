@@ -433,13 +433,15 @@ class Row extends Component {
             cache          = {ariaColumnOffset, cellSelectionModel, colspanField, columnPositions, editSession, editsCells, gridBody, gridContainer, highlightModifiedCells, selectionModel, store};
 
         me.renderedPageOffset = gridBody.pageOffset;
+        const rowHeight = me.getRowHeight(rowIndex) + 'px';
 
         Object.assign(vdom, {
             data : {recordId, rowId: rowIndex},
             // Content-sized rows take height and offset from the view's geometry, fixed rows multiply
             style: {
                 display  : null, // Reset display in case it was hidden
-                height   : me.getRowHeight(rowIndex) + 'px',
+                height   : rowHeight,
+                '--neo-grid-row-cell-height': rowHeight,
                 transform: me.getRowTransform(gridBody.getRowOffset(rowIndex))
             }
         });
