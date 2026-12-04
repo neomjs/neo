@@ -88,6 +88,18 @@ class CellEditing extends Plugin {
     }
 
     /**
+     * @summary Propagates `appName` changes to cached column editor instances.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetAppName(value, oldValue) {
+        Object.values(this.editors).forEach(editor => {
+            editor.appName = value
+        })
+    }
+
+    /**
      * @summary Propagates `windowId` changes to cached column editor instances.
      * @param {Number|null} value
      * @param {Number|null} oldValue

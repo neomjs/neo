@@ -26,6 +26,11 @@ class Plugin extends Base {
          */
         owner: null,
         /**
+         * @member {String|null} appName_=null
+         * @reactive
+         */
+        appName_: null,
+        /**
          * @member {Number|null} windowId_=null
          * @reactive
          */
@@ -33,7 +38,7 @@ class Plugin extends Base {
     }
 
     /**
-     * @summary Seeds `windowId` from `owner` and subscribes to future `owner.windowId` changes.
+     * @summary Seeds `appName` / `windowId` from `owner` and subscribes to future owner changes.
      * @param {Object} config
      */
     construct(config) {
@@ -41,6 +46,16 @@ class Plugin extends Base {
 
         let me      = this,
             {owner} = me;
+
+        if (owner?.appName && me.appName === null) {
+            me.appName = owner.appName
+        }
+
+        if (owner?.isConfig?.('appName')) {
+            me.observeConfig(owner, 'appName', value => {
+                me.appName = value
+            })
+        }
 
         if (owner?.windowId && me.windowId === null) {
             me.windowId = owner.windowId
@@ -103,6 +118,10 @@ class Plugin extends Base {
      */
     onOwnerConstructed() {
         let {owner} = this;
+
+        if (owner.appName) {
+            this.appName = owner.appName
+        }
 
         if (owner.windowId) {
             this.windowId = owner.windowId
