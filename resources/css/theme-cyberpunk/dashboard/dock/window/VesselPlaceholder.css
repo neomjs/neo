@@ -2,6 +2,6 @@
    `src/dashboard/dock/window/VesselPlaceholder.css`. An application projection always wins, by
    layer (`neo.apps` after `neo.theme`). Ground is this theme's `--neo-dock-preview-background` made opaque. */
 :where(.neo-theme-cyberpunk) {
-    --neo-dock-vessel-placeholder-background-color: #0d1117;
-    --neo-dock-vessel-placeholder-color   : #c9d1d9;
+    --neo-dock-vessel-placeholder-background-color: var(--neo-color-background-canvas);
+    --neo-dock-vessel-placeholder-color           : var(--neo-color-text-default);
 }
