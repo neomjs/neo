@@ -22,6 +22,12 @@ const
         {family: 'Plus Jakarta Sans', role: 'sans', style: 'italic', file: 'plus-jakarta-sans/plus-jakarta-sans-latin-italic.woff2'},
         {family: 'JetBrains Mono',    role: 'mono', style: 'normal', file: 'jetbrains-mono/jetbrains-mono-latin.woff2'},
         {family: 'JetBrains Mono',    role: 'mono', style: 'italic', file: 'jetbrains-mono/jetbrains-mono-latin-italic.woff2'}
+    ],
+    GRACE_FACES = [
+        {family: 'IBM Plex Sans', role: 'sans', style: 'normal', file: 'ibm-plex-sans/ibm-plex-sans-latin.woff2'},
+        {family: 'IBM Plex Sans', role: 'sans', style: 'italic', file: 'ibm-plex-sans/ibm-plex-sans-latin-italic.woff2'},
+        {family: 'IBM Plex Mono', role: 'mono', style: 'normal', file: 'ibm-plex-mono/ibm-plex-mono-latin-400.woff2'},
+        {family: 'IBM Plex Mono', role: 'mono', style: 'italic', file: 'ibm-plex-mono/ibm-plex-mono-latin-400-italic.woff2'}
     ];
 
 /**
@@ -86,4 +92,8 @@ test('theme Maryam (Floor Sheet) renders its faces from the engine\'s own files'
 
 test('theme Julia (Campanile) renders its faces from the engine\'s own files', async ({page}) => {
     await verifyThemeFaces(page, 'neo-theme-julia-light', JULIA_FACES)
+});
+
+test('theme Grace (Moth Light) renders its faces from the engine\'s own files', async ({page}) => {
+    await verifyThemeFaces(page, 'neo-theme-grace-light', GRACE_FACES)
 });

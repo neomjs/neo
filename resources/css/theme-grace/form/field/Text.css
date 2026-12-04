@@ -1,0 +1,29 @@
+/* The catch: four corner brackets close on a focused box in the focus role, and on an invalid one in the danger role
+   until the value is valid. Each corner is two 2px arms, 6px long and set 2px inside the box, so they read as
+   brackets beside the border, not as a notch in it. The text sits 2px further in to keep clear of them. The wrapped
+   input stays transparent, so the brackets also show around the triggers. */
+:where(.neo-theme-grace-light, .neo-theme-grace-dark) {
+    --neo-textfield-input-padding                         : 3px 8px 2px;
+    --neo-textfield-input-background-focus                :
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top 2px left 2px     / 6px 2px no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top 2px left 2px     / 2px 6px no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top 2px right 2px    / 6px 2px no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) top 2px right 2px    / 2px 6px no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom 2px left 2px  / 6px 2px no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom 2px left 2px  / 2px 6px no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom 2px right 2px / 6px 2px no-repeat,
+        linear-gradient(var(--neo-color-focus-ring) 0 0) bottom 2px right 2px / 2px 6px no-repeat,
+        var(--neo-textfield-input-background-color);
+    --neo-textfield-input-background-invalid              :
+        linear-gradient(var(--neo-color-border-danger) 0 0) top 2px left 2px     / 6px 2px no-repeat,
+        linear-gradient(var(--neo-color-border-danger) 0 0) top 2px left 2px     / 2px 6px no-repeat,
+        linear-gradient(var(--neo-color-border-danger) 0 0) top 2px right 2px    / 6px 2px no-repeat,
+        linear-gradient(var(--neo-color-border-danger) 0 0) top 2px right 2px    / 2px 6px no-repeat,
+        linear-gradient(var(--neo-color-border-danger) 0 0) bottom 2px left 2px  / 6px 2px no-repeat,
+        linear-gradient(var(--neo-color-border-danger) 0 0) bottom 2px left 2px  / 2px 6px no-repeat,
+        linear-gradient(var(--neo-color-border-danger) 0 0) bottom 2px right 2px / 6px 2px no-repeat,
+        linear-gradient(var(--neo-color-border-danger) 0 0) bottom 2px right 2px / 2px 6px no-repeat,
+        var(--neo-textfield-input-background-color);
+    --neo-textfield-wrapped-input-background-color-focus  : transparent;
+    --neo-textfield-wrapped-input-background-color-invalid: transparent;
+}

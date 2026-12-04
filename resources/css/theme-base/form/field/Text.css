@@ -51,4 +51,11 @@
     --neo-textfield-sublabel-color                   : var(--neo-color-text-subtle);
     --neo-textfield-sublabel-font-size               : var(--neo-font-size-caption);
     --neo-textfield-sublabel-margin                  : 0 0 5px;
+
+    /* Unset, a focused box keeps its focus pattern and an invalid one its field colour, and a wrapped input
+       repeats that colour. A theme that sets a box background sets the whole value, colour included. */
+    --neo-textfield-input-background-focus                : initial;
+    --neo-textfield-input-background-invalid              : initial;
+    --neo-textfield-wrapped-input-background-color-focus  : initial;
+    --neo-textfield-wrapped-input-background-color-invalid: initial;
 }
