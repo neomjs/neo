@@ -11,6 +11,6 @@
     --neo-watch-pane-border-inline-color-lit : var(--neo-color-border-accent);
     --neo-watch-pane-border-radius-lit       : var(--neo-radius-small);
     --neo-watch-pane-box-shadow-lit          : 0 0 var(--neo-space-5) light-dark(transparent, color-mix(in srgb, var(--neo-color-border-accent) 16%, transparent));
-    --neo-watch-thread-color-tied            : light-dark(var(--neo-color-text-subtle), color-mix(in srgb, var(--neo-color-text-accent) 62%, transparent));
+    --neo-watch-thread-color-tied            : light-dark(var(--neo-color-text-subtle), color-mix(in srgb, var(--neo-color-text-accent) 70%, transparent));
     --neo-watch-thread-marker-color-selected : var(--neo-color-border-accent);
 }

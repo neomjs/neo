@@ -59,6 +59,27 @@ async function expectOnlyTheFocusRingBlue(page) {
     })
 }
 
+test('the desk opens at night, and in the theme its address names', async ({page}) => {
+    await page.goto(route);
+
+    const desk = page.locator('.middle-watch');
+
+    await expect(desk).toHaveClass(/neo-theme-mnemosyne-dark/);
+    await expect(page.locator('.mw-title')).toHaveText('Middle Watch');
+    await expect(page.locator('.mw-clock')).toHaveText('03:12');
+
+    // The four hours, the now line in each lane, and an area with nothing open
+    await expect(page.locator('.mw-watch .neo-timeline-tick-label')).toContainText(['00:00', '01:00', '02:00', '03:00']);
+    await expect(page.locator('.mw-watch .neo-timeline-cell .neo-timeline-now')).toHaveCount(4);
+    await expect(page.locator('.mw-threads .mw-area .mw-quiet')).toHaveText('Nothing open. The channel is quiet.');
+
+    await page.goto(route + '?theme=neo-theme-neo-light');
+
+    await expect(desk).toHaveClass(/neo-theme-neo-light/);
+    await expect(page.locator('.mw-title')).toHaveText('Morning Watch');
+    await expect(page.locator('.mw-threads .neo-is-modified')).toHaveCount(0)
+});
+
 test('an edit stays open until its thread is tied', async ({page}) => {
     await page.goto(route);
 
