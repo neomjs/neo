@@ -1,7 +1,10 @@
-/* The chosen day is the cell under the eye: lamplight under ink, in a square amber frame. Today keeps its loden ring. */
+/* The chosen day is the cell under the eye: lamplight under ink, in a square amber frame. Today is underlined and
+   carries no frame, so the two cannot be taken for each other. */
 :where(.neo-theme-clio-light, .neo-theme-clio-dark) {
     --neo-dateselector-cell-background-color-selected: var(--neo-color-background-selected);
     --neo-dateselector-cell-border-color-selected    : var(--neo-color-border-brand);
     --neo-dateselector-cell-color-selected           : var(--neo-color-text-default);
+    --neo-dateselector-cell-today-border-color       : transparent;
     --neo-dateselector-day-border-radius             : var(--neo-radius-medium);
+    --neo-dateselector-today-decoration              : underline;
 }
