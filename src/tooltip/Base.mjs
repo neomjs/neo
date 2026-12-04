@@ -1,6 +1,5 @@
 import Container      from '../container/Base.mjs';
 import Label          from '../component/Label.mjs';
-import LocaleProvider from '../localization/Provider.mjs';
 import VDomUtil       from '../util/VDom.mjs';
 import {isThemeClass} from '../util/Theme.mjs';
 
@@ -417,7 +416,7 @@ class Tooltip extends Container {
         // Revert last pointerOver config set and provider-derived locale attributes to initial state.
         tooltip.setSilent(tooltip.resetCfg);
         tooltip.resetCfg = {};
-        LocaleProvider.syncTargetLocaleAttributes(tooltip, null, {silent: true});
+        tooltip.syncLocaleAttributes?.(null, {silent: true});
 
         // Explicit tooltip configs remain authoritative; otherwise inherit the active target theme.
         if (theme && !config.theme) {
@@ -432,9 +431,9 @@ class Tooltip extends Container {
         // Set ourself up as the target wants.
         tooltip.set(config);
 
-        // Reflect active target's locale owner through the single attribute owner (`LocaleProvider`).
+        // Reflect active target's locale owner through the resolved provider instance.
         provider = target?.getLocaleProvider?.() ?? tooltip.getLocaleProvider?.() ?? null;
-        LocaleProvider.syncTargetLocaleAttributes(tooltip, provider);
+        tooltip.syncLocaleAttributes?.(provider);
 
         if (tooltip.mounted && !tooltip.needsVdomUpdate && (tooltip.lang !== prevLang || tooltip.dir !== prevDir)) {
             tooltip.update()
@@ -608,7 +607,7 @@ class Tooltip extends Container {
         me.painted          = false;
         me.retirement       = {};
 
-        me.isConstructed && LocaleProvider.syncTargetLocaleAttributes(me, null, {silent: true});
+        me.isConstructed && me.syncLocaleAttributes(null, {silent: true});
 
         let out = me.mounted ? me.unmount() : me.mountFlight;
 

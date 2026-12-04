@@ -181,6 +181,12 @@ class Abstract extends Base {
     }
 
     /**
+     * Locale provider currently mirroring derived `lang`/`dir` attributes onto this component's root.
+     * @member {Neo.localization.Provider|null} #attributeLocaleProvider=null
+     * @private
+     */
+    #attributeLocaleProvider = null
+    /**
      * True once this component has rendered at least one VDOM `i18n` pseudo-attribute declaration.
      * @member {Boolean} hasVdomI18n=false
      * @protected
@@ -369,13 +375,7 @@ class Abstract extends Base {
      * @protected
      */
     afterSetLocaleProvider(value, oldValue) {
-        let me = this;
-
-        if (value && me.#ownsLocaleProvider) {
-            value.syncComponentLocaleAttributes()
-        }
-
-        me.syncLocaleRegistration(true)
+        this.syncLocaleRegistration(true)
     }
 
     /**
@@ -609,7 +609,8 @@ class Abstract extends Base {
      */
     getConfigInstanceByNtype(configName, ntype) {
         let current = this,
-            visited = null;
+            slow    = this,
+            step    = false;
 
         while (current) {
             let config = current[configName];
@@ -621,7 +622,7 @@ class Abstract extends Base {
             let next = current.parentComponent;
 
             if (!next && current.parentId && current.parentId !== 'document.body') {
-                next = current.parent || Neo.get?.(current.parentId)
+                next = current.parent || Neo.get(current.parentId)
             }
 
             if (!next) {
@@ -633,17 +634,21 @@ class Abstract extends Base {
                 return null
             }
 
-            if (visited?.has(next)) {
-                return null
+            current = next;
+
+            if (step) {
+                slow = slow.parentComponent || (
+                    slow.parentId && slow.parentId !== 'document.body'
+                        ? (slow.parent || Neo.get(slow.parentId))
+                        : null
+                );
+
+                if (slow === current) {
+                    return null
+                }
             }
 
-            if (!visited) {
-                visited = new Set([current])
-            } else {
-                visited.add(current)
-            }
-
-            current = next
+            step = !step
         }
 
         return null
@@ -870,6 +875,36 @@ class Abstract extends Base {
     }
 
     /**
+     * Synchronizes derived root `lang` and `dir` attributes for this component through the owning
+     * locale provider instance, clearing previously applied attributes when switching or detaching.
+     * @param {Neo.localization.Provider|null} provider Active locale owner, or `null` to clear derived attributes
+     * @param {Object}                         [options={}]
+     * @param {Boolean}                        [options.silent=false] True applies updates without triggering a VDOM flush
+     * @protected
+     */
+    syncLocaleAttributes(provider, options={}) {
+        let me           = this,
+            prevProvider = me.#attributeLocaleProvider,
+            nextProvider = provider && !provider.isDestroyed ? provider : null,
+            prevDir      = me.dir,
+            prevLang     = me.lang;
+
+        if (prevProvider && prevProvider !== nextProvider) {
+            me.#attributeLocaleProvider = null;
+            prevProvider.clearTargetLocaleAttributes(me, nextProvider ? {silent: true} : options)
+        }
+
+        if (nextProvider) {
+            me.#attributeLocaleProvider = nextProvider;
+            nextProvider.syncTargetLocaleAttributes(me, options)
+        }
+
+        if (!options.silent && me.mounted && !me.needsVdomUpdate && (me.lang !== prevLang || me.dir !== prevDir)) {
+            me.update()
+        }
+    }
+
+    /**
      * Synchronizes this component's membership in its current owning locale provider's `Set<Component>`
      * and mirrors the owner's `lang` and effective `dir` when rendered outside its DOM root, optionally
      * cascading through owned descendants (including detached overlays) on reparenting or provider swaps.
@@ -883,12 +918,12 @@ class Abstract extends Base {
                 me.parentId === 'document.body' ||
                 me.floating ||
                 me.localeProvider ||
-                LocaleProvider.hasAttributeTarget(me)
+                me.#attributeLocaleProvider
             ),
             resolvedProvider   = (!me.isDestroyed && !me.isDestroying && (isLocalized || needsAttributeSync))
                 ? me.getLocaleProvider()
                 : null,
-            validProvider      = resolvedProvider instanceof LocaleProvider && !resolvedProvider.isDestroyed
+            validProvider      = resolvedProvider && !resolvedProvider.isDestroyed
                 ? resolvedProvider
                 : null,
             nextProvider       = isLocalized ? validProvider : null,
@@ -905,11 +940,9 @@ class Abstract extends Base {
         }
 
         if (needsAttributeSync && !me.isDestroyed && !me.isDestroying) {
-            if (validProvider && LocaleProvider.isLocaleAttributeTarget(me, validProvider)) {
-                LocaleProvider.syncTargetLocaleAttributes(me, validProvider)
-            } else if (LocaleProvider.hasAttributeTarget(me) && !(me.localeProvider && !(me.localeProvider instanceof LocaleProvider))) {
-                LocaleProvider.syncTargetLocaleAttributes(me, null)
-            }
+            let nextAttrProvider = validProvider?.isLocaleAttributeTarget(me) ? validProvider : null;
+
+            me.syncLocaleAttributes(nextAttrProvider)
         }
 
         if (isLocalized && !me.isDestroying && !me.isDestroyed) {
@@ -1017,15 +1050,19 @@ class Abstract extends Base {
      * @protected
      */
     unregisterFromLocaleProvider() {
-        let me       = this,
-            provider = me.#registeredLocaleProvider;
+        let me           = this,
+            provider     = me.#registeredLocaleProvider,
+            attrProvider = me.#attributeLocaleProvider;
 
         if (provider) {
             me.#registeredLocaleProvider = null;
             provider.unregisterComponent(me)
         }
 
-        LocaleProvider.detachAttributeTarget(me)
+        if (attrProvider) {
+            me.#attributeLocaleProvider = null;
+            attrProvider.detachAttributeTarget(me)
+        }
     }
 }
 

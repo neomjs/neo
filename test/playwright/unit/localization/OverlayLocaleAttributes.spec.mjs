@@ -438,14 +438,88 @@ test.describe('ADR 0046 §2.6 — detached overlays carry their locale owner lan
         expect(singleton.lang).toBe('de');
         expect(singleton.dir).toBe('rtl');
 
-        // Swapping root.localeProvider cascades through owned children (menuList)
+        // Swapping root.localeProvider cascades through root and owned children (menuList)
         root.localeProvider = {dir: 'ltr', locale: 'fr'};
+        expect(root.lang).toBe('fr');
+        expect(root.dir).toBe('ltr');
         expect(menuList.lang).toBe('fr');
         expect(menuList.dir).toBe('ltr');
         expect(ownTip.getLocaleProvider().getLocale()).toBe('fr');
 
-        // Removing root.localeProvider clears derived attributes on owned overlays
+        // Removing root.localeProvider clears derived attributes on root and owned overlays
         root.localeProvider = null;
+        expect(root.lang).toBeNull();
+        expect(root.dir).toBeNull();
+        expect(menuList.lang).toBeNull();
+        expect(menuList.dir).toBeNull()
+    });
+
+    test('Provider subclasses override detached overlay and shared tooltip attribute dispatch through instance methods', async () => {
+        const synced  = [],
+              cleared = [];
+
+        class CustomLocaleProvider extends LocaleProvider {
+            static config = {
+                className: 'Test.localization.CustomOverlayProvider'
+            }
+
+            clearTargetLocaleAttributes(component, options) {
+                cleared.push(component.id);
+                super.clearTargetLocaleAttributes(component, options)
+            }
+
+            syncTargetLocaleAttributes(component, options) {
+                synced.push(component.id);
+                super.syncTargetLocaleAttributes(component, options)
+            }
+        }
+
+        const CustomProvider = Neo.setupClass(CustomLocaleProvider),
+              windowId       = 'win-overlay-subclass',
+              provider       = create(CustomProvider, {dir: 'rtl', locale: 'de', windowId}),
+              root           = create(Container, {
+                  appName,
+                  id            : 'overlay-subclass-root',
+                  localeProvider: provider,
+                  windowId,
+                  items         : [{
+                      module : Button,
+                      id     : 'overlay-subclass-btn',
+                      text   : 'Action',
+                      menu   : {items: [{text: 'Entry'}]},
+                      tooltip: {text: 'Hint'}
+                  }]
+              });
+
+        await root.initVnode();
+        root.mounted = true;
+
+        const btn = root.items[0];
+        await btn.menuListReady;
+
+        const menuList  = btn.menuList,
+              singleton = track(Tooltip.createSingleton({mainView: root, name: appName}, windowId));
+
+        expect(synced).toContain(root.id);
+        expect(synced).toContain(menuList.id);
+        expect(menuList.lang).toBe('de');
+        expect(menuList.dir).toBe('rtl');
+
+        singleton.activeTarget   = btn;
+        singleton.activeTargetId = btn.id;
+        Tooltip.applySingletonTargetConfig(singleton, {data: {}, target: btn});
+
+        expect(synced).toContain(singleton.id);
+        expect(singleton.lang).toBe('de');
+        expect(singleton.dir).toBe('rtl');
+
+        singleton.retire();
+        expect(cleared).toContain(singleton.id);
+        expect(singleton.lang).toBeNull();
+        expect(singleton.dir).toBeNull();
+
+        root.localeProvider = null;
+        expect(cleared).toContain(menuList.id);
         expect(menuList.lang).toBeNull();
         expect(menuList.dir).toBeNull()
     })
