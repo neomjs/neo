@@ -81,7 +81,7 @@
         background   : var(--neo-themepicker-sample-surface, transparent);
         border       : 1px solid color-mix(in srgb, var(--neo-themepicker-sample-ink, currentColor) 22%, transparent);
         border-bottom: 0;
-        border-radius: 4px 4px 0 0;
+        border-radius: var(--neo-radius-small) var(--neo-radius-small) 0 0;
         box-sizing   : border-box;
         color        : var(--neo-themepicker-sample-ink, currentColor);
         display      : grid;
@@ -103,7 +103,7 @@
         i, b {display: block;}
         i {background: currentColor; height: 3px; width: 52%;}
         i + i {margin-block-start: 3px; opacity: .5; width: 74%;}
-        b {background: var(--neo-themepicker-sample-accent, currentColor); border-radius: 2px; height: 7px; margin-block-start: 6px; width: 36%;}
+        b {background: var(--neo-themepicker-sample-accent, currentColor); border-radius: var(--neo-radius-small); height: 7px; margin-block-start: 6px; width: 36%;}
     }
     .neo-themepicker-card-unavailable {
         align-self: center;
