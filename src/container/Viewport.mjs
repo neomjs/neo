@@ -117,7 +117,7 @@ class Viewport extends Container {
     /**
      * @summary Mirrors this viewport's theme onto `document.body`, so both surfaces name one theme.
      *
-     * `main.addon.Stylesheet#construct` stamps `Neo.config.themes[0]` onto the body once, on the main
+     * `main.addon.Stylesheet#construct` stamps the theme the window paints first onto the body once, on the main
      * thread, before any worker runs — and nothing in the theme path rewrites it afterwards. A root viewport
      * (`parentId === 'document.body'`) that owns `neo-body-viewport` owns this class too; the alternative is
      * a second publisher per app, which is what `apps/shareddialog` had to become as the only `setBodyCls` caller in `src/`.
@@ -127,10 +127,10 @@ class Viewport extends Container {
      * dark-booted body renders a light background carrying the dark theme's text — measured at 1.13:1
      * contrast, effectively invisible.
      *
-     * Every theme the window admits is removed rather than only `oldValue`, its listed `themes` and those it
+     * Every theme the window admits is removed rather than only `oldValue`, the theme it paints first and those it
      * loaded at runtime ({@link Neo.worker.App#getWindowThemes}): the class the body carries at boot came from
-     * `themes[0]`, and a runtime one from another writer or an earlier viewport, so `oldValue` cannot name
-     * what is actually there.
+     * `Neo.util.Theme#getStartTheme`, and a runtime one from another writer or an earlier viewport, so `oldValue`
+     * cannot name what is actually there.
      *
      * What is published is the EFFECTIVE theme from `getTheme()`, never the `theme` config. The two differ
      * exactly when the config is reset to `null` to return to inheritance: the config says nothing, while

@@ -104,13 +104,26 @@ test.describe('Neo.component.Base#getTheme — the closest theme through the com
         expect(root.vdom.cls).not.toContain(scopeClass)
     });
 
-    test('a component with no theme anywhere on its chain answers the app default', () => {
+    test('a component with no theme anywhere on its chain answers the theme its window paints first', () => {
+        let {startTheme, themes} = Neo.config,
+            other                = themes[1];
+
         root = Neo.create(Container, {
             appName,
             items: [{module: Component}]
         });
 
-        expect(root.items[0].getTheme()).toBe(Neo.config.themes?.[0])
+        expect(root.items[0].getTheme(), 'no start theme: the first listed theme paints first').toBe(themes[0]);
+        expect(other, 'the arm needs a second listed theme').not.toBe(themes[0]);
+
+        // MicroLoader resolved another listed theme (`?theme=`, a stored choice, the OS scheme), which Main stamps on the body
+        Neo.config.startTheme = other;
+
+        try {
+            expect(root.items[0].getTheme()).toBe(other)
+        } finally {
+            Neo.config.startTheme = startTheme
+        }
     });
 
     test('a nested neo-theme-* class container beats an outer inherited theme config (ownsTheme: false)', () => {

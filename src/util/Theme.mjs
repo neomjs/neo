@@ -156,6 +156,18 @@ export function resolveStartTheme({prefersDarkTheme, stored, themes, url}) {
 }
 
 /**
+ * @summary The theme a window paints first: `startTheme`, which `MicroLoader` resolves before Main runs, else the first
+ * listed theme. Main stamps it on the body, and boot loads only its sheets.
+ * @param {Object}      config              A window's `Neo.config`
+ * @param {String|null} [config.startTheme] The resolved start theme
+ * @param {String[]}    [config.themes]     The themes the app offers
+ * @returns {String|undefined}
+ */
+export function getStartTheme({startTheme, themes}) {
+    return startTheme || themes?.[0]
+}
+
+/**
  * @summary The color scheme a theme declares: its `--neo-color-scheme`, which the theme build writes into
  * `theme-map.json` as `schemes`. `null` until that map reaches the App worker, and for a theme the build never saw.
  * @param {String|null} theme A theme class name.

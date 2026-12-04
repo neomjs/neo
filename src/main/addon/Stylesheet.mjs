@@ -1,6 +1,6 @@
-import Base                              from './Base.mjs';
-import DomAccess                         from '../DomAccess.mjs';
-import {getThemeSheetPath, isThemeClass} from '../../util/Theme.mjs';
+import Base                                             from './Base.mjs';
+import DomAccess                                        from '../DomAccess.mjs';
+import {getStartTheme, getThemeSheetPath, isThemeClass} from '../../util/Theme.mjs';
 
 /**
  * Logic to work with stylesheets, e.g. apply & switch Neo based themes
@@ -81,7 +81,7 @@ class Stylesheet extends Base {
 
         let neoConfig  = Neo.config,
             env        = neoConfig.environment,
-            startTheme = neoConfig.startTheme || neoConfig.themes?.[0],
+            startTheme = getStartTheme(neoConfig),
             faPath;
 
         if (!neoConfig.useSSR) {
@@ -581,7 +581,7 @@ class Stylesheet extends Base {
      */
     setThemeMap({fonts, themes}) {
         let me    = this,
-            theme = Neo.config.startTheme || Neo.config.themes?.[0];
+            theme = getStartTheme(Neo.config);
 
         me.fontMap  = fonts  || {};
         me.themeMap = themes || {};
