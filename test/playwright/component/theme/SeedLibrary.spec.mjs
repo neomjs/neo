@@ -134,7 +134,7 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
         await expect(note).toHaveText('One field still needs mending.');
         await field('Drawer').fill('B-04');
         await expect(note).toHaveText('');
-        expect(await failingFields(page)).toEqual([]);
+        await expect.poll(() => failingFields(page)).toEqual([]);
         await expect(field('Variety')).toHaveValue('Lazy Housewife');
         await expect(field('Packets')).toHaveValue('12');
 
@@ -195,12 +195,38 @@ test('a new slip validates as it is filled and lands at the top of the ledger', 
     await field('Germination').fill('89');
     await field('Packets').fill('1');
     await field('Drawer').fill('A-08');
+    // A visitor deposits once the slip holds: the mend reaches the App Worker before the click does
+    await expect.poll(() => failingFields(page)).toEqual([]);
     await page.getByRole('button', {name: 'Deposit', exact: true}).click();
 
     await expect(page.locator('.neo-toast')).toHaveText('Sungold, 1 packet, is in drawer A-08.');
     await expect(page.getByRole('row').nth(1)).toContainText('Sungold');
+    // The reset to a new slip after the deposit leaves the landing visible
     await expect(page.getByRole('row').nth(1).locator('.seed-library-landed')).toHaveText('Deposited');
-    await expect(page.locator('.seed-library-tally')).toHaveText('37 deposits on the shelves. Three slips came back to be mended.')
+    await expect(page.locator('.seed-library-tally')).toHaveText('37 deposits on the shelves. Three slips came back to be mended.');
+
+    // Writing the next slip is the visitor's next act: the landed row returns to ink
+    await field('Variety').fill('Buttercup');
+    await expect(page.locator('.seed-library-landed')).toHaveCount(0)
+});
+
+test('choosing a deposited line is an act, so the latest landing returns to ink', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(app('dark'));
+
+    const field  = name => page.getByRole('textbox', {name, exact: true}),
+          landed = page.locator('.seed-library-landed');
+
+    await page.getByRole('button', {name: 'Next returned slip'}).click();
+    await field('Germination').fill('92');
+    await field('Drawer').fill('B-04');
+    await expect.poll(() => failingFields(page)).toEqual([]);
+    await page.getByRole('button', {name: 'Deposit', exact: true}).click();
+    await expect(landed).toHaveText('Deposited');
+
+    await page.getByRole('gridcell', {name: 'Brandywine'}).click();
+    await expect(landed).toHaveCount(0);
+    await expect(page.locator('.seed-library-slip-title')).toHaveText('A new slip')
 });
 
 test.describe('at phone width', () => {
@@ -223,6 +249,7 @@ test.describe('at phone width', () => {
         await field('Germination').fill('92');
         await field('Drawer').tap();
         await field('Drawer').fill('B-04');
+        await expect.poll(() => failingFields(page)).toEqual([]);
         await page.getByRole('button', {name: 'Deposit', exact: true}).tap();
 
         await expect(page.locator('.neo-toast')).toHaveText('Lazy Housewife, 12 packets, is in drawer B-04.');

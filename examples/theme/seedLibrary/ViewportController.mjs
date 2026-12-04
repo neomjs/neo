@@ -112,13 +112,13 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * Wires the ledger's selection and the slip's field changes, and writes the first tally.
+     * Wires the ledger's selection and the visitor's edits of the slip, and writes the first tally.
      */
     onComponentConstructed() {
         let me = this;
 
         me.getReference('ledger').view.selectionModel.on('selectionChange', me.onLedgerSelectionChange, me);
-        me.getReference('slip').on('fieldChange', me.onSlipFieldChange, me);
+        me.getReference('slip').on('fieldUserChange', me.onSlipFieldUserChange, me);
         me.publishTally()
     }
 
@@ -146,16 +146,22 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Opens a returned slip when its line is chosen. A deposited line is only selected.
+     * @summary Choosing a line is an act, so it ends the latest landing. A returned slip opens; a deposited line is
+     * only selected. The deselect after a deposit carries no record and leaves the landing alone.
      * @param {Object}                                       data
      * @param {Neo.examples.theme.seedLibrary.Deposit[]} data.records
      * @returns {Promise<void>}
      */
     async onLedgerSelectionChange({records}) {
-        let record = records[0];
+        let me     = this,
+            record = records[0];
 
-        if (record?.status === 'Returned' && record !== this.record) {
-            await this.openSlip(record)
+        if (record) {
+            me.clearLanding()
+        }
+
+        if (record?.status === 'Returned' && record !== me.record) {
+            await me.openSlip(record)
         }
     }
 
@@ -185,14 +191,17 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Keeps a refusal's count true while the visitor mends: the note counts down and leaves with the last
-     * failing field.
+     * @summary A visitor's edit is an act: it ends the latest landing and keeps a refusal's count true, so the note
+     * counts down and leaves with the last failing field. `fieldUserChange` fires for typing only, never for the reset
+     * after a deposit, which keeps the landing visible until the visitor moves on.
      * @returns {Promise<void>}
      */
-    async onSlipFieldChange() {
+    async onSlipFieldUserChange() {
         let me       = this,
             provider = me.getStateProvider(),
             fields;
+
+        me.clearLanding();
 
         if (provider.getData('note')) {
             fields = await me.getReference('slip').getFields();
