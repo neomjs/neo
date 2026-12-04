@@ -123,7 +123,24 @@ test.describe('Neo.tooltip.Base shared singleton localization & live-open sync',
         expect(singleton.activeTargetId).toBeNull()
     });
 
-    test('shared singleton follows the hovered target locale owner across two apps in one window and unregisters on retire', async () => {
+    test('shared singleton follows the hovered target locale owner across two apps in one window without registering on providers', async () => {
+        class LocalizedTipButton extends Button {
+            static config = {
+                className: 'Test.Tooltip.LocalizedTipButton',
+                localized: true
+            }
+
+            onConstructed() {
+                super.onConstructed();
+                this.tooltip = this.t('shared.tip')
+            }
+
+            onLocaleChange() {
+                this.tooltip = this.t('shared.tip')
+            }
+        }
+        LocalizedTipButton = Neo.setupClass(LocalizedTipButton);
+
         const windowId  = 'win-tooltip-multi-app',
               providerA = create(LocaleProvider, {
                   catalogs: {
@@ -145,10 +162,9 @@ test.describe('Neo.tooltip.Base shared singleton localization & live-open sync',
                   localeProvider: providerA,
                   windowId,
                   items         : [{
-                      module : Button,
-                      id     : 'multi-btn-a',
-                      text   : 'A',
-                      tooltip: {i18n: {text: 'shared.tip'}}
+                      module: LocalizedTipButton,
+                      id    : 'multi-btn-a',
+                      text  : 'A'
                   }]
               }),
               rootB = create(Container, {
@@ -157,10 +173,9 @@ test.describe('Neo.tooltip.Base shared singleton localization & live-open sync',
                   localeProvider: providerB,
                   windowId,
                   items         : [{
-                      module : Button,
-                      id     : 'multi-btn-b',
-                      text   : 'B',
-                      tooltip: {i18n: {text: 'shared.tip'}}
+                      module: LocalizedTipButton,
+                      id    : 'multi-btn-b',
+                      text  : 'B'
                   }]
               });
 
@@ -190,18 +205,20 @@ test.describe('Neo.tooltip.Base shared singleton localization & live-open sync',
 
         expect(singleton.getLocaleProvider()).toBe(providerB);
         expect(singleton.items[0].text).toBe('App B Deutsch');
+        // Only the localized buttons belong to providers; the shared tooltip itself carries no provider membership
         expect(providerB.getComponentCount()).toBe(1);
-        expect(providerA.getComponentCount()).toBe(0);
+        expect(providerA.getComponentCount()).toBe(1);
 
         // Switching App A's locale leaves App B's open tooltip untouched
         providerA.locale = 'es';
         expect(singleton.items[0].text).toBe('App B Deutsch');
 
-        // Switching App B's locale updates the open shared tooltip immediately in place
+        // Switching App B's locale updates btnB.tooltip, which refreshes the open shared tooltip in place
         providerB.locale = 'fr';
+        expect(btnB.tooltip.text).toBe('App B Français');
         expect(singleton.items[0].text).toBe('App B Français');
 
-        // Retargeting to App A's button switches locale owner to providerA ('es') with zero leak on providerB
+        // Retargeting to App A's button switches target locale owner to providerA ('es')
         singleton.activeTargetId = btnA.id;
         singleton.activeTarget   = btnA;
         singleton.align          = {target: btnA.id};
@@ -209,17 +226,17 @@ test.describe('Neo.tooltip.Base shared singleton localization & live-open sync',
 
         expect(singleton.getLocaleProvider()).toBe(providerA);
         expect(singleton.items[0].text).toBe('App A Español');
-        expect(providerB.getComponentCount()).toBe(0);
+        expect(providerB.getComponentCount()).toBe(1);
         expect(providerA.getComponentCount()).toBe(1);
 
-        // Retiring the shared tooltip releases provider membership (zero leaks)
+        // Retiring the shared tooltip clears activeTarget and leaves provider membership untouched
         singleton.retire();
-        expect(singleton.localeProvider).toBeNull();
-        expect(providerA.getComponentCount()).toBe(0);
-        expect(providerB.getComponentCount()).toBe(0)
+        expect(singleton.activeTargetId).toBeNull();
+        expect(providerA.getComponentCount()).toBe(1);
+        expect(providerB.getComponentCount()).toBe(1)
     });
 
-    test('resolves locale provider via delegated DOM path and ownInstance componentId', () => {
+    test('ownInstance tooltip resolves its owner locale provider via componentId', () => {
         const provider = create(LocaleProvider, {
                   catalogs: {de: {'own.tip': 'Eigener Tooltip'}},
                   locale  : 'de'
@@ -235,16 +252,9 @@ test.describe('Neo.tooltip.Base shared singleton localization & live-open sync',
                   }]
               });
 
-        const owner   = host.items[0],
-              ownTip  = owner.tooltip,
-              viaPath = Tooltip.resolveTargetLocaleProvider(null, {
-                  path: [
-                      {id: 'raw-data-node'},
-                      {id: host.id}
-                  ]
-              });
+        const owner  = host.items[0],
+              ownTip = owner.tooltip;
 
-        expect(viaPath).toBe(provider);
         expect(ownTip.getLocaleProvider()).toBe(provider)
     });
 });

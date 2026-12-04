@@ -28,6 +28,7 @@ import DomApiVnodeCreator from '../../../../src/vdom/util/DomApiVnodeCreator.mjs
 import LocaleProvider     from '../../../../src/localization/Provider.mjs';
 import StringFromVnode    from '../../../../src/vdom/util/StringFromVnode.mjs';
 import VdomHelper         from '../../../../src/vdom/Helper.mjs';
+import '../../../../src/manager/Instance.mjs';
 
 /**
  * Recursively checks whether any plain object in a VDOM/VNode/payload tree owns an `i18n` key.
@@ -533,6 +534,74 @@ test.describe('Neo.localization.Catalog, Provider & App-Worker VDOM i18n boundar
         } finally {
             console.warn = origWarn;
             root.destroy()
+        }
+    });
+
+    test('moving a localized or VDOM-i18n component across locale owners fires onLocaleChange(reason: owner) and re-resolves', async () => {
+        const calls = [];
+
+        class OwnerTrackedControl extends Component {
+            static config = {
+                className: 'Test.Localization.OwnerTrackedControl',
+                localized: true
+            }
+
+            onLocaleChange(payload) {
+                calls.push({locale: payload.locale, reason: payload.reason});
+                this.text = this.t('test.control.title', {default: 'Sample title'})
+            }
+        }
+        OwnerTrackedControl = Neo.setupClass(OwnerTrackedControl);
+
+        const hostEn = Neo.create(Container, {
+                  appName,
+                  id            : `loc-move-en-${runId}`,
+                  localeProvider: {
+                      catalogs: {en: {'test.control.title': 'English Title'}},
+                      locale  : 'en'
+                  },
+                  items: [{
+                      module: OwnerTrackedControl,
+                      id    : `loc-move-ctrl-${runId}`
+                  }, {
+                      module: LocalizedSampleControl,
+                      id    : `loc-move-vdom-${runId}`
+                  }]
+              }),
+              hostDe = Neo.create(Container, {
+                  appName,
+                  id            : `loc-move-de-${runId}`,
+                  localeProvider: {
+                      catalogs: {de: {'test.control.title': 'Deutsch Titel'}},
+                      locale  : 'de'
+                  },
+                  items: []
+              });
+
+        const ctrl     = hostEn.items[0],
+              vdomCtrl = hostEn.items[1];
+
+        try {
+            await hostEn.initVnode();
+            await hostDe.initVnode();
+            hostEn.mounted = true;
+            hostDe.mounted = true;
+
+            expect(calls).toEqual([]);
+            expect(vdomCtrl.vnode.childNodes[0].textContent).toBe('English Title');
+
+            hostDe.add(ctrl);
+            hostDe.add(vdomCtrl);
+            await vdomCtrl.promiseUpdate();
+
+            expect(calls.at(-1)).toEqual({locale: 'de', reason: 'owner'});
+            expect(ctrl.text).toBe('Deutsch Titel');
+            expect(hostEn.getLocaleProvider().getComponentCount()).toBe(0);
+            expect(hostDe.getLocaleProvider().getComponentCount()).toBe(2);
+            expect(vdomCtrl.vnode.childNodes[0].textContent).toBe('Deutsch Titel')
+        } finally {
+            hostEn.destroy();
+            hostDe.destroy()
         }
     })
 });

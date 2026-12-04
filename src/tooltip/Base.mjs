@@ -1,4 +1,3 @@
-import Catalog        from '../localization/Catalog.mjs';
 import Container      from '../container/Base.mjs';
 import Label          from '../component/Label.mjs';
 import VDomUtil       from '../util/VDom.mjs';
@@ -399,11 +398,9 @@ class Tooltip extends Container {
      * @returns {Object} The config applied to the singleton.
      */
     static applySingletonTargetConfig(tooltip, {target, data} = {}) {
-        let delegatedNode  = data?.currentTarget && data?.path?.find?.(node => node.id === data.currentTarget) || data?.target,
-            config         = target?._tooltip ? {...target._tooltip} : {text: delegatedNode?.data?.neoTooltip},
-            theme          = this.resolveTargetTheme(target, data),
-            localeProvider = this.resolveTargetLocaleProvider(target, data),
-            i18nSpec       = config.i18n,
+        let delegatedNode = data?.currentTarget && data?.path?.find?.(node => node.id === data.currentTarget) || data?.target,
+            config        = target?._tooltip ? {...target._tooltip} : {text: delegatedNode?.data?.neoTooltip},
+            theme         = this.resolveTargetTheme(target, data),
             key;
 
         // Revert last pointerOver config set to initial setting.
@@ -413,17 +410,6 @@ class Tooltip extends Container {
         // Explicit tooltip configs remain authoritative; otherwise inherit the active target theme.
         if (theme && !config.theme) {
             config.theme = theme
-        }
-
-        // Bind the shared tooltip to the hovered target's locale owner rather than the singleton's appName.
-        if (localeProvider && !config.localeProvider) {
-            config.localeProvider = localeProvider
-        }
-
-        if (i18nSpec !== undefined) {
-            delete config.i18n;
-            config.text      = this.resolveTooltipI18nText(i18nSpec, target, config.localeProvider || localeProvider);
-            config.localized = true
         }
 
         // Cache things we have to reset.
@@ -447,31 +433,6 @@ class Tooltip extends Container {
     }
 
     /**
-     * @summary Returns the closest locale provider for a shared-tooltip target: first via component ownership,
-     * then via the delegated DOM path for data-attribute tooltips.
-     * @param {Neo.component.Base|null} target
-     * @param {Object}                  [data]
-     * @returns {Neo.localization.Provider|null}
-     */
-    static resolveTargetLocaleProvider(target, data) {
-        let provider = target?.getLocaleProvider?.() || null;
-
-        if (provider) {
-            return provider
-        }
-
-        for (const node of data?.path || []) {
-            provider = node?.id ? Neo.getComponent?.(node.id)?.getLocaleProvider?.() || null : null;
-
-            if (provider) {
-                return provider
-            }
-        }
-
-        return null
-    }
-
-    /**
      * @summary Returns the closest theme for a shared-tooltip target: first via component ownership,
      * then via the delegated DOM path for data-attribute tooltips.
      * @param {Neo.component.Base} target
@@ -492,41 +453,6 @@ class Tooltip extends Container {
                 return theme
             }
         }
-    }
-
-    /**
-     * @summary Resolves a declarative tooltip `i18n` key or descriptor against the hovered target's locale owner.
-     * @param {String|Object}                  i18nSpec
-     * @param {Neo.component.Base|null}        target
-     * @param {Neo.localization.Provider|null} localeProvider
-     * @returns {String}
-     * @protected
-     */
-    static resolveTooltipI18nText(i18nSpec, target, localeProvider) {
-        let isObj   = Neo.isObject(i18nSpec),
-            key     = isObj ? (i18nSpec.text ?? i18nSpec.key) : i18nSpec,
-            options = isObj ? {
-                count    : i18nSpec.count,
-                default  : i18nSpec.default,
-                fallback : i18nSpec.fallback,
-                override : i18nSpec.override,
-                overrides: target?.i18nOverrides || i18nSpec.overrides
-                    ? {...target?.i18nOverrides, ...i18nSpec.overrides}
-                    : null,
-                owner        : i18nSpec.owner ?? target?.className ?? target?.id ?? null,
-                ownerDefaults: i18nSpec.ownerDefaults ?? target?.constructor?.i18n ?? null,
-                params       : i18nSpec.params ?? null
-            } : {
-                overrides    : target?.i18nOverrides ?? null,
-                owner        : target?.className ?? target?.id ?? null,
-                ownerDefaults: target?.constructor?.i18n ?? null
-            };
-
-        if (typeof key !== 'string' || !key) {
-            return ''
-        }
-
-        return localeProvider ? localeProvider.format(key, options) : Catalog.format(key, options)
     }
 
     /**
@@ -646,10 +572,6 @@ class Tooltip extends Container {
         me.activeTargetId = null;
         me.painted        = false;
         me.retirement     = {};
-
-        if (me.isShared && me.localeProvider) {
-            me.localeProvider = null
-        }
 
         let out = me.mounted ? me.unmount() : me.mountFlight;
 
@@ -864,30 +786,6 @@ class Tooltip extends Container {
     }
 
     /**
-     * @summary Refreshes an active shared tooltip configured with a declarative `i18n` descriptor when its
-     * bound target's locale provider updates, and re-renders any VDOM `i18n` declarations.
-     * @param {Object} payload
-     * @protected
-     */
-    onLocaleChange(payload) {
-        let me = this;
-
-        if (me.isShared && !me._hidden) {
-            let target = me.activeTarget ||
-                (me.activeTargetId ? Neo.getComponent(me.activeTargetId) : null) ||
-                (me.align?.target ? Neo.getComponent(me.align.target) : null);
-
-            if (target && !target.isDestroyed && target._tooltip?.i18n) {
-                Tooltip.applySingletonTargetConfig(me, {target});
-                me.realignAfterContentUpdate(target.id);
-                return
-            }
-        }
-
-        super.onLocaleChange(payload)
-    }
-
-    /**
      * @summary Re-aligns a mounted visible tooltip after an in-place content update lands in the DOM.
      * @param {String} targetId
      * @protected
@@ -900,7 +798,7 @@ class Tooltip extends Container {
                 pending = item?.needsVdomUpdate ? item.promiseUpdate() : me.promiseUpdate();
 
             Promise.resolve(pending).catch(Neo.emptyFn).then(() => {
-                if (!me.isDestroyed && me.mounted && !me._hidden && Neo.main?.DomAccess?.align &&
+                if (!me.isDestroyed && me.mounted && !me._hidden &&
                     (me.activeTargetId === targetId || me.align?.target === targetId)) {
                     me.alignTo()
                 }

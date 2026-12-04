@@ -7,13 +7,6 @@ import SearchFilter   from '../collection/SearchFilter.mjs';
 import Toolbar        from '../toolbar/Base.mjs';
 import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
-const refusalMessageKeys = {
-    'remote-projection': 'neo.grid.searchToolbar.refusal.remoteProjection',
-    'unknown-field'    : 'neo.grid.searchToolbar.refusal.unknownField',
-    'unsupported-field': 'neo.grid.searchToolbar.refusal.unsupportedField',
-    'tree-population'  : 'neo.grid.searchToolbar.refusal.treePopulation'
-};
-
 /**
  * @summary Projects a Store's shared record search and exposes the filters owned by grid controls.
  * Attaching or destroying a toolbar never changes the Store's query or resolved field list.
@@ -93,8 +86,12 @@ class SearchToolbar extends Toolbar {
             default: 'All record fields includes values outside this grid'
         },
         'neo.grid.searchToolbar.scope.columns': {
-            context: 'Scope option limiting search to the grid\'s visible and locked columns',
+            context: 'Scope option limiting search to the grid\'s declared columns, regardless of viewport visibility',
             default: 'Grid columns'
+        },
+        'neo.grid.searchToolbar.scope.fieldSeparator': {
+            context: 'List separator placed between active field labels in the scope menu searching summary',
+            default: ', '
         },
         'neo.grid.searchToolbar.scope.none': {
             context: 'Scope button caption when no model fields are searchable',
@@ -136,6 +133,18 @@ class SearchToolbar extends Toolbar {
             context: 'Status notice shown when the active search scope has zero searchable fields',
             default: 'No field is searchable'
         }
+    }
+
+    /**
+     * Maps Store search refusal reasons to their localization keys; subclasses can extend for custom refusal reasons.
+     * @member {Object.<String, String>} refusalMessageKeys
+     * @static
+     */
+    static refusalMessageKeys = {
+        'remote-projection': 'neo.grid.searchToolbar.refusal.remoteProjection',
+        'unknown-field'    : 'neo.grid.searchToolbar.refusal.unknownField',
+        'unsupported-field': 'neo.grid.searchToolbar.refusal.unsupportedField',
+        'tree-population'  : 'neo.grid.searchToolbar.refusal.treePopulation'
     }
 
     static config = {
@@ -187,12 +196,6 @@ class SearchToolbar extends Toolbar {
     }
 
     /**
-     * Last locale provider bound to this toolbar, used to refresh localized UI on dynamic adoption or reparenting.
-     * @member {Neo.localization.Provider|null} #boundLocaleProvider=null
-     * @private
-     */
-    #boundLocaleProvider = null
-    /**
      * Active summary chip and notice instances keyed by stable filter/notice identity for in-place reconciliation.
      * @member {Map.<Object|String, Neo.component.Base>} #summaryEntries
      * @private
@@ -210,19 +213,13 @@ class SearchToolbar extends Toolbar {
     refusal = null
 
     /**
-     * @summary Builds native controls once; subsequent Store and locale changes update their values in place.
+     * @summary Builds native controls once; `onConstructed` projects localized strings and subsequent Store and locale changes update in place.
      * @param {Object} config
      */
     construct(config) {
         super.construct(config);
 
-        const me               = this,
-              queryLabel       = me.t('neo.grid.searchToolbar.query.label'),
-              queryPlaceholder = me.t('neo.grid.searchToolbar.query.placeholder'),
-              caseLabel        = me.t('neo.grid.searchToolbar.case.label'),
-              caseTooltip      = me.t('neo.grid.searchToolbar.case.tooltip'),
-              clearLabel       = me.t('neo.grid.searchToolbar.clear'),
-              columnsLabel     = me.t('neo.grid.searchToolbar.scope.columns');
+        const me = this;
 
         me.items = [{
             module: Toolbar,
@@ -233,14 +230,11 @@ class SearchToolbar extends Toolbar {
                 module              : SearchField,
                 reference           : 'query',
                 flex                : '1 1 12rem',
-                labelText           : queryLabel,
-                placeholderText     : queryPlaceholder,
                 clearToOriginalValue: false,
                 listeners           : {change: data => me.onSearchChange(data)}
             }, {
                 module      : Button,
                 reference   : 'scope',
-                text        : columnsLabel,
                 ui          : 'ghost',
                 iconCls     : 'fa-solid fa-angle-down',
                 iconPosition: 'end',
@@ -249,10 +243,7 @@ class SearchToolbar extends Toolbar {
             }, {
                 module   : Button,
                 reference: 'case',
-                text     : caseLabel,
                 ui       : 'ghost',
-                tooltip  : caseTooltip,
-                ariaLabel: caseTooltip,
                 handler  : () => me.writeSearch({caseSensitive: !me.getSearchFilter()?.caseSensitive})
             }]
         }, {
@@ -272,7 +263,6 @@ class SearchToolbar extends Toolbar {
                 module   : Button,
                 reference: 'clear',
                 cls      : ['neo-grid-filter-clear'],
-                text     : clearLabel,
                 ui       : 'ghost',
                 handler  : () => me.clearFilters()
             }]
@@ -288,7 +278,6 @@ class SearchToolbar extends Toolbar {
 
         const me = this;
 
-        me.#boundLocaleProvider = me.getLocaleProvider();
         me.syncLocalizedChrome();
         me.bindStore(me.store);
         me.syncFromStore()
@@ -440,7 +429,8 @@ class SearchToolbar extends Toolbar {
             }
         }
 
-        const activeFields = fields.map(name => me.getFieldLabel(name)).join(', ') || me.t('neo.grid.searchToolbar.scope.searchingNone');
+        const separator    = me.t('neo.grid.searchToolbar.scope.fieldSeparator'),
+              activeFields = fields.map(name => me.getFieldLabel(name)).join(separator) || me.t('neo.grid.searchToolbar.scope.searchingNone');
 
         items.push(
             {separator: true},
@@ -627,16 +617,13 @@ class SearchToolbar extends Toolbar {
             return
         }
 
-        const queryLabel         = me.t('neo.grid.searchToolbar.query.label'),
-              queryPlaceholder   = me.t('neo.grid.searchToolbar.query.placeholder'),
-              caseLabel          = me.t('neo.grid.searchToolbar.case.label'),
-              caseTooltip        = me.t('neo.grid.searchToolbar.case.tooltip'),
-              clearLabel         = me.t('neo.grid.searchToolbar.clear'),
-              caseButton         = me.getItem('case'),
-              clearButton        = me.getItem('clear'),
-              currentTooltip     = caseButton.tooltip,
-              currentTooltipText = typeof currentTooltip === 'string' ? currentTooltip : currentTooltip?.text,
-              caseUpdates        = {ariaLabel: caseTooltip, text: caseLabel};
+        const queryLabel       = me.t('neo.grid.searchToolbar.query.label'),
+              queryPlaceholder = me.t('neo.grid.searchToolbar.query.placeholder'),
+              caseLabel        = me.t('neo.grid.searchToolbar.case.label'),
+              caseTooltip      = me.t('neo.grid.searchToolbar.case.tooltip'),
+              clearLabel       = me.t('neo.grid.searchToolbar.clear'),
+              caseButton       = me.getItem('case'),
+              clearButton      = me.getItem('clear');
 
         query.set({labelText: queryLabel, placeholderText: queryPlaceholder});
 
@@ -644,35 +631,8 @@ class SearchToolbar extends Toolbar {
             query.changeInputElKey('aria-label', queryLabel)
         }
 
-        if (currentTooltipText !== caseTooltip) {
-            if (currentTooltip?.ownInstance) {
-                currentTooltip.text = caseTooltip
-            } else {
-                caseUpdates.tooltip = Neo.isObject(currentTooltip) && !currentTooltip.isShared
-                    ? {...currentTooltip, text: caseTooltip}
-                    : caseTooltip
-            }
-        }
-
-        caseButton.set(caseUpdates);
+        caseButton.set({ariaLabel: caseTooltip, text: caseLabel, tooltip: caseTooltip});
         clearButton.text = clearLabel
-    }
-
-    /**
-     * @summary Refreshes localized UI when this toolbar is dynamically adopted into a container with a different locale provider.
-     * @param {Boolean} [cascade=false]
-     * @protected
-     */
-    syncLocaleRegistration(cascade=false) {
-        super.syncLocaleRegistration(cascade);
-
-        const me       = this,
-              provider = me.getLocaleProvider();
-
-        if (provider !== me.#boundLocaleProvider) {
-            me.#boundLocaleProvider = provider;
-            me.refreshLocalizedUi()
-        }
     }
 
     /**
@@ -772,7 +732,7 @@ class SearchToolbar extends Toolbar {
         }
 
         if (me.refusal) {
-            const text = me.t(refusalMessageKeys[me.refusal] || 'neo.grid.searchToolbar.refusal.unavailable');
+            const text = me.t(me.constructor.refusalMessageKeys[me.refusal] || 'neo.grid.searchToolbar.refusal.unavailable');
 
             specs.push({
                 key    : 'notice:refusal',
@@ -794,7 +754,6 @@ class SearchToolbar extends Toolbar {
      * @param {...*} args
      */
     destroy(...args) {
-        this.#boundLocaleProvider = null;
         this.#summaryEntries.clear();
         this.bindStore(null, this.store);
         super.destroy(...args)

@@ -42,8 +42,8 @@ async function evaluateInAppWorker(browser, expression) {
 
 /**
  * @summary Mounted Chromium E2E suite proving `Neo.grid.SearchToolbar` localization, in-place filter-chip
- * reconciliation, live-open and lazily opened shared `Neo.tooltip.Base` synchronization, multi-app same-window
- * target locale ownership, partial override precedence, regional fallback, and same-name SharedWorker isolation.
+ * reconciliation, live-open and lazily opened shared `Neo.tooltip.Base` synchronization across two locale roots
+ * in one window, partial override precedence, regional fallback, and same-name SharedWorker isolation.
  *
  * Run: npx playwright test test/playwright/e2e/grid/SearchToolbarLocalization.spec.mjs -c test/playwright/playwright.config.e2e.mjs
  */
@@ -172,28 +172,28 @@ test.describe('Neo.grid.SearchToolbar localization & shared Tooltip live sync', 
         await expect(sharedTooltip).toBeVisible();
         await expect(sharedTooltip).toHaveText('Match case');
 
-        // 6. Multi-app SAME-WINDOW shared Tooltip locale-owner check:
-        //    Primary A (en) created the window's shared singleton, while sibling root #stl-peer-A has locale 'fr'
-        const peerTipBtn    = page.locator('#stl-peer-tip-btn-A'),
-              primaryTipBtn = page.locator('#stl-tip-btn-A');
+        // 6. Two locale roots in one window sharing the window-scoped Tooltip singleton:
+        //    Primary A is in English, while sibling root #stl-peer-A hosts a second GridContainer in French
+        const peerToolbar    = page.locator('#stl-peer-toolbar-A'),
+              peerCaseButton = peerToolbar.locator('button[aria-pressed]');
 
-        await peerTipBtn.hover();
+        await peerCaseButton.hover();
         await expect(sharedTooltip).toBeVisible();
-        await expect(sharedTooltip).toHaveText('Aide rapide Peer (FR)');
+        await expect(sharedTooltip).toHaveText('Respecter la casse');
 
         // Live switch on the same-window peer root updates the already-open shared tooltip while Primary A stays English
         await evaluateInAppWorker(browser, 'globalThis.__stlTestApi.setPeerLocale("A", "de")');
-        await expect(sharedTooltip).toHaveText('Schnellhilfe Peer (DE)');
+        await expect(sharedTooltip).toHaveText('Groß-/Kleinschreibung beachten');
         await expect(clearBtn).toHaveText('Clear filters');
 
-        // Hovering Primary A's button rebinds the SAME shared singleton to Primary A's English provider
-        await primaryTipBtn.hover();
-        await expect(sharedTooltip).toHaveText('Primary help (EN)');
+        // Hovering Primary A's Match case button re-targets the SAME shared singleton to Primary A's English tooltip
+        await caseButton.hover();
+        await expect(sharedTooltip).toHaveText('Match case');
 
-        // Leaving retires tooltip and leaves 0 leaked tooltip registrations in peer provider
+        // Leaving retires tooltip while peer root keeps only its own SearchToolbar registered (zero tooltip leaks)
         await page.mouse.move(5, 5);
         await expect(sharedTooltip).toBeHidden();
-        await expect.poll(() => evaluateInAppWorker(browser, 'globalThis.__stlTestApi.getState("A")?.peerComponentCount')).toBe(0);
+        await expect.poll(() => evaluateInAppWorker(browser, 'globalThis.__stlTestApi.getState("A")?.peerComponentCount')).toBe(1);
 
         // 7. Same-name SharedWorker two-app isolation: open Page B in the same SharedWorker & switch Page B to German
         const pageB = await context.newPage();

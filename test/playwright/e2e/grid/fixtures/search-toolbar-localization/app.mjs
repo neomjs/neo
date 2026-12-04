@@ -1,4 +1,3 @@
-import Button        from '../../../../../../src/button/Base.mjs';
 import Catalog       from '../../../../../../src/localization/Catalog.mjs';
 import Container     from '../../../../../../src/container/Base.mjs';
 import GridContainer from '../../../../../../src/grid/Container.mjs';
@@ -39,7 +38,6 @@ const ENGINE_DE_CATALOG = {
 };
 
 const APP_FR_CATALOG = {
-    'fixture.sharedTip'                         : 'Aide principale (FR)',
     'neo.grid.searchToolbar.case.label'         : 'Cc',
     'neo.grid.searchToolbar.case.tooltip'       : 'Respecter la casse',
     'neo.grid.searchToolbar.chip.label'         : '{column} : {value}',
@@ -60,13 +58,6 @@ const APP_FR_CATALOG = {
     'neo.grid.searchToolbar.scope.selected'     : 'Champs sélectionnés ({count})',
     'neo.grid.searchToolbar.scope.unnamedColumn': 'Colonne sans nom'
 };
-
-Catalog.registerDefaults({
-    'fixture.sharedTip': {
-        context: 'Shared window tooltip text used to verify target locale ownership',
-        default: 'Primary help (EN)'
-    }
-}, APP_NAME);
 
 Catalog.registerEngineCatalog('de', ENGINE_DE_CATALOG);
 
@@ -159,19 +150,12 @@ export function onStart() {
         layout        : {ntype: 'vbox', align: 'stretch', gap: '8px'},
         localeProvider: {
             catalogs: {
-                de     : {'fixture.sharedTip': 'Haupthilfe (DE)'},
                 'de-AT': {'neo.grid.searchToolbar.clear': 'Filter leeren (AT)'},
-                en     : {'fixture.sharedTip': 'Primary help (EN)'},
                 fr     : APP_FR_CATALOG
             },
             locale: 'en'
         },
         items: [{
-            module : Button,
-            id     : `stl-tip-btn-${tag}`,
-            text   : `Primary Tip ${tag}`,
-            tooltip: {i18n: {text: 'fixture.sharedTip'}, showDelay: 0}
-        }, {
             module: GridContainer,
             flex  : 1,
             id    : `stl-grid-${tag}`,
@@ -201,22 +185,31 @@ export function onStart() {
     if (multiApp) {
         viewportItems.push({
             module        : Container,
-            flex          : 'none',
+            flex          : 1,
             id            : `stl-peer-${tag}`,
-            layout        : {ntype: 'hbox', align: 'center', gap: '8px'},
+            layout        : {ntype: 'vbox', align: 'stretch', gap: '8px'},
             localeProvider: {
                 catalogs: {
-                    de: {'fixture.sharedTip': 'Schnellhilfe Peer (DE)'},
-                    en: {'fixture.sharedTip': 'Quick help Peer (EN)'},
-                    fr: {'fixture.sharedTip': 'Aide rapide Peer (FR)'}
+                    fr: APP_FR_CATALOG
                 },
                 locale: 'fr'
             },
             items: [{
-                module : Button,
-                id     : `stl-peer-tip-btn-${tag}`,
-                text   : 'Peer Window App Tip',
-                tooltip: {i18n: {text: 'fixture.sharedTip'}, showDelay: 0}
+                module: GridContainer,
+                flex  : 1,
+                id    : `stl-peer-grid-${tag}`,
+                store : {
+                    module: Store,
+                    data  : FIXTURE_ROWS.map(row => ({...row})),
+                    model : FixtureRecordModel
+                },
+                columns: [
+                    {dataField: 'title', text: 'Title', width: 180},
+                    {dataField: 'state', text: 'State', width: 100}
+                ],
+                searchToolbar: {
+                    id: `stl-peer-toolbar-${tag}`
+                }
             }]
         })
     }

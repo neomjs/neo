@@ -671,6 +671,7 @@ test.describe('Grid record search toolbar', () => {
             'neo.grid.searchToolbar.scope.all'               : 'Alle Datensatzfelder',
             'neo.grid.searchToolbar.scope.allHint'           : 'Alle Datensatzfelder umfasst Werte außerhalb dieser Tabelle',
             'neo.grid.searchToolbar.scope.columns'           : 'Tabellenspalten',
+            'neo.grid.searchToolbar.scope.fieldSeparator'    : ' · ',
             'neo.grid.searchToolbar.scope.none'              : 'Keine Suchfelder',
             'neo.grid.searchToolbar.scope.notSearchable'     : '{column} (nicht durchsuchbar)',
             'neo.grid.searchToolbar.scope.recordField'       : 'Datensatzfeld: {field}',
@@ -782,13 +783,13 @@ test.describe('Grid record search toolbar', () => {
         expect(menuTexts).toContain('Alle Datensatzfelder umfasst Werte außerhalb dieser Tabelle');
         expect(menuTexts).toContain('Unbenannte Spalte');
         expect(menuTexts).toContain('Opened (nicht durchsuchbar)');
-        expect(menuTexts).toContain('Suche in: Title, Unbenannte Spalte');
+        expect(menuTexts).toContain('Suche in: Title · Unbenannte Spalte');
 
         // Multi-field count, record field fallback, status notices, and refusal notices all localize
         toolbar.writeSearch({fields: ['title', 'summary']});
         expect(scopeButton.text).toBe('Ausgewählte Felder (2)');
         toolbar.updateScopeMenu();
-        expect(scopeButton.menuList.items.some(item => item.text === 'Suche in: Title, Datensatzfeld: summary')).toBe(true);
+        expect(scopeButton.menuList.items.some(item => item.text === 'Suche in: Title · Datensatzfeld: summary')).toBe(true);
 
         toolbar.writeSearch({fields: ['summary']});
         expect(scopeButton.text).toBe('Datensatzfeld: summary');
