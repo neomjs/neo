@@ -3,7 +3,6 @@
 [class*="neo-theme-"] {
     --neo-watch-background-color                : var(--neo-color-background-canvas);
     --neo-watch-bar-background-color            : var(--neo-color-border-strong);
-    --neo-watch-bar-background-color-carried    : var(--neo-color-text-strong);
     --neo-watch-bar-background-color-selected   : var(--neo-color-text-strong);
     --neo-watch-bar-background-color-tied       : var(--neo-color-border-default);
     --neo-watch-breached-color                  : var(--neo-color-text-warning);
@@ -14,6 +13,7 @@
     --neo-watch-field-border-radius             : var(--neo-radius-medium);
     --neo-watch-future-background-color         : var(--neo-color-background-canvas);
     --neo-watch-hint-color                      : var(--neo-color-text-muted);
+    --neo-watch-kept-color                      : var(--neo-color-text-subtle);
     --neo-watch-mark-color                      : var(--neo-color-text-strong);
     --neo-watch-muted-color                     : var(--neo-color-text-muted);
     --neo-watch-pane-background-color           : var(--neo-color-background-surface);

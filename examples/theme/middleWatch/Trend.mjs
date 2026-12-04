@@ -34,6 +34,12 @@ class Trend extends Component {
          */
         limit_: null,
         /**
+         * When each reading was taken, in minutes on any clock. Without them the readings are spaced evenly.
+         * @member {Number[]|null} times_=null
+         * @reactive
+         */
+        times_: null,
+        /**
          * The readings, oldest first.
          * @member {Number[]|null} values_=null
          * @reactive
@@ -48,6 +54,16 @@ class Trend extends Component {
      * @protected
      */
     afterSetLimit(value, oldValue) {
+        this.draw()
+    }
+
+    /**
+     * Triggered after the times config got changed
+     * @param {Number[]|null} value
+     * @param {Number[]|null} oldValue
+     * @protected
+     */
+    afterSetTimes(value, oldValue) {
         this.draw()
     }
 
@@ -68,17 +84,19 @@ class Trend extends Component {
      */
     draw() {
         let me                                        = this,
-            {limit, values}                           = me,
+            {limit, times, values}                    = me,
             {bottom, height, left, right, top, width} = Trend.box,
             nodes                                     = [],
-            max, min, points, scale;
+            max, min, points, scale, span;
 
         if (values?.length > 1) {
             max    = Math.max(...values, limit ?? -Infinity);
             min    = Math.min(...values, limit ?? Infinity);
             scale  = value => max === min ? (top + bottom) / 2 : bottom - (value - min) / (max - min) * (bottom - top);
+            // A reading sits where its time puts it; without usable times the readings are spaced evenly
+            span   = times?.length === values.length ? times.at(-1) - times[0] : 0;
             points = values.map((value, index) => [
-                Math.round(left + index * (right - left) / (values.length - 1)),
+                Math.round(left + (span > 0 ? (times[index] - times[0]) / span : index / (values.length - 1)) * (right - left)),
                 Math.round(scale(value) * 10) / 10
             ]);
 

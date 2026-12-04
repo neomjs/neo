@@ -1,16 +1,15 @@
 /* Kept Knot on the Middle Watch. The pane you are in is the doorway: it steps up at night and its two jambs are
-   thread. The mark, the selected thread's edge and an open thread's bar are thread too. What was tied goes to ember
-   at night and to quiet ink on the day's paper. */
+   thread. The mark, the selected thread's edge and an open thread's bar are thread too. In the list a tied thread
+   goes quiet; where kept things are kept, they are ember at night and quiet ink on the day's paper. */
 :where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
     --neo-watch-bar-background-color         : color-mix(in srgb, var(--neo-color-border-accent) 62%, transparent);
     --neo-watch-bar-background-color-selected: var(--neo-color-text-accent);
-    --neo-watch-bar-background-color-tied    : color-mix(in srgb, var(--neo-color-border-accent) 28%, transparent);
     --neo-watch-hint-color                   : var(--neo-color-text-accent);
+    --neo-watch-kept-color                   : light-dark(var(--neo-color-text-subtle), color-mix(in srgb, var(--neo-color-text-accent) 70%, transparent));
     --neo-watch-mark-color                   : var(--neo-color-border-accent);
     --neo-watch-pane-background-color-lit    : var(--neo-color-background-surface-raised);
     --neo-watch-pane-border-inline-color-lit : var(--neo-color-border-accent);
     --neo-watch-pane-border-radius-lit       : var(--neo-radius-small);
     --neo-watch-pane-box-shadow-lit          : 0 0 var(--neo-space-5) light-dark(transparent, color-mix(in srgb, var(--neo-color-border-accent) 16%, transparent));
-    --neo-watch-thread-color-tied            : light-dark(var(--neo-color-text-subtle), color-mix(in srgb, var(--neo-color-text-accent) 70%, transparent));
     --neo-watch-thread-marker-color-selected : var(--neo-color-border-accent);
 }

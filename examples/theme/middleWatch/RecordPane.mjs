@@ -75,7 +75,7 @@ class RecordPane extends Pane {
                 }
             }, {
                 module        : NumberField,
-                bind          : {labelText: data => data.unit ? `Reading, ${data.unit}` : 'Reading'},
+                bind          : {labelText: data => data.unit ? `Reading (${data.unit})` : 'Reading'},
                 maxValue      : 1000,
                 minValue      : -100,
                 name          : 'reading',
@@ -94,7 +94,7 @@ class RecordPane extends Pane {
                 reference: 'field-heldBy'
             }, {
                 module        : NumberField,
-                bind          : {labelText: data => data.unit ? `Limit, ${data.unit}` : 'Limit'},
+                bind          : {labelText: data => data.unit ? `Limit (${data.unit})` : 'Limit'},
                 maxValue      : 1000,
                 minValue      : -100,
                 name          : 'limit',
@@ -137,7 +137,7 @@ class RecordPane extends Pane {
 
                     items: [{
                         module: Trend,
-                        bind  : {limit: 'limit', values: 'readings'}
+                        bind  : {limit: 'limit', times: 'readingAt', values: 'readings'}
                     }, {
                         module: Component,
                         bind  : {cls: data => data.breached ? ['mw-trend-last', 'mw-breached'] : ['mw-trend-last'], text: 'lastReading'}

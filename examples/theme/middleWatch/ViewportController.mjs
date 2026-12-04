@@ -103,7 +103,15 @@ class ViewportController extends ComponentController {
             }).reverse();
 
         if (thread.nextCheck) {
-            rows.unshift({breached: false, id: 'next', next: true, text: 'Next check', time: thread.nextCheck, value: ''})
+            rows.unshift({
+                breached: false,
+                id      : 'next',
+                next    : true,
+                // The relief reads at 04:00: a check the watch planned before that is due now
+                text : +WatchTimeline.at(thread.nextCheck) <= +WatchTimeline.at(me.getClock()) ? 'Next check, due' : 'Next check',
+                time : thread.nextCheck,
+                value: ''
+            })
         }
 
         return rows
@@ -134,7 +142,7 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Says which of the selected thread's values are open, and what a single one was before.
+     * @summary Says which of the selected thread's values are not kept yet, and what a single one was before.
      * @param {Neo.data.Record} thread
      * @returns {String}
      */
@@ -145,16 +153,12 @@ class ViewportController extends ComponentController {
             saved;
 
         if (edits.length < 1) {
-            return thread.state === 'tied' ? `Tied at ${thread.tiedAt}. Nothing open here.` : 'Nothing open here.'
+            return thread.state === 'tied' ? `Tied at ${thread.tiedAt}. Everything here is kept.` : 'Everything here is kept.'
         }
 
-        if (edits.length > 1) {
-            return `${edits.length} values open here: ${labels}`
-        }
+        saved = edits.length === 1 && edits[0] !== 'note' ? store.getSavedValue(thread, edits[0]) : null;
 
-        saved = store.getSavedValue(thread, edits[0]);
-
-        return `One value open here: ${labels}` + (saved == null || saved === '' || edits[0] === 'note' ? '' : `, was ${saved}`)
+        return `Not kept yet: ${labels}` + (saved == null || saved === '' ? '' : `, was ${saved}`)
     }
 
     /**
@@ -424,6 +428,7 @@ class ViewportController extends ComponentController {
             limit      : thread.limit,
             limitText  : thread.limit == null ? '' : `limit ${me.formatValue(thread.limit, thread.unit)}`,
             opened     : thread.opened,
+            readingAt  : readings.map(entry => +WatchTimeline.at(entry.time) / 60000),
             readings   : readings.map(entry => entry.value),
             trendLabel : readings.length > 0 ? `Readings since ${readings[0].time}` : '',
             unit       : thread.unit,

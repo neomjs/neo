@@ -202,6 +202,7 @@ class Viewport extends BaseViewport {
                 limitText  : '',
                 lit        : 'record',
                 opened     : '',
+                readingAt  : [],
                 readings   : [],
                 trendLabel : '',
                 unit       : '',

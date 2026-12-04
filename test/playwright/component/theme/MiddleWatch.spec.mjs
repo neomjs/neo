@@ -89,7 +89,7 @@ test('an edit stays open until its thread is tied', async ({page}) => {
 
     // The watch opens at 03:12 with one value changed and not kept yet
     await expect(page.locator('.mw-threads .neo-is-modified')).toHaveCount(1);
-    await expect(hint).toHaveText('One value open here: next check, was 04:10');
+    await expect(hint).toHaveText('Not kept yet: next check, was 04:10');
 
     // A grid cell
     await next.dblclick();
@@ -102,19 +102,19 @@ test('an edit stays open until its thread is tied', async ({page}) => {
     await expect(page.locator('.mw-record-title')).toHaveText('Fog bank ahead');
     await expect(field(page, 'nextCheck')).toHaveValue('03:40');
     await expect(page.locator('.mw-record .neo-is-dirty')).toHaveCount(1);
-    await expect(hint).toHaveText('One value open here: next check, was 03:30');
+    await expect(hint).toHaveText('Not kept yet: next check, was 03:30');
 
     // A form field
     await field(page, 'planned').fill('Fog signal at 1.5 nm');
     await expect(page.locator('.mw-record .neo-is-dirty')).toHaveCount(2);
-    await expect(hint).toHaveText('2 values open here: next check, planned');
+    await expect(hint).toHaveText('Not kept yet: next check, planned');
 
     await page.getByRole('button', {name: 'Tie this thread'}).click();
 
     await expect(fog).toHaveClass(/mw-tied/);
     await expect(fog.locator('.neo-is-modified')).toHaveCount(0);
     await expect(page.locator('.mw-record .neo-is-dirty')).toHaveCount(0);
-    await expect(hint).toHaveText('Tied at 03:12. Nothing open here.');
+    await expect(hint).toHaveText('Tied at 03:12. Everything here is kept.');
     await expect(page.locator('.mw-kept .neo-list-item')).toHaveCount(6);
     await expect(page.locator('.mw-kept .neo-list-item').first()).toHaveText('03:12Fog bank ahead');
     await expect(page.locator('.mw-pane .mw-count').first()).toHaveText('5 open · 2 carried over · 6 tied');
@@ -236,7 +236,7 @@ test('at phone width the desk stacks and a thread is still edited and tied', asy
     expect(await page.locator('.mw-threads').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
 
     await field(page, 'reading').fill('2.6');
-    await expect(page.locator('.mw-hint')).toHaveText('2 values open here: next check, reading');
+    await expect(page.locator('.mw-hint')).toHaveText('Not kept yet: next check, reading');
     await expect(page.locator('.mw-log .neo-list-item').nth(1)).toContainText('03:12Reading, under the limit');
 
     await page.getByRole('button', {name: 'Tie this thread'}).click();

@@ -186,6 +186,11 @@
         .neo-grid-row.neo-selected .neo-grid-cell[data-field="label"] {
             box-shadow: inset 2px 0 0 var(--neo-watch-thread-marker-color-selected);
         }
+
+        /* A header sits over its column's values: the two time columns read from the right */
+        .neo-grid-header-button:nth-child(n+3) {
+            justify-content: flex-end;
+        }
     }
 
     /* The thread's record */
@@ -408,13 +413,6 @@
                 top          : calc(50% - 4.5px);
             }
 
-            &.mw-bar-carried::before {
-                background   : var(--neo-watch-bar-background-color-carried);
-                border-radius: 0;
-                height       : 3px;
-                top          : calc(50% - 1.5px);
-            }
-
             &.mw-bar-tied::before {
                 background: var(--neo-watch-bar-background-color-tied);
             }
@@ -452,7 +450,7 @@
         .neo-list-item {
             align-items          : baseline;
             border-top           : 1px solid var(--neo-watch-rule-border-color-subtle);
-            color                : var(--neo-watch-thread-color-tied);
+            color                : var(--neo-watch-kept-color);
             cursor               : default;
             display              : grid;
             grid-template-columns: 22px 46px minmax(0, 1fr);
@@ -502,7 +500,18 @@
 
     .middle-watch .mw-threads {
         flex  : none;
-        height: 578px;
+        height: 612px;
+
+        /* An area's quiet sentence goes below its name */
+        .mw-area .neo-tree-content {
+            line-height: 14px;
+            white-space: normal;
+        }
+
+        .mw-quiet {
+            display    : block;
+            margin-left: 0;
+        }
     }
 
     .middle-watch .mw-record {
