@@ -407,14 +407,15 @@ class Row extends Component {
         if (!record) {
             // Only the record claim goes, never the `data` object: `rowId` identifies the pool
             // SLOT, which the row still is once its record is gone, and pooled updates need it.
-            // Row and cell selection state leaves with the record so hidden pool slots never
-            // match `.neo-selected` or report `aria-selected="true"`.
+            // Withdraw only what selection writers painted so hidden pool slots never match
+            // `.neo-selected` or report `aria-selected="true"` while renderer classes stay intact.
             // Staged either way — under `silent`, nothing below reaches the browser from here.
             let view               = gridContainer?.view,
                 selectionModel     = view?.selectionModel ?? null,
                 cellSelectionModel = view?.cellSelectionModel ?? null,
                 selectedCls        = selectionModel?.selectedCls,
-                selectedColCls     = selectionModel?.selectedColumnCellCls;
+                selectedColumns    = selectionModel?.selectedColumns,
+                selectedColCls     = selectionModel?.selectedColumnCellCls || 'neo-selected';
 
             delete vdom.data?.recordId;
             delete vdom['aria-selected'];
@@ -427,30 +428,12 @@ class Row extends Component {
             if (Array.isArray(vdom.cn)) {
                 for (let cell of vdom.cn) {
                     if (cell) {
-                        let cleared = Boolean(cellSelectionModel?.applyCellSelection(cell, null, cell.data?.field));
+                        let field = cell.data?.field;
 
-                        if (cell['aria-selected'] !== undefined) {
-                            delete cell['aria-selected'];
-                            cleared = true
-                        }
+                        cellSelectionModel?.applyCellSelection(cell, null, field);
 
-                        if (Array.isArray(cell.cls)) {
-                            let beforeLen = cell.cls.length;
-
-                            NeoArray.remove(cell.cls, 'neo-selected');
-                            selectedCls && NeoArray.remove(cell.cls, selectedCls);
-                            selectedColCls && NeoArray.remove(cell.cls, selectedColCls);
-
-                            if (cell.cls.length !== beforeLen) {
-                                cleared = true
-                            }
-                        }
-
-                        // Drop cached recordId only on cells whose selection state was cleared so
-                        // unselected hidden pool rows emit zero extra DOM deltas while cleared
-                        // selected cells re-project cleanly if the same record recycles back.
-                        if (cleared) {
-                            delete cell.data?.recordId
+                        if (Array.isArray(cell.cls) && selectedColumns?.includes(field)) {
+                            NeoArray.remove(cell.cls, selectedColCls)
                         }
                     }
                 }
