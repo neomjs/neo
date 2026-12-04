@@ -413,17 +413,12 @@ class Row extends Component {
             let view               = gridContainer?.view,
                 selectionModel     = view?.selectionModel ?? null,
                 cellSelectionModel = view?.cellSelectionModel ?? null,
-                selectedCls        = selectionModel?.selectedCls,
                 selectedColumns    = selectionModel?.selectedColumns,
                 selectedColCls     = selectionModel?.selectedColumnCellCls || 'neo-selected';
 
             delete vdom.data?.recordId;
-            delete vdom['aria-selected'];
 
-            if (Array.isArray(vdom.cls)) {
-                NeoArray.remove(vdom.cls, 'neo-selected');
-                selectedCls && NeoArray.remove(vdom.cls, selectedCls)
-            }
+            view?.rowSelectionModel ? view.rowSelectionModel.applyRowSelection(me, null) : delete vdom['aria-selected'];
 
             if (Array.isArray(vdom.cn)) {
                 for (let cell of vdom.cn) {

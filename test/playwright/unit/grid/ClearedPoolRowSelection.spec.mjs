@@ -4,13 +4,14 @@
  *
  * Each selection writer has its own test arm so base-vs-head receipts witness every path:
  * - RowModel default `'neo-selected'` and `aria-selected` (including clean recycle)
- * - RowModel custom `selectedCls`
+ * - RowModel custom `selectedCls`, withdrawn through `applyRowSelection(row, null)`, and a `getRowClass` class kept
  * - CellModel cell classes and `aria-selected` via `applyCellSelection(cell, null, field)`
  * - ColumnModel select-before-shrink and select-after-shrink (`updateColumns` record guard)
  * - Non-selection renderer classes preserved on cleared cells
  *
  * @see Neo.grid.Row#createVdom
  * @see Neo.selection.grid.BaseModel#applyCellSelection
+ * @see Neo.selection.grid.BaseModel#applyRowSelection
  * @see Neo.selection.grid.BaseModel#updateColumns
  */
 import {setup} from '../../setup.mjs';
@@ -50,7 +51,7 @@ const createStore = (count = 5) => Neo.create(Store, {
     model      : {fields: [{name: 'id', type: 'Integer'}, {name: 'col1', type: 'String'}, {name: 'col2', type: 'String'}]}
 });
 
-const createGrid = async (store, selectionModel = {module: RowModel}, columns = defaultColumns) => {
+const createGrid = async (store, selectionModel = {module: RowModel}, columns = defaultColumns, gridConfig = {}) => {
     const grid = Neo.create(GridContainer, {
         appName      : 'GridClearedPoolRowSelectionTest',
         columns,
@@ -59,7 +60,8 @@ const createGrid = async (store, selectionModel = {module: RowModel}, columns = 
         store,
         useInternalId: false,
         view         : {selectionModel},
-        width        : 400
+        width        : 400,
+        ...gridConfig
     });
 
     await grid.initVnode();
@@ -156,6 +158,68 @@ test.describe('Neo.grid.Row cleared pool slot selection cleanup', () => {
         expect(rowSlot.vdom.cls).not.toContain('custom-selected');
         expect(rowSlot.vdom.cls).not.toContain('neo-selected');
         expect(rowSlot.vdom['aria-selected']).toBeUndefined()
+    });
+
+    test('RowModel custom selectedCls: the clear withdraws the model\'s class and keeps a getRowClass class', async () => {
+        store = createStore(4);
+        grid  = await createGrid(store, {module: RowModel, selectedCls: 'custom-selected'}, defaultColumns, {
+            body: {getRowClass: () => ['neo-grid-row', 'neo-selected']}
+        });
+
+        grid.view.selectionModel.selectRow(3);
+        await grid.timeout(20);
+
+        const rowSlot = grid.body.getRow(store.get(3));
+        expect(rowSlot.vdom.cls, 'precondition: the model paints its class').toContain('custom-selected');
+        expect(rowSlot.vdom.cls, 'precondition: getRowClass gives the row neo-selected').toContain('neo-selected');
+
+        store.data = [{id: 1, col1: 'A1', col2: 'B1'}];
+        await grid.timeout(40);
+
+        expect(rowSlot.record).toBeNull();
+        expect(rowSlot.vdom.cls, 'the model withdraws its own class').not.toContain('custom-selected');
+        expect(rowSlot.vdom['aria-selected']).toBeUndefined();
+        expect(rowSlot.vdom.cls, 'a class from getRowClass is not the model\'s to withdraw').toContain('neo-selected')
+    });
+
+    // The model leaves while its record's slots wait for a deferred clear
+    test('a deferred pool clear withdraws a departed row model selection', async () => {
+        store = createStore(5);
+        grid  = await createGrid(store, {module: RowModel});
+
+        const bodies = [grid.bodyStart, grid.body],
+              record = store.get(4);
+
+        grid.view.selectionModel.selectRow(4);
+        await grid.timeout(20);
+
+        const slots = bodies.map(body => body.getRow(record));
+
+        for (const row of slots) expect(row.vdom.cls, 'precondition: the model paints the row').toContain('neo-selected');
+
+        // The existing in-flight guard holds the view data while the store is replaced
+        for (const body of bodies) body.isVdomUpdating = true;
+        store.data = [{id: 1, col1: 'A1', col2: 'B1'}];
+        await grid.timeout(20);
+
+        expect(store.get(4)).toBeFalsy();
+        for (const row of slots) expect(row.record, 'the slot still holds the departed record').toBe(record);
+
+        grid.view.selectionModel = null;
+
+        for (const body of bodies) {
+            body.isVdomUpdating = false;
+            body.createViewData(true)
+        }
+
+        await grid.timeout(40);
+
+        for (const row of slots) {
+            expect(row.record).toBeNull();
+            expect(row.vdom.style.display).toBe('none');
+            expect(row.vdom['aria-selected']).toBeUndefined();
+            expect(row.vdom.cls, 'the departed model withdrew its class').not.toContain('neo-selected')
+        }
     });
 
     test('CellModel: shrinking the store withdraws cell selection classes and aria-selected via applyCellSelection', async () => {

@@ -219,7 +219,8 @@ class BaseModel extends Model {
      *
      * Resolves each Record ID to its `Neo.grid.Row` within the given body and toggles the selection class
      * only when the state actually changed (O(1) VDOM traffic). The single View-owned model invokes this
-     * for each body, replacing the former per-body model fan-out.
+     * for each body, replacing the former per-body model fan-out. A record the store no longer holds resolves
+     * to the pooled row still showing it, so a model that leaves before a deferred clear drains withdraws its paint.
      *
      * @param {Neo.grid.Body} body
      * @param {Number[]|String[]} recordIds
@@ -236,13 +237,10 @@ class BaseModel extends Model {
             if (!processed.has(recordId)) {
                 processed.add(recordId);
                 record = store.get(recordId);
+                row    = record ? body.getRow(record) : body.items.find(item => item?.record && body.getRecordId(item.record) === recordId);
 
-                if (record) {
-                    row = body.getRow(record);
-
-                    if (row && me.applyRowSelection(row, record) && !silent) {
-                        row.update()
-                    }
+                if (row && me.applyRowSelection(row, record ?? row.record) && !silent) {
+                    row.update()
                 }
             }
         })
