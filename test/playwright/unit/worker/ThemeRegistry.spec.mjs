@@ -372,6 +372,21 @@ test.describe('Neo.worker.App theme registry', () => {
         })
     });
 
+    test('no window paints a theme, even one the app lists', async () => {
+        const report = await runCase(`
+            Neo.config.themes = ['neo-theme-light', 'neo-theme-neo-dark'];
+
+            report.paints = [
+                app.canPaintTheme(null, 'neo-theme-neo-dark'),
+                app.canPaintTheme(undefined, 'neo-theme-light'),
+                app.canPaintTheme('main', 'neo-theme-light')
+            ]
+        `);
+
+        // A component without a window holds its theme for the window it gets (Neo.component.Base#holdTheme)
+        expect(report).toEqual({paints: [false, false, true]})
+    });
+
     test('a window without themes boots no sheet and loads a theme at runtime; a blank first theme boots as before', async () => {
         const report = await runCase(`
             app.initWindowThemes('bare');

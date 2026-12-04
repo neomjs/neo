@@ -209,6 +209,42 @@ test.describe('ThemeSwitcher with themes loaded on demand', () => {
         expect(reveals).toEqual([])
     });
 
+    test('a new target ends the pending choice and its mark, on the trigger and in the menu', async () => {
+        const next = Neo.create(Container, {appName, theme: light, windowId}),
+              menu = Neo.create(ThemeSwitcher, {appName, target: viewport, themes: [light, dark, classic], windowId}),
+              busy = () => menu.menuList.getVdomRoot().cn.filter(row => row['aria-busy'] === 'true').length;
+
+        try {
+            await menu.menuListReady;
+
+            const choosing = menu.selectTheme(dark);
+
+            await settle();
+
+            expect(menu.loadingTheme).toBe(dark);
+            expect(busy(), 'the loading row is marked').toBe(1);
+
+            menu.target = next;
+
+            expect(menu.loadingTheme, 'the new target loads nothing').toBeNull();
+            expect(menu.vdom['aria-busy']).toBeFalsy();
+            expect(busy()).toBe(0);
+
+            held.loads[0].finish();
+            await choosing;
+
+            expect(viewport.theme, 'the old target keeps its theme').toBe(light);
+            expect(next.theme).toBe(light);
+            expect(menu.loadingTheme).toBeNull();
+            expect(menu.vdom['aria-busy']).toBeFalsy();
+            expect(busy()).toBe(0);
+            expect(reveals).toEqual([])
+        } finally {
+            menu.destroy();
+            next.destroy()
+        }
+    });
+
     test('a failed load keeps the painted choice, and choosing the theme again retries it', async () => {
         const choosing = switcher.selectTheme(dark);
 

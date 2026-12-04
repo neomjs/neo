@@ -183,7 +183,8 @@ class ThemeSwitcher extends Button {
     }
 
     /**
-     * @summary Follows the viewport's theme config without adding a second theme writer.
+     * @summary Follows the viewport's theme config without adding a second theme writer. A new target ends the
+     * choice pending on the old one, and its loading mark with it.
      * @protected
      */
     bindThemeTarget() {
@@ -195,6 +196,7 @@ class ThemeSwitcher extends Button {
             me.#releaseTheme?.();
             me.#host = host;
             me.#request++;
+            me.loadingTheme = null;
             me.#releaseTheme = host ? me.observeConfig(host, 'theme', () => me.syncPresentation()) : null
         }
 

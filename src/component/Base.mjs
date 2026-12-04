@@ -1290,7 +1290,8 @@ class Component extends Abstract {
         super.afterSetWindowId(value, oldValue);
 
         let me         = this,
-            controller = me.controller;
+            controller = me.controller,
+            intent     = me.#themeIntent;
 
         if (controller) {
             controller.windowId = value
@@ -1307,8 +1308,16 @@ class Component extends Abstract {
             me.registerNativeDragZone()
         }
 
-        // A held theme write that waited for a window, or loads for the one this component left, loads in this one
-        value && me.#themeIntent?.auto && me.loadThemeIntent(me.#themeIntent)
+        // A held write that waited for a window, or loads for the one this component left, now serves this one: it
+        // commits at once when this window paints its theme, before the adopting container's next update.
+        // A container's write waits for the load, since the adoption batch that delivers the window sends its own
+        if (value && intent?.auto) {
+            if (!intent.fromParent && me.canPaintTheme(intent.theme)) {
+                me.theme = intent.theme
+            } else {
+                me.loadThemeIntent(intent)
+            }
+        }
     }
 
     /**

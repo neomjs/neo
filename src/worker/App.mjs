@@ -185,15 +185,16 @@ class App extends Base {
      *
      * The barrier holds every mount and update until its requests settle, and a class requests behind it before its
      * first instance mounts, so nothing paints before those sheets are in. A runtime load holds no paint
-     * ({@link #loadThemeFiles}): its theme fails this until its sheets are in.
-     * @param {String} windowId
-     * @param {String} theme
+     * ({@link #loadThemeFiles}): its theme fails this until its sheets are in. No window paints anything: a
+     * component without one holds its theme for the window it gets, whatever the app lists.
+     * @param {String|null} windowId
+     * @param {String}      theme
      * @returns {Boolean}
      */
     canPaintTheme(windowId, theme) {
         let me = this;
 
-        return me.getWindowThemes(windowId).includes(theme) &&
+        return windowId != null && me.getWindowThemes(windowId).includes(theme) &&
             [...me.themeRegistry.get(windowId) || []].every(([mapClassName, entries]) =>
                 me.getThemeFolders(mapClassName, [theme]).every(folder => {
                     let entry = entries.get(folder);

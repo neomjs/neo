@@ -7,9 +7,10 @@ const appName   = 'ComponentThemeHoldTest',
       light     = 'neo-theme-neo-light',
       windowId  = 1;
 
+// The app lists Dark, so a component without a window could only take it from the global list
 setup({
     appConfig: {name: appName},
-    neoConfig: {themes: [light]}
+    neoConfig: {themes: [light, dark]}
 });
 
 import {test, expect}   from '@playwright/test';
@@ -141,24 +142,39 @@ test.describe('Neo.component.Base — a theme write waits until its window can p
         expect(item.cls).toContain(dark)
     });
 
-    test('a component without a window waits with a theme its app lacks until a container gives it one', async () => {
+    test('a component without a window holds a theme its app lists until its first window loads it', async () => {
         root = Neo.create(Container, {appName, theme: light, windowId});
 
         const component = Neo.create(Component, {appName, theme: dark});
 
-        expect(component.theme, 'the write waits').not.toBe(dark);
+        expect(component.theme, 'the write waits, though the app lists Dark').not.toBe(dark);
         expect(held.loads, 'with no window to load into').toEqual([]);
 
         root.add(component);
 
-        expect(held.loads.map(load => [load.windowId, load.theme])).toEqual([[windowId, dark]]);
+        expect(held.loads.map(load => [load.windowId, load.theme]), 'one load, in its destination').toEqual([[windowId, dark]]);
+        expect(component.theme).not.toBe(dark);
         expect(component.getTheme(), 'it paints its container\'s theme meanwhile').toBe(light);
 
         held.loads[0].finish();
         await settle();
 
-        expect(component.theme).toBe(dark);
+        expect(component.theme, 'and commits once the load is in').toBe(dark);
         expect(component.cls).toContain(dark)
+    });
+
+    test('a component without a window commits its held theme on adoption into a window that paints it', () => {
+        root = Neo.create(Container, {appName, theme: light, windowId});
+
+        const component = Neo.create(Component, {appName, theme: classic});
+
+        expect(component.theme).not.toBe(classic);
+
+        root.add(component);
+
+        expect(component.theme, 'at once, before the container updates').toBe(classic);
+        expect(component.cls).toContain(classic);
+        expect(held.loads).toEqual([])
     });
 
     test('a container\'s theme waiting on an item commits as the container\'s, so the item keeps following it', async () => {
@@ -239,11 +255,11 @@ test.describe('Neo.component.Base#loadTheme — the caller commits the theme', (
         expect(await retry).toBe(true)
     });
 
-    test('answers for a component without a window whether it can paint the theme, since it has nothing to load into', async () => {
+    test('resolves false for a component without a window, which has nothing to load into', async () => {
         const component = Neo.create(Component, {appName});
 
         try {
-            expect(await component.loadTheme(light)).toBe(true);
+            expect(await component.loadTheme(light)).toBe(false);
             expect(await component.loadTheme(dark)).toBe(false);
             expect(held.loads).toEqual([])
         } finally {
