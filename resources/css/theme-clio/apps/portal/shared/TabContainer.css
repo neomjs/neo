@@ -1,7 +1,7 @@
-/* Tabs are the voice on the cloth; the chosen one is underlined in lamplight. */
+/* Tabs are the voice on the cloth: a band one veil off the canvas, the chosen tab underlined in lamplight. */
 :where(.neo-theme-clio-light, .neo-theme-clio-dark) {
     --neo-portal-tab-color                     : var(--neo-color-text-default);
     --neo-portal-tab-color-pressed             : var(--neo-color-text-strong);
     --neo-portal-tab-indicator-background-color: var(--neo-color-border-brand);
-    --neo-portal-tab-toolbar-background-color  : var(--neo-color-background-canvas);
+    --neo-portal-tab-toolbar-background-color  : var(--neo-color-background-neutral-hover);
 }
