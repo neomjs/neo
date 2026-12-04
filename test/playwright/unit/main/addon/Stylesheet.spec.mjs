@@ -345,11 +345,13 @@ test.describe('Neo.main.addon.Stylesheet requests each sheet once per resolved U
         let failed = false;
 
         const requested = [],
-              instance  = createInstance(({href}) => {
+              instance  = createInstance(({href, removeOnError}) => {
                   requested.push(href);
 
                   if (!failed && href.includes('/theme-neo/')) {
                       failed = true;
+                      // as Chromium does: the failed link's empty sheet stays listed unless the link is removed
+                      removeOnError || listSheet(href);
                       return Promise.reject(new Error(`Stylesheet failed to load: ${href}`))
                   }
 

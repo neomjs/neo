@@ -344,4 +344,44 @@ test.describe('Stylesheet theme-map loading and layered setCssVariable', () => {
 
         expect(actual).toEqual({found: true, relative: true, buttonLinks: 1})
     });
+
+    test('a failed sheet leaves nothing that counts as loaded: both callers reject, and one retry loads it into a fresh link', async ({page}) => {
+        let requests = 0;
+
+        // Chromium keeps an empty sheet listed for a `<link>` whose response failed, so a retry can only load the
+        // CSS when the loader's own failed link is gone
+        await page.route('**/neo-retry-probe.css', route => {
+            requests++;
+
+            return route.fulfill({
+                body       : requests === 1 ? '' : ':root {--neo-retry-probe: loaded}',
+                contentType: 'text/css',
+                headers    : {'Cache-Control': 'no-store'},
+                status     : requests === 1 ? 404 : 200
+            })
+        });
+        await page.goto('test/playwright/component/apps/empty-viewport/index.html');
+        await expect(page.locator('#component-test-viewport')).toBeAttached();
+
+        const actual = await page.evaluate(async () => {
+            const {Stylesheet} = Neo.main.addon,
+                  href         = new URL('neo-retry-probe.css', document.baseURI).href,
+                  links        = () => [...document.querySelectorAll('link[rel="stylesheet"]')].filter(link => link.href === href).length,
+                  // two spellings of one URL, as two callers would request it
+                  first        = await Promise.allSettled([Stylesheet.loadStyleSheet(href), Stylesheet.loadStyleSheet('neo-retry-probe.css')]),
+                  afterFailure = {listed: Stylesheet.hasStyleSheet(href), links: links()};
+
+            await Stylesheet.loadStyleSheet(href);
+
+            return {
+                afterFailure,
+                first   : first.map(result => result.status),
+                links   : links(),
+                property: getComputedStyle(document.documentElement).getPropertyValue('--neo-retry-probe').trim()
+            }
+        });
+
+        expect(actual).toEqual({afterFailure: {listed: false, links: 0}, first: ['rejected', 'rejected'], links: 1, property: 'loaded'});
+        expect(requests).toBe(2)
+    });
 });

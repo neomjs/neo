@@ -127,13 +127,15 @@ class Stylesheet extends Base {
 
     /**
      * Use either name for a neo theme (e.g. 'neo-theme-dark.css') or pass a href
-     * @param {Object} data
-     * @param {String} [data.name]
-     * @param {String} [data.id]
-     * @param {String} [data.href]
+     * @param {Object}  data
+     * @param {String}  [data.name]
+     * @param {String}  [data.id]
+     * @param {String}  [data.href]
+     * @param {Boolean} [data.removeOnError=false] Removes the `<link>` when its load fails: a browser can keep listing
+     * the failed link's empty sheet, which would make its URL look loaded
      * @returns {Promise<void>}
      */
-    async createStyleSheet({name, id, href}) {
+    async createStyleSheet({name, id, href, removeOnError=false}) {
         if (!name && !href) {
             throw new Error('createStyleSheet: you need to either pass a name or a href')
         }
@@ -154,7 +156,10 @@ class Stylesheet extends Base {
                 link.id = id
             }
 
-            link.addEventListener('error', function() {reject(new Error(`Stylesheet failed to load: ${url}`))})
+            link.addEventListener('error', function() {
+                removeOnError && link.remove();
+                reject(new Error(`Stylesheet failed to load: ${url}`))
+            })
             link.addEventListener('load',  function() {resolve()})
 
             document.head.appendChild(link)
@@ -251,7 +256,7 @@ class Stylesheet extends Base {
                 return Promise.resolve()
             }
 
-            request = me.createStyleSheet({href}).finally(() => pending.delete(url));
+            request = me.createStyleSheet({href, removeOnError: true}).finally(() => pending.delete(url));
             pending.set(url, request)
         }
 
