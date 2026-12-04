@@ -1,12 +1,12 @@
-import {parse}                                   from 'acorn';
-import {program}                                 from 'commander';
-import fg                                        from 'fast-glob';
-import {spawnSync}                               from 'node:child_process';
-import {existsSync, readFileSync, writeFileSync} from 'node:fs';
-import path                                      from 'node:path';
-import process                                   from 'node:process';
-import {fileURLToPath}                           from 'node:url';
-import isEntryModule                             from './isEntryModule.mjs';
+import {parse}                                              from 'acorn';
+import {program}                                            from 'commander';
+import fg                                                   from 'fast-glob';
+import {spawnSync}                                          from 'node:child_process';
+import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import path                                                 from 'node:path';
+import process                                              from 'node:process';
+import {fileURLToPath}                                      from 'node:url';
+import isEntryModule                                        from './isEntryModule.mjs';
 
 const __filename = fileURLToPath(import.meta.url),
       __dirname  = path.dirname(__filename),
@@ -15,6 +15,43 @@ const __filename = fileURLToPath(import.meta.url),
 export const BASELINE_RELATIVE_PATH = 'buildScripts/util/file-size-baseline.json';
 export const DEFAULT_SCAN_ROOTS      = ['src', 'apps', 'examples', 'buildScripts'];
 export const DEFAULT_THRESHOLDS      = Object.freeze({target: 1_000, yellow: 1_500, red: 2_000});
+
+/**
+ * @summary Validates and normalizes comma-separated or arrayed repo-relative guarded directory roots.
+ * @param {String|String[]} input Raw roots flag value or list.
+ * @returns {String[]} Deduplicated POSIX repo-relative roots.
+ */
+export function parseScanRoots(input) {
+    const raw = Array.isArray(input) ? input : String(input ?? '').split(',');
+
+    if (raw.length === 0) {
+        throw new Error('scan roots must be a non-empty list of repo-relative directory names.')
+    }
+
+    const roots = [],
+          seen  = new Set();
+
+    raw.forEach(entry => {
+        const trimmed = String(entry).trim(),
+              root    = trimmed.replace(/\/+$/u, '');
+
+        if (!root
+            || path.posix.isAbsolute(root)
+            || root.includes('\\')
+            || path.posix.normalize(root) !== root
+            || root === '.'
+            || root.split('/').includes('..')) {
+            throw new Error(`invalid scan root "${entry}": roots must be non-empty repo-relative POSIX paths.`)
+        }
+
+        if (!seen.has(root)) {
+            seen.add(root);
+            roots.push(root)
+        }
+    });
+
+    return roots
+}
 
 /**
  * @summary Reports whether a path belongs to the code-line guard population.
@@ -99,22 +136,24 @@ export function measureSource(source, file = '<memory>') {
 /**
  * @summary Reports whether a declaration path is canonical, in-scope, and repository-relative.
  * @param {String} file Candidate path.
+ * @param {String[]} [roots=DEFAULT_SCAN_ROOTS] Guarded directory roots.
  * @returns {Boolean}
  */
-function isSafeDeclarationPath(file) {
+function isSafeDeclarationPath(file, roots = DEFAULT_SCAN_ROOTS) {
     return !path.posix.isAbsolute(file)
         && !file.includes('\\')
         && path.posix.normalize(file) === file
         && !file.split('/').includes('..')
-        && isInScopePath(file)
+        && isInScopePath(file, roots)
 }
 
 /**
  * @summary Parses exact per-path growth declarations without grading their prose reason.
  * @param {String} body Pull-request body text.
+ * @param {String[]} [roots=DEFAULT_SCAN_ROOTS] Guarded directory roots.
  * @returns {{declarations: Map<String, String>, malformed: String[], duplicates: String[]}}
  */
-export function parseGrowthDeclarations(body) {
+export function parseGrowthDeclarations(body, roots = DEFAULT_SCAN_ROOTS) {
     const declarations = new Map(),
           malformed    = [],
           duplicates   = [];
@@ -126,7 +165,7 @@ export function parseGrowthDeclarations(body) {
 
         const match = /^[ \t]*size-guard-growth:[ \t]+(\S+)[ \t]+—[ \t]+(\S(?:.*\S)?)[ \t]*$/u.exec(line);
 
-        if (!match || !isSafeDeclarationPath(match[1])) {
+        if (!match || !isSafeDeclarationPath(match[1], roots)) {
             malformed.push(line);
             return
         }
@@ -169,9 +208,10 @@ function getBand(codeLines, thresholds) {
  * @summary Validates that a baseline is a path-to-positive-integer object in guard scope.
  * @param {Object} baseline Candidate baseline.
  * @param {String} label Diagnostic owner.
+ * @param {String[]} [roots=DEFAULT_SCAN_ROOTS] Guarded directory roots.
  * @returns {String[]} Validation failures.
  */
-function validateBaseline(baseline, label) {
+function validateBaseline(baseline, label, roots = DEFAULT_SCAN_ROOTS) {
     if (!baseline || Array.isArray(baseline) || typeof baseline !== 'object') {
         return [`${label} must be a JSON object keyed by repo-relative .mjs path.`]
     }
@@ -179,7 +219,7 @@ function validateBaseline(baseline, label) {
     return Object.entries(baseline).flatMap(([file, value]) => {
         const errors = [];
 
-        isInScopePath(file) || errors.push(`${label} contains out-of-scope path ${file}.`);
+        isInScopePath(file, roots) || errors.push(`${label} contains out-of-scope path ${file}.`);
         Number.isInteger(value) && value > 0 || errors.push(`${label}[${file}] must be a positive integer.`);
 
         return errors
@@ -207,15 +247,19 @@ function validateBaseline(baseline, label) {
  * that branch would let a pull request delete a baselined file and silently orphan its row — trading
  * a real guard for a rare transitional block.
  * @param {{target: Number, yellow: Number, red: Number}} options.thresholds Threshold inputs.
+ * @param {String[]} [options.roots=DEFAULT_SCAN_ROOTS] Guarded directory roots.
+ * @param {String} [options.baselinePath=BASELINE_RELATIVE_PATH] Repo-relative baseline path for diagnostics.
  * @returns {{rows: Object[], violations: Object[], unusedDeclarations: String[], malformedDeclarations: String[], monotonicityEvaluated: Boolean}}
  */
 export function evaluateMeasurements({
     measurements,
     baseBaseline = {},
+    baselinePath = BASELINE_RELATIVE_PATH,
     changedFiles = null,
     headBaseline = {},
     declarations = parseGrowthDeclarations(''),
     compareBase  = true,
+    roots        = DEFAULT_SCAN_ROOTS,
     thresholds   = DEFAULT_THRESHOLDS
 }) {
     const parsedDeclarations = declarations instanceof Map
@@ -223,8 +267,8 @@ export function evaluateMeasurements({
               : declarations,
           declared          = parsedDeclarations.declarations || new Map(),
           usedDeclarations  = new Set(),
-          violations        = validateBaseline(headBaseline, 'HEAD baseline')
-              .map(reason => ({file: BASELINE_RELATIVE_PATH, reason})),
+          violations        = validateBaseline(headBaseline, 'HEAD baseline', roots)
+              .map(reason => ({file: baselinePath, reason})),
           rows              = [],
           files             = [...new Set([
               ...Object.keys(measurements || {}),
@@ -233,8 +277,8 @@ export function evaluateMeasurements({
           ])].sort();
 
     if (compareBase) {
-        validateBaseline(baseBaseline, 'base baseline')
-            .forEach(reason => violations.push({file: BASELINE_RELATIVE_PATH, reason}))
+        validateBaseline(baseBaseline, 'base baseline', roots)
+            .forEach(reason => violations.push({file: baselinePath, reason}))
     }
 
     const fail = (file, reason) => violations.push({file, reason});
@@ -377,9 +421,10 @@ export function reconcileBaseline({measurements, thresholds = DEFAULT_THRESHOLDS
  * @summary Reads and validates a JSON baseline from disk.
  * @param {String} absolutePath Absolute file path.
  * @param {String} label Diagnostic owner.
+ * @param {String[]} [roots=DEFAULT_SCAN_ROOTS] Guarded directory roots.
  * @returns {Object<String, Number>}
  */
-function readBaselineFile(absolutePath, label) {
+function readBaselineFile(absolutePath, label, roots = DEFAULT_SCAN_ROOTS) {
     let baseline;
 
     try {
@@ -388,7 +433,7 @@ function readBaselineFile(absolutePath, label) {
         throw new Error(`Could not read ${label} at ${absolutePath}: ${error.message}`)
     }
 
-    const errors = validateBaseline(baseline, label);
+    const errors = validateBaseline(baseline, label, roots);
 
     if (errors.length > 0) {
         throw new Error(errors.join('\n'))
@@ -401,11 +446,14 @@ function readBaselineFile(absolutePath, label) {
  * @summary Reads a baseline blob from a git ref without checking it out.
  * @param {String} ref Git comparison ref.
  * @param {String} relativePath Repo-relative baseline path.
+ * @param {Object} [options]
+ * @param {String} [options.repoRoot] Target repository root.
+ * @param {String[]} [options.roots=DEFAULT_SCAN_ROOTS] Guarded directory roots.
  * @returns {{baseline: Object<String, Number>, exists: Boolean}}
  */
-function readBaselineAtRef(ref, relativePath) {
+function readBaselineAtRef(ref, relativePath, {repoRoot: targetRepoRoot = repoRoot, roots = DEFAULT_SCAN_ROOTS} = {}) {
     const refResult = spawnSync('git', ['rev-parse', '--verify', `${ref}^{commit}`], {
-        cwd     : repoRoot,
+        cwd     : targetRepoRoot,
         encoding: 'utf8'
     });
 
@@ -414,13 +462,13 @@ function readBaselineAtRef(ref, relativePath) {
     }
 
     const result = spawnSync('git', ['show', `${ref}:${relativePath}`], {
-        cwd     : repoRoot,
+        cwd     : targetRepoRoot,
         encoding: 'utf8'
     });
 
     if (result.status !== 0) {
         const treeResult = spawnSync('git', ['ls-tree', '-r', '--name-only', ref, '--', relativePath], {
-            cwd     : repoRoot,
+            cwd     : targetRepoRoot,
             encoding: 'utf8'
         });
 
@@ -443,7 +491,7 @@ function readBaselineAtRef(ref, relativePath) {
         throw new Error(`Base baseline at ${ref}:${relativePath} is invalid JSON: ${error.message}`)
     }
 
-    const errors = validateBaseline(baseline, 'base baseline');
+    const errors = validateBaseline(baseline, 'base baseline', roots);
 
     if (errors.length > 0) {
         throw new Error(errors.join('\n'))
@@ -455,11 +503,14 @@ function readBaselineAtRef(ref, relativePath) {
 /**
  * @summary Selects in-scope files changed against a git base.
  * @param {String} ref Git comparison ref.
+ * @param {Object} [options]
+ * @param {String} [options.repoRoot] Target repository root.
+ * @param {String[]} [options.roots=DEFAULT_SCAN_ROOTS] Guarded directory roots.
  * @returns {String[]}
  */
-function changedFilesAtRef(ref) {
+function changedFilesAtRef(ref, {repoRoot: targetRepoRoot = repoRoot, roots = DEFAULT_SCAN_ROOTS} = {}) {
     const result = spawnSync('git', ['diff', '--name-only', '--diff-filter=d', `${ref}...HEAD`], {
-        cwd     : repoRoot,
+        cwd     : targetRepoRoot,
         encoding: 'utf8'
     });
 
@@ -467,17 +518,18 @@ function changedFilesAtRef(ref) {
         throw new Error(`Could not diff ${ref}...HEAD: ${result.stderr.trim()}`)
     }
 
-    return result.stdout.split('\n').map(file => file.trim()).filter(file => isInScopePath(file))
+    return result.stdout.split('\n').map(file => file.trim()).filter(file => isInScopePath(file, roots))
 }
 
 /**
  * @summary Measures selected existing files and preserves explicit missing paths for deletion checks.
  * @param {String[]} files Repo-relative paths.
+ * @param {String} [targetRepoRoot] Target repository root.
  * @returns {Object<String, Object>}
  */
-function measureFiles(files) {
+function measureFiles(files, targetRepoRoot = repoRoot) {
     return Object.fromEntries(files.flatMap(file => {
-        const absolutePath = path.resolve(repoRoot, file);
+        const absolutePath = path.resolve(targetRepoRoot, file);
 
         if (!existsSync(absolutePath)) {
             return []
@@ -531,6 +583,8 @@ async function main() {
         .argument('[files...]', 'Specific repo-relative .mjs files. Omitted means changed-vs-base or the whole guarded tree.')
         .option('-b, --base <ref>', 'Compare the HEAD baseline and changed files against this git ref.')
         .option('--baseline <path>', 'Repo-relative HEAD baseline path.', BASELINE_RELATIVE_PATH)
+        .option('--repo-root <path>', 'Target repository root for git, globbing, and relative paths.')
+        .option('--roots <dirs>', 'Comma-separated repo-relative guarded directory roots.')
         .option('--pr-body-file <path>', 'File containing the current pull-request body. Omitted means no growth hatch.')
         .option('--fix', 'Rewrite the HEAD baseline to measured over-target counts.', false)
         .option('--target <lines>', 'Target code-line ceiling.', value => Number(value), DEFAULT_THRESHOLDS.target)
@@ -540,9 +594,8 @@ async function main() {
 
     program.parse(process.argv);
 
-    const options      = program.opts(),
-          thresholds   = {target: options.target, yellow: options.yellow, red: options.red},
-          baselinePath = path.resolve(repoRoot, options.baseline);
+    const options    = program.opts(),
+          thresholds = {target: options.target, yellow: options.yellow, red: options.red};
 
     if (![thresholds.target, thresholds.yellow, thresholds.red].every(Number.isInteger)
         || thresholds.target < 1 || thresholds.yellow <= thresholds.target || thresholds.red <= thresholds.yellow) {
@@ -551,36 +604,46 @@ async function main() {
     }
 
     try {
-        let headBaseline = readBaselineFile(baselinePath, 'HEAD baseline'),
+        const targetRepoRoot = options.repoRoot ? path.resolve(process.cwd(), options.repoRoot) : repoRoot,
+              scanRoots      = options.roots !== undefined ? parseScanRoots(options.roots) : DEFAULT_SCAN_ROOTS,
+              baselinePath   = path.resolve(targetRepoRoot, options.baseline);
+
+        if (!existsSync(targetRepoRoot)) {
+            throw new Error(`target repo root does not exist: ${targetRepoRoot}`)
+        }
+
+        let headBaseline = options.fix && !existsSync(baselinePath)
+                ? {}
+                : readBaselineFile(baselinePath, 'HEAD baseline', scanRoots),
             baseBaseline = {},
             changedFiles = null,
             compareBase  = false,
             selected;
 
         if (options.base) {
-            const baseState = readBaselineAtRef(options.base, options.baseline);
+            const baseState = readBaselineAtRef(options.base, options.baseline, {repoRoot: targetRepoRoot, roots: scanRoots});
 
             baseBaseline = baseState.baseline;
             compareBase  = baseState.exists;
             // Captured before the union below folds the baselines in: after that, `selected` is the
             // measurement population and no longer says which paths this change actually touched.
-            changedFiles = compareBase ? new Set(changedFilesAtRef(options.base)) : null;
-            selected     = compareBase
-                ? changedFilesAtRef(options.base)
-                : await fg(DEFAULT_SCAN_ROOTS.map(root => `${root}/**/*.mjs`), {
+            const diffFiles = compareBase ? changedFilesAtRef(options.base, {repoRoot: targetRepoRoot, roots: scanRoots}) : null;
+            changedFiles    = diffFiles ? new Set(diffFiles) : null;
+            selected        = diffFiles
+                ?? await fg(scanRoots.map(root => `${root}/**/*.mjs`), {
                     absolute : false,
-                    cwd      : repoRoot,
+                    cwd      : targetRepoRoot,
                     dot      : false,
                     onlyFiles: true,
                     unique   : true,
                     ignore   : ['**/node_modules/**']
                 })
         } else if (program.args.length > 0) {
-            selected = program.args.filter(file => isInScopePath(file))
+            selected = program.args.filter(file => isInScopePath(file, scanRoots))
         } else {
-            selected = await fg(DEFAULT_SCAN_ROOTS.map(root => `${root}/**/*.mjs`), {
+            selected = await fg(scanRoots.map(root => `${root}/**/*.mjs`), {
                 absolute : false,
-                cwd      : repoRoot,
+                cwd      : targetRepoRoot,
                 dot      : false,
                 onlyFiles: true,
                 unique   : true,
@@ -594,25 +657,28 @@ async function main() {
             ...(compareBase ? Object.keys(baseBaseline) : [])
         ])].sort();
 
-        const measurements = measureFiles(selected),
-              body         = options.prBodyFile ? readFileSync(path.resolve(repoRoot, options.prBodyFile), 'utf8') : '',
-              declarations = parseGrowthDeclarations(body);
+        const measurements = measureFiles(selected, targetRepoRoot),
+              body         = options.prBodyFile ? readFileSync(path.resolve(targetRepoRoot, options.prBodyFile), 'utf8') : '',
+              declarations = parseGrowthDeclarations(body, scanRoots);
 
         if (options.fix) {
             headBaseline = reconcileBaseline({measurements, thresholds});
+            mkdirSync(path.dirname(baselinePath), {recursive: true});
             writeFileSync(baselinePath, JSON.stringify(headBaseline, null, 4) + '\n')
         }
 
         const result = evaluateMeasurements({
             measurements,
             baseBaseline,
+            baselinePath: options.baseline,
             changedFiles,
             headBaseline,
             declarations,
             compareBase,
+            roots       : scanRoots,
             thresholds
         }),
-              explicitFiles = new Set(program.args.filter(file => isInScopePath(file))),
+              explicitFiles = new Set(program.args.filter(file => isInScopePath(file, scanRoots))),
               reportRows    = result.rows.filter(row => row.verdict === 'fail'
                   || (row.codeLines ?? 0) > thresholds.target
                   || explicitFiles.has(row.file));
