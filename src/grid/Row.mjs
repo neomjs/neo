@@ -407,8 +407,38 @@ class Row extends Component {
         if (!record) {
             // Only the record claim goes, never the `data` object: `rowId` identifies the pool
             // SLOT, which the row still is once its record is gone, and pooled updates need it.
+            // Row and cell selection state leaves with the record so hidden pool slots never
+            // match `.neo-selected` or report `aria-selected="true"`.
             // Staged either way — under `silent`, nothing below reaches the browser from here.
+            let view               = gridContainer?.view,
+                selectionModel     = view?.selectionModel ?? null,
+                cellSelectionModel = view?.cellSelectionModel ?? null,
+                selectedCls        = selectionModel?.selectedCls,
+                selectedColCls     = selectionModel?.selectedColumnCellCls;
+
             delete vdom.data?.recordId;
+            delete vdom['aria-selected'];
+
+            if (Array.isArray(vdom.cls)) {
+                NeoArray.remove(vdom.cls, 'neo-selected');
+                selectedCls && NeoArray.remove(vdom.cls, selectedCls)
+            }
+
+            if (Array.isArray(vdom.cn)) {
+                for (let cell of vdom.cn) {
+                    if (cell) {
+                        cellSelectionModel?.applyCellSelection(cell, null, cell.data?.field);
+                        delete cell.data?.recordId;
+                        delete cell['aria-selected'];
+
+                        if (Array.isArray(cell.cls)) {
+                            NeoArray.remove(cell.cls, 'neo-selected');
+                            selectedCls && NeoArray.remove(cell.cls, selectedCls);
+                            selectedColCls && NeoArray.remove(cell.cls, selectedColCls)
+                        }
+                    }
+                }
+            }
 
             vdom.style = {display: 'none'};
             silent ? (gridBody && (gridBody.hasSilentVdomChanges = true)) : me.update();

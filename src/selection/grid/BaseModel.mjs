@@ -115,7 +115,7 @@ class BaseModel extends Model {
     applyCellSelection(cell, record, dataField) {
         let me      = this,
             applied = me.#cellCls.get(cell),
-            cls     = me.isSelectedCell(record, dataField) ? [me.selectedCls, ...me.getCellCls(record, dataField)] : null,
+            cls     = record && me.isSelectedCell(record, dataField) ? [me.selectedCls, ...me.getCellCls(record, dataField)] : null,
             added;
 
         // The early return compares the wanted answer, which keeps an unchanged cell out of the update; only
