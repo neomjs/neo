@@ -1,0 +1,123 @@
+import BaseViewport       from '../../../src/container/Viewport.mjs';
+import Component          from '../../../src/component/Base.mjs';
+import Container          from '../../../src/container/Base.mjs';
+import Deposits           from './Deposits.mjs';
+import GridContainer      from '../../../src/grid/Container.mjs';
+import Slip               from './Slip.mjs';
+import StateProvider      from '../../../src/state/Provider.mjs';
+import ThemeSwitcher      from '../../../src/button/ThemeSwitcher.mjs';
+import ViewportController from './ViewportController.mjs';
+
+/**
+ * @summary The Seed Library: a ledger of deposits, the slips that came back, and one rule, colour is kept for what
+ * happens.
+ *
+ * At rest the page is ink on paper by day and paper on ink at night; a returned slip is found by its weight. Opening
+ * one shows its failing fields in the danger role. A deposit lands under the grid's change mark: its Status reads
+ * Deposited in the success role until the visitor's next act, and a toast confirms it. Every colour is a theme role,
+ * read by the Engine's form fields, grid and toast and by one landed class. Below 760px the slip stacks above the
+ * ledger.
+ * @class Neo.examples.theme.seedLibrary.Viewport
+ * @extends Neo.container.Viewport
+ */
+class Viewport extends BaseViewport {
+    static config = {
+        /**
+         * @member {String} className='Neo.examples.theme.seedLibrary.Viewport'
+         * @protected
+         */
+        className: 'Neo.examples.theme.seedLibrary.Viewport',
+        /**
+         * @member {String[]} cls=['seed-library']
+         */
+        cls: ['seed-library'],
+        /**
+         * @member {Neo.controller.Component} controller=ViewportController
+         */
+        controller: ViewportController,
+        /**
+         * The head, the ledger beside the slip, and the tally
+         * @member {Object[]} items
+         */
+        items: [{
+            module: Container,
+            cls   : ['seed-library-head'],
+            layout: 'base',
+
+            items: [{
+                module: Container,
+                layout: 'base',
+
+                items: [{
+                    module: Component,
+                    tag   : 'h1',
+                    text  : 'Seed Library'
+                }, {
+                    module: Component,
+                    cls   : ['seed-library-rule'],
+                    text  : 'Colour is kept for what happens. Mend the slips that came back, then deposit them.'
+                }]
+            }, {
+                module     : ThemeSwitcher,
+                themeLabels: {
+                    'neo-theme-vega-dark' : 'Seam and Sprig Dark',
+                    'neo-theme-vega-light': 'Seam and Sprig Light'
+                }
+            }]
+        }, {
+            module: Container,
+            cls   : ['seed-library-desk'],
+            layout: 'base',
+
+            items: [{
+                module   : GridContainer,
+                cls      : ['seed-library-ledger'],
+                reference: 'ledger',
+                store    : Deposits,
+
+                columns: [
+                    {                    dataField: 'drawer',      text: 'Drawer',      width: 84},
+                    {                    dataField: 'variety',     flex: 1, minWidth: 180, text: 'Variety'},
+                    {                    dataField: 'kind',        text: 'Kind',        width: 96},
+                    {cellAlign: 'right', dataField: 'harvested',   headerAlign: 'auto', text: 'Harvested',   width: 104},
+                    {cellAlign: 'right', dataField: 'germination', headerAlign: 'auto', text: 'Germination', width: 116},
+                    {cellAlign: 'right', dataField: 'packets',     headerAlign: 'auto', text: 'Packets',     width: 92},
+                    {                    dataField: 'source',      text: 'From',        width: 164},
+                    {
+                        cellCls  : ({record}) => record.landed ? ['seed-library-landed'] : record.status === 'Returned' ? ['seed-library-returned'] : null,
+                        dataField: 'status',
+                        text     : 'Status',
+                        type     : 'animatedChange',
+                        width    : 112
+                    }
+                ]
+            }, {
+                module   : Slip,
+                reference: 'slip'
+            }]
+        }, {
+            module: Component,
+            bind  : {text: data => data.tally},
+            cls   : ['seed-library-tally'],
+            tag   : 'p'
+        }],
+        /**
+         * @member {String} layout='base'
+         */
+        layout: 'base',
+        /**
+         * @member {Object} stateProvider
+         */
+        stateProvider: {
+            module: StateProvider,
+            data  : {
+                note     : '',
+                returned : 0,
+                slipTitle: 'A new slip',
+                tally    : ''
+            }
+        }
+    }
+}
+
+export default Neo.setupClass(Viewport);
