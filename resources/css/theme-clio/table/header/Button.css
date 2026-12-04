@@ -1,0 +1,4 @@
+/* A header names the record: the voice, on the canvas, as in the grid. */
+:where(.neo-theme-clio-light, .neo-theme-clio-dark) {
+    --neo-table-header-button-background-color: var(--neo-color-background-canvas);
+}
