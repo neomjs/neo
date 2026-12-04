@@ -160,44 +160,28 @@ test.describe('Dashboard Demo B — real dock tear-out gesture', () => {
     });
 
     test('witness 3 — Escape while detached closes the vessel and mutates NEITHER document', async ({page, neuralLink}) => {
-        const ctx        = await boot({page, neuralLink}, 'cancel'),
-              before     = await ctx.app.getComponent(ctx.wsId, ['dockModel']),
-              paneBefore = await getCounter(ctx.app),
-              popupWait  = page.waitForEvent('popup', {timeout: 30000}),
-              resultWait = ctx.app.callMethod(ctx.wsId, 'executeTearOutStep', [{
-                  itemId      : 'workbench',
-                  sourceNodeId: 'workbench-tabs'
-              }, {cancel: true, postBirthMoves: 20}]),
-              popup      = await popupWait;
-
-        popup.on('pageerror', error => {
-            let value = String(error?.stack || error?.message || error || '');
-
-            value && value !== 'undefined' && ctx.popupErrors.push(value)
-        });
-
-        const popupClosed = popup.waitForEvent('close');
-        let vesselWindowId;
-
-        await expect.poll(async () => {
-            const native = await readNativeLifecycle(ctx.app, ctx.wsId);
-
-            vesselWindowId = native.connections.workbench?.windowId || null;
-            return vesselWindowId
-        }, {
-            message: 'the admitted vessel must connect before the cancel terminal',
-            timeout: 5000
-        }).not.toBeNull();
-
-        const result = await resultWait;
-
-        await popupClosed;
+        const ctx             = await boot({page, neuralLink}, 'cancel'),
+              before          = await ctx.app.getComponent(ctx.wsId, ['dockModel']),
+              paneBefore      = await getCounter(ctx.app),
+              {popup, result} = await tearOut(ctx, {
+                  itemId: 'workbench', sourceNodeId: 'workbench-tabs'
+              }, {cancel: true, postBirthMoves: 20});
 
         expect(result.errors).toEqual([]);
+        expect(popup, 'the real workbench popup opened').not.toBeNull();
         expect(result.cancelled, 'Escape while detached must cancel').toBe(true);
-        expect(result.proof.born, 'the vessel is born BEFORE the cancel — the cancel is the interesting phase').toBe(true);
+        expect(result.proof.born, 'the vessel is born before Escape').toBe(true);
+        const connection = result.proof.connectionBeforeCancel;
+        expect(connection, 'the workbench connection survived the outward moves up to Escape').toMatchObject({
+            itemId: 'workbench', workspaceKey: 'popup:workbench'
+        });
+        expect(connection.windowId).toBeTruthy();
+        expect(connection.windowId).not.toBe(paneBefore.windowId);
+        expect(result.proof.cancellation).toEqual({escapeDispatched: true, releaseDispatched: true, settled: true});
         expect(result.proof.documentsUnchanged, 'a cancelled tear-out is zero-mutation by GUARD').toBe(true);
-        expect(popup.isClosed(), 'the cancelled native vessel must be physically retired').toBe(true);
+        await expect.poll(() => popup.isClosed(), {
+            message: 'the cancelled native vessel must be physically retired', timeout: 30000
+        }).toBe(true);
 
         // The committed document must be byte-identical to the pre-gesture state.
         const after = await ctx.app.getComponent(ctx.wsId, ['dockModel']);
@@ -230,7 +214,7 @@ test.describe('Dashboard Demo B — real dock tear-out gesture', () => {
               settled        = await lifecycleState();
 
         await ctx.app.callMethod(ctx.wsId, 'nativeWindows.onRelease', [{
-            groupId: settled.native.groupId, windowId: vesselWindowId, workspaceKey: 'popup:workbench'
+            groupId: settled.native.groupId, windowId: connection.windowId, workspaceKey: connection.workspaceKey
         }]);
 
         expect(await lifecycleState(), 'repeating the closed vessel terminal is a no-op').toEqual(settled);
