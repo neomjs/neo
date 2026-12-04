@@ -62,6 +62,13 @@ class CustomGanttBody extends GanttBody {
 }
 Neo.setupClass(CustomGanttBody);
 
+class CustomToolbar extends HeaderToolbar {
+    static config = {
+        className: 'Test.Unit.Grid.ViewBodyOwnership.CustomToolbar'
+    }
+}
+Neo.setupClass(CustomToolbar);
+
 class BoundCellLabel extends Component {
     static config = {
         className: 'Test.Unit.Grid.ViewBodyOwnership.BoundCellLabel'
@@ -363,5 +370,73 @@ test.describe('Grid View body ownership and Wrapper toolbar ownership', () => {
 
         expect(lockedCell.text, 'center provider mutation reaches mounted locked cell').toBe('center-updated');
         expect(lockedProvider.getData('label')).toBe('locked-provider')
+    });
+
+    test('a header toolbar created later takes the center toolbar\'s current header-wide values', async () => {
+        const store = track(createStore());
+        const grid  = track(Neo.create(GridContainer, {
+            appName,
+            headerToolbar: {sortable: false},
+            columns      : [
+                {dataField: 'id',     locked: 'start', text: 'ID',     width: 60},
+                {dataField: 'name',                    text: 'Name',   width: 200},
+                {dataField: 'status',                  text: 'Status', width: 100}
+            ],
+            store
+        }));
+
+        // The toolbar config wins over the grid's value at creation
+        expect(grid.sortable).toBe(true);
+        expect(grid.headerToolbar.sortable).toBe(false);
+        expect(grid.headerWrapper.headerStart.sortable).toBe(false);
+
+        // A grid-level write reaches every toolbar, and one created afterwards
+        grid.sortable = false;
+        grid.sortable = true;
+        grid.columns.get('status').locked = 'end';
+        await grid.timeout(30);
+
+        expect(grid.headerWrapper.headerEnd.sortable).toBe(true);
+
+        // A write on the live center toolbar reaches a toolbar created afterwards
+        grid.columns.get('status').locked = null;
+        await grid.timeout(30);
+
+        expect(grid.headerWrapper.headerEnd).toBeNull();
+
+        grid.headerToolbar.set({
+            showHeaderFilters : true,
+            sortable          : false,
+            useTriStateSorting: true
+        });
+        grid.columns.get('status').locked = 'end';
+        await grid.timeout(30);
+
+        expect(grid.headerWrapper.headerEnd.sortable).toBe(false);
+        expect(grid.headerWrapper.headerEnd.showHeaderFilters).toBe(true);
+        expect(grid.headerWrapper.headerEnd.useTriStateSorting).toBe(true)
+    });
+
+    test('a Body or Toolbar class is the shorthand for {module: Class} in every region', () => {
+        const store = track(createStore());
+        const grid  = track(Neo.create(GridContainer, {
+            appName,
+            body         : CustomBody,
+            headerToolbar: CustomToolbar,
+            columns      : [
+                {dataField: 'id',     locked: 'start', text: 'ID',     width: 60},
+                {dataField: 'name',                    text: 'Name',   width: 200},
+                {dataField: 'status', locked: 'end',   text: 'Status', width: 100}
+            ],
+            store
+        }));
+
+        expect(grid.bodyStart).toBeInstanceOf(CustomBody);
+        expect(grid.body).toBeInstanceOf(CustomBody);
+        expect(grid.bodyEnd).toBeInstanceOf(CustomBody);
+
+        expect(grid.headerWrapper.headerStart).toBeInstanceOf(CustomToolbar);
+        expect(grid.headerToolbar).toBeInstanceOf(CustomToolbar);
+        expect(grid.headerWrapper.headerEnd).toBeInstanceOf(CustomToolbar)
     })
 });

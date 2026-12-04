@@ -1356,6 +1356,7 @@ class View extends Base {
      * center body calls it whenever it sizes its scroller, so a store that grows past the cap pages before its first
      * scroll. Content-sized rows never page: each measurement moves their total height, and with it every page offset.
      * Past the cap they log an error once, and their extent stops at the cap.
+     * @param {Neo.grid.Body|null} [body=this.body]
      * @returns {Neo.grid.ScrollPages}
      * @protected
      */

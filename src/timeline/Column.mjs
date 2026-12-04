@@ -241,13 +241,6 @@ class Column extends BaseColumn {
     #highlightedRecordSet = new Set()
 
     /**
-     * Grid container currently observed for `bodiesChange` so region installs and lock changes rebind context.
-     * @member {Neo.grid.Container|null} #bodiesGrid=null
-     * @private
-     */
-    #bodiesGrid = null
-
-    /**
      * Cleanup functions for active `gridContainer` / `headerToolbar` / `body` config subscriptions.
      * @member {Function[]} #gridCleanups=[]
      * @private
@@ -550,15 +543,12 @@ class Column extends BaseColumn {
             me.#header = headerInstance
         }
 
-        if (me.#bodiesGrid !== gridContainer) {
-            me.#bodiesGrid?.un('bodiesChange', me.onBodiesChange, me);
-            me.#bodiesGrid = gridContainer || null;
-            me.#bodiesGrid?.on('bodiesChange', me.onBodiesChange, me)
-        }
-
         if (!gridContainer) {
             return
         }
+
+        gridContainer.on('bodiesChange', me.onBodiesChange, me);
+        me.#gridCleanups.push(() => gridContainer.un('bodiesChange', me.onBodiesChange, me));
 
         const header = me.headerComponent;
 
@@ -856,9 +846,6 @@ class Column extends BaseColumn {
         const axis = this.timeAxis, store = this.eventStore, header = this.headerComponent;
         this.#axisCleanups.forEach(cleanup => cleanup());
         this.#axisCleanups = [];
-
-        this.#bodiesGrid?.un('bodiesChange', this.onBodiesChange, this);
-        this.#bodiesGrid = null;
 
         this.#gridCleanups.forEach(cleanup => cleanup());
         this.#gridCleanups = [];

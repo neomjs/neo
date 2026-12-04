@@ -224,19 +224,26 @@ class Wrapper extends BaseContainer {
     createToolbar(items, layoutLock=null) {
         let me              = this,
             {gridContainer} = me,
+            center          = me.headerToolbar,
             rawConfig       = gridContainer.getHeaderToolbarConfig(),
-            toolbarConfig   = rawConfig ? Neo.clone(rawConfig, true, true) : {};
+            toolbarConfig   = rawConfig ? Neo.clone(rawConfig, true, true) : {},
+            headerWide      = source => ({
+                showHeaderFilters : source.showHeaderFilters,
+                sortable          : source.sortable,
+                useTriStateSorting: source.useTriStateSorting
+            });
 
         if (layoutLock) {
             delete toolbarConfig.id;
             toolbarConfig.reference = null
         }
 
+        // The center toolbar starts from the grid's values under its config. A toolbar created later takes the
+        // center's current values, so the header stays uniform whatever changed in between.
         return ClassSystemUtil.beforeSetInstance({
-            showHeaderFilters : gridContainer.showHeaderFilters,
-            sortable          : gridContainer.sortable,
-            useTriStateSorting: gridContainer.useTriStateSorting,
+            ...headerWide(gridContainer),
             ...toolbarConfig,
+            ...center && headerWide(center),
             appName: gridContainer.appName,
             flex   : layoutLock ? 'none' : 1,
             gridContainer,

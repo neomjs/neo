@@ -94,7 +94,7 @@ class GridContainer extends BaseContainer {
         /**
          * Config object (or Body class shorthand) for every {@link Neo.grid.Body} region created by {@link #view}.
          * Reading `grid.body` returns the live center body; writing an object on a live grid merges into all bodies.
-         * @member {Object|Function|null} [body_={[isDescriptor]: true, merge: 'deep', value: null}]
+         * @member {Object|Function|null} body_=null
          * @reactive
          */
         body_: {
@@ -160,7 +160,7 @@ class GridContainer extends BaseContainer {
          * Config object (or Toolbar class shorthand) for every {@link Neo.grid.header.Toolbar} region created by
          * {@link #headerWrapper}. Reading `grid.headerToolbar` returns the live center toolbar; writing an object
          * on a live grid merges into all header toolbars.
-         * @member {Object|Function|null} [headerToolbar_={[isDescriptor]:true,merge:'deep',value:null}]
+         * @member {Object|Function|null} headerToolbar_=null
          * @reactive
          */
         headerToolbar_: {
@@ -748,7 +748,6 @@ class GridContainer extends BaseContainer {
      */
     afterSetShowHeaderFilters(value, oldValue) {
         if (oldValue !== undefined) {
-            Neo.isObject(this._headerToolbar) && delete this._headerToolbar.showHeaderFilters;
             this.headerWrapper?.getToolbars().forEach(toolbar => {toolbar.showHeaderFilters = value})
         }
     }
@@ -761,7 +760,6 @@ class GridContainer extends BaseContainer {
      */
     afterSetSortable(value, oldValue) {
         if (oldValue !== undefined) {
-            Neo.isObject(this._headerToolbar) && delete this._headerToolbar.sortable;
             this.headerWrapper?.getToolbars().forEach(toolbar => {toolbar.sortable = value})
         }
     }
@@ -774,7 +772,6 @@ class GridContainer extends BaseContainer {
      */
     afterSetUseTriStateSorting(value, oldValue) {
         if (oldValue !== undefined) {
-            Neo.isObject(this._headerToolbar) && delete this._headerToolbar.useTriStateSorting;
             this.headerWrapper?.getToolbars().forEach(toolbar => {toolbar.useTriStateSorting = value})
         }
     }
@@ -1102,7 +1099,6 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     getBodyConfig() {
-        void this.body;
         return this._body
     }
 
@@ -1112,7 +1108,6 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     getHeaderToolbarConfig() {
-        void this.headerToolbar;
         return this._headerToolbar
     }
 
@@ -1232,11 +1227,8 @@ class GridContainer extends BaseContainer {
             return existingCollection
         }
 
-        if (me.headerWrapper && me.view) {
-            me.createOrUpdateSubGrids(lockedStartButtons, centerButtons, lockedEndButtons)
-        } else {
-            me.#initialHeaderButtons = [lockedStartButtons, centerButtons, lockedEndButtons]
-        }
+        // The first build runs before the header wrapper and the View exist: construct() hands these on
+        me.#initialHeaderButtons = [lockedStartButtons, centerButtons, lockedEndButtons];
 
         return Neo.create(Collection, {
             keyProperty: 'dataField',
