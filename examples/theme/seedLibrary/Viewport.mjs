@@ -77,15 +77,16 @@ class Viewport extends BaseViewport {
 
                 columns: [
                     {                    dataField: 'drawer',      text: 'Drawer',      width: 84},
-                    {                    dataField: 'variety',     flex: 1, minWidth: 180, text: 'Variety'},
+                    {                    dataField: 'variety',     locked: 'start', text: 'Variety', width: 180},
                     {                    dataField: 'kind',        text: 'Kind',        width: 96},
                     {cellAlign: 'right', dataField: 'harvested',   headerAlign: 'auto', text: 'Harvested',   width: 104},
                     {cellAlign: 'right', dataField: 'germination', headerAlign: 'auto', text: 'Germination', width: 116},
                     {cellAlign: 'right', dataField: 'packets',     headerAlign: 'auto', text: 'Packets',     width: 92},
-                    {                    dataField: 'source',      text: 'From',        width: 164},
+                    {                    dataField: 'source',      flex: 1, minWidth: 164, text: 'From'},
                     {
                         cellCls  : ({record}) => record.landed ? ['seed-library-landed'] : record.status === 'Returned' ? ['seed-library-returned'] : null,
                         dataField: 'status',
+                        locked   : 'end',
                         text     : 'Status',
                         type     : 'animatedChange',
                         width    : 112

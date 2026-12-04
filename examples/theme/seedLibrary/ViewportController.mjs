@@ -112,14 +112,40 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * Wires the ledger's selection and the visitor's edits of the slip, and writes the first tally.
+     * Wires the ledger's selection, the visitor's edits of the slip and the width that decides the ledger's locks,
+     * and writes the first tally.
      */
     onComponentConstructed() {
         let me = this;
 
         me.getReference('ledger').view.selectionModel.on('selectionChange', me.onLedgerSelectionChange, me);
         me.getReference('slip').on('fieldUserChange', me.onSlipFieldUserChange, me);
+        me.component.addDomListeners({resize: me.onViewportResize, scope: me});
         me.publishTally()
+    }
+
+    /**
+     * @summary Locks Variety and Status where the slip stands beside the ledger (from 760px, the stylesheet's
+     * breakpoint), so the columns between them scroll. A phone stacks the slip above the ledger: there the locks
+     * would leave the middle no width, so the ledger scrolls whole.
+     * @param {Object} data The root's resize event
+     * @param {Object} [data.borderBoxSize] The root's size; it fills the window
+     */
+    onViewportResize({borderBoxSize}) {
+        if (!borderBoxSize?.inlineSize) {
+            return
+        }
+
+        const wide  = borderBoxSize.inlineSize >= 760,
+              locks = {status: 'end', variety: 'start'};
+
+        this.getReference('ledger').columns.items.forEach(column => {
+            const locked = Object.hasOwn(locks, column.dataField) && wide ? locks[column.dataField] : null;
+
+            if (Object.hasOwn(locks, column.dataField) && column.locked !== locked) {
+                column.locked = locked
+            }
+        })
     }
 
     /**
