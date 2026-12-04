@@ -65,6 +65,7 @@ class Stylesheet extends Base {
                 'createStyleSheet',
                 'deleteCssRules',
                 'insertCssRules',
+                'resolveThemeVariables',
                 'setCssVariable',
                 'setThemeMap',
                 'swapStyleSheet'
@@ -423,6 +424,72 @@ class Stylesheet extends Base {
         }
 
         return [...folders]
+    }
+
+    /**
+     * @summary Resolves CSS custom properties on a DOM node into canvas-ready values in one style pass.
+     *
+     * Color properties (`colors`) are evaluated through hidden child probes inside `node`, so the browser resolves
+     * `var()`, `light-dark()` against `node`'s live `color-scheme`, `color-mix()`, and `@scope` rules into concrete
+     * `<color>` strings usable inside an `OffscreenCanvas` worker. Non-color properties (`values`) are read directly
+     * via `getPropertyValue()`. Unset or empty variables are omitted so callers retain their defaults.
+     *
+     * @param {Object}   data
+     * @param {String[]} [data.colors=[]] Custom property names whose values resolve as CSS `<color>` strings
+     * @param {String}   data.id          DOM element id whose computed theme scope owns the variables
+     * @param {String[]} [data.values=[]] Custom property names returned as trimmed raw strings
+     * @returns {{colors: Object<String,String>, values: Object<String,String>}}
+     */
+    resolveThemeVariables({colors=[], id, values=[]}) {
+        let node   = DomAccess.getElement(id),
+            result = {colors: {}, values: {}};
+
+        if (!node) {
+            return result
+        }
+
+        let computed = window.getComputedStyle(node),
+            probes   = [];
+
+        for (const name of values) {
+            const raw = computed.getPropertyValue(name).trim();
+
+            if (raw) {
+                result.values[name] = raw
+            }
+        }
+
+        if (colors.length > 0) {
+            const holder = document.createElement('span');
+
+            holder.style.display = 'none';
+
+            for (const name of colors) {
+                if (computed.getPropertyValue(name).trim()) {
+                    const probe = document.createElement('span');
+
+                    probe.style.color = `var(${name})`;
+                    holder.appendChild(probe);
+                    probes.push([name, probe])
+                }
+            }
+
+            if (probes.length > 0) {
+                node.appendChild(holder);
+
+                for (const [name, probe] of probes) {
+                    const resolved = window.getComputedStyle(probe).color;
+
+                    if (resolved) {
+                        result.colors[name] = resolved
+                    }
+                }
+
+                holder.remove()
+            }
+        }
+
+        return result
     }
 
     /**

@@ -1,0 +1,6 @@
+/* Campanile timeline canvas: terracotta pulse along a plum-iris spine. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-portal-timeline-canvas-pulse-color       : var(--neo-color-border-brand);
+    --neo-portal-timeline-canvas-spine-center-color: color-mix(in srgb, var(--neo-color-border-brand) 38%, transparent);
+    --neo-portal-timeline-canvas-spine-edge-color  : color-mix(in srgb, var(--neo-color-border-accent) 18%, transparent);
+}

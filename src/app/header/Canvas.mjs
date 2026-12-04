@@ -46,7 +46,30 @@ class Canvas extends MotionCanvas {
         /**
          * @member {String} rendererImportPath='src/canvas/Header.mjs'
          */
-        rendererImportPath: 'src/canvas/Header.mjs'
+        rendererImportPath: 'src/canvas/Header.mjs',
+        /**
+         * @member {Object} themeVariables
+         */
+        themeVariables: {
+            colors: [
+                '--neo-header-canvas-background-center-color',
+                '--neo-header-canvas-background-edge-color',
+                '--neo-header-canvas-background-secondary-edge-color',
+                '--neo-header-canvas-helix-primary-color',
+                '--neo-header-canvas-helix-secondary-color',
+                '--neo-header-canvas-helix-tertiary-color',
+                '--neo-header-canvas-highlight-color',
+                '--neo-header-canvas-hot-core-color',
+                '--neo-header-canvas-hover-color',
+                '--neo-header-canvas-primary-color',
+                '--neo-header-canvas-ribbon-background-center-color',
+                '--neo-header-canvas-ribbon-background-edge-color',
+                '--neo-header-canvas-ribbon-foreground-center-color',
+                '--neo-header-canvas-ribbon-foreground-edge-color',
+                '--neo-header-canvas-secondary-color',
+                '--neo-header-canvas-selection-wash-color'
+            ]
+        }
     }
 
     /**
@@ -129,6 +152,51 @@ class Canvas extends MotionCanvas {
         if (this.isCanvasReady) {
             await this.renderer.updateHoverId({id: value, windowId: this.windowId})
         }
+    }
+
+    /**
+     * @summary Maps resolved `--neo-header-canvas-*` CSS variables into the `Neo.canvas.Header` palette shape.
+     * @param {{colors: Object<String,String>, values: Object<String,String>}} resolved
+     * @returns {Object|null}
+     * @protected
+     */
+    buildThemePalette({colors}) {
+        if (!colors || Object.keys(colors).length === 0) {
+            return null
+        }
+
+        let primary     = colors['--neo-header-canvas-primary-color'],
+            secondary   = colors['--neo-header-canvas-secondary-color'],
+            highlight   = colors['--neo-header-canvas-highlight-color'],
+            hotCore     = colors['--neo-header-canvas-hot-core-color'],
+            hover       = colors['--neo-header-canvas-hover-color'],
+            helix1      = colors['--neo-header-canvas-helix-primary-color'],
+            helix2      = colors['--neo-header-canvas-helix-secondary-color'],
+            helix3      = colors['--neo-header-canvas-helix-tertiary-color'],
+            wash        = colors['--neo-header-canvas-selection-wash-color'],
+            bgEdge      = colors['--neo-header-canvas-background-edge-color'],
+            bgCenter    = colors['--neo-header-canvas-background-center-color'],
+            bg2Edge     = colors['--neo-header-canvas-background-secondary-edge-color'],
+            bgRibEdge   = colors['--neo-header-canvas-ribbon-background-edge-color'],
+            bgRibCenter = colors['--neo-header-canvas-ribbon-background-center-color'],
+            fgRibEdge   = colors['--neo-header-canvas-ribbon-foreground-edge-color'],
+            fgRibCenter = colors['--neo-header-canvas-ribbon-foreground-center-color'],
+            palette     = {};
+
+        if (primary && highlight)       palette.grad1         = [primary, highlight, primary];
+        if (secondary && highlight)     palette.grad2         = [secondary, highlight, secondary];
+        if (highlight && hotCore)       palette.grad1Hot      = palette.grad2Hot = [highlight, hotCore, highlight];
+        if (hotCore)                    palette.hotCore       = hotCore;
+        if (hover)                      palette.hover         = hover;
+        if (highlight)                  palette.particle      = palette.shockwave = highlight;
+        if (helix1 && helix2 && helix3) palette.helix         = [helix1, helix2, helix3];
+        if (wash)                       palette.selectionWash = wash;
+        if (bgEdge && bgCenter)         palette.background    = [bgEdge, bgCenter, bgEdge];
+        if (bg2Edge && bgCenter)        palette.background2   = [bg2Edge, bgCenter, bg2Edge];
+        if (bgRibEdge && bgRibCenter)   palette.bgRibbon      = [bgRibEdge, bgRibCenter, bgRibEdge];
+        if (fgRibEdge && fgRibCenter)   palette.fgRibbon      = [fgRibEdge, fgRibCenter, fgRibEdge];
+
+        return Object.keys(palette).length > 0 ? palette : null
     }
 
     /**
