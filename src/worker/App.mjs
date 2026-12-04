@@ -637,6 +637,24 @@ class App extends Base {
     }
 
     /**
+     * @summary Whether a window paints a theme now: it admits the theme, and every class it holds has the theme's sheets
+     * loaded. A `theme` config naming a theme that fails this waits for its load (`Neo.component.Base#beforeSetTheme`).
+     *
+     * A window whose classes have not registered yet passes an admitted theme, because its mounts request every admitted
+     * theme behind the mount barrier.
+     * @param {String} windowId
+     * @param {String} theme
+     * @returns {Boolean}
+     */
+    isThemeLoaded(windowId, theme) {
+        let me = this;
+
+        return me.getWindowThemes(windowId).includes(theme) &&
+            [...me.themeRegistry.get(windowId) || []].every(([mapClassName, entries]) =>
+                me.getThemeFolders(mapClassName, [theme]).every(folder => entries.get(folder)?.state === 'loaded'))
+    }
+
+    /**
      * @summary Remotely loads an ES module into the App Worker.
      * @warning For component testing via Playwright ONLY. Do NOT use this in application code.
      * This method relies on dynamic imports that are ignored by webpack and will fail in production builds.

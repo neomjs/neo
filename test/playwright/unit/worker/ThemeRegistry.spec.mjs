@@ -326,6 +326,40 @@ test.describe('Neo.worker.App theme registry', () => {
         })
     });
 
+    test('a window paints a theme it admits once every class it holds has the theme\'s sheets loaded', async () => {
+        const report = await runCase(`
+            const loaded = theme => app.isThemeLoaded('main', theme);
+
+            report.fresh = [loaded('neo-theme-light'), loaded('neo-theme-neo-dark')];
+
+            app.initWindowThemes('main');
+            report.booting = loaded('neo-theme-light');
+            await settle();
+            report.booted = loaded('neo-theme-light');
+
+            app.insertThemeFiles('main', null, 'Neo.component.Base');
+            report.mounting = loaded('neo-theme-light');
+            await settle();
+            report.mounted = loaded('neo-theme-light');
+
+            const load = app.loadThemeFiles('main', 'neo-theme-neo-dark');
+            report.loading = loaded('neo-theme-neo-dark');
+            await settle();
+            await load;
+            report.runtime = loaded('neo-theme-neo-dark')
+        `);
+
+        expect(report).toEqual({
+            fresh   : [true, false],
+            booting : false,
+            booted  : true,
+            mounting: false,
+            mounted : true,
+            loading : false,
+            runtime : true
+        })
+    });
+
     test('a window without themes boots no sheet and loads a theme at runtime; a blank first theme boots as before', async () => {
         const report = await runCase(`
             app.initWindowThemes('bare');
