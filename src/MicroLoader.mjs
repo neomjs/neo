@@ -1,3 +1,5 @@
+import {resolveStartTheme} from './util/Theme.mjs';
+
 /**
  * @summary Loads the generated theme catalog before Main resolves the start theme. Keeps configured choices first
  * and places each matching light/dark pair together without adding an unregistered opposite scheme.
@@ -34,11 +36,34 @@ async function loadThemeCatalog(preferred, requested) {
     }
 }
 
+/**
+ * @summary Reads the theme an app stored for its user, or `null` when there is no key or storage is unavailable.
+ * @param {String|null} key The `localStorage` key the app keeps its theme choice under (`themeStorageKey`).
+ * @returns {String|null}
+ */
+function readStoredTheme(key) {
+    try {
+        return key ? globalThis.localStorage.getItem(key) : null
+    } catch {
+        return null
+    }
+}
+
 import(new URL('./neo-config.json', document.baseURI).href, {with: {type: 'json'}}).then(async ({default: {themeCatalog, ...config}}) => {
     if (themeCatalog) {
         const requested = new URLSearchParams(document.location.search).get('theme');
 
         config.themes = await loadThemeCatalog(config.themes, requested)
+    }
+
+    // The theme the window paints first, settled before Main stamps it and the workers receive the config.
+    if (config.themes?.length) {
+        config.startTheme = resolveStartTheme({
+            prefersDarkTheme: globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches,
+            stored          : readStoredTheme(config.themeStorageKey),
+            themes          : config.themes,
+            url             : document.location
+        })
     }
 
     globalThis.Neo = {config};

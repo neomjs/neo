@@ -79,8 +79,9 @@ class Stylesheet extends Base {
     construct(config) {
         super.construct(config);
 
-        let neoConfig = Neo.config,
-            env       = neoConfig.environment,
+        let neoConfig  = Neo.config,
+            env        = neoConfig.environment,
+            startTheme = neoConfig.startTheme || neoConfig.themes?.[0],
             faPath;
 
         if (!neoConfig.useSSR) {
@@ -94,8 +95,8 @@ class Stylesheet extends Base {
                 DomAccess.loadStylesheet(faPath)
             }
 
-            if (neoConfig.themes.length > 0 && neoConfig.themes[0] !== '') {
-                document.body.classList.add(neoConfig.themes[0])
+            if (startTheme) {
+                document.body.classList.add(startTheme)
             }
         }
     }
@@ -572,14 +573,15 @@ class Stylesheet extends Base {
 
     /**
      * @summary Stores the `class → folders` and `class → faces` sections from `resources/theme-map.json` on this
-     * window's Stylesheet addon, and preloads the faces of the theme the window paints first, the body's.
+     * window's Stylesheet addon, and preloads the faces of the theme the window paints first: `startTheme`, else the
+     * first of `themes`, as `construct()` stamps it on the body.
      * @param {Object} data
      * @param {Object<String,Object<String,String[]>>} [data.fonts]
      * @param {Object<String,String[]>}                data.themes
      */
     setThemeMap({fonts, themes}) {
         let me    = this,
-            theme = Neo.config.themes?.[0];
+            theme = Neo.config.startTheme || Neo.config.themes?.[0];
 
         me.fontMap  = fonts  || {};
         me.themeMap = themes || {};
