@@ -61,8 +61,10 @@ class Util {
             });
 
             if (parts[0] !== '') {
-                // custom properties (--neo-color-focus-ring) are case-sensitive and keep their name
-                if (!parts[0].startsWith('--')) {
+                // custom properties (--neo-color-focus-ring) are case-sensitive and keep their name.
+                // Vendor-prefixed names (-webkit-line-clamp) keep theirs too: camel-casing drops the
+                // leading dash (WebkitLineClamp) and decamel() cannot restore it.
+                if (!parts[0].startsWith('-')) {
                     parts[0] = parts[0].replace(Util.camelRegEx, (str, letter) => {
                         return letter.toUpperCase()
                     });
