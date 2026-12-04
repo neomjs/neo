@@ -117,13 +117,19 @@ test.describe('Grid row pool growth', () => {
         grid.body.columnPositions.add([{dataField: 'id', width: 60, x: 0}, {dataField: 'name', width: 200, x: 60}]);
         grid.body.set({availableHeight: 360, containerWidth: 400});
 
-        await grid.timeout(50)
+        await expect.poll(() =>
+            grid.body.isVdomUpdating || grid.body.needsVdomUpdate ||
+            grid.view.isVdomUpdating || grid.view.needsVdomUpdate
+        ).toBe(false)
     });
 
     test.afterEach(async () => {
         Neo.logError = logError;
 
-        await grid.timeout(20);
+        await expect.poll(() => Boolean(
+            grid?.body?.isVdomUpdating || grid?.body?.needsVdomUpdate ||
+            grid?.view?.isVdomUpdating || grid?.view?.needsVdomUpdate
+        )).toBe(false);
         grid?.destroy();
         store?.destroy()
     });
