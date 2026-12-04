@@ -134,7 +134,9 @@
     /* background: a neutral control. Translucent, so one value works on every region */
     --neo-color-background-neutral-hover    : light-dark(var(--neo-palette-shade-1),     var(--neo-palette-tint-1));
     --neo-color-background-neutral-active   : light-dark(var(--neo-palette-shade-2),     var(--neo-palette-tint-2));
-    --neo-color-background-disabled         : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-900));
+    /* background: a disabled control. It keeps its shape on the canvas and on a raised plate in both schemes, so at
+       night it steps above the plate (neutral-900) rather than matching it */
+    --neo-color-background-disabled         : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-800));
     /* background: tracks and their handles (switches, range sliders). 3:1 on canvas and handle on track */
     --neo-color-background-track            : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-600));
     --neo-color-background-track-hover      : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));

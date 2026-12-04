@@ -629,6 +629,13 @@
             background: var(--neo-textfield-input-background-invalid, var(--neo-textfield-input-background-color));
         }
 
+        /* The invalid paint replaces the focus paint, so a theme whose invalid mark is not its focus mark may still
+           mark the invalid box that holds the focus. */
+        &.neo-focus > :is(.neo-textfield-input, .neo-input-wrapper) {
+            background: var(--neo-textfield-input-background-invalid-focus,
+                var(--neo-textfield-input-background-invalid, var(--neo-textfield-input-background-color)));
+        }
+
         > .neo-input-wrapper > .neo-textfield-input {
             background-color: var(--neo-textfield-wrapped-input-background-color-invalid, var(--neo-textfield-input-background-color));
         }
