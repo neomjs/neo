@@ -1,0 +1,9 @@
+/* The page ends in the cloth: the one solid fill, under paper-coloured type in both schemes. */
+:where(.neo-theme-clio-light, .neo-theme-clio-dark) {
+    --neo-portal-footer-background-color             : var(--neo-color-background-brand);
+    --neo-portal-footer-button-background-color-hover: color-mix(in srgb, var(--neo-color-text-on-accent) 12%, transparent);
+    --neo-portal-footer-color                        : color-mix(in srgb, var(--neo-color-text-on-accent) 82%, transparent);
+    --neo-portal-footer-heading-color                : color-mix(in srgb, var(--neo-color-text-on-accent) 64%, transparent);
+    --neo-portal-footer-highlight-color              : var(--neo-color-text-on-accent);
+    --neo-portal-footer-version-opacity              : 0.8;
+}

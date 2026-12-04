@@ -32,7 +32,9 @@ class AppearanceButton extends ThemeSwitcher {
             'neo-theme-euclid-dark' : 'Margin Rule Dark',
             'neo-theme-euclid-light': 'Margin Rule Light',
             'neo-theme-maryam-dark' : 'Floor Sheet Dark',
-            'neo-theme-maryam-light': 'Floor Sheet Light'
+            'neo-theme-maryam-light': 'Floor Sheet Light',
+            'neo-theme-clio-dark'   : 'In Order Dark',
+            'neo-theme-clio-light'  : 'In Order Light'
         }
     }
 

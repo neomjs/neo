@@ -150,7 +150,7 @@ body {
         backdrop-filter: blur(12px);
         background     : var(--neo-portal-glass-card-background-color);
         border                 : var(--neo-portal-glass-card-border);
-        border-radius          : 16px;
+        border-radius          : var(--neo-portal-glass-card-border-radius, 16px);
         box-shadow             : var(--neo-portal-glass-card-box-shadow);
         box-sizing             : border-box;
         flex-shrink            : 0;

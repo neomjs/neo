@@ -243,9 +243,12 @@ test.describe('portal stored theme at boot', () => {
         expect(contrastRatio(viewport.background, heroColor)).toBeGreaterThan(4.5)
     });
 
-    for (const scheme of ['light', 'dark']) {
-        test(`Floor Sheet ${scheme} URL overrides stored portalTheme on both surfaces with readable hero contrast`, async ({page}) => {
-            const theme = `neo-theme-maryam-${scheme}`;
+    for (const [label, name, scheme] of [
+        ['Floor Sheet', 'maryam', 'light'], ['Floor Sheet', 'maryam', 'dark'],
+        ['In Order',    'clio',   'light'], ['In Order',    'clio',   'dark']
+    ]) {
+        test(`${label} ${scheme} URL overrides stored portalTheme on both surfaces with readable hero contrast`, async ({page}) => {
+            const theme = `neo-theme-${name}-${scheme}`;
 
             await seedStoredTheme(page, scheme === 'light' ? DARK : LIGHT);
             await page.goto(`${PORTAL}?theme=${theme}`);
@@ -254,6 +257,7 @@ test.describe('portal stored theme at boot', () => {
             const {body, viewport} = await readSurfaces(page);
             expect(body.theme).toEqual([theme]);
             expect(viewport.theme).toEqual([theme]);
+            await expect(page.getByRole('button', {name: `Theme: ${label} ${scheme[0].toUpperCase()}${scheme.slice(1)}`, exact: true})).toBeVisible();
             expect(contrastRatio(viewport.background, viewport.color)).toBeGreaterThan(4.5);
             expect(await page.evaluate(key => localStorage.getItem(key), STORAGE_KEY)).toBe(scheme === 'light' ? DARK : LIGHT);
 
