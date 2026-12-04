@@ -1,3 +1,4 @@
+import Button        from '../../../../../../src/button/Base.mjs';
 import Catalog       from '../../../../../../src/localization/Catalog.mjs';
 import Container     from '../../../../../../src/container/Base.mjs';
 import de            from '../../../../../../src/localization/catalogs/de.mjs';
@@ -91,6 +92,16 @@ function ensureTestApi() {
             primaryRoot.getLocaleProvider().locale = locale;
             return true
         },
+        setOwnerState(tag, target, values) {
+            const root = Neo.getComponent(`stl-${target}-${tag}`);
+
+            if (!root) {
+                return false
+            }
+
+            root.getLocaleProvider().set(values);
+            return true
+        },
         setPeerLocale(tag, locale) {
             const peerRoot = Neo.getComponent(`stl-peer-${tag}`);
 
@@ -182,6 +193,12 @@ export function onStart() {
                     id: `stl-peer-toolbar-${tag}`
                 }
             }]
+        }, {
+            module : Button,
+            flex   : 'none',
+            id     : `stl-unowned-${tag}`,
+            text   : 'Unowned target',
+            tooltip: 'Unowned tooltip'
         })
     }
 

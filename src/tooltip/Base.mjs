@@ -137,6 +137,13 @@ class Tooltip extends Container {
      */
     activeTargetId = null
     /**
+     * Delegated DOM event path for the currently hovered target, used to resolve an enclosing
+     * component's locale owner for raw `[data-neo-tooltip]` elements.
+     * @member {Object[]|null} activeTargetPath=null
+     * @protected
+     */
+    activeTargetPath = null
+    /**
      * True once Main aligned the shown tooltip, which lifts its paint gate (`Base.css`), until it retires. Mounted is
      * not painted: an insert lands hidden, and only an alignment shows it.
      * @member {Boolean} painted=false
@@ -228,7 +235,8 @@ class Tooltip extends Container {
             // todo: remove the component domListeners
         }
 
-        value && this.addDelegationRoot(Neo.getComponent(value))
+        value && this.addDelegationRoot(Neo.getComponent(value));
+        oldValue !== undefined && this.syncLocaleRegistration()
     }
 
     /**
@@ -400,12 +408,15 @@ class Tooltip extends Container {
     static applySingletonTargetConfig(tooltip, {target, data} = {}) {
         let delegatedNode = data?.currentTarget && data?.path?.find?.(node => node.id === data.currentTarget) || data?.target,
             config        = target?._tooltip ? {...target._tooltip} : {text: delegatedNode?.data?.neoTooltip},
+            prevDir       = tooltip.dir,
+            prevLang      = tooltip.lang,
             theme         = this.resolveTargetTheme(target, data),
-            key;
+            key, provider;
 
-        // Revert last pointerOver config set to initial setting.
+        // Revert last pointerOver config set and provider-derived locale attributes to initial state.
         tooltip.setSilent(tooltip.resetCfg);
         tooltip.resetCfg = {};
+        tooltip.syncLocaleAttributes?.(null, {silent: true});
 
         // Explicit tooltip configs remain authoritative; otherwise inherit the active target theme.
         if (theme && !config.theme) {
@@ -419,6 +430,14 @@ class Tooltip extends Container {
 
         // Set ourself up as the target wants.
         tooltip.set(config);
+
+        // Reflect active target's locale owner through the resolved provider instance.
+        provider = target?.getLocaleProvider?.() ?? tooltip.getLocaleProvider?.() ?? null;
+        tooltip.syncLocaleAttributes?.(provider);
+
+        if (tooltip.mounted && !tooltip.needsVdomUpdate && (tooltip.lang !== prevLang || tooltip.dir !== prevDir)) {
+            tooltip.update()
+        }
 
         return config
     }
@@ -510,6 +529,20 @@ class Tooltip extends Container {
             }
         }
 
+        if (me.activeTargetPath) {
+            for (const node of me.activeTargetPath) {
+                let comp = node?.id ? Neo.getComponent(node.id) : null;
+
+                if (comp && comp !== me && !comp.isDestroyed) {
+                    let provider = comp.getLocaleProvider?.(ntype);
+
+                    if (provider) {
+                        return provider
+                    }
+                }
+            }
+        }
+
         return super.getLocaleProvider(ntype)
     }
 
@@ -567,11 +600,14 @@ class Tooltip extends Container {
         // on the alignment's own channel hides the unpainted tooltip first
         me.mounted && !me.painted && Neo.main.DomAccess.setStyle({id: me.id, style: {visibility: 'hidden'}, windowId});
 
-        me._hidden        = true;
-        me.activeTarget   = null;
-        me.activeTargetId = null;
-        me.painted        = false;
-        me.retirement     = {};
+        me._hidden          = true;
+        me.activeTarget     = null;
+        me.activeTargetId   = null;
+        me.activeTargetPath = null;
+        me.painted          = false;
+        me.retirement       = {};
+
+        me.isConstructed && me.syncLocaleAttributes(null, {silent: true});
 
         let out = me.mounted ? me.unmount() : me.mountFlight;
 
@@ -610,8 +646,9 @@ class Tooltip extends Container {
 
         // If it's an internal move within the delegate, do nothing
         if (currentTarget !== me.activeTargetId) {
-            me.activeTargetId = currentTarget;
-            me.activeTarget   = Neo.get(currentTarget) || null;
+            me.activeTargetId   = currentTarget;
+            me.activeTarget     = Neo.get(currentTarget) || null;
+            me.activeTargetPath = data?.path || null;
 
             // Allow listeners (eg the Tooltip singleton) which is shared between all Components
             // listens for this in order to reconfigure itself from the activeTarget.
@@ -623,7 +660,10 @@ class Tooltip extends Container {
 
             // An own tooltip renders under the document body, outside its target's themed root, so it wears the
             // target's theme, as the shared one does through `applySingletonTargetConfig()`
-            me.isShared || (me.theme = Tooltip.resolveTargetTheme(me.activeTarget, data) || me.theme);
+            if (!me.isShared) {
+                me.theme = Tooltip.resolveTargetTheme(me.activeTarget, data) || me.theme;
+                me.isConstructed && me.syncLocaleRegistration()
+            }
 
             me.align.target = currentTarget;
             me.align.targetMargin = 10;
@@ -653,8 +693,9 @@ class Tooltip extends Container {
                 data
             });
 
-            me.activeTarget   = null;
-            me.activeTargetId = null;
+            me.activeTarget     = null;
+            me.activeTargetId   = null;
+            me.activeTargetPath = null;
             // a show still pending would fire after the leave and cancel the hide
             me.clearTimeout('show');
 
