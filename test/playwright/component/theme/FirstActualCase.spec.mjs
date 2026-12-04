@@ -63,15 +63,15 @@ async function statePaints(page) {
 
 /**
  * @summary Checks that the six states paint apart in grayscale while the focus sits in a field: the active cell keeps
- * only its clear, the catch closes on the focused field, the danger catch on the invalid one also rules its floor, the
- * bar marks the selected row, the unsaved corner stays, and the disabled button is faded.
+ * only its clear, the catch closes on the focused field, the invalid one rests on its danger floor, the bar marks the
+ * selected row, the unsaved corner stays, and the disabled button is faded.
  * @param {Object} paints See {@link statePaints}
  */
 function expectDistinct(paints) {
     expect(paints.activeCell.layers, 'away from the grid, the active cell keeps only its clear').toBe(1);
     expect(paints.resting.layers, 'a resting cell carries none').toBe(0);
     expect(paints.focus.layers, 'the catch closes on the focused field').toBe(8);
-    expect(paints.invalid.layers, 'the danger catch holds the invalid field and rules its floor').toBe(9);
+    expect(paints.invalid.layers, 'at rest, the invalid field keeps its floor and claims no focus').toBe(3);
     expect(paints.invalid.geometry, 'in another shape than focus, which grayscale keeps').not.toBe(paints.focus.geometry);
     expect(paints.invalid.colour, 'in another colour than focus').not.toBe(paints.focus.colour);
     expect(paints.selection, 'the breakpoint bar marks the selected row').toBe('4px solid');

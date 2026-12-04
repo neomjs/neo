@@ -34,6 +34,7 @@ const
     MARKUP    = `
         <div class="neo-textfield neo-focus" id="focused"><input class="neo-textfield-input" value="S-27"></div>
         <div class="neo-textfield neo-invalid" id="invalid"><input class="neo-textfield-input" value="S-2"></div>
+        <div class="neo-textfield neo-invalid neo-focus" id="invalid-focused"><input class="neo-textfield-input" value="S-2"></div>
         <div class="neo-grid-view" id="view" tabindex="0">
             <div class="neo-grid-body">
                 <div class="neo-grid-row neo-selected">
@@ -116,6 +117,7 @@ function readMarks(page) {
             colorScheme  : getComputedStyle(document.body).colorScheme,
             focused      : layers(getComputedStyle(document.querySelector('#focused > .neo-textfield-input'))),
             invalid      : layers(getComputedStyle(document.querySelector('#invalid > .neo-textfield-input'))),
+            invalidFocus : layers(getComputedStyle(document.querySelector('#invalid-focused > .neo-textfield-input'))),
             cell         : layers(style('cell')),
             selected     : edge('selected'),
             unselected   : edge('unselected'),
@@ -128,15 +130,20 @@ function readMarks(page) {
 
 for (const scheme of SCHEMES) {
     test.describe(`Moth Light ${scheme}: the state marks stay distinct in grayscale (#23420)`, () => {
-        test('an invalid field differs from a focused one in shape, not only in hue', async ({page}) => {
+        test('an invalid field differs from a focused one in shape, and claims the focus only while it holds it', async ({page}) => {
             await mount(page, scheme);
             const marks = await readMarks(page);
 
             expect(marks.colorScheme).toBe(scheme);
             // The catch: four brackets of two arms each, so the sheets reached the field.
             expect(marks.focused.count).toBe(8);
-            // Focus and danger share a lightness grade, so only the layers' shape survives a grayscale capture.
-            expect(marks.invalid.geometry).not.toBe(marks.focused.geometry)
+            // Focus and danger share a lightness grade, so only the layers' shape survives a grayscale capture. At
+            // rest an invalid field keeps its floor and the lower brackets' uprights, never the corners focus wears.
+            expect(marks.invalid.count).toBe(3);
+            expect(marks.invalid.geometry).not.toBe(marks.focused.geometry);
+            // Holding the focus, it closes its upper brackets too, and its floor still tells it from a valid one.
+            expect(marks.invalidFocus.count).toBe(7);
+            expect(marks.invalidFocus.geometry).not.toBe(marks.focused.geometry)
         });
 
         test('a grid without focus keeps its selected cell found but drops the catch', async ({page}) => {
