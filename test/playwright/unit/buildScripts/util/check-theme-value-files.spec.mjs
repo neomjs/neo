@@ -88,6 +88,43 @@ test.describe('check-theme-value-files.mjs — theme value-only guard and map re
         expect(failures.some(msg => msg.includes('custom-skin/Global.css') && msg.includes('top-level property'))).toBe(true)
     });
 
+    test('accepts @font-face in a theme Global.css after its variables, for any family its font-family roles name', () => {
+        const cssRoot = plant({
+            'custom-skin/Global.css': [
+                ':where(.neo-theme-custom) {',
+                "    --neo-font-family-sans: 'Inter Display', 'Source Sans 3', sans-serif;",
+                '}',
+                "@font-face { font-family: 'Inter Display'; src: url('../fonts/Inter/Inter.woff2') format('woff2'); }",
+                '@font-face { font-family: "source sans 3"; src: url("../fonts/SourceSans3/SourceSans3.woff2"); }'
+            ].join('\n')
+        });
+
+        expect(collectThemeValueFileFailures({repoRoot: tmpRoot, root: cssRoot})).toEqual([])
+    });
+
+    test('rejects a face for a family no role names, above the variables, nested, in a component sheet or in theme-base', () => {
+        const
+            roles   = ":where(.neo-theme-custom) { --neo-font-family-sans: 'Inter', sans-serif; }",
+            face    = "@font-face { font-family: 'Inter'; src: url('Inter.woff2'); }",
+            cssRoot = plant({
+                'custom-skin/Global.css'     : `${roles}\n@font-face { font-family: 'Lobster'; src: url('Lobster.woff2'); }`,
+                'above-skin/Global.css'      : `${face}\n${roles.replace('custom', 'above')}`,
+                'nested-skin/Global.css'     : `:where(.neo-theme-nested) { --neo-font-family-sans: 'Inter', sans-serif; ${face} }`,
+                'custom-skin/button/Base.css': `:where(.neo-theme-custom) { --button-gap: 4px; }\n${face}`,
+                'theme-base/Global.css'      : `[class*="neo-theme-"] { --neo-font-family-sans: 'Inter', sans-serif; }\n${face}`
+            }),
+            failures = collectThemeValueFileFailures({repoRoot: tmpRoot, root: cssRoot});
+
+        // One failure per sheet, each the face's own reason: its declarations are no "top-level property"
+        expect(failures.map(msg => msg.replace(/^\[face\] resources\/css\/([^:]+):\d+ /, '$1 → ')).sort()).toEqual([
+            'above-skin/Global.css → faces follow the variables, never precede them',
+            'custom-skin/Global.css → no --neo-font-family-* role names "lobster"',
+            "custom-skin/button/Base.css → only a theme folder's Global.css declares faces",
+            'nested-skin/Global.css → a face is a top-level rule, never nested',
+            "theme-base/Global.css → only a theme folder's Global.css declares faces"
+        ])
+    });
+
     test('fails closed when no mapped theme or theme-base files exist', () => {
         const cssRoot  = plant({'src/button/Base.css': '.neo-button { color: red; }'}),
               failures = collectThemeValueFileFailures({repoRoot: tmpRoot, root: cssRoot});
