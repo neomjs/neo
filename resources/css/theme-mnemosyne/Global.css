@@ -108,18 +108,18 @@
     --neo-palette-success-900         : oklch(0.200 0.045 150.0); /* #051c0a */
     --neo-palette-success-950         : oklch(0.130 0.030 150.0); /* #010a03 */
 
-    /* info: plain, close to stone */
-    --neo-palette-info-50             : oklch(0.985 0.004 240.0); /* #f8fafd */
-    --neo-palette-info-100            : oklch(0.945 0.014 240.0); /* #e5eef5 */
-    --neo-palette-info-200            : oklch(0.880 0.030 240.0); /* #c7dbea */
-    --neo-palette-info-300            : oklch(0.790 0.045 240.0); /* #a1bfd5 */
-    --neo-palette-info-400            : oklch(0.680 0.055 240.0); /* #7a9db7 */
-    --neo-palette-info-500            : oklch(0.560 0.060 240.0); /* #537994 */
-    --neo-palette-info-600            : oklch(0.480 0.059 240.0); /* #3d627c */
-    --neo-palette-info-700            : oklch(0.350 0.050 240.0); /* #203e52 */
-    --neo-palette-info-800            : oklch(0.270 0.042 240.0); /* #112939 */
-    --neo-palette-info-900            : oklch(0.200 0.032 240.0); /* #071823 */
-    --neo-palette-info-950            : oklch(0.130 0.022 240.0); /* #02080f */
+    /* info: slate. Under half the chroma it had, so a note never reads as the mark's blue */
+    --neo-palette-info-50             : oklch(0.985 0.002 240.0); /* #f9fafb */
+    --neo-palette-info-100            : oklch(0.945 0.006 240.0); /* #e9edf0 */
+    --neo-palette-info-200            : oklch(0.880 0.013 240.0); /* #d0d9df */
+    --neo-palette-info-300            : oklch(0.790 0.020 240.0); /* #b0bdc6 */
+    --neo-palette-info-400            : oklch(0.680 0.025 240.0); /* #8b9ba6 */
+    --neo-palette-info-500            : oklch(0.560 0.027 240.0); /* #677783 */
+    --neo-palette-info-600            : oklch(0.480 0.027 240.0); /* #50606c */
+    --neo-palette-info-700            : oklch(0.350 0.023 240.0); /* #303c45 */
+    --neo-palette-info-800            : oklch(0.270 0.019 240.0); /* #1e282f */
+    --neo-palette-info-900            : oklch(0.200 0.014 240.0); /* #10171c */
+    --neo-palette-info-950            : oklch(0.130 0.010 240.0); /* #05080b */
 
     /* ── Colour roles ───────────────────────────────────────────────────────────────────────────────────── */
 
@@ -134,8 +134,8 @@
     --neo-color-background-scrim            : light-dark(var(--neo-palette-shade-4),     var(--neo-palette-shade-5));
     --neo-color-background-neutral-hover    : light-dark(var(--neo-palette-shade-1),     var(--neo-palette-tint-1));
     --neo-color-background-neutral-active   : light-dark(var(--neo-palette-shade-2),     var(--neo-palette-tint-2));
-    /* background: a disabled control sinks at night */
-    --neo-color-background-disabled         : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-shade-4));
+    /* background: a disabled control sinks: at night into the dark, by day to the wall's stone */
+    --neo-color-background-disabled         : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-shade-4));
     --neo-color-background-track            : var(--neo-palette-neutral-500);
     --neo-color-background-track-hover      : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-400));
     /* background: a handle reads on a checked switch's track: stone on the lit one, white on the ink one */
@@ -164,7 +164,7 @@
     --neo-color-text-strong                 : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-neutral-50));
     --neo-color-text-muted                  : light-dark(var(--neo-palette-neutral-700), var(--neo-palette-neutral-300));
     --neo-color-text-subtle                 : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-400));
-    --neo-color-text-disabled               : light-dark(var(--neo-palette-neutral-300), var(--neo-palette-neutral-500));
+    --neo-color-text-disabled               : var(--neo-palette-neutral-500);
     --neo-color-text-inverse                : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
     --neo-color-text-accent                 : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-300));
     --neo-color-text-on-accent              : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
