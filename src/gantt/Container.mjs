@@ -1046,6 +1046,24 @@ class Container extends SchedulerContainer {
      * @returns {Neo.gantt.DependencyLayer}
      */
     ensureDependencyLayer() {
+
+        let me = this;
+
+        if (!me.dependencyLayer || me.dependencyLayer.isDestroyed) {
+            me.dependencyLayer = Neo.create({
+                module       : DependencyLayer,
+                id           : `${me.id}__dependency-layer`,
+                parentId     : me.body?.id || me.id,
+                viewportWidth: me.viewportWidth,
+                ...me.getDependencyLayerInputs(),
+                ...me.dependencyLayerConfig,
+                drawnSpans   : me.drawnSpans
+            })
+        }
+
+        return me.dependencyLayer
+    }
+
     /**
      * @summary Creates the bar tooltip singleton unless `barTooltip` is `false`.
      * Called once from {@link #construct}; re-called by {@link #afterSetBarTooltip} when the config changes.
@@ -1135,23 +1153,6 @@ class Container extends SchedulerContainer {
         }
 
         tooltip.html = html
-    }
-
-        let me = this;
-
-        if (!me.dependencyLayer || me.dependencyLayer.isDestroyed) {
-            me.dependencyLayer = Neo.create({
-                module       : DependencyLayer,
-                id           : `${me.id}__dependency-layer`,
-                parentId     : me.body?.id || me.id,
-                viewportWidth: me.viewportWidth,
-                ...me.getDependencyLayerInputs(),
-                ...me.dependencyLayerConfig,
-                drawnSpans   : me.drawnSpans
-            })
-        }
-
-        return me.dependencyLayer
     }
 
     /**
