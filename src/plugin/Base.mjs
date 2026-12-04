@@ -21,15 +21,15 @@ class Plugin extends Base {
          */
         ntype: 'plugin',
         /**
-         * @member {Neo.component.Base} owner=null
-         * @protected
-         */
-        owner: null,
-        /**
          * @member {String|null} appName_=null
          * @reactive
          */
         appName_: null,
+        /**
+         * @member {Neo.component.Base} owner=null
+         * @protected
+         */
+        owner: null,
         /**
          * @member {Number|null} windowId_=null
          * @reactive
@@ -117,14 +117,15 @@ class Plugin extends Base {
      * Override this method to apply changes to the owner Component when it is constructed
      */
     onOwnerConstructed() {
-        let {owner} = this;
+        let me      = this,
+            {owner} = me;
 
-        if (owner.appName) {
-            this.appName = owner.appName
+        if (owner.appName && me.appName === null) {
+            me.appName = owner.appName
         }
 
-        if (owner.windowId) {
-            this.windowId = owner.windowId
+        if (owner.windowId && me.windowId === null) {
+            me.windowId = owner.windowId
         }
     }
 

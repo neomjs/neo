@@ -124,6 +124,23 @@ test.describe('Neo.plugin.Base appName propagation', () => {
         tableOwner.destroy()
     });
 
+    test('AC-5: explicit plugin.appName is preserved across owner construction', () => {
+        const host = Neo.create(Component, {
+            appName : appName,
+            windowId: 1,
+            plugins : [{module: TrackedPlugin, appName: 'NeoPluginAppNamePropagationUnitTest-Explicit'}]
+        });
+
+        const plugin = host.getPlugin('app-name-tracked');
+
+        expect(plugin.appName).toBe('NeoPluginAppNamePropagationUnitTest-Explicit');
+
+        host.appName = 'NeoPluginAppNamePropagationUnitTest-G';
+        expect(plugin.appName).toBe('NeoPluginAppNamePropagationUnitTest-G');
+
+        host.destroy()
+    });
+
     test('AC-1/AC-2: standalone Neo.create(Plugin, {owner}) follows owner.appName; bare owners skip observeConfig', () => {
         const owner      = Neo.create(Component, {appName: null, windowId: 1}),
               standalone = Neo.create(TrackedPlugin, {owner});
