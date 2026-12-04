@@ -326,37 +326,49 @@ test.describe('Neo.worker.App theme registry', () => {
         })
     });
 
-    test('a window paints a theme it admits once every class it holds has the theme\'s sheets loaded', async () => {
+    test('a window can paint a theme it admits once every class it holds has the theme\'s sheets loaded or requested behind the mount barrier', async () => {
         const report = await runCase(`
-            const loaded = theme => app.isThemeLoaded('main', theme);
+            process.on('unhandledRejection', reason => {(report.unhandled ??= []).push(reason.message)});
 
-            report.fresh = [loaded('neo-theme-light'), loaded('neo-theme-neo-dark')];
+            const paints = theme => app.canPaintTheme('main', theme);
+
+            report.fresh = [paints('neo-theme-light'), paints('neo-theme-neo-dark')];
 
             app.initWindowThemes('main');
-            report.booting = loaded('neo-theme-light');
+            report.booting = paints('neo-theme-light');
             await settle();
-            report.booted = loaded('neo-theme-light');
+            report.booted = paints('neo-theme-light');
 
             app.insertThemeFiles('main', null, 'Neo.component.Base');
-            report.mounting = loaded('neo-theme-light');
+            report.mounting = paints('neo-theme-light');
             await settle();
-            report.mounted = loaded('neo-theme-light');
+            report.mounted = paints('neo-theme-light');
 
             const load = app.loadThemeFiles('main', 'neo-theme-neo-dark');
-            report.loading = loaded('neo-theme-neo-dark');
+            report.loading = paints('neo-theme-neo-dark');
+            app.insertThemeFiles('main', null, 'Neo.button.Base');
+            report.mountingWhileLoading = paints('neo-theme-neo-dark');
             await settle();
             await load;
-            report.runtime = loaded('neo-theme-neo-dark')
+            report.runtime = paints('neo-theme-neo-dark');
+
+            app.insertThemeFiles('main', null, 'Demo.Card');
+            await settle(true);
+            report.failedMount = paints('neo-theme-neo-dark')
         `);
 
+        // A mount's request holds every paint until its sheets are in; a runtime load holds none
         expect(report).toEqual({
-            fresh   : [true, false],
-            booting : false,
-            booted  : true,
-            mounting: false,
-            mounted : true,
-            loading : false,
-            runtime : true
+            fresh               : [true, false],
+            booting             : true,
+            booted              : true,
+            mounting            : true,
+            mounted             : true,
+            loading             : false,
+            mountingWhileLoading: false,
+            runtime             : true,
+            failedMount         : false,
+            unhandled           : ['Stylesheet failed to load']
         })
     });
 

@@ -1,9 +1,12 @@
-import {setup}        from '../../setup.mjs';
-import {test, expect} from '@playwright/test';
-import Neo            from '../../../../src/Neo.mjs';
-import * as core      from '../../../../src/core/_export.mjs';
-import Container      from '../../../../src/container/Base.mjs';
-import ThemeSwitcher  from '../../../../src/button/ThemeSwitcher.mjs';
+import {setup}          from '../../setup.mjs';
+import {test, expect}   from '@playwright/test';
+import Neo              from '../../../../src/Neo.mjs';
+import * as core        from '../../../../src/core/_export.mjs';
+import Container        from '../../../../src/container/Base.mjs';
+import TextField        from '../../../../src/form/field/Text.mjs';
+import ThemeSwitcher    from '../../../../src/button/ThemeSwitcher.mjs';
+import Viewport         from '../../../../src/container/Viewport.mjs';
+import {holdThemeLoads} from '../../util/heldThemeLoads.mjs';
 
 const appName = 'Test.Unit.ThemeSwitcher',
       light   = 'neo-theme-neo-light',
@@ -53,15 +56,22 @@ test.describe('ThemeSwitcher transition ownership', () => {
     });
 
     test('keeps the newer host theme when a decorative reveal is still pending', async () => {
-        let finish;
+        let finish, started;
+
+        const revealing = new Promise(resolve => {started = resolve});
+
         Neo.main.DomAccess = {
             ...originalDomAccess,
             startViewTransition() {
+                started();
                 return new Promise(resolve => {finish = resolve})
             }
         };
 
         const pending = switcher.selectTheme(dark, {clientX: 32, clientY: 12});
+
+        // The reveal starts once the chosen theme is in
+        await revealing;
         host.theme = classic;
         finish(true);
         await pending;
@@ -109,3 +119,122 @@ test('refreshes workspace theme labels in the trigger and menu while retaining b
         host.destroy()
     }
 });
+
+/**
+ * A choice whose theme the window lacks waits for its load before the reveal starts: the reveal captures the old
+ * screen, and the commit has to land inside its delay. The arms hold the loads (`holdThemeLoads`) and record the
+ * reveals and the body-theme publications, the surface an open Toast paints on.
+ */
+test.describe('ThemeSwitcher with themes loaded on demand', () => {
+    const windowId = 1;
+
+    let bodyThemes, held, originalDomAccess, reducedMotion, reveals, switcher, viewport;
+
+    test.beforeEach(() => {
+        bodyThemes        = [];
+        reveals           = [];
+        originalDomAccess = Neo.main.DomAccess;
+        reducedMotion     = Neo.config.prefersReducedMotion;
+
+        Neo.config.prefersReducedMotion = false;
+
+        Neo.main.DomAccess = {
+            ...originalDomAccess,
+            applyBodyCls() {},
+            setBodyCls(data) {
+                bodyThemes.push(...data.add);
+                return Promise.resolve()
+            },
+            startViewTransition(data) {
+                reveals.push(data);
+                return Promise.resolve(true)
+            }
+        };
+
+        held     = holdThemeLoads([light]);
+        viewport = Neo.create(Viewport, {appName, theme: light, windowId, items: [{module: TextField, reference: 'note'}]});
+        switcher = Neo.create(ThemeSwitcher, {appName, target: viewport, themes: [light, dark], windowId})
+    });
+
+    test.afterEach(() => {
+        switcher.destroy();
+        viewport.destroy();
+        held.release();
+        Neo.main.DomAccess = originalDomAccess;
+        Neo.config.prefersReducedMotion = reducedMotion
+    });
+
+    test('starts the reveal once the chosen theme is in, and marks the choice while it loads', async () => {
+        const choosing = switcher.selectTheme(dark, {clientX: 42, clientY: 84});
+
+        await settle();
+
+        expect(reveals, 'no reveal while the sheets load').toEqual([]);
+        expect(viewport.theme).toBe(light);
+        expect(switcher.loadingTheme).toBe(dark);
+        expect(switcher.vdom['aria-busy']).toBe('true');
+
+        held.loads[0].finish();
+        await choosing;
+
+        expect(reveals).toEqual([{delay: 100, reveal: {x: 42, y: 84}, windowId}]);
+        expect(viewport.theme).toBe(dark);
+        expect(switcher.loadingTheme).toBeNull();
+        expect(switcher.vdom['aria-busy']).toBeFalsy()
+    });
+
+    test('a choice the painted theme supersedes never reveals, and leaves the screen, a typed note and the toast surface on it', async () => {
+        const note = viewport.getReference('note');
+
+        note.value = 'Ship on Friday';
+        bodyThemes.length = 0;
+
+        const toDark = switcher.selectTheme(dark);
+
+        await settle();
+
+        const toLight = switcher.selectTheme(light);
+
+        expect(switcher.loadingTheme, 'choosing the painted theme ends the wait').toBeNull();
+
+        held.loads[0].finish();
+        await Promise.all([toDark, toLight]);
+
+        expect(viewport.theme).toBe(light);
+        expect(viewport.getTheme()).toBe(light);
+        expect(switcher.activeTheme).toBe(light);
+        expect(note.value).toBe('Ship on Friday');
+        expect(note.getTheme()).toBe(light);
+        expect(bodyThemes, 'the body never names the superseded theme').not.toContain(dark);
+        expect(reveals).toEqual([])
+    });
+
+    test('a failed load keeps the painted choice, and choosing the theme again retries it', async () => {
+        const choosing = switcher.selectTheme(dark);
+
+        await settle();
+        held.loads[0].fail(new Error('sheet unreachable'));
+        await choosing;
+
+        expect(viewport.theme).toBe(light);
+        expect(switcher.activeTheme).toBe(light);
+        expect(switcher.loadingTheme).toBeNull();
+        expect(reveals).toEqual([]);
+
+        const retry = switcher.selectTheme(dark);
+
+        await settle();
+        held.loads[1].finish();
+        await retry;
+
+        expect(viewport.theme).toBe(dark)
+    });
+});
+
+/**
+ * @summary Lets a settled load run its continuations.
+ * @returns {Promise<void>}
+ */
+function settle() {
+    return new Promise(resolve => setTimeout(resolve))
+}

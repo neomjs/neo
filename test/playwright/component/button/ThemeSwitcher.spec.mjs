@@ -165,6 +165,79 @@ test('the phone toolbar keeps a visible glyph, an accessible name, and room for 
     await expectChoices(page.getByRole('menu'), 'Neo Light')
 });
 
+test('a held choice the painted theme supersedes never reveals, and leaves the page, a typed note and an open toast on it', async ({page}) => {
+    await page.addInitScript(() => {
+        const start = document.startViewTransition?.bind(document);
+
+        window.themeSwitcherReveals = 0;
+
+        if (start) {
+            document.startViewTransition = callback => {
+                window.themeSwitcherReveals++;
+                return start(callback)
+            }
+        }
+    });
+    await page.goto(`${APP}?theme=${LIGHT}`);
+
+    const switcher = page.locator('.neo-themeswitcher'),
+          menu     = page.getByRole('menu'),
+          neoDark  = menu.getByRole('menuitemradio', {name: 'Neo Dark', exact: true}),
+          neoLight = menu.getByRole('menuitemradio', {name: 'Neo Light', exact: true}),
+          note     = page.getByRole('textbox', {name: 'Note'}),
+          toast    = page.locator('.neo-toast');
+
+    await expect(switcher).toHaveAccessibleName('Theme: Neo Light');
+    await expectTheme(page, LIGHT);
+
+    const worker = page.workers().find(candidate => candidate.url().includes('/worker/App.mjs'));
+
+    // Boot loaded every listed theme, so the App Worker holds Neo Dark as a load still in flight
+    await worker.evaluate(theme => {
+        const app      = Neo.currentWorker,
+              canPaint = app.canPaintTheme.bind(app),
+              load     = app.loadThemeFiles.bind(app),
+              held     = globalThis.heldTheme = {};
+
+        held.gate          = new Promise(resolve => {held.release = () => {held.released = true; resolve()}});
+        app.canPaintTheme  = (windowId, name) => (name !== theme || held.released) && canPaint(windowId, name);
+        app.loadThemeFiles = (windowId, name) => name !== theme ? load(windowId, name) :
+            held.gate.then(() => load(windowId, name)).finally(() => {held.settled = true})
+    }, DARK);
+
+    await note.fill('Ship on Friday');
+    await worker.evaluate(id => {
+        // Away from the switcher at the top end, which it would cover
+        Neo.toast({appName: 'Test.Playwright.ThemeSwitcher', msg: 'Saved', position: 'bottom-start', removeDelay: 0, windowId: Neo.getComponent(id).windowId})
+    }, VIEWPORT);
+    await expect(toast).toBeVisible();
+
+    const toastColor = await toast.evaluate(node => getComputedStyle(node).backgroundColor);
+
+    await switcher.click();
+    await neoDark.click();
+    await expect(switcher, 'the trigger marks the loading choice').toHaveAttribute('aria-busy', 'true');
+    await expectTheme(page, LIGHT);
+
+    await switcher.click();
+    await expect(neoDark, 'and so does its menu row').toHaveAttribute('aria-busy', 'true');
+    await expect(neoLight).toHaveAttribute('aria-checked', 'true');
+    await neoLight.click();
+    await expect(switcher).not.toHaveAttribute('aria-busy');
+
+    await worker.evaluate(() => globalThis.heldTheme.release());
+    await expect.poll(() => worker.evaluate(() => globalThis.heldTheme.settled)).toBe(true);
+
+    await expectTheme(page, LIGHT);
+    await expect(page.locator('body')).toHaveClass(new RegExp(`\\b${LIGHT}\\b`));
+    await expect(page.locator('body')).not.toHaveClass(new RegExp(`\\b${DARK}\\b`));
+    await expect(note).toHaveValue('Ship on Friday');
+    await expect(toast).toBeVisible();
+    expect(await toast.evaluate(node => getComputedStyle(node).backgroundColor), 'the toast keeps its colors').toBe(toastColor);
+    await expect(switcher).toHaveAccessibleName('Theme: Neo Light');
+    expect(await page.evaluate(() => window.themeSwitcherReveals), 'no reveal ever started').toBe(0)
+});
+
 test('a theme change from the viewport refreshes the trigger and selected menu row', async ({page}) => {
     await page.goto(APP);
 

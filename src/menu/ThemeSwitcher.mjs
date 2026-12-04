@@ -47,7 +47,7 @@ class ThemeSwitcher extends List {
     }
 
     /**
-     * @summary Projects the effective theme independently of transient menu focus.
+     * @summary Projects the effective theme and the loading choice independently of transient menu focus.
      * @param {Object} record
      * @param {Number} index
      * @param {Number} [poolIndex=index]
@@ -55,12 +55,14 @@ class ThemeSwitcher extends List {
      * @protected
      */
     createItem(record, index, poolIndex=index) {
-        const item = super.createItem(record, index, poolIndex);
+        const button = this.parentComponent,
+              item   = super.createItem(record, index, poolIndex);
 
         if (item) {
             delete item['aria-selected'];
             item.role            = 'menuitemradio';
-            item['aria-checked'] = String(record.id === this.parentComponent?.activeTheme)
+            item['aria-busy']    = record.id === button?.loadingTheme ? 'true' : null;
+            item['aria-checked'] = String(record.id === button?.activeTheme)
         }
 
         return item

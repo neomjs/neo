@@ -292,6 +292,7 @@ class Component extends Abstract {
          * Assigning a theme to a container item gives its subtree its own theme, even when the value matches the container's current theme.
          * Assigning `null` to the item resumes inheritance from its container.
          * When the container switches themes, only inheriting items follow the switch.
+         * A theme the window cannot paint yet waits for its load: until it is in, `theme` keeps the painted one (see {@link #beforeSetTheme}).
          * @member {String|null} theme_=null
          * @reactive
          */
@@ -414,6 +415,13 @@ class Component extends Abstract {
      * @private
      */
     #applyingParentTheme = false
+    /**
+     * The theme this component waits to paint, `{auto, fromParent, theme}`: a held `theme` write (`auto`, and
+     * `fromParent` when its container sent it) or a {@link #loadTheme} call.
+     * @member {Object|null} #themeIntent=null
+     * @private
+     */
+    #themeIntent = null
 
     /**
      * Tracks VDOM nodes whose scope class comes from inline roles rather than caller classes.
@@ -432,6 +440,17 @@ class Component extends Abstract {
         }
 
         super.construct(config)
+    }
+
+    /**
+     * The theme a held `theme` write waits to paint, else `null` ({@link #beforeSetTheme}).
+     * @member {String|null} heldTheme
+     * @protected
+     */
+    get heldTheme() {
+        let intent = this.#themeIntent;
+
+        return intent?.auto ? intent.theme : null
     }
 
     /**
@@ -1022,13 +1041,24 @@ class Component extends Abstract {
     }
 
     /**
-     * @summary Records who chose the theme even when its value matches the previous one.
+     * @summary Holds a theme the window cannot paint yet, and records who chose the theme even when its value matches
+     * the previous one.
+     *
+     * The hold comes first, so a held write leaves `theme` and its ownership as they were ({@link #holdTheme}). Any
+     * other write, the painted theme or `null` included, replaces what was waiting.
      * @param {String|null} value
      * @param {String|null} oldValue
-     * @returns {String|null}
+     * @returns {String|null|undefined} `undefined` holds the write
      * @protected
      */
     beforeSetTheme(value, oldValue) {
+        if (value && value !== oldValue && !this.canPaintTheme(value)) {
+            this.holdTheme(value);
+            return
+        }
+
+        this.#themeIntent = null;
+
         if (this.ownsTheme === null) {
             return value
         }
@@ -1046,6 +1076,100 @@ class Component extends Abstract {
             this.syncThemeClass(value, oldValue)
         }
         return value
+    }
+
+    /**
+     * @summary Whether this component's window can paint a theme now. Its container's theme is painted there, so an
+     * item adopting it skips the registry; any other theme asks the window ({@link Neo.worker.App#canPaintTheme}).
+     * @param {String} theme
+     * @returns {Boolean}
+     * @protected
+     */
+    canPaintTheme(theme) {
+        let me       = this,
+            parent   = me.parent,
+            windowId = me.windowId;
+
+        return parent?.theme === theme && parent.windowId === windowId || Neo.currentWorker.canPaintTheme(windowId, theme)
+    }
+
+    /**
+     * @summary Holds a `theme` write until this component's window can paint the theme. The write becomes this
+     * component's one pending intent, replacing any other, and loads once the component has a window: a component
+     * without one waits for it ({@link #afterSetWindowId}). Its load commits it as an ordinary write.
+     * @param {String} theme
+     * @protected
+     */
+    holdTheme(theme) {
+        let me     = this,
+            intent = me.#themeIntent = {auto: true, fromParent: me.#applyingParentTheme, theme};
+
+        me.#applyingParentTheme = false;
+        me.windowId && me.loadThemeIntent(intent)
+    }
+
+    /**
+     * @summary Loads a theme into this component's window for a caller that commits it itself, e.g. inside a view
+     * transition.
+     *
+     * The theme becomes this component's pending intent, and nothing commits on its own: the caller writes `theme`
+     * once the promise resolves `true`. A later `theme` write supersedes the intent. A component without a window has
+     * nothing to load into: it resolves whether it can paint the theme now ({@link #canPaintTheme}).
+     * @param {String} theme
+     * @returns {Promise<Boolean>} `true` once the theme is in and the intent is still current, `false` once a later
+     * write superseded it. Rejects when the load fails, which drops the intent.
+     */
+    async loadTheme(theme) {
+        let me = this;
+
+        if (!me.windowId) {
+            return me.canPaintTheme(theme)
+        }
+
+        return me.loadThemeIntent(me.#themeIntent = {auto: false, fromParent: false, theme})
+    }
+
+    /**
+     * @summary Loads a pending theme into this component's window and settles its intent, if it is still current. A held
+     * write commits once its theme is in: as the container's theme when the container sent it, so the item stays
+     * inheriting. A failed load drops the intent: a held write reports the failure, a {@link #loadTheme} call rejects.
+     * @param {Object} intent The pending intent, see {@link #themeIntent}
+     * @returns {Promise<Boolean>} `true` once the theme is in and the intent is still current
+     * @protected
+     */
+    async loadThemeIntent(intent) {
+        let me = this;
+
+        try {
+            await Neo.currentWorker.loadThemeFiles(me.windowId, intent.theme)
+        } catch (error) {
+            if (me.isDestroyed || me.#themeIntent !== intent) {
+                return false
+            }
+
+            me.#themeIntent = null;
+
+            if (!intent.auto) {
+                throw error
+            }
+
+            console.error(`${me.className}: theme '${intent.theme}' failed to load`, {error, id: me.id});
+            return false
+        }
+
+        if (me.isDestroyed || me.#themeIntent !== intent) {
+            return false
+        }
+
+        me.#themeIntent = null;
+
+        if (intent.fromParent) {
+            me.applyParentTheme(intent.theme)
+        } else if (intent.auto) {
+            me.theme = intent.theme
+        }
+
+        return true
     }
 
     /**
@@ -1182,6 +1306,9 @@ class Component extends Abstract {
             me.retireNativeDragZone();
             me.registerNativeDragZone()
         }
+
+        // A held theme write that waited for a window, or loads for the one this component left, loads in this one
+        value && me.#themeIntent?.auto && me.loadThemeIntent(me.#themeIntent)
     }
 
     /**

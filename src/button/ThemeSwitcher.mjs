@@ -6,7 +6,8 @@ import {isDescriptor}    from '../core/ConfigSymbols.mjs';
  * @summary Switches the owning viewport between configured themes, as a toggle for two or a menu for more.
  * @description Reads the viewport's effective theme on boot and follows subsequent theme writes. A circular
  * reveal starts in the viewport's window when motion is allowed. Applying the theme remains independent of
- * whether the window supports the animation.
+ * whether the window supports the animation. A theme the window lacks loads first, and the trigger and its
+ * menu row mark the choice meanwhile.
  * @class Neo.button.ThemeSwitcher
  * @extends Neo.button.Base
  */
@@ -27,6 +28,14 @@ class ThemeSwitcher extends Button {
          * @protected
          */
         baseCls: ['neo-button', 'neo-themeswitcher'],
+        /**
+         * The theme of the choice that waits for its sheets, else `null`. Consumers observe this state; the switcher
+         * owns its writes.
+         * @member {String|null} loadingTheme_=null
+         * @readonly
+         * @reactive
+         */
+        loadingTheme_: null,
         /**
          * Shows the action or current theme beside the icon when space allows.
          * @member {Boolean} showText_=true
@@ -103,6 +112,16 @@ class ThemeSwitcher extends Button {
      */
     get activeTheme() {
         return this.#host?.getTheme()
+    }
+
+    /**
+     * @summary Marks the loading choice on the trigger and its menu row.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetLoadingTheme(value, oldValue) {
+        this.isConstructed && this.syncPresentation()
     }
 
     /**
@@ -222,7 +241,12 @@ class ThemeSwitcher extends Button {
     }
 
     /**
-     * @summary Applies a supported theme after the owning window captures the old theme for a decorative reveal.
+     * @summary Loads a supported theme, then applies it after the owning window captures the old theme for a
+     * decorative reveal.
+     *
+     * The reveal starts once the theme's sheets are in, because the commit has to land inside its delay. A later
+     * choice supersedes this one, the painted theme included. A failed load keeps the painted choice, and choosing
+     * the theme again retries it.
      * @param {String} theme
      * @param {Object|null} [data]
      * @returns {Promise<void>}
@@ -233,10 +257,30 @@ class ThemeSwitcher extends Button {
               host     = me.#host,
               previous = me.activeTheme;
 
-        if (!host || !me.#choices.includes(theme) || theme === previous) return;
+        if (!host || !me.#choices.includes(theme)) return;
 
-        const request  = ++me.#request,
-              windowId = host.windowId;
+        const request   = ++me.#request,
+              isCurrent = () => !me.isDestroyed && !host.isDestroyed && request === me.#request,
+              windowId  = host.windowId;
+
+        me.loadingTheme = theme === previous ? null : theme;
+
+        if (theme === previous) return;
+
+        let loaded = false;
+
+        try {
+            loaded = await host.loadTheme(theme)
+        } catch {
+            // The failure leaves the painted choice selected
+        }
+
+        if (!isCurrent()) return;
+
+        if (!loaded) {
+            me.loadingTheme = null;
+            return
+        }
 
         if (me.useViewTransition && !Neo.config.prefersReducedMotion && Neo.main.DomAccess?.startViewTransition) {
             try {
@@ -254,7 +298,7 @@ class ThemeSwitcher extends Button {
                     }
                 }
 
-                if (!me.isDestroyed && !host.isDestroyed && request === me.#request && me.activeTheme === previous) {
+                if (isCurrent() && me.activeTheme === previous) {
                     await Neo.main.DomAccess.startViewTransition({delay: 100, reveal: {x, y}, windowId})
                 }
             } catch {
@@ -262,20 +306,24 @@ class ThemeSwitcher extends Button {
             }
         }
 
-        if (!me.isDestroyed && !host.isDestroyed && request === me.#request &&
-            me.activeTheme === previous && me.#choices.includes(theme)) {
-            host.theme = theme
+        if (isCurrent()) {
+            me.loadingTheme = null;
+
+            if (me.activeTheme === previous && me.#choices.includes(theme)) {
+                host.theme = theme
+            }
         }
     }
 
     /**
-     * @summary Reflects the menu's mounted state without treating menu focus as the active theme.
+     * @summary Reflects the menu's mounted state and a loading choice without treating menu focus as the active theme.
      * @protected
      */
     syncMenuAria() {
         const me   = this,
               vdom = me.vdom;
 
+        vdom['aria-busy']     = me.loadingTheme ? 'true' : null;
         vdom['aria-haspopup'] = me.menu ? 'menu' : null;
         vdom['aria-expanded'] = me.menu ? String(Boolean(me.menuList?.mounted)) : null;
         vdom['aria-disabled'] = me.#choices.length < 2 ? 'true' : null;

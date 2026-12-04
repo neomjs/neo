@@ -446,8 +446,10 @@ class Container extends Component {
 
                 // A prebuilt instance can carry a copy of its owner's theme (e.g. grid.View).
                 // On its first adoption, an equal owner/destination theme keeps the legacy inheritance.
-                const inheritsTheme = item.applyParentTheme && item.ownsTheme != null ? !item.ownsTheme :
-                    !item.theme || item.theme === (parent || me).theme;
+                // A theme it holds for want of a window is its choice, as a painted one is.
+                const theme         = item.heldTheme || item.theme,
+                      inheritsTheme = item.applyParentTheme && item.ownsTheme != null ? !item.ownsTheme :
+                          !theme || theme === (parent || me).theme;
 
                 if (parent && parent !== me) {
                     if (removeFromPreviousParent) {
