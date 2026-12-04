@@ -1,6 +1,6 @@
 /**
  * @module buildScripts/util/themePaletteContrast
- * @summary WCAG contrast-pair registry, OKLCH/sRGB colour resolution and alpha-compositing primitives, single-pair
+ * @summary WCAG contrast-pair registry, OKLab/OKLCH/sRGB colour resolution and alpha-compositing primitives, single-pair
  * evaluator, complete per-scheme contrast report, table formatter, and CLI option parser shared by
  * `check-theme-palette.mjs`.
  */
@@ -76,14 +76,12 @@ function toLinear(value) {
 }
 
 /**
- * @summary Converts an OKLCH colour into unclamped linear-light sRGB channels `[r, g, b]`.
- * @param {Number[]} lch Lightness 0 to 1, chroma, hue in degrees
+ * @summary Converts an OKLab colour into unclamped linear-light sRGB channels `[r, g, b]`.
+ * @param {Number[]} lab Lightness 0 to 1, `a`, `b`
  * @returns {Number[]} Unclamped `[r, g, b]` linear-sRGB channels
  */
-export function oklchToLinearSrgb([lightness, chroma, hue]) {
+export function oklabToLinearSrgb([lightness, a, b]) {
     const
-        a = chroma * Math.cos(hue * Math.PI / 180),
-        b = chroma * Math.sin(hue * Math.PI / 180),
         l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3,
         m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3,
         s = (lightness - 0.0894841775 * a - 1.2914855480 * b) ** 3;
@@ -96,6 +94,17 @@ export function oklchToLinearSrgb([lightness, chroma, hue]) {
 }
 
 /**
+ * @summary Converts an OKLCH colour into unclamped linear-light sRGB channels `[r, g, b]`.
+ * @param {Number[]} lch Lightness 0 to 1, chroma, hue in degrees
+ * @returns {Number[]} Unclamped `[r, g, b]` linear-sRGB channels
+ */
+export function oklchToLinearSrgb([lightness, chroma, hue]) {
+    const radians = hue * Math.PI / 180;
+
+    return oklabToLinearSrgb([lightness, chroma * Math.cos(radians), chroma * Math.sin(radians)])
+}
+
+/**
  * @summary Clamps a linear-light sRGB channel to `[0, 1]` and gamma-encodes it into `[0, 1]`.
  * @param {Number} value Linear-light sRGB channel
  * @returns {Number} Gamma-encoded `[0, 1]` sRGB channel
@@ -104,6 +113,15 @@ export function encodeLinearSrgbChannel(value) {
     const clamped = Math.min(1, Math.max(0, value));
 
     return clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * (clamped ** (1 / 2.4)) - 0.055
+}
+
+/**
+ * @summary Converts an OKLab colour into gamma-encoded sRGB, clamped to the gamut.
+ * @param {Number[]} lab Lightness 0 to 1, `a`, `b`
+ * @returns {Number[]} `[r, g, b]`, each 0 to 1
+ */
+function oklabToRgb(lab) {
+    return oklabToLinearSrgb(lab).map(encodeLinearSrgbChannel)
 }
 
 /**
@@ -166,6 +184,15 @@ function fraction(text) {
 }
 
 /**
+ * @summary Reads an OKLab `a` or `b` channel, mapping `±100%` to `±0.4` per CSS Color 4.
+ * @param {String} text
+ * @returns {Number}
+ */
+function abComponent(text) {
+    return text.endsWith('%') ? parseFloat(text) * 0.4 / 100 : parseFloat(text)
+}
+
+/**
  * @summary Holds a channel to the range a browser clamps it to.
  * @param {Number} value
  * @param {Number} [max=1]
@@ -176,7 +203,8 @@ function clamp(value, max = 1) {
 }
 
 const
-    NUMBER = '[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)',
+    NUMBER = '[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:e[+-]?\\d+)?',
+    OKLAB  = new RegExp(`^oklab\\(\\s*(${NUMBER}%?)\\s+(${NUMBER}%?)\\s+(${NUMBER}%?)\\s*(?:\\/\\s*(${NUMBER}%?))?\\s*\\)$`),
     OKLCH  = new RegExp(`^oklch\\(\\s*(${NUMBER}%?)\\s+(${NUMBER})\\s+(${NUMBER})(?:deg)?\\s*(?:\\/\\s*(${NUMBER}%?))?\\s*\\)$`),
     // A browser reads two forms: commas throughout, or spaces with `/ alpha`. A mixture is no colour.
     RGB_COMMAS = new RegExp(`^rgba?\\(\\s*(${NUMBER})\\s*,\\s*(${NUMBER})\\s*,\\s*(${NUMBER})\\s*(?:,\\s*(${NUMBER}%?))?\\s*\\)$`),
@@ -187,7 +215,7 @@ const
  * null for a syntax this check cannot measure or a number it cannot read, so a caller fails closed instead
  * of passing a pair it did not read.
  * @param {String} text
- * @returns {{rgba: Number[], lightness: Number, literal: Boolean}|null} `literal` marks a stated OKLCH lightness
+ * @returns {{rgba: Number[], lightness: Number, literal: Boolean}|null} `literal` marks a stated OKLab/OKLCH lightness
  */
 export function parseColor(text) {
     const
@@ -199,6 +227,14 @@ export function parseColor(text) {
 
     if (value === 'transparent') {
         return {rgba: [0, 0, 0, 0], lightness: 0, literal: false}
+    }
+
+    if ((match = value.match(OKLAB))) {
+        const lightness = clamp(fraction(match[1]));
+
+        rgb = oklabToRgb([lightness, abComponent(match[2]), abComponent(match[3])]);
+
+        return finite({rgba: [...rgb, alphaOf(match[4])], lightness, literal: true})
     }
 
     if ((match = value.match(OKLCH))) {

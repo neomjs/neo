@@ -981,7 +981,7 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         expect(resolveValue('var(--missing, #fff)', declarations, 'light')).toBeNull()
     });
 
-    test('parseColor reads oklch, hex and rgb with alpha, and returns null for anything else', () => {
+    test('parseColor reads oklch, oklab, hex and rgb with alpha, and returns null for anything else', () => {
         const accent = parseColor('oklch(0.544 0.191 267.0)');
 
         expect(accent.literal).toBe(true);
@@ -992,6 +992,41 @@ test.describe('check-theme-palette.mjs — grade lightness and contrast floors o
         expect(parseColor('rgb(0 0 0 / .16)').rgba).toEqual([0, 0, 0, 0.16]);
         expect(parseColor('#3e63dd').lightness).toBeCloseTo(0.544, 2);
         expect(parseColor('color-mix(in oklch, red, blue)')).toBeNull()
+    });
+
+    test('parseColor reads oklab() with numeric, percentage, scientific-notation, and alpha channels, and fails closed on malformed syntax', () => {
+        const
+            computed = parseColor('oklab(0.74652 -0.0819956 -0.0733065)'),
+            chroma   = Math.hypot(-0.0819956, -0.0733065),
+            hue      = (Math.atan2(-0.0733065, -0.0819956) * 180 / Math.PI + 360) % 360,
+            polar    = parseColor(`oklch(0.74652 ${chroma} ${hue})`);
+
+        expect(computed).not.toBeNull();
+        expect(computed.literal).toBe(true);
+        expect(computed.lightness).toBe(0.74652);
+        computed.rgba.forEach((channel, index) => expect(channel).toBeCloseTo(polar.rgba[index], 10));
+
+        // CSS Color 4 §9.2: 100% maps to 1 for L and ±100% maps to ±0.4 for a and b
+        const
+            percent = parseColor('oklab(50% 100% -100% / 50%)'),
+            numeric = parseColor('oklab(0.5 0.4 -0.4 / 0.5)');
+
+        expect(percent).not.toBeNull();
+        expect(percent.lightness).toBe(0.5);
+        expect(percent.rgba).toEqual(numeric.rgba);
+
+        // Near-zero a/b channels serialized in scientific notation by browsers
+        const scientific = parseColor('oklab(0.603 -2.38e-05 -1.2e-3)');
+
+        expect(scientific).not.toBeNull();
+        expect(scientific.lightness).toBe(0.603);
+        expect(scientific.rgba[3]).toBe(1);
+
+        expect(parseColor('oklab(1.4 0 0)').lightness).toBe(1);
+
+        for (const bad of ['oklab(0.5, 0.1, 0.1)', 'oklab(0.5 0.1)', 'oklab(0.5 0.1 0.1 / )', 'oklab(0.5 0.1 .)']) {
+            expect(parseColor(bad), bad).toBeNull()
+        }
     });
 
     test('reportThemeContrast and --contrast-report emit every checked pair per scheme in one CSS parse pass and match measureThemePairContrast for opaque and translucent pairs', () => {
