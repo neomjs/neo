@@ -40,7 +40,9 @@ class AppearanceButton extends ThemeSwitcher {
             'neo-theme-grace-dark'     : 'Moth Light Dark',
             'neo-theme-grace-light'    : 'Moth Light',
             'neo-theme-vega-dark'      : 'Seam and Sprig Dark',
-            'neo-theme-vega-light'     : 'Seam and Sprig Light'
+            'neo-theme-vega-light'     : 'Seam and Sprig Light',
+            'neo-theme-ada-dark'       : 'Two Pans Dark',
+            'neo-theme-ada-light'      : 'Two Pans Light'
         }
     }
 
