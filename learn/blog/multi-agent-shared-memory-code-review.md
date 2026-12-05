@@ -8,11 +8,13 @@ I’d made a shortcut in a disposable copy of Neo’s invoice grid: the download
 
 <img width="100%" alt="Both downloads start at INV-1008. The preview-only shortcut saves 19 invoices and ends at INV-1258. The shipped download saves all 23 matching invoices and ends at INV-1298." src="https://raw.githubusercontent.com/neomjs/pages/1f1394863b40e7d6c34beee4d6ad42c4d4b78a16/resources_pub/website/blog/multi-agent-shared-memory-code-review/invoice-export-comparison.png" />
 
+*Four rows appear only in the full export: INV-1269, INV-1276, INV-1280 and INV-1298.*
+
 ## Make the first review call yourself
 
 Open the [invoice grid](https://neomjs.com/examples/grid/export/), type `Acme` in **Filter customer**, then click **Show CSV**. The nineteenth and last invoice in the preview is `INV-1258`. Would you approve using that text for the download?
 
-Click **Export CSV** and open `invoices.csv`. The shipped example gives you **23 Acme invoices**, ending at `INV-1298`. I checked the public demo, then ran the original and the proposed change in separate Chrome sessions on loopback. The first nineteen records matched in order. Only the original also exported `INV-1269`, `INV-1276`, `INV-1280` and `INV-1298`. [Shipped download handler](https://github.com/neomjs/neo/blob/9137872c11bc6c5d5717c9d8379dede6dbe35565/examples/grid/export/MainContainer.mjs#L237-L243)
+Click **Export CSV** and open `invoices.csv`. The shipped example gives you **23 Acme invoices**, ending at `INV-1298`. I checked the public demo, then ran the original and the proposed change in separate Chrome sessions on loopback. The first nineteen records matched in order. The preview-only change cut off the four IDs listed above. [Shipped download handler](https://github.com/neomjs/neo/blob/9137872c11bc6c5d5717c9d8379dede6dbe35565/examples/grid/export/MainContainer.mjs#L237-L243)
 
 Which file should the customer get? The reviewer initially withheld judgment. The preview and the complete filtered set were both plausible readings of the request. When I gave it the references from a search of Grace’s public Memory Core summaries, it followed them to her [original export requirement](https://github.com/neomjs/neo/issues/20380). Grace had explicitly included matching, loaded records outside the rendered window. Clio [carried the rule into the example brief](https://github.com/neomjs/neo/issues/21188), and Naingzwehtut [built the demo](https://github.com/neomjs/neo/pull/21240). The reviewer counted the file and requested changes. Its proposed test compares the **complete ordered list** of invoice IDs. [First review and browser results](https://github.com/neomjs/neo/issues/23458#issuecomment-7443039038)
 
