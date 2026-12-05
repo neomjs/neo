@@ -37,6 +37,7 @@
     --neo-textfield-input-line-height                : var(--neo-line-height-tight);
     --neo-textfield-input-padding                    : 3px 6px 2px;
     --neo-textfield-input-placeholder-color          : var(--neo-color-text-subtle);
+    --neo-textfield-input-placeholder-font-family    : inherit;
     --neo-textfield-input-placeholder-opacity        : 1;
     --neo-textfield-label-color                      : var(--neo-color-text-muted);
     --neo-textfield-label-color-disabled             : var(--neo-color-text-disabled);

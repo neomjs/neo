@@ -15,9 +15,11 @@
 
     /* Text Color */
     --neo-list-item-color-selected                   : var(--neo-color-text-default);
+    --neo-list-item-font-family                      : inherit;
 
     /* Border Color */
     --neo-list-border-color                          : var(--neo-color-border-default);
+    --neo-list-item-border-bottom                    : none;
     --neo-list-item-border-color-active              : var(--neo-color-border-accent);
 
     --neo-list-item-outline-focus                    : var(--neo-focus-ring-width) solid var(--neo-color-focus-ring);
