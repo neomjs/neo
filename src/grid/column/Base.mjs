@@ -226,16 +226,11 @@ class Column extends Base {
      */
     afterSetUseValueBanding(value, oldValue) {
         if (oldValue !== undefined) {
-            let me            = this,
-                gridContainer = me.parent,
-                body          = gridContainer?.body;
+            let gridContainer = this.parent;
 
             if (gridContainer) {
                 gridContainer.syncValueBandingFields();
-
-                if (body) {
-                    body.createViewData(false, true)
-                }
+                gridContainer.repaintCells()
             }
         }
     }

@@ -115,9 +115,7 @@ class GridRowScrollPinning extends Base {
             return
         }
 
-        let actualScrollTop = state.wrapperNode.scrollTop || 0,
-            deltaY          = actualScrollTop - state.workerScrollTop,
-            contentNodes    = state.bodyIds.map(bodyId => DomAccess.getElement(bodyId)).filter(Boolean);
+        let contentNodes = state.bodyIds.map(bodyId => DomAccess.getElement(bodyId)).filter(Boolean);
 
         if (contentNodes.length < 1) {
             return
@@ -128,26 +126,34 @@ class GridRowScrollPinning extends Base {
         // allowing their native/custom physics to operate perfectly.
         // A registration without `pin` only applies scroll corrections.
         if (state.isThumbDragging && state.pin) {
-            state.isPinningActive = true;
+            state.isPinningActive = true
         }
 
         // Once pinning is engaged, we MUST KEEP pinning active until the worker physically catches up,
         // otherwise we will get a massive blank white screen if the user releases the mouse mid-lag.
+        // Read the live uncached `wrapperNode.scrollTop` only while pinning is active so ordinary
+        // View updates (wheel scrolls, live store feeds) never force a synchronous layout.
         if (state.isPinningActive) {
+            let actualScrollTop = state.wrapperNode.scrollTop || 0,
+                deltaY          = actualScrollTop - state.workerScrollTop;
+
             // Check if worker caught up. We use a 5px threshold for sub-pixel accuracy.
             if (!state.isThumbDragging && Math.abs(deltaY) < 5) {
-                state.isPinningActive = false;
+                state.isPinningActive = false
+            }
+
+            if (state.isPinningActive) {
+                contentNodes.forEach(node => {
+                    node.style.setProperty('--neo-grid-row-pin-offset', `${deltaY}px`)
+                });
+                return
             }
         }
 
-        if (state.isPinningActive) {
+        if (contentNodes[0].style.getPropertyValue('--neo-grid-row-pin-offset') !== '0px') {
             contentNodes.forEach(node => {
-                node.style.setProperty('--neo-grid-row-pin-offset', `${deltaY}px`);
-            });
-        } else if (contentNodes[0].style.getPropertyValue('--neo-grid-row-pin-offset') !== '0px') {
-            contentNodes.forEach(node => {
-                node.style.setProperty('--neo-grid-row-pin-offset', '0px');
-            });
+                node.style.setProperty('--neo-grid-row-pin-offset', '0px')
+            })
         }
     }
 

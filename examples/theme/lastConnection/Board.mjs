@@ -37,7 +37,7 @@ class Board extends Container {
                 ]},
             {module: Component, tag: 'h3', text: 'Station calls'},
             {module: Grid, cls: ['connection-grid'], bind: {store: 'stores.movements'},
-                height : 151, rowHeight: 36, sortable: false, body: {animatedRowSorting: true},
+                height : 151, rowHeight: 36, sortable: false, view: {animatedRowSorting: true},
                 columns: [
                     {dataField: 'time',    text: 'Time',     width: 68},
                     {dataField: 'service', text: 'Service', flex: 1, minWidth: 130},

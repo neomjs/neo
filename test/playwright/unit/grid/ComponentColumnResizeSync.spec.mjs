@@ -90,7 +90,8 @@ test.describe('grid component columns — resize reaches cells on a buffered bod
         await grid.initVnode();
         grid.mounted = true;
 
-        grid.body.set({availableHeight: 360, containerWidth: 600});
+        grid.body.containerWidth  = 600;
+        grid.view.availableHeight = 360;
 
         grid.headerToolbar.getLayoutRect = async () => {
             let x = 0;

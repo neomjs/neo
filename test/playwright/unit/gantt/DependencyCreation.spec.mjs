@@ -35,7 +35,8 @@ async function drop(chart, source, other, target, cancelled=false) {
     const sourceBar = bar(chart, source), terminal = sourceBar.cn.find(node => node.data?.linkFrom !== undefined);
     const path      = [terminal, sourceBar, root(chart)];
     await chart.onBarDragStart({clientX: 10, clientY: 42, path, targetPath: path});
-    other.body.set({availableHeight: 300, containerWidth: 800});
+    other.body.containerWidth  = 800;
+    other.view.availableHeight = 300;
     const row  = other.body.items.find(item => item.record === other.store.get(target)).vdom;
     const data = {clientX: 140, clientY: 80, path, targetPath: [row, root(other)]};
     chart.eventDragZone.onDragMove(data);
@@ -203,10 +204,11 @@ test('an endpoint armed by config binds to its row once the row renders, as a la
     try {
         expect(gantt.isKeyboardLinkSource(record, barId)).toBe(true);
         expect(status()).toContain('Link from Alpha');
-        gantt.body.set({availableHeight: 300, containerWidth: 800});
+        gantt.body.containerWidth  = 800;
+        gantt.view.availableHeight = 300;
         expect(gantt.timelineColumn.getBarNodeId(gantt.body.items[0].vdom, 'a')).toBe(barId);
         expect(gantt.keyboardLinkSource?.row).toBe(gantt.body.items[0]);
-        gantt.body.createViewData();
+        gantt.view.createViewData();
         expect(gantt.isKeyboardLinkSource(record, barId)).toBe(true);
         expect(status()).toContain('Link from Alpha');
         gantt.onBarKeyDown({key: 'Escape'});

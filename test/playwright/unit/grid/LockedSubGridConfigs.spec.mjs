@@ -122,18 +122,19 @@ test.describe('Grid: locked bodies and header toolbars', () => {
         store?.destroy()
     });
 
-    test('each locked body carries the grid\'s body configs', async () => {
+    test('each locked body carries the grid\'s body configs and View owns the single AnimateRows plugin', async () => {
         grid = await createGrid(store, {animatedRowSorting: true, highlightModifiedCells: true});
 
-        let {body, bodyEnd, bodyStart} = grid;
+        let {body, bodyEnd, bodyStart, view} = grid;
 
+        expect(view.animatedRowSorting).toBe(true);
         [bodyStart, bodyEnd].forEach(locked => {
-            expect(locked.animatedRowSorting).toBe(true);
             expect(locked.highlightModifiedCells).toBe(true)
         });
 
-        // animatedRowSorting brings its plugin into every body
-        await expect.poll(() => [body, bodyStart, bodyEnd].every(item => !!item.getPlugin('grid-animate-rows'))).toBe(true)
+        // animatedRowSorting brings ONE plugin onto the View, never onto bodies
+        await expect.poll(() => !!view.getPlugin('grid-animate-rows')).toBe(true);
+        [body, bodyStart, bodyEnd].forEach(item => expect(item.getPlugin('grid-animate-rows')).toBeNull())
     });
 
     test('each locked header toolbar carries the grid\'s header toolbar configs', async () => {
@@ -305,16 +306,17 @@ test.describe('Grid: locked bodies and header toolbars', () => {
     test('with animatedRowSorting, the locked bodies move every record with the center body', async () => {
         grid = await createGrid(store, {animatedRowSorting: true, pluginAnimateRowsConfig: {transitionDuration: 200}});
 
-        let {body, bodyEnd, bodyStart, headerWrapper} = grid,
-            bodies                                    = [bodyStart, body, bodyEnd],
-            often                                     = {intervals: [5]},
+        let {body, bodyEnd, bodyStart, headerWrapper, view} = grid,
+            bodies                                          = [bodyStart, body, bodyEnd],
+            often                                           = {intervals: [5]},
             start, center, end;
 
-        await expect.poll(() => bodies.every(item => !!item.getPlugin('grid-animate-rows'))).toBe(true);
+        await expect.poll(() => !!view.getPlugin('grid-animate-rows')).toBe(true);
 
         grid.mounted = true;
         await Promise.all([headerWrapper.headerStart, grid.headerToolbar, headerWrapper.headerEnd].map(item => item.passSizeToBody()));
-        bodies.forEach(item => item.set({availableHeight: 360, containerWidth: 600}));
+        bodies.forEach(item => item.set({containerWidth: 600}));
+        view.availableHeight = 360;
         await grid.timeout(50);
 
         // Names sort as text: Row 10 moves up from index 10 to 2, and Row 14, which was not displayed, enters at index 6
@@ -324,72 +326,73 @@ test.describe('Grid: locked bodies and header toolbars', () => {
         expect([center[10], center[14]]).toEqual([{offset: 400, opacity: null, rowIndex: 2}, {offset: 240, opacity: 0, rowIndex: 6}]);
         expect([start, end]).toEqual([center, center]);
 
-        await expect.poll(() => bodies.every(item => item.cls.includes('neo-animate-rows-moving')), often).toBe(true);
+        await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(true);
         [start, center, end] = bodies.map(displayedRows);
         expect([center[10], center[14]]).toEqual([{offset: 80, opacity: null, rowIndex: 2}, {offset: 240, opacity: null, rowIndex: 6}]);
         expect([start, end]).toEqual([center, center]);
 
-        await expect.poll(() => bodies.some(item => item.cls.includes('neo-animate-rows-moving')), often).toBe(false);
+        await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(false);
         [start, center, end] = bodies.map(displayedRows);
         Object.values(center).forEach(({offset, rowIndex}) => expect(offset).toBe(rowIndex * 40));
         expect([start, end]).toEqual([center, center])
     });
 
-    test('sibling locked and center bodies synchronize Step 1, share one paint frame, and flush Step 2 in one View update', async () => {
+    test('sibling locked and center bodies run Step 1 in one View flight, share one paint frame, and flush Step 2 in one View update', async () => {
         grid = await createGrid(store, {animatedRowSorting: true, pluginAnimateRowsConfig: {transitionDuration: 200}});
 
         let {body, bodyEnd, bodyStart, headerWrapper, view} = grid,
             bodies                                          = [bodyStart, body, bodyEnd],
             often                                           = {intervals: [5]},
             originalFrame                                   = Neo.main.DomAccess.waitForNextFrame,
-            originalCenterStep1                             = body.promiseUpdate.bind(body),
             originalViewPromiseUpdate                       = view.promiseUpdate.bind(view),
             frameCalls                                      = 0,
             viewUpdates                                     = 0,
-            releaseCenterStep1, releaseFrame;
+            releaseStep1, releaseFrame;
 
-        await expect.poll(() => bodies.every(item => !!item.getPlugin('grid-animate-rows'))).toBe(true);
+        await expect.poll(() => !!view.getPlugin('grid-animate-rows')).toBe(true);
 
         grid.mounted = true;
         await Promise.all([headerWrapper.headerStart, grid.headerToolbar, headerWrapper.headerEnd].map(item => item.passSizeToBody()));
-        bodies.forEach(item => item.set({availableHeight: 360, containerWidth: 600}));
+        bodies.forEach(item => item.set({containerWidth: 600}));
+        view.availableHeight = 360;
         await grid.timeout(50);
 
-        body.promiseUpdate = () => new Promise(resolve => {
-            releaseCenterStep1 = () => originalCenterStep1().then(resolve)
-        });
+        view.promiseUpdate = () => {
+            viewUpdates++;
+            if (!releaseStep1) {
+                return new Promise(resolve => {
+                    releaseStep1 = () => originalViewPromiseUpdate().then(resolve)
+                })
+            }
+            return originalViewPromiseUpdate()
+        };
         Neo.main.DomAccess.waitForNextFrame = () => {
             frameCalls++;
             return new Promise(resolve => {releaseFrame = resolve})
         };
-        view.promiseUpdate = (...args) => {
-            viewUpdates++;
-            return originalViewPromiseUpdate(...args)
-        };
 
         try {
             store.sort({direction: 'ASC', property: 'name'});
-            delete body.promiseUpdate;
 
-            // Locked bodies finished Step 1 immediately, but stay held until center Step 1 also completes
+            // Step 1 is held in flight: waitForNextFrame has not run yet
             await grid.timeout(30);
+            expect(viewUpdates).toBe(1);
             expect(frameCalls).toBe(0);
-            expect(bodies.some(item => item.cls.includes('neo-animate-rows-moving'))).toBe(false);
+            expect(view.cls).not.toContain('neo-animate-rows-moving');
 
-            releaseCenterStep1();
+            releaseStep1();
             await expect.poll(() => typeof releaseFrame, often).toBe('function');
             expect(frameCalls).toBe(1);
-            expect(bodies.some(item => item.cls.includes('neo-animate-rows-moving'))).toBe(false);
+            expect(view.cls).not.toContain('neo-animate-rows-moving');
 
             viewUpdates = 0;
             releaseFrame(true);
-            await expect.poll(() => bodies.every(item => item.cls.includes('neo-animate-rows-moving')), often).toBe(true);
+            await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(true);
             expect(frameCalls).toBe(1);
             expect(viewUpdates).toBe(1);
 
-            await expect.poll(() => bodies.some(item => item.cls.includes('neo-animate-rows-moving')), often).toBe(false)
+            await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(false)
         } finally {
-            delete body.promiseUpdate;
             view.promiseUpdate                  = originalViewPromiseUpdate;
             Neo.main.DomAccess.waitForNextFrame = originalFrame
         }
@@ -402,26 +405,25 @@ test.describe('Grid: locked bodies and header toolbars', () => {
             bodies                                          = [bodyStart, body, bodyEnd],
             often                                           = {intervals: [5]},
             originalFrame                                   = Neo.main.DomAccess.waitForNextFrame,
-            originalAdds                                    = bodies.map(item => item.addCls.bind(item)),
+            originalAdd                                     = view.addCls.bind(view),
             movingAdded                                     = false,
             releases                                        = [];
 
-        await expect.poll(() => bodies.every(item => !!item.getPlugin('grid-animate-rows'))).toBe(true);
+        await expect.poll(() => !!view.getPlugin('grid-animate-rows')).toBe(true);
 
         grid.mounted = true;
         await Promise.all([headerWrapper.headerStart, grid.headerToolbar, headerWrapper.headerEnd].map(item => item.passSizeToBody()));
-        bodies.forEach(item => item.set({availableHeight: 360, containerWidth: 600}));
+        bodies.forEach(item => item.set({containerWidth: 600}));
+        view.availableHeight = 360;
         await grid.timeout(50);
 
-        bodies.forEach((item, index) => {
-            item.addCls = value => {
-                if (value === 'neo-animate-rows-moving' || (Array.isArray(value) && value.includes('neo-animate-rows-moving'))) {
-                    movingAdded = true
-                }
-
-                return originalAdds[index](value)
+        view.addCls = value => {
+            if (value === 'neo-animate-rows-moving' || (Array.isArray(value) && value.includes('neo-animate-rows-moving'))) {
+                movingAdded = true
             }
-        });
+
+            return originalAdd(value)
+        };
         Neo.main.DomAccess.waitForNextFrame = () => new Promise(resolve => {
             releases.push(resolve)
         });
@@ -439,7 +441,8 @@ test.describe('Grid: locked bodies and header toolbars', () => {
             releases[0](false);
             await expect.poll(() =>
                 !view.isVdomUpdating &&
-                bodies.every(item => !item.isVdomUpdating && !item.needsVdomUpdate && vnodeRows(item)[10]?.offset === 80),
+                !view.needsVdomUpdate &&
+                bodies.every(item => vnodeRows(item)[10]?.offset === 80),
                 often
             ).toBe(true);
 
@@ -449,10 +452,8 @@ test.describe('Grid: locked bodies and header toolbars', () => {
                 expect({offset, opacity}).toEqual({offset: rowIndex * 40, opacity: null})
             });
             expect([start, end]).toEqual([center, center]);
-            bodies.forEach(item => {
-                expect(item.cls).not.toContain('neo-animate-rows-moving');
-                expect(item.vnode.className || []).not.toContain('neo-animate-rows-moving')
-            });
+            expect(view.cls).not.toContain('neo-animate-rows-moving');
+            expect(view.vnode.className || []).not.toContain('neo-animate-rows-moving');
 
             // 2. Superseded move: a late false frame for an earlier batch leaves the newer 3-body move untouched
             store.sort({direction: 'DESC', property: 'name'});
@@ -461,17 +462,17 @@ test.describe('Grid: locked bodies and header toolbars', () => {
             store.sort({direction: 'ASC', property: 'id'});
             await expect.poll(() => releases.length, often).toBe(3);
 
-            let newerChanges = bodies.map(item => item.getPlugin('grid-animate-rows').getChangeId());
+            let newerChange = view.getPlugin('grid-animate-rows').getChangeId();
 
             releases[1](false);
             await grid.timeout(20);
-            expect(bodies.map(item => item.getPlugin('grid-animate-rows').getChangeId())).toEqual(newerChanges);
-            expect(bodies.some(item => item.cls.includes('neo-animate-rows-moving'))).toBe(false);
+            expect(view.getPlugin('grid-animate-rows').getChangeId()).toBe(newerChange);
+            expect(view.cls).not.toContain('neo-animate-rows-moving');
 
             releases[2](true);
-            await expect.poll(() => bodies.every(item => item.cls.includes('neo-animate-rows-moving')), often).toBe(true);
-            await expect.poll(() => bodies.some(item => item.cls.includes('neo-animate-rows-moving')), often).toBe(false);
-            await expect.poll(() => bodies.every(item => !item.isVdomUpdating && !item.needsVdomUpdate), often).toBe(true);
+            await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(true);
+            await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(false);
+            await expect.poll(() => !view.isVdomUpdating && !view.needsVdomUpdate, often).toBe(true);
 
             [start, center, end] = bodies.map(vnodeRows);
             Object.entries(center).forEach(([id, {offset, opacity, rowIndex}]) => {
@@ -479,9 +480,7 @@ test.describe('Grid: locked bodies and header toolbars', () => {
             });
             expect([start, end]).toEqual([center, center])
         } finally {
-            bodies.forEach((item, index) => {
-                item.addCls = originalAdds[index]
-            });
+            view.addCls                         = originalAdd;
             Neo.main.DomAccess.waitForNextFrame = originalFrame
         }
     });
@@ -501,11 +500,12 @@ test.describe('Grid: locked bodies and header toolbars', () => {
             rejectedViewFlights                             = 0,
             rejectStaleView, releaseFrame;
 
-        await expect.poll(() => bodies.every(item => !!item.getPlugin('grid-animate-rows'))).toBe(true);
+        await expect.poll(() => !!view.getPlugin('grid-animate-rows')).toBe(true);
 
         grid.mounted = true;
         await Promise.all([headerWrapper.headerStart, grid.headerToolbar, headerWrapper.headerEnd].map(item => item.passSizeToBody()));
-        bodies.forEach(item => item.set({availableHeight: 360, containerWidth: 600}));
+        bodies.forEach(item => item.set({containerWidth: 600}));
+        view.availableHeight = 360;
         await grid.timeout(50);
 
         console.error = (...args) => errors.push(args);
@@ -549,9 +549,8 @@ test.describe('Grid: locked bodies and header toolbars', () => {
                 rejectedViewFlights === 1 &&
                 errors.length === 1 &&
                 !view.isVdomUpdating &&
+                !view.needsVdomUpdate &&
                 bodies.every(item =>
-                    !item.isVdomUpdating &&
-                    !item.needsVdomUpdate &&
                     vnodeRows(item)[10]?.offset === 80 &&
                     vnodeRows(item)[14]?.opacity === null
                 ),
@@ -563,10 +562,8 @@ test.describe('Grid: locked bodies and header toolbars', () => {
                 expect({offset, opacity}).toEqual({offset: rowIndex * 40, opacity: null})
             });
             expect([start, end]).toEqual([center, center]);
-            bodies.forEach(item => {
-                expect(item.cls).not.toContain('neo-animate-rows-moving');
-                expect(item.vnode.className || []).not.toContain('neo-animate-rows-moving')
-            });
+            expect(view.cls).not.toContain('neo-animate-rows-moving');
+            expect(view.vnode.className || []).not.toContain('neo-animate-rows-moving');
 
             // 2. A newer sort arriving while a failing shared Step 2 View update is in flight stays protected from stale recovery
             store.sort({direction: 'DESC', property: 'name'});
@@ -578,21 +575,17 @@ test.describe('Grid: locked bodies and header toolbars', () => {
             await expect.poll(() => typeof rejectStaleView === 'function' && view.isVdomUpdating, often).toBe(true);
 
             store.sort({direction: 'ASC', property: 'id'});
-            let newerChanges = bodies.map(item => item.getPlugin('grid-animate-rows').getChangeId());
+            let newerChange = view.getPlugin('grid-animate-rows').getChangeId();
 
             rejectStaleView(new Error('simulated stale Step 2 View failure'));
             await expect.poll(() => typeof releaseFrame, often).toBe('function');
             expect(errors.length).toBe(2);
-            expect(bodies.map(item => item.getPlugin('grid-animate-rows').getChangeId())).toEqual(newerChanges);
+            expect(view.getPlugin('grid-animate-rows').getChangeId()).toBe(newerChange);
 
             releaseFrame(true);
-            await expect.poll(() => bodies.every(item => item.cls.includes('neo-animate-rows-moving')), often).toBe(true);
-            await expect.poll(() => bodies.some(item => item.cls.includes('neo-animate-rows-moving')), often).toBe(false);
-            await expect.poll(() =>
-                !view.isVdomUpdating &&
-                bodies.every(item => !item.isVdomUpdating && !item.needsVdomUpdate),
-                often
-            ).toBe(true);
+            await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(true);
+            await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(false);
+            await expect.poll(() => !view.isVdomUpdating && !view.needsVdomUpdate, often).toBe(true);
 
             [start, center, end] = bodies.map(vnodeRows);
             Object.entries(center).forEach(([id, {offset, opacity, rowIndex}]) => {
@@ -618,11 +611,12 @@ test.describe('Grid: locked bodies and header toolbars', () => {
             step2Deltas                                     = null,
             releaseFrame;
 
-        await expect.poll(() => bodies.every(item => !!item.getPlugin('grid-animate-rows'))).toBe(true);
+        await expect.poll(() => !!view.getPlugin('grid-animate-rows')).toBe(true);
 
         grid.mounted = true;
         await Promise.all([headerWrapper.headerStart, grid.headerToolbar, headerWrapper.headerEnd].map(item => item.passSizeToBody()));
-        bodies.forEach(item => item.set({availableHeight: 360, containerWidth: 600}));
+        bodies.forEach(item => item.set({containerWidth: 600}));
+        view.availableHeight = 360;
         await grid.timeout(50);
 
         Neo.main.DomAccess.waitForNextFrame = () => new Promise(resolve => {
@@ -644,15 +638,16 @@ test.describe('Grid: locked bodies and header toolbars', () => {
 
             // Mirrors GridContainer#onResize -> headerToolbar.passSizeToBody() hitting only the center body mid-frame
             body.refreshColumns(true);
-            await expect.poll(() => !body.isVdomUpdating && !body.needsVdomUpdate, often).toBe(true);
+            await expect.poll(() => !view.isVdomUpdating && !view.needsVdomUpdate, often).toBe(true);
 
             let [start, center, end] = bodies.map(vnodeRows);
 
             expect([center[10], center[14]]).toEqual([{offset: 400, opacity: null, rowIndex: 2}, {offset: 240, opacity: 0, rowIndex: 6}]);
             expect([start, end]).toEqual([center, center]);
 
+            step2Deltas = null;
             releaseFrame(true);
-            await expect.poll(() => bodies.every(item => item.cls.includes('neo-animate-rows-moving')), often).toBe(true);
+            await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(true);
             await expect.poll(() => step2Deltas !== null, often).toBe(true);
 
             // Step 2 must still carry the center body's Row 10 transform delta alongside the locked bodies
@@ -663,8 +658,8 @@ test.describe('Grid: locked bodies and header toolbars', () => {
                 expect(delta?.style?.transform, `Step 2 transform delta for ${item.id}`).toContain('calc(80px')
             });
 
-            await expect.poll(() => bodies.some(item => item.cls.includes('neo-animate-rows-moving')), often).toBe(false);
-            await expect.poll(() => !view.isVdomUpdating && bodies.every(item => !item.isVdomUpdating && !item.needsVdomUpdate), often).toBe(true);
+            await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(false);
+            await expect.poll(() => !view.isVdomUpdating && !view.needsVdomUpdate, often).toBe(true);
 
             [start, center, end] = bodies.map(vnodeRows);
             Object.values(center).forEach(({offset, opacity, rowIndex}) => {

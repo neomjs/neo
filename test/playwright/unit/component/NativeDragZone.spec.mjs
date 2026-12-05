@@ -116,7 +116,7 @@ test.describe('Neo.component.Base#nativeDragZone lifecycle', () => {
         await import('../../../../src/manager/Instance.mjs');
         const {default: Store}        = await import('../../../../src/data/Store.mjs');
         const {default: Model}        = await import('../../../../src/data/Model.mjs');
-        const {default: GridBody}     = await import('../../../../src/grid/Body.mjs');
+        const {default: GridView}     = await import('../../../../src/grid/View.mjs');
         const {default: NativeSource} = await import('../../../../src/main/addon/NativeDragSource.mjs');
 
         const originalDocument = globalThis.document;
@@ -159,6 +159,8 @@ test.describe('Neo.component.Base#nativeDragZone lifecycle', () => {
             ]
         });
 
+        let view = null;
+
         try {
             const firstRecord  = store.getAt(0);
             const secondRecord = store.getAt(1);
@@ -168,20 +170,31 @@ test.describe('Neo.component.Base#nativeDragZone lifecycle', () => {
             const thirdKey     = store.getInternalId(thirdRecord);
             expect(internalKey).toMatch(/^neo-record-/);
 
-            // Exercise a grid.Body pairing useInternalId: true (its default) with {record.id}
-            instance = Neo.create(GridBody, {
-                appName       : 'TestApp',
-                windowId      : 1,
-                useInternalId : true,
-                store,
-                nativeDragZone: {
-                    delegate: '.neo-grid-row',
-                    types   : {
-                        'application/x-entity-id': '{record.id}',
-                        'text/plain'             : 'entity:{record.id}:{record.code}:{data-record-id}'
-                    }
+            // Exercise a grid.Body inside grid.View pairing useInternalId: true (its default) with {record.id}
+            view = Neo.create(GridView, {
+                appName      : 'TestApp',
+                windowId     : 1,
+                gridContainer: {
+                    getBodyConfig: () => ({
+                        useInternalId : true,
+                        nativeDragZone: {
+                            delegate: '.neo-grid-row',
+                            types   : {
+                                'application/x-entity-id': '{record.id}',
+                                'text/plain'             : 'entity:{record.id}:{record.code}:{data-record-id}'
+                            }
+                        }
+                    }),
+                    on() {},
+                    store,
+                    un() {},
+                    useInternalId: true
                 }
             });
+
+            view.body        = view.createBody('center');
+            instance         = view.body;
+            view.mountedRows = [0, 1];
 
             const pooledRowId = `${instance.id}__row-0`;
             instance.items.push({
@@ -189,6 +202,7 @@ test.describe('Neo.component.Base#nativeDragZone lifecycle', () => {
                 record    : firstRecord,
                 vdom      : {},
                 createVdom: () => {},
+                update    : () => {},
                 destroy   : () => {}
             });
 
@@ -225,7 +239,7 @@ test.describe('Neo.component.Base#nativeDragZone lifecycle', () => {
             expect(dt1.data['application/x-entity-id']).toBe('biz-101');
             expect(dt1.data['text/plain']).toBe(`entity:biz-101:ALPHA:${internalKey}`);
 
-            // Mutate the rendered record and verify `grid.Body#onStoreRecordChange` refreshes the registration
+            // Mutate the rendered record and verify `grid.View#onStoreRecordChange` refreshes the registration
             firstRecord.code = 'OMEGA';
 
             expect(payloads.length).toBe(2);
@@ -252,7 +266,7 @@ test.describe('Neo.component.Base#nativeDragZone lifecycle', () => {
 
             expect(dt3.data['text/plain']).toBe(`entity:biz-202:BETA:${secondKey}`)
         } finally {
-            instance?.destroy();
+            view?.destroy();
             instance = null;
             store.destroy();
             addon.destroy();

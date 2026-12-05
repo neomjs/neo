@@ -71,8 +71,10 @@ const createGrid = async (store, selectionModel) => {
 
         body.columnPositions.clear();
         body.columnPositions.add(colPos);
-        body.set({availableHeight: 280, containerWidth: 200})
+        body.containerWidth = 200
     }
+
+    grid.view.availableHeight = 280;
 
     await grid.timeout(50);
     return grid

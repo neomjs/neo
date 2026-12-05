@@ -16,7 +16,7 @@ class FeedPane extends GridContainer {
         /**
          * @member {Object} body
          */
-        body: {bufferColumnRange: 1, bufferRowRange: 2},
+        body: {bufferColumnRange: 1},
         /**
          * @member {String[]} cls
          */
@@ -57,7 +57,12 @@ class FeedPane extends GridContainer {
         /**
          * @member {Number} rowHeight=50
          */
-        rowHeight: 50
+        rowHeight: 50,
+        /**
+         * @member {Object} view={bufferRowRange:2}
+         * @reactive
+         */
+        view: {bufferRowRange: 2}
     }
 }
 
