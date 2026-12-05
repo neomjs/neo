@@ -676,4 +676,35 @@ test.describe('Neo.timeline.draggable.EventDragZone', () => {
             axis.destroy()
         }
     });
+
+    // #23399: empty-track drag-create sets useProxy false so Gantt dragStart does not require a rendered bar
+    test('allows Gantt dragStart without a rendered bar when useProxy is false', async () => {
+        const axis = Neo.create(TimeAxis, {
+            start: '2026-11-09T00:00Z', end: '2026-11-10T00:00Z', pxPerMinute: 1
+        });
+        const record = {
+            id: 'unsched', startDate: new Date('2026-11-09T01:00Z'), endDate: new Date('2026-11-09T02:00Z')
+        };
+        const zone = Neo.create(GanttEventDragZone, {
+            appName,
+            axis,
+            useProxy   : false,
+            dragElement: {id: 'track-only', cls: ['neo-timeline-track', 'neo-draggable']},
+            eventRecord: record,
+            resizeEdge : 'end',
+            owner      : {
+                cls             : ['neo-is-dragging'],
+                removeCls       : Component.prototype.removeCls,
+                canLinkTasks    : () => false,
+                resolveTaskRecord: () => record
+            }
+        });
+
+        try {
+            await expect(zone.dragStart({axisOffset: 60})).resolves.toBeUndefined()
+        } finally {
+            zone.destroy();
+            axis.destroy()
+        }
+    });
 });
