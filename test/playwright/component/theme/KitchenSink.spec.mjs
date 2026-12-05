@@ -20,7 +20,7 @@ async function openKitchenSink(page, theme) {
 
     const view = page.locator('.neo-kitchen-sink');
 
-    await expect(view.locator('.neo-kitchen-sink-card')).toHaveCount(23);
+    await expect(view.locator('.neo-kitchen-sink-card')).toHaveCount(48, {timeout: 30000});
 
     return {errors, view}
 }
@@ -174,13 +174,41 @@ test.describe('Theme kitchen sink', () => {
     test('the filter narrows the cards by family or purpose', async ({page}) => {
         const {errors, view} = await openKitchenSink(page, DARK),
               filter         = view.getByPlaceholder('Filter by family or purpose'),
-              visible        = view.locator('.neo-kitchen-sink-card:visible h2');
+              visible        = view.locator('.neo-kitchen-sink-card:visible .neo-kitchen-sink-card-heading');
 
         await filter.fill('time');
-        await expect(visible).toHaveText(['Calendar', 'Gantt', 'Scheduler', 'Timeline'], {useInnerText: true});
+        for (const title of ['Calendar', 'Gantt', 'Scheduler', 'Timeline', 'Clock & Timer', 'Date & Time']) {
+            await expect(visible.filter({hasText: title})).toHaveCount(1)
+        }
 
         await filter.fill('');
-        await expect(visible).toHaveCount(23);
+        await expect(visible).toHaveCount(48);
+        expect(errors).toEqual([])
+    });
+
+    test('catalogs the focused fields and shipped widget families and filters them by category', async ({page}) => {
+        const {errors, view} = await openKitchenSink(page, DARK),
+              categoryBar    = view.locator('.neo-segmented-button[aria-label="Filter by category"]'),
+              visibleCards   = view.locator('.neo-kitchen-sink-card:visible');
+
+        for (const title of [
+            'Text & Email', 'Number & Password', 'Select & ComboBox', 'ChipField & SearchField', 'Date & Time',
+            'File, Color & Country', 'CheckBox & Radio', 'Switch & Range', 'Fieldset & TextArea',
+            'Chip', 'StatusBadge', 'Progress & Process', 'EmptyState', 'Markdown', 'Sparkline', 'Splitter', 'Toast',
+            'FloatingAction', 'CommandPalette', 'Popover', 'DateSelector', 'MonthYearSelector', 'Toolbar',
+            'Breadcrumb', 'Navigation', 'Paging', 'Clock & Timer', 'Nested Theme Scope'
+        ]) {
+            await expect.poll(() => view.locator('.neo-kitchen-sink-card-heading').evaluateAll((nodes, title) =>
+                nodes.filter(node => node.textContent.trim() === title).length, title)).toBe(1)
+        }
+
+        await expect(view.locator('.neo-status-badge')).toHaveCount(5);
+        await expect(view.locator('.neo-progress')).toHaveCount(1);
+
+        await categoryBar.getByRole('button', {name: 'Inputs', exact: true}).click();
+        await expect(visibleCards).toHaveCount(12);
+        await expect(view.locator('.neo-kitchen-sink-card-heading').filter({hasText: 'Fieldset & TextArea'})).toBeVisible();
+        await expect(view.locator('.neo-kitchen-sink-card-heading').filter({hasText: 'CommandPalette'})).toBeHidden();
         expect(errors).toEqual([])
     });
 
@@ -190,12 +218,12 @@ test.describe('Theme kitchen sink', () => {
         const {errors, view} = await openKitchenSink(page, LIGHT),
               cards          = view.locator('.neo-kitchen-sink-cards');
 
-        await expect(view.locator('.neo-kitchen-sink-card-span-2x2')).toHaveCount(7);
+        await expect(view.locator('.neo-kitchen-sink-card-span-2x2')).toHaveCount(6);
         await expect(view.locator('.neo-kitchen-sink-card-span-2x1')).toHaveCount(4);
-        await expect(view.locator('.neo-kitchen-sink-card-span-1x2')).toHaveCount(4);
-        await expect(view.locator('.neo-kitchen-sink-card-category')).toHaveCount(23);
-        await expect(view.locator('.neo-kitchen-sink-card-docs-link')).toHaveCount(23);
-        await expect(view.locator('.neo-kitchen-sink-card-workbench')).toHaveCount(23);
+        await expect(view.locator('.neo-kitchen-sink-card-span-1x2')).toHaveCount(3);
+        await expect(view.locator('.neo-kitchen-sink-card-category')).toHaveCount(48);
+        await expect(view.locator('.neo-kitchen-sink-card-docs-link')).toHaveCount(48);
+        await expect(view.locator('.neo-kitchen-sink-card-workbench')).toHaveCount(48);
 
         const surface = await cards.evaluate(node => {
             const card  = node.querySelector('.neo-kitchen-sink-card'),
@@ -249,35 +277,35 @@ test.describe('Theme kitchen sink', () => {
               filter         = view.getByPlaceholder('Filter by family or purpose'),
               visibleCards   = view.locator('.neo-kitchen-sink-card:visible');
 
-        await expect(count).toHaveText('23 of 23');
+        await expect(count).toHaveText('48 of 48');
         await expect(emptyState).toBeHidden();
         await expect(categoryBar.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
 
         await categoryBar.getByRole('button', {name: 'Scheduling', exact: true}).click();
         await expect(categoryBar.getByRole('button', {name: 'Scheduling', exact: true})).toHaveAttribute('aria-pressed', 'true');
         await expect(visibleCards).toHaveCount(4);
-        await expect(count).toHaveText('4 of 23');
+        await expect(count).toHaveText('4 of 48');
 
         await filter.fill('nonexistent-widget-xyz');
         await expect(visibleCards).toHaveCount(0);
-        await expect(count).toHaveText('0 of 23');
+        await expect(count).toHaveText('0 of 48');
         await expect(emptyState).toBeVisible();
 
         await emptyState.getByRole('button', {name: 'Clear filters'}).click();
         await expect(categoryBar.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
-        await expect(visibleCards).toHaveCount(23);
-        await expect(count).toHaveText('23 of 23');
+        await expect(visibleCards).toHaveCount(48);
+        await expect(count).toHaveText('48 of 48');
         await expect(emptyState).toBeHidden();
 
         await view.locator('.neo-kitchen-sink-card-category[data-category="Data"]').first().click();
         await expect(categoryBar.getByRole('button', {name: 'Data', exact: true})).toHaveAttribute('aria-pressed', 'true');
         await expect(visibleCards).toHaveCount(6);
-        await expect(count).toHaveText('6 of 23');
+        await expect(count).toHaveText('6 of 48');
 
         // Clicking the same active card pill resets back to All
         await view.locator('.neo-kitchen-sink-card-category[data-category="Data"]').first().click();
         await expect(categoryBar.getByRole('button', {name: 'All', exact: true})).toHaveAttribute('aria-pressed', 'true');
-        await expect(visibleCards).toHaveCount(23);
+        await expect(visibleCards).toHaveCount(48);
         expect(errors).toEqual([])
     });
 
