@@ -87,7 +87,7 @@ class Cascade extends Base {
             return null
         }
 
-        if (!succ || (changedDates && !incoming.get(succId)?.some(edge => changedDates.has(String(edge.fromId))))) {
+        if (!succ || succ.manuallyScheduled || (changedDates && !incoming.get(succId)?.some(edge => changedDates.has(String(edge.fromId))))) {
             return null
         }
 
@@ -470,6 +470,9 @@ class Cascade extends Base {
         if (derived) {
             startMs = toMs(phase?.changes[startField] ?? record[startField]);
             endMs   = toMs(phase?.changes[endField]   ?? record[endField])
+        } else if (record.manuallyScheduled) {
+            startMs = prevStartMs;
+            endMs   = prevEndMs
         } else {
             startMs = !Number.isFinite(nextReqStart)
                 ? ownStartMs
