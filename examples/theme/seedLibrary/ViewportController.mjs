@@ -4,11 +4,13 @@ import ComponentController from '../../../src/controller/Component.mjs';
 /**
  * @summary Tends the slips: opens a returned one, deposits a mended one, refuses one that still fails, starts a new one.
  *
- * Nothing here paints. Opening a slip runs the form's own validation, so a failing field shows the danger role.
- * Depositing changes its record's `status` under the grid's change mark and marks it `landed`: its Status reads in
- * the success role until the visitor's next act returns it to ink, and a toast confirms it and leaves by itself.
- * After a landing the slip starts over as a new one. The tally, the slip's heading and its note are state provider
- * data, kept current here.
+ * Nothing here paints. Opening a slip runs the form's own validation, so a failing field shows the danger role, and
+ * the fields it fails are the slip's cracks. Depositing changes its record's `status` under the grid's change mark,
+ * marks it `landed` and names the cracks it mended in `mended`: its Status reads in the success role until the
+ * visitor's next act returns it to ink, a toast confirms it and leaves by itself, and the ledger keeps a seam under
+ * each mended value. A new slip lands without one: what a visitor fixes before a deposit never reached the ledger.
+ * When the last returned slip lands, the tally reads in the success role with it. After a landing the slip starts
+ * over as a new one. The tally, the slip's heading and its note are state provider data, kept current here.
  * @class Neo.examples.theme.seedLibrary.ViewportController
  * @extends Neo.controller.Component
  */
@@ -29,6 +31,11 @@ class ViewportController extends ComponentController {
     }
 
     /**
+     * The fields the open returned slip came back failing: a deposit mends exactly these
+     * @member {String[]} cracked=[]
+     */
+    cracked = []
+    /**
      * The latest landing, whose Status stays green until the visitor's next act
      * @member {Neo.examples.theme.seedLibrary.Deposit|null} landedRecord=null
      */
@@ -41,12 +48,18 @@ class ViewportController extends ComponentController {
 
     /**
      * @summary Returns the latest landing to ink: the green arrives once and never stays past the next act.
+     *
+     * An act works on the ledger or the slip: choosing a line, writing, opening a slip, starting one, depositing.
+     * A scheme switch is a change of view, not an act, so the landing stays and the moment reads in both schemes.
      */
     clearLanding() {
         let me = this;
 
-        me.landedRecord?.set({landed: false});
-        me.landedRecord = null
+        if (me.landedRecord) {
+            me.landedRecord.set({landed: false});
+            me.landedRecord = null;
+            me.getStateProvider().setData('tallyLanded', false)
+        }
     }
 
     /**
@@ -59,7 +72,8 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Lands the slip: a returned one in its own line, a new one at the top of the ledger.
+     * @summary Lands the slip: a returned one in its own line with the seams of its mends, a new one at the top of
+     * the ledger. The last returned slip to land lands the tally with it.
      * @param {Object} values The slip's values, as the form reports them
      */
     deposit(values) {
@@ -71,6 +85,7 @@ class ViewportController extends ComponentController {
                 germination: +values.germination,
                 harvested  : +values.harvested,
                 landed     : true,
+                mended     : record ? me.cracked : null,
                 packets    : +values.packets,
                 source     : values.source || '',
                 status     : 'Deposited'
@@ -86,6 +101,7 @@ class ViewportController extends ComponentController {
         }
 
         me.landedRecord = record;
+        me.getStateProvider().setData('tallyLanded', !!me.record && !store.getReturned().length);
 
         Neo.toast({
             appName : me.component.appName,
@@ -236,7 +252,8 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Shows a returned slip as it was written and lets the form say what fails.
+     * @summary Shows a returned slip as it was written, lets the form say what fails and keeps those fields as the
+     * slip's cracks.
      * @param {Neo.examples.theme.seedLibrary.Deposit} record
      * @returns {Promise<void>}
      */
@@ -262,7 +279,9 @@ class ViewportController extends ComponentController {
             variety    : record.variety
         });
 
-        await slip.validate()
+        await slip.validate();
+
+        me.cracked = (await slip.getFields()).filter(field => !field.isValid()).map(field => field.name)
     }
 
     /**
@@ -287,7 +306,8 @@ class ViewportController extends ComponentController {
     async startNewSlip() {
         let me = this;
 
-        me.record = null;
+        me.cracked = [];
+        me.record  = null;
 
         me.getStateProvider().setData({note: '', slipTitle: 'A new slip'});
         me.getReference('ledger').view.selectionModel.deselectAllRows();

@@ -14,9 +14,10 @@ import ViewportController from './ViewportController.mjs';
  *
  * At rest the page is ink on paper by day and paper on ink at night; a returned slip is found by its weight. Opening
  * one shows its failing fields in the danger role. A deposit lands under the grid's change mark: its Status reads
- * Deposited in the success role until the visitor's next act, and a toast confirms it. Every colour is a theme role,
- * read by the Engine's form fields, grid and toast and by one landed class. Below 760px the slip stacks above the
- * ledger.
+ * Deposited in the success role until the visitor's next act, and a toast confirms it. Each value it mended keeps a
+ * seam in the repaired role, for good: the ledger is the record of what was mended. Every colour is a theme role,
+ * read by the Engine's form fields, grid and toast and by the landed and mended classes. Below 760px the slip
+ * stacks above the ledger.
  * @class Neo.examples.theme.seedLibrary.Viewport
  * @extends Neo.container.Viewport
  */
@@ -55,7 +56,7 @@ class Viewport extends BaseViewport {
                 }, {
                     module: Component,
                     cls   : ['seed-library-rule'],
-                    text  : 'Colour is kept for what happens. Mend the slips that came back, then deposit them.'
+                    text  : 'Colour is kept for what happens: a mend stays gold, and a deposit lands in green.'
                 }]
             }, {
                 module     : ThemeSwitcher,
@@ -70,10 +71,11 @@ class Viewport extends BaseViewport {
             layout: 'base',
 
             items: [{
-                module   : GridContainer,
-                cls      : ['seed-library-ledger'],
-                reference: 'ledger',
-                store    : Deposits,
+                module        : GridContainer,
+                cls           : ['seed-library-ledger'],
+                columnDefaults: {cellCls: ({dataField, record}) => record.mended?.includes(dataField) ? ['seed-library-mended'] : null},
+                reference     : 'ledger',
+                store         : Deposits,
 
                 columns: [
                     {                    dataField: 'drawer',      text: 'Drawer',      width: 84},
@@ -98,9 +100,11 @@ class Viewport extends BaseViewport {
             }]
         }, {
             module: Component,
-            bind  : {text: data => data.tally},
-            cls   : ['seed-library-tally'],
-            tag   : 'p'
+            bind  : {
+                cls : data => data.tallyLanded ? ['seed-library-tally', 'seed-library-landed'] : ['seed-library-tally'],
+                text: data => data.tally
+            },
+            tag: 'p'
         }],
         /**
          * @member {String} layout='base'
@@ -112,10 +116,11 @@ class Viewport extends BaseViewport {
         stateProvider: {
             module: StateProvider,
             data  : {
-                note     : '',
-                returned : 0,
-                slipTitle: 'A new slip',
-                tally    : ''
+                note       : '',
+                returned   : 0,
+                slipTitle  : 'A new slip',
+                tally      : '',
+                tallyLanded: false
             }
         }
     }

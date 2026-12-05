@@ -16,7 +16,7 @@ async function huedElements(page, exclude) {
         .map(animation => animation.finished.catch(() => null))));
 
     return page.evaluate(exclude => {
-        const props         = ['color', 'backgroundColor', 'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor'],
+        const props         = ['color', 'backgroundColor', 'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor', 'textDecorationColor'],
               linear        = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
               chromaOfSrgb  = (r, g, b) => {
                   [r, g, b] = [r, g, b].map(linear);
@@ -168,7 +168,14 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
         await expect(toast).toHaveText('Lazy Housewife, 12 packets, is in drawer B-04.');
         await expect(toast).toHaveClass(/neo-toast-success/);
         await expect(toast).toHaveCSS('color', success);
-        expect(await huedElements(page, '.neo-toast, .seed-library-landed')).toEqual([]);
+
+        // Rule 2 stays in the record: each value the slip mended keeps a seam in the repaired role, and nothing else
+        // gains hue
+        const seams = housewife.locator('.seed-library-mended');
+
+        await expect(seams).toHaveText(['B-04', '92']);
+        await expect(seams.first()).toHaveCSS('text-decoration-color', await roleColour(page, '--neo-color-border-repaired'));
+        expect(await huedElements(page, '.neo-toast, .seed-library-landed, .seed-library-mended')).toEqual([]);
         await expect(housewife.filter({hasText: 'B-04'})).toHaveCount(1);
         await expect(tally).toHaveText('37 deposits on the shelves. Two slips came back to be mended.');
         await expect(title).toHaveText('A new slip');
@@ -178,6 +185,7 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
         await page.getByRole('button', {name: 'Next returned slip'}).click();
         await expect(title).toHaveText('Returned: Boston Marrow');
         await expect(landed).toHaveCount(0);
+        await expect(seams).toHaveText(['B-04', '92']);
 
         // A scheme switch mid-repair keeps the slip's values and its errors
         await expect.poll(() => failingFields(page)).toEqual(['harvested', 'packets']);
@@ -185,6 +193,7 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
         await expect.poll(() => failingFields(page)).toEqual(['harvested']);
         await page.getByRole('button', {name: `Switch to Seam and Sprig ${other === 'dark' ? 'Dark' : 'Light'}`, exact: true}).click();
         await expect(library).toHaveClass(new RegExp(`neo-theme-vega-${other}`));
+        await expect(seams).toHaveText(['B-04', '92']);
         await expect(field('Packets')).toHaveValue('3');
         await expect(field('Harvested')).toHaveValue('2205');
         expect(await failingFields(page)).toEqual(['harvested']);
@@ -217,8 +226,12 @@ test('a new slip validates as it is filled and lands at the top of the ledger', 
 
     await expect(page.locator('.neo-toast')).toHaveText('Sungold, 1 packet, is in drawer A-08.');
     await expect(page.getByRole('row').nth(1)).toContainText('Sungold');
-    // The reset to a new slip after the deposit leaves the landing visible
-    await expect((await ledgerRecord(page, page.getByRole('row').nth(1))).locator('.seed-library-landed')).toHaveText('Deposited');
+    // The reset to a new slip after the deposit leaves the landing visible. Its Germination was mended on the slip,
+    // but no wrong value ever reached the ledger, so the record keeps no seam
+    const sungold = await ledgerRecord(page, page.getByRole('row').nth(1));
+
+    await expect(sungold.locator('.seed-library-landed')).toHaveText('Deposited');
+    await expect(sungold.locator('.seed-library-mended')).toHaveCount(0);
     await expect(page.locator('.seed-library-tally')).toHaveText('37 deposits on the shelves. Three slips came back to be mended.');
 
     // Writing the next slip is the visitor's next act: the landed row returns to ink
@@ -243,6 +256,84 @@ test('choosing a deposited line is an act, so the latest landing returns to ink'
     await page.getByRole('gridcell', {name: 'Brandywine'}).click();
     await expect(landed).toHaveCount(0);
     await expect(page.locator('.seed-library-slip-title')).toHaveText('A new slip')
+});
+
+test('every mend keeps its seam in the ledger, and the last returned slip lands the tally', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(app('dark'));
+
+    const field   = name => page.getByRole('textbox', {name, exact: true}),
+          deposit = page.getByRole('button', {name: 'Deposit', exact: true}),
+          seams   = page.locator('.seed-library-mended'),
+          tally   = page.locator('.seed-library-tally'),
+          title   = page.locator('.seed-library-slip-title'),
+          mended  = async () => (await seams.allTextContents()).sort();
+
+    for (const [slip, mend] of [
+        ['Lazy Housewife',           {Germination: '92', Drawer: 'B-04'}],
+        ['Boston Marrow',            {Harvested: '2025', Packets: '4'}],
+        ['a slip without a variety', {Variety: 'Green Zebra', Germination: '74'}]
+    ]) {
+        await page.getByRole('button', {name: 'Next returned slip'}).click();
+        await expect(title).toHaveText(`Returned: ${slip}`);
+
+        for (const [name, value] of Object.entries(mend)) {
+            await field(name).fill(value)
+        }
+
+        await expect.poll(() => failingFields(page)).toEqual([]);
+        await deposit.click();
+        await expect(title).toHaveText('A new slip')
+    }
+
+    // Six values came back wrong in three records; each keeps its seam, and no other cell has one
+    await expect.poll(mended).toEqual(['2025', '4', '74', '92', 'B-04', 'Green Zebra']);
+
+    // The last returned slip to land lands the morning's work: the tally reads in the success role with it
+    await expect(tally).toHaveText('Every slip is mended and on the shelves: 39 deposits.');
+    await expect(tally).toHaveClass(/seed-library-landed/);
+    await expect(tally).toHaveCSS('color', await roleColour(page, '--neo-color-text-success'));
+
+    // A scheme switch is a change of view, not an act: the landing reads in the other scheme too
+    await page.getByRole('button', {name: 'Switch to Seam and Sprig Light', exact: true}).click();
+    await expect(page.locator('.seed-library')).toHaveClass(/neo-theme-vega-light/);
+    await expect(tally).toHaveClass(/seed-library-landed/);
+    await expect(tally).toHaveCSS('color', await roleColour(page, '--neo-color-text-success'));
+    await expect(page.locator('.seed-library-ledger .seed-library-landed')).toHaveText('Deposited');
+
+    // The next act returns the tally to ink; the seams are the record's and stay
+    await page.getByRole('gridcell', {name: 'Brandywine'}).click();
+    await expect(tally).not.toHaveClass(/seed-library-landed/);
+    await expect(tally).toHaveCSS('color', await roleColour(page, '--neo-color-text-muted'));
+    expect(await mended()).toEqual(['2025', '4', '74', '92', 'B-04', 'Green Zebra']);
+
+    // A scroll to the ledger's end recycles the mended rows; scrolled back, they render their seams again
+    await page.getByRole('gridcell', {name: 'Brandywine'}).hover();
+    await page.mouse.wheel(0, 3000);
+    await expect(page.getByRole('gridcell', {name: 'Lazy Housewife'})).toHaveCount(0);
+    await page.mouse.wheel(0, -3000);
+    await expect(page.getByRole('gridcell', {name: 'Lazy Housewife'})).toBeVisible();
+    await expect.poll(mended).toEqual(['2025', '4', '74', '92', 'B-04', 'Green Zebra']);
+
+    // A new slip refused and mended before its deposit lands without a seam, and leaves the tally in ink
+    await page.getByRole('button', {name: 'New slip'}).click();
+    await field('Variety').fill('Moon and Stars');
+    await field('Kind').fill('Melon');
+    await field('Harvested').fill('2025');
+    await field('Germination').fill('88');
+    await field('Packets').fill('3');
+    await field('Drawer').fill('E-1');
+    await deposit.click();
+    await expect(page.locator('.seed-library-slip-note')).toHaveText('One field still needs mending.');
+    await field('Drawer').fill('E-01');
+    await expect.poll(() => failingFields(page)).toEqual([]);
+    await deposit.click();
+
+    await expect(page.getByRole('row').nth(1)).toContainText('Moon and Stars');
+    await expect((await ledgerRecord(page, page.getByRole('row').nth(1))).locator('.seed-library-mended')).toHaveCount(0);
+    await expect(tally).toHaveText('Every slip is mended and on the shelves: 40 deposits.');
+    await expect(tally).not.toHaveClass(/seed-library-landed/);
+    expect(await mended()).toEqual(['2025', '4', '74', '92', 'B-04', 'Green Zebra'])
 });
 
 test.describe('at the cover camera\'s 960 × 540', () => {
