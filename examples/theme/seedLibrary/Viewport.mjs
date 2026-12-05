@@ -56,7 +56,7 @@ class Viewport extends BaseViewport {
                 }, {
                     module: Component,
                     cls   : ['seed-library-rule'],
-                    text  : 'Colour is kept for what happens. Mend the slips that came back, then deposit them.'
+                    text  : 'Colour is kept for what happens: a mend stays gold, and a deposit lands in green.'
                 }]
             }, {
                 module     : ThemeSwitcher,
