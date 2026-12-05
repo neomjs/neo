@@ -1,16 +1,12 @@
 /**
  * @module buildScripts/util/claimResponse
- * @summary Decides the automatic reply and assignment for claims on curated issues and for outside authors claiming
- * their own uncurated, unassigned issues, which `.github/workflows/claim-responder.yml` runs on issue, comment, and
- * pull-request events.
+ * @summary Decides replies to outside reporters and assignments for curated claims.
  *
- * @description Maintainers are not online around the clock, so a claim used to wait until a seat ran, and that
- * could be many hours. The responder closes that gap while bounding claim spraying:
+ * @description The claim responder workflow uses these rules on issue, comment, and pull-request events.
  *
- * - **own uncurated issue:** when an outside contributor claims their own newly opened or still-unassigned uncurated
- *   issue — in the issue body (`decideIssueClaim`), in a follow-up comment (`decideClaim`), or by opening a pull
- *   request naming it (`decidePullRequestTarget`) — the workflow assigns them without counting against curated claim
- *   slots. Non-authors on uncurated issues and already-assigned uncurated issues get nothing.
+ * - **uncurated report:** an outside author can offer to fix their open, unassigned report in its body or a
+ *   follow-up comment. `decideIssueClaim` returns one acknowledgment asking them to wait for maintainer triage
+ *   and assignment. `decideClaim` uses the same decision for comments.
  * - **first in line:** nothing live holds the curated issue and the claimant has an available curated claim in the
  *   repository, so the workflow assigns them (clearing any lapsed >3-day silent outside assignee) and they can start
  *   now (`decideClaim` → `assign: true`).
@@ -18,13 +14,10 @@
  * - **taken:** a live assignee, an open pull request that resolves the issue, or an earlier unwithdrawn, un-unassigned
  *   claimant holds it. The reply names the holder and points at claimable issues with the same label.
  *
- * Pull-request lifecycle events (`decidePullRequestTarget`, `decideTargetRemoval`, `decidePullRequestRelease`) request
- * assignment under standing and three-day ownership rules (attaching authors GitHub permits — issue commenters or
- * the issue author) for outside pull requests targeting curated issues or the author's own unassigned uncurated issue,
- * emitting neutral overlap or residual-scope notices on held or completed curated targets and deduplicated release
- * notices on unmerged closes. `decideReply` preserves the `String|null` return contract for cross-repository workflows
- * that sparse-checkout this module before adopting `decideClaim`. Everything here is a pure function of data the
- * workflow fetched, so the rules are unit-tested without GitHub.
+ * Pull-request lifecycle decisions apply to curated targets. They request assignment under standing and three-day
+ * ownership rules, reconcile removed targets, and produce overlap, residual-scope or deduplicated release notices.
+ * `decideReply` preserves the `String|null` return contract for callers that have not adopted `decideClaim`.
+ * These rules use only data supplied by the workflow and can be tested without GitHub.
  */
 
 /**
