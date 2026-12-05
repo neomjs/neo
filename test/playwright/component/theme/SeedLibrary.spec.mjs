@@ -296,9 +296,9 @@ test('every mend keeps its seam in the ledger, and the last returned slip lands 
     const label = page.locator('.neo-tooltip:visible');
 
     await seams.filter({hasText: /^92$/}).hover();
-    await expect(label).toHaveText('Mended: it came back as 112.');
+    await expect(label).toHaveText('Mended: Germination came back as 112.');
     await seams.filter({hasText: 'Green Zebra'}).hover();
-    await expect(label).toHaveText('Mended: it came back blank.');
+    await expect(label).toHaveText('Mended: Variety came back blank.');
     await page.getByRole('gridcell', {name: 'Brandywine'}).hover();
     await expect(label).toHaveCount(0);
 

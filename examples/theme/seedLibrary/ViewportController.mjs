@@ -145,15 +145,16 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary What a seam says: the value the slip came back with, under the one that mended it.
+     * @summary What a seam says: its column and the value the slip came back with, under the one that mended it.
      * @param {Neo.examples.theme.seedLibrary.Deposit} record
      * @param {String}                                 field
      * @returns {String}
      */
     getMendText(record, field) {
-        let value = record.mended?.[field];
+        let label = this.getReference('ledger').columns.items.find(column => column.dataField === field)?.text ?? field,
+            value = record.mended?.[field];
 
-        return value === '' || value == null ? 'Mended: it came back blank.' : `Mended: it came back as ${value}.`
+        return value === '' || value == null ? `Mended: ${label} came back blank.` : `Mended: ${label} came back as ${value}.`
     }
 
     /**
@@ -164,7 +165,9 @@ class ViewportController extends ComponentController {
         let me     = this,
             ledger = me.getReference('ledger');
 
+        // The anchor points at the seam it names: below the cell, the label would otherwise read as the next row's
         me.seamTooltip = Neo.create(Tooltip, {
+            anchor     : true,
             appName    : ledger.appName,
             componentId: ledger.id,
             delegate   : '.seed-library-mended',
