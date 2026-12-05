@@ -3,11 +3,12 @@ import Container from '../../../src/container/Base.mjs';
 import Sentence  from './Sentence.mjs';
 
 /**
- * @summary The foot of the page: what is kept and what is in pencil, how many commits stand behind the lines, why a line
- * stayed in pencil, and the two things a visitor does about it.
+ * @summary The foot of the sheet: what is kept and what is in pencil, how many commits stand behind the lines or why
+ * a line stayed in pencil, and the two things a visitor does about it.
  *
  * The sentences count what the state provider holds: `kept`, `pencil`, `total` and `refused`, the lines that Keep
- * refused for want of a source. Keep is the one primary action of the page. Erase takes the pencil off.
+ * refused for want of a source. While a refusal stands it takes the place of the sum, so the foot keeps its one row.
+ * Keep is the one primary action of the page. Erase takes the pencil off.
  *
  * @class Neo.examples.theme.daybook.Foot
  * @extends Neo.container.Base
@@ -44,7 +45,7 @@ class Foot extends Container {
             }]
         }, {
             module: Sentence,
-            bind  : {count: 'total'},
+            bind  : {count: 'total', hidden: data => !!data.refused},
             cls   : ['daybook-sum'],
             key   : 'daybook.sum'
         }, {

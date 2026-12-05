@@ -1,11 +1,25 @@
+/* The cloth: the sheet lies on it, the voice and the slip beside the sheet. A layout container paints nothing here,
+   so the cloth shows between them and the sheet's paper under its own regions. */
 .daybook {
-    background           : var(--neo-daybook-background-color);
+    --neo-container-background-color: transparent;
+
+    align-content        : start;
     color                : var(--neo-daybook-color);
+    column-gap           : var(--neo-space-8);
     display              : grid;
     font-family          : var(--neo-daybook-sans-font-family);
     font-variant-numeric : tabular-nums;
-    grid-template-rows   : auto minmax(0, 1fr) auto;
+    grid-template-areas  : 'sheet voice' 'sheet slip';
+    grid-template-columns: minmax(0, 880px) 300px;
+    grid-template-rows   : auto minmax(0, 1fr);
+    justify-content      : center;
     overflow             : auto;
+    padding              : var(--neo-space-6);
+    row-gap              : var(--neo-space-6);
+
+    &.neo-viewport {
+        background-color: var(--neo-daybook-background-color);
+    }
 
     h1,
     h2,
@@ -22,7 +36,7 @@
     }
 
     h1 {
-        font-size: var(--neo-font-size-heading-2);
+        font-size: var(--neo-font-size-heading-1);
     }
 
     h2 {
@@ -35,8 +49,13 @@
         letter-spacing: .06em;
     }
 
-    /* The gaps of the head, the slip and the foot space their buttons */
-    .daybook-head,
+    .daybook-hint {
+        color    : var(--neo-daybook-hint-color);
+        font-size: var(--neo-font-size-small);
+    }
+
+    /* The gaps of the voice, the slip and the foot space their buttons */
+    .daybook-voice,
     .daybook-slip,
     .daybook-foot {
         .neo-button {
@@ -44,30 +63,63 @@
         }
     }
 
+    /* The picker under its caption, the scheme switch beside the caption, and what a change of voice changes */
+    .daybook-voice {
+        align-items          : center;
+        display              : grid;
+        gap                  : var(--neo-space-2) var(--neo-space-3);
+        grid-area            : voice;
+        grid-template-columns: minmax(0, 1fr) auto;
+        overflow             : visible;
+
+        .neo-segmented-button,
+        .daybook-hint {
+            grid-column : 1 / -1;
+            justify-self: start;
+        }
+    }
+
+    /* The sheet is as tall as its lines and never taller than the window: its head and foot stay, its lines scroll */
+    .daybook-sheet {
+        align-self      : start;
+        background-color: var(--neo-daybook-sheet-background-color);
+        border          : var(--neo-border-width-thin) solid var(--neo-daybook-sheet-border-color);
+        box-shadow      : var(--neo-daybook-sheet-box-shadow);
+        display         : flex;
+        flex-direction  : column;
+        grid-area       : sheet;
+        max-height      : 100%;
+        min-height      : 0;
+    }
+
     /* What is said is the voice, in the sans; what is kept is the record, in the mono */
     .daybook-head {
         align-items          : end;
+        column-gap           : var(--neo-space-8);
         display              : grid;
-        gap                  : var(--neo-space-3) var(--neo-space-8);
-        grid-template-columns: minmax(0, 1fr) auto auto auto;
-        padding              : var(--neo-space-5) var(--neo-space-6) var(--neo-space-4);
+        flex                 : none;
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding              : var(--neo-space-8) var(--neo-space-10) var(--neo-space-5);
 
         .daybook-rule {
+            color             : var(--neo-daybook-strong-color);
+            font-size         : var(--neo-font-size-heading-3);
             margin-block-start: var(--neo-space-1);
         }
 
+        /* Under the name and the days, across the sheet: one line in every voice */
         .daybook-lede {
             color             : var(--neo-daybook-hint-color);
             font-size         : var(--neo-font-size-small);
+            grid-column       : 1 / -1;
             margin-block-start: var(--neo-space-1);
-            max-inline-size   : 72ch;
         }
 
         /* Caption, then value: the two captions share a column, so each sits beside its own day */
         .daybook-days {
             align-items          : baseline;
             display              : grid;
-            gap                  : var(--neo-space-0-5) var(--neo-space-3);
+            gap                  : var(--neo-space-1) var(--neo-space-3);
             grid-template-columns: auto auto;
 
             .daybook-caption {
@@ -75,40 +127,51 @@
             }
         }
 
+        .daybook-said,
         .daybook-kept {
-            color      : var(--neo-daybook-strong-color);
+            color: var(--neo-daybook-strong-color);
+        }
+
+        .daybook-kept {
             font-family: var(--neo-daybook-mono-font-family);
         }
-
-        .daybook-voice {
-            align-items: center;
-            display    : flex;
-            gap        : var(--neo-space-3);
-        }
     }
 
-    .daybook-desk {
-        display              : grid;
-        gap                  : var(--neo-space-6);
-        grid-template-columns: minmax(0, 1fr) 320px;
-        grid-template-rows   : minmax(0, 1fr);
-        min-height           : 0;
-        padding              : 0 var(--neo-space-6);
-    }
-
-    /* The page is ruled to its foot, and a line with no source is underlined where the source belongs */
+    /* The lines run from edge to edge of the sheet, which is their frame; the first and the last cell keep its
+       margin clear. A line with no source is underlined where the source belongs */
     .daybook-page {
         --neo-grid-empty-row-border-color: var(--neo-daybook-page-rule-border-color);
 
-        align-self: stretch;
+        border    : 0;
+        flex      : 0 1 auto;
         height    : auto;
         min-height: 0;
         min-width : 0;
 
-        /* The search above the lines is a question, not a record: it keeps the theme's own face */
+        /* No height of its own: the view is as tall as its lines and the one ruled line the grid leaves below them.
+           A short window shrinks it to no less than five lines, then the page scrolls */
+        .neo-grid-view {
+            min-height: 160px;
+        }
+
+        /* Nothing scrolls sideways while the sheet has its measure, so the track the grid reserves is given back */
+        .neo-grid-horizontal-scrollbar {
+            min-height: 0;
+        }
+
         .neo-grid-cell,
         .neo-grid-editor .neo-textfield-input {
             font-family: var(--neo-daybook-mono-font-family);
+        }
+
+        .neo-grid-cell.daybook-start,
+        .neo-grid-header-toolbar > .neo-button:first-child {
+            padding-inline-start: var(--neo-space-10);
+        }
+
+        .neo-grid-cell.daybook-end,
+        .neo-grid-header-toolbar > .neo-button:last-child {
+            padding-inline-end: var(--neo-space-10);
         }
 
         /* While its source is being typed, the open field marks the cell and the rule below it stays plain */
@@ -122,17 +185,58 @@
         }
     }
 
-    .daybook-slip {
-        align-self: start;
-        background: var(--neo-daybook-slip-background-color);
-        box-shadow: var(--neo-daybook-slip-box-shadow);
-        gap       : var(--neo-space-4);
-        padding   : var(--neo-space-5);
+    /* The tally above its note, the two actions beside them: the sum and a refusal share the note's place, so the
+       foot keeps its height in every voice */
+    .daybook-foot {
+        align-items          : center;
+        column-gap           : var(--neo-space-6);
+        display              : grid;
+        flex                 : none;
+        grid-template-areas  : 'tally actions' 'note actions';
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding              : var(--neo-space-4) var(--neo-space-10) var(--neo-space-5);
 
-        .daybook-hint {
-            color    : var(--neo-daybook-hint-color);
-            font-size: var(--neo-font-size-small);
+        .daybook-tally {
+            display  : flex;
+            flex-wrap: wrap;
+            gap      : 0 var(--neo-space-2);
+            grid-area: tally;
+
+            > * + *::before {
+                content          : '·';
+                margin-inline-end: var(--neo-space-2);
+            }
         }
+
+        .daybook-sum,
+        .daybook-refusal {
+            font-size: var(--neo-font-size-small);
+            grid-area: note;
+        }
+
+        .daybook-sum {
+            color: var(--neo-daybook-hint-color);
+        }
+
+        .daybook-refusal {
+            color: var(--neo-daybook-refusal-color);
+        }
+
+        .daybook-actions {
+            display  : flex;
+            gap      : var(--neo-space-3);
+            grid-area: actions;
+        }
+    }
+
+    .daybook-slip {
+        align-self      : start;
+        background-color: var(--neo-daybook-slip-background-color);
+        border          : var(--neo-border-width-thin) solid var(--neo-daybook-sheet-border-color);
+        box-shadow      : var(--neo-daybook-slip-box-shadow);
+        gap             : var(--neo-space-4);
+        grid-area       : slip;
+        padding         : var(--neo-space-5);
 
         .neo-textfield {
             margin: 0;
@@ -142,63 +246,58 @@
             font-family: var(--neo-daybook-mono-font-family);
         }
     }
-
-    .daybook-foot {
-        align-items: center;
-        display    : flex;
-        flex-wrap  : wrap;
-        gap        : var(--neo-space-2) var(--neo-space-8);
-        padding    : var(--neo-space-4) var(--neo-space-6) var(--neo-space-5);
-
-        .daybook-tally {
-            display  : flex;
-            flex-wrap: wrap;
-            gap      : 0 var(--neo-space-2);
-
-            > * + *::before {
-                content          : '·';
-                margin-inline-end: var(--neo-space-2);
-            }
-        }
-
-        .daybook-refusal {
-            color: var(--neo-daybook-refusal-color);
-        }
-
-        .daybook-actions {
-            display            : flex;
-            gap                : var(--neo-space-3);
-            margin-inline-start: auto;
-        }
-    }
 }
 
-/* Below this the slip goes under the page, and the page scrolls instead of the lines */
-@media (max-width: 760px) {
+/* Below this the voice, the sheet and the slip stack, and the page scrolls instead of the lines */
+@media (max-width: 1140px) {
     .daybook {
         display: block;
     }
 
-    .daybook .daybook-head {
-        grid-template-columns: minmax(0, 1fr);
-        padding              : var(--neo-space-4);
+    .daybook .daybook-voice {
+        margin-block-end: var(--neo-space-5);
     }
 
-    .daybook .daybook-desk {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows   : auto auto;
-        padding              : 0 var(--neo-space-4);
-    }
-
-    .daybook .daybook-page {
-        height: min(70vh, 640px);
+    .daybook .daybook-sheet {
+        margin-inline: auto;
+        max-height   : none;
+        max-width    : 880px;
     }
 
     .daybook .daybook-slip {
-        align-self: stretch;
+        margin: var(--neo-space-6) auto 0;
+        max-width: 880px;
+    }
+}
+
+@media (max-width: 760px) {
+    .daybook {
+        padding: var(--neo-space-4);
+    }
+
+    .daybook .daybook-head {
+        grid-template-columns: minmax(0, 1fr);
+        padding              : var(--neo-space-5) var(--neo-space-4) var(--neo-space-4);
+        row-gap              : var(--neo-space-3);
+    }
+
+    /* One column: what the lines are comes before the day */
+    .daybook .daybook-head .daybook-days {
+        order: 1;
     }
 
     .daybook .daybook-foot {
         padding: var(--neo-space-4);
+    }
+
+    /* The sheet's margin is the head's here, so the lines start where the title does */
+    .daybook .daybook-page .neo-grid-cell.daybook-start,
+    .daybook .daybook-page .neo-grid-header-toolbar > .neo-button:first-child {
+        padding-inline-start: var(--neo-space-4);
+    }
+
+    .daybook .daybook-page .neo-grid-cell.daybook-end,
+    .daybook .daybook-page .neo-grid-header-toolbar > .neo-button:last-child {
+        padding-inline-end: var(--neo-space-4);
     }
 }

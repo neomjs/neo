@@ -2,20 +2,21 @@ import CellModel     from '../../../src/selection/grid/CellModel.mjs';
 import GridContainer from '../../../src/grid/Container.mjs';
 
 /**
- * @summary The page: every line on its own ruled row, in the record's face, with the search above it.
+ * @summary The lines of the sheet: every line on its own ruled row, in the record's face, from edge to edge.
  *
  * Only the entry and the source of a line are edited, in place. A value that differs from the one its line was kept
- * with shows as pencil until Keep, and the rows below the last line stay ruled to the foot. Entry and source are what
- * a visitor typed, so their cells are text and never markup. A standing line's source is a link to its commit; any
- * other source, and a standing source a visitor edited, is plain text. The headers are the voice: they are set in the
- * language of the page, and so is the search above them, by the Engine's own catalog.
+ * with shows as pencil until Keep. The sheet ends one ruled line below its last line: the grid has no height of its
+ * own, is as tall as its lines and that room, and scrolls only where the window is shorter. Entry and source are what
+ * a visitor typed, so their cells are text and never markup. A source that is a commit's hash links to that commit,
+ * unless a visitor's note names it; any other source is plain text. The headers are the voice: they are set in the
+ * language of the page.
  *
  * @class Neo.examples.theme.daybook.LineGrid
  * @extends Neo.grid.Container
  */
 class LineGrid extends GridContainer {
     /**
-     * Where a standing line's source leads: the commit its hash names.
+     * Where a line's source leads: the commit its hash names.
      * @member {String} commitUrl='https://github.com/neomjs/neo/commit/'
      * @static
      */
@@ -46,18 +47,17 @@ class LineGrid extends GridContainer {
          */
         cls: ['daybook-page'],
         /**
-         * The headers are set by `applyVoice()`, from the key `daybook.column.<dataField>`.
+         * The headers are set by `applyVoice()`, from the key `daybook.column.<dataField>`. The first and the last
+         * column are wider by the sheet's margin, which their cells keep clear.
          * @member {Object[]} columns
          */
         columns: [{
+            cellCls  : 'daybook-start',
             dataField: 'no',
-            width    : 64
+            width    : 94
         }, {
             dataField: 'date',
             width    : 132
-        }, {
-            dataField: 'kind',
-            width    : 96
         }, {
             dataField: 'entry',
             editable : true,
@@ -71,21 +71,17 @@ class LineGrid extends GridContainer {
             headerAlign: 'auto',
             width      : 104
         }, {
-            cellCls  : ({value}) => value ? null : 'daybook-unsourced',
+            cellCls  : ({value}) => value ? 'daybook-end' : ['daybook-end', 'daybook-unsourced'],
             dataField: 'source',
             editable : true,
             editor   : {clearable: false},
             renderer : 'renderSource',
-            width    : 150
+            width    : 180
         }],
         /**
          * @member {Boolean} localized=true
          */
         localized: true,
-        /**
-         * @member {Object} searchToolbar={}
-         */
-        searchToolbar: {},
         /**
          * @member {Boolean} sortable=false
          */
@@ -97,7 +93,14 @@ class LineGrid extends GridContainer {
     }
 
     /**
-     * @summary Sets the headers in the voice of the page, and the captions the search names the columns by.
+     * True once the page has shown its last line.
+     * @member {Boolean} opened=false
+     * @protected
+     */
+    opened = false
+
+    /**
+     * @summary Sets the headers in the voice of the page.
      */
     applyVoice() {
         let me = this;
@@ -129,7 +132,26 @@ class LineGrid extends GridContainer {
     }
 
     /**
-     * @summary A source is a link to its commit while it is a standing line's own hash, and the text it is otherwise.
+     * @summary Shows the last line once, as soon as the grid knows its size: a daybook opens where the writing is,
+     * also in a window too short for all of its lines.
+     * @param {Object} data What the resize observer delivers
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async onResize(data) {
+        await super.onResize(data);
+
+        let me = this;
+
+        if (!me.opened && !me.isDestroyed && me.store?.count > 0) {
+            me.opened = true;
+            me.view.scrollByRows(me.store.count - 1, 0)
+        }
+    }
+
+    /**
+     * @summary A source is a link to its commit while it is a commit's hash and no visitor's note, and the text it is
+     * otherwise.
      * @param {Object}         data        What the grid hands a renderer
      * @param {Neo.data.Model} data.record The line
      * @param {String}         data.value  The line's source

@@ -7,17 +7,18 @@ import LineStore          from './LineStore.mjs';
 import Slip               from './Slip.mjs';
 import StateProvider      from '../../../src/state/Provider.mjs';
 import ViewportController from './ViewportController.mjs';
+import Voice              from './Voice.mjs';
 import catalogs           from './catalogs.mjs';
 import {isDescriptor}     from '../../../src/core/ConfigSymbols.mjs';
 
 /**
- * @summary Daybook: one ruled page of dated lines, each with its source, under one rule: nothing is kept without a
+ * @summary Daybook: one ruled sheet of dated lines, each with its source, under one rule: nothing is kept without a
  * source.
  *
- * The page shows what theme Clio is about, that what is kept and what is said never look alike. The lines are the
- * Engine's own record, in the record's face, and pencil until they are kept; the head, the headers, the slip and the
- * foot are the voice, in the language of the picker. The search above the page is the Engine's, and its own catalog
- * translates it. One primary action, Keep, accepts every line that has a source.
+ * The page shows what theme Clio is about, that what is kept and what is said never look alike. The sheet lies on the
+ * theme's cloth: its head names the day as it is said and as it is kept, its lines are the Engine's own record, in the
+ * record's face, and pencil until they are kept, and its foot counts them. Beside it lie the voice the page speaks in
+ * and the slip a new line is written on. One primary action, Keep, accepts every line that has a source.
  *
  * @class Neo.examples.theme.daybook.Viewport
  * @extends Neo.container.Viewport
@@ -38,23 +39,24 @@ class Viewport extends BaseViewport {
          */
         controller: ViewportController,
         /**
+         * The voice comes first, so a narrow window shows it above the sheet.
          * @member {Object[]} items
          */
-        items: [Head, {
+        items: [Voice, {
             module: Container,
-            cls   : ['daybook-desk'],
+            cls   : ['daybook-sheet'],
             layout: 'base',
             tag   : 'main',
 
-            items: [{
+            items: [Head, {
                 module   : LineGrid,
                 bind     : {store: 'stores.lines'},
                 reference: 'grid'
-            }, {
-                module   : Slip,
-                reference: 'slip'
-            }]
-        }, Foot],
+            }, Foot]
+        }, {
+            module   : Slip,
+            reference: 'slip'
+        }],
         /**
          * @member {String} layout='base'
          */

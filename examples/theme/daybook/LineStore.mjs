@@ -5,9 +5,9 @@ import {standing} from './standing.mjs';
 /**
  * @summary The lines of the page, and what "kept" means for them.
  *
- * A line is kept while its values equal the ones it was last kept with. A line the page was opened with is kept from
- * the start; a line a visitor pencils in is made empty and then filled, so every filled value is pencil, and it has
- * no kept values until Keep. `keep()` accepts the pencil of every line that has a source, `erase()` takes the pencil
+ * A line is kept while its values equal the ones it was last kept with. A line the store was loaded with is kept
+ * from the start; a line that is pencilled in is made empty and then filled, so every filled value is pencil, and it
+ * has no kept values until Keep. `keep()` accepts the pencil of every line that has a source, `erase()` takes the pencil
  * off: an edited line goes back to the values it was last kept with, a line that was never kept leaves the page. A
  * record tells that a value differs from its kept one, not what that value was, so the store remembers those values.
  *
@@ -47,7 +47,7 @@ class LineStore extends Store {
     afterSetData(value, oldValue) {
         super.afterSetData(value, oldValue);
 
-        this.configsApplied && this.getLines().forEach(record => this.snapshot(record))
+        this.configsApplied && this.items.forEach(record => this.snapshot(record))
     }
 
     /**
@@ -68,19 +68,11 @@ class LineStore extends Store {
     }
 
     /**
-     * @summary Every line, also the ones a search hides.
-     * @returns {Neo.data.Model[]}
-     */
-    getLines() {
-        return (this.allItems || this).items
-    }
-
-    /**
      * @summary The lines with a value that is not kept yet, in the order of the page.
      * @returns {Neo.data.Model[]}
      */
     getPencilled() {
-        return this.getLines().filter(record => record.isModified)
+        return this.items.filter(record => record.isModified)
     }
 
     /**
@@ -90,7 +82,7 @@ class LineStore extends Store {
      */
     getTally() {
         let me        = this,
-            lines     = me.getLines(),
+            lines     = me.items,
             pencilled = me.getPencilled();
 
         return {
@@ -126,20 +118,25 @@ class LineStore extends Store {
     }
 
     /**
-     * @summary Writes a new line on the next row. The line is made empty and then filled, so every value in it is
-     * pencil, and it does not scroll the page.
-     * @param {Object} line          What the slip held
-     * @param {String} line.date     The day the line is written, `YYYY-MM-DD`
-     * @param {String} line.entry    What the line says
-     * @param {String} [line.source] Where it comes from, when the slip named a source
+     * @summary Writes a new line on the next row, numbered one past the highest number on the page: a number a
+     * removed line left is not given again. The line is made empty and then filled, so every value in it is pencil,
+     * and it does not scroll the page.
+     * @param {Object} line               What the slip held, or a line the page opens with
+     * @param {Number} [line.commits]     The commits that stand behind it, when it is a commit's line
+     * @param {String} line.date          The day the line is written, `YYYY-MM-DD`
+     * @param {String} line.entry         What the line says
+     * @param {String} [line.kind='note'] What kind of line it is
+     * @param {String} [line.source]      Where it comes from, when it names a source
      * @returns {Neo.data.Model} The new line
      */
-    pencil({date, entry, source}) {
+    pencil({commits, date, entry, kind = 'note', source}) {
         let me     = this,
             record = me.createRecord({}),
-            line   = {date, entry, kind: 'note', no: String(me.getLines().length + 1).padStart(3, '0')};
+            last   = Math.max(0, ...me.items.map(item => Number(item.no) || 0)),
+            line   = {date, entry, kind, no: String(last + 1).padStart(3, '0')};
 
-        source && (line.source = source);
+        commits && (line.commits = commits);
+        source  && (line.source  = source);
 
         record.setSilent(line);
         me.asContinuation(() => me.add(record));

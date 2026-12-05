@@ -1,8 +1,9 @@
 import ComponentController from '../../../src/controller/Component.mjs';
+import {opening}           from './opening.mjs';
 
 /**
- * @summary Runs the page: pencils a new line in, keeps and erases pencil, follows the lines with the foot's counts and
- * changes the voice.
+ * @summary Runs the page: opens it on two pencilled lines, pencils a new line in, keeps and erases pencil, follows the
+ * lines with the foot's counts and changes the voice.
  *
  * The line store is the page's one record, and it decides what is kept. The controller publishes what the foot says
  * about it to the state provider: how many lines are kept and how many are in pencil, how many commits stand behind
@@ -39,14 +40,18 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Follows the lines for the foot, once the view and its store exist.
+     * @summary Pencils in the two lines the page opens with, then follows the lines for the foot, once the view and
+     * its store exist. A line without a day of its own takes the day of the visit.
      */
     onComponentConstructed() {
         super.onComponentConstructed();
 
-        let me = this;
+        let me    = this,
+            store = me.getStore('lines');
 
-        me.getStore('lines').on({
+        opening.forEach(line => store.pencil({date: me.getState('today'), ...line}));
+
+        store.on({
             load                : me.onLinesChange,
             recordBaselineChange: me.onLinesChange,
             recordChange        : me.onLinesChange,
@@ -68,19 +73,16 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Keeps the pencil of every line with a source. The first line left in pencil that the page shows gets its
-     * source edited.
+     * @summary Keeps the pencil of every line with a source. The first line left in pencil gets its source edited.
      */
     onKeepClick() {
         let me      = this,
-            store   = me.getStore('lines'),
-            refused = store.keep(),
-            first   = refused.find(record => store.indexOf(record) > -1);
+            refused = me.getStore('lines').keep();
 
         me.refusing = refused.length > 0;
         me.onLinesChange();
 
-        first && me.editSource(first)
+        refused[0] && me.editSource(refused[0])
     }
 
     /**
