@@ -139,6 +139,35 @@ class RowScroll extends ScrollPages {
     }
 
     /**
+     * @summary Copies live DOM-coupled scroll continuity from a replaced helper into this replacement instance.
+     *
+     * Preserves the monotonic {@link #scrollEpoch}, pending unacknowledged corrections, staged projection offsets,
+     * and active page/physical coordinates so `Neo.main.addon.GridRowScrollPinning` never discards subsequent
+     * updates as stale after a live {@link Neo.grid.View#rowScroll} swap.
+     * @param {Neo.grid.RowScroll} previous The replaced helper instance about to be destroyed
+     * @protected
+     */
+    adoptStateFrom(previous) {
+        if (!(previous instanceof RowScroll) || previous === this) {
+            return
+        }
+
+        let me = this;
+
+        me.extent === 0           && (me.extent     = previous.extent);
+        me.maxExtent === Infinity && (me.maxExtent  = previous.maxExtent);
+        me.viewHeight === 0       && (me.viewHeight = previous.viewHeight);
+        me.pageOffset             = previous.pageOffset;
+        me.#pendingCorrections    = previous.#pendingCorrections.map(item => ({...item}));
+        me.#physicalOffset        = previous.#physicalOffset;
+        me.#refusedPages          = previous.#refusedPages;
+        me.#renderedPageOffset    = previous.#renderedPageOffset;
+        me.#renderedScrollTop     = previous.#renderedScrollTop;
+        me.#scrollCorrection      = previous.#scrollCorrection;
+        me.#scrollEpoch           = Math.max(me.#scrollEpoch, previous.#scrollEpoch)
+    }
+
+    /**
      * @summary Queues a relative scroll correction and returns the adjusted logical scroll offset.
      * Consumed through {@link Neo.grid.View#applyScrollCorrection} when row heights above the anchor change.
      * @param {Number} scrollTop  Current logical scroll offset in px
@@ -289,19 +318,20 @@ class RowScroll extends ScrollPages {
      * @summary Resets vertical scroll state to logical offset 0 synchronously during a store load.
      *
      * When paged and the View can flush, queues the relative physical return correction so the rows and physical
-     * scroll offset move to 0 in one update without a detached timer. When unpaged, clears pending corrections
-     * while preserving the monotonic {@link #scrollEpoch} so `GridRowScrollPinning` never discards later updates.
+     * scroll offset move to 0 in one update without a detached timer. When unpaged (or unable to flush a paged
+     * correction), clears pending corrections while preserving the monotonic {@link #scrollEpoch} so
+     * `GridRowScrollPinning` never discards later updates.
      * @param {Number}  currentScrollTop Current logical scroll offset in px
-     * @param {Boolean} [canFlush=true]  True when the owning View will flush a row projection on this load
-     * @returns {{distance: Number, paged: Boolean}} Reset plan indicating whether paging handled the physical move
+     * @param {Boolean} [canFlush=true]  True when the owning View will flush a VDOM update carrying the correction
+     * @returns {{distance: Number, paged: Boolean}} Reset plan indicating whether paging queued the physical move
      */
     resetToTop(currentScrollTop, canFlush=true) {
         let me       = this,
             distance = 0;
 
-        if (me.paged) {
+        if (me.paged && canFlush) {
             distance = -(currentScrollTop - me.pageOffset);
-            canFlush && distance && me.queueCorrection(distance);
+            distance && me.queueCorrection(distance);
             me.pageOffset      = 0;
             me.#physicalOffset = 0;
 

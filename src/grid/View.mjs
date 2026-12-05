@@ -769,7 +769,7 @@ class View extends Base {
 
         if (me.mounted && !postChunkLoad) {
             me.updateScrollPages();
-            plan           = me.rowScroll.resetToTop(me.scrollTop, me.availableRows >= 1);
+            plan           = me.rowScroll.resetToTop(me.scrollTop);
             me.scrollTop   = 0;
             me._startIndex = 0;
 
@@ -781,7 +781,21 @@ class View extends Base {
             }
         }
 
-        me.availableRows < 1 ? me.updateScrollHeight(!me.mounted) : me.createViewData(false, forceViewData === true);
+        if (me.availableRows < 1) {
+            let heightDirty;
+
+            if (me.mounted && !postChunkLoad) {
+                me.rowScroll.recordRendered(me.scrollTop)
+            }
+
+            heightDirty = me.updateScrollHeight(!me.mounted);
+
+            if (me.mounted && !heightDirty && me.rowScroll.hasPendingCorrection) {
+                me.flushWindow()
+            }
+        } else {
+            me.createViewData(false, forceViewData === true)
+        }
 
         if (hasInitialTotal) {
             me.#initialTotalSize = 0
@@ -908,11 +922,14 @@ class View extends Base {
      * @protected
      */
     beforeSetRowScroll(value, oldValue) {
-        oldValue?.destroy();
-
         let instance = ClassSystemUtil.beforeSetInstance(value ?? RowScroll, RowScroll, {
             view: this
         });
+
+        if (oldValue && oldValue !== instance) {
+            instance.adoptStateFrom?.(oldValue);
+            oldValue.destroy()
+        }
 
         instance.view = this;
         return instance
@@ -1009,6 +1026,7 @@ class View extends Base {
         let dirty = me.renderBodies({force, updatePages: true});
 
         if (!silent && (dirty || force || me.#dirtyWindow || me.rowScroll.hasPendingCorrection)) {
+            me.rowScroll.recordRendered(me.scrollTop);
             me.flushWindow()
         }
     }

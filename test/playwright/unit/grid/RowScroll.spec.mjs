@@ -268,6 +268,227 @@ test.describe('Neo.grid.RowScroll: single vertical scroll owner', () => {
 
         expect(firstHelper.isDestroyed, 'replaced RowScroll instance is destroyed by View').toBe(true);
         expect(view.rowScroll instanceof CustomRowScroll).toBe(true);
-        expect(view.rowScroll.view).toBe(view)
+        expect(view.rowScroll.allowPaging, 'explicit replacement config is preserved over previous helper state').toBe(false);
+        expect(view.rowScroll.view).toBe(view);
+
+        let sameHelper = view.rowScroll;
+        view.rowScroll = sameHelper;
+        expect(sameHelper.isDestroyed, 're-assigning the active RowScroll instance does not self-destroy').toBeFalsy()
+    });
+
+    test('resetToTop(currentScrollTop, false) falls back to unpaged plan instead of suppressing correction while claiming paged', () => {
+        let helper = Neo.create(RowScroll, {extent: 80000, maxExtent: 2000, viewHeight: 20});
+
+        helper.pageOffset = 4589;
+        expect(helper.paged).toBe(true);
+
+        let plan = helper.resetToTop(5000, false);
+
+        expect(plan, 'unflushable reset signals caller to perform direct DOM reset').toEqual({distance: 0, paged: false});
+        expect(helper.pageOffset).toBe(0);
+        expect(helper.hasPendingCorrection).toBe(false);
+        helper.destroy()
+    })
+});
+
+test.describe('Neo.grid.RowScroll: main-thread GridRowScrollPinning lifecycle continuity', () => {
+    const
+        originalDeltaUpdates = Neo.main.DeltaUpdates,
+        originalDocument     = globalThis.document,
+        originalDomAccess    = Neo.main.DomAccess,
+        originalWindow       = globalThis.window,
+        documentRef          = new EventTarget(),
+        windowRef            = new EventTarget();
+
+    documentRef.body           = {};
+    documentRef.getElementById = () => null;
+    documentRef.querySelector  = () => null;
+
+    let addon, DomAccess, getElement, grid, GridRowScrollPinning, nodes, originalScrollTo, store, wrapper;
+
+    const createBodyNode = () => ({style: {
+        values: {},
+        getPropertyValue(name)   {return this.values[name] ?? ''},
+        setProperty(name, value) {this.values[name] = value}
+    }});
+
+    const createWrapperNode = (scrollTop=0) => ({
+        dataset: {},
+        max    : 1e6,
+        top    : scrollTop,
+        get scrollTop()      {return this.top},
+        set scrollTop(value) {this.top = Math.max(0, Math.min(value, this.max))},
+        addEventListener()    {},
+        removeEventListener() {}
+    });
+
+    test.beforeAll(async () => {
+        globalThis.document   = documentRef;
+        globalThis.window     = windowRef;
+        Neo.main.DeltaUpdates ??= {on() {}, un() {}};
+
+        delete Neo.main.DomAccess;
+
+        ({default: DomAccess}            = await import('../../../../src/main/DomAccess.mjs'));
+        ({default: GridRowScrollPinning} = await import('../../../../src/main/addon/GridRowScrollPinning.mjs'));
+
+        // Restore the App-worker async DomAccess remote proxy so GridContainer/View mount calls return promises
+        Neo.main.DomAccess = originalDomAccess
+    });
+
+    test.beforeEach(() => {
+        globalThis.window = windowRef;
+        nodes             = {};
+        getElement        = DomAccess.getElement;
+        originalScrollTo  = DomAccess.scrollTo;
+
+        DomAccess.getElement = id => nodes[id] ?? null;
+        DomAccess.scrollTo   = () => Promise.resolve();
+
+        addon = Neo.create(GridRowScrollPinning, {})
+    });
+
+    test.afterEach(async () => {
+        if (grid && !grid.isDestroyed) {
+            addon.unregister({id: grid.id});
+            grid.scrollManager?.onScrollEnd?.cancel?.();
+            await expect.poll(() => grid.view.isVdomUpdating || grid.view.needsVdomUpdate).toBe(false);
+            grid.destroy()
+        }
+
+        addon?.destroy?.();
+        store?.destroy();
+
+        DomAccess.getElement = getElement;
+        DomAccess.scrollTo   = originalScrollTo;
+        addon = null;
+        grid  = null;
+        store = null
+    });
+
+    test.afterAll(() => {
+        originalDeltaUpdates === undefined ? delete Neo.main.DeltaUpdates : Neo.main.DeltaUpdates = originalDeltaUpdates;
+        originalDomAccess    === undefined ? delete Neo.main.DomAccess    : Neo.main.DomAccess    = originalDomAccess;
+        originalDocument     === undefined ? delete globalThis.document   : globalThis.document   = originalDocument;
+        originalWindow       === undefined ? delete globalThis.window     : globalThis.window     = originalWindow
+    });
+
+    /**
+     * Registers the real GridRowScrollPinning addon for `grid` and wires View update meta directly into
+     * `addon.onDeltaUpdate` / `addon.onDeltaUpdated`, matching the main-thread DeltaUpdates contract.
+     * @param {Neo.grid.Container} targetGrid
+     * @param {Number}             [initialPhysicalScrollTop=0]
+     * @returns {Object[]} Delivered meta snapshots
+     */
+    function attachRealAddon(targetGrid, initialPhysicalScrollTop=0) {
+        let {view} = targetGrid,
+            metas  = [],
+            baseFn = view.getVdomUpdateMeta.bind(view);
+
+        wrapper = createWrapperNode(initialPhysicalScrollTop);
+        nodes[view.id] = wrapper;
+        nodes[view.body.id] = createBodyNode();
+        nodes[targetGrid.verticalScrollbar.id] = {addEventListener() {}, removeEventListener() {}};
+
+        addon.register({
+            bodyIds            : [view.body.id],
+            id                 : targetGrid.id,
+            verticalScrollbarId: targetGrid.verticalScrollbar.id,
+            viewId             : view.id
+        });
+
+        view.getVdomUpdateMeta = () => {
+            let meta = baseFn();
+            metas.push({...meta});
+            let data = {deltas: [], meta: {[view.id]: meta}};
+            addon.onDeltaUpdate(data);
+            addon.onDeltaUpdated(data);
+            return meta
+        };
+
+        return metas
+    }
+
+    test('replacing View#rowScroll preserves monotonic scrollEpoch so GridRowScrollPinning applies subsequent corrections', async () => {
+        store = createStore(200);
+        grid  = await createGrid(store);
+
+        let {view} = grid;
+        grid.scrollManager.rowHoverSync = false;
+        attachRealAddon(grid, 0);
+
+        // Apply two 40px corrections -> worker 80px, wrapper 80px, registration epoch 2
+        view.applyScrollCorrection(40);
+        view.flushWindow();
+        await view.promiseUpdate();
+
+        view.applyScrollCorrection(40);
+        view.flushWindow();
+        await view.promiseUpdate();
+
+        expect(view.scrollTop).toBe(80);
+        expect(view.rowScroll.scrollEpoch).toBe(2);
+        expect(wrapper.scrollTop).toBe(80);
+        expect(wrapper.dataset.scrollEpoch).toBe(2);
+
+        // Replace helper live via set({rowScroll: {module: RowScroll}})
+        let previousHelper = view.rowScroll;
+        view.set({rowScroll: {module: RowScroll}});
+
+        expect(previousHelper.isDestroyed).toBe(true);
+        expect(view.rowScroll).not.toBe(previousHelper);
+        expect(view.rowScroll.scrollEpoch, 'replacement helper inherits monotonic epoch from replaced helper').toBe(2);
+
+        // First correction after replacement must advance epoch to 3 and move wrapper from 80px to 120px
+        view.applyScrollCorrection(40);
+        view.flushWindow();
+        await view.promiseUpdate();
+
+        expect(view.rowScroll.scrollEpoch).toBe(3);
+        expect(view.scrollTop).toBe(120);
+        expect(wrapper.scrollTop, 'real GridRowScrollPinning applies correction after live rowScroll replacement').toBe(120);
+        expect(wrapper.dataset.scrollEpoch).toBe(3)
+    });
+
+    test('loading a mounted paged grid with zero available rows flushes the relative reset correction to GridRowScrollPinning', async () => {
+        store = createStore(2000, {autoInitRecords: false});
+        grid  = await createGrid(store);
+
+        let {view} = grid;
+        grid.scrollManager.rowHoverSync = false;
+
+        // 20px viewport with 40px rows -> availableRows === 0 while grid remains paged
+        view.maxScrollHeight = 2000;
+        view.availableHeight = 20;
+        await view.promiseUpdate();
+
+        expect(view.availableRows).toBe(0);
+        expect(view.paged).toBe(true);
+
+        let metas = attachRealAddon(grid, 0);
+
+        // Move into a paged offset: 5000 logical -> non-zero pageOffset + non-zero physical wrapper offset
+        view.scrollToOffset(5000);
+        await view.promiseUpdate();
+
+        let physicalBeforeLoad = 5000 - view.pageOffset,
+            epochBeforeLoad    = view.rowScroll.scrollEpoch;
+
+        expect(view.scrollTop).toBe(5000);
+        expect(view.pageOffset).toBeGreaterThan(0);
+        expect(physicalBeforeLoad).toBeGreaterThan(0);
+        expect(wrapper.scrollTop).toBe(physicalBeforeLoad);
+
+        metas.length = 0;
+
+        // Fire store load with zero available rows: must reset worker AND flush relative correction so DOM wrapper hits 0
+        store.fire('load', {items: store.items});
+        await expect.poll(() => view.isVdomUpdating || view.needsVdomUpdate).toBe(false);
+
+        expect(view.scrollTop, 'logical scrollTop resets synchronously to 0').toBe(0);
+        expect(view.pageOffset, 'pageOffset resets synchronously to 0').toBe(0);
+        expect(view.rowScroll.scrollEpoch, 'scrollEpoch advances for the reset correction').toBeGreaterThan(epochBeforeLoad);
+        expect(metas.some(m => m.scrollCorrection === -physicalBeforeLoad && m.scrollTop === 0), 'flushed VDOM meta carries relative physical reset correction').toBe(true);
+        expect(wrapper.scrollTop, 'real GridRowScrollPinning moves physical wrapper scrollTop back to 0').toBe(0)
     })
 });
