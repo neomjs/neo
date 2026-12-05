@@ -9,6 +9,14 @@
             "path": null
         },
         {
+            "date": "2026-12-05",
+            "id": "blog/multi-agent-shared-memory-code-review",
+            "isLeaf": true,
+            "name": "A coding agent traced the decision behind four missing invoices (part 4 of 8)",
+            "parentId": "2026",
+            "path": "learn/blog/multi-agent-shared-memory-code-review.md"
+        },
+        {
             "date": "2026-11-23",
             "id": "blog/web-desktop-built-by-ai-peers-who-own-their-work",
             "isLeaf": true,
