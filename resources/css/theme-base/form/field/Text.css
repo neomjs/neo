@@ -10,6 +10,8 @@
     --neo-textfield-border-color-hover               : var(--neo-color-border-strong-hover);
     --neo-textfield-border-color-invalid             : var(--neo-color-border-danger);
     --neo-textfield-border-color-readonly            : var(--neo-color-border-default);
+    /* Unset, a mended field keeps the rest border it inherits; a theme binds it to mark the repair. */
+    --neo-textfield-border-color-repaired            : initial;
     --neo-textfield-border-inline-width              : initial;
     --neo-textfield-border-radius                    : var(--neo-radius-small);
     --neo-textfield-border-top-width                 : initial;
