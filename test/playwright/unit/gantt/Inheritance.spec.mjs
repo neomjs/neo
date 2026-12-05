@@ -7,6 +7,10 @@ import Scheduler      from '../../../../src/scheduler/Container.mjs';
 import SchedulerZone  from '../../../../src/scheduler/EventDragZone.mjs';
 import TimelineColumn from '../../../../src/timeline/Column.mjs';
 import Events         from '../../../../src/timeline/store/Events.mjs';
+import CascadeMotion from '../../../../src/gantt/CascadeMotion.mjs';
+import DependencyLayer from '../../../../src/gantt/DependencyLayer.mjs';
+import DependencyStore from '../../../../src/gantt/DependencyStore.mjs';
+import GanttEventDragZone from '../../../../src/gantt/EventDragZone.mjs';
 import Gantt          from '../../../../src/gantt/Container.mjs';
 import TaskModel      from '../../../../src/gantt/TaskModel.mjs';
 import TaskStore      from '../../../../src/gantt/TaskStore.mjs';
@@ -54,6 +58,38 @@ class DeadlineGantt extends Gantt {
     }
 }
 Neo.setupClass(DeadlineGantt);
+
+let seamCalls;
+
+class CustomCascadeMotion extends CascadeMotion {
+    static config = {className: 'Test.GanttInheritance.CustomCascadeMotion'}
+    paint() { seamCalls.cascadePaint++; return super.paint() }
+    step(...args) { seamCalls.cascadeStep++; return super.step(...args) }
+}
+Neo.setupClass(CustomCascadeMotion);
+
+class CustomDependencyStore extends DependencyStore {
+    static config = {className: 'Test.GanttInheritance.CustomDependencyStore'}
+    static getFinishToStartRefusal() { seamCalls.staticRefusal++; return 'subclass-refusal' }
+    clearEndpointIndex() { seamCalls.clearEndpointIndex++; return super.clearEndpointIndex() }
+    ensureEndpointIndex() { seamCalls.ensureEndpointIndex++; return super.ensureEndpointIndex() }
+    hasValidEndpointIndex() { seamCalls.hasValidEndpointIndex++; return super.hasValidEndpointIndex() }
+    lookupEdges(...args) { seamCalls.lookupEdges++; return super.lookupEdges(...args) }
+}
+Neo.setupClass(CustomDependencyStore);
+
+class CustomTaskStore extends TaskStore {
+    static config = {className: 'Test.GanttInheritance.CustomTaskStore'}
+    getBookingRecords() { seamCalls.getBookingRecords++; return super.getBookingRecords() }
+    summary(...args) { seamCalls.summary++; return super.summary(...args) }
+}
+Neo.setupClass(CustomTaskStore);
+
+class CustomDependencyLayer extends DependencyLayer {
+    static config = {className: 'Test.GanttInheritance.CustomDependencyLayer'}
+    static milestoneHalfSize() { seamCalls.milestoneHalfSize++; return 13 }
+}
+Neo.setupClass(CustomDependencyLayer);
 
 test('a subclass controls columns, gesture class, and record store without changing the base', () => {
     const rows = Neo.create(Events, {data: [{id: 8, resourceId: 'r', title: 'Item',
@@ -111,6 +147,112 @@ test('a chart subclass clamps by task through the request alone', () => {
         expect(tasks.get('a').endDate.toISOString()).toBe('2026-11-09T12:00:00.000Z');
         expect(tasks.get('b').endDate.toISOString()).toBe('2026-11-09T10:00:00.000Z')
     } finally { chart.destroy(); tasks.destroy() }
+});
+
+test('Gantt helper methods dispatch through subclass overrides', async () => {
+    seamCalls = {cascadePaint: 0, cascadeStep: 0, clearEndpointIndex: 0, ensureEndpointIndex: 0,
+        hasValidEndpointIndex: 0, lookupEdges: 0, getBookingRecords: 0, summary: 0};
+    let prefersReducedMotion = Neo.config.prefersReducedMotion,
+        motion;
+
+    Neo.config.prefersReducedMotion = false;
+
+    try {
+        const chart = {
+            body            : {isDestroyed: false, onStoreRowsChange() {}},
+            dependencyLayer : {project() {}},
+            drawnSpans      : new Map(),
+            endDateField    : 'endDate',
+            id              : 'cascade-subclass-chart',
+            startDateField  : 'startDate',
+            store           : {getKey: record => record.id}
+        };
+        motion = Neo.create(CustomCascadeMotion, {chart});
+        motion.step(0, performance.now(), 10000, progress => progress);
+        await expect.poll(() => seamCalls.cascadeStep).toBeGreaterThan(1);
+        motion.stop();
+
+        const dependencies = Neo.create(CustomDependencyStore, {data: [
+            {id: 'ab', fromId: 'a', toId: 'b', type: 'FS', lag: 0}
+        ]});
+        dependencies.getSuccessors('a');
+        dependencies.clearSilent();
+        expect(seamCalls).toMatchObject({clearEndpointIndex: expect.any(Number), ensureEndpointIndex: expect.any(Number),
+            hasValidEndpointIndex: expect.any(Number), lookupEdges: expect.any(Number)});
+        expect(seamCalls.clearEndpointIndex).toBeGreaterThan(0);
+        expect(seamCalls.ensureEndpointIndex).toBeGreaterThan(0);
+        expect(seamCalls.hasValidEndpointIndex).toBeGreaterThan(0);
+        expect(seamCalls.lookupEdges).toBeGreaterThan(0);
+
+        const tasks = Neo.create(CustomTaskStore, {rollupParents: true, data: [
+            {id: 'phase', isLeaf: false, parentId: null},
+            {id: 'leaf', isLeaf: true, parentId: 'phase', startDate: '2026-11-09T08:00Z',
+                endDate: '2026-11-09T09:00Z', percentDone: 0.5}
+        ]});
+        tasks.getBookingStore();
+        tasks.planParentRollups();
+        expect(seamCalls.getBookingRecords).toBeGreaterThan(0);
+        expect(seamCalls.summary).toBeGreaterThan(0);
+
+        // Red control: these assertions fail if an internal call is changed back to its former private dispatch.
+        expect(seamCalls.cascadePaint).toBeGreaterThan(0);
+        expect(seamCalls.cascadeStep).toBeGreaterThan(0);
+
+        tasks.destroy();
+        dependencies.destroy()
+    } finally {
+        motion?.destroy();
+        Neo.config.prefersReducedMotion = prefersReducedMotion
+    }
+});
+
+test('dependency layer and store static seams follow their configured subclasses', () => {
+    seamCalls = {milestoneHalfSize: 0, staticRefusal: 0};
+    const tasks = Neo.create(TaskStore, {data: [{id: 'milestone', isLeaf: true, parentId: null,
+        milestone: true, startDate: '2026-11-09T08:00Z', endDate: '2026-11-09T08:00Z'}]});
+    const chart = Neo.create(Gantt, {appName, store: tasks, dependencyStore: {data: []}, dependencyCreation: true,
+        barDraggable: false, rowHeight: 40, dependencyLayerConfig: {module: CustomDependencyLayer},
+        timeAxis: {start: '2026-11-09T00:00Z', end: '2026-11-10T00:00Z'}});
+    let zone;
+
+    try {
+        expect(chart.dependencyLayer).toBeInstanceOf(CustomDependencyLayer);
+        const milestone = tasks.get('milestone'),
+              cell      = chart.timelineColumn.cellRenderer({record: milestone, row: {id: 'row-milestone'}, gridContainer: chart}),
+              bar       = cell.cn[0].cn.find(node => node.cls?.includes('neo-timeline-bar'));
+
+        expect(bar.style.width).toBe('26px');
+        expect(seamCalls.milestoneHalfSize).toBeGreaterThan(0);
+
+        zone = chart.eventDragZone;
+        zone.eventRecord = milestone;
+        zone.dragElementRect = {top: 10};
+        zone.trackOrigin = 0;
+        expect(zone.getDragProxyStyle({startDate: milestone.startDate, endDate: milestone.endDate}, {}).width).toBe('26px');
+
+        const dependencyStore = Neo.create(CustomDependencyStore, {data: []}),
+              source          = {id: 'source'},
+              target          = {id: 'target'},
+              fakeZone        = Neo.create(GanttEventDragZone, {owner: {
+                  canLinkTasks: () => true,
+                  dependencyStore,
+                  store: {getKey: record => record.id},
+                  resolveTaskRecord: record => record
+              }});
+
+        dependencyStore.getFinishToStartRefusal = undefined;
+        fakeZone.linkSource = source;
+        try {
+            expect(fakeZone.isEligibleLinkTarget(target)).toBe(false);
+            expect(seamCalls.staticRefusal).toBe(1)
+        } finally {
+            fakeZone.destroy();
+            dependencyStore.destroy()
+        }
+    } finally {
+        chart.destroy();
+        tasks.destroy()
+    }
 });
 
 test('task and event single-object arguments use their own keys and custom task identities', () => {

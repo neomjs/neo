@@ -1,7 +1,5 @@
 import EventDragZone   from '../timeline/draggable/EventDragZone.mjs';
 import Component       from '../component/Base.mjs';
-import DependencyLayer from './DependencyLayer.mjs';
-import DependencyStore from './DependencyStore.mjs';
 import VDom            from '../util/VDom.mjs';
 
 /**
@@ -283,7 +281,7 @@ class GanttEventDragZone extends EventDragZone {
             offset = parseFloat(style.left);
 
         if (me.eventRecord?.milestone && me.eventRecord.isLeaf !== false) {
-            let half = DependencyLayer.milestoneHalfSize(me.owner?.rowHeight),
+            let half = me.owner.dependencyLayer.constructor.milestoneHalfSize(me.owner.rowHeight),
                 size = half * 2,
                 left = me.rtl ? me.trackOrigin - offset - half : me.trackOrigin + offset - half;
 
@@ -328,7 +326,7 @@ class GanttEventDragZone extends EventDragZone {
             let input = {fromId:this.owner.store.getKey(this.linkSource), toId:this.owner.store.getKey(target)};
             this.#cachedRefusal = typeof this.#admissionStore.getFinishToStartRefusal === 'function'
                 ? this.#admissionStore.getFinishToStartRefusal(input, tasks)
-                : DependencyStore.getFinishToStartRefusal(this.#admissionStore, input, tasks);
+                : this.#admissionStore.constructor.getFinishToStartRefusal(this.#admissionStore, input, tasks);
             this.#hierarchyRevision = hierarchyRevision;
             this.#cachedTarget = target;
             this.#admissionValid = true
