@@ -4,6 +4,7 @@ import Neo            from '../../../../src/Neo.mjs';
 import '../../../../src/core/_export.mjs';
 import '../../../../src/manager/Instance.mjs';
 import Gantt              from '../../../../src/gantt/Container.mjs';
+import DependencyLayer    from '../../../../src/gantt/DependencyLayer.mjs';
 import DependencyStore    from '../../../../src/gantt/DependencyStore.mjs';
 import GanttEventDragZone from '../../../../src/gantt/EventDragZone.mjs';
 import TaskStore          from '../../../../src/gantt/TaskStore.mjs';
@@ -254,3 +255,163 @@ for (const [keys, daysOff] of [[['stage:7', 'mix/52', 'review:4'], [0, 6]], [[27
         }
     })
 }
+
+test('a click selects a link, Escape or a click elsewhere clears it, and Delete unlinks it through the store or the service', () => {
+    const gantt = chart(['a', 'b', 'c'], [0, 6], false, {dependencyStore: {data: [
+        {id: 'ab', fromId: 'a', toId: 'c', type: 'FS'}, {id: 'bc', fromId: 'b', toId: 'c', type: 'SS'}
+    ]}});
+    const hit = id => ({path: [{cls: ['neo-gantt-dependency-hit'], data: {dependencyHit: `string:${id}`}}, root(gantt)]}),
+          key = (key, target={tagName: 'div'}) => gantt.onSchedulerKeyDown({key, path: [target, root(gantt)]});
+
+    try {
+        gantt.onDependencyClick(hit('ab'));
+        expect(gantt.selectedDependencyIds).toEqual(['ab']);
+        expect(gantt.dependencyLayer.selectedDependencyIds).toEqual(['ab']);
+        expect(gantt.dependencyLayer.arrows.find(arrow => arrow.data.dependencyId === 'ab').data.selected).toBe('true');
+        key('Escape');
+        expect(gantt.dependencyLayer.selectedDependencyIds).toEqual([]);
+
+        gantt.onDependencyClick(hit('ab'));
+        gantt.onDependencyClick({path: [bar(gantt, 'a'), root(gantt)]});
+        expect(gantt.selectedDependencyIds).toEqual([]);
+
+        // A key typed into a field is not a command for the selected link
+        gantt.onDependencyClick(hit('ab'));
+        key('Delete', {tagName: 'input'});
+        key('Backspace', {tagName: 'div', isContentEditable: true});
+        expect(gantt.dependencyStore.get('ab')).toBeTruthy();
+
+        key('Delete');
+        expect(gantt.dependencyStore.get('ab')).toBeFalsy();
+        expect(gantt.selectedDependencyIds).toEqual([]);
+        expect(gantt.dependencyLayer.arrows.map(arrow => arrow.data.dependencyId)).toEqual(['bc']);
+        expect(gantt.unlinkTasks('ab')).toEqual({status: 'refused', reason: 'unknown-link'});
+
+        // A service that owns the links decides; a link it keeps stays selected
+        const asked = [];
+        gantt.schedule = {unlinkTasks: edge => (asked.push(edge.id), {status: 'refused', message: 'Locked'})};
+        gantt.onDependencyClick(hit('bc'));
+        key('Delete');
+        expect(asked).toEqual(['bc']);
+        expect(gantt.selectedDependencyIds).toEqual(['bc']);
+        gantt.schedule = {dependencyStore: {}, unlinkTasks: () => ({status: 'committed'})};
+        expect(gantt.unlinkTasks({id: 'bc'})).toEqual({status: 'refused', message: gantt.labels.refusedStoreMismatch});
+        gantt.schedule = null;
+        expect(gantt.unlinkTasks(gantt.dependencyStore.get('bc')).status).toBe('committed');
+        expect(gantt.dependencyStore.getCount()).toBe(0)
+    } finally {
+        const {store, dependencyStore, timeAxis} = gantt;
+        gantt.destroy();
+        for (const owned of [store, dependencyStore, timeAxis]) if (!owned.isDestroyed) owned.destroy()
+    }
+});
+
+test('Delete removes exactly the clicked link when one is keyed 7 and another "7"', () => {
+    const gantt = chart(['a', 'b', 'c'], [0, 6], false, {dependencyStore: {data: [
+        {id: 7, fromId: 'a', toId: 'c', type: 'FS'}, {id: '7', fromId: 'b', toId: 'c', type: 'SS'}
+    ]}});
+    // The click carries the hit path's dataset as the DOM serializes it: strings only
+    const click = type => {
+        const [, key] = gantt.dependencyLayer.vdom.html.match(new RegExp(`data-dependency-hit="(${type}:7)"`));
+        gantt.onDependencyClick({path: [{cls: ['neo-gantt-dependency-hit'], data: {dependencyHit: key}}, root(gantt)]})
+    };
+    const del = () => gantt.onSchedulerKeyDown({key: 'Delete', path: [{tagName: 'div'}, root(gantt)]});
+
+    try {
+        click('number');
+        expect(gantt.selectedDependencyIds).toEqual([7]);
+        del();
+        expect(gantt.dependencyStore.get(7)).toBeNull();
+        expect(gantt.dependencyStore.get('7')).toBeTruthy();
+        expect(gantt.selectedDependencyIds).toEqual([]);
+
+        click('string');
+        expect(gantt.selectedDependencyIds).toEqual(['7']);
+        del();
+        expect(gantt.dependencyStore.getCount()).toBe(0)
+    } finally {
+        const {store, dependencyStore, timeAxis} = gantt;
+        gantt.destroy();
+        for (const owned of [store, dependencyStore, timeAxis]) if (!owned.isDestroyed) owned.destroy()
+    }
+});
+
+test('Delete removes exactly the clicked link when the HTML parser would merge their keys, "two\\rparts" and "two\\nparts"', () => {
+    const gantt = chart(['a', 'b', 'c'], [0, 6], false, {dependencyStore: {data: [
+        {id: 'two\rparts', fromId: 'a', toId: 'c', type: 'FS'}, {id: 'two\nparts', fromId: 'b', toId: 'c', type: 'SS'}
+    ]}});
+    // An HTML parser turns `\r\n` and `\r` in an attribute into `\n`
+    const keys = [...gantt.dependencyLayer.vdom.html.matchAll(/data-dependency-hit="([^"]+)"/g)].map(([, key]) => key.replace(/\r\n?/g, '\n'));
+
+    try {
+        expect(new Set(keys).size).toBe(2);
+        gantt.onDependencyClick({path: [{cls: ['neo-gantt-dependency-hit'], data: {dependencyHit: keys[0]}}, root(gantt)]});
+        expect(gantt.selectedDependencyIds).toEqual(['two\rparts']);
+        gantt.onSchedulerKeyDown({key: 'Delete', path: [{tagName: 'div'}, root(gantt)]});
+        expect(gantt.dependencyStore.get('two\rparts')).toBeFalsy();
+        expect(gantt.dependencyStore.get('two\nparts')).toBeTruthy()
+    } finally {
+        const {store, dependencyStore, timeAxis} = gantt;
+        gantt.destroy();
+        for (const owned of [store, dependencyStore, timeAxis]) if (!owned.isDestroyed) owned.destroy()
+    }
+});
+
+test('a key with a lone surrogate, a percent sign or a NUL projects beside an ordinary link, and Delete removes exactly it', () => {
+    const odd   = ['\uD800', '50%', 'a\0b'],
+          gantt = chart(['a', 'b', 'c'], [0, 6], false, {dependencyStore: {data: [
+              {id: 'plain', fromId: 'a', toId: 'c', type: 'FS'},
+              ...odd.map((id, i) => ({id, fromId: 'b', toId: 'c', type: ['SS', 'FF', 'FS'][i]}))
+          ]}});
+    const keys = () => [...gantt.dependencyLayer.vdom.html.matchAll(/data-dependency-hit="([^"]+)"/g)].map(([, key]) => key);
+
+    try {
+        expect(gantt.dependencyLayer.arrows).toHaveLength(4);
+        expect(keys()).toHaveLength(4);
+        for (const id of odd) {
+            const key = keys().find(key => DependencyLayer.parseTypedKey(key) === id);
+            // Nothing the HTML parser would rewrite is left in the attribute
+            expect(key).not.toMatch(/[\r\0]/);
+            gantt.onDependencyClick({path: [{cls: ['neo-gantt-dependency-hit'], data: {dependencyHit: key}}, root(gantt)]});
+            expect(gantt.selectedDependencyIds).toEqual([id]);
+            gantt.onSchedulerKeyDown({key: 'Delete', path: [{tagName: 'div'}, root(gantt)]});
+            expect(gantt.dependencyStore.get(id)).toBeFalsy()
+        }
+        expect(gantt.dependencyStore.get('plain')).toBeTruthy()
+    } finally {
+        const {store, dependencyStore, timeAxis} = gantt;
+        gantt.destroy();
+        for (const owned of [store, dependencyStore, timeAxis]) if (!owned.isDestroyed) owned.destroy()
+    }
+});
+
+test('a selected key that comes to name another link, in a replaced record or a swapped store, deletes nothing', () => {
+    const gantt  = chart(['a', 'b', 'c'], [0, 6], false, {dependencyStore: {data: [{id: 'shared', fromId: 'a', toId: 'b', type: 'FS'}]}});
+    const select = () => gantt.onDependencyClick({path: [{cls: ['neo-gantt-dependency-hit'], data: {dependencyHit: 'string:shared'}}, root(gantt)]}),
+          del    = () => gantt.onSchedulerKeyDown({key: 'Delete', path: [{tagName: 'div'}, root(gantt)]}),
+          link   = () => gantt.dependencyStore.get('shared');
+    let first;
+
+    try {
+        // The record behind the selected key is replaced in the same store
+        select();
+        gantt.dependencyStore.remove(link());
+        gantt.dependencyStore.add({id: 'shared', fromId: 'b', toId: 'c', type: 'FS'});
+        expect(gantt.selectedDependencyIds).toEqual([]);
+        del();
+        expect(link().fromId).toBe('b');
+
+        // The chart's store is swapped for one with another link under the selected key
+        select();
+        expect(gantt.selectedDependencyIds).toEqual(['shared']);
+        first = gantt.dependencyStore;
+        gantt.dependencyStore = Neo.create(DependencyStore, {data: [{id: 'shared', fromId: 'a', toId: 'c', type: 'FS'}]});
+        expect(gantt.selectedDependencyIds).toEqual([]);
+        del();
+        expect(link().toId).toBe('c')
+    } finally {
+        const {store, dependencyStore, timeAxis} = gantt;
+        gantt.destroy();
+        for (const owned of [store, dependencyStore, timeAxis, first]) if (owned && !owned.isDestroyed) owned.destroy()
+    }
+});
