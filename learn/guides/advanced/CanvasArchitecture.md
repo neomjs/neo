@@ -184,7 +184,7 @@ A canvas never reads a stylesheet itself. Its colours travel from the host confi
 
 ### 1. The host names the variables
 
-The host is a `Neo.app.SharedCanvas` (`src/app/SharedCanvas.mjs`). It declares what it needs in its `themeVariables` config: `colors`, the CSS custom-property names, and `values`, the names whose values are plain values rather than colours. When the theme changes, the host calls `readThemeVariables()`, then `buildThemePalette()` to merge the resolved colours with its `look` fallback, and finally `applyThemeVariables()` to hand the palette to the renderer.
+The host is a `Neo.app.SharedCanvas` (`src/app/SharedCanvas.mjs`). It declares what it needs in its `themeVariables` config: `colors`, the CSS custom-property names, and `values`, the names whose values are plain values rather than colours. When the theme changes, `readThemeVariables()` resolves those names through `Stylesheet#resolveThemeVariables` and passes `{colors, values}` to `applyThemeVariables()`. The default implementation calls `buildThemePalette(resolved)` and forwards a non-null palette through `renderer.setPalette()` when the canvas is ready. The Portal hero overrides `applyThemeVariables()` to overlay the resolved values on its own `look.palettes[scheme]` and send the updated look through `RoundTable#setLook()`.
 
 ### 2. The main thread resolves them
 
@@ -216,17 +216,17 @@ themeVariables: {
 Its theme sheet, `resources/css/theme-base/apps/portal/home/parts/hero/Canvas.css`, sets the matching variables for the current theme:
 
 ```css
-.portal-home-hero-canvas {
-    --neo-portal-hero-canvas-card-background-color: var(--neo-color-canvas-card-background);
-    --neo-portal-hero-canvas-door-color: var(--neo-color-primary);
-    --neo-portal-hero-canvas-ground-end-color: var(--neo-color-canvas-ground-end);
-    --neo-portal-hero-canvas-ground-start-color: var(--neo-color-canvas-ground-start);
-    --neo-portal-hero-canvas-ink-color: var(--neo-color-text);
-    --neo-portal-hero-canvas-ink-dim-color: var(--neo-color-text-dim);
-    --neo-portal-hero-canvas-line-color: var(--neo-color-canvas-line);
-    --neo-portal-hero-canvas-merge-color: var(--neo-color-canvas-merge);
-    --neo-portal-hero-canvas-warn-color: var(--neo-color-canvas-warn);
-    --neo-portal-hero-canvas-chord-opacity: 0.6;
+[class*="neo-theme-"] {
+    --neo-portal-hero-canvas-card-background-color: color-mix(in srgb, var(--neo-color-background-surface-raised) 95%, transparent);
+    --neo-portal-hero-canvas-chord-opacity        : 0.8;
+    --neo-portal-hero-canvas-door-color           : var(--neo-color-text-default);
+    --neo-portal-hero-canvas-ground-end-color     : color-mix(in srgb, var(--neo-color-background-brand) 8%, transparent);
+    --neo-portal-hero-canvas-ground-start-color   : color-mix(in srgb, var(--neo-color-background-accent) 8%, transparent);
+    --neo-portal-hero-canvas-ink-color            : var(--neo-color-text-default);
+    --neo-portal-hero-canvas-ink-dim-color        : var(--neo-color-text-muted);
+    --neo-portal-hero-canvas-line-color           : color-mix(in srgb, var(--neo-color-border-strong) 30%, transparent);
+    --neo-portal-hero-canvas-merge-color          : var(--neo-color-text-strong);
+    --neo-portal-hero-canvas-warn-color           : var(--neo-color-text-warning);
 }
 ```
 
@@ -236,7 +236,7 @@ The hero's three family colours — Claude, Gemini and GPT — are record data, 
 
 ### The render-loop rule
 
-A renderer reads `getColors()` in `render()` and builds no palette there. The palette is built once, on a theme change, and cached until the palette or the scheme changes — which is what keeps the loop inside the one-allocation-per-frame discipline in [Zero-Allocation Rendering](#zero-allocation-rendering).
+A renderer reads `getColors()` in `render()` and builds no palette there. `getColors()` reuses the merged palette until the palette or the scheme changes. Reusing the cache keeps steady-state rendering within the zero-allocation discipline described in [Zero-Allocation Rendering](#zero-allocation-rendering).
 
 ### Where each Portal canvas lists its variables
 
