@@ -2,8 +2,10 @@
    and set 2px inside the box, so they read as brackets beside the border, not as a notch in it. An invalid box rests
    in the danger role on its floor: the lower brackets and a rule between them, so it never claims the focus; once it
    holds the focus, its upper brackets close too. The text sits 2px further in to keep clear of them. The wrapped
-   input stays transparent, so the marks also show around the triggers. */
+   input stays transparent, so the marks also show around the triggers. A repaired box, its error cleared, rests on the
+   repaired role's edge with no brackets, so it never reads as the catch. */
 :where(.neo-theme-grace-light, .neo-theme-grace-dark) {
+    --neo-textfield-border-color-repaired                 : var(--neo-color-border-repaired);
     --neo-textfield-input-padding                         : 3px 8px 2px;
     --neo-textfield-input-background-focus                :
         linear-gradient(var(--neo-color-focus-ring) 0 0) top 2px left 2px     / 6px 2px no-repeat,
