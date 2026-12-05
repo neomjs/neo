@@ -24,12 +24,13 @@ const globalDomEvents = [
 
 // Will get applied to the document.body in case Neo.config.hasTouchEvents === true
 const touchEvents = [
-    {name: 'touchcancel', handler: 'onTouchCancel'},
-    {name: 'touchend',    handler: 'onTouchEnd'},
-    {name: 'touchenter',  handler: 'onTouchEnter'},
-    {name: 'touchleave',  handler: 'onTouchLeave'},
-    {name: 'touchmove',   handler: 'onTouchMove', options: {passive: false}},
-    {name: 'touchstart',  handler: 'onTouchStart'}
+    {name: 'pointercancel', handler: 'onPointerCancel'},
+    {name: 'touchcancel',   handler: 'onTouchCancel'},
+    {name: 'touchend',      handler: 'onTouchEnd'},
+    {name: 'touchenter',    handler: 'onTouchEnter'},
+    {name: 'touchleave',    handler: 'onTouchLeave'},
+    {name: 'touchmove',     handler: 'onTouchMove', options: {passive: false}},
+    {name: 'touchstart',    handler: 'onTouchStart'}
 ];
 
 // wheel events fire very often, so we limit the targets to avoid unnecessary post messages from main to the app worker
@@ -117,6 +118,11 @@ class DomEvents extends Base {
         }
     }
 
+    /**
+     * @member {Boolean} browserOwnsTouches=false Whether the browser owns the current touch sequence: from a touch
+     * `pointercancel` until the sequence's last contact lifts
+     */
+    browserOwnsTouches = false
     /**
      * @member {Object|null} lastMouseMoveData=null
      */
