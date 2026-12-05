@@ -571,9 +571,10 @@
         }
 
         &::placeholder {
-            color     : var(--neo-textfield-input-placeholder-color) !important;
-            font-style: var(--neo-textfield-input-font-style);
-            opacity   : var(--neo-textfield-input-placeholder-opacity) !important;
+            color      : var(--neo-textfield-input-placeholder-color) !important;
+            font-family: var(--neo-textfield-input-placeholder-font-family);
+            font-style : var(--neo-textfield-input-font-style);
+            opacity    : var(--neo-textfield-input-placeholder-opacity) !important;
         }
 
         &.neo-invalid {
