@@ -9,6 +9,8 @@ Resolves #
 
 <!-- Summarize what shipped, why, and whether it changes public behavior or requires migration (do not copy the ticket body): -->
 
+- [ ] I'd welcome an offer of help with this PR (optional).
+  To agree to a proposed edit, reply to the offer on the PR. [How assistance works](https://github.com/neomjs/neo/blob/dev/CONTRIBUTING.md#help-with-your-pull-request)
 
 <!-- Rate achieved vs required Evidence Level L1-L4 (L1 static/docs, L2 unit/spec tests, L3 live probe, L4 operator handoff; see https://github.com/neomjs/neo-agent-brain/blob/dev/learn/agentos/process/evidence-ladder.md): -->
 Evidence: L<X> (<what you ran locally or in CI>) -> L<Y> required (<ticket ACs>).
