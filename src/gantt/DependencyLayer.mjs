@@ -778,7 +778,7 @@ class DependencyLayer extends Component {
      */
     syncScrollPage(body) {
         let view   = body.gridContainer.view,
-            height = view?.paged ? view.scrollPages.physicalExtent : Infinity,
+            height = view?.paged ? view.rowScroll.physicalExtent : Infinity,
             offset = body.pageOffset;
 
         if (height !== this.#pageHeight || offset !== this.#pageOffset) {

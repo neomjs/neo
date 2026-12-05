@@ -3,7 +3,7 @@ import ClassSystemUtil from '../util/ClassSystem.mjs';
 import GridBody        from './Body.mjs';
 import NeoArray        from '../util/Array.mjs';
 import RowModel        from '../selection/grid/RowModel.mjs';
-import ScrollPages     from './ScrollPages.mjs';
+import RowScroll       from './RowScroll.mjs';
 import VDomUpdate      from '../manager/VDomUpdate.mjs';
 import VNodeUtil       from '../util/VNode.mjs';
 import {isDescriptor}  from '../core/ConfigSymbols.mjs';
@@ -151,7 +151,7 @@ class View extends Base {
             value         : [0, 0]
         },
         /**
-         * True while fixed rows reach past {@link #maxScrollHeight} and scroll in pages, see {@link Neo.grid.ScrollPages}
+         * True while fixed rows reach past {@link #maxScrollHeight} and scroll in pages, see {@link Neo.grid.RowScroll}
          * @member {Boolean} paged_=false
          * @protected
          * @reactive
@@ -162,6 +162,13 @@ class View extends Base {
          * @member {Object|null} pluginAnimateRowsConfig=null
          */
         pluginAnimateRowsConfig: null,
+        /**
+         * View-owned vertical scroll coordinate helper managing logical ↔ physical paging, scroll corrections,
+         * epochs, and load resets. Accepts a {@link Neo.grid.RowScroll} class, subclass, config object, or instance.
+         * @member {Neo.grid.RowScroll|Object|Function|null} rowScroll_=RowScroll
+         * @reactive
+         */
+        rowScroll_: RowScroll,
         /**
          * The current scroll top position of the grid view: the logical one, which counts every row, see
          * {@link #pageOffset}
@@ -231,13 +238,6 @@ class View extends Base {
      */
     contentSizedRowsReady = null
     /**
-     * The logical offset in px where the physical scroll range starts: 0 unless fixed rows scroll in pages, see
-     * {@link Neo.grid.ScrollPages}. A row renders at its logical offset minus this one, and the main thread's scroll
-     * offset plus this one is {@link #scrollTop}.
-     * @member {Number} pageOffset=0
-     */
-    pageOffset = 0
-    /**
      * The row geometry of this view while content-sized rows are active, else `null`. Owned and managed by
      * {@link Neo.grid.plugin.ContentSizedRows}; one instance per view keeps its start, center and end bodies on the
      * same row heights.
@@ -249,11 +249,6 @@ class View extends Base {
      * @member {Number|null} rowPoolSize=null
      */
     rowPoolSize = null
-    /**
-     * Splits the scroll range into pages once fixed rows reach past {@link #maxScrollHeight}
-     * @member {Neo.grid.ScrollPages|null} scrollPages=null
-     */
-    scrollPages = null
     /**
      * True while {@link Neo.grid.Container#passSizeToBody} is writing `containerWidth` and `availableHeight`
      * so reactive observers fire while coalescing all body repaints into one View flush.
@@ -299,50 +294,10 @@ class View extends Base {
      */
     #initialTotalSize = 0
     /**
-     * The scroll corrections the main thread has not applied yet, `{distance, epoch}`, oldest first. A scroll offset
-     * it reported before applying them lacks their distances, see {@link #reconcileScrollTop}.
-     * @member {Object[]} #pendingCorrections=[]
-     */
-    #pendingCorrections = []
-    /**
-     * The main thread's scroll offset after the last {@link #pageScroll}, its corrections included: a report that moves
-     * further than a viewport from it is a jump
-     * @member {Number} #physicalOffset=0
-     */
-    #physicalOffset = 0
-    /**
-     * Content-sized rows past {@link #maxScrollHeight}: true once their error is logged, until they fit again
-     * @member {Boolean} #refusedPages=false
-     */
-    #refusedPages = false
-    /**
-     * Page offset paired with {@link #renderedScrollTop} for the last projected window.
-     * @member {Number} #renderedPageOffset=0
-     */
-    #renderedPageOffset = 0
-    /**
-     * Logical scroll offset the currently staged row VDOM was rendered for; reported by {@link #getVdomUpdateMeta}
-     * so `GridRowScrollPinning` never clears a pin against a deferred, unrendered scroll offset.
-     * @member {Number} #renderedScrollTop=0
-     */
-    #renderedScrollTop = 0
-    /**
-     * The distance in px scroll corrections moved the scroll origin since the last update. The next update hands it
-     * to the main thread, which moves the scroll offset by it.
-     * @member {Number} #scrollCorrection=0
-     */
-    #scrollCorrection = 0
-    /**
      * Visible store count the `scrollEdge` event was last fired for; `null` while away from the edge.
      * @member {Number|null} #scrollEdgeAnnouncedFor=null
      */
     #scrollEdgeAnnouncedFor = null
-    /**
-     * Counts scroll corrections. An acknowledgement that carries an older count describes the geometry before
-     * the last correction, and the main thread ignores it.
-     * @member {Number} #scrollEpoch=0
-     */
-    #scrollEpoch = 0
 
     /**
      * The active bodies in visual order (`bodyStart`, `body`, `bodyEnd`) — the render/event delegates
@@ -383,6 +338,17 @@ class View extends Base {
         }
 
         return max
+    }
+
+    /**
+     * The logical offset in px where the physical scroll range starts: 0 unless fixed rows scroll in pages, see
+     * {@link Neo.grid.RowScroll}. A row renders at its logical offset minus this one, and the main thread's scroll
+     * offset plus this one is {@link #scrollTop}.
+     * @member {Number} pageOffset
+     * @readonly
+     */
+    get pageOffset() {
+        return this.rowScroll?.pageOffset || 0
     }
 
     /**
@@ -672,13 +638,12 @@ class View extends Base {
 
     /**
      * Registers the model the View's own configs created, once `keys` and configs are in place,
-     * starts following the store once per grid, and creates {@link #scrollPages}.
+     * and starts following the store once per grid.
      */
     onConstructed() {
         let me = this;
 
         super.onConstructed();
-        me.scrollPages = Neo.create(ScrollPages);
         me.selectionModel?.register(me);
         me.bindStore(me.store, null);
         me.contentSizedRows   && me.syncContentSizedRowsPlugin(true);
@@ -732,103 +697,21 @@ class View extends Base {
     }
 
     /**
-     * @summary Moves the logical scroll offset by a queued scroll correction and syncs `scrollManager.scrollTop`.
+     * @summary Moves the logical scroll offset by a queued scroll correction through {@link #rowScroll}.
      * Narrow protected scroll-correction seam consumed by {@link Neo.grid.plugin.ContentSizedRows} so the plugin
-     * never mutates scroll-correction or scroll-manager state directly.
+     * never mutates scroll-correction state directly.
      * @param {Number} correction The distance in px
      * @protected
      */
     applyScrollCorrection(correction) {
-        let me              = this,
-            {scrollManager} = me.gridContainer;
-
-        me.#queueCorrection(correction);
-        me.scrollTop += correction;
-
-        scrollManager && (scrollManager.scrollTop = me.scrollTop)
-    }
-
-    /**
-     * The distance in px of the corrections the main thread has not acknowledged yet, see {@link #reconcileScrollTop}
-     * @returns {Number}
-     * @private
-     */
-    #pendingDistance() {
-        return this.#pendingCorrections.reduce((sum, {distance}) => sum + distance, 0)
-    }
-
-    /**
-     * Picks the page for a logical scroll offset while fixed rows reach past {@link #maxScrollHeight}, and returns the
-     * logical offset to render, see {@link Neo.grid.ScrollPages}:
-     *
-     * - **A thumb drag** owns the physical offset. It picks its page in proportion, and the logical offset follows.
-     *   The main thread drops a correction that lands during the drag, so the page comes from the offset it reported.
-     * - **A jump to an end** of the physical range, a move of more than a viewport such as the browser's Home or End,
-     *   picks the first or the last page. A load returns to the top through {@link #scrollToOffset}.
-     * - **Any other scroll** keeps the logical offset, also one the browser stopped at an end of the physical range.
-     *   Crossing into another page moves the physical offset by the difference of the two page offsets, as a scroll
-     *   correction in the update that renders the moved rows.
-     *
-     * See {@link #updateScrollPages} for content-sized rows.
-     * @param {Number} scrollTop The logical offset: the main thread's offset plus the current {@link #pageOffset}
-     * @returns {Number}
-     * @private
-     */
-    #pageScroll(scrollTop) {
-        let me           = this,
-            {pageOffset} = me,
-            pages        = me.updateScrollPages(),
-            physical     = scrollTop - pageOffset,
-            jumped       = Math.abs(physical - me.#physicalOffset) > pages.viewHeight,
-            logical      = scrollTop,
-            offset, page;
-
-        if (!me.paged) {
-            me.pageOffset = 0;
-            logical       = physical
-        } else if (me.isThumbDragging) {
-            // The main thread drops corrections during a drag, so the offset it reported is where the thumb is
-            physical -= me.#pendingDistance();
-            page      = pages.thumbPageAt(physical)
-        } else if (jumped && physical <= 0) {
-            page = 0
-        } else if (jumped && physical >= pages.physicalExtent - pages.viewHeight) {
-            page = pages.pageCount - 1
-        } else {
-            offset = pages.offsetAt(pages.pageAt(scrollTop));
-
-            if (offset !== pageOffset) {
-                me.#queueCorrection(pageOffset - offset);
-                me.pageOffset = offset
-            }
-        }
-
-        if (page !== undefined) {
-            me.pageOffset = pages.offsetAt(page);
-            logical       = physical + me.pageOffset
-        }
-
-        me.#physicalOffset = logical - me.pageOffset;
-        return logical
-    }
-
-    /**
-     * Queues a move of the main thread's scroll offset, which the next update hands over as `scrollCorrection`. Until
-     * the main thread applies it, an offset it reports lacks the distance, see {@link #reconcileScrollTop}.
-     * @param {Number} distance The distance in px
-     * @private
-     */
-    #queueCorrection(distance) {
         let me = this;
 
-        me.#scrollCorrection += distance;
-        me.#scrollEpoch++;
-        me.#pendingCorrections.push({distance, epoch: me.#scrollEpoch})
+        me.scrollTop = me.rowScroll.applyCorrection(me.scrollTop, correction)
     }
 
     /**
-     * Retires the model the View owns and stops following the store; a body's destruction never
-     * touches the model.
+     * Retires the model and scroll helper the View owns and stops following the store; a body's destruction never
+     * touches them.
      * @param {...*} args
      */
     destroy(...args) {
@@ -837,7 +720,7 @@ class View extends Base {
         me.#heightCalls = null;
         me.bindStore(null, me.store);
         me.selectionModel?.destroy?.();
-        me.scrollPages?.destroy();
+        me.rowScroll?.destroy();
         super.destroy(...args)
     }
 
@@ -858,7 +741,8 @@ class View extends Base {
     }
 
     /**
-     * @summary Handles store load/sort once per grid: adopts row selection, renders all bodies in one flush, and resets scroll.
+     * @summary Handles store load/sort once per grid: adopts row selection, resets vertical scroll synchronously
+     * through {@link #rowScroll}, and renders all bodies in one flush.
      * @param {Object}   [data={}]
      * @param {Boolean}  [data.adoptSelection=true] False for local filter passes, which never re-scan selection flags.
      * @param {Boolean}  [data.forceViewData]
@@ -869,7 +753,9 @@ class View extends Base {
     onStoreLoad(data={}) {
         let me = this,
             {adoptSelection=true, forceViewData, items, postChunkLoad, total} = data,
-            {windowId}                                                       = me;
+            hasInitialTotal                                                   = !!(total && items?.length < total),
+            {windowId}                                                        = me,
+            plan;
 
         adoptSelection && me.adoptSelectedRecords();
 
@@ -877,27 +763,28 @@ class View extends Base {
             return
         }
 
-        if (total && items?.length < total) {
-            me.#initialTotalSize = total;
-            me.availableRows < 1 ? me.updateScrollHeight(!me.mounted) : me.createViewData(false, forceViewData === true);
-            me.#initialTotalSize = 0
-        } else {
-            me.availableRows < 1 ? me.updateScrollHeight(!me.mounted) : me.createViewData(false, forceViewData === true)
+        if (hasInitialTotal) {
+            me.#initialTotalSize = total
         }
 
         if (me.mounted && !postChunkLoad) {
-            me.timeout(50)
-                .then(() => {
-                    if (me.paged) {
-                        me.scrollToOffset(0)
-                    } else {
-                        return Neo.main.DomAccess.scrollTo({direction: 'top', id: me.id, value: 0, windowId})
-                    }
-                })
-                .catch(reason => {
-                    reason !== Neo.isDestroyed && !Neo.currentWorker?.isDeparture?.(reason, windowId) &&
+            me.updateScrollPages();
+            plan           = me.rowScroll.resetToTop(me.scrollTop, me.availableRows >= 1);
+            me.scrollTop   = 0;
+            me._startIndex = 0;
+
+            if (!plan.paged) {
+                Neo.main.DomAccess.scrollTo({direction: 'top', id: me.id, value: 0, windowId})?.catch?.(reason => {
+                    !me.isDestroyed && reason !== Neo.isDestroyed && !Neo.currentWorker?.isDeparture?.(reason, windowId) &&
                         console.error('grid.View: scroll-to-top dispatch failed', {reason, windowId})
                 })
+            }
+        }
+
+        me.availableRows < 1 ? me.updateScrollHeight(!me.mounted) : me.createViewData(false, forceViewData === true);
+
+        if (hasInitialTotal) {
+            me.#initialTotalSize = 0
         }
     }
 
@@ -1013,6 +900,25 @@ class View extends Base {
     }
 
     /**
+     * Triggered before the rowScroll config gets changed. Normalizes a class, config object, or instance
+     * into the single View-owned {@link Neo.grid.RowScroll} helper and retires any replaced instance.
+     * @param {Neo.grid.RowScroll|Function|Object|null} value
+     * @param {Neo.grid.RowScroll|null}                 oldValue
+     * @returns {Neo.grid.RowScroll}
+     * @protected
+     */
+    beforeSetRowScroll(value, oldValue) {
+        oldValue?.destroy();
+
+        let instance = ClassSystemUtil.beforeSetInstance(value ?? RowScroll, RowScroll, {
+            view: this
+        });
+
+        instance.view = this;
+        return instance
+    }
+
+    /**
      * Triggered before the selectionModel config gets changed. Instantiates a class or config into
      * the one instance and keeps every falsy value as `null` — the honest state of a grid that
      * selects nothing. The previous instance is destroyed here: the View owns the lifecycle.
@@ -1102,7 +1008,7 @@ class View extends Base {
 
         let dirty = me.renderBodies({force, updatePages: true});
 
-        if (!silent && (dirty || force || me.#dirtyWindow || me.#scrollCorrection !== 0)) {
+        if (!silent && (dirty || force || me.#dirtyWindow || me.rowScroll.hasPendingCorrection)) {
             me.flushWindow()
         }
     }
@@ -1309,15 +1215,7 @@ class View extends Base {
      * @returns {Object}
      */
     getVdomUpdateMeta() {
-        let me   = this,
-            meta = {scrollEpoch: me.#scrollEpoch, scrollTop: me.#renderedScrollTop - me.#renderedPageOffset};
-
-        if (me.#scrollCorrection !== 0) {
-            meta.scrollCorrection = me.#scrollCorrection;
-            me.#scrollCorrection  = 0
-        }
-
-        return meta
+        return this.rowScroll.consumeVdomUpdateMeta()
     }
 
     /**
@@ -1536,21 +1434,12 @@ class View extends Base {
      * `Neo.main.addon.GridRowScrollPinning` stamps on the view node. An offset reported before later corrections
      * landed lacks their distances, and syncing the bodies to it would render the rows of a place the main thread
      * is about to leave. The {@link #pageOffset} turns the corrected offset into the logical one.
-     * @param {Number} scrollTop The reported offset
+     * @param {Number}        scrollTop The reported offset
      * @param {Number|String} [epoch=0] The reported epoch, as the node's dataset holds it
      * @returns {Number}
      */
-    reconcileScrollTop(scrollTop, epoch = 0) {
-        let pending = this.#pendingCorrections;
-
-        epoch = Number(epoch) || 0;
-
-        // The main thread has applied these
-        while (pending.length > 0 && pending[0].epoch <= epoch) {
-            pending.shift()
-        }
-
-        return scrollTop + this.#pendingDistance() + this.pageOffset
+    reconcileScrollTop(scrollTop, epoch=0) {
+        return this.rowScroll.reconcileScrollTop(scrollTop, epoch)
     }
 
     /**
@@ -1668,29 +1557,19 @@ class View extends Base {
     /**
      * Scrolls to a logical offset, for keyboard navigation. Unpaged, the main thread scrolls there. Paged, the offset
      * can lie on another page: the rows and the main thread's offset then move together, as a scroll correction in
-     * the update that renders the rows, see {@link #pageScroll}.
+     * the update that renders the rows, see {@link Neo.grid.RowScroll#planScrollToOffset}.
      * @param {Number} scrollTop The logical offset in px
      */
     scrollToOffset(scrollTop) {
-        let me    = this,
-            pages = me.updateScrollPages(),
-            distance, offset;
+        let me   = this,
+            plan = me.updateScrollPages()?.planScrollToOffset(me.scrollTop, scrollTop);
 
-        if (!me.paged) {
+        if (!plan?.paged) {
             Neo.main.DomAccess.scrollTo({id: me.id, value: scrollTop, windowId: me.windowId});
             return
         }
 
-        // A row near the end, top-aligned, asks for more than the range scrolls
-        scrollTop = Math.max(0, Math.min(scrollTop, pages.extent - pages.viewHeight));
-        offset    = pages.offsetAt(pages.pageAt(scrollTop));
-        distance  = scrollTop - offset - (me.scrollTop - me.pageOffset);
-
-        // Every body resets a loaded store to the top: only the first of them moves the offset
-        distance && me.#queueCorrection(distance);
-        me.pageOffset = offset;
-        me.gridContainer.scrollManager.scrollTop = scrollTop;
-        me.syncBodies(scrollTop)
+        me.syncBodies(plan.logical)
     }
 
     /**
@@ -1915,8 +1794,7 @@ class View extends Base {
         }
 
         me.updateMountedAndVisibleRows();
-        me.#renderedScrollTop  = me.scrollTop;
-        me.#renderedPageOffset = me.pageOffset;
+        me.rowScroll.recordRendered(me.scrollTop);
 
         let [mountedStart, mountedEnd] = me.mountedRows,
             countRecords               = store.count,
@@ -1965,14 +1843,10 @@ class View extends Base {
      * @param {Boolean} [force=false] Re-projects every row, also one whose record and index did not change.
      */
     syncBodies(scrollTop, force=false) {
-        let me      = this,
-            logical = me.#pageScroll(scrollTop);
+        let me = this;
 
-        if (logical !== scrollTop && me.gridContainer.scrollManager) {
-            me.gridContainer.scrollManager.scrollTop = logical
-        }
-
-        scrollTop = logical;
+        me.updateScrollPages();
+        scrollTop = me.rowScroll.resolveScroll(scrollTop, me.isThumbDragging);
 
         let {scrollManager}                          = me.gridContainer,
             {bufferRowRange, rowGeometry, rowHeight} = me,
@@ -2008,7 +1882,7 @@ class View extends Base {
             && !me.#deferredViewData
             && !rowGeometry
             && !me.paged
-            && me.#scrollCorrection === 0
+            && !me.rowScroll.hasPendingCorrection
             && !me.gridContainer?.editSession;
 
         if (me.isVdomUpdating && !canJoinUncollected) {
@@ -2020,12 +1894,11 @@ class View extends Base {
                     || me.mountedRows[1] !== prevMountedEnd
                     || Boolean(rowGeometry && me.startIndex !== prevStartIndex),
                 columnsChanged = me.bodies.some(body => body.hasMountedColumnsChanged()),
-                pageChanged    = me.#scrollCorrection !== 0 || me.#renderedPageOffset !== me.pageOffset;
+                pageChanged    = me.rowScroll.hasPageChanged();
 
             if (!force && !windowChanged && !columnsChanged && !me.#dirtyWindow && !pageChanged) {
                 if (!me.#deferredViewData) {
-                    me.#renderedScrollTop  = scrollTop;
-                    me.#renderedPageOffset = me.pageOffset
+                    me.rowScroll.recordRendered(scrollTop)
                 }
 
                 return
@@ -2041,10 +1914,9 @@ class View extends Base {
 
         let dirty = me.renderBodies({force, updatePages: false});
 
-        me.#renderedScrollTop  = scrollTop;
-        me.#renderedPageOffset = me.pageOffset;
+        me.rowScroll.recordRendered(scrollTop);
 
-        if (!force && !dirty && !me.#dirtyWindow && me.#scrollCorrection === 0) {
+        if (!force && !dirty && !me.#dirtyWindow && !me.rowScroll.hasPendingCorrection) {
             return
         }
 
@@ -2146,7 +2018,7 @@ class View extends Base {
     }
 
     /**
-     * @summary Sizes every active body's vertical scroll extent once and updates {@link #scrollPages}.
+     * @summary Sizes every active body's vertical scroll extent once and updates {@link #rowScroll}.
      * @param {Boolean} [silent=false]      True to leave flushing to the caller.
      * @param {Boolean} [updatePages=true]  False when the caller (`syncBodies`) already derived pages for this pass.
      * @returns {Boolean} True when any body's height changed.
@@ -2166,7 +2038,7 @@ class View extends Base {
                 }
             });
 
-            updatePages && me.scrollPages && me.updateScrollPages();
+            updatePages && me.rowScroll && me.updateScrollPages();
 
             if (dirty) {
                 if (silent) {
@@ -2186,34 +2058,26 @@ class View extends Base {
     }
 
     /**
-     * Feeds {@link #scrollPages} the current scroll extent, cap and viewport, and updates {@link #paged}.
-     * @returns {Neo.grid.ScrollPages}
+     * Feeds {@link #rowScroll} the current scroll extent, cap, viewport, and paging eligibility, and updates {@link #paged}.
+     * @returns {Neo.grid.RowScroll|null}
      * @protected
      */
     updateScrollPages() {
-        let me            = this,
-            {rowGeometry} = me,
-            pages         = me.scrollPages;
+        let me          = this,
+            {rowScroll} = me;
 
-        if (!pages) {
+        if (!rowScroll) {
             return null
         }
 
-        pages.set({extent: me.getScrollExtent(), maxExtent: me.maxScrollHeight, viewHeight: me.availableHeight});
+        me.paged = rowScroll.syncGeometry({
+            allowPaging: !me.rowGeometry,
+            extent     : me.getScrollExtent(),
+            maxExtent  : me.maxScrollHeight,
+            viewHeight : me.availableHeight
+        });
 
-        if (rowGeometry && pages.paged !== me.#refusedPages) {
-            me.#refusedPages = pages.paged;
-
-            pages.paged && console.error(
-                'grid.View: content-sized rows reach past the browser\'s maximum scroll height. The rows past it cannot ' +
-                'be scrolled to; fixed-height rows scroll in pages instead.',
-                {extent: pages.extent, id: me.id, maxScrollHeight: me.maxScrollHeight}
-            )
-        }
-
-        me.paged = pages.paged && !rowGeometry;
-
-        return pages
+        return rowScroll
     }
 
     /**
@@ -2362,7 +2226,10 @@ class View extends Base {
         return {
             ...super.toJSON(),
             animatedRowSorting: me.animatedRowSorting,
-            bufferRowRange    : me.bufferRowRange
+            bufferRowRange    : me.bufferRowRange,
+            pageOffset        : me.pageOffset,
+            paged             : me.paged,
+            scrollTop         : me.scrollTop
         }
     }
 }
