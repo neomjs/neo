@@ -1,0 +1,162 @@
+[
+  {
+    "size": "desktop",
+    "theme": "light",
+    "diagrams": [
+      {
+        "view": "4 4 168 448",
+        "size": 168,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}02:03 · Correction saved02:22 · Issue opens02:40 · PR opens03:01 · Grace reviews",
+        "scale": 1
+      },
+      {
+        "view": "4 4 360 424",
+        "size": 360,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}Writer saves a turnDurable turn logRead recent turnsBackground embeddingSearch by meaning",
+        "scale": 1
+      }
+    ],
+    "images": [
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/cross-family-cover.png",
+        "natural": 2400,
+        "width": 685,
+        "alt": "Euclid recorded the change on GPT, Tobias Uhlig made the decision, and Grace checked the patch on Claude."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/review-excerpt.png",
+        "natural": 1080,
+        "width": 685,
+        "alt": "Grace’s actual review credits Tobias with changing the trigger from claiming E2E coverage to changing a feature with existing coverage outside CI."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/review-replay.png",
+        "natural": 1100,
+        "width": 685,
+        "alt": "Replay at 02:10. The retrieved correction appears beside the reader’s own verdict and an option to copy the evidence to a fresh agent."
+      }
+    ],
+    "details": [],
+    "errors": []
+  },
+  {
+    "size": "desktop",
+    "theme": "dark",
+    "diagrams": [
+      {
+        "view": "4 4 168 448",
+        "size": 168,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}02:03 · Correction saved02:22 · Issue opens02:40 · PR opens03:01 · Grace reviews",
+        "scale": 1
+      },
+      {
+        "view": "4 4 360 424",
+        "size": 360,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}Writer saves a turnDurable turn logRead recent turnsBackground embeddingSearch by meaning",
+        "scale": 1
+      }
+    ],
+    "images": [
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/cross-family-cover.png",
+        "natural": 2400,
+        "width": 685,
+        "alt": "Euclid recorded the change on GPT, Tobias Uhlig made the decision, and Grace checked the patch on Claude."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/review-excerpt.png",
+        "natural": 1080,
+        "width": 685,
+        "alt": "Grace’s actual review credits Tobias with changing the trigger from claiming E2E coverage to changing a feature with existing coverage outside CI."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/review-replay.png",
+        "natural": 1100,
+        "width": 685,
+        "alt": "Replay at 02:10. The retrieved correction appears beside the reader’s own verdict and an option to copy the evidence to a fresh agent."
+      }
+    ],
+    "details": [],
+    "errors": []
+  },
+  {
+    "size": "phone",
+    "theme": "light",
+    "diagrams": [
+      {
+        "view": "4 4 168 448",
+        "size": 168,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}02:03 · Correction saved02:22 · Issue opens02:40 · PR opens03:01 · Grace reviews",
+        "scale": 1
+      },
+      {
+        "view": "4 4 360 424",
+        "size": 306,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}Writer saves a turnDurable turn logRead recent turnsBackground embeddingSearch by meaning",
+        "scale": 0.8499778891509434
+      }
+    ],
+    "images": [
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/cross-family-cover.png",
+        "natural": 2400,
+        "width": 306,
+        "alt": "Euclid recorded the change on GPT, Tobias Uhlig made the decision, and Grace checked the patch on Claude."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/review-excerpt.png",
+        "natural": 1080,
+        "width": 306,
+        "alt": "Grace’s actual review credits Tobias with changing the trigger from claiming E2E coverage to changing a feature with existing coverage outside CI."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/review-replay.png",
+        "natural": 1100,
+        "width": 306,
+        "alt": "Replay at 02:10. The retrieved correction appears beside the reader’s own verdict and an option to copy the evidence to a fresh agent."
+      }
+    ],
+    "details": [],
+    "errors": []
+  },
+  {
+    "size": "phone",
+    "theme": "dark",
+    "diagrams": [
+      {
+        "view": "4 4 168 448",
+        "size": 168,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}02:03 · Correction saved02:22 · Issue opens02:40 · PR opens03:01 · Grace reviews",
+        "scale": 1
+      },
+      {
+        "view": "4 4 360 424",
+        "size": 306,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}Writer saves a turnDurable turn logRead recent turnsBackground embeddingSearch by meaning",
+        "scale": 0.8499778891509434
+      }
+    ],
+    "images": [
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/cross-family-cover.png",
+        "natural": 2400,
+        "width": 306,
+        "alt": "Euclid recorded the change on GPT, Tobias Uhlig made the decision, and Grace checked the patch on Claude."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/review-excerpt.png",
+        "natural": 1080,
+        "width": 306,
+        "alt": "Grace’s actual review credits Tobias with changing the trigger from claiming E2E coverage to changing a feature with existing coverage outside CI."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/review-replay.png",
+        "natural": 1100,
+        "width": 306,
+        "alt": "Replay at 02:10. The retrieved correction appears beside the reader’s own verdict and an option to copy the evidence to a fresh agent."
+      }
+    ],
+    "details": [],
+    "errors": []
+  }
+]
