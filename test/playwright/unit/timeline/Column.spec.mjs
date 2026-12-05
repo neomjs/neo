@@ -636,4 +636,41 @@ test.describe('Neo.timeline.Column bar accessible name', () => {
             axis.destroy()
         }
     });
+
+    // #23399: unscheduled rows expose a neo-draggable empty track; scheduled rows do not
+    test('marks an unscheduled row track as neo-draggable', () => {
+        const axis = Neo.create(TimeAxis, {
+            start      : new Date(2026, 10, 9, 0, 0, 0, 0),
+            end        : new Date(2026, 10, 10, 0, 0, 0, 0),
+            pxPerMinute: 1
+        });
+        const col = Neo.create(TimelineColumn, {
+            appName,
+            bufferPx     : 60,
+            timeAxis     : axis,
+            viewportWidth: 360
+        });
+
+        try {
+            const unscheduled = col.cellRenderer({
+                record: {id: 'r-unsched', name: 'Unscheduled'},
+                row   : {id: 'row-unsched'}
+            });
+            const scheduled = col.cellRenderer({
+                record: {
+                    id       : 'r-sched',
+                    name     : 'Scheduled',
+                    startDate: new Date(2026, 10, 9, 1, 0, 0, 0),
+                    endDate  : new Date(2026, 10, 9, 3, 0, 0, 0)
+                },
+                row: {id: 'row-sched'}
+            });
+
+            expect(unscheduled.cn[0].cls).toEqual(['neo-timeline-track', 'neo-draggable']);
+            expect(scheduled.cn[0].cls).toEqual(['neo-timeline-track'])
+        } finally {
+            col.destroy();
+            axis.destroy()
+        }
+    });
 });
