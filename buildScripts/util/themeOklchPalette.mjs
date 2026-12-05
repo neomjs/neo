@@ -331,6 +331,17 @@ export function extractBaseLightnessLadder(globalCss, baseTheme = 'base theme') 
     return normalizeLightnessLadder(ladder)
 }
 
+/**
+ * @summary Normalizes one hue or chroma value, with its slot and array index for diagnostics.
+ * @param {String} slot Palette slot name.
+ * @param {String} property Channel name, hue or chroma.
+ * @param {*} rawValue Input to validate and convert to a number.
+ * @param {Object} options
+ * @param {Number} [options.index] Zero-based index when the input is part of a ramp.
+ * @param {Number} [options.max] Inclusive upper bound when set.
+ * @param {Number} [options.min=0] Inclusive lower bound.
+ * @returns {Number}
+ */
 function normalizeSlotScalarValue(slot, property, rawValue, {index, max, min = 0}) {
     const label = index === undefined ? `Slot '${slot}' ${property}` : `Slot '${slot}' ${property}[${index}]`;
 
@@ -349,6 +360,16 @@ function normalizeSlotScalarValue(slot, property, rawValue, {index, max, min = 0
     return numeric
 }
 
+/**
+ * @summary Normalizes one channel as a scalar or a complete ramp in palette grade order.
+ * @param {String} slot Palette slot name.
+ * @param {String} property Channel name, hue or chroma.
+ * @param {*} rawValue Scalar or per-grade channel input.
+ * @param {Object} options
+ * @param {Number} [options.max] Inclusive upper bound when set.
+ * @param {Number} [options.min=0] Inclusive lower bound.
+ * @returns {Number|Number[]}
+ */
 function normalizeSlotChannelValues(slot, property, rawValue, {max, min = 0}) {
     if (Array.isArray(rawValue)) {
         if (rawValue.length !== PALETTE_GRADES.length) {
@@ -421,7 +442,7 @@ export function normalizeSlotInputs(palette) {
  * @param {String} [options.palette] Inline JSON or path to a JSON file.
  * @param {String[]} [options.slot] Repeatable `<slot>=<hue>,<chroma>` entries.
  * @param {String} [cwd=process.cwd()] Working directory used to resolve a JSON file path.
- * @returns {{lightness?: Number[], palette?: Object<String, {chroma: Number, hue: Number}>}|null} `null` when no ramp flags were passed.
+ * @returns {{lightness?: Number[], palette?: Object<String, {chroma: Number|Number[], hue: Number|Number[]}>}|null} `null` when no ramp flags were passed.
  */
 export function parseCliPaletteArgs({lightness, palette, slot} = {}, cwd = process.cwd()) {
     const hasSlots     = Array.isArray(slot) && slot.length > 0,
@@ -522,7 +543,7 @@ export function parseCliPaletteArgs({lightness, palette, slot} = {}, cwd = proce
  * @summary Builds the complete 7x11 sRGB-fitted OKLCH ramp entries across `PALETTE_SLOTS` and `PALETTE_GRADES`.
  * @param {Object} options
  * @param {Number[]} options.lightnessLadder Validated 11-grade descending lightness array.
- * @param {Map<String, {chroma: Number, hue: Number}>} options.slots Validated 7-slot `{hue, chroma}` map.
+ * @param {Map<String, {chroma: Number|Number[], hue: Number|Number[]}>} options.slots Validated 7-slot `{hue, chroma}` map.
  * @returns {Map<String, Object>} Keyed by `--neo-palette-<slot>-<grade>`.
  */
 export function buildOklchPaletteRamps({lightnessLadder, slots}) {
@@ -643,7 +664,7 @@ export function verifySerializedPaletteGamut(globalCss, tolerance = LINEAR_SRGB_
  * @param {String} options.baseTheme Selected base theme name.
  * @param {String} options.globalCss Retargeted `Global.css` source text.
  * @param {Number[]|String} [options.lightness] Optional 11-grade descending lightness ladder.
- * @param {Object<String, {chroma: Number, hue: Number}|Number[]>} options.palette 7-slot `{hue, chroma}` map.
+ * @param {Object<String, {chroma: Number|Number[], hue: Number|Number[]}|Array>} options.palette 7-slot `{hue, chroma}` map.
  * @returns {{css: String, lightnessLadder: Number[], ramps: Map<String, Object>}}
  */
 export function applyOklchPaletteToGlobalCss({baseTheme, globalCss, lightness, palette}) {
