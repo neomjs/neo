@@ -1,5 +1,6 @@
 import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
 import Button                    from '../button/Base.mjs';
+import Catalog                   from '../localization/Catalog.mjs';
 import Component                 from '../component/Base.mjs';
 import Container                 from '../container/Base.mjs';
 import DateUtil                  from '../util/Date.mjs';
@@ -12,6 +13,13 @@ import StateProvider             from '../state/Provider.mjs';
  * @extends Neo.container.Base
  */
 class RangeSelector extends Container {
+    /** @summary English defaults for the range group and its calendar navigation. */
+    static i18n = {
+        'neo.date.rangeSelector.label'   : {default: 'Date range', context: 'Accessible name for the range selector'},
+        'neo.date.rangeSelector.previous': {default: 'Previous month', context: 'Move the displayed calendar back a month'},
+        'neo.date.rangeSelector.next'    : {default: 'Next month', context: 'Move the displayed calendar forward a month'}
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.date.RangeSelector'
@@ -70,8 +78,8 @@ class RangeSelector extends Container {
                     flex  : 'none',
                     layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
                     items : {
-                        previous: {module: Button, handler: 'up.onPreviousMonth', text: 'Previous month'},
-                        next    : {module: Button, handler: 'up.onNextMonth',     text: 'Next month'}
+                        previous: {module: Button, handler: 'up.onPreviousMonth'},
+                        next    : {module: Button, handler: 'up.onNextMonth'}
                     }
                 },
                 months: {
@@ -191,7 +199,7 @@ class RangeSelector extends Container {
         /**
          * @member {Object} _vdom
          */
-        _vdom: {'aria-label': 'Date range', cn: []}
+        _vdom: {cn: []}
     }
 
     /**
@@ -437,8 +445,19 @@ class RangeSelector extends Container {
 
         me.activeDate = DateUtil.convertToyyyymmdd(date);
         me.firstMonth = me.shiftMonth(date, 0, 1);
+        me.syncLocaleText();
         me.createFormatters();
         me.syncMonths()
+    }
+
+    /**
+     * @summary Refreshes navigation captions when the inherited message catalog changes.
+     * @param {Object} payload Locale-provider notification.
+     * @protected
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+        this.isConstructed && this.syncLocaleText()
     }
 
     /**
@@ -681,6 +700,27 @@ class RangeSelector extends Container {
         return target
     }
 
+    /** @summary Updates only captions still owned by the selector, leaving custom labels and bindings in control. */
+    syncLocaleText() {
+        const me       = this,
+              previous = me.localeLabels ??= {},
+              nav      = me.getItem('navigation');
+
+        if (me.vdom['aria-label'] === previous.label) {
+            previous.label = me.t('neo.date.rangeSelector.label');
+            me.changeVdomRootKey('aria-label', previous.label)
+        }
+
+        for (const key of ['previous', 'next']) {
+            const button = nav?.getItem(key);
+
+            if (button && !button.bind?.text && button.text === (previous[key] ?? null)) {
+                previous[key] = me.t('neo.date.rangeSelector.' + key);
+                button.text = previous[key]
+            }
+        }
+    }
+
     /**
      * @summary Supplies both month grids from the same draft, committed range and focus snapshot.
      * @protected
@@ -715,4 +755,5 @@ class RangeSelector extends Container {
     }
 }
 
+Catalog.registerDefaults(RangeSelector.i18n, 'Neo.date.RangeSelector');
 export default Neo.setupClass(RangeSelector);

@@ -69,7 +69,17 @@ test.describe('Neo.date.SelectorContainer bound day formatter', () => {
             view.setState('intlFormatDay', new Intl.DateTimeFormat('en-US', {weekday: 'short'}));
 
             expect(view.vdom.cn[0].cn.map(node => node.cn[0].text))
-                .toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
+                .toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+
+            view.setState('intlFormatDay', new Intl.DateTimeFormat('ar-EG', {weekday: 'short'}));
+            const week = view.vdom.cn[1].cn;
+            expect(week[0]['aria-disabled']).toBe(true);
+            expect(week[0].cn[0].text).toBe('٢٨');
+            expect(week[3].id).toMatch(/__2026-10-01$/);
+            expect(week[3].cn[0].text).toBe('١');
+
+            view.showDisabledDays = false;
+            expect(view.vdom.cn[1].cn[0].cn[0].text).toBe('')
         } finally {
             view.destroy()
         }

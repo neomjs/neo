@@ -3,11 +3,11 @@ import Button                    from '../../../src/button/Base.mjs';
 import Component                 from '../../../src/component/Base.mjs';
 import Container                 from '../../../src/container/Base.mjs';
 import DateUtil                  from '../../../src/util/Date.mjs';
+import Messages                  from './Messages.mjs';
 import RangeSelector             from '../../../src/date/RangeSelector.mjs';
+import Segmented                 from '../../../src/button/Segmented.mjs';
 import StateProvider             from '../../../src/state/Provider.mjs';
 import Viewport                  from '../../../src/container/Viewport.mjs';
-
-const dateLabel = new Intl.DateTimeFormat('en-US', {dateStyle: 'medium'});
 
 /**
  * @summary Lets a visitor choose dates and confirm a sample stay with checkout-exclusive nights.
@@ -40,12 +40,12 @@ class MainContainer extends Viewport {
                     flex  : 'none',
                     tag   : 'main',
                     items : {
-                        title       : {module: Component, flex: 'none', tag: 'h1', text: 'Choose your stay'},
+                        title       : {module: Component, flex: 'none', tag: 'h1', bind: {text: 'bookingTitle'}},
                         instructions: {
                             module: Component,
                             flex  : 'none',
                             tag   : 'p',
-                            text  : 'Pick a check-in and checkout date. Use the arrow keys to move and Enter to select.'
+                            bind  : {text: 'instructions'}
                         },
                         options: {
                             module: Container,
@@ -53,23 +53,26 @@ class MainContainer extends Viewport {
                             flex  : 'none',
                             layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
                             items : {
+                                language: {
+                                    module   : Segmented,
+                                    bind     : {ariaLabel: 'languageLabel', value: 'bookingLocale'},
+                                    choices  : [{value: 'en-US', text: 'English'}, {value: 'ar-EG', text: 'العربية'}],
+                                    listeners: {change: 'up.onLanguageChange'}
+                                },
                                 one: {
                                     module : Button,
-                                    bind   : {pressed: data => data.visibleMonths === 1},
-                                    handler: 'up.showOneMonth',
-                                    text   : 'One month'
+                                    bind   : {pressed: data => data.visibleMonths === 1, text: 'oneMonth'},
+                                    handler: 'up.showOneMonth'
                                 },
                                 two: {
                                     module : Button,
-                                    bind   : {pressed: data => data.visibleMonths === 2},
-                                    handler: 'up.showTwoMonths',
-                                    text   : 'Two months'
+                                    bind   : {pressed: data => data.visibleMonths === 2, text: 'twoMonths'},
+                                    handler: 'up.showTwoMonths'
                                 },
                                 rtl: {
                                     module : Button,
-                                    bind   : {pressed: data => data.direction === 'rtl'},
-                                    handler: 'up.toggleDirection',
-                                    text   : 'Right to left'
+                                    bind   : {pressed: data => data.direction === 'rtl', text: 'directionLabel'},
+                                    handler: 'up.toggleDirection'
                                 }
                             }
                         },
@@ -77,7 +80,7 @@ class MainContainer extends Viewport {
                             module              : RangeSelector,
                             [mergeFrom]         : 'rangeConfig',
                             allowEqualEndpoints : false,
-                            bind                : {direction: 'direction', visibleMonths: 'visibleMonths'},
+                            bind                : {direction: 'direction', locale: 'bookingLocale', visibleMonths: 'visibleMonths'},
                             earlierSelectionMode: 'reanchor',
                             flex                : 'none',
                             initialDate         : '2026-12-07',
@@ -98,14 +101,13 @@ class MainContainer extends Viewport {
                                 },
                                 clear: {
                                     module : Button,
-                                    handler: 'up.clearDates',
-                                    text   : 'Clear dates'
+                                    bind   : {text: 'clearLabel'},
+                                    handler: 'up.clearDates'
                                 },
                                 confirm: {
                                     module : Button,
-                                    bind   : {disabled: data => Boolean(data.anchor) || data.nights < 1},
+                                    bind   : {disabled: data => Boolean(data.anchor) || data.nights < 1, text: 'confirmLabel'},
                                     handler: 'up.confirmStay',
-                                    text   : 'Confirm sample stay',
                                     ui     : 'primary'
                                 }
                             }
@@ -114,6 +116,10 @@ class MainContainer extends Viewport {
                 }
             }
         },
+        /** @member {Object} localeProvider The booking view owns its language and writing direction. */
+        localeProvider: {catalogs: Messages, dir: 'auto', locale: 'en-US'},
+        /** @member {Boolean} localized Refresh the example's reactive control captions when its catalog changes. */
+        localized: true,
         /**
          * Overrides for the booking app's range grid.
          * @member {Object|null} rangeConfig_=null
@@ -131,34 +137,23 @@ class MainContainer extends Viewport {
         stateProvider: {
             module: StateProvider,
             data  : {
-                anchor       : null,
-                direction    : 'ltr',
-                end          : null,
-                nights       : 0,
-                result       : '',
-                start        : null,
-                visibleMonths: 1
-            },
-            formulas: {
-                summary: data => {
-                    const {anchor, end, nights, result, start} = data;
-
-                    if (result) {
-                        return result
-                    }
-
-                    if (anchor) {
-                        return `Check-in ${dateLabel.format(DateUtil.toLocalNoon(anchor))}. Choose checkout.`
-                    }
-
-                    if (start) {
-                        return nights
-                            ? `${dateLabel.format(DateUtil.toLocalNoon(start))} to ${dateLabel.format(DateUtil.toLocalNoon(end))} · ${nights} ${nights === 1 ? 'night' : 'nights'}`
-                            : 'Choose a checkout date after check-in.'
-                    }
-
-                    return 'Choose a check-in date.'
-                }
+                anchor        : null,
+                bookingLocale : 'en-US',
+                bookingTitle  : '',
+                clearLabel    : '',
+                confirmed     : false,
+                confirmLabel  : '',
+                direction     : 'ltr',
+                directionLabel: '',
+                end           : null,
+                instructions  : '',
+                languageLabel : '',
+                nights        : 0,
+                oneMonth      : '',
+                start         : null,
+                summary       : '',
+                twoMonths     : '',
+                visibleMonths : 1
             }
         }
     }
@@ -174,11 +169,37 @@ class MainContainer extends Viewport {
      * @summary Confirms the currently selected sample stay.
      */
     confirmStay() {
-        const nights = this.getState('nights');
-
-        if (!this.getState('anchor') && nights > 0) {
-            this.setState('result', `Sample stay confirmed for ${nights} ${nights === 1 ? 'night' : 'nights'}.`)
+        if (!this.getState('anchor') && this.getState('nights') > 0) {
+            this.setState('confirmed', true);
+            this.refreshSummary()
         }
+    }
+
+    /** @summary Initializes the state-bound labels before the first booking is rendered. */
+    onConstructed() {
+        super.onConstructed();
+        this.refreshLocale()
+    }
+
+    /**
+     * @summary Selects a language and restores its natural writing direction.
+     * @param {Object} event
+     */
+    onLanguageChange({value}) {
+        const provider = this.getLocaleProvider();
+
+        if (value && value !== provider.getLocale()) {
+            provider.set({locale: value, dir: 'auto'})
+        }
+    }
+
+    /**
+     * @summary Repaints copy from the same booking state on a locale change.
+     * @param {Object} payload
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+        this.isConstructed && this.refreshLocale()
     }
 
     /**
@@ -190,7 +211,51 @@ class MainContainer extends Viewport {
     onSelectionChange({anchor, value}) {
         const nights = value ? (Date.parse(value.end) - Date.parse(value.start)) / 86_400_000 : 0;
 
-        this.setState({anchor, end: value?.end ?? null, nights, result: '', start: value?.start ?? null})
+        this.setState({anchor, confirmed: false, end: value?.end ?? null, nights, start: value?.start ?? null});
+        this.refreshSummary()
+    }
+
+    /** @summary Projects the owning locale provider onto the controls and the selector's date formatter. */
+    refreshLocale() {
+        const me       = this,
+              provider = me.getLocaleProvider(),
+              locale   = provider.getLocale();
+
+        me.summaryDates   = new Intl.DateTimeFormat(locale, {dateStyle: 'medium'});
+        me.summaryNumbers = new Intl.NumberFormat(locale);
+        me.setState({
+            bookingLocale : locale,
+            bookingTitle  : me.t('stay.title'),
+            clearLabel    : me.t('stay.clear'),
+            confirmLabel  : me.t('stay.confirm'),
+            direction     : provider.getEffectiveDir(),
+            directionLabel: me.t('stay.rtl'),
+            instructions  : me.t('stay.instructions'),
+            languageLabel : me.t('stay.language'),
+            oneMonth      : me.t('stay.oneMonth'),
+            twoMonths     : me.t('stay.twoMonths')
+        });
+        me.refreshSummary()
+    }
+
+    /** @summary Formats the current draft, committed range or confirmation in the active language. */
+    refreshSummary() {
+        const {anchor, confirmed, end, nights, start} = this.getStateProvider().getHierarchyData();
+
+        const date = key => this.summaryDates.format(DateUtil.toLocalNoon(key));
+        let summary;
+
+        if (anchor) {
+            summary = this.t('stay.draft', {date: date(anchor)})
+        } else if (start && nights) {
+            const duration = this.t('stay.nights', {number: this.summaryNumbers.format(nights)}, {count: nights});
+            summary = confirmed
+                ? this.t('stay.confirmed', {nights: duration})
+                : this.t('stay.range', {start: date(start), end: date(end), nights: duration})
+        } else {
+            summary = this.t(start ? 'stay.chooseLater' : 'stay.empty')
+        }
+        this.setState('summary', summary)
     }
 
     /**
@@ -211,7 +276,8 @@ class MainContainer extends Viewport {
      * @summary Demonstrates the same calendar interaction in either direction.
      */
     toggleDirection() {
-        this.setState('direction', this.getState('direction') === 'rtl' ? 'ltr' : 'rtl')
+        const provider = this.getLocaleProvider();
+        provider.dir = provider.getEffectiveDir() === 'rtl' ? 'ltr' : 'rtl'
     }
 }
 

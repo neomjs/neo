@@ -115,6 +115,64 @@ test.describe('Date range booking example', () => {
         await expect(status).toHaveText('Jan 28, 2027 to Mar 11, 2027 · 42 nights')
     });
 
+    test('finishes an English check-in by keyboard in Arabic and keeps the confirmation on return', async ({page}) => {
+        await page.goto(URL);
+        await page.getByRole('button', {name: 'Two months'}).click();
+
+        const status  = page.getByRole('status'),
+              arrival = day(page, '2026-12-31'),
+              root    = page.locator('.neo-booking-range'),
+              english = page.getByRole('button', {name: 'English'});
+
+        await arrival.click();
+        const originalId = await arrival.getAttribute('id');
+        await page.getByRole('button', {name: 'العربية'}).click();
+        await expect(root).toHaveAttribute('lang', 'ar-EG');
+        await expect(root).toHaveAttribute('dir', 'rtl');
+        await expect(page.getByRole('group', {name: 'الفترة الزمنية'})).toBeVisible();
+        await expect(page.getByRole('button', {name: 'الشهر السابق'})).toBeVisible();
+        await expect(arrival).toHaveAttribute('id', originalId);
+        await expect(arrival).toHaveText('٣١');
+        await expect(arrival).toHaveAccessibleName(/بداية الفترة، اختر تاريخ النهاية/);
+        await expect(status).toContainText('اختر تاريخ المغادرة');
+        await expect(page.getByRole('button', {name: 'تأكيد الإقامة التجريبية'})).toBeDisabled();
+        await page.getByRole('button', {name: 'الشهر التالي'}).press('Tab');
+        await expect(arrival).toBeFocused();
+        await page.keyboard.press('ArrowLeft');
+        const departure = day(page, '2027-01-01');
+        await expect(departure).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(departure).toHaveAccessibleName(/نهاية الفترة$/);
+        await expect(page.getByRole('grid').locator('[tabindex="0"]')).toHaveCount(1);
+        await expect(status).toContainText('ليلة واحدة');
+        await page.getByRole('button', {name: 'تأكيد الإقامة التجريبية'}).click();
+        await expect(status).toHaveText('تم تأكيد الإقامة التجريبية. المدة: ليلة واحدة.');
+        await english.click();
+        await expect(root).toHaveAttribute('dir', 'ltr');
+        await expect(root).toHaveAttribute('lang', 'en-US');
+        await expect(status).toHaveText('Sample stay confirmed for 1 night.');
+        await expect(arrival).toHaveAccessibleName(/December 31, 2026, range start$/);
+        await expect(departure).toHaveAccessibleName(/January 1, 2027, range end$/)
+    });
+
+    test('pages a one-month phone calendar by pointer and translates the committed interval', async ({page}) => {
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto(URL);
+        await page.getByRole('button', {name: 'العربية'}).click();
+        await day(page, '2026-12-30').click();
+        await page.getByRole('button', {name: 'الشهر التالي'}).click();
+        await day(page, '2027-01-02').click();
+        const status = page.getByRole('status');
+        await expect(status).toContainText('٣ ليالٍ');
+        await expect(page.getByRole('grid').locator('[tabindex="0"]')).toHaveCount(1);
+        await expect(page.getByRole('grid')).toHaveCount(1);
+        expect(await page.locator('.neo-booking-range').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await page.getByRole('button', {name: 'English'}).click();
+        await expect(status).toHaveText('Dec 30, 2026 to Jan 2, 2027 · 3 nights');
+        await page.getByRole('button', {name: 'Clear dates'}).click();
+        await expect(status).toHaveText('Choose a check-in date.')
+    });
+
     test('keeps focus and value when a mounted consumer customizes the month grids', async ({page, neo}) => {
         await page.goto('/test/playwright/component/apps/empty-viewport/index.html');
         await expect(page.locator('#component-test-viewport')).toBeAttached();
@@ -127,6 +185,7 @@ test.describe('Date range booking example', () => {
             initialDate    : '2026-12-31',
             monthGridConfig: {cls: ['neo-range-test-grid']},
             value          : {start: '2027-01-03', end: '2026-12-28'},
+            vdom           : {'aria-label': 'Reservation dates'},
             visibleMonths  : 2
         });
 
@@ -136,6 +195,17 @@ test.describe('Date range booking example', () => {
               grids    = selector.getByRole('grid'),
               value    = [{start: '2026-12-28', end: '2027-01-03'}];
 
+        const previous = selector.getByRole('button', {name: 'Previous month'});
+        await expect(selector).toHaveAccessibleName('Reservation dates');
+        await neo.setConfig(await previous.getAttribute('id'), {text: 'Earlier dates'});
+        await neo.setConfig(id, {i18nOverrides: {
+            'neo.date.rangeSelector.label'   : 'Date interval',
+            'neo.date.rangeSelector.previous': 'Back',
+            'neo.date.rangeSelector.next'    : 'Forward'
+        }});
+        await expect(selector.getByRole('button', {name: 'Forward'})).toBeVisible();
+        await expect(selector.getByRole('button', {name: 'Earlier dates'})).toBeVisible();
+        await expect(selector).toHaveAccessibleName('Reservation dates');
         await expect(selector.locator('.neo-range-test-grid')).toHaveCount(2);
         await expect.poll(() => neo.getConfig(id, ['value'])).toEqual(value);
         await day(page, '2026-12-31').press('ArrowLeft');
