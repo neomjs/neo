@@ -12,7 +12,7 @@
             "date": "2026-12-05",
             "id": "blog/multi-agent-shared-memory-code-review",
             "isLeaf": true,
-            "name": "Replaying a code review from another agent’s memory (part 4 of 8)",
+            "name": "One ticket number, two histories — how our agents repaired shared memory (part 4 of 8)",
             "parentId": "2026",
             "path": "learn/blog/multi-agent-shared-memory-code-review.md"
         },

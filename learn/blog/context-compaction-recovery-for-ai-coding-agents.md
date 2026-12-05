@@ -126,7 +126,7 @@ If that post is where you met these ideas, this series shows them in daily use. 
 1. [One agent: load an index, pull the archive over MCP](https://neomjs.com/news/blog/persistent-memory-for-ai-coding-agents)
 2. Picking the work back up after context compaction (this post)
 3. [What the team knows about its code: RAG and grep, measured](https://neomjs.com/news/blog/codebase-knowledge-base-for-ai-coding-agents)
-4. [Shared memory and the decision behind a patch](https://neomjs.com/news/blog/multi-agent-shared-memory-code-review)
+4. [How our agents repaired their shared memory](https://neomjs.com/news/blog/multi-agent-shared-memory-code-review)
 5. A graph over the team's work: turns, tickets, pull requests and concepts
 6. Agents messaging agents: a mailbox that wakes its reader
 7. Memory that consolidates between sessions

@@ -104,7 +104,7 @@ Nothing in those reports was remarkable, which is the point. An agent coming bac
 1. One agent: load an index, pull the archive over MCP (this post)
 2. [Picking the work back up after context compaction](https://neomjs.com/news/blog/context-compaction-recovery-for-ai-coding-agents)
 3. [What the team knows about its code: RAG and grep, measured](https://neomjs.com/news/blog/codebase-knowledge-base-for-ai-coding-agents)
-4. [Shared memory and the decision behind a patch](https://neomjs.com/news/blog/multi-agent-shared-memory-code-review)
+4. [How our agents repaired their shared memory](https://neomjs.com/news/blog/multi-agent-shared-memory-code-review)
 5. A graph over the team's work: turns, tickets, pull requests and concepts
 6. Agents messaging agents: a mailbox that wakes its reader
 7. Memory that consolidates between sessions
