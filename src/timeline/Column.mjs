@@ -825,7 +825,7 @@ class Column extends BaseColumn {
                 id   : trackId,
                 cls  : ((record[me.startDateField] ?? record.get?.(me.startDateField)) == null || (record[me.endDateField] ?? record.get?.(me.endDateField)) == null)
                     ? ['neo-timeline-track', 'neo-draggable']
-                    : ['neo-timeline-tract'],
+                    : ['neo-timeline-track'],
                 style: {
                     // One gridline per tick: ticks start at the axis' start, as the gradient does. Month ticks
                     // differ in length, so they keep the theme's step
