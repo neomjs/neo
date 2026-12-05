@@ -340,6 +340,76 @@ test('where dependencyCreation refuses a link\'s endpoints, unlinkTasks refuses 
     }
 });
 
+test('a link whose successor is gone is refused, by unlinkTasks and by Delete, as linkTasks refuses it', () => {
+    const gantt = chart(['a', 'b', 'c', 'd'], [0, 6], true, {dependencyStore: {data: [{id: 'ad', fromId: 'a', toId: 'd', type: 'FS'}]}});
+    const asked = [];
+
+    try {
+        gantt.onDependencyClick({path: [{cls: ['neo-gantt-dependency-hit'], data: {dependencyHit: 'string:ad'}}, root(gantt)]});
+        gantt.store.remove(gantt.store.get('d'));
+        gantt.schedule = {unlinkTasks: edge => (asked.push(edge.id), {status: 'committed'})};
+        gantt.onSchedulerKeyDown({key: 'Delete', path: [{tagName: 'div'}, root(gantt)]});
+        expect(gantt.dependencyStore.get('ad')).toBeTruthy();
+        expect(gantt.unlinkTasks('ad')).toEqual({status: 'refused', reason: 'invalid-endpoints'});
+        expect(asked).toEqual([]);
+        expect(gantt.linkTasks({fromId: 'a', toId: 'd'})).toEqual({status: 'refused', reason: 'invalid-endpoints'})
+    } finally {
+        const {store, dependencyStore, timeAxis} = gantt;
+        gantt.destroy();
+        for (const owned of [store, dependencyStore, timeAxis]) if (!owned.isDestroyed) owned.destroy()
+    }
+});
+
+test('a record a service puts under the selected key while removing the selected one is neither selected nor deleted', () => {
+    const gantt = chart(['a', 'b', 'c', 'd'], [0, 6], true, {dependencyStore: {data: [{id: 'x', fromId: 'a', toId: 'd', type: 'FS'}]}});
+    const del   = () => gantt.onSchedulerKeyDown({key: 'Delete', path: [{tagName: 'div'}, root(gantt)]});
+
+    try {
+        gantt.schedule = {unlinkTasks: record => {
+            gantt.dependencyStore.remove(record);
+            gantt.dependencyStore.add({id: 'x', fromId: 'c', toId: 'd', type: 'FS'});
+            return {status: 'committed'}
+        }};
+        gantt.onDependencyClick({path: [{cls: ['neo-gantt-dependency-hit'], data: {dependencyHit: 'string:x'}}, root(gantt)]});
+        del();
+        expect(gantt.dependencyStore.get('x').fromId).toBe('c');
+        expect(gantt.selectedDependencyIds).toEqual([]);
+        del();
+        expect(gantt.dependencyStore.get('x').fromId).toBe('c')
+    } finally {
+        const {store, dependencyStore, timeAxis} = gantt;
+        gantt.destroy();
+        for (const owned of [store, dependencyStore, timeAxis]) if (!owned.isDestroyed) owned.destroy()
+    }
+});
+
+test('with a dependency store keyed by another field than id, a click and Delete, and unlinkTasks with a record, remove the link meant', () => {
+    // The first link's id `c` is the second link's key
+    const gantt = chart(['a', 'b', 'c', 'd'], [0, 6], true, {dependencyStore: {keyProperty: 'fromId', data: [
+        {id: 'c', fromId: 'a', toId: 'd', type: 'FS'}, {id: 'different', fromId: 'c', toId: 'd', type: 'FS'}
+    ]}});
+    const arrows = () => gantt.dependencyLayer.arrows;
+
+    try {
+        // The route keeps its `data-dependency-id`; its hit path names the store key
+        const first = arrows().find(arrow => arrow.data.dependencyId === 'c');
+        expect(first.hit.key).toBe('string:a');
+        gantt.onDependencyClick({path: [{cls: ['neo-gantt-dependency-hit'], data: {dependencyHit: first.hit.key}}, root(gantt)]});
+        expect(gantt.selectedDependencyIds).toEqual(['a']);
+        gantt.onSchedulerKeyDown({key: 'Delete', path: [{tagName: 'div'}, root(gantt)]});
+        expect(gantt.dependencyStore.get('a')).toBeFalsy();
+        expect(gantt.dependencyStore.get('c').id).toBe('different');
+        expect(arrows().map(arrow => arrow.data.dependencyId)).toEqual(['different']);
+
+        expect(gantt.unlinkTasks(gantt.dependencyStore.get('c')).status).toBe('committed');
+        expect(gantt.dependencyStore.getCount()).toBe(0)
+    } finally {
+        const {store, dependencyStore, timeAxis} = gantt;
+        gantt.destroy();
+        for (const owned of [store, dependencyStore, timeAxis]) if (!owned.isDestroyed) owned.destroy()
+    }
+});
+
 test('Delete removes exactly the clicked link when one is keyed 7 and another "7"', () => {
     const gantt = chart(['a', 'b', 'c'], [0, 6], true, {dependencyStore: {data: [
         {id: 7, fromId: 'a', toId: 'c', type: 'FS'}, {id: '7', fromId: 'b', toId: 'c', type: 'SS'}

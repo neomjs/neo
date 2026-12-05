@@ -1458,11 +1458,16 @@ class Container extends SchedulerContainer {
             if (data.key === 'Escape') {
                 me.selectedDependencyIds = []
             } else if (data.key === 'Delete' || data.key === 'Backspace') {
-                me.pruneDependencySelection();
-                selected = me.selectedDependencyIds;
-                selected.forEach(id => me.unlinkTasks(id));
-                // A link the service has not removed yet stays selected
-                me.selectedDependencyIds = selected.filter(id => me.dependencyStore?.get(id))
+                // Only the records selected are removed or stay selected: a record put under a selected key since,
+                // by a service while it removes another one too, is neither
+                let records    = me.#selectedRecords,
+                    isSelected = id => {
+                        let record = me.dependencyStore?.get(id);
+                        return Boolean(record) && record === records.get(id)
+                    };
+
+                selected.forEach(id => isSelected(id) && me.unlinkTasks(id));
+                me.selectedDependencyIds = selected.filter(isSelected)
             }
         }
 
@@ -1889,16 +1894,19 @@ class Container extends SchedulerContainer {
     /**
      * @summary Removes a link: the counterpart of {@link #linkTasks}, refusing where {@link #canLinkTasks} refuses
      * the link's endpoints.
-     * @param {Neo.gantt.DependencyModel|Object|String|Number} edge The link record, an object with its `id`, or its key
+     * @param {Neo.gantt.DependencyModel|Object|String|Number} edge The link record, an object with the dependency store's
+     * key property (`id` by default), or its key
      * @returns {Object} `{status: 'committed', edge}`, a refusal, or the service's result
      */
     unlinkTasks(edge) {
         let me     = this,
-            record = me.dependencyStore?.get(edge !== null && typeof edge === 'object' ? edge.id : edge);
+            store  = me.dependencyStore,
+            record = store?.get(edge !== null && typeof edge === 'object' ? store.getKey(edge) : edge),
+            to     = record && me.resolveTaskRecord(record.toId);
 
         if (!record) return {status: 'refused', reason: 'unknown-link'};
 
-        if (!me.canLinkTasks(me.resolveTaskRecord(record.fromId), me.resolveTaskRecord(record.toId))) {
+        if (!to || !me.canLinkTasks(me.resolveTaskRecord(record.fromId), to)) {
             return {status: 'refused', reason: 'invalid-endpoints'}
         }
 

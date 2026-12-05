@@ -787,12 +787,14 @@ class DependencyLayer extends Component {
             }
 
             let id     = edge.id ?? `${fromId}-${toId}-${i}`,
+                // Selection and removal address the record by the store's key, which need not be `id`
+                hitKey = DependencyLayer.typedKey(depStore.getKey(edge) ?? id),
                 titles = {from: fromTask[me.titleField] ?? fromId, to: toTask[me.titleField] ?? toId},
                 // One pass, so a title reading `{to}` stays as written
                 name   = String(me.labels?.dependencyLink ?? '').replace(/\{(from|to)\}/g, (match, end) => String(titles[end]));
 
             paths.push({
-                entry, fromMilestone, hitKey: DependencyLayer.typedKey(id), key: String(id), fromId, toId,
+                entry, fromMilestone, hitKey, key: String(id), fromId, toId,
                 lag: me.formatLag(edge.lag, edge.lagUnit), name, type, x1, x2,
                 y1 : fromIndex * rowHeight + rowHeight / 2,
                 y2 : toIndex   * rowHeight + rowHeight / 2
