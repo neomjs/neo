@@ -1965,12 +1965,10 @@
     "compact-jsdoc-loss": ["Row._vdom"]
   },
   "src/grid/ScrollManager.mjs": {
-    "compact-jsdoc-loss": ["ScrollManager.horizontalScrollFollowerIds"],
-    "no-private-methods": ["ScrollManager.#setBodyScrolling"]
+    "compact-jsdoc-loss": ["ScrollManager.horizontalScrollFollowerIds"]
   },
   "src/grid/View.mjs": {
     "compact-jsdoc-loss": ["View.baseCls","View.layout"],
-    "no-private-methods": ["View.#pageScroll","View.#pendingDistance","View.#queueCorrection"],
     "static-config-order": ["View.gridContainer","View.selectedRecordField"]
   },
   "src/grid/column/AnimatedChange.mjs": {

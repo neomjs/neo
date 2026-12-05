@@ -367,7 +367,7 @@ test.describe('Grid scroll pages: fixed rows past the cap', () => {
 
         test('a thumb drag that starts while a crossing\'s correction is in flight pages from the offset the thumb set', async () => {
             let {scrollManager, view} = grid,
-                pages                 = view.scrollPages,
+                pages                 = view.rowScroll,
                 physical              = 100000;
 
             scrollManager.rowHoverSync = false;
