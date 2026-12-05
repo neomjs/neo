@@ -110,11 +110,11 @@ class CascadeMotion extends Base {
         me.stop()
     }
 
-     /**
-      * @summary Repaints the moving tasks' rows and re-projects the links: one body update carries both.
-      * @description The layer's update merges into the body's, which renders every mounted row component.
-      * @protected
-      */
+    /**
+     * @summary Repaints the moving tasks' rows and re-projects the links: one body update carries both.
+     * @description The layer's update merges into the body's, which renders every mounted row component.
+     * @protected
+     */
     paint() {
         let {chart} = this,
             {body}  = chart;
