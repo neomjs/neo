@@ -193,6 +193,7 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
         await expect.poll(() => failingFields(page)).toEqual(['harvested']);
         await page.getByRole('button', {name: `Switch to Seam and Sprig ${other === 'dark' ? 'Dark' : 'Light'}`, exact: true}).click();
         await expect(library).toHaveClass(new RegExp(`neo-theme-vega-${other}`));
+        await expect(seams).toHaveText(['B-04', '92']);
         await expect(field('Packets')).toHaveValue('3');
         await expect(field('Harvested')).toHaveValue('2205');
         expect(await failingFields(page)).toEqual(['harvested']);
@@ -298,6 +299,14 @@ test('every mend keeps its seam in the ledger, and the last returned slip lands 
     await expect(tally).not.toHaveClass(/seed-library-landed/);
     await expect(tally).toHaveCSS('color', await roleColour(page, '--neo-color-text-muted'));
     expect(await mended()).toEqual(['2025', '4', '74', '92', 'B-04', 'Green Zebra']);
+
+    // A scroll to the ledger's end recycles the mended rows; scrolled back, they render their seams again
+    await page.getByRole('gridcell', {name: 'Brandywine'}).hover();
+    await page.mouse.wheel(0, 3000);
+    await expect(page.getByRole('gridcell', {name: 'Lazy Housewife'})).toHaveCount(0);
+    await page.mouse.wheel(0, -3000);
+    await expect(page.getByRole('gridcell', {name: 'Lazy Housewife'})).toBeVisible();
+    await expect.poll(mended).toEqual(['2025', '4', '74', '92', 'B-04', 'Green Zebra']);
 
     // A new slip refused and mended before its deposit lands without a seam, and leaves the tally in ink
     await page.getByRole('button', {name: 'New slip'}).click();
