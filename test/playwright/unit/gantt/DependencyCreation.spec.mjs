@@ -383,6 +383,33 @@ test('a record a service puts under the selected key while removing the selected
     }
 });
 
+test('unlinkTasks refuses a record replaced under its key, and still takes the current record, a key object or a key', () => {
+    const gantt = chart(['a', 'b', 'c', 'd'], [0, 6], true, {dependencyStore: {data: [{id: 'x', fromId: 'a', toId: 'd', type: 'FS'}]}});
+    const asked = [];
+
+    try {
+        const stale = gantt.dependencyStore.get('x');
+        gantt.dependencyStore.remove(stale);
+        gantt.dependencyStore.add({id: 'x', fromId: 'c', toId: 'd', type: 'FS'});
+        gantt.schedule = {unlinkTasks: edge => (asked.push(edge.id), {status: 'committed'})};
+        expect(gantt.unlinkTasks(stale)).toEqual({status: 'refused', reason: 'unknown-link'});
+        expect(asked).toEqual([]);
+        gantt.schedule = null;
+        expect(gantt.dependencyStore.get('x').fromId).toBe('c');
+
+        const current = gantt.dependencyStore.get('x');
+        expect(gantt.unlinkTasks(current)).toEqual({status: 'committed', edge: current});
+        gantt.dependencyStore.add([{id: 'y', fromId: 'a', toId: 'd', type: 'FS'}, {id: 'z', fromId: 'c', toId: 'd', type: 'SS'}]);
+        expect(gantt.unlinkTasks({id: 'y'}).status).toBe('committed');
+        expect(gantt.unlinkTasks('z').status).toBe('committed');
+        expect(gantt.dependencyStore.getCount()).toBe(0)
+    } finally {
+        const {store, dependencyStore, timeAxis} = gantt;
+        gantt.destroy();
+        for (const owned of [store, dependencyStore, timeAxis]) if (!owned.isDestroyed) owned.destroy()
+    }
+});
+
 test('with a dependency store keyed by another field than id, a click and Delete, and unlinkTasks with a record, remove the link meant', () => {
     // The first link's id `c` is the second link's key
     const gantt = chart(['a', 'b', 'c', 'd'], [0, 6], true, {dependencyStore: {keyProperty: 'fromId', data: [

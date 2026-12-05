@@ -1895,7 +1895,7 @@ class Container extends SchedulerContainer {
      * @summary Removes a link: the counterpart of {@link #linkTasks}, refusing where {@link #canLinkTasks} refuses
      * the link's endpoints.
      * @param {Neo.gantt.DependencyModel|Object|String|Number} edge The link record, an object with the dependency store's
-     * key property (`id` by default), or its key
+     * key property (`id` by default), or its key. A record must still be the store's: one removed or replaced is refused
      * @returns {Object} `{status: 'committed', edge}`, a refusal, or the service's result
      */
     unlinkTasks(edge) {
@@ -1904,7 +1904,8 @@ class Container extends SchedulerContainer {
             record = store?.get(edge !== null && typeof edge === 'object' ? store.getKey(edge) : edge),
             to     = record && me.resolveTaskRecord(record.toId);
 
-        if (!record) return {status: 'refused', reason: 'unknown-link'};
+        // A record no longer in the store names a link that is gone, not the record now under its key
+        if (!record || edge?.isRecord && edge !== record) return {status: 'refused', reason: 'unknown-link'};
 
         if (!to || !me.canLinkTasks(me.resolveTaskRecord(record.fromId), to)) {
             return {status: 'refused', reason: 'invalid-endpoints'}
