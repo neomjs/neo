@@ -17,36 +17,42 @@ The published Neo.mjs engine package contains its source files and build scripts
 
 ### Installing the engine
 
-The `create-app` generator writes the following `postinstall` script into the consuming workspace's `package.json`:
+A workspace generated with `npx neo-app` installs the first-run toolchain in its own `devDependencies` (`esbuild`, `parse5`, `marked`, `postcss`, `autoprefixer`, `cssnano`, `chalk`, `commander`, `envinfo`, `fs-extra`, `inquirer`, `@fortawesome/fontawesome-free`) alongside `neo.mjs`, and runs both browser bundle scripts from the workspace root in `package.json`:
 
-```bash readonly
-cd node_modules/neo.mjs && npm i && npm run bundle-parse5 && npm run bundle-marked
+```json readonly
+{
+  "scripts": {
+    "bundle-parse5": "node ./node_modules/neo.mjs/buildScripts/build/parse5.mjs",
+    "bundle-marked": "node ./node_modules/neo.mjs/buildScripts/build/marked.mjs",
+    "postinstall": "npm run bundle-parse5 && npm run bundle-marked",
+    "add-build-tools": "node ./buildScripts/addBuildTools.mjs",
+    "build-all": "node ./buildScripts/addBuildTools.mjs && node ./node_modules/neo.mjs/buildScripts/build/all.mjs -n"
+  }
+}
 ```
 
 Each part has a specific purpose:
 
-- `cd node_modules/neo.mjs` enters the installed engine package.
-- `npm i` installs the engine's own development dependencies, which include the tools required by its build scripts.
-- `npm run bundle-parse5` generates the browser dependency bundle for `parse5`.
-- `npm run bundle-marked` generates the browser dependency bundle for `marked`.
+- `bundle-parse5` runs the engine's `parse5` bundler from the workspace so `esbuild` and `parse5` resolve from the workspace's `node_modules`.
+- `bundle-marked` runs the engine's `marked` bundler the same way.
+- `postinstall` runs both scripts automatically on every install; it installs nothing inside `node_modules/neo.mjs`.
+- `build-all` (and the other production/lazy-bundle scripts) runs `add-build-tools` first so heavier build tools listed under `neo.buildTools` in the generated `package.json` (such as `webpack`, `terser`, `mermaid`, `monaco-editor`, `highlight.js`, and `@playwright/test`) are installed on demand when you build.
 
-The two bundles are required because the engine imports `parse5` and `marked` at module scope. They must be generated as part of the installation process.
+The `parse5` and `marked` bundles are required because the engine imports them at module scope. Keeping them in `postinstall` ensures they are regenerated whenever `npm` replaces `node_modules/neo.mjs`.
 
-This command belongs in `postinstall` rather than being a one-time manual setup step. Whenever npm reinstalls the `neo.mjs` dependency, its installed package directory is replaced, including any generated bundles. Running the setup after every installation ensures that the required bundles are available.
-
-For a package maintained outside `create-app`, add the same `postinstall` script and the equivalent engine toolchain `devDependencies` to its own `package.json`. Use the [create-app package generator](https://github.com/neomjs/create-app/blob/main/tasks/createPackageJson.mjs) as the authoritative source for the dependency names and versions rather than maintaining a separate list.
+For an independently maintained package outside `create-app`, you do not have the generated `buildScripts/addBuildTools.mjs` helper, so define `bundle-parse5`, `bundle-marked`, and `postinstall` in your own `package.json` pointing to `./node_modules/neo.mjs/buildScripts/build/parse5.mjs` and `marked.mjs`, and declare the required `devDependencies` directly (including build tools such as `webpack` and `terser` if you also run `build-all`). Use the [create-app package generator](https://github.com/neomjs/create-app/blob/main/tasks/createPackageJson.mjs) as the authoritative source for dependency names, versions, and `overrides`.
 
 ### Lazily loaded browser dependencies
 
 Not every browser dependency needs to be generated during installation.
 
-The engine also supports lazily loaded browser dependencies, including Mermaid, Monaco Editor, and Highlight.js. These can be generated together using:
+The engine also supports lazily loaded browser dependencies, including Mermaid, Monaco Editor, and Highlight.js. In a generated workspace, these can be generated together using:
 
 ```bash readonly
 npm run bundle-browser-deps
 ```
 
-This script runs the individual browser dependency bundling tasks, including the `parse5` and `marked` bundles, as well as the additional lazily loaded dependencies.
+This script runs `bundle-parse5` and `bundle-marked` along with `bundle-mermaid`, `bundle-monaco`, and `build-highlightjs`, which install their tools via `add-build-tools` when needed.
 
 ### Using a linked engine checkout
 
