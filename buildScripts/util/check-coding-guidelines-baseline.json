@@ -1942,15 +1942,6 @@
   "src/functional/util/html.mjs": {
     "neo-class-setup": ["HtmlTemplate"]
   },
-  "src/gantt/CascadeMotion.mjs": {
-    "no-private-methods": ["CascadeMotion.#paint","CascadeMotion.#step"]
-  },
-  "src/gantt/DependencyStore.mjs": {
-    "no-private-methods": ["DependencyStore.#clearEndpointIndex","DependencyStore.#ensureEndpointIndex","DependencyStore.#hasValidEndpointIndex","DependencyStore.#lookupEdges"]
-  },
-  "src/gantt/TaskStore.mjs": {
-    "no-private-methods": ["TaskStore.#getBookingRecords","TaskStore.#summary"]
-  },
   "src/grid/Body.mjs": {
     "static-config-order": ["GridBody.columnPositions_","GridBody.useInternalId","GridBody.useRowRecordIds"]
   },
