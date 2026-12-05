@@ -4,6 +4,7 @@
     --neo-table-container-cell-background-color              : var(--neo-color-background-surface);
     --neo-table-container-cell-background-color-even         : var(--neo-color-background-surface);
     --neo-table-container-cell-border-bottom                 : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-table-container-cell-font-family                   : inherit;
     --neo-table-container-cell-height                        : var(--neo-control-height-medium);
     --neo-table-container-cell-padding                       : 2px 10px 2px;
     --neo-table-container-color                              : var(--neo-color-text-default);

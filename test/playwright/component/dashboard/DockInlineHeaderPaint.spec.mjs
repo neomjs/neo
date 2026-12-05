@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import {loadTheme}    from '../../util/loadTheme.mjs';
 
 /**
  * The inline tab header's paint, measured on a rendered dock pane header rather than on stylesheet
@@ -23,11 +24,15 @@ test.beforeEach(async ({page}) => {
     // `dock-theme-nesting` reuses `dock-lock`'s app with a four-theme config, following the
     // `dock-static-boot` / `-overlap` pattern. The nested arms below need the classic theme
     // stylesheets in the document — a theme class declares nothing if no sheet defines it — and that
-    // requirement belongs to THIS spec. Configuring it on the shared `dock-lock` fixture would make
-    // every other consumer of it boot two stylesheets it never reads.
+    // requirement belongs to THIS spec. Boot loads only the theme the window paints first, so the spec
+    // loads the other three itself.
     await page.goto('test/playwright/component/apps/dock-theme-nesting/index.html');
     await page.waitForSelector('#dock-lock-workspace', {state: 'attached'});
     await page.waitForSelector(INLINE_HEADER, {state: 'visible'});
+
+    for (const theme of ['neo-theme-neo-light', 'neo-theme-light', 'neo-theme-dark']) {
+        expect(await loadTheme(page, theme), `${theme} loads`).toBe(true)
+    }
 
     // The control: a free-standing tab container beside the dock, created through the real class
     // system so its stylesheet loads and its header renders exactly as a consumer's would.

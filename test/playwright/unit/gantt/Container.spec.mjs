@@ -186,10 +186,8 @@ test.describe('Neo.gantt.Container', () => {
             viewportWidth: 600
         });
 
-        gantt.body.set({
-            availableHeight: 400,
-            containerWidth : 600
-        });
+        gantt.body.containerWidth  = 600;
+        gantt.view.availableHeight = 400;
         gantt.timelineColumn.refreshMountedRows();
         gantt.syncDependencyLayer();
 
@@ -278,10 +276,8 @@ test.describe('Neo.gantt.Container', () => {
             viewportWidth: 400
         });
 
-        gantt.body.set({
-            availableHeight: 200,
-            containerWidth : 600
-        });
+        gantt.body.containerWidth  = 600;
+        gantt.view.availableHeight = 200;
         gantt.timelineColumn.refreshMountedRows();
         gantt.syncDependencyLayer();
 
@@ -403,10 +399,8 @@ test.describe('Neo.gantt.Container', () => {
         });
 
 
-        gantt.body.set({
-            availableHeight: 400,
-            containerWidth : 5000
-        });
+        gantt.body.containerWidth  = 5000;
+        gantt.view.availableHeight = 400;
         gantt.timelineColumn.refreshMountedRows();
         gantt.syncDependencyLayer();
 

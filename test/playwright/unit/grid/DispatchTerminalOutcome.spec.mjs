@@ -40,7 +40,7 @@ setup({
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
-import GridBody       from '../../../../src/grid/Body.mjs';
+import GridView       from '../../../../src/grid/View.mjs';
 import TableBody      from '../../../../src/table/Body.mjs';
 import WorkerBase     from '../../../../src/worker/Base.mjs';
 
@@ -112,11 +112,12 @@ test.describe('post-load scroll dispatch — terminal outcome is owned, never dr
             // parent during construction. `parent` is a derived getter that prefers
             // `parentComponent`, so this is the seam a minimal Observable can occupy.
             parentComponent: {on() {}},
+            ...(Cls === GridView ? {selectionModel: null} : {}),
             windowId       : 1
         });
 
         instance.createViewData = () => {};
-        instance.gridContainer  = {view: {id: 'probe-view'}};
+        instance.gridContainer  = {view: instance};
         instance.mounted        = true;
 
         return instance
@@ -141,7 +142,7 @@ test.describe('post-load scroll dispatch — terminal outcome is owned, never dr
     });
 
     test('a closed destination window settles silently — grid', async () => {
-        body = makeBody(GridBody);
+        body = makeBody(GridView);
         recordDeparture(1);
 
         const {unhandled, consoleErrors, dispatchCount} = await driveLoad({body, reason: DEAD_PORT()});
@@ -162,7 +163,7 @@ test.describe('post-load scroll dispatch — terminal outcome is owned, never dr
         expect(consoleErrors, 'silently, for the same reason').toEqual([])
     });
 
-    for (const [label, Cls] of [['grid', GridBody], ['table twin', TableBody]]) {
+    for (const [label, Cls] of [['grid', GridView], ['table twin', TableBody]]) {
         test(`a dead port for a window that never departed is REPORTED — ${label}`, async () => {
             body = makeBody(Cls);
 
@@ -177,7 +178,7 @@ test.describe('post-load scroll dispatch — terminal outcome is owned, never dr
     }
 
     test('a LIVE failure still reaches the console — the signal survives the fix', async () => {
-        body = makeBody(GridBody);
+        body = makeBody(GridView);
 
         const reason                                    = new Error('DomAccess exploded');
         const {unhandled, consoleErrors, dispatchCount} = await driveLoad({body, reason});
@@ -189,8 +190,8 @@ test.describe('post-load scroll dispatch — terminal outcome is owned, never dr
         expect(consoleErrors[0][1].reason, 'and the reason survives to the reader').toBe(reason)
     });
 
-    test('a body destroyed inside the dispatch window settles silently', async () => {
-        body = makeBody(GridBody);
+    test('a view destroyed inside the dispatch window settles silently', async () => {
+        body = makeBody(GridView);
 
         const {unhandled, consoleErrors, dispatchCount} = await driveLoad({
             body,

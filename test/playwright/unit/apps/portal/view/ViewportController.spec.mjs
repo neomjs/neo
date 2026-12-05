@@ -31,8 +31,9 @@ test.describe('Portal.view.ViewportController — the theme switch survives its 
      * @returns {Promise<Object>} {calls, themeAfter, threw}
      */
     async function switchThemeWith({
-        bootTheme = null, configuredThemes, data = {clientX: 40, clientY: 12}, noEvent = false, reject = false,
-        startResult = true, startingTheme = 'neo-theme-neo-light', updateHeader = () => {}, waitForLayout = async () => {}
+        bootTheme = null, configuredThemes, data = {clientX: 40, clientY: 12}, loadTheme = async () => true, noEvent = false,
+        order = [], reject = false, startResult = true, startingTheme = 'neo-theme-neo-light', updateHeader = () => {},
+        waitForLayout = async () => {}
     } = {}) {
         const
             originalDomAccess = Neo.main.DomAccess,
@@ -46,6 +47,7 @@ test.describe('Portal.view.ViewportController — the theme switch survives its 
 
         domAccess.startViewTransition = async payload => {
             calls.push(payload);
+            order.push('transition');
 
             if (reject) {
                 throw new Error('remote round trip rejected')
@@ -63,7 +65,7 @@ test.describe('Portal.view.ViewportController — the theme switch survives its 
               toolbar = {getReference: ref => ref === 'header-canvas' ? canvas : null},
               context = {
                   component: {
-                      cls  : [], getTheme: Component.prototype.getTheme, parent: null, promiseUpdate: waitForLayout,
+                      cls  : [], getTheme: Component.prototype.getTheme, loadTheme, parent: null, promiseUpdate: waitForLayout,
                       theme: startingTheme, windowId: 1
                   },
                   getReference: ref => ref === 'header-toolbar' ? toolbar : null,
@@ -183,7 +185,35 @@ test.describe('Portal.view.ViewportController — the theme switch survives its 
         const {themeAfter} = await switchThemeWith({bootTheme: 'neo-theme-neo-light', startingTheme: null});
 
         expect(themeAfter, 'the fallback follows the boot theme, not a hardcoded one').toBe('neo-theme-neo-dark')
-    })
+    });
+
+    test('a theme the window has not loaded comes in before the transition starts', async () => {
+        const load      = Promise.withResolvers(),
+              order     = [],
+              switching = switchThemeWith({order, loadTheme: theme => {order.push(`load ${theme}`); return load.promise}});
+
+        await new Promise(resolve => setTimeout(resolve));
+
+        expect(order, 'nothing transitions while its sheets load').toEqual(['load neo-theme-neo-dark']);
+
+        load.resolve(true);
+
+        expect((await switching).themeAfter).toBe('neo-theme-neo-dark');
+        expect(order).toEqual(['load neo-theme-neo-dark', 'transition'])
+    });
+
+    for (const [outcome, loadTheme] of [
+        ['a later switch superseded the load', async () => false],
+        ['the load failed', async () => {throw new Error('sheet unreachable')}]
+    ]) {
+        test(`no transition and no switch when ${outcome}`, async () => {
+            const {calls, themeAfter, threw} = await switchThemeWith({loadTheme});
+
+            expect(threw).toBeNull();
+            expect(calls).toEqual([]);
+            expect(themeAfter, 'the painted theme stays').toBeNull()
+        })
+    }
 });
 
 test.describe('Portal.view.ViewportController — the theme button icon and the state provider follow the theme on screen', () => {

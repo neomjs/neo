@@ -164,7 +164,7 @@ class Wrapper extends BaseContainer {
     /**
      * @summary Keeps one ARIA header row across the regions: the first toolbar keeps `role="row"` and owns the
      * others, which take `role="none"`, so every region's column headers read as one row, like the body rows
-     * ({@link Neo.grid.Body#getAriaRowOwns}). Below a {@link #groupRow}, that row is the second.
+     * ({@link Neo.grid.View#getAriaRowOwns}). Below a {@link #groupRow}, that row is the second.
      */
     syncAriaRows() {
         let me              = this,

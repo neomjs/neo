@@ -1,11 +1,12 @@
 /* The catch on the selected cell: the same brackets as a focused field. Its last layer clears the cell to the field
    colour inside the selected band, as a spreadsheet's active cell does, and the brackets sit 6px in, so the unsaved
-   triangle (10px) keeps its corner. A selected column's cells keep the band colour. */
+   triangle (10px) keeps its corner. A selected column's cells keep the band colour. Once focus leaves the grid, the
+   cell keeps only its clear: it is still found, and a focused field elsewhere is the only catch. */
 :where(.neo-theme-grace-light, .neo-theme-grace-dark) {
     /* The breakpoint bar: the selected row carries a bar in its gutter. */
-    --neo-grid-row-border-inline-start-selected        : var(--neo-space-1) solid var(--neo-color-focus-ring);
-    --neo-grid-cellmodel-cell-background-color-selected: var(--neo-color-background-selected);
-    --neo-grid-cellmodel-cell-background-selected      :
+    --neo-grid-row-border-inline-start-selected          : var(--neo-space-1) solid var(--neo-color-focus-ring);
+    --neo-grid-cellmodel-cell-background-color-selected  : var(--neo-color-background-selected);
+    --neo-grid-cellmodel-cell-background-selected        :
         linear-gradient(var(--neo-color-focus-ring) 0 0) top 6px left 6px     / 6px 2px no-repeat,
         linear-gradient(var(--neo-color-focus-ring) 0 0) top 6px left 6px     / 2px 6px no-repeat,
         linear-gradient(var(--neo-color-focus-ring) 0 0) top 6px right 6px    / 6px 2px no-repeat,
@@ -15,4 +16,5 @@
         linear-gradient(var(--neo-color-focus-ring) 0 0) bottom 6px right 6px / 6px 2px no-repeat,
         linear-gradient(var(--neo-color-focus-ring) 0 0) bottom 6px right 6px / 2px 6px no-repeat,
         linear-gradient(var(--neo-color-background-field) 0 0);
+    --neo-grid-cellmodel-cell-background-selected-blurred: linear-gradient(var(--neo-color-background-field) 0 0);
 }

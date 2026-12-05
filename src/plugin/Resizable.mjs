@@ -47,12 +47,6 @@ class Resizable extends Plugin {
          */
         ntype: 'plugin-resizable',
         /**
-         * The name of the App this instance belongs to
-         * @member {String|null} appName_=null
-         * @reactive
-         */
-        appName_: null,
-        /**
          * @member {String|null} boundaryContainerId='document.body'
          */
         boundaryContainerId: 'document.body',

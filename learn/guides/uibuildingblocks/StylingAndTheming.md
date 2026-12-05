@@ -427,14 +427,23 @@ If you are creating a one-off, custom theme that will never be nested, this rule
 
 ### Value Typography vs. Interface Chrome
 
-Data-heavy skins often pair a proportional sans face (`--neo-font-family-sans`) on labels, column headers, buttons, and navigation menus with a fixed-advance monospace face (`--neo-font-family-mono`) on stored record values and picker options. Because `theme-base` binds `--neo-grid-cell-font-family` and `--neo-combobox-option-font-family` to `inherit` (preserving surrounding app/container font inheritance by default) while exposing each value reader through its own component variable, a theme or scoped `cellCls` can opt into monospace values (such as `var(--neo-font-family-mono)`) without shifting surrounding chrome:
+Data-heavy skins often pair a proportional sans face (`--neo-font-family-sans`) on labels, column headers, buttons, and navigation menus with a fixed-advance monospace face (`--neo-font-family-mono`) on stored record values and picker options. Because `theme-base` binds these hooks to `inherit` (or `--neo-grid-cell-font-family` where a surface sits inside a grid cell, preserving surrounding app/container font inheritance by default) while exposing each surface through its own component variable, a theme or scoped `cellCls` can opt into monospace values (such as `var(--neo-font-family-mono)`) or keep chrome in sans without unintended leakage:
 
 | Hook | Value sheet | What it styles | What stays on its own font |
 |---|---|---|---|
 | `--neo-grid-cell-font-family` | `grid/Body.css` | `.neo-grid-cell` record text | `.neo-grid-header-button`, icon columns (`Neo.grid.column.Icon`), and component columns (`Neo.grid.column.Component`) |
 | `--neo-combobox-option-font-family` | `form/field/ComboBox.css` | `.neo-combobox-list .neo-list-item` option rows, including floating popups mounted on `document.body` | Ordinary `Neo.list.Base` navigation lists, `Neo.menu.List` command menus, and checkbox/icon glyphs |
+| `--neo-list-item-font-family` | `list/Base.css` | `.neo-list .neo-list-item` rows in `Neo.list.Base` and `Neo.tree.List` | `ComboBox` options (`--neo-combobox-option-font-family`), `Neo.menu.List` items (`--neo-menu-list-item-font-family`), and checkbox/tree glyphs |
+| `--neo-list-item-border-bottom` | `list/Base.css` | `border-block-end` row separator on `.neo-list .neo-list-item` (`none` by default) | Adjacent chrome; `Neo.menu.List` uses `.neo-menu-separator` for group dividers |
+| `--neo-table-container-cell-font-family` | `table/Container.css` | `.neo-table-container td` table cell values | `.neo-table-header-button` column headers |
+| `--neo-table-header-button-font-family` | `table/header/Button.css` | `.neo-table-header-button` column header labels | `td` table cells (`--neo-table-container-cell-font-family`) |
 | `--neo-textfield-input-font-family` | `form/field/Text.css` | `<input>` / `<textarea>` text and `ComboBox` typeahead hints | `.neo-textfield-label`, `.neo-textfield-sublabel`, and `.neo-button-text` |
+| `--neo-textfield-input-placeholder-font-family` | `form/field/Text.css` | `.neo-textfield-input::placeholder` placeholder text | Entered `<input>` / `<textarea>` values when overridden independently |
 | `--neo-selectfield-input-font-family` | `form/field/Select.css` | Native `<select>` and `<option>` values | `.neo-selectfield-label` |
+| `--neo-timeline-bar-label-font-family` | `timeline/Column.css` | `.neo-timeline-bar-label` event/task bar captions (defaults to `--neo-grid-cell-font-family`) | Timeline axis headers (`.neo-timeline-header`) and surrounding grid chrome |
+| `--neo-scheduler-row-header-font-family` | `scheduler/Container.css` | `.neo-scheduler .neo-grid-cell.neo-locked-start` locked resource row headers (defaults to `--neo-grid-cell-font-family`) | Timeline bar captions (`--neo-timeline-bar-label-font-family`) and header buttons |
+
+For date selectors, `--neo-dateselector-today-decoration` (`none` by default) is shared across both `component/DateSelector.css` and `date/SelectorContainer.css` to control `text-decoration` on `.neo-today` cells.
 
 ```css readonly
 /* resources/css/theme-my-ledger/grid/Body.css (layer neo.theme) */

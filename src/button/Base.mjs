@@ -450,7 +450,7 @@ class Button extends Component {
                 this.menuList = null
             }
         } else {
-            let ready = this.menuListReady = import('../menu/List.mjs').then(module => {
+            let ready = this.menuListReady = this.loadMenuModule().then(module => {
                 let me = this;
 
                 // Two imports of one module can settle in either order: a menu that changed meanwhile builds instead
@@ -807,6 +807,15 @@ class Button extends Component {
     destroy(...args) {
         this.menuList?.destroy(true, false);
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Loads the default floating surface only when a button actually offers a menu.
+     * @returns {Promise<Object>} The module whose default export is the popup class.
+     * @protected
+     */
+    loadMenuModule() {
+        return import('../menu/List.mjs')
     }
 
     /**

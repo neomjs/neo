@@ -150,6 +150,27 @@ test.describe('Theme kitchen sink', () => {
         expect(errors).toEqual([])
     });
 
+    test('theme Clio paints no elevation ring beside a card\'s border, in either scheme', async ({page}) => {
+        const {errors, view} = await openKitchenSink(page, 'neo-theme-clio-light'),
+              card           = view.locator('.neo-kitchen-sink-card').first(),
+              edge           = () => card.evaluate(node => {
+                  const style = getComputedStyle(node),
+                        ring  = style.boxShadow.split(/,(?![^(]*\))/).map(shadow => shadow.trim())
+                            .find(shadow => shadow.endsWith(' 0px 0px 0px 1px'));
+
+                  return {border: style.borderTopWidth, ring: ring?.replace(' 0px 0px 0px 1px', '') ?? null}
+              });
+
+        for (const theme of ['neo-theme-clio-light', 'neo-theme-clio-dark']) {
+            await switchTheme(page, theme);
+            await expect(view).toHaveClass(new RegExp(`\\b${theme}\\b`));
+            await expect.poll(edge, {message: `${theme}: the border is the card's one edge`})
+                .toEqual({border: '1px', ring: 'rgba(0, 0, 0, 0)'})
+        }
+
+        expect(errors).toEqual([])
+    });
+
     test('the filter narrows the cards by family or purpose', async ({page}) => {
         const {errors, view} = await openKitchenSink(page, DARK),
               filter         = view.getByPlaceholder('Filter by family or purpose'),

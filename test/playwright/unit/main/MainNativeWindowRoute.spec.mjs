@@ -193,37 +193,23 @@ function validatesWorkstationBootstrap(source) {
 }
 
 /**
- * @summary Executes the App-Worker theme resolver after installing the Neo unit-test realm.
+ * @summary Resolves the start theme `MicroLoader` gives a Workstation window for a carried query, against the themes
+ * its neo-config.json offers. The App Worker starts the window's viewport in that theme.
  * @returns {Promise<Object>} Resolution matrix for carried, absent, and invalid values.
  */
-async function runWorkstationAppThemeProbe() {
-    const script = `
-        import Neo from './src/Neo.mjs';
-        import * as core from './src/core/_export.mjs';
-        import {setup} from './test/playwright/setup.mjs';
+async function runWorkstationStartThemeProbe() {
+    const
+        {themes}            = JSON.parse(await readFile(WORKSTATION_CONFIG_PATH, 'utf8')),
+        {resolveStartTheme} = await import('../../../../src/util/Theme.mjs'),
+        resolve             = search => resolveStartTheme({themes, url: {search}});
 
-        setup({appConfig: {name: 'WorkstationThemeResolverTest'}});
-
-        const
-            {resolveBootstrapTheme} = await import('./apps/workstation/app.mjs'),
-            themes = ['neo-theme-blue-slate-dark', 'neo-theme-blue-slate-light'],
-            resolve = search => resolveBootstrapTheme({search, themes});
-
-        console.log(JSON.stringify({
-            dark      : resolve('?theme=neo-theme-blue-slate-dark'),
-            invalid   : resolve('?theme=neo-theme-candidate'),
-            light     : resolve('?theme=neo-theme-blue-slate-light'),
-            missing   : resolve(''),
-            schemeList: resolve('?theme=dark%20light')
-        }))
-    `;
-    const {stdout} = await execFileAsync(process.execPath, ['--input-type=module', '-e', script], {
-        cwd     : REPO_ROOT,
-        encoding: 'utf8',
-        timeout : 15_000
-    });
-
-    return JSON.parse(stdout.trim().split('\n').at(-1))
+    return {
+        dark      : resolve('?theme=neo-theme-blue-slate-dark'),
+        invalid   : resolve('?theme=neo-theme-candidate'),
+        light     : resolve('?theme=neo-theme-blue-slate-light'),
+        missing   : resolve(''),
+        schemeList: resolve('?theme=dark%20light')
+    }
 }
 
 /**
@@ -875,8 +861,8 @@ test.describe('Workstation popup canvas bootstrap (#16092, #16113)', () => {
             'a class Workstation wears is already canonical').toBeUndefined()
     });
 
-    test('the App Worker resolves the same carried theme before creating its viewport', async () => {
-        await expect(runWorkstationAppThemeProbe()).resolves.toEqual({
+    test('MicroLoader resolves the carried theme the Workstation viewport starts in', async () => {
+        await expect(runWorkstationStartThemeProbe()).resolves.toEqual({
             dark      : 'neo-theme-blue-slate-dark',
             invalid   : 'neo-theme-blue-slate-dark',
             light     : 'neo-theme-blue-slate-light',

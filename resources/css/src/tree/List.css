@@ -46,8 +46,15 @@
         flex: 1;
     }
 
+    /* A theme may mark a selected item's leading edge, as grid rows do (`grid/Body.css`). Every item reserves the edge,
+       so a selection moves no text, and the edge follows the writing direction. */
     .neo-list-item {
-        margin-inline-end: 10px;
+        border-inline-start: var(--neo-tree-list-item-border-inline-start);
+        margin-inline-end  : 10px;
+
+        &[aria-selected="true"] {
+            border-inline-start: var(--neo-tree-list-item-border-inline-start-selected);
+        }
 
         .neo-list-item-content:before {
             color      : var(--neo-list-item-glyph-color); /* todo: tree-list var */

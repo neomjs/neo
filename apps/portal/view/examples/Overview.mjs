@@ -158,7 +158,10 @@ class Overview extends Container {
                 flex     : 1,
                 reference: 'overview-intro',
                 vdom     : {tag: 'header', cn: [
-                    {tag: 'p',  cls: ['portal-examples-overview-eyebrow'], text: 'Neo.mjs examples'},
+                    {tag: 'a', cls: ['portal-examples-book-link'], removeDom: true, target: '_blank', rel: 'noopener', cn: [
+                        {tag: 'img', src: Neo.config.resourcesPath + 'gallery-books/working-light/images/cover.jpg', alt: '', width: 36, height: 22},
+                        {tag: 'span', text: 'Read Working Light'}
+                    ]},
                     {tag: 'h1', cls: ['portal-examples-overview-headline']},
                     {tag: 'p',  cls: ['portal-examples-overview-lead'], text: me.compactLead ? me.phoneLead : me.lead}
                 ]}
@@ -302,28 +305,49 @@ class Overview extends Container {
         indexHeading.vdom.cn[0].text = `All ${groups} groups`;
         indexHeading.update();
 
-        me.syncEditionLink();
         me.updateActions()
     }
 
-    /** @summary Keeps the first-screen edition link in step with the published, filtered group. */
-    syncEditionLink() {
-        const me = this, heading = me.down({reference: 'start-heading'}), group = me.groupStore?.get(editionFamily);
-        if (!heading) return;
+    /** @summary Keeps the overview's edition links in step with the selected build, theme and device filter. */
+    syncEditionLinks() {
+        const me      = this,
+              heading = me.down({reference: 'start-heading'}),
+              intro   = me.down({reference: 'overview-intro'}),
+              group   = me.groupStore?.get(editionFamily);
 
-        const link = heading.vdom.cn[2];
-        link.removeDom = !group || group.count + group.crossCount === 0;
-        if (!link.removeDom) {
-            link.href = StringUtil.toRouteHref(group.route, me.windowId);
-            link.text = group.title
+        if (!heading || !intro) return;
+
+        const preview      = heading.vdom.cn[2],
+              workingLight = intro.vdom.cn[0],
+              provider     = me.getStateProvider(),
+              mode         = provider.getData('catalogMode'),
+              filter       = provider.getData('environmentFilter') || me.environmentFilter,
+              record       = me.catalogStore.get('gallery-book'),
+              href         = record && Example.publishes(record, mode) && Example.matchesEnvironment(record, filter)
+                  ? Example.href(record, mode, {theme: me.exampleTheme})
+                  : null;
+
+        preview.removeDom = !group || group.count + group.crossCount === 0;
+        if (!preview.removeDom) {
+            preview.href = StringUtil.toRouteHref(group.route, me.windowId);
+            preview.text = group.title
         }
-        heading.update()
+
+        workingLight.removeDom = !href;
+        if (href) {
+            const url = new URL(href);
+            url.searchParams.set('edition', 'working-light');
+            workingLight.href = url.href
+        }
+
+        heading.update();
+        intro.update()
     }
 
     /** @summary Recomputes the native edition URL when the overview moves to another router window. */
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
-        if (value != null && oldValue != null && value !== oldValue) this.syncEditionLink()
+        if (value != null && oldValue != null && value !== oldValue) this.syncEditionLinks()
     }
 
     /**
@@ -354,7 +378,9 @@ class Overview extends Container {
                 ui          : isSolo ? 'primary'                      : action.ui,
                 url         : item   ? Example.href(item, catalogMode, {theme: me.exampleTheme}) : null
             })
-        })
+        });
+
+        me.syncEditionLinks()
     }
 }
 

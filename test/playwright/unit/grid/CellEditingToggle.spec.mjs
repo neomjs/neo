@@ -424,4 +424,26 @@ test.describe('CellEditing holdEdit and releaseEdit overlapping barrier', () => 
         plugin.releaseEdit();
         expect(plugin.session.holdPromise).toBe(null)
     });
+
+    test('holdEdit immediately cancels with projectionLoss for an embodied opt-out column', async () => {
+        const plugin  = grid.getPlugin('grid-cell-editing'),
+              cancels = [];
+
+        grid.columns.get('firstname').cancelEditOnProjectionLoss = true;
+        grid.on('cellEditCancel', event => cancels.push(event));
+
+        expect(plugin.startEdit(store.getAt(0), 'firstname', true)).toBe(true);
+        plugin.session.wasEmbodied = true;
+
+        await plugin.holdEdit();
+
+        expect(plugin.session, 'session is cleared on holdEdit projectionLoss').toBe(null);
+        expect(cancels).toHaveLength(1);
+        expect(cancels[0].dataField).toBe('firstname');
+        expect(cancels[0].reason).toBe('projectionLoss');
+
+        // Matching releaseEdit after cancellation is a clean no-op
+        plugin.releaseEdit();
+        expect(plugin.session).toBe(null)
+    })
 });

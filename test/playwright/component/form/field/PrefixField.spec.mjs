@@ -227,7 +227,7 @@ test.describe('examples/fieldWithPrefix Input masks workbench', () => {
         for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
             await page.setViewportSize(viewport);
 
-            for (const [expectedTheme, label] of [['neo-theme-light', 'Light'], ['neo-theme-dark', 'Dark']]) {
+            for (const [expectedTheme, label] of [['neo-theme-light', 'Classic Light'], ['neo-theme-dark', 'Classic Dark']]) {
                 if (!await viewportEl.evaluate((el, cls) => el.classList.contains(cls), expectedTheme)) {
                     await page.locator('.neo-configuration-header-toolbar .neo-themeswitcher').click();
                     await page.getByRole('menuitemradio', {name: label, exact: true}).click();

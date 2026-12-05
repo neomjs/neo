@@ -12,7 +12,7 @@ export const onStart = () => Neo.app({
         layout: 'fit',
         items : [{
             module          : GridContentSizedGrid,
-            body            : {animatedRowSorting: true},
+            view            : {animatedRowSorting: true},
             contentSizedRows: true,
             id              : 'grid-animated-content-sized',
             rowHeight       : 32,

@@ -72,7 +72,8 @@ test.describe('Grid snapshots with stable record keys', () => {
             {dataField: 'name', width: 150, x: 0},
             {dataField: 'id', width: 150, x: 150}
         ]);
-        grid.body.set({availableHeight: 160, containerWidth: 600});
+        grid.body.containerWidth  = 600;
+        grid.view.availableHeight = 160;
         await grid.timeout(50);
     });
 
@@ -141,8 +142,8 @@ test.describe('Grid & Store Interactions', () => {
 
     const settleBody = async () => {
         do {
-            await grid.body.promiseUpdate()
-        } while (grid.body.isVdomUpdating || grid.body.needsVdomUpdate)
+            await grid.view.promiseUpdate()
+        } while (grid.view.isVdomUpdating || grid.view.needsVdomUpdate)
     };
 
     // Helper to capture deltas during an operation
@@ -234,14 +235,12 @@ test.describe('Grid & Store Interactions', () => {
         grid.body.columnPositions.add(colPos);
 
         // Force layout
-        grid.body.set({
-            availableHeight: 400 - 40,
-            containerWidth : 600
-        });
+        grid.body.containerWidth  = 600;
+        grid.view.availableHeight = 400 - 40;
 
         await settleBody();
         expect(grid.body.items.length).toBe(14);
-        expect(grid.body.isVdomUpdating).toBe(false);
+        expect(grid.view.isVdomUpdating).toBe(false);
     });
 
     test.afterEach(async () => {
@@ -569,10 +568,8 @@ test.describe('Grid & TreeStore Bulk Projection Interactions', () => {
             x        : 0
         }]);
 
-        grid.body.set({
-            availableHeight: 200,
-            containerWidth : 300
-        });
+        grid.body.containerWidth  = 300;
+        grid.view.availableHeight = 200;
 
         await grid.timeout(50);
     });

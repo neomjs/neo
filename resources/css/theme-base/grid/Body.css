@@ -12,6 +12,8 @@
     --neo-grid-row-border-inline-start-selected               : none;
     /* Background layers over the selected cell's colour; the colour itself stays the variable below. */
     --neo-grid-cellmodel-cell-background-selected             : none;
+    /* The same cell's layers while the grid lacks focus; `initial` keeps the layers above. */
+    --neo-grid-cellmodel-cell-background-selected-blurred     : initial;
     --neo-grid-cellmodel-cell-background-color-selected       : var(--neo-color-background-selected-strong);
     --neo-grid-cellmodel-cell-color-selected                  : var(--neo-color-text-default);
     --neo-grid-cellmodel-column-cell-background-color-selected: var(--neo-color-background-selected);

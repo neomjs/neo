@@ -12,7 +12,12 @@ import * as header         from './header/_export.mjs';
 import {isDescriptor}      from '../core/ConfigSymbols.mjs';
 
 const
-    BODY_OWNED_KEYS   = new Set(['appName', 'flex', 'gridContainer', 'id', 'module', 'parentId', 'reference', 'region', 'rowHeight', 'store', 'stripedRows', 'theme', 'useInternalId', 'windowId']),
+    BODY_OWNED_KEYS   = new Set([
+        'animatedRowSorting', 'appName', 'availableHeight', 'availableRows', 'bufferRowRange', 'flex',
+        'gridContainer', 'id', 'module', 'mountedRows', 'parentId', 'pluginAnimateRowsConfig', 'reference',
+        'region', 'rowHeight', 'scrollTop', 'startIndex', 'store', 'stripedRows', 'theme', 'useInternalId',
+        'visibleRows', 'windowId'
+    ]),
     HEADER_OWNED_KEYS = new Set(['appName', 'flex', 'gridContainer', 'id', 'items', 'layoutLock', 'module', 'parentId', 'reference', 'theme', 'windowId']);
 
 /**
@@ -589,8 +594,8 @@ class GridContainer extends BaseContainer {
                 return
             }
 
-            me.view.bodies.forEach(body => body.updateMountedAndVisibleColumns());
-            me.view.bodies.forEach(body => body.createViewData())
+            me.view.bodies.forEach(body => body.updateMountedAndVisibleColumns(false, true));
+            me.view.createViewData()
         }
     }
 
@@ -720,10 +725,8 @@ class GridContainer extends BaseContainer {
                 rowGeometry = view?.rowGeometry;
 
             // Content-sized rows: rowHeight is the estimate for every row whose height is not known yet. It
-            // changes first, so the bodies' extent updates below read it.
+            // changes first, so the extent updates below read it.
             if (rowGeometry) rowGeometry.estimate = value;
-
-            view?.bodies.forEach(item => {item.rowHeight = value});
 
             // rowHeight is also the floor of measured rows. Deriving them again refreshes the geometry if one changed.
             if (rowGeometry) {
@@ -732,6 +735,8 @@ class GridContainer extends BaseContainer {
                 }
             } else if (view?.mounted) {
                 view.refreshRowGeometry(true, value < oldValue)
+            } else {
+                view?.updateScrollHeight()
             }
         }
     }
@@ -795,12 +800,9 @@ class GridContainer extends BaseContainer {
         value   ?.on({...listeners});
         oldValue?.un({...listeners});
 
-        // in case we dynamically change the store (incl. a state.Provider store binding resolving
-        // after construction), grid.Body + the scrollbar need to get the new reference
-        me.view?.bodies.forEach(body => {body.store = value});
-        if (me.verticalScrollbar) me.verticalScrollbar.store = value
+        // the vertical scrollbar and View follow the store (bodies read it via gridContainer)
+        if (me.verticalScrollbar) me.verticalScrollbar.store = value;
 
-        // the View follows the store for the one selection field it owns
         me.view?.bindStore(value, oldValue);
 
         if (me.footerToolbar && me.footerToolbar.store !== value) {
@@ -1072,8 +1074,9 @@ class GridContainer extends BaseContainer {
     /**
      * @summary Instantiates the grid's {@link Neo.grid.View} once from the merged `view` config.
      *
-     * A 14.0 body config's `stripedRows` seeds the View's, the configured View wins over the seed, and
-     * {@link #getOwnedViewConfig} wins over both.
+     * A 14.0 body config's row-owned keys (`animatedRowSorting`, `bufferRowRange`, `pluginAnimateRowsConfig`,
+     * `stripedRows`) seed the View's, the configured View wins over the seed, and {@link #getOwnedViewConfig}
+     * wins over both.
      * @param {Object|Function|null} viewConfig
      * @returns {Neo.grid.View}
      * @protected
@@ -1083,7 +1086,10 @@ class GridContainer extends BaseContainer {
             bodyConfig = me.getBodyConfig();
 
         return ClassSystemUtil.beforeSetInstance({
-            ...Object.hasOwn(bodyConfig || {}, 'stripedRows') && {stripedRows: bodyConfig.stripedRows},
+            ...Object.hasOwn(bodyConfig || {}, 'animatedRowSorting')      && {animatedRowSorting     : bodyConfig.animatedRowSorting},
+            ...Object.hasOwn(bodyConfig || {}, 'bufferRowRange')          && {bufferRowRange         : bodyConfig.bufferRowRange},
+            ...Object.hasOwn(bodyConfig || {}, 'pluginAnimateRowsConfig') && {pluginAnimateRowsConfig: bodyConfig.pluginAnimateRowsConfig},
+            ...Object.hasOwn(bodyConfig || {}, 'stripedRows')             && {stripedRows            : bodyConfig.stripedRows},
             ...me.constructor.toViewConfig(viewConfig),
             ...me.getOwnedViewConfig()
         }, View)
@@ -1233,8 +1239,8 @@ class GridContainer extends BaseContainer {
                 return
             }
 
-            // Force a full row re-render to apply the new column order and styles
-            me.view.bodies.forEach(body => body.createViewData())
+            // Force a full row re-render across all bodies in one View flush
+            me.view.createViewData(false, true)
         } finally {
             holds && cellEditing.releaseEdit()
         }
@@ -1316,14 +1322,12 @@ class GridContainer extends BaseContainer {
     }
 
     /**
-     * @summary Re-renders every mounted row of every body, including rows whose record and index did not change.
+     * @summary Re-renders every mounted row of every body in one View flush, including rows whose record and index did not change.
      *
-     * For state a cell derives from the grid rather than from its record, such as whether it can be edited:
-     * an unforced pass skips every row whose record and index are unchanged.
-     * @protected
+     * The single public repaint entry for state a cell derives from the grid rather than from its record.
      */
     repaintCells() {
-        this.view.bodies.forEach(body => body.createViewData(false, true))
+        this.view?.createViewData(false, true)
     }
 
     /**
@@ -1358,7 +1362,10 @@ class GridContainer extends BaseContainer {
         // measure the container, then (once the width is known) re-derive each body's mounted
         // and visible columns so createViewData can render their rows.
         me.passSizeToBody().then(() => {
-            me.view.bodies.forEach(body => body.updateMountedAndVisibleColumns())
+            if (!me.isDestroyed) {
+                me.view.bodies.forEach(body => body.updateMountedAndVisibleColumns(false, true));
+                me.view.createViewData()
+            }
         });
 
         me.headerWrapper.applyColumnButtonOrder(me.lockedStartColumns, me.centerColumns, me.lockedEndColumns);
@@ -1458,13 +1465,15 @@ class GridContainer extends BaseContainer {
             return
         }
 
-        me.view.bodies.forEach(body => body.updateMountedAndVisibleColumns());
+        me.view.bodies.forEach(body => body.updateMountedAndVisibleColumns(false, true));
 
         await me.headerToolbar.passSizeToBody(false, false);
 
         if (me.isDestroyed) {
             return
         }
+
+        me.view.createViewData();
 
         // Showing a previously hidden grid at its original widths skips refreshColumns(true), so resume
         // any pending content-sized row measurement (e.g. a font refresh deferred while 0x0) directly.
@@ -1565,12 +1574,22 @@ class GridContainer extends BaseContainer {
         scrollbar = me.verticalScrollbar;
         scrollbar && (scrollbar.style = {...scrollbar.style, top: `${viewRect.top}px`, height: `${viewRect.height}px`, bottom: 'auto'});
 
-        // The view's own height: the container's also holds its borders, the header, the footer and the
-        // horizontal scrollbar below the view
-        me.view.bodies.forEach(body => body[silent ? 'setSilent' : 'set']({
-            availableHeight: viewRect.height,
-            containerWidth : containerRect.width
-        }))
+        // Horizontal width belongs to each body; vertical height belongs to the View once.
+        // Batch under `view.sizingBodies` so reactive observers on `containerWidth`, `availableHeight`,
+        // and `availableRows` fire while coalescing all body repaints into one View flush.
+        view.sizingBodies = true;
+
+        try {
+            view.bodies.forEach(body => body[silent ? 'setSilent' : 'set']({containerWidth: containerRect.width}));
+            view[silent ? 'setSilent' : 'set']({availableHeight: viewRect.height})
+        } finally {
+            view.sizingBodies = false
+        }
+
+        if (!silent) {
+            view.bodies.forEach(body => body.updateMountedAndVisibleColumns(false, true));
+            view.createViewData()
+        }
     }
 
     /**

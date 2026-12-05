@@ -192,6 +192,7 @@
        brighter than that: a field's edge should not outshine the grid's rules */
     --neo-color-border-strong               : var(--neo-palette-neutral-600);
     --neo-color-border-strong-hover         : light-dark(var(--neo-palette-neutral-700), var(--neo-palette-neutral-500));
+    --neo-color-border-repaired             : var(--neo-color-border-strong);
     --neo-color-border-accent               : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-400));
     --neo-color-border-accent-hover         : light-dark(var(--neo-palette-accent-800),  var(--neo-palette-accent-300));
     --neo-color-border-brand                : light-dark(var(--neo-palette-brand-600),   var(--neo-palette-brand-400));
@@ -200,11 +201,11 @@
     --neo-color-border-success              : light-dark(var(--neo-palette-success-600), var(--neo-palette-success-400));
     --neo-color-border-info                 : light-dark(var(--neo-palette-info-600),    var(--neo-palette-info-400));
 
-    /* focus and shadow. The look is lamplight; a shadow is the cloth's own shade, and a hairline ring keeps a
-       raised surface's edge in both schemes */
+    /* focus and shadow. The look is lamplight; a shadow is the cloth's own shade. No ring: a raised surface
+       here has a border or a fill of its own, and a ring beside either reads as a second edge */
     --neo-color-focus-ring                  : light-dark(var(--neo-palette-brand-600),   var(--neo-palette-brand-300));
     --neo-color-shadow                      : light-dark(var(--neo-palette-shade-3),     var(--neo-palette-shade-5));
-    --neo-color-shadow-ring                 : light-dark(var(--neo-palette-shade-2),     var(--neo-palette-tint-2));
+    --neo-color-shadow-ring                 : transparent;
     --neo-color-shadow-strong               : light-dark(var(--neo-palette-shade-4),     var(--neo-palette-shade-5)); /* a floating layer's contact edge */
 
     /* ── Space: step × 4px. An index survives a density change, a pixel name does not ─────────────────── */

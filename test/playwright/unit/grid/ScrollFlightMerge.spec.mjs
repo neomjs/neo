@@ -64,7 +64,8 @@ test.describe('grid.View scroll repaint with a merged body update', () => {
             {dataField: 'name', width: 200, x: 50}
         ]);
 
-        grid.body.set({availableHeight: 360, containerWidth: 600});
+        grid.body.containerWidth  = 600;
+        grid.view.availableHeight = 360;
 
         await expect.poll(() =>
             grid.body.isVdomUpdating || grid.body.needsVdomUpdate ||

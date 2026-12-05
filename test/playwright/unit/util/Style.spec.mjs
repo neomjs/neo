@@ -73,5 +73,17 @@ test.describe('Neo.util.Style', () => {
             'font-size: 16; color: blue',
             {fontSize: 16, color: 'red'}
         )).toEqual({color: 'blue'})
-    })
+    });
+
+    test('normalizes dashed and camel-cased vendor style keys', () => {
+        expect(Style.compareStyles(
+            {WebkitLineClamp: 3},
+            {'-webkit-line-clamp': 2}
+        )).toEqual({'-webkit-line-clamp': 3});
+
+        expect(Style.compareStyles(
+            {WebkitLineClamp: 3},
+            {WebkitLineClamp: 2}
+        )).toEqual({'-webkit-line-clamp': 3})
+    });
 });

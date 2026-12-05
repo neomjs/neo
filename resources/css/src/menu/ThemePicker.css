@@ -1,0 +1,42 @@
+.neo-themeswitcher-menu.neo-container {
+    background    : var(--neo-color-background-surface-raised);
+    border        : 1px solid var(--neo-color-border-default);
+    border-radius : var(--neo-radius-medium);
+    box-shadow    : var(--neo-elevation-3);
+    box-sizing    : border-box;
+    color         : var(--neo-color-text-default);
+    display       : grid;
+    gap           : 8px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    inline-size   : min(810px, calc(100vw - 24px));
+    max-block-size: calc(100dvh - 16px);
+    overflow      : auto;
+    padding       : 12px;
+
+    .neo-searchfield {
+        align-self: center;
+        margin    : 0;
+        min-width : 0;
+    }
+
+    .neo-segmented-button {
+        align-self: center;
+    }
+
+    .neo-themepicker-cards, .neo-themepicker-status {
+        grid-column: 1 / -1;
+    }
+
+    .neo-themepicker-status {
+        color       : var(--neo-color-text-muted);
+        font-size   : .8125rem;
+        padding-inline: 8px;
+    }
+}
+
+@media (max-width: 520px) {
+    .neo-themeswitcher-menu.neo-container {
+        grid-template-columns: minmax(0, 1fr);
+        .neo-segmented-button {justify-self: start;}
+    }
+}

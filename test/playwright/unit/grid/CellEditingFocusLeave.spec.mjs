@@ -40,14 +40,15 @@ test('a delayed leave preserves the draft until the projected editor mounts', as
         grid.mounted = true;
         await grid.cellEditingReady;
 
-        const {body} = grid;
+        const {body, view} = grid;
 
         body.columnPositions.clear();
         body.columnPositions.add([{dataField: 'name', width: 150, x: 0}]);
-        body.set({availableHeight: 160, containerWidth: 300});
+        body.containerWidth  = 300;
+        view.availableHeight = 160;
 
-        while (body.isVdomUpdating || body.needsVdomUpdate) {
-            await body.promiseUpdate()
+        while (view.isVdomUpdating || view.needsVdomUpdate || body.isVdomUpdating || body.needsVdomUpdate) {
+            await (view.isVdomUpdating || view.needsVdomUpdate ? view.promiseUpdate() : body.promiseUpdate())
         }
 
         const plugin = grid.getPlugin('grid-cell-editing'),
