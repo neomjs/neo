@@ -9,7 +9,9 @@ import TimeAxis        from '../timeline/TimeAxis.mjs';
 import {isDescriptor}  from '../core/ConfigSymbols.mjs';
 
 const ARROW_STUB_PX = 12,
+      // Space between a lag label and the arrowhead of a link that drops onto or rises to its target
       LAG_GAP_PX    = 4,
+      // Vertical step between the lag labels of links that arrive at the same point
       LAG_STACK_PX  = 12,
       // Half the width of a link's hit band
       HIT_HALF_PX = 4,
@@ -655,7 +657,8 @@ class DependencyLayer extends Component {
     /**
      * @summary Projects all visible dependency arrows intersecting the buffered horizontal window into `this.vdom.html`
      * (escaped with `StringUtil.escapeHtml`) and triggers `this.update()` when the layer output changes.
-     * @returns {Object[]} The projected `<path>` VDOM descriptors
+     * @returns {Object[]} The projected `<path>` VDOM descriptors; each carries `hit` (its hit band's `d`, typed key
+     * and accessible name) and `lagLabel` (the lag text and its inset and top, or null without lag)
      */
     project() {
         let me        = this,

@@ -193,7 +193,7 @@ class Container extends SchedulerContainer {
         /**
          * Keys of the selected links. A click on a link selects it, a click elsewhere in the chart or Escape
          * clears the selection, and Delete or Backspace removes the selected links through {@link #unlinkTasks}.
-         * Keys are the dependency store's own, type included: `7` and `'7'` name different links.
+         * Where `dependencyCreation` does not admit a link, it stays selectable but is not removed. Keys are the dependency store's own, type included: `7` and `'7'` name different links.
          * @member {Array<String|Number>} selectedDependencyIds_=[]
          * @protected
          * @reactive
@@ -1887,7 +1887,8 @@ class Container extends SchedulerContainer {
     }
 
     /**
-     * @summary Removes a link: the counterpart of {@link #linkTasks}.
+     * @summary Removes a link: the counterpart of {@link #linkTasks}, refusing where {@link #canLinkTasks} refuses
+     * the link's endpoints.
      * @param {Neo.gantt.DependencyModel|Object|String|Number} edge The link record, an object with its `id`, or its key
      * @returns {Object} `{status: 'committed', edge}`, a refusal, or the service's result
      */
@@ -1896,6 +1897,10 @@ class Container extends SchedulerContainer {
             record = me.dependencyStore?.get(edge !== null && typeof edge === 'object' ? edge.id : edge);
 
         if (!record) return {status: 'refused', reason: 'unknown-link'};
+
+        if (!me.canLinkTasks(me.resolveTaskRecord(record.fromId), me.resolveTaskRecord(record.toId))) {
+            return {status: 'refused', reason: 'invalid-endpoints'}
+        }
 
         if (me.schedule?.unlinkTasks) {
             return me.usesService(me.schedule) ? me.schedule.unlinkTasks(record) :

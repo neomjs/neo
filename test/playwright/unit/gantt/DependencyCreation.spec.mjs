@@ -257,7 +257,7 @@ for (const [keys, daysOff] of [[['stage:7', 'mix/52', 'review:4'], [0, 6]], [[27
 }
 
 test('a click selects a link, Escape or a click elsewhere clears it, and Delete unlinks it through the store or the service', () => {
-    const gantt = chart(['a', 'b', 'c'], [0, 6], false, {dependencyStore: {data: [
+    const gantt = chart(['a', 'b', 'c'], [0, 6], true, {dependencyStore: {data: [
         {id: 'ab', fromId: 'a', toId: 'c', type: 'FS'}, {id: 'bc', fromId: 'b', toId: 'c', type: 'SS'}
     ]}});
     const hit = id => ({path: [{cls: ['neo-gantt-dependency-hit'], data: {dependencyHit: `string:${id}`}}, root(gantt)]}),
@@ -306,8 +306,42 @@ test('a click selects a link, Escape or a click elsewhere clears it, and Delete 
     }
 });
 
-test('Delete removes exactly the clicked link when one is keyed 7 and another "7"', () => {
+test('where dependencyCreation refuses a link\'s endpoints, unlinkTasks refuses and Delete leaves the selected link', () => {
     const gantt = chart(['a', 'b', 'c'], [0, 6], false, {dependencyStore: {data: [
+        {id: 'ab', fromId: 'a', toId: 'c', type: 'FS'}, {id: 'bc', fromId: 'b', toId: 'c', type: 'SS'}
+    ]}});
+    const select = id => gantt.onDependencyClick({path: [{cls: ['neo-gantt-dependency-hit'], data: {dependencyHit: `string:${id}`}}, root(gantt)]}),
+          del    = () => gantt.onSchedulerKeyDown({key: 'Delete', path: [{tagName: 'div'}, root(gantt)]}),
+          asked  = [];
+
+    try {
+        // Creation off: a link still selects, but neither Delete nor a service removes it
+        gantt.schedule = {unlinkTasks: edge => (asked.push(edge.id), {status: 'committed'})};
+        select('ab');
+        del();
+        expect(gantt.dependencyStore.get('ab')).toBeTruthy();
+        expect(gantt.selectedDependencyIds).toEqual(['ab']);
+        expect(asked).toEqual([]);
+        expect(gantt.unlinkTasks('ab')).toEqual({status: 'refused', reason: 'invalid-endpoints'});
+        gantt.schedule = null;
+
+        // A predicate admits only links from `b`: the link from `a` stays, the one from `b` goes
+        gantt.dependencyCreation = from => from.id === 'b';
+        del();
+        expect(gantt.dependencyStore.get('ab')).toBeTruthy();
+        select('bc');
+        del();
+        expect(gantt.dependencyStore.get('bc')).toBeFalsy();
+        expect(gantt.dependencyStore.getCount()).toBe(1)
+    } finally {
+        const {store, dependencyStore, timeAxis} = gantt;
+        gantt.destroy();
+        for (const owned of [store, dependencyStore, timeAxis]) if (!owned.isDestroyed) owned.destroy()
+    }
+});
+
+test('Delete removes exactly the clicked link when one is keyed 7 and another "7"', () => {
+    const gantt = chart(['a', 'b', 'c'], [0, 6], true, {dependencyStore: {data: [
         {id: 7, fromId: 'a', toId: 'c', type: 'FS'}, {id: '7', fromId: 'b', toId: 'c', type: 'SS'}
     ]}});
     // The click carries the hit path's dataset as the DOM serializes it: strings only
@@ -337,7 +371,7 @@ test('Delete removes exactly the clicked link when one is keyed 7 and another "7
 });
 
 test('Delete removes exactly the clicked link when the HTML parser would merge their keys, "two\\rparts" and "two\\nparts"', () => {
-    const gantt = chart(['a', 'b', 'c'], [0, 6], false, {dependencyStore: {data: [
+    const gantt = chart(['a', 'b', 'c'], [0, 6], true, {dependencyStore: {data: [
         {id: 'two\rparts', fromId: 'a', toId: 'c', type: 'FS'}, {id: 'two\nparts', fromId: 'b', toId: 'c', type: 'SS'}
     ]}});
     // An HTML parser turns `\r\n` and `\r` in an attribute into `\n`
@@ -359,7 +393,7 @@ test('Delete removes exactly the clicked link when the HTML parser would merge t
 
 test('a key with a lone surrogate, a percent sign or a NUL projects beside an ordinary link, and Delete removes exactly it', () => {
     const odd   = ['\uD800', '50%', 'a\0b'],
-          gantt = chart(['a', 'b', 'c'], [0, 6], false, {dependencyStore: {data: [
+          gantt = chart(['a', 'b', 'c'], [0, 6], true, {dependencyStore: {data: [
               {id: 'plain', fromId: 'a', toId: 'c', type: 'FS'},
               ...odd.map((id, i) => ({id, fromId: 'b', toId: 'c', type: ['SS', 'FF', 'FS'][i]}))
           ]}});
@@ -386,7 +420,7 @@ test('a key with a lone surrogate, a percent sign or a NUL projects beside an or
 });
 
 test('a selected key that comes to name another link, in a replaced record or a swapped store, deletes nothing', () => {
-    const gantt  = chart(['a', 'b', 'c'], [0, 6], false, {dependencyStore: {data: [{id: 'shared', fromId: 'a', toId: 'b', type: 'FS'}]}});
+    const gantt  = chart(['a', 'b', 'c'], [0, 6], true, {dependencyStore: {data: [{id: 'shared', fromId: 'a', toId: 'b', type: 'FS'}]}});
     const select = () => gantt.onDependencyClick({path: [{cls: ['neo-gantt-dependency-hit'], data: {dependencyHit: 'string:shared'}}, root(gantt)]}),
           del    = () => gantt.onSchedulerKeyDown({key: 'Delete', path: [{tagName: 'div'}, root(gantt)]}),
           link   = () => gantt.dependencyStore.get('shared');
