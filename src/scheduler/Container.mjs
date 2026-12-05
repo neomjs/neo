@@ -1194,8 +1194,8 @@ class Container extends GridContainer {
         const
             path                             = data.path || data.targetPath || [],
             {barNode, resizeEdge, trackNode} = me.extractBarTarget(path),
-            eventId                          = barNode?.data?.eventId,
-            record                           = me.resolveEventRecord(eventId);
+            eventId                          = barNode?.data?.eventId;
+        let record = me.resolveEventRecord(eventId);
 
         // #23399: empty neo-draggable track may continue (seed+resize-create follows in later edits)
         if (!barNode) {
@@ -1216,6 +1216,23 @@ class Container extends GridContainer {
             record = me.resolveEventRecord(rowComp?.record ?? rowComp?.data?.record);
             if (!record) {
                 return
+            }
+            // #23399: seed min-duration provisional dates at the pointer
+            const
+                startField = me.startDateField,
+                endField   = me.endDateField,
+                axis       = me.timeAxis,
+                origin     = Number.isFinite(trackNode?.rect?.left) ? trackNode.rect.left
+                    : (Number.isFinite(trackNode?.rect?.x) ? trackNode.rect.x : 0),
+                clientX    = data.clientX ?? data.pageX ?? origin,
+                offset     = Math.max(0, clientX - origin),
+                startDate  = axis.snap(axis.offsetToDate(offset)),
+                endDate    = new Date(startDate.getTime() + me.getMinimumDurationMs());
+            if (typeof record.set === 'function') {
+                record.set({[startField]: startDate, [endField]: endDate})
+            } else {
+                record[startField] = startDate;
+                record[endField]   = endDate
             }
         }
 
