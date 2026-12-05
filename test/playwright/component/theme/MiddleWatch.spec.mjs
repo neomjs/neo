@@ -59,6 +59,48 @@ async function expectOnlyTheFocusRingBlue(page) {
     })
 }
 
+/**
+ * @summary The alpha of a computed colour: `rgb(...)`, `rgba(..., a)`, `oklch(... / a)` or `color(srgb ... / a)`.
+ * A colour with no `/ a` and no fourth `rgba` number is opaque.
+ */
+function alphaOf(colour) {
+    const alpha = colour.match(/\/\s*([\d.]+)(%?)\s*\)$/) || colour.match(/^rgba\((?:[^,]+,){3}\s*([\d.]+)(%?)\s*\)$/);
+
+    return alpha ? parseFloat(alpha[1]) / (alpha[2] ? 100 : 1) : 1
+}
+
+/**
+ * @summary How many layers of a computed `box-shadow` show: the commas outside parentheses split it, and a layer
+ * shows when its colour has an alpha above 0.
+ */
+function visibleShadowLayers(boxShadow) {
+    const layers = [];
+    let   depth  = 0,
+          start  = 0;
+
+    for (let index = 0; index < boxShadow.length; index++) {
+        const char = boxShadow[index];
+
+        depth += char === '(' ? 1 : char === ')' ? -1 : 0;
+
+        if (char === ',' && depth === 0) {
+            layers.push(boxShadow.slice(start, index));
+            start = index + 1
+        }
+    }
+
+    layers.push(boxShadow.slice(start));
+
+    return layers.map(layer => layer.match(/[a-z]+\([^)]*\)/)?.[0]).filter(colour => colour && alphaOf(colour) > 0).length
+}
+
+/** @summary What a node paints behind its content, as computed: its background layers and its shadows. */
+const paint = node => {
+    const {backgroundImage, boxShadow} = getComputedStyle(node);
+
+    return {backgroundImage, boxShadow}
+};
+
 test('the desk opens at night, and in the theme its address names', async ({page}) => {
     await page.goto(route);
 
@@ -369,4 +411,109 @@ test('at phone width the desk stacks and a thread is still edited and tied', asy
     await page.getByRole('button', {name: 'Tie this thread'}).click();
     await expect(row(page, 'Port generator: oil pressure')).toHaveClass(/mw-tied/);
     await expect(page.locator('.mw-threads .neo-is-modified')).toHaveCount(0)
+});
+
+test('at night the pane you are in is lit', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(route + '?theme=neo-theme-mnemosyne-dark');
+
+    const lit  = page.locator('.mw-pane.mw-lit'),
+          rest = page.locator('.mw-pane:not(.mw-lit)').first();
+
+    await expect(page.locator('.middle-watch')).toHaveClass(/neo-theme-mnemosyne-dark/);
+    await expect(lit).toBeVisible();
+    await expect(rest).toBeVisible();
+
+    await expect.poll(async () => {
+        const {backgroundImage, boxShadow} = await lit.evaluate(paint);
+
+        return [backgroundImage.includes('linear-gradient'), backgroundImage.includes('radial-gradient'), visibleShadowLayers(boxShadow) >= 2]
+    }, 'the lit pane: a linear and a radial gradient, two visible shadows').toEqual([true, true, true]);
+
+    await expect.poll(async () => (await rest.evaluate(paint)).backgroundImage, 'a pane at rest').toBe('none')
+});
+
+test('by day the sheet you read lifts', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(route + '?theme=neo-theme-mnemosyne-light');
+
+    const lit  = page.locator('.mw-pane.mw-lit'),
+          rest = page.locator('.mw-pane:not(.mw-lit)').first();
+
+    await expect(page.locator('.middle-watch')).toHaveClass(/neo-theme-mnemosyne-light/);
+    await expect(lit).toBeVisible();
+    await expect(rest).toBeVisible();
+
+    await expect.poll(async () => {
+        const {backgroundImage, boxShadow} = await lit.evaluate(paint);
+
+        return [visibleShadowLayers(boxShadow) >= 2, backgroundImage.includes('linear-gradient')]
+    }, 'the lit sheet: two visible shadows and a linear gradient').toEqual([true, true]);
+
+    await expect.poll(async () => visibleShadowLayers((await rest.evaluate(paint)).boxShadow), 'a sheet at rest: its visible shadows').toBeGreaterThanOrEqual(1)
+});
+
+test('the watch shows its four lanes whole and fills its pane', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(route + '?theme=neo-theme-mnemosyne-dark');
+
+    const watch = page.locator('.mw-watch');
+
+    await expect(watch).toBeVisible();
+    await expect(watch.locator('.neo-timeline-tick-label')).toContainText(['00:00', '01:00', '02:00', '03:00']);
+    await expect(watch.locator('.neo-grid-row').last()).toBeVisible();
+
+    await expect.poll(() => watch.evaluate(node => [...node.querySelectorAll('.neo-grid-horizontal-scrollbar, .neo-grid-vertical-scrollbar')]
+        .map(strip => strip.offsetWidth * strip.offsetHeight).filter(Boolean)), 'the scrollbar strips that take room').toEqual([]);
+
+    await expect.poll(() => watch.evaluate(node => {
+        const rows = node.querySelectorAll('.neo-grid-row');
+
+        return rows[rows.length - 1].getBoundingClientRect().bottom - node.getBoundingClientRect().bottom
+    }), 'the last lane against the floor of the watch').toBeLessThanOrEqual(1);
+
+    await expect.poll(() => watch.evaluate(node => {
+        const {borderRightWidth, paddingRight} = getComputedStyle(node);
+
+        return Math.abs(node.getBoundingClientRect().right - parseFloat(borderRightWidth) - parseFloat(paddingRight)
+            - node.querySelector('.neo-timeline-header').getBoundingClientRect().right)
+    }), 'the time axis against the right edge of the watch').toBeLessThanOrEqual(2)
+});
+
+test('every text follows the pair\'s faces', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(route + '?theme=neo-theme-mnemosyne-dark');
+
+    const desk = page.locator('.middle-watch');
+
+    await expect(desk).toBeVisible();
+    await expect(page.locator('.mw-watch .neo-timeline-tick-label')).toContainText(['00:00', '01:00', '02:00', '03:00']);
+    await expect(page.locator('.mw-threads .neo-grid-header-button .neo-button-text').first()).toBeVisible();
+    await expect(page.locator('.mw-log .neo-list-item').first()).toBeVisible();
+    await expect(page.locator('.mw-kept .neo-list-item').first()).toBeVisible();
+
+    await expect.poll(() => desk.evaluate(root => [...new Set([...root.querySelectorAll('*')]
+        .filter(node => [...node.childNodes].some(child => child.nodeType === Node.TEXT_NODE && child.textContent.trim()))
+        .map(node => getComputedStyle(node).fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '')))]
+        .filter(family => !['Source Code Pro', 'Source Sans 3', 'Source Serif 4'].includes(family))), 'the faces beyond the pair').toEqual([])
+});
+
+test('at night a rule shows on the lit pane', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(route + '?theme=neo-theme-mnemosyne-dark');
+
+    const lit  = page.locator('.mw-pane.mw-lit'),
+          rule = page.locator('.mw-log .neo-list-item').nth(1);
+
+    await expect(lit).toBeVisible();
+    await expect(rule).toBeVisible();
+
+    await expect.poll(async () => {
+        const [line, ground] = await Promise.all([
+            rule.evaluate(node => getComputedStyle(node).borderTopColor),
+            lit.evaluate(node => getComputedStyle(node).backgroundColor)
+        ]);
+
+        return [alphaOf(line) > 0, line !== ground]
+    }, 'the rule: a visible colour that is not the lit pane\'s own').toEqual([true, true])
 });

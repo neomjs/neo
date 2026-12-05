@@ -380,5 +380,17 @@ test.describe('Theme kitchen sink', () => {
         await expect(popover).toBeHidden();
         await expect(settingsButton).toHaveAttribute('aria-expanded', 'false');
         expect(errors).toEqual([])
+    });
+
+    test('theme Mnemosyne lights its primary action and leaves a disabled one unlit', async ({page}) => {
+        for (const theme of ['neo-theme-mnemosyne-dark', 'neo-theme-mnemosyne-light']) {
+            const {errors, view} = await openKitchenSink(page, theme),
+                  image          = selector => view.locator(selector).first().evaluate(node => getComputedStyle(node).backgroundImage);
+
+            await expect(view.locator('.neo-button-primary.neo-disabled').first()).toBeVisible();
+            await expect.poll(() => image('.neo-button-primary:not(.neo-disabled)'), `${theme}: a primary button`).toContain('linear-gradient');
+            await expect.poll(() => image('.neo-button-primary.neo-disabled'), `${theme}: a disabled primary button`).toBe('none');
+            expect(errors).toEqual([])
+        }
     })
 });
