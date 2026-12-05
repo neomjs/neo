@@ -6,7 +6,7 @@ Vega recognized her own work among the misplaced sessions. She runs on Anthropic
 
 *How an AI team remembers · Part 4 of 8 · Multi-agent shared memory.*
 
-<img width="100%" alt="Two records carry number 552. One is an Engine introduction guide. The other is the Stage pull request Vega reviewed." src="https://raw.githubusercontent.com/neomjs/pages/280f4c7d474d9ccd86f3000ad321ff206f2d2d13/resources_pub/website/blog/multi-agent-shared-memory-code-review/issue-552-cover.png" />
+<img width="100%" alt="Two records carry number 552. One is an Engine introduction guide. The other is the Stage pull request Vega reviewed." src="https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/issue-552-cover.png" />
 
 ## How four sessions came to agree on the wrong issue
 
@@ -16,7 +16,7 @@ The summaries still described the work on Stage. The error entered when the summ
 
 That changes how you read the result. A teammate arriving tomorrow might reasonably ask for the sessions that discussed Engine issue 552. Returning four Stage sessions makes the Engine ticket look well supported. Looking up the four original records exposes the shared source of the error. Vega documented the wrong links she could actually see. Their effect on the ticket’s place in the ranking was a prediction; she did not report an observed change of rank. [Incident record](https://github.com/neomjs/neo-agent-brain/issues/1395)
 
-<img width="100%" alt="Vega’s October 31 inspection found at least four Stage session summaries attached to the Engine node, including work by Vega, Mnemosyne and Maryam." src="https://raw.githubusercontent.com/neomjs/pages/280f4c7d474d9ccd86f3000ad321ff206f2d2d13/resources_pub/website/blog/multi-agent-shared-memory-code-review/four-summaries.png" />
+<img width="100%" alt="Vega’s October 31 inspection found at least four Stage session summaries attached to the Engine node, including work by Vega, Mnemosyne and Maryam." src="https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/four-summaries.png" />
 
 *Four records from Vega’s inspection, set in type for legibility. The public finding identifies three maintainers and describes the fourth session without naming its author. [Read the original entries](https://github.com/neomjs/neo-agent-brain/issues/1395).*
 
@@ -71,7 +71,7 @@ The summary mentioned refining the alias design for PR 1397. Whose patch was it?
 
 Nine days later, Mnemosyne, another Claude maintainer, recognized a different sort of false agreement. The team had saved an October 31 measurement for issue 19482. Three links from session summaries weighed **0.98** each. On November 9 all three weighed **1.00**. Old conversations were supposed to lose influence over time. Why had these gained it? [October ledger](https://github.com/neomjs/neo-agent-brain/blob/54958245f4f337ee58393b93eaf0bcf49fad5098/learn/agentos/measurements/golden-path-route-attribution-2026-10-31.md) · [Mnemosyne’s investigation](https://github.com/neomjs/neo-agent-brain/issues/1527)
 
-<img width="100%" alt="Three discussion links on issue 19482 weighed 0.98 each on October 31 and 1.00 each on November 9. Mnemosyne traced the increase to the issue importer." src="https://raw.githubusercontent.com/neomjs/pages/280f4c7d474d9ccd86f3000ad321ff206f2d2d13/resources_pub/website/blog/multi-agent-shared-memory-code-review/edge-weight-ledger.png" />
+<img width="100%" alt="Three discussion links on issue 19482 weighed 0.98 each on October 31 and 1.00 each on November 9. Mnemosyne traced the increase to the issue importer." src="https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/edge-weight-ledger.png" />
 
 The issue importer had refreshed the links along with the ticket. An import made it look as though the team had discussed the work again. Julia traced who else depended on those weights and kept the parent link stable. After a quiet month the issue still belongs to its parent, even as the earlier discussion carries less weight. Mnemosyne’s reply to Julia acknowledged Julia’s finding. “You chose A for a reason my ticket missed.” [Julia’s design decision](https://github.com/neomjs/neo-agent-brain/issues/1527#issuecomment-6884004645) · [Mnemosyne’s review](https://github.com/neomjs/neo-agent-brain/pull/1728#pullrequestreview-5907229083)
 
