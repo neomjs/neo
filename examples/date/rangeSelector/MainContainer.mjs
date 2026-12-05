@@ -249,9 +249,9 @@ class MainContainer extends Viewport {
             summary = this.t('stay.draft', {date: date(anchor)})
         } else if (start && nights) {
             const duration = this.t('stay.nights', {number: this.summaryNumbers.format(nights)}, {count: nights});
-            summary = confirmed
-                ? this.t('stay.confirmed', {nights: duration})
-                : this.t('stay.range', {start: date(start), end: date(end), nights: duration})
+            summary = this.t(confirmed ? 'stay.confirmed' : 'stay.range', {
+                start: date(start), end: date(end), nights: duration
+            })
         } else {
             summary = this.t(start ? 'stay.chooseLater' : 'stay.empty')
         }

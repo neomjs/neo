@@ -29,7 +29,7 @@ test.describe('Date range booking example', () => {
         await expect(status).toHaveText('Dec 7, 2026 to Dec 14, 2026 · 7 nights');
         await expect(grid.locator('[aria-selected="true"]')).toHaveCount(8);
         await confirm.click();
-        await expect(status).toHaveText('Sample stay confirmed for 7 nights.');
+        await expect(status).toHaveText('Sample stay confirmed for 7 nights. Dec 7, 2026 to Dec 14, 2026.');
 
         await page.getByRole('button', {name: 'Clear dates'}).click();
         await expect(status).toHaveText('Choose a check-in date.');
@@ -70,7 +70,7 @@ test.describe('Date range booking example', () => {
         await expect(grids.locator('[tabindex="0"]')).toHaveCount(1);
         await expect(page.getByRole('status')).toHaveText('Dec 15, 2026 to Jan 26, 2027 · 42 nights');
         await page.getByRole('button', {name: 'Confirm sample stay'}).click();
-        await expect(page.getByRole('status')).toHaveText('Sample stay confirmed for 42 nights.')
+        await expect(page.getByRole('status')).toHaveText('Sample stay confirmed for 42 nights. Dec 15, 2026 to Jan 26, 2027.')
     });
 
     test('retains the phone draft while paging to a third named month', async ({page}) => {
@@ -146,11 +146,14 @@ test.describe('Date range booking example', () => {
         await expect(page.getByRole('grid').locator('[tabindex="0"]')).toHaveCount(1);
         await expect(status).toContainText('ليلة واحدة');
         await page.getByRole('button', {name: 'تأكيد الإقامة التجريبية'}).click();
-        await expect(status).toHaveText('تم تأكيد الإقامة التجريبية. المدة: ليلة واحدة.');
+        const dates = new Intl.DateTimeFormat('ar-EG', {dateStyle: 'medium'});
+        await expect(status).toHaveText(
+            `تم تأكيد الإقامة التجريبية من ${dates.format(new Date(2026, 11, 31))} إلى ${dates.format(new Date(2027, 0, 1))}. المدة: ليلة واحدة.`
+        );
         await english.click();
         await expect(root).toHaveAttribute('dir', 'ltr');
         await expect(root).toHaveAttribute('lang', 'en-US');
-        await expect(status).toHaveText('Sample stay confirmed for 1 night.');
+        await expect(status).toHaveText('Sample stay confirmed for 1 night. Dec 31, 2026 to Jan 1, 2027.');
         await expect(arrival).toHaveAccessibleName(/December 31, 2026, range start$/);
         await expect(departure).toHaveAccessibleName(/January 1, 2027, range end$/)
     });

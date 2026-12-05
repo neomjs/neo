@@ -16,7 +16,7 @@ export default {
         'stay.draft'       : 'Check-in {date}. Choose checkout.',
         'stay.chooseLater' : 'Choose a checkout date after check-in.',
         'stay.range'       : '{start} to {end} · {nights}',
-        'stay.confirmed'   : 'Sample stay confirmed for {nights}.',
+        'stay.confirmed'   : 'Sample stay confirmed for {nights}. {start} to {end}.',
         'stay.nights'      : {one: '{number} night', other: '{number} nights'}
     },
     ar: {
@@ -32,7 +32,7 @@ export default {
         'stay.draft'       : 'تاريخ الوصول: {date}. اختر تاريخ المغادرة.',
         'stay.chooseLater' : 'اختر تاريخ مغادرة بعد تاريخ الوصول.',
         'stay.range'       : 'من {start} إلى {end} · {nights}',
-        'stay.confirmed'   : 'تم تأكيد الإقامة التجريبية. المدة: {nights}.',
+        'stay.confirmed'   : 'تم تأكيد الإقامة التجريبية من {start} إلى {end}. المدة: {nights}.',
         'stay.nights'      : {
             zero : 'صفر ليالٍ',
             one  : 'ليلة واحدة',
