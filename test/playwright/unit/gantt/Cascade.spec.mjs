@@ -253,3 +253,31 @@ test('manuallyScheduled tasks keep their dates during cascade and working-time r
         expect(tasks.get('c').startDate.toISOString()).toBe(at(16))
     } finally { chart.destroy(); tasks.destroy(); edges.destroy() }
 });
+
+test('a cascade with a task with null dates moves nothing', () => {
+    Neo.ns('Neo.main.addon.DragDrop', true);
+    Neo.main.addon.DragDrop = {setConfigs: async () => ({}), setDragProxyElement: async () => ({})};
+    const at    = day => `2026-11-${String(day).padStart(2, '0')}T00:00:00.000Z`;
+    const tasks = Neo.create(TaskStore, {data: [
+        {id: 'a', isLeaf: true, startDate: at(9),  endDate: at(10)},
+        {id: 'b', isLeaf: true, startDate: null, endDate: null}
+    ]});
+    const edges = Neo.create(DependencyStore, {data: [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}
+    ]});
+    const chart = Neo.create(Gantt, {
+        appName        : 'GanttCascadeTest',
+        store          : tasks,
+        dependencyStore: edges,
+        timeAxis       : {timeZone: 'UTC', start: at(8), end: at(20)}
+    });
+
+    try {
+        const res = chart.moveTask('a', {startDate: at(12), endDate: at(13)});
+        expect(res.cascaded).toEqual([]);
+        expect(Number.isFinite(new Date(tasks.get('b').startDate).getTime())).toBe(false);
+        expect(Number.isFinite(new Date(tasks.get('b').endDate).getTime())).toBe(false);
+        expect(tasks.get('a').startDate.toISOString()).toBe(at(12));
+        expect(tasks.get('a').endDate.toISOString()).toBe(at(13))
+    } finally { chart.destroy(); tasks.destroy(); edges.destroy() }
+});
