@@ -249,19 +249,36 @@
     }
 }
 
-/* Below this the voice, the sheet and the slip stack, and the page scrolls instead of the lines */
+/* Below this the voice is a bar above the sheet, and the slip follows below them. The bar and the sheet share the
+   window: the sheet is as tall as the bar leaves it and its lines scroll, as they do beside a wide sheet */
 @media (max-width: 1140px) {
     .daybook {
         display: block;
     }
 
+    /* One row of a set height, which the sheet below counts on: the caption and the picker, then the scheme switch
+       at the far end */
     .daybook .daybook-voice {
-        margin-block-end: var(--neo-space-5);
+        align-items     : center;
+        display         : flex;
+        gap             : var(--neo-space-3);
+        height          : var(--neo-space-10);
+        margin-block-end: var(--neo-space-4);
+    }
+
+    .daybook .daybook-voice .neo-themeswitcher {
+        margin-inline-start: auto;
+        order              : 1;
+    }
+
+    /* What a change of voice changes is said beside a wide sheet */
+    .daybook .daybook-voice .daybook-hint {
+        display: none;
     }
 
     .daybook .daybook-sheet {
         margin-inline: auto;
-        max-height   : none;
+        max-height   : calc(100% - var(--neo-space-10) - var(--neo-space-4));
         max-width    : 880px;
     }
 

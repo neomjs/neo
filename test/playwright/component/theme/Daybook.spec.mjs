@@ -621,9 +621,10 @@ test('in a short window the sheet stays inside the window with its foot in sight
     // A daybook opens where the writing is: the last line is in sight, above the foot
     await expect(line(page, '017')).toBeInViewport({ratio: 1});
 
-    // The view is shorter than its seventeen lines, and scrolls
+    // The view is shorter than its seventeen lines, and scrolls: the first line in sight begins under the headers
     expect((await view.boundingBox()).height).toBeLessThan(17 * 32);
     expect(await view.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
+    await expect.poll(() => view.evaluate(node => node.scrollTop % 32)).toBe(0);
 
     // A taller window gives the lines their room back
     await page.setViewportSize({width: 1440, height: 1400});
@@ -671,6 +672,38 @@ test('below 1140px the voice, the sheet and the slip stack in that order, and at
     await page.setViewportSize({width: 1141, height: 900});
 
     await expect.poll(row).toEqual({slipRightOfSheet: true, voiceRightOfSheet: true})
+});
+
+test('a narrow window opens where the writing is: the voice is a bar, and the sheet below it stays inside the window', async ({page}) => {
+    // A window below 1140px, the catalog's cover camera, and a phone
+    for (const [width, height] of [[1139, 900], [960, 540], [390, 844]]) {
+        await page.setViewportSize({height, width});
+        await page.goto(route);
+
+        const sheet = page.locator('.daybook-sheet'),
+              view  = page.locator('.daybook-page .neo-grid-view'),
+              voice = page.locator('.daybook-voice');
+
+        await expect(cells(page, 'no').first()).toHaveText('001');
+
+        // The grid reacts to the size of its sheet within a moment
+        await expect.poll(async () => {
+            const box = await sheet.boundingBox();
+
+            return box.y + box.height
+        }).toBeLessThanOrEqual(height);
+
+        // The bar holds the picker and the scheme switch; what a change of voice changes is said beside a wide sheet
+        await expect(voice.getByRole('button', {name: 'Denglisch', exact: true})).toBeInViewport({ratio: 1});
+        await expect(voice.getByRole('button', {name: /^Theme: /})).toBeInViewport({ratio: 1});
+        await expect(voice.locator('.daybook-hint')).toBeHidden();
+
+        // The last line is in sight above the foot, and the first line in sight begins under the headers
+        await expect(cell(page, '017', 'no')).toBeInViewport({ratio: 1});
+        await expect(page.locator('.daybook-foot')).toBeInViewport({ratio: 1});
+        await expect(page.getByRole('button', {name: 'Keep'})).toBeInViewport({ratio: 1});
+        await expect.poll(() => view.evaluate(node => node.scrollTop % 32)).toBe(0)
+    }
 });
 
 test('what a visitor types is shown as text and never as markup', async ({page}) => {

@@ -138,7 +138,8 @@ class LineGrid extends GridContainer {
 
     /**
      * @summary Shows the last line once, as soon as the grid knows its size: a daybook opens where the writing is,
-     * also in a window too short for all of its lines.
+     * also in a window too short for all of its lines. The first line in sight begins at the view's upper edge, so
+     * no line shows as a sliver under the headers.
      * @param {Object} data What the resize observer delivers
      * @returns {Promise<void>}
      * @protected
@@ -149,8 +150,10 @@ class LineGrid extends GridContainer {
         let me = this;
 
         if (!me.opened && !me.isDestroyed && me.store?.count > 0) {
+            let {availableHeight, rowHeight} = me.view;
+
             me.opened = true;
-            me.view.scrollByRows(me.store.count - 1, 0)
+            me.view.scrollToOffset(Math.max(0, (me.store.count - Math.floor(availableHeight / rowHeight)) * rowHeight))
         }
     }
 
