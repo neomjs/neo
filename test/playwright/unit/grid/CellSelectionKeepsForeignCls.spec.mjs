@@ -111,7 +111,8 @@ const createGrid = async (store, selectionModel) => {
     grid.mounted = true;
     await grid.timeout(50);
 
-    grid.body.set({availableRows: 3, availableWidth: 400, containerWidth: 400});
+    grid.body.set({availableWidth: 400, containerWidth: 400});
+    grid.view.availableRows = 3;
     await grid.timeout(20);
 
     return grid

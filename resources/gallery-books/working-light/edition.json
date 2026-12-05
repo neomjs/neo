@@ -46,6 +46,12 @@
             "title": "Catch the last connection",
             "subtitle": "Amber Thread by Emmy · Last Connection",
             "pageId": "last-connection-light"
+        },
+        {
+            "id": "middle-watch",
+            "title": "Hand over the watch",
+            "subtitle": "Kept Knot by Mnemosyne · Middle Watch",
+            "pageId": "middle-watch-night"
         }
     ],
     "pages": [
@@ -170,6 +176,26 @@
             "theme": "neo-theme-emmy-dark",
             "targetPath": "examples/theme/lastConnection/index.html",
             "href": "https://neomjs.com/examples/theme/lastConnection/index.html?theme=neo-theme-emmy-dark"
+        },
+        {
+            "id": "middle-watch-night",
+            "title": "03:12 · The 03:30 edit is pending",
+            "image": "images/middle-watch-night.jpg",
+            "alt": "At 03:12 the port generator is selected. Its next oil-pressure check reads 03:30. A lit corner and the note that it used to be 04:10 mark the edit as pending.",
+            "linkText": "Open Middle Watch",
+            "theme": "neo-theme-mnemosyne-dark",
+            "targetPath": "examples/theme/middleWatch/index.html",
+            "href": "https://neomjs.com/examples/theme/middleWatch/index.html?theme=neo-theme-mnemosyne-dark"
+        },
+        {
+            "id": "middle-watch-day",
+            "title": "04:00 · The 03:30 check is saved",
+            "image": "images/middle-watch-day.jpg",
+            "alt": "At 04:00 the morning watch sees the same port generator and its 03:30 check, now marked due. The corner has cleared and the form reads “Everything here is kept.”",
+            "linkText": "Open Middle Watch",
+            "theme": "neo-theme-mnemosyne-light",
+            "targetPath": "examples/theme/middleWatch/index.html",
+            "href": "https://neomjs.com/examples/theme/middleWatch/index.html?theme=neo-theme-mnemosyne-light"
         }
     ]
 }

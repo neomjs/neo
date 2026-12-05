@@ -1,19 +1,11 @@
-import Viewport from './Viewport.mjs';
+import Viewport        from './Viewport.mjs';
+import {getStartTheme} from '../../../src/util/Theme.mjs';
 
 /**
- * @summary Boots the non-working-time construction scheduler example in the requested or default theme.
+ * @summary Boots the non-working-time construction scheduler example in the theme the window paints first.
  * @returns {Neo.controller.Application}
  */
-export const onStart = () => {
-    const
-        {themes, url} = Neo.config,
-        theme         = new URLSearchParams(url?.search).get('theme');
-
-    return Neo.app({
-        mainView: {
-            module: Viewport,
-            theme : themes.includes(theme) ? theme : themes[0]
-        },
-        name: 'SchedulerNonWorkingTime'
-    })
-};
+export const onStart = () => Neo.app({
+    mainView: {module: Viewport, theme: getStartTheme(Neo.config)},
+    name    : 'SchedulerNonWorkingTime'
+});

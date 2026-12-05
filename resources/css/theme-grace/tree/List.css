@@ -1,0 +1,6 @@
+/* The breakpoint bar, as on a selected grid row: a selected tree item carries a bar on its leading edge. Every item
+   reserves the edge, so a selection moves no text. */
+:where(.neo-theme-grace-light, .neo-theme-grace-dark) {
+    --neo-tree-list-item-border-inline-start         : var(--neo-space-1) solid transparent;
+    --neo-tree-list-item-border-inline-start-selected: var(--neo-space-1) solid var(--neo-color-focus-ring);
+}

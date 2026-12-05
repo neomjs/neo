@@ -1,8 +1,5 @@
 import {test, expect} from '@playwright/test';
-
-const driver = '../../test/playwright/component/apps/empty-viewport/loadThemeDriver.mjs';
-
-let driverCount = 0;
+import {loadTheme}    from '../../util/loadTheme.mjs';
 
 /**
  * @summary Opens the empty viewport app with `themes` and records every theme sheet the page requests.
@@ -28,21 +25,6 @@ async function openFixture(page, themes) {
     await expect(page.locator('#component-test-viewport')).toBeAttached();
 
     return sheets
-}
-
-/**
- * @summary Loads a theme into the page's window through the App Worker's theme registry.
- * @param {import('@playwright/test').Page} page
- * @param {String}                          theme
- * @param {String}                          [step] `start` returns once the load runs; `wait` awaits a started one
- * @returns {Promise<Boolean>} Whether the load (or with `start`, its start) resolved
- */
-async function loadTheme(page, theme, step='') {
-    const {success} = await page.evaluate(({driver, n, step, theme}) => Neo.worker.App.loadModule({
-        path: `${driver}?step=${step}&theme=${theme}&windowId=${Neo.worker.Manager.windowId}&n=${n}`
-    }), {driver, n: ++driverCount, step, theme});
-
-    return success
 }
 
 /**

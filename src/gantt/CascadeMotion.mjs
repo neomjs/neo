@@ -106,22 +106,22 @@ class CascadeMotion extends Base {
         let me = this;
 
         me.chart.drawnSpans.clear();
-        me.#moves.size && me.#paint();
+        me.#moves.size && me.paint();
         me.stop()
     }
 
     /**
      * @summary Repaints the moving tasks' rows and re-projects the links: one body update carries both.
      * @description The layer's update merges into the body's, which renders every mounted row component.
-     * @private
+     * @protected
      */
-    #paint() {
+    paint() {
         let {chart} = this,
-            {body}  = chart;
+            {view}  = chart;
 
         chart.dependencyLayer?.project();
 
-        body && !body.isDestroyed && body.onStoreRowsChange({
+        view && !view.isDestroyed && view.onStoreRowsChange({
             fields: [chart.startDateField, chart.endDateField],
             keys  : [...this.#moves.values()].map(move => move.key)
         })
@@ -195,8 +195,8 @@ class CascadeMotion extends Base {
             let run       = me.#run,
                 startTime = performance.now();
 
-            me.#paint();
-            me.#timer = setTimeout(() => me.#step(run, startTime, duration, ease), STEP_MS)
+            me.paint();
+            me.#timer = setTimeout(() => me.step(run, startTime, duration, ease), STEP_MS)
         }
 
         me.readTokens()
@@ -208,9 +208,9 @@ class CascadeMotion extends Base {
      * @param {Number}   startTime `performance.now()` when the move started
      * @param {Number}   duration  The move's duration in ms
      * @param {Function} ease      Maps the elapsed fraction to progress
-     * @private
+     * @protected
      */
-    #step(run, startTime, duration, ease) {
+    step(run, startTime, duration, ease) {
         let me      = this,
             elapsed = (performance.now() - startTime) / duration;
 
@@ -227,8 +227,8 @@ class CascadeMotion extends Base {
             me.chart.drawnSpans.set(key, [from[0] + (to[0] - from[0]) * progress, from[1] + (to[1] - from[1]) * progress])
         }
 
-        me.#paint();
-        me.#timer = setTimeout(() => me.#step(run, startTime, duration, ease), STEP_MS)
+        me.paint();
+        me.#timer = setTimeout(() => me.step(run, startTime, duration, ease), STEP_MS)
     }
 
     /**

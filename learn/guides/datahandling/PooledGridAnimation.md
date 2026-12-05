@@ -59,10 +59,10 @@ animated.
 
 Rejected for TreeGrid structural changes.
 
-`AnimateRows` moves the live pooled rows: each row starts at its new record's previous
-offset and transitions to its new one. A record that leaves the viewport, as
-collapsed children do, has no row left to animate. TreeGrid structural changes therefore
-need the snapshot overlay, and the plugin stays a flat-store sort and filter affordance.
+`AnimateRows` attaches once to `Neo.grid.View` (toggling `.neo-grid-view.neo-animate-rows`) and moves the live pooled
+rows across every body in one view flight: each row starts at its new record's previous offset and transitions to its
+new one. A record that leaves the viewport, as collapsed children do, has no row left to animate. TreeGrid structural
+changes therefore need the snapshot overlay, and the plugin stays a flat-store sort and filter affordance.
 
 ### Global transform transitions
 
@@ -79,7 +79,7 @@ TreeStore projection changes.
 1. Capture the visible viewport before the TreeStore mutation. The capture keys logical
    records through record identity, not pooled row ids.
 2. Let the TreeStore mutation commit immediately.
-3. Render the grid body in its final state through `createViewData()`.
+3. Render the grid view in its final state through `createViewData()`.
 4. Capture the post-mutation viewport geometry.
 5. Animate an overlay for rows that entered, exited, or moved within the affected
    viewport.

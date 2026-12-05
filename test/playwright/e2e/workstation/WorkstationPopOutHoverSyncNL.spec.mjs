@@ -71,11 +71,11 @@ const readAddonCalls = (page, addonName) => page.evaluate(name => Neo.main?.addo
 
 /**
  * Reads the popup grid's scroll from both sides: whether the window shows it past `topBefore`, whether
- * the App Worker's grid body has synced that position, and whether the body's burst is still open.
+ * the App Worker's grid view has synced that position, and whether the scroll burst is still open.
  */
-const readScrollState = async (app, view, bodyId, topBefore) => {
+const readScrollState = async (app, view, viewId, topBefore) => {
     const shown                    = await view.evaluate(node => node.scrollTop),
-          {isScrolling, scrollTop} = await app.getComponent(bodyId, ['isScrolling', 'scrollTop']);
+          {isScrolling, scrollTop} = await app.getComponent(viewId, ['isScrolling', 'scrollTop']);
 
     return {moved: shown > topBefore, synced: scrollTop === shown, scrolling: isScrolling}
 };
@@ -171,9 +171,9 @@ test.describe('Workstation pop-out — hover sync follows the grid into the popu
 
         // A burst the popup's mount opened can import the addon before the warm-up's scroll even
         // lands, and the warm-up joins it. Both must be over, or the judged scroll joins them too.
-        const bodyId = await vessel.locator(BODY).first().getAttribute('id');
+        const viewId = await view.getAttribute('id');
 
-        await expect.poll(() => readScrollState(app, view, bodyId, topBefore),
+        await expect.poll(() => readScrollState(app, view, viewId, topBefore),
             {message: 'the warm-up scroll has landed in the App Worker and its burst has ended', timeout: 15000})
             .toEqual({moved: true, synced: true, scrolling: false});
 

@@ -26,7 +26,7 @@ sequenceDiagram
     participant C as Stream Connection (App Worker)
     participant P as Stream Parser (App Worker)
     participant St as Store
-    participant G as Grid
+    participant G as Grid View
 
     S->>C: Stream Bytes (NDJSON)
     C->>P: ReadableStream
@@ -36,7 +36,7 @@ sequenceDiagram
         St->>St: add(chunk)
         St->>St: fire('load')
         St->>G: onStoreLoad()
-        G->>G: Render New Rows
+        G->>G: Render New Rows across Regions
     end
     S->>C: End of Stream
     P->>St: Promise Resolve

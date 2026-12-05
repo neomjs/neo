@@ -281,7 +281,7 @@ test('normal Turbo 100k firstname counts, raw invariance and real scroll/resize 
     const bodyBox      = await page.locator(`#${state.bodyId}`).boundingBox(), wheelStart = performance.now();
     await page.mouse.move(bodyBox.x + 800, bodyBox.y + 300);
     await page.mouse.wheel(0, 600);
-    await expect.poll(async () => (await state.app.getComponent(state.bodyId, ['startIndex'])).startIndex).toBeGreaterThan(0);
+    await expect.poll(async () => (await state.app.getComponent(state.viewId, ['startIndex'])).startIndex).toBeGreaterThan(0);
     await expect(page.locator(`#${state.bodyId} [role="row"]`).first()).not.toHaveAttribute('data-record-id', previousRows);
     receipt.measurements.visibleRowsAfterWheelMs = performance.now() - wheelStart;
     await expect(page.locator(`#${firstname.surfaceId}`)).toBeVisible();

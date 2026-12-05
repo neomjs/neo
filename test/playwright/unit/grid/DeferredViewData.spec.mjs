@@ -29,8 +29,8 @@ import VdomHelper      from '../../../../src/vdom/Helper.mjs';
  * changed column set), and rendering if any caller asked to render (a silent pass must not cancel it). A column lock
  * change asks for a forced render and then a plain one while its body is in flight, and the plain one used to win.
  */
-test.describe('grid.Body deferred view data', () => {
-    let body, grid, runs, store;
+test.describe('grid.View deferred view data', () => {
+    let body, grid, runs, store, view;
 
     /**
      * Defers the given calls behind an in-flight update, then lands the flight: the one deferred run is recorded.
@@ -38,19 +38,19 @@ test.describe('grid.Body deferred view data', () => {
      * @returns {Object[]} the runs, as `{silent, force}`
      */
     const deferAndLand = calls => {
-        const create = body.createViewData;
+        const create = view.createViewData;
 
-        body.isVdomUpdating = true;
-        calls.forEach(([silent, force]) => body.createViewData(silent, force));
+        view.isVdomUpdating = true;
+        calls.forEach(([silent, force]) => view.createViewData(silent, force));
 
-        body.createViewData = (silent, force) => {
+        view.createViewData = (silent, force) => {
             runs.push({silent, force});
-            return create.call(body, silent, force)
+            return create.call(view, silent, force)
         };
 
-        body.isVdomUpdating = false;
-        VDomUpdate.executePreUpdates(body.id);
-        delete body.createViewData;
+        view.isVdomUpdating = false;
+        VDomUpdate.executePreUpdates(view.id);
+        delete view.createViewData;
 
         return runs
     };
@@ -78,6 +78,7 @@ test.describe('grid.Body deferred view data', () => {
         await grid.initVnode();
         grid.mounted = true;
         body         = grid.body;
+        view         = grid.view;
 
         body.columnPositions.clear();
         body.columnPositions.add([
@@ -85,7 +86,8 @@ test.describe('grid.Body deferred view data', () => {
             {dataField: 'name', width: 200, x: 50}
         ]);
 
-        body.set({availableHeight: 360, containerWidth: 600});
+        body.containerWidth  = 600;
+        view.availableHeight = 360;
 
         await grid.timeout(50)
     });

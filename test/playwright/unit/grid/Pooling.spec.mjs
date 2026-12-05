@@ -57,8 +57,14 @@ test.describe('Grid Pooling & Fixed-DOM-Order', () => {
     // (e.g. body.set({availableHeight, containerWidth}) runs afterSetAvailableHeight first with
     // mountedColumns=[0,0] and defers afterSetContainerWidth's full-column pass into registerPreUpdate).
     const settleBody = async (body) => {
-        while (body?.isVdomUpdating || body?.needsVdomUpdate) {
-            await body.promiseUpdate()
+        let view = body?.view;
+
+        while (view?.isVdomUpdating || view?.needsVdomUpdate || body?.isVdomUpdating || body?.needsVdomUpdate) {
+            if (view?.isVdomUpdating || view?.needsVdomUpdate) {
+                await view.promiseUpdate()
+            } else {
+                await body.promiseUpdate()
+            }
         }
     };
 
@@ -169,10 +175,8 @@ test.describe('Grid Pooling & Fixed-DOM-Order', () => {
         grid.body.columnPositions.add(colPos);
 
         // Force layout
-        grid.body.set({
-            availableHeight: 400 - 40, // height - header
-            containerWidth : 600
-        });
+        grid.body.containerWidth  = 600;
+        grid.view.availableHeight = 400 - 40; // height - header
 
         await settleBody(grid.body);
     });
@@ -404,12 +408,12 @@ test.describe('Grid Pooling & Fixed-DOM-Order', () => {
         };
 
         try {
-            body.set({availableHeight: 120});
+            grid.view.availableHeight = 120;
 
             expect(body.items.length, 'the pool shrank').toBeLessThan(rowIds.length);
-            expect(() => VNodeUtil.createMap(body.vnode), 'read at once, before the body\'s update lands').not.toThrow();
+            expect(() => VNodeUtil.createMap(body.vnode), 'read at once, before the view\'s update lands').not.toThrow();
 
-            await body.promiseUpdate()
+            await grid.view.promiseUpdate()
         } finally {
             Neo.applyDeltas = applyDeltas
         }
@@ -521,23 +525,21 @@ test.describe('Grid Pooling & Fixed-DOM-Order', () => {
             componentGrid.body.columnPositions.clear();
             componentGrid.body.columnPositions.add(colPos);
 
-            componentGrid.body.set({
-                availableHeight: 400 - 40,
-                containerWidth : 600
-            });
+            componentGrid.body.containerWidth  = 600;
+            componentGrid.view.availableHeight = 400 - 40;
 
             await settleBody(componentGrid.body);
-            expect(componentGrid.body.isVdomUpdating, 'initial pool and column mount flights must be fully settled').toBe(false);
+            expect(componentGrid.view.isVdomUpdating, 'initial pool and column mount flights must be fully settled').toBe(false);
 
             // Non-vacuity: initial layout mounted the pool and invoked ComponentColumn#cellRenderer
-            const initialMountedEnd = componentGrid.body.mountedRows[1];
+            const initialMountedEnd = componentGrid.view.mountedRows[1];
             expect(executionCount, 'ComponentColumn#cellRenderer must run on initial pool mount').toBe(initialMountedEnd);
 
             executionCount = 0;
 
             // 1. Idempotent re-evaluation at the same scroll offset must execute 0 cellRenderers
             // Pass silent=true so this synchronous check does not launch an unawaited VDOM flight before captureDeltas
-            componentGrid.body.createViewData(true);
+            componentGrid.view.createViewData(true);
             expect(executionCount, 're-running createViewData at identical scrollTop must short-circuit all rows').toBe(0);
 
             // 2. Scroll 10 rows (400px) across 10 flushed single-row steps (40px each).
@@ -550,7 +552,7 @@ test.describe('Grid Pooling & Fixed-DOM-Order', () => {
                 }
             });
 
-            const newlyEnteredRows = componentGrid.body.mountedRows[1] - initialMountedEnd;
+            const newlyEnteredRows = componentGrid.view.mountedRows[1] - initialMountedEnd;
 
             expect(executionCount, 'ComponentColumn#cellRenderer must actually run for recycled rows').toBeGreaterThan(0);
             expect(executionCount, 'Scrolling 10 rows across 10 steps must stay strictly within budget (< 100)').toBeLessThan(100);

@@ -28,14 +28,14 @@ setup({
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
-import GridBody       from '../../../../src/grid/Body.mjs';
+import GridView       from '../../../../src/grid/View.mjs';
 import Store          from '../../../../src/data/Store.mjs';
 
 /**
- * @summary The grid body's record-change lookup must stay inside its pooled rows.
+ * @summary The grid view's record-change lookup must stay inside its bodies' pooled rows.
  */
-test.describe('Neo.grid.Body recordChange repaint (#20855)', () => {
-    let body, store;
+test.describe('Neo.grid.View recordChange repaint (#20855)', () => {
+    let body, store, view;
 
     test.beforeEach(async () => {
         store = Neo.create(Store, {
@@ -44,15 +44,19 @@ test.describe('Neo.grid.Body recordChange repaint (#20855)', () => {
 
         await store.ready();
 
-        body = Neo.create(GridBody, {
-            appName: 'GridBodyRecordChangeTest',
-            store
+        body = {colspanField: 'colspan', items: []};
+        view = Neo.create(GridView, {
+            appName       : 'GridBodyRecordChangeTest',
+            body,
+            gridContainer : {store},
+            selectionModel: null
         })
     });
 
     test.afterEach(() => {
         body.items = [];
-        body.destroy();
+        view.body  = null;
+        view.destroy();
         store.destroy()
     });
 
@@ -62,7 +66,8 @@ test.describe('Neo.grid.Body recordChange repaint (#20855)', () => {
         createVdom() {
             this.repaints++
         },
-        destroy() {}
+        destroy() {},
+        update() {}
     });
 
     const trackIndexLookups = () => {
@@ -82,13 +87,13 @@ test.describe('Neo.grid.Body recordChange repaint (#20855)', () => {
               indexLookups = trackIndexLookups();
 
         body.items       = rows;
-        body.mountedRows = [0, 1];
+        view.mountedRows = [0, 1];
 
-        body.onStoreRecordChange({fields: [{name: 'name'}], record: store.getAt(1)});
+        view.onStoreRecordChange({fields: [{name: 'name'}], record: store.getAt(1)});
 
         expect(rows[0].repaints, 'the untouched row stays put').toBe(0);
         expect(rows[1].repaints, 'the changed row repainted').toBe(1);
-        expect(indexLookups(), 'the body never asked the store for a position').toBe(0)
+        expect(indexLookups(), 'the view never asked the store for a position').toBe(0)
     });
 
     test('leaves the pool untouched for a record it does not render', () => {
@@ -96,9 +101,9 @@ test.describe('Neo.grid.Body recordChange repaint (#20855)', () => {
               indexLookups = trackIndexLookups();
 
         body.items       = rows;
-        body.mountedRows = [0, 1];
+        view.mountedRows = [0, 1];
 
-        body.onStoreRecordChange({fields: [{name: 'name'}], record: store.getAt(5)});
+        view.onStoreRecordChange({fields: [{name: 'name'}], record: store.getAt(5)});
 
         expect(rows[0].repaints + rows[1].repaints).toBe(0);
         expect(indexLookups()).toBe(0)
@@ -109,9 +114,9 @@ test.describe('Neo.grid.Body recordChange repaint (#20855)', () => {
 
         let rebuilds = 0;
 
-        body.createViewData = () => rebuilds++;
+        view.createViewData = () => rebuilds++;
 
-        body.onStoreRecordChange({fields: [{name: 'colspan'}], record: store.getAt(2)});
+        view.onStoreRecordChange({fields: [{name: 'colspan'}], record: store.getAt(2)});
 
         expect(rebuilds).toBe(1);
         expect(indexLookups()).toBe(0)

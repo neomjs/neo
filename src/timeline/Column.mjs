@@ -1195,7 +1195,7 @@ class Column extends BaseColumn {
             if (body.cellPoolSize === null) {
                 body.refreshColumns(true)
             } else {
-                body.createViewData(false, true)
+                this.parent?.repaintCells()
             }
         }
     }

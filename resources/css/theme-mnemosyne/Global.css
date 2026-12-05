@@ -180,6 +180,7 @@
     --neo-color-border-subtle               : light-dark(var(--neo-palette-shade-1),     var(--neo-palette-neutral-800));
     --neo-color-border-strong               : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-600));
     --neo-color-border-strong-hover         : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
+    --neo-color-border-repaired             : var(--neo-color-border-strong);
     --neo-color-border-accent               : light-dark(var(--neo-palette-accent-500),  var(--neo-palette-accent-300));
     --neo-color-border-accent-hover         : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-200));
     --neo-color-border-brand                : light-dark(var(--neo-palette-accent-500),  var(--neo-palette-accent-300));

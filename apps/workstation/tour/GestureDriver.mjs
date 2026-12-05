@@ -1345,7 +1345,7 @@ class GestureDriver extends Base {
             height    = (pane.store?.getCount?.() ?? 0) * (body.rowHeight || 0),
             room      = (content, viewport, offset) => content > 0 && viewport > 0 ? Math.max(0, content - viewport - offset) : null;
 
-        return {x: room(width, body.containerWidth, from.scrollLeft), y: room(height, body.availableHeight, from.scrollTop)}
+        return {x: room(width, body.containerWidth, from.scrollLeft), y: room(height, pane.view.availableHeight, from.scrollTop)}
     }
 
     /**

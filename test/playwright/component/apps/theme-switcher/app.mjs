@@ -20,6 +20,7 @@ export const onStart = () => {
         mainView: {
             id    : 'theme-switcher-test-viewport',
             layout: {ntype: 'vbox', align: 'stretch'},
+            ...(params.get('mode') === 'localized' ? {localeProvider: {locale: 'en'}} : {}),
             module: Viewport,
             theme : themes.includes(bootTheme) ? bootTheme : null,
             items : [{

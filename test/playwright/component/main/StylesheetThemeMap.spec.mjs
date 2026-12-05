@@ -195,8 +195,8 @@ test.describe('Stylesheet theme-map loading and layered setCssVariable', () => {
                 return
             }
 
-            // Other component classes lack files in theme-base / theme-neo-fixture unless listed in theme-map
-            if (pathname.includes('/css/theme-base/') || pathname.includes('/css/theme-neo-fixture/')) {
+            // The fixture folder exists only as the virtual sheets above; theme-base serves its built sheets
+            if (pathname.includes('/css/theme-neo-fixture/')) {
                 await route.fulfill({status: 404, body: 'not found'});
                 return
             }
@@ -247,8 +247,9 @@ test.describe('Stylesheet theme-map loading and layered setCssVariable', () => {
         expect(countOf('/dist/development/css/theme-base/Global.css')).toBe(1);
         expect(countOf('/dist/development/css/theme-base/button/Base.css')).toBe(1);
 
-        // Unmapped theme class logged once and triggered zero requests of its own
-        expect(warnings.filter(w => w.includes('neo-theme-missing'))).toHaveLength(1);
+        // Boot loads only the theme the window paints first: no Classic sheet, and no request or warning for the unmapped theme
+        expect(requestedCss.some(p => p.includes('/css/theme-classic/'))).toBe(false);
+        expect(warnings.filter(w => w.includes('neo-theme-missing'))).toHaveLength(0);
         expect(requestedCss.some(p => p.includes('missing'))).toBe(false);
 
         // AC-3: insert a runtime <style> sheet (href === null) and set variables in both Neo schemes and classic theme inside @layer

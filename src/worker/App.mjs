@@ -1,15 +1,15 @@
-import Neo                 from '../Neo.mjs';
-import Base                from './Base.mjs';
-import CanvasGroups        from './CanvasGroups.mjs';
-import HiddenTick          from './HiddenTick.mjs';
-import Message             from './Message.mjs';
-import Application         from '../controller/Application.mjs';
-import InstanceManager     from '../manager/Instance.mjs';
-import DomEventManager     from '../manager/DomEvent.mjs';
-import FocusManager        from '../manager/Focus.mjs';
-import HashHistory         from '../util/HashHistory.mjs';
-import {getThemeNamespace} from '../util/Theme.mjs';
-import {generateUUID}     from '../util/UUID.mjs';
+import Neo                                from '../Neo.mjs';
+import Base                               from './Base.mjs';
+import CanvasGroups                       from './CanvasGroups.mjs';
+import HiddenTick                         from './HiddenTick.mjs';
+import Message                            from './Message.mjs';
+import Application                        from '../controller/Application.mjs';
+import InstanceManager                    from '../manager/Instance.mjs';
+import DomEventManager                    from '../manager/DomEvent.mjs';
+import FocusManager                       from '../manager/Focus.mjs';
+import HashHistory                        from '../util/HashHistory.mjs';
+import {getStartTheme, getThemeNamespace} from '../util/Theme.mjs';
+import {generateUUID}                     from '../util/UUID.mjs';
 
 // A terminated worker or closed channel need not deliver either leg or an error event.
 const vdomReplyTimeout = 30_000;
@@ -522,16 +522,31 @@ class App extends Base {
     }
 
     /**
-     * @summary The themes a window admits: its listed `themes`, then those it loaded at runtime. A class that mounts
-     * requests the sheets of every one of them.
+     * @summary The themes a window admits: the theme it paints first (`Neo.util.Theme#getStartTheme`), those it loaded
+     * at runtime, and every listed theme whose folders those already load, such as the other scheme of a pair. A class
+     * that mounts requests the sheets of every one of them, so boot loads only the painted theme's folders, and every
+     * other listed theme loads on its first use ({@link #loadThemeFiles}). A server-rendered window admits every listed
+     * theme: its server delivered their sheets.
      * @param {String} windowId
      * @returns {String[]}
      * @protected
      */
     getWindowThemes(windowId) {
-        let {themes} = Neo.windowConfigs?.[windowId] || Neo.config;
+        let config   = Neo.windowConfigs?.[windowId] || Neo.config,
+            folders  = Neo.cssMap?.fileInfo?.themes,
+            themes   = config.themes || [],
+            admitted = new Set([
+                ...config.useSSR || !themes.length ? themes : [getStartTheme(config)],
+                ...this.runtimeThemes.get(windowId) || []
+            ]),
+            loaded   = new Set([...admitted].flatMap(theme => folders?.[theme] || []));
 
-        return [...new Set([...(themes || []), ...(this.runtimeThemes.get(windowId) || [])])]
+        // A theme whose sheets are in already paints at once: admitting it requests nothing new
+        folders && themes.forEach(theme => {
+            folders[theme]?.length && folders[theme].every(folder => loaded.has(folder)) && admitted.add(theme)
+        });
+
+        return [...admitted]
     }
 
     /**
@@ -574,7 +589,7 @@ class App extends Base {
      * component stylesheets.
      *
      * A window without themes gets the map too, so it can load a theme at runtime. An SSR window's server delivered the
-     * global sheets, and a window whose first theme is blank leaves them out at boot, as its body's theme class does
+     * global sheets, and a window whose start theme is blank leaves them out at boot, as its body's theme class does
      * (`Neo.main.addon.Stylesheet`); both register `Neo.Global` without a request, so a theme loaded later fetches
      * what it lacks.
      * @param {String} windowId
@@ -602,7 +617,7 @@ class App extends Base {
             windowId
         });
 
-        if (appConfig.useSSR || appConfig.themes?.[0] === '') {
+        if (appConfig.useSSR || getStartTheme(appConfig) === '') {
             Neo.ns('Neo.Global', false, cssMap.fileInfo) && me.registerThemeClass(windowId, 'Neo.Global', appConfig.useSSR)
         } else {
             me.insertThemeFiles(windowId, null, 'Neo.Global')
@@ -1558,19 +1573,35 @@ class App extends Base {
 
     /**
      * @summary Resolves `data.theme` to its mapped CSS folders and updates the custom property via `main.addon.Stylesheet`.
+     *
+     * The theme loads into the window first ({@link #loadThemeFiles}), joining a load in flight: Main answers `false`
+     * for a sheet that is not in, as it does for an undeclared variable. A failed load leaves Main to answer for the
+     * sheets that are in. A call without `windowId` has no window to load into.
      * @param {Object} data
      * @param {String} data.key
      * @param {String} [data.priority] optionally pass 'important'
-     * @param {String} [data.theme=Neo.config.themes[0]]
+     * @param {String} [data.theme] Defaults to the theme the window paints first
      * @param {String} data.value
      * @param {String} [data.windowId]
      * @returns {Promise<Boolean>}
      */
     async setCssVariable(data) {
-        let appConfig  = Neo.windowConfigs?.[data.windowId] || Neo.config,
-            Stylesheet = await this.getAddon('Stylesheet', data.windowId),
-            theme      = data.theme || appConfig.themes?.[0],
-            folders    = theme ? Neo.cssMap?.fileInfo?.themes?.[theme] : undefined;
+        let me         = this,
+            {windowId} = data,
+            appConfig  = Neo.windowConfigs?.[windowId] || Neo.config,
+            Stylesheet = await me.getAddon('Stylesheet', windowId),
+            theme      = data.theme || getStartTheme(appConfig),
+            folders;
+
+        if (theme && windowId != null) {
+            try {
+                await me.loadThemeFiles(windowId, theme)
+            } catch {
+                // Another class's sheet may have failed while the variable's own is in
+            }
+        }
+
+        folders = theme ? Neo.cssMap?.fileInfo?.themes?.[theme] : undefined;
 
         return Stylesheet.setCssVariable({
             ...data,

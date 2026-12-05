@@ -270,6 +270,7 @@ class List extends Component {
     afterSetAnimate(value, oldValue) {
         if (value && !this.getPlugin('list-animate')) {
             import('./plugin/Animate.mjs').then(module => {
+                if (this.isDestroyed || !this.animate || this.getPlugin('list-animate')) return;
                 let me      = this,
                     plugins = me.plugins || [];
 

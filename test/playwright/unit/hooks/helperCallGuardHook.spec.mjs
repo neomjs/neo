@@ -18,7 +18,13 @@ const hookPath     = fileURLToPath(new URL('../../../../.claude/hooks/helperCall
               permissionDecision      : 'ask',
               permissionDecisionReason: HELPER_CALL_GUARD_MESSAGE
           }
-      };
+      },
+      eligibleInputs = [
+          {subagent_type: 'Explore',          model: 'haiku'},
+          {subagent_type: 'Explore',          model: 'sonnet'},
+          {subagent_type: 'general-purpose', model: 'haiku'},
+          {subagent_type: 'general-purpose', model: 'sonnet'}
+      ];
 
 /**
  * @summary Runs the hook's literal CLI and captures its decision and diagnostic.
@@ -30,11 +36,10 @@ function runHook(input) {
 }
 
 test.describe('helperCallGuardHook — Claude PreToolUse helper eligibility', () => {
-    test('gives no decision for either helper tool with exactly Explore and an eligible named model', () => {
+    test('gives no decision for either helper tool with Explore or general-purpose and an eligible named model', () => {
         for (const tool_name of ['Agent', 'Task']) {
-            for (const model of ['haiku', 'sonnet']) {
-                expect(decideHelperCallGuard({tool_name, tool_input: {subagent_type: 'Explore', model}}))
-                    .toBeNull()
+            for (const tool_input of eligibleInputs) {
+                expect(decideHelperCallGuard({tool_name, tool_input})).toBeNull()
             }
         }
     });
@@ -49,7 +54,9 @@ test.describe('helperCallGuardHook — Claude PreToolUse helper eligibility', ()
             {},
             {subagent_type: 'Explore'},
             {model: 'haiku'},
-            {subagent_type: 'general-purpose', model: 'haiku'},
+            {subagent_type: 'general-purpose'},
+            {subagent_type: 'general-purpose', model: 'opus'},
+            {subagent_type: 'General-purpose', model: 'haiku'},
             {subagent_type: 'Plan', model: 'sonnet'},
             {subagent_type: 'explore', model: 'haiku'},
             {subagent_type: 'Explore ', model: 'haiku'},
@@ -64,6 +71,7 @@ test.describe('helperCallGuardHook — Claude PreToolUse helper eligibility', ()
         }
 
         expect(HELPER_CALL_GUARD_MESSAGE).toContain('Explore');
+        expect(HELPER_CALL_GUARD_MESSAGE).toContain('general-purpose');
         expect(HELPER_CALL_GUARD_MESSAGE).toContain('haiku');
         expect(HELPER_CALL_GUARD_MESSAGE).toContain('sonnet');
 
@@ -100,8 +108,8 @@ test.describe('helperCallGuardHook — Claude PreToolUse helper eligibility', ()
 
     test('the CLI exits zero with no output for eligible helpers and unrelated tools', () => {
         for (const tool_name of ['Agent', 'Task']) {
-            for (const model of ['haiku', 'sonnet']) {
-                const result = runHook(JSON.stringify({tool_name, tool_input: {subagent_type: 'Explore', model}}));
+            for (const tool_input of eligibleInputs) {
+                const result = runHook(JSON.stringify({tool_name, tool_input}));
 
                 expect(result.status).toBe(0);
                 expect(result.stdout).toBe('');
@@ -118,7 +126,7 @@ test.describe('helperCallGuardHook — Claude PreToolUse helper eligibility', ()
 
     test('the CLI emits the ask permission envelope for both helper tools outside the eligible pair', () => {
         for (const tool_name of ['Agent', 'Task']) {
-            for (const tool_input of [{subagent_type: 'Explore'}, {subagent_type: 'general-purpose', model: 'sonnet'}]) {
+            for (const tool_input of [{subagent_type: 'general-purpose'}, {subagent_type: 'Plan', model: 'sonnet'}]) {
                 const result = runHook(JSON.stringify({tool_name, tool_input}));
 
                 expect(result.status).toBe(0);

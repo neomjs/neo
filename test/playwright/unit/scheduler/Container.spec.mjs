@@ -257,10 +257,8 @@ test.describe('Neo.scheduler.Container', () => {
         expect(scheduler.timelineColumn.headerComponent).toBeInstanceOf(TimeAxisHeader);
         expect(scheduler.timelineColumn.width).toBe(720);
 
-        scheduler.body.set({
-            availableHeight: 200,
-            containerWidth : 640
-        });
+        scheduler.view.availableHeight = 200;
+        scheduler.body.containerWidth  = 640;
         scheduler.timelineColumn.refreshMountedRows();
 
         const r1Bars = getRowTrackBars(scheduler, 0);
@@ -475,10 +473,8 @@ test.describe('Neo.scheduler.Container', () => {
             viewportWidth: 400
         });
 
-        scheduler.body.set({
-            availableHeight: 200,
-            containerWidth : 600
-        });
+        scheduler.view.availableHeight = 200;
+        scheduler.body.containerWidth  = 600;
         scheduler.timelineColumn.refreshMountedRows();
 
         const
@@ -607,10 +603,8 @@ test.describe('Neo.scheduler.Container', () => {
             }
         });
 
-        scheduler.body.set({
-            availableHeight: 200,
-            containerWidth : 600
-        });
+        scheduler.view.availableHeight = 200;
+        scheduler.body.containerWidth  = 600;
         scheduler.timelineColumn.refreshMountedRows();
 
         const
@@ -809,8 +803,10 @@ test.describe('Neo.scheduler.Container', () => {
         const foreignResources = Neo.create(Store, {keyProperty: 'id', model: {fields: [{name: 'id', type: 'Number'}]}, data: [{id: 9}]});
         scheduler = Neo.create(SchedulerContainer, {appName, store: resources, eventStore: {}, timeAxis: {}});
         const foreign = Neo.create(SchedulerContainer, {appName, store: foreignResources, eventStore: {}, timeAxis: {}});
-        scheduler.body.set({availableHeight: 150, containerWidth: 600});
-        foreign.body.set({availableHeight: 150, containerWidth: 600});
+        scheduler.view.availableHeight = 150;
+        scheduler.body.containerWidth  = 600;
+        foreign.view.availableHeight   = 150;
+        foreign.body.containerWidth    = 600;
         try {
             const row = scheduler.body.items[1], otherRow = foreign.body.items[0];
             expect(row.record.id).toBe(8);
@@ -890,7 +886,8 @@ test.describe('Neo.scheduler.Container', () => {
                 windowId: 'main'
             });
 
-            scheduler.body.set({availableHeight: 160, containerWidth: 600});
+            scheduler.view.availableHeight = 160;
+            scheduler.body.containerWidth  = 600;
             scheduler.timelineColumn.refreshMountedRows();
             scheduler.mounted = true;
 

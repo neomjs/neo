@@ -96,10 +96,8 @@ test.describe('Grid Teleportation & VDOM Deltas', () => {
             {dataField: 'name', width: 200, x: 50}
         ]);
 
-        grid.body.set({
-            availableHeight: 400 - 40, // height - header
-            containerWidth : 600
-        });
+        grid.body.containerWidth  = 600;
+        grid.view.availableHeight = 400 - 40; // height - header
 
         // Wait for initial layout and VDOM updates to settle
         await waitForGridVdomSettled();
@@ -295,7 +293,7 @@ test.describe('Grid Teleportation & VDOM Deltas', () => {
             };
 
             // Force frequent updates by disabling buffer
-            body.bufferRowRange = 0;
+            grid.view.bufferRowRange = 0;
 
             // 1. Initial State Check
             const vdomRoot = body.getVdomRoot();

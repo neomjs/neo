@@ -100,9 +100,9 @@ class TaskStore extends TreeStore {
     /**
      * @summary Reads canonical structural leaves, including those under collapsed or filtered phases.
      * @returns {Object[]}
-     * @private
+     * @protected
      */
-    #getBookingRecords() {
+    getBookingRecords() {
         let result = [],
             walk   = children => {
                 for (let record of children) {
@@ -134,7 +134,7 @@ class TaskStore extends TreeStore {
             delete config.className;
             config.module = this.model.constructor;
             view = this.#bookingStore = Neo.create(Events, {
-                data: this.#getBookingRecords(), keyProperty: this.getKeyProperty(), model: config, sorters: []
+                data: this.getBookingRecords(), keyProperty: this.getKeyProperty(), model: config, sorters: []
             });
             if (!this.#bookingListeners) {
                 this.#bookingListeners = {recordChange: this.onBookingRecordChange, rowsChange: this.onBookingRowsChange,
@@ -198,7 +198,7 @@ class TaskStore extends TreeStore {
         let view = this.#bookingStore;
         if (!view || view.isDestroyed) return;
 
-        let records = this.#getBookingRecords(),
+        let records = this.getBookingRecords(),
             next    = new Map(records.map(record => [this.getKey(record), record])),
             current = (view.allItems || view).items,
             removed = current.filter(record => next.get(this.getKey(record)) !== record),
@@ -312,7 +312,7 @@ class TaskStore extends TreeStore {
      */
     planParentRollup(record, pending=new Map(), cache=new Map()) {
         if (!this.isDerivedParent(record)) return null;
-        let total    = this.#summary(record, cache, pending),
+        let total    = this.summary(record, cache, pending),
             changes  = {},
             previous = {},
             values   = {percentDone: total.weight ? total.completed / total.weight : 0};
@@ -350,7 +350,7 @@ class TaskStore extends TreeStore {
             }
         }
         // A subtree enters the cache after its children, giving every receipt its dependency order.
-        for (let record of affected || this.getChildren()) this.#summary(record, cache, pending);
+        for (let record of affected || this.getChildren()) this.summary(record, cache, pending);
         for (let record of cache.keys()) {
             if (affected && !affected.has(record)) continue;
             let receipt = this.planParentRollup(record, pending, cache);
@@ -395,16 +395,16 @@ class TaskStore extends TreeStore {
      * @param {Map}    cache   Subtree summaries computed so far, by record
      * @param {Map}    pending Staged field values by record, which win over a record's own
      * @returns {Object} Envelope and weighted completion.
-     * @private
+     * @protected
      */
-    #summary(record, cache, pending) {
+    summary(record, cache, pending) {
         if (cache.has(record)) return cache.get(record);
         let children = this.getChildren(this.getKey(record)),
             result;
         if (children.length) {
             result = {start: Infinity, end: -Infinity, weight: 0, completed: 0};
             for (let child of children) {
-                let part = this.#summary(child, cache, pending);
+                let part = this.summary(child, cache, pending);
                 result.start = Math.min(result.start, part.start);
                 result.end = Math.max(result.end, part.end);
                 result.weight += part.weight;

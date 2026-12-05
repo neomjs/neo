@@ -264,5 +264,48 @@
             "dist_prod": "dist/production/apps/umbra/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "middle-watch",
+        "family": "apps",
+        "order": 1348,
+        "component": "Theme",
+        "name": "Middle Watch",
+        "environments": ["Desktop", "Mobile"],
+        "image": "devmode/middle-watch-14.jpg",
+        "hasLightCover": true,
+        "feature": "A ship's watch as a tree grid, a form and a timeline, handed over from night to day.",
+        "lookFor": "Edit a thread's next check and tie it, then hand over the watch: night turns into day and what is still open carries over.",
+        "keywords": ["handover", "night watch", "tree grid", "timeline", "logbook", "theme", "Kept Knot"],
+        "sourceUrl": "examples/theme/middleWatch",
+        "urls": {
+            "devmode": "examples/theme/middleWatch/index.html",
+            "dist_dev": "dist/development/examples/theme/middleWatch/index.html",
+            "dist_esm": "dist/esm/examples/theme/middleWatch/index.html",
+            "dist_prod": "dist/production/examples/theme/middleWatch/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "seed-library",
+        "family": "apps",
+        "order": 1349,
+        "component": "Theme",
+        "name": "Seed Library",
+        "environments": ["Desktop", "Mobile"],
+        "image": "devmode/seed-library-14.jpg",
+        "hasLightCover": true,
+        "feature": "Returned seed slips as a grid and a form, in a theme that keeps colour for what happens.",
+        "lookFor": "Open the next returned slip: the fields to mend turn red. Mend them and deposit it: its status lands in leaf green until your next act.",
+        "keywords": ["seed library", "returned slips", "form validation", "grid", "theme", "Seam and Sprig"],
+        "launchThemes": ["neo-theme-vega-light", "neo-theme-vega-dark"],
+        "sourceUrl": "examples/theme/seedLibrary",
+        "urls": {
+            "devmode": "examples/theme/seedLibrary/index.html",
+            "dist_dev": "dist/development/examples/theme/seedLibrary/index.html",
+            "dist_esm": "dist/esm/examples/theme/seedLibrary/index.html",
+            "dist_prod": "dist/production/examples/theme/seedLibrary/index.html"
+        },
+        "hiddenIn": []
     }
 ]

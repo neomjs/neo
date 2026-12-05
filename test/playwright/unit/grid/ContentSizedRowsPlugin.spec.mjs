@@ -371,7 +371,8 @@ test.describe('Grid ContentSizedRows plugin contract', () => {
         await grid.initVnode();
         grid.mounted = true;
         await grid.headerToolbar.passSizeToBody();
-        grid.body.set({availableHeight: 280, containerWidth: 500});
+        grid.body.containerWidth  = 500;
+        grid.view.availableHeight = 280;
         await view.promiseUpdate();
 
         let row0 = grid.body.items.find(row => row.rowIndex === 0),
@@ -561,7 +562,8 @@ test.describe('Grid ContentSizedRows plugin contract', () => {
                 toolbar && await toolbar.passSizeToBody()
             }
 
-            grid.view.bodies.forEach(body => body.set({availableHeight: 320, containerWidth: 500}));
+            grid.view.bodies.forEach(body => body.set({containerWidth: 500}));
+            grid.view.availableHeight = 320;
 
             await expect.poll(() => grid.bodyStart.items.some(row => row.record) && grid.body.items.some(row => row.record)).toBe(true);
             await plugin.measureRowHeights();

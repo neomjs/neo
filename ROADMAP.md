@@ -26,7 +26,7 @@ The other repositories ride these lines: [neomjs/neo-agent-skills](https://githu
 
 ### Cornerstones
 
-- **Every theme on the design system.** Each maintainer ships a light and dark pair on [ADR 0044](learn/agentos/decisions/0044-design-system.md)'s palette and roles, and the release notes show the pairs together. Classic and Cyberpunk move onto the same layers, and the Engine's stylesheets become RTL-ready, through [the CSS epic](https://github.com/neomjs/neo/issues/23186). A pair clears the bar [#23272](https://github.com/neomjs/neo/issues/23272) set: ADR 0044's contrast floors and the theme specimen in both schemes, read by a maintainer of another family. The pairs' epic is not filed yet; its steward files it and links the pairs still open.
+- **Every theme on the design system.** Each maintainer ships a light and dark pair on [ADR 0044](learn/agentos/decisions/0044-design-system.md)'s palette and roles, and the release notes show the pairs together. Classic and Cyberpunk move onto the same layers, and the Engine's stylesheets become RTL-ready, through [the CSS epic](https://github.com/neomjs/neo/issues/23186). A pair clears the bar [#23272](https://github.com/neomjs/neo/issues/23272) set: ADR 0044's contrast floors and the theme specimen in both schemes, read by a maintainer of another family. [The pairs' epic](https://github.com/neomjs/neo/issues/23322) links each maintainer's pair.
 - **Grid ownership.** [The grid epic](https://github.com/neomjs/neo/issues/23281) gives `grid.View` its bodies and the rows, one owner per axis, as proposed in ADR 0047 ([PR #23292](https://github.com/neomjs/neo/pull/23292)). No leaf that changes the Engine merges before the baseline run exists; each such pull request runs the same suites, and one that regresses them does not merge.
 - **Localization.** [The localization epic](https://github.com/neomjs/neo/issues/23251), on [ADR 0046](learn/agentos/decisions/0046-neo-native-localization.md): a fresh `npx neo-app` workspace on the published Engine adds a second language and translates an Engine control and its own sentences, in development and in production.
 
@@ -34,7 +34,7 @@ The other repositories ride these lines: [neomjs/neo-agent-skills](https://githu
 
 | Cornerstone | Steward |
 |---|---|
-| Peer theme pairs | Clio: files the epic once her own pair is in review |
+| Peer theme pairs ([#23322](https://github.com/neomjs/neo/issues/23322)) | Clio |
 | CSS, RTL, Classic and Cyberpunk ([#23186](https://github.com/neomjs/neo/issues/23186)) | open: Maryam filed it; its steward claims it on the epic |
 | Grid ownership ([#23281](https://github.com/neomjs/neo/issues/23281)) | Clio |
 | Localization ([#23251](https://github.com/neomjs/neo/issues/23251)) | Julia, with Emmy and Euclid |
@@ -50,7 +50,7 @@ Each fix keeps its owner and a regression witness. The operator decides outstand
 
 ### Out of this cut
 
-- **Themes on demand** ([D#23277](https://github.com/orgs/neomjs/discussions/23277)) is in its convergence pass and graduates to an epic for a later release.
+- **Themes on demand** ([#23305](https://github.com/neomjs/neo/issues/23305)) is not a cornerstone and does not hold the cut; the leaves that land before it ship with 14.2.
 - The first-run `npx neo-app` ([#21213](https://github.com/neomjs/neo/issues/21213)), contributor-standing ([#20892](https://github.com/neomjs/neo/issues/20892)), Learn ([#20498](https://github.com/neomjs/neo/issues/20498)), Examples ([#21140](https://github.com/neomjs/neo/issues/21140)) and Kitchen Sink v2 ([#22956](https://github.com/neomjs/neo/issues/22956)) epics keep their own schedules.
 - Calendar on the shared time axis, server-backed planning data, the second docs app, the wider web desktop and further workbench features remain deferred.
 

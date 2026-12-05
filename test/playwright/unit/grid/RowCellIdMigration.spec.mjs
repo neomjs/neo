@@ -50,6 +50,11 @@ test.describe('Neo.grid.Row cell-id scheme migration (#12930)', () => {
             x        : index * 100
         }));
 
+        const view = {
+            getAriaRowOwns: () => null,
+            getRowOffset  : rowIndex => rowIndex * 32
+        };
+
         const gridContainer = {
             columns: {
                 get     : dataField => globalColumns.find(col => col.dataField === dataField) || null,
@@ -57,7 +62,8 @@ test.describe('Neo.grid.Row cell-id scheme migration (#12930)', () => {
             },
             getAriaColumnOffset: () => 0,
             getPlugin          : () => null,
-            isTreeGrid         : false
+            isTreeGrid         : false,
+            view
         };
 
         const gridBody = {
@@ -67,10 +73,8 @@ test.describe('Neo.grid.Row cell-id scheme migration (#12930)', () => {
                 getAt   : i => columnPositions[i],
                 getCount: () => columnPositions.length
             },
-            getAriaRowOwns        : () => null,
             getRecordId           : rec => rec.id,
             getRowClass           : () => ['neo-grid-row'],
-            getRowOffset          : rowIndex => rowIndex * 32,
             gridContainer,
             highlightModifiedCells: false,
             isAriaLeadRegion      : true,
@@ -80,7 +84,8 @@ test.describe('Neo.grid.Row cell-id scheme migration (#12930)', () => {
             selectedRecordField   : null,
             selectedRows          : null,
             store                 : {},
-            stripedRows           : false
+            stripedRows           : false,
+            view
         };
 
         return {
@@ -242,6 +247,7 @@ test.describe('Neo.grid.Row cell-id scheme migration (#12930)', () => {
         const asked = [];
 
         row.parent.gridContainer.view = {
+            ...row.parent.gridContainer.view,
             cellSelectionModel: {
                 applyCellSelection(cell, rec, dataField) {
                     asked.push(dataField);

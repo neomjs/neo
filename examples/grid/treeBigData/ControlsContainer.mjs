@@ -309,7 +309,7 @@ class ControlsContainer extends Container {
      */
     onBufferRowRangeChange(data) {
         if (data.oldValue) {
-            this.grid.body.bufferRowRange = parseInt(data.value.id)
+            this.grid.view.bufferRowRange = parseInt(data.value.id)
         }
     }
 

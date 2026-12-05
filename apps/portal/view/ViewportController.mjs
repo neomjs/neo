@@ -24,7 +24,7 @@ class ViewportController extends Controller {
     static mainContentLayouts = ['card', 'cube', 'mixed']
 
     /**
-     * Identifies the latest appearance choice while a reveal or the initial storage read is pending.
+     * Identifies the latest appearance choice while a reveal is pending.
      * @member {Number} themeRequest=0
      * @protected
      */
@@ -186,6 +186,17 @@ class ViewportController extends Controller {
     }
 
     /**
+     * @summary The window boots in its start theme: `MicroLoader` resolves `?theme=`, the stored `portalTheme`
+     * (`themeStorageKey`) and the OS scheme before Main stamps it on the body. The viewport takes it over once its
+     * state provider exists, without writing it back to storage.
+     */
+    onComponentConstructed() {
+        super.onComponentConstructed();
+
+        this.setTheme(this.component.getTheme(), false)
+    }
+
+    /**
      *
      */
     onConstructed() {
@@ -196,29 +207,6 @@ class ViewportController extends Controller {
         Neo.currentWorker.on({
             disconnect: me.onAppDisconnect,
             scope     : me
-        });
-
-        const config    = Neo.windowConfigs?.[me.windowId] || Neo.config,
-              requested = new URLSearchParams(config.url?.search).get('theme');
-
-        Neo.main.addon.LocalStorage.readLocalStorageItem({
-            key     : 'portalTheme',
-            windowId: me.windowId
-        }).then(({value}) => {
-            if (me.isDestroyed || me.themeRequest) return;
-
-            if (config.themes?.includes(requested)) {
-                me.setTheme(requested, false)
-            } else if (config.themes?.includes(value)) {
-                me.setTheme(value, false)
-            } else if (config.prefersDarkTheme && config.themes?.includes('neo-theme-neo-dark')) {
-                me.setTheme('neo-theme-neo-dark', false)
-            } else {
-                // Nothing stored and no dark preference: the Portal keeps the theme it booted with
-                // (`themes[0]` in neo-config.json). The button's static icon and the state provider
-                // do not know that theme, so sync them here without setting a theme or writing to storage.
-                me.syncTheme(me.component.getTheme())
-            }
         })
     }
 
@@ -302,17 +290,21 @@ class ViewportController extends Controller {
 
     /**
      * @summary Switches appearance and refreshes the header geometry once the new layout lands.
+     *
+     * A theme the window has not loaded comes in first (`loadTheme`), as `Neo.button.ThemeSwitcher`'s does: a load
+     * inside the transition's delay would race its capture. A switch superseded meanwhile, or a failed load, keeps the
+     * painted theme.
      * @param {Object} data
      * @param {String} [theme] Explicit choice from the appearance menu. Otherwise flip the current scheme.
      */
     async onSwitchTheme(data, theme) {
-        // `viewport.theme` stays null until the first switch, while the screen already shows the boot
-        // theme (`themes[0]`). `getTheme()` answers what is actually on screen, so the first click
-        // toggles away from it instead of assuming light and "switching" to the dark theme already shown.
+        // `getTheme()` answers what is actually on screen, the start theme until the first switch, so the
+        // first click toggles away from it instead of assuming light and "switching" to the dark theme already shown.
         let me       = this,
             viewport = me.component,
             oldTheme = viewport.getTheme(),
-            newTheme = theme || oldTheme.replace(/(dark|light)$/, scheme => scheme === 'light' ? 'dark' : 'light');
+            newTheme = theme || oldTheme.replace(/(dark|light)$/, scheme => scheme === 'light' ? 'dark' : 'light'),
+            loaded   = false;
 
         const config = Neo.windowConfigs?.[me.windowId] || Neo.config;
         if (!config.themes?.includes(newTheme)) return;
@@ -321,6 +313,14 @@ class ViewportController extends Controller {
             me.setTheme(newTheme);
             return
         }
+
+        try {
+            loaded = await viewport.loadTheme(newTheme)
+        } catch {
+            // The failure leaves the painted theme, and choosing the theme again retries it
+        }
+
+        if (!loaded || me.isDestroyed || me.themeRequest !== request) return;
 
         // The reveal geometry belongs to the realm that owns the DOM: the App worker knows where
         // the pointer was, not how a pseudo-element resolves a length. Passing the raw coordinates

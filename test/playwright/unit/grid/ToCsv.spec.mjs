@@ -58,7 +58,8 @@ const createGrid = async (store, columns) => {
     await grid.timeout(50);
 
     // the harness has no geometry to derive the row pool from: three rendered rows, whatever the store holds
-    grid.body.set({availableRows: 3, availableWidth: 600, containerWidth: 600});
+    grid.view.availableRows = 3;
+    grid.body.set({availableWidth: 600, containerWidth: 600});
     await grid.timeout(20);
 
     return grid

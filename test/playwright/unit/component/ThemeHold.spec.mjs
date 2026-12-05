@@ -177,6 +177,151 @@ test.describe('Neo.component.Base — a theme write waits until its window can p
         expect(held.loads).toEqual([])
     });
 
+    test('an own theme moved into a window that lacks it paints the new container\'s theme until its load commits it', async () => {
+        root = Neo.create(Container, {appName, theme: light, windowId, items: [{module: Component, theme: dark}]});
+
+        const [item] = root.items,
+              other  = Neo.create(Container, {appName, theme: light, windowId: 2});
+
+        try {
+            held.loads[0].finish();
+            await settle();
+
+            expect(item.theme, 'its first window paints it').toBe(dark);
+
+            other.add(item);
+
+            expect(held.loads.map(load => [load.windowId, load.theme]), 'the move loads it into its new window').toEqual([[windowId, dark], [2, dark]]);
+            expect(item.theme, 'theme names no theme its window cannot paint').toBe(null);
+            expect(item.getTheme(), 'it paints its new container\'s theme meanwhile').toBe(light);
+            expect(item.cls).not.toContain(dark);
+
+            other.theme = classic;
+
+            expect(item.getTheme(), 'including a switch the container makes').toBe(classic);
+
+            held.loads[1].finish();
+            await settle();
+
+            expect(item.theme, 'its own theme commits once it is in').toBe(dark);
+            expect(item.getTheme()).toBe(dark);
+            expect(item.cls).toContain(dark)
+        } finally {
+            other.destroy()
+        }
+    });
+
+    test('an own theme moved into a window that already loaded it keeps painting, with no load', async () => {
+        root = Neo.create(Container, {appName, theme: light, windowId, items: [{module: Component, theme: dark}]});
+
+        const [item] = root.items,
+              other  = Neo.create(Container, {appName, theme: light, windowId: 2});
+
+        try {
+            held.loads[0].finish();
+            other.loadTheme(dark);
+            held.loads[1].finish();
+            await settle();
+
+            other.add(item);
+
+            expect(held.loads).toHaveLength(2);
+            expect(item.theme).toBe(dark);
+            expect(item.cls).toContain(dark)
+        } finally {
+            other.destroy()
+        }
+    });
+
+    test('an own theme moved while a write waits stops painting where the window lacks it, and the write loads there alone', async () => {
+        root = Neo.create(Container, {appName, theme: light, windowId, items: [{module: Component, theme: dark}]});
+
+        const [item] = root.items,
+              other  = Neo.create(Container, {appName, theme: light, windowId: 2});
+
+        try {
+            held.loads[0].finish();
+            await settle();
+
+            item.theme = cyberpunk;
+            other.add(item);
+
+            expect(held.loads.map(load => [load.windowId, load.theme])).toEqual([[windowId, dark], [windowId, cyberpunk], [2, cyberpunk]]);
+            expect(item.theme, 'theme names no theme its window cannot paint').toBe(null);
+            expect(item.getTheme()).toBe(light);
+            expect(item.cls).not.toContain(dark);
+
+            held.loads[1].fail(new Error('sheet unreachable'));
+            await settle();
+            held.loads[2].finish();
+            await settle();
+
+            expect(item.theme, 'the load in the window it left settles nothing').toBe(cyberpunk);
+            expect(item.cls).toContain(cyberpunk)
+        } finally {
+            other.destroy()
+        }
+    });
+
+    test('an own theme moved while a write waits keeps painting the inherited theme when the write fails to load there', async () => {
+        const errors  = [],
+              {error} = console;
+
+        console.error = (...args) => {errors.push(args)};
+
+        root = Neo.create(Container, {appName, theme: light, windowId, items: [{module: Component, theme: dark}]});
+
+        const [item] = root.items,
+              other  = Neo.create(Container, {appName, theme: light, windowId: 2});
+
+        try {
+            held.loads[0].finish();
+            await settle();
+
+            item.theme = cyberpunk;
+            other.add(item);
+            held.loads[2].fail(new Error('sheet unreachable'));
+            await settle();
+
+            expect(errors, 'the failure is reported').toHaveLength(1);
+            expect(item.theme).toBe(null);
+            expect(item.getTheme()).toBe(light);
+            expect(item.cls).not.toContain(dark);
+            expect(item.cls).not.toContain(cyberpunk)
+        } finally {
+            console.error = error;
+            other.destroy()
+        }
+    });
+
+    test('a write waiting when its component moves commits from the new window\'s load, whatever the old window\'s load does', async () => {
+        root = Neo.create(Container, {appName, theme: light, windowId, items: [{module: Component, theme: dark}]});
+
+        const [item] = root.items,
+              other  = Neo.create(Container, {appName, theme: light, windowId: 2});
+
+        try {
+            held.loads[0].finish();
+            other.loadTheme(dark);
+            held.loads[1].finish();
+            await settle();
+
+            item.theme = cyberpunk;
+            other.add(item);
+
+            expect(item.theme, 'the new window paints its own theme, so it keeps painting it').toBe(dark);
+
+            held.loads[2].fail(new Error('sheet unreachable'));
+            await settle();
+            held.loads[3].finish();
+            await settle();
+
+            expect(item.theme).toBe(cyberpunk)
+        } finally {
+            other.destroy()
+        }
+    });
+
     test('a container\'s theme waiting on an item commits as the container\'s, so the item keeps following it', async () => {
         root = Neo.create(Container, {appName, theme: light, windowId, items: [{module: Component}]});
 

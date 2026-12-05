@@ -1,0 +1,6 @@
+/* A focused field is ringed in full ink outside its edge. With no hue at rest, focus has to carry by weight alone,
+   so the ring reads at 17:1 and in grayscale, where a darker hairline would not. */
+:where(.neo-theme-vega-light, .neo-theme-vega-dark) {
+    --neo-textfield-border-color-repaired: var(--neo-color-border-repaired); /* gold: broken, then mended */
+    --neo-textfield-outline-active       : var(--neo-focus-ring-width) solid var(--neo-color-focus-ring);
+}
