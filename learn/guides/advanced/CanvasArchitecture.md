@@ -178,6 +178,74 @@ me.gradients.grad1 = grad1;
 drawStrand(bufA, me.gradients.grad1, ...);
 ```
 
+## Colours from a Theme
+
+A canvas never reads a stylesheet itself. Its colours travel from the host config, through a main-thread resolution, into a renderer palette — and the palette is the only thing `render()` reads.
+
+### 1. The host names the variables
+
+The host is a `Neo.app.SharedCanvas` (`src/app/SharedCanvas.mjs`). It declares what it needs in its `themeVariables` config: `colors`, the CSS custom-property names, and `values`, the names whose values are plain values rather than colours. When the theme changes, `readThemeVariables()` resolves those names through `Stylesheet#resolveThemeVariables` and passes `{colors, values}` to `applyThemeVariables()`. The default implementation calls `buildThemePalette(resolved)` and forwards a non-null palette through `renderer.setPalette()` when the canvas is ready. The Portal hero overrides `applyThemeVariables()` to overlay the resolved values on its own `look.palettes[scheme]` and send the updated look through `RoundTable#setLook()`.
+
+### 2. The main thread resolves them
+
+`Neo.main.addon.Stylesheet#resolveThemeVariables` (`src/main/addon/Stylesheet.mjs`) resolves the listed names on the host's node into concrete colour strings. A variable that is unset or empty is omitted from the result — it is not resolved to an empty string, and it does not clear anything.
+
+### 3. The renderer keeps the palette
+
+The renderer is a `Neo.canvas.Base` (`src/canvas/Base.mjs`). It receives the palette through `setPalette()`, and reads it back through `getColors()`, which returns one cached object until the palette or the scheme changes. Nothing in the render loop rebuilds it.
+
+The Portal hero shows the three steps side by side. Its host, `apps/portal/view/home/parts/hero/Canvas.mjs`, lists the variables it needs:
+
+```js
+themeVariables: {
+    colors: [
+        '--neo-portal-hero-canvas-card-background-color',
+        // ...
+        '--neo-portal-hero-canvas-group-claude-color',
+        '--neo-portal-hero-canvas-group-gemini-color',
+        '--neo-portal-hero-canvas-group-gpt-color',
+        // ...
+        '--neo-portal-hero-canvas-warn-color'
+    ],
+    values: [
+        '--neo-portal-hero-canvas-chord-opacity'
+    ]
+}
+```
+
+Its theme sheet, `resources/css/theme-base/apps/portal/home/parts/hero/Canvas.css`, sets the matching variables for the current theme:
+
+```css
+[class*="neo-theme-"] {
+    --neo-portal-hero-canvas-card-background-color: color-mix(in srgb, var(--neo-color-background-surface-raised) 95%, transparent);
+    --neo-portal-hero-canvas-chord-opacity        : 0.8;
+    --neo-portal-hero-canvas-door-color           : var(--neo-color-text-default);
+    --neo-portal-hero-canvas-ground-end-color     : color-mix(in srgb, var(--neo-color-background-brand) 8%, transparent);
+    --neo-portal-hero-canvas-ground-start-color   : color-mix(in srgb, var(--neo-color-background-accent) 8%, transparent);
+    --neo-portal-hero-canvas-ink-color            : var(--neo-color-text-default);
+    --neo-portal-hero-canvas-ink-dim-color        : var(--neo-color-text-muted);
+    --neo-portal-hero-canvas-line-color           : color-mix(in srgb, var(--neo-color-border-strong) 30%, transparent);
+    --neo-portal-hero-canvas-merge-color          : var(--neo-color-text-strong);
+    --neo-portal-hero-canvas-warn-color           : var(--neo-color-text-warning);
+}
+```
+
+### What happens when a theme leaves a variable unset
+
+The hero's three family colours — Claude, Gemini and GPT — are record data, not theme data. In theme-base, the `--neo-portal-hero-canvas-group-*-color` variables stay unset, so a theme pair that does not set them keeps the host's values instead: in the dark palette, Claude `#B49BFF`, Gemini `#5EA2FF` and GPT `#3DD6C4`; in the light palette, Claude `#6D4AE6`, Gemini `#1F6FEB` and GPT `#0E8F82`. A theme that does set a group variable overrides only that colour; the others still fall back to the host.
+
+### The render-loop rule
+
+A renderer reads `getColors()` in `render()` and builds no palette there. `getColors()` reuses the merged palette until the palette or the scheme changes. Reusing the cache keeps steady-state rendering within the zero-allocation discipline described in [Zero-Allocation Rendering](#zero-allocation-rendering).
+
+### Where each Portal canvas lists its variables
+
+- Header — `resources/css/theme-base/app/header/Canvas.css`
+- Hero — `resources/css/theme-base/apps/portal/home/parts/hero/Canvas.css`
+- Footer — `resources/css/theme-base/apps/portal/home/FooterContainer.css`
+- Services — `resources/css/theme-base/apps/portal/services/Container.css`
+- Timeline — `resources/css/theme-base/apps/portal/content/TimelineCanvas.css`
+
 ## The "Luminous Flux" Theme
 
 The visual effect is a procedural generation composed of four layers. Here is how each is implemented:
