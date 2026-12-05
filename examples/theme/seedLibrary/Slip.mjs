@@ -125,7 +125,7 @@ class Slip extends FormContainer {
 
             items: [{
                 module   : Button,
-                bind     : {disabled: data => data.returned < 1},
+                bind     : {hidden: data => data.returned < 1},
                 handler  : 'onNextReturnedClick',
                 reference: 'next-returned-button',
                 text     : 'Next returned slip',

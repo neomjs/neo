@@ -87,9 +87,10 @@
             color: var(--seed-library-landed);
         }
 
-        /* A value the visitor mended keeps its seam under it: the repair stays part of the record */
+        /* A value the visitor mended keeps its seam under it: the repair stays part of the record. 3px reads as a
+           gold bar, not a link's hairline, also by day, where the gold is darkest */
         .seed-library-mended {
-            text-decoration: underline 2px var(--seed-library-seam);
+            text-decoration: underline 3px var(--seed-library-seam);
             text-decoration-skip-ink: none;
             text-underline-offset: 5px;
         }
@@ -162,6 +163,10 @@
         .seed-library-rule {
             margin-top: 6px;
             max-width: none;
+        }
+
+        .seed-library-rule-act {
+            display: none;
         }
 
         .seed-library-slip {
