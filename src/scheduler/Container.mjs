@@ -356,6 +356,7 @@ class Container extends GridContainer {
         me.addDomListeners([
             {dblclick    : me.onBarDoubleClick, delegate: '.neo-timeline-bar', scope: me},
             {'drag:start': me.onBarDragStart,   delegate: '.neo-timeline-bar', scope: me},
+            {'drag:start': me.onBarDragStart,   delegate: '.neo-timeline-track.neo-draggable', scope: me},
             {focusin     : me.onBarFocusIn,     delegate: '.neo-timeline-bar', scope: me},
             {keydown     : me.onBarKeyDown,     delegate: '.neo-timeline-bar', scope: me},
             {keydown     : me.onSchedulerKeyDown, scope: me}
