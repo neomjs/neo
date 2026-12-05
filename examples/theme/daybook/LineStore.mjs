@@ -32,8 +32,9 @@ class LineStore extends Store {
     }
 
     /**
-     * The values each line was last kept with, by the line's key.
-     * @member {Map} kept=new Map()
+     * The values each line was last kept with, by the key of the line.
+     * @member {Map} kept
+     * @default new Map()
      * @protected
      */
     kept = new Map()
