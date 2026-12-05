@@ -11,6 +11,7 @@ import CascadeMotion from '../../../../src/gantt/CascadeMotion.mjs';
 import DependencyLayer from '../../../../src/gantt/DependencyLayer.mjs';
 import DependencyStore from '../../../../src/gantt/DependencyStore.mjs';
 import GanttEventDragZone from '../../../../src/gantt/EventDragZone.mjs';
+import GanttColumn    from '../../../../src/gantt/Column.mjs';
 import Gantt          from '../../../../src/gantt/Container.mjs';
 import TaskModel      from '../../../../src/gantt/TaskModel.mjs';
 import TaskStore      from '../../../../src/gantt/TaskStore.mjs';
@@ -90,6 +91,30 @@ class CustomDependencyLayer extends DependencyLayer {
     static milestoneHalfSize() { seamCalls.milestoneHalfSize++; return 13 }
 }
 Neo.setupClass(CustomDependencyLayer);
+
+test('Gantt Column milestone sizing survives missing grid dependency seams', () => {
+    seamCalls = {milestoneHalfSize: 0};
+    const column = Neo.create(GanttColumn);
+    const record = {id: 'milestone', isLeaf: true, milestone: true};
+    const descriptor = {
+        bar: record, barKey: 'milestone', endDate: new Date('2026-11-09T08:00Z'),
+        height: 100, lane: 0, laneCount: 1, left: 10, percentDone: 0, resourceId: 'r',
+        startDate: new Date('2026-11-09T08:00Z'), title: 'Milestone', top: 0, width: 20
+    };
+
+    try {
+        const base = column.buildBarVdom(descriptor, {row: {id: 'row'}, record, gridContainer: null});
+        expect(base.style.width).toBe('26px');
+
+        const configured = column.buildBarVdom(descriptor, {row: {id: 'row'}, record, gridContainer: {
+            canLinkTasks: () => false,
+            dependencyLayer: null,
+            dependencyLayerConfig: {module: CustomDependencyLayer},
+            rowHeight: 40
+        }});
+        expect(configured.style.width).toBe('26px')
+    } finally { column.destroy() }
+});
 
 test('a subclass controls columns, gesture class, and record store without changing the base', () => {
     const rows = Neo.create(Events, {data: [{id: 8, resourceId: 'r', title: 'Item',

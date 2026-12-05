@@ -1,3 +1,4 @@
+import DependencyLayer from './DependencyLayer.mjs';
 import TimelineColumn  from '../timeline/Column.mjs';
 
 /**
@@ -33,7 +34,9 @@ class Column extends TimelineColumn {
             node.cn.unshift(bracket)
         }
         if (record.isLeaf !== false && record.milestone) {
-            let half = grid.dependencyLayer.constructor.milestoneHalfSize(grid.rowHeight),
+            let half = grid?.dependencyLayer?.constructor?.milestoneHalfSize?.(grid?.rowHeight)
+                    ?? grid?.dependencyLayerConfig?.module?.milestoneHalfSize?.(grid?.rowHeight)
+                    ?? DependencyLayer.milestoneHalfSize(grid?.rowHeight),
                 size = half * 2;
 
             node.cls.push('neo-gantt-bar-milestone');
