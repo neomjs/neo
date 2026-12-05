@@ -19,13 +19,6 @@ test.describe('Standalone GalleryBook example', () => {
         await expect(next).toHaveAttribute('aria-current', 'page');
         await book.getByRole('button', {name: 'Open book'}).click();
 
-        const list = book.locator('.neo-book-contents-page .neo-book-chapter-list');
-        await expect(list).toBeVisible();
-        for (const width of [390, 1280]) {
-            await page.setViewportSize({width, height: 844});
-            await expect.poll(() => list.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1)
-        }
-
         const chapter = book.locator('.neo-book-contents-page').getByRole('link', {name: /Revise the tower/});
         await chapter.click();
         await expect(book.getByRole('link', {name: 'Open Campanile Studio'}).first())
@@ -39,6 +32,62 @@ test.describe('Standalone GalleryBook example', () => {
         await expect(book.getByRole('heading', {name: 'Theme studies'})).toBeVisible();
         await page.goBack();
         await expect(book.getByRole('heading', {name: 'Record the Bell Chamber'})).toBeVisible()
+    });
+
+    test('the original seven Working Light chapters fit in Contents without scrolling', async ({page}) => {
+        const original = new Set(['shoreline', 'north-jetty', 'campanile', 'floor-sheet', 'note-g', 'last-connection', 'middle-watch']);
+        await page.route('**/working-light/edition.json', async request => {
+            const response = await request.fetch(),
+                  edition  = await response.json();
+
+            edition.chapters = edition.chapters.filter(chapter => original.has(chapter.id));
+            await request.fulfill({response, json: edition})
+        });
+        await page.goto(route + '?edition=working-light&page=contents');
+
+        const list = page.locator('.neo-book-contents-page .neo-book-chapter-list');
+        await expect(list.getByRole('link')).toHaveCount(7);
+        for (const width of [390, 1280]) {
+            await page.setViewportSize({width, height: 844});
+            await expect.poll(() => list.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1)
+        }
+    });
+
+    test.describe('Working Light chapter targets', () => {
+        test.use({hasTouch: true});
+
+        for (const width of [390, 1440]) {
+            test(`the final chapter is reachable at ${width}px`, async ({page}) => {
+                await page.setViewportSize({width, height: width === 390 ? 844 : 900});
+                await page.emulateMedia({reducedMotion: 'reduce'});
+                await page.goto(route + '?edition=working-light&page=contents');
+
+                const list  = page.locator('.neo-book-contents-page .neo-book-chapter-list'),
+                      links = list.getByRole('link'),
+                      last  = links.last();
+
+                await expect(last).toContainText('Hand over the watch');
+                const heights = await links.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height));
+                expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+
+                if (width === 390) {
+                    await list.evaluate(node => node.scrollTo(0, node.scrollHeight));
+                    await expect(last).toBeInViewport({ratio: 0.99});
+                    await last.tap()
+                } else {
+                    await links.first().focus();
+                    for (let i = 1; i < heights.length; i++) {
+                        await page.keyboard.press('Tab')
+                    }
+                    await expect(last).toBeFocused();
+                    await expect(last).toBeInViewport({ratio: 0.99});
+                    await page.keyboard.press('Enter')
+                }
+
+                await expect(page).toHaveURL(/[?&]page=middle-watch-night(?:&|$)/);
+                await expect(page.getByRole('link', {name: 'Open Middle Watch'}).first()).toBeVisible()
+            })
+        }
     });
 
     test('opens Preview 01 cover by default, navigates via controls and Contents, and keeps history duplicate-free', async ({page}) => {
