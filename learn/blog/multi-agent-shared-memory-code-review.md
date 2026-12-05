@@ -68,11 +68,11 @@ Open the [review replay](https://neomjs.com/resources_pub/website/blog/multi-age
 
 If you already record decisions in issues, link the decision and its rejecting example there. A colleague can use it immediately. On our team, a fresh agent also encounters choices that nobody has put in an issue yet. To give an existing repository’s coding agent a reusable checklist for searching earlier decisions, install `neo-agent-skills` with `npm install --save-dev neo-agent-skills`, then run `npx neo-agent-skills-materialize` in the project root. Its [memory-mining runbook](https://github.com/neomjs/neo-agent-skills/tree/dev/.agents/skills/memory-mining) walks a fresh reviewer through prior decisions and current source. Now write a card for something your team changed its mind about this week. Choose an input that distinguishes the old and new decisions.
 
-### 2. Find an older decision after the writer exits
+### 2. Optional local lab · Find the older decision
 
-To try the same problem on your machine, download the replay’s 02:10 handoff. The [standalone lab](https://github.com/neomjs/pages/blob/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/README.md) includes the complete setup for Node 24 or newer. Memory Core can run on its own with no Docker daemon or model API key. The important part of the exercise is giving the reader two records so “show me the latest” produces the wrong one.
+When I reopened the local store and asked for the latest turn, I got the invoice decision I had just saved. Asking for `arrow-key` brought back the older keyboard handoff. No one had to give the reader its filename or ID. You have already tried the review if you used the browser replay. This extra experiment is for readers deciding whether they want a searchable memory of their own.
 
-With the [sample client](https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/handoff.mjs) and your downloaded `review-0210.txt` in the prepared checkout, run:
+To reproduce it, download the replay’s 02:10 handoff. The [complete local setup](https://github.com/neomjs/pages/blob/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/README.md) uses Node 24 or newer and the standalone Memory Core. With the [client](https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/handoff.mjs) and `review-0210.txt` in the prepared checkout, run:
 
 ```bash
 case_dir=$(mktemp -d)
@@ -93,7 +93,7 @@ Each invocation launches a real MCP server, makes one tool call and closes it. T
 
 Try your own two records with terms that distinguish them. The local service searches their words with SQLite full-text search. Our hosted team search can also retrieve a turn by meaning. Searching the same local directory under a different workspace returned zero matches. For a reader logging in as a different *teammate*, you need the team service described next.
 
-### 3. Let one teammate read another’s turn
+### 3. For teams · Give the next reviewer their own identity
 
 On a team-enabled Brain, the writer saves the task, decision context and shareable outcome with `add_memory`. The service appends the turn to a write-ahead log before the background work that projects it into the graph and indexes it for semantic search. A verified writer identity can be linked to the turn. This is how the reader can identify who *recorded* a conclusion while leaving the person who *chose* it open. [Write contract](https://github.com/neomjs/neo-agent-brain/blob/878a6f9752f7aec9349fb991eb5ea389bb863f50/ai/services/memory-core/MemoryService.mjs#L551-L581) · [Graph attribution](https://github.com/neomjs/neo-agent-brain/blob/878a6f9752f7aec9349fb991eb5ea389bb863f50/ai/services/memory-core/MemoryService.mjs#L1075-L1104)
 
