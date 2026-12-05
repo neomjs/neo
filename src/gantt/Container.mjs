@@ -2,6 +2,7 @@ import ClassSystemUtil    from '../util/ClassSystem.mjs';
 import Component          from '../component/Base.mjs';
 import SchedulerContainer from '../scheduler/Container.mjs';
 import TimeAxis           from '../timeline/TimeAxis.mjs';
+import Tooltip            from '../tooltip/Base.mjs';
 import {isDescriptor}     from '../core/ConfigSymbols.mjs';
 import Body               from './Body.mjs';
 import Cascade            from './Cascade.mjs';
@@ -147,9 +148,20 @@ class Container extends SchedulerContainer {
                 keyboardLinkStart   : 'Link from {title}. Focus the destination and press L, or press Escape to cancel.',
                 linkTerminal        : 'Drag to another task to link finish to start',
                 refusedDerivedPhase : 'This phase takes its dates and progress from its tasks.',
-                refusedStoreMismatch: 'The service does not match the current stores.'
+                refusedStoreMismatch: 'The service does not match the current stores.',
+                tooltipStart        : 'Start',
+                tooltipEnd          : 'End',
+                tooltipProgress     : 'Progress'
             }
         },
+        /**
+         * Config passed to the bar tooltip singleton. Set to `false` to disable bar tooltips entirely.
+         * Any key overrides the default; set `renderer` to a function `(task) => String|DOMString` to replace
+         * the built-in title / dates / progress layout.
+         * @member {Object|Boolean} barTooltip_={}
+         * @reactive
+         */
+        barTooltip_: {},
         /**
          * Minimum visible width for a task bar.
          * @member {Number} minBarWidthPx=6
@@ -204,6 +216,12 @@ class Container extends SchedulerContainer {
      * @private
      */
     #analysis = null
+    /**
+     * The bar tooltip singleton, created by {@link #ensureBarTooltip}.
+     * @member {Neo.tooltip.Base|null} #barTooltip=null
+     * @private
+     */
+    #barTooltip = null
     /**
      * The highlights from before an analysis registered as `{tasks, edges}`, restored on its release.
      * @member {Object|null} #analysisPrevious=null
@@ -304,6 +322,7 @@ class Container extends SchedulerContainer {
         if (me.dependencyCreation && !me.barDraggable) me.ensureEventDragZone();
         me.bindTimelineSubscriptions();
         me.syncDependencyLayer();
+        me.ensureBarTooltip();
 
         // An endpoint armed by config arms again now that its row and the live region exist
         if (source) {
@@ -990,6 +1009,8 @@ class Container extends SchedulerContainer {
         this.#cleanups.forEach(fn => fn());
         this.#storeCleanups.forEach(fn => fn());
         this.#dependencyCleanups.forEach(fn => fn());
+        this.#barTooltip?.destroy();
+        this.#barTooltip = null;
         let cascade = this.cascade,
             deps    = this.dependencyStore,
             tasks   = this.store;
@@ -1025,6 +1046,7 @@ class Container extends SchedulerContainer {
      * @returns {Neo.gantt.DependencyLayer}
      */
     ensureDependencyLayer() {
+
         let me = this;
 
         if (!me.dependencyLayer || me.dependencyLayer.isDestroyed) {
@@ -1040,6 +1062,97 @@ class Container extends SchedulerContainer {
         }
 
         return me.dependencyLayer
+    }
+
+    /**
+     * @summary Creates the bar tooltip singleton unless `barTooltip` is `false`.
+     * Called once from {@link #construct}; re-called by {@link #afterSetBarTooltip} when the config changes.
+     * @protected
+     */
+    ensureBarTooltip() {
+        let me  = this,
+            cfg = me.barTooltip;
+
+        me.#barTooltip?.destroy();
+        me.#barTooltip = null;
+
+        if (cfg === false) return;
+
+        let {renderer, ...tooltipCfg} = (cfg && typeof cfg === 'object') ? cfg : {};
+
+        me.#barTooltip = Neo.create(Tooltip, {
+            anchor     : false,
+            appName    : me.appName,
+            componentId: me.id,
+            delegate   : '.neo-timeline-bar',
+            showDelay  : 300,
+            stayOnHover: false,
+            windowId   : me.windowId,
+            ...tooltipCfg
+        });
+
+        me.#barTooltip.on({
+            scope     : me,
+            targetOver: ({data}) => me.onBarTooltipTargetOver(data, renderer)
+        });
+    }
+
+    /**
+     * @summary Rebuilds the bar tooltip when `barTooltip` config changes at runtime.
+     * @param {Object|Boolean} value
+     * @protected
+     */
+    afterSetBarTooltip(value) {
+        // construct calls ensureBarTooltip directly; skip the first (undefined -> initial) fire
+        if (this.constructed) {
+            this.ensureBarTooltip()
+        }
+    }
+
+    /**
+     * @summary Fills the bar tooltip with the hovered task's title, dates and progress.
+     * @param {Object} data  The `targetOver` event data from {@link Neo.tooltip.Base}.
+     * @param {Function} [renderer]  Optional content renderer `(task) => String`.
+     * @protected
+     */
+    onBarTooltipTargetOver(data, renderer) {
+        let me        = this,
+            tooltip   = me.#barTooltip,
+            eventId   = data?.currentTarget?.dataset?.eventId;
+
+        if (!tooltip || !eventId) return;
+
+        let task       = me.store?.getAt(eventId) ?? me.store?.get(eventId),
+            labels     = me.labels;
+
+        if (!task) return;
+
+        let title    = task[me.nameField ?? 'name'] ?? '',
+            start    = task[me.startDateField ?? 'startDate'],
+            end      = task[me.endDateField   ?? 'endDate'],
+            progress = task.percentDone ?? 0,
+            isMilestone = task.milestone;
+
+        let html;
+
+        if (typeof renderer === 'function') {
+            html = renderer(task)
+        } else {
+            const fmt = d => d ? new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric'}).format(new Date(d)) : '—';
+
+            if (isMilestone) {
+                html = `<strong>${title}</strong><br>${fmt(start)}`
+            } else {
+                html = [
+                    title ? `<strong>${title}</strong>` : '',
+                    `${labels.tooltipStart}: ${fmt(start)}`,
+                    `${labels.tooltipEnd}: ${fmt(end)}`,
+                    progress > 0 ? `${labels.tooltipProgress}: ${progress}%` : ''
+                ].filter(Boolean).join('<br>')
+            }
+        }
+
+        tooltip.html = html
     }
 
     /**
