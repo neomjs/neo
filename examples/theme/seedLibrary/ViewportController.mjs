@@ -48,6 +48,9 @@ class ViewportController extends ComponentController {
 
     /**
      * @summary Returns the latest landing to ink: the green arrives once and never stays past the next act.
+     *
+     * An act works on the ledger or the slip: choosing a line, writing, opening a slip, starting one, depositing.
+     * A scheme switch is a change of view, not an act, so the landing stays and the moment reads in both schemes.
      */
     clearLanding() {
         let me = this;

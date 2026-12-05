@@ -294,6 +294,13 @@ test('every mend keeps its seam in the ledger, and the last returned slip lands 
     await expect(tally).toHaveClass(/seed-library-landed/);
     await expect(tally).toHaveCSS('color', await roleColour(page, '--neo-color-text-success'));
 
+    // A scheme switch is a change of view, not an act: the landing reads in the other scheme too
+    await page.getByRole('button', {name: 'Switch to Seam and Sprig Light', exact: true}).click();
+    await expect(page.locator('.seed-library')).toHaveClass(/neo-theme-vega-light/);
+    await expect(tally).toHaveClass(/seed-library-landed/);
+    await expect(tally).toHaveCSS('color', await roleColour(page, '--neo-color-text-success'));
+    await expect(page.locator('.seed-library-ledger .seed-library-landed')).toHaveText('Deposited');
+
     // The next act returns the tally to ink; the seams are the record's and stay
     await page.getByRole('gridcell', {name: 'Brandywine'}).click();
     await expect(tally).not.toHaveClass(/seed-library-landed/);
