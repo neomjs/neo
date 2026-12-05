@@ -1,7 +1,8 @@
 # Themes on Demand
 
-Offer your users twenty themes, and a window still downloads one. The theme it paints first loads at boot, and every
-other theme loads the first time somebody picks it. A switch never paints a theme whose sheets are still on the way.
+Offer your users twenty themes, and a window rendered in the browser still downloads one. The theme it paints first
+loads at boot, and every other theme loads the first time somebody picks it. A switch never paints a theme whose
+sheets are still on the way.
 
 This guide shows what a window loads at boot, what `theme` reports while a load runs, and how a switch waits for its
 sheets, inside one window or across several. [Styling and Theming](./StylingAndTheming.md) covers how you author a
@@ -58,7 +59,8 @@ flowchart TD
 5. The first configured theme.
 
 An explicit request outranks a stored choice, and both outrank the system preference. `Neo.main.addon.Stylesheet`
-stamps the start theme on the body and preloads its faces, so the first frame already wears the right theme.
+stamps the start theme on the body, so the first frame already wears the right theme. It also preloads the theme's
+faces, which starts their downloads before any stylesheet asks for them.
 
 ```json readonly
 {
@@ -72,17 +74,28 @@ component workbenches use it) widens what a link or a stored choice may name to 
 preference and the default still read your configured order, so a catalog page with a signature look keeps it.
 
 Your app's entry can start its main view in the same theme. `Neo.util.Theme#getStartTheme` returns the resolved start
-theme. When a loader left it unset, it resolves the theme from the config:
+theme. When a loader left it unset, it resolves the theme from the config. Pass it the config of the window that is
+booting: with a SharedWorker, every window's `onStart` runs in the same App Worker, whose own `Neo.config` is not that
+window's. `Neo.bootingWindowId` names the window while its `onStart` runs, and `Neo.windowConfigs` holds its config:
 
 ```javascript readonly
 import Viewport        from './Viewport.mjs';
 import {getStartTheme} from '../../src/util/Theme.mjs';
 
-export const onStart = () => Neo.app({
-    mainView: {module: Viewport, theme: getStartTheme(Neo.config)},
-    name    : 'MyApp'
-});
+export const onStart = () => {
+    const windowId = Neo.bootingWindowId,
+          config   = Neo.windowConfigs?.[windowId] || Neo.config;
+
+    return Neo.app({
+        mainView: {module: Viewport, theme: getStartTheme(config)},
+        name    : 'MyApp',
+        windowId
+    })
+};
 ```
+
+A popup whose link names a dark theme starts dark, even when the window that opened it is light.
+`apps/workstation/app.mjs` starts each of its windows this way.
 
 ### A window admits only what it paints
 
@@ -170,35 +183,46 @@ in and the request is still current. It resolves `false` once a later write supe
 fails. The caller loads first, starts the transition, and commits inside it:
 
 ```javascript readonly
-async switchTheme(theme, data) {
-    let me      = this,
-        request = ++me.themeRequest,
-        loaded  = false;
+class MyView extends Container {
+    #themeRequest = 0
 
-    try {
-        loaded = await me.loadTheme(theme)
-    } catch {
-        // The painted theme stays, and choosing the theme again retries its load
-    }
+    async switchTheme(theme, data) {
+        let me      = this,
+            request = ++me.#themeRequest,
+            loaded  = false;
 
-    if (!loaded || me.isDestroyed || request !== me.themeRequest) return;
+        try {
+            loaded = await me.loadTheme(theme)
+        } catch {
+            // The painted theme stays, and choosing the theme again retries its load
+        }
 
-    await Neo.main.DomAccess.startViewTransition({
-        delay   : 100,
-        reveal  : {x: data?.clientX, y: data?.clientY},
-        windowId: me.windowId
-    }).catch(() => {});
+        if (!loaded || me.isDestroyed || request !== me.#themeRequest) return;
 
-    if (!me.isDestroyed && request === me.themeRequest) {
-        me.theme = theme
+        if (!Neo.config.prefersReducedMotion && Neo.main.DomAccess?.startViewTransition) {
+            try {
+                await Neo.main.DomAccess.startViewTransition({
+                    delay   : 100,
+                    reveal  : {x: data?.clientX, y: data?.clientY},
+                    windowId: me.windowId
+                })
+            } catch {
+                // The theme still commits: motion is decoration
+            }
+        }
+
+        if (!me.isDestroyed && request === me.#themeRequest) {
+            me.theme = theme
+        }
     }
 }
 ```
 
 This is the shape `Neo.button.ThemeSwitcher#selectTheme`, the Portal's appearance menu and the Workstation's toggle
-share. `themeRequest` is a counter on your class: a click that lands while an earlier load is still running makes the
-earlier one stale. `ThemeSwitcher` skips the transition when the user prefers reduced motion. Without `reveal`
-coordinates, the transition cross-fades.
+share. `#themeRequest` starts at zero, and a click that lands while an earlier load is still running makes the earlier
+one stale, so only the latest choice commits. The transition runs only when the window can run one and the user has
+not asked for reduced motion. Without it, or when it fails, the theme commits directly. Without `reveal` coordinates,
+the transition cross-fades.
 
 ## One window, or every connected window
 
@@ -220,8 +244,9 @@ the missing sheets into fresh links.
 ## Faces and workspace themes
 
 **Faces follow the same rule.** The build records the faces each theme names in the map's `fonts` section. At boot,
-Main preloads the start theme's sans and display faces, so the first paint can use them without showing fallback text
-first. A monospaced face loads on its first use. A theme you switch to brings its faces with its sheets: its
+Main preloads the start theme's sans and display faces: their downloads start before any stylesheet asks for them.
+A preload starts the request early; it does not hold the first paint for the face. A monospaced face loads on its
+first use. A theme you switch to brings its faces with its sheets: its
 `@font-face` rules fetch each face when text first uses it.
 
 **A workspace theme loads like the Engine's.** A theme you create in your workspace, or one a package ships by
