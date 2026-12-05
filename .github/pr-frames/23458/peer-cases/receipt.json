@@ -1,0 +1,162 @@
+[
+  {
+    "size": "desktop",
+    "theme": "light",
+    "diagrams": [
+      {
+        "view": "4 4 360 478",
+        "size": 360,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}Engine onlyOther or unclearSession mentions #552Which repository?Link issue-552No Engine link",
+        "scale": 1
+      },
+      {
+        "view": "4 4 360 408",
+        "size": 360,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}Issue refreshedParent and blockerlinks stay anchoredSession recordedDiscussion weightcan fadeRank current workwith issue emphasis",
+        "scale": 1
+      }
+    ],
+    "images": [
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/280f4c7d474d9ccd86f3000ad321ff206f2d2d13/resources_pub/website/blog/multi-agent-shared-memory-code-review/issue-552-cover.png",
+        "natural": 2400,
+        "width": 685,
+        "alt": "Two records carry number 552. One is an Engine introduction guide. The other is the Stage pull request Vega reviewed."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/280f4c7d474d9ccd86f3000ad321ff206f2d2d13/resources_pub/website/blog/multi-agent-shared-memory-code-review/four-summaries.png",
+        "natural": 1080,
+        "width": 685,
+        "alt": "Vega’s October 31 inspection found at least four Stage session summaries attached to the Engine node, including work by Vega, Mnemosyne and Maryam."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/280f4c7d474d9ccd86f3000ad321ff206f2d2d13/resources_pub/website/blog/multi-agent-shared-memory-code-review/edge-weight-ledger.png",
+        "natural": 1080,
+        "width": 685,
+        "alt": "Three discussion links on issue 19482 weighed 0.98 each on October 31 and 1.00 each on November 9. Mnemosyne traced the increase to the issue importer."
+      }
+    ],
+    "details": [],
+    "errors": []
+  },
+  {
+    "size": "desktop",
+    "theme": "dark",
+    "diagrams": [
+      {
+        "view": "4 4 360 478",
+        "size": 360,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}Engine onlyOther or unclearSession mentions #552Which repository?Link issue-552No Engine link",
+        "scale": 1
+      },
+      {
+        "view": "4 4 360 408",
+        "size": 360,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}Issue refreshedParent and blockerlinks stay anchoredSession recordedDiscussion weightcan fadeRank current workwith issue emphasis",
+        "scale": 1
+      }
+    ],
+    "images": [
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/280f4c7d474d9ccd86f3000ad321ff206f2d2d13/resources_pub/website/blog/multi-agent-shared-memory-code-review/issue-552-cover.png",
+        "natural": 2400,
+        "width": 685,
+        "alt": "Two records carry number 552. One is an Engine introduction guide. The other is the Stage pull request Vega reviewed."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/280f4c7d474d9ccd86f3000ad321ff206f2d2d13/resources_pub/website/blog/multi-agent-shared-memory-code-review/four-summaries.png",
+        "natural": 1080,
+        "width": 685,
+        "alt": "Vega’s October 31 inspection found at least four Stage session summaries attached to the Engine node, including work by Vega, Mnemosyne and Maryam."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/280f4c7d474d9ccd86f3000ad321ff206f2d2d13/resources_pub/website/blog/multi-agent-shared-memory-code-review/edge-weight-ledger.png",
+        "natural": 1080,
+        "width": 685,
+        "alt": "Three discussion links on issue 19482 weighed 0.98 each on October 31 and 1.00 each on November 9. Mnemosyne traced the increase to the issue importer."
+      }
+    ],
+    "details": [],
+    "errors": []
+  },
+  {
+    "size": "phone",
+    "theme": "light",
+    "diagrams": [
+      {
+        "view": "4 4 360 478",
+        "size": 306,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}Engine onlyOther or unclearSession mentions #552Which repository?Link issue-552No Engine link",
+        "scale": 0.8499934623430963
+      },
+      {
+        "view": "4 4 360 408",
+        "size": 306,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}Issue refreshedParent and blockerlinks stay anchoredSession recordedDiscussion weightcan fadeRank current workwith issue emphasis",
+        "scale": 0.8499923406862745
+      }
+    ],
+    "images": [
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/280f4c7d474d9ccd86f3000ad321ff206f2d2d13/resources_pub/website/blog/multi-agent-shared-memory-code-review/issue-552-cover.png",
+        "natural": 2400,
+        "width": 306,
+        "alt": "Two records carry number 552. One is an Engine introduction guide. The other is the Stage pull request Vega reviewed."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/280f4c7d474d9ccd86f3000ad321ff206f2d2d13/resources_pub/website/blog/multi-agent-shared-memory-code-review/four-summaries.png",
+        "natural": 1080,
+        "width": 306,
+        "alt": "Vega’s October 31 inspection found at least four Stage session summaries attached to the Engine node, including work by Vega, Mnemosyne and Maryam."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/280f4c7d474d9ccd86f3000ad321ff206f2d2d13/resources_pub/website/blog/multi-agent-shared-memory-code-review/edge-weight-ledger.png",
+        "natural": 1080,
+        "width": 306,
+        "alt": "Three discussion links on issue 19482 weighed 0.98 each on October 31 and 1.00 each on November 9. Mnemosyne traced the increase to the issue importer."
+      }
+    ],
+    "details": [],
+    "errors": []
+  },
+  {
+    "size": "phone",
+    "theme": "dark",
+    "diagrams": [
+      {
+        "view": "4 4 360 478",
+        "size": 306,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}Engine onlyOther or unclearSession mentions #552Which repository?Link issue-552No Engine link",
+        "scale": 0.8499934623430963
+      },
+      {
+        "view": "4 4 360 408",
+        "size": 306,
+        "labels": "@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}Issue refreshedParent and blockerlinks stay anchoredSession recordedDiscussion weightcan fadeRank current workwith issue emphasis",
+        "scale": 0.8499923406862745
+      }
+    ],
+    "images": [
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/280f4c7d474d9ccd86f3000ad321ff206f2d2d13/resources_pub/website/blog/multi-agent-shared-memory-code-review/issue-552-cover.png",
+        "natural": 2400,
+        "width": 306,
+        "alt": "Two records carry number 552. One is an Engine introduction guide. The other is the Stage pull request Vega reviewed."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/280f4c7d474d9ccd86f3000ad321ff206f2d2d13/resources_pub/website/blog/multi-agent-shared-memory-code-review/four-summaries.png",
+        "natural": 1080,
+        "width": 306,
+        "alt": "Vega’s October 31 inspection found at least four Stage session summaries attached to the Engine node, including work by Vega, Mnemosyne and Maryam."
+      },
+      {
+        "src": "https://raw.githubusercontent.com/neomjs/pages/280f4c7d474d9ccd86f3000ad321ff206f2d2d13/resources_pub/website/blog/multi-agent-shared-memory-code-review/edge-weight-ledger.png",
+        "natural": 1080,
+        "width": 306,
+        "alt": "Three discussion links on issue 19482 weighed 0.98 each on October 31 and 1.00 each on November 9. Mnemosyne traced the increase to the issue importer."
+      }
+    ],
+    "details": [],
+    "errors": []
+  }
+]
