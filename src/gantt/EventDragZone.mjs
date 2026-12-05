@@ -1,5 +1,6 @@
 import EventDragZone   from '../timeline/draggable/EventDragZone.mjs';
 import Component       from '../component/Base.mjs';
+import DependencyLayer from './DependencyLayer.mjs';
 import VDom            from '../util/VDom.mjs';
 
 /**
@@ -281,7 +282,8 @@ class GanttEventDragZone extends EventDragZone {
             offset = parseFloat(style.left);
 
         if (me.eventRecord?.milestone && me.eventRecord.isLeaf !== false) {
-            let half = me.owner.dependencyLayer.constructor.milestoneHalfSize(me.owner.rowHeight),
+            let half = me.owner?.dependencyLayer?.constructor?.milestoneHalfSize?.(me.owner?.rowHeight)
+                    ?? DependencyLayer.milestoneHalfSize(me.owner?.rowHeight),
                 size = half * 2,
                 left = me.rtl ? me.trackOrigin - offset - half : me.trackOrigin + offset - half;
 
