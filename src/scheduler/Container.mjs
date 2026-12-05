@@ -1207,6 +1207,18 @@ class Container extends GridContainer {
             return
         }
 
+        // #23399: resolve the unscheduled task from the empty neo-draggable track
+        if (!barNode && !record) {
+            const rowId = typeof trackNode.id === 'string' && trackNode.id.endsWith('__track')
+                ? trackNode.id.slice(0, -'__track'.length)
+                : null;
+            const rowComp = rowId && globalThis.Neo?.getComponent?.(rowId);
+            record = me.resolveEventRecord(rowComp?.record ?? rowComp?.data?.record);
+            if (!record) {
+                return
+            }
+        }
+
         const zone    = me.ensureEventDragZone();
         const gesture = me.getBarDragContext(zone, path, record);
         if (!gesture) return;
