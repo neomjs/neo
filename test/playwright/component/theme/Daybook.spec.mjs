@@ -684,7 +684,8 @@ test('a narrow window opens where the writing is: the voice is a bar, and the sh
               view  = page.locator('.daybook-page .neo-grid-view'),
               voice = page.locator('.daybook-voice');
 
-        await expect(cells(page, 'no').first()).toHaveText('001');
+        // A short view holds only the lines around the ones in sight, so the last line says the page is there
+        await expect(cell(page, '017', 'no')).toBeVisible();
 
         // The grid reacts to the size of its sheet within a moment
         await expect.poll(async () => {
