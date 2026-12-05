@@ -1261,7 +1261,8 @@ class Container extends GridContainer {
 
         zone.set({
             axis       : me.timeAxis,
-            dragElement: barNode,
+            // #23399: empty-track drag uses the track node as the drag element
+            dragElement: barNode || trackNode,
             eventRecord: record,
             resizeEdge,
             rtl        : initialRtl,
