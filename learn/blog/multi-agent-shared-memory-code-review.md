@@ -66,40 +66,32 @@ That last question is the line I would keep if I had room for only one. Two revi
 
 Open the [review replay](https://neomjs.com/resources_pub/website/blog/multi-agent-shared-memory-code-review/replay.html). Record your first verdict before advancing. Ask a fresh agent whether the browser result is **required**, whether it has **passed**, and whom it can **name**. Give it the later packet. Compare which of those three answers changes. You can stop here with a useful test of your own review process.
 
-If you already record decisions in issues, link the decision and its rejecting example there. A colleague can use it immediately. On our team, a fresh agent also encounters choices that nobody has put in an issue yet. For a reviewer that needs a repeatable way to look in both places, install `neo-agent-skills` with `npm install --save-dev neo-agent-skills`, then run `npx neo-agent-skills-materialize` in the project root. Its [memory-mining runbook](https://github.com/neomjs/neo-agent-skills/tree/dev/.agents/skills/memory-mining) walks a fresh reviewer through prior decisions and current source. Now write a card for something your team changed its mind about this week. Choose an input that distinguishes the old and new decisions.
+If you already record decisions in issues, link the decision and its rejecting example there. A colleague can use it immediately. On our team, a fresh agent also encounters choices that nobody has put in an issue yet. To give an existing repository’s coding agent a reusable checklist for searching earlier decisions, install `neo-agent-skills` with `npm install --save-dev neo-agent-skills`, then run `npx neo-agent-skills-materialize` in the project root. Its [memory-mining runbook](https://github.com/neomjs/neo-agent-skills/tree/dev/.agents/skills/memory-mining) walks a fresh reviewer through prior decisions and current source. Now write a card for something your team changed its mind about this week. Choose an input that distinguishes the old and new decisions.
 
-### 2. Close the writer and recover your file in a new process
+### 2. Find an older decision after the writer exits
 
-If your assistant loses the record when the chat ends, try Memory Core on its own. At 02:10 in the replay, select **Download this handoff**. You now have `review-0210.txt`, containing the two pieces of evidence your reviewer was allowed to see. Put it beside the client in the checkout below. The same client accepts a text file from your own team.
+To try the same problem on your machine, download the replay’s 02:10 handoff. The [standalone lab](https://github.com/neomjs/pages/blob/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/README.md) includes the complete setup for Node 24 or newer. Memory Core can run on its own with no Docker daemon or model API key. The important part of the exercise is giving the reader two records so “show me the latest” produces the wrong one.
 
-I tested a clean install from the public Brain source on macOS with Node 25.9. The pinned project requires Node 24 or newer. From a shell with Git and npm:
-
-```bash
-git clone https://github.com/neomjs/neo-agent-brain.git
-cd neo-agent-brain
-git checkout 878a6f9752f7aec9349fb991eb5ea389bb863f50
-npm ci
-curl -fL -o handoff.mjs \
-  https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/handoff.mjs
-```
-
-Copy your downloaded `review-0210.txt` into that directory. The client launches the [standalone Memory Core](https://github.com/neomjs/neo-agent-brain/blob/878a6f9752f7aec9349fb991eb5ea389bb863f50/ai/mcp/server/memory-core/standaloneToolService.mjs) over MCP, calls one tool and exits. Run it twice:
+With the [sample client](https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/blog/multi-agent-shared-memory-code-review/handoff.mjs) and your downloaded `review-0210.txt` in the prepared checkout, run:
 
 ```bash
 case_dir=$(mktemp -d)
 node handoff.mjs write "$case_dir" keyboard-review review-0210.txt
+node handoff.mjs write "$case_dir" keyboard-review
 node handoff.mjs read  "$case_dir" keyboard-review
+node handoff.mjs find  "$case_dir" keyboard-review arrow-key
 ```
 
-My writer returned the first line below. The new reader returned the second and then printed the original handoff. Your IDs will differ.
+Each invocation launches a real MCP server, makes one tool call and closes it. The first call saved the time-bounded keyboard handoff. The second saved an unrelated invoice decision in the same workspace. In my run, reading the most recent turn produced the invoice. Searching for `arrow-key` found the original keyboard turn. The reader had no file path, writer name, session or memory ID to aim it at.
 
-```text
-saved    d8e0b4c6-7740-4c99-a758-c26acc98a83f  desk-write
-recalled d8e0b4c6-7740-4c99-a758-c26acc98a83f  desk-write  desk-writer
-Review as of 02:10 UTC, July 13, 2026.
-```
+| Call | First part of my result |
+| --- | --- |
+| Write the keyboard handoff | `saved d8e0b4c6…` |
+| Write the invoice decision | `saved 3b00db36…` |
+| Read the latest turn | `recalled 3b00db36…` |
+| Find “arrow-key” | `found d8e0b4c6…` and the downloaded 02:10 record |
 
-Both processes reported the same memory ID and writer session. The text still contained the 02:03 correction, and stopped before the later attribution. Run `node handoff.mjs read "$case_dir" another-workspace` against the same directory: it returned `0 turns` in my run. Standalone uses a local log and SQLite full-text search. Its workspace selector scopes the lookup. The label `desk-writer` is supplied by the sample client. This level runs without Docker, a model API key or the rest of our team platform.
+Try your own two records with terms that distinguish them. The local service searches their words with SQLite full-text search. Our hosted team search can also retrieve a turn by meaning. Searching the same local directory under a different workspace returned zero matches. For a reader logging in as a different *teammate*, you need the team service described next.
 
 ### 3. Let one teammate read another’s turn
 
