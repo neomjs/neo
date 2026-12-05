@@ -484,7 +484,7 @@ the header label follows without any per-column config.
 
 ## Value Typeface and Per-Column Fonts
 
-Grid data cells read `font-family: var(--neo-grid-cell-font-family)` from `resources/css/src/grid/Body.css`, bound to `inherit` in `theme-base/grid/Body.css` so grids preserve their surrounding container or theme typography by default. Setting `--neo-grid-cell-font-family: var(--neo-font-family-mono)` in a theme switches record text across the grid body while `.neo-grid-header-button` labels, `Neo.grid.column.Icon` glyphs, and `Neo.grid.column.Component` controls (such as `Neo.button.Base` or `Neo.component.StatusBadge`) keep their own configured fonts.
+Grid data cells read `font-family: var(--neo-grid-cell-font-family)` from `resources/css/src/grid/Body.css`, bound to `inherit` in `theme-base/grid/Body.css` so grids preserve their surrounding container or theme typography by default. Setting `--neo-grid-cell-font-family: var(--neo-font-family-mono)` in a theme switches record text across the grid body while `.neo-grid-header-button` labels, `Neo.grid.column.Icon` glyphs, and `Neo.grid.column.Component` controls (such as `Neo.button.Base` or `Neo.component.StatusBadge`) keep their own configured fonts. A header button reads its face from `--neo-grid-header-button-font-family`, bound to `inherit` in `theme-base/grid/header/Button.css`: a header takes the face of its grid unless a theme sets the variable.
 
 When prose columns should remain proportional and only identifier, timestamp, or numeric columns should use monospace, scope `--neo-grid-cell-font-family` to chosen columns with `cellCls` on `Neo.grid.column.Base` (which accepts a class string, string array, or callback) or `[data-field]`:
 
