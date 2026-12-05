@@ -65,7 +65,13 @@ test.describe('Neo.grid.ScrollManager routes hover-sync suspend and resume to it
                 headerToolbar      : null,
                 horizontalScrollbar: null,
                 syncBodies()       {},
-                view               : {id: 'hover-sync-routing-view', reconcileScrollTop: scrollTop => scrollTop, setBodiesScrolling() {}}
+                view               : {
+                    id                : 'hover-sync-routing-view',
+                    reconcileScrollTop: scrollTop => scrollTop,
+                    scrollTop         : 0,
+                    setBodiesScrolling() {},
+                    syncBodies()       {}
+                }
             };
 
         manager = Neo.create(ScrollManager, {appName: APP, gridBody, gridContainer, windowId: 'w2'});
