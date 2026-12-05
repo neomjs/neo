@@ -302,8 +302,9 @@ test('every mend keeps its seam in the ledger, and the last returned slip lands 
     await page.getByRole('gridcell', {name: 'Brandywine'}).hover();
     await expect(label).toHaveCount(0);
 
-    // Nothing is left to open, so the button for it is gone rather than greyed
+    // Nothing is left to open, so the button for it is gone rather than greyed, and the rule drops its instruction
     await expect(page.getByRole('button', {name: 'Next returned slip'})).toBeHidden();
+    await expect(page.locator('.seed-library-rule-act')).toBeHidden();
 
     // The last returned slip to land lands the morning's work: the tally reads in the success role with it
     await expect(tally).toHaveText('Every slip is mended and on the shelves: 39 deposits.');

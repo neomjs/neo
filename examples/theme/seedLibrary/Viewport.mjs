@@ -55,7 +55,8 @@ class Viewport extends BaseViewport {
                     text  : 'Seed Library'
                 }, {
                     module: Component,
-                    cls   : ['seed-library-rule'],
+                    // The instruction leaves once no slip waits for a mend, as the button that opens one does
+                    bind  : {cls: data => data.returned ? ['seed-library-rule'] : ['seed-library-rule', 'seed-library-rule-done']},
                     // The key, then the instruction, which a short window drops to keep the slip's actions in view
                     vdom  : {cn: [
                         {tag: 'span', text: 'Colour is kept for what happens: a mend stays gold, and a deposit lands in green.'},

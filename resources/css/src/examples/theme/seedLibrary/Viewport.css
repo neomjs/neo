@@ -48,6 +48,10 @@
         line-height: 1.45;
         margin-top: 10px;
         max-width: 460px;
+
+        &.seed-library-rule-done .seed-library-rule-act {
+            display: none;
+        }
     }
 
     .seed-library-desk {
