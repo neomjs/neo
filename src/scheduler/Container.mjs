@@ -1237,6 +1237,28 @@ class Container extends GridContainer {
         }
 
         const zone    = me.ensureEventDragZone();
+        // #23399: cancel must clear provisional dates and leave the task unscheduled
+        if (!barNode) {
+            zone._clearDatesOnCancel = {startField: me.startDateField, endField: me.endDateField};
+            if (!zone._neo23399ClearHook) {
+                zone._neo23399ClearHook = true;
+                const prevCancel = zone.onDragCancel.bind(zone);
+                zone.onDragCancel = function(data={}) {
+                    const clear = this._clearDatesOnCancel;
+                    const record = this.eventRecord;
+                    this._clearDatesOnCancel = null;
+                    if (clear && record) {
+                        const updates = {[clear.startField]: null, [clear.endField]: null};
+                        if (typeof record.set === 'function') {
+                            record.set(updates)
+                        } else {
+                            Object.assign(record, updates)
+                        }
+                    }
+                    return prevCancel(data)
+                }
+            }
+        }
         const gesture = me.getBarDragContext(zone, path, record);
         if (!gesture) return;
 
