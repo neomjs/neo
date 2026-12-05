@@ -11,6 +11,7 @@
     --neo-grid-header-button-color-hover             : var(--neo-color-text-default);
     --neo-grid-header-button-drag-over-background-color: var(--neo-color-background-success-subtle);
     --neo-grid-header-button-drag-over-background-image: none;
+    --neo-grid-header-button-font-family             : inherit;
     --neo-grid-header-button-font-size               : var(--neo-font-size-caption);
     --neo-grid-header-button-font-weight             : var(--neo-font-weight-semibold);
     --neo-grid-header-button-glyph-color             : var(--neo-color-text-muted);

@@ -360,7 +360,7 @@ Specs of this kind have a blind side, and the scene's review found it. A reader 
 
 ## Step 6: Bring Your Own Record
 
-The engine's two classes hold no data and no colour. A consumer names three things: where the record comes from (`recordUrl`, or a `record` object), the palette per theme (`look`), and the statement. The Portal's whole part is [a subclass of some sixty lines](../../../apps/portal/view/home/parts/hero/Canvas.mjs), most of them colours.
+The engine's two classes hold no data and no colour. A consumer names three things: where the record comes from (`recordUrl`, or a `record` object), the fallback palette per theme (`look`), and the statement. In the Portal, the hero takes its colours from the theme sheet first and uses `look` as the fallback. The Portal's whole part is [a subclass of some sixty lines](../../../apps/portal/view/home/parts/hero/Canvas.mjs), most of them colours.
 
 The Portal's record is written by a build script from a repository's merged pull requests:
 

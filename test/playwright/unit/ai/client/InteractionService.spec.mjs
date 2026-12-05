@@ -69,6 +69,38 @@ test.describe('Neo.ai.client.InteractionService', () => {
         })).resolves.toBe(true)
     });
 
+    test('dispatch reaches EventSimulator through the window\'s addon memo, never a per-event import', async () => {
+        const originalGetAddon = Neo.currentWorker.getAddon,
+              calls            = [],
+              simulator        = {
+                  async dispatch({type, windowId}) {
+                      calls.push(['dispatch', type, windowId]);
+                      return true
+                  }
+              };
+
+        Neo.Main.importAddon          = async ({name}) => calls.push(['import', name]);
+        Neo.main.addon.EventSimulator = simulator;
+        Neo.currentWorker.getAddon    = async (name, windowId) => {
+            calls.push(['getAddon', name, windowId]);
+            return simulator
+        };
+
+        try {
+            for (const type of ['mousedown', 'mousemove', 'mouseup']) {
+                await expect(InteractionService.prototype.dispatch.call({}, {id: 'source', options: {}, type, windowId: 'popup'}))
+                    .resolves.toBe(true)
+            }
+
+            expect(calls).toEqual(['mousedown', 'mousemove', 'mouseup'].flatMap(type => [
+                ['getAddon', 'EventSimulator', 'popup'],
+                ['dispatch', type, 'popup']
+            ]))
+        } finally {
+            Neo.currentWorker.getAddon = originalGetAddon
+        }
+    });
+
     test('Client registration routes drag and gesture through the InteractionService', () => {
         const
             map     = {get_window: {}},

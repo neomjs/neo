@@ -1,5 +1,6 @@
 import {isDescriptor, mergeFrom} from '../core/ConfigSymbols.mjs';
 import Button                    from '../button/Base.mjs';
+import Catalog                   from '../localization/Catalog.mjs';
 import Component                 from '../component/Base.mjs';
 import Container                 from '../container/Base.mjs';
 import DateUtil                  from '../util/Date.mjs';
@@ -12,6 +13,17 @@ import StateProvider             from '../state/Provider.mjs';
  * @extends Neo.container.Base
  */
 class RangeSelector extends Container {
+    /**
+     * English defaults for the range group and its calendar navigation.
+     * @member {Object} i18n
+     * @static
+     */
+    static i18n = {
+        'neo.date.rangeSelector.label'   : {default: 'Date range', context: 'Accessible name for the range selector'},
+        'neo.date.rangeSelector.previous': {default: 'Previous month', context: 'Move the displayed calendar back a month'},
+        'neo.date.rangeSelector.next'    : {default: 'Next month', context: 'Move the displayed calendar forward a month'}
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.date.RangeSelector'
@@ -70,8 +82,8 @@ class RangeSelector extends Container {
                     flex  : 'none',
                     layout: {ntype: 'hbox', align: 'center', wrap: 'wrap'},
                     items : {
-                        previous: {module: Button, handler: 'up.onPreviousMonth', text: 'Previous month'},
-                        next    : {module: Button, handler: 'up.onNextMonth',     text: 'Next month'}
+                        previous: {module: Button, handler: 'up.onPreviousMonth'},
+                        next    : {module: Button, handler: 'up.onNextMonth'}
                     }
                 },
                 months: {
@@ -132,11 +144,16 @@ class RangeSelector extends Container {
             UP      : 'onDayKey'
         },
         /**
-         * Locale for month, weekday and accessible day names.
-         * @member {String} locale_='en-US'
+         * Explicit locale for calendar dates. Null follows the owning locale provider, or en-US when unattached.
+         * @member {String|null} locale_=null
          * @reactive
          */
-        locale_: 'en-US',
+        locale_: null,
+        /**
+         * @member {Boolean} localized=true
+         * @reactive
+         */
+        localized: true,
         /**
          * Presentation overrides merged onto each month grid.
          * @member {Object|null} monthGridConfig_=null
@@ -191,7 +208,7 @@ class RangeSelector extends Container {
         /**
          * @member {Object} _vdom
          */
-        _vdom: {'aria-label': 'Date range', cn: []}
+        _vdom: {cn: []}
     }
 
     /**
@@ -217,6 +234,13 @@ class RangeSelector extends Container {
      * @protected
      */
     dayFormatter = null
+
+    /**
+     * Last captions written by the selector, used to preserve consumer customizations.
+     * @member {Object} localeLabels
+     * @protected
+     */
+    localeLabels = {}
 
     /**
      * @member {Intl.DateTimeFormat|null} monthFormatter=null
@@ -383,11 +407,12 @@ class RangeSelector extends Container {
      * @protected
      */
     createFormatters() {
-        let me = this;
+        let me     = this,
+            locale = me.locale ?? me.getLocaleProvider()?.getLocale() ?? 'en-US';
 
-        me.dayFormatter     = new Intl.DateTimeFormat(me.locale, {dateStyle: 'full'});
-        me.monthFormatter   = new Intl.DateTimeFormat(me.locale, {month: 'long', year: 'numeric'});
-        me.weekdayFormatter = new Intl.DateTimeFormat(me.locale, {weekday: 'short'})
+        me.dayFormatter     = new Intl.DateTimeFormat(locale, {dateStyle: 'full'});
+        me.monthFormatter   = new Intl.DateTimeFormat(locale, {month: 'long', year: 'numeric'});
+        me.weekdayFormatter = new Intl.DateTimeFormat(locale, {weekday: 'short'})
     }
 
     /**
@@ -437,8 +462,28 @@ class RangeSelector extends Container {
 
         me.activeDate = DateUtil.convertToyyyymmdd(date);
         me.firstMonth = me.shiftMonth(date, 0, 1);
+        me.syncLocaleText();
         me.createFormatters();
         me.syncMonths()
+    }
+
+    /**
+     * @summary Refreshes captions, inherited date formats and the month grids' boundary overrides.
+     * @param {Object} payload Locale-provider notification.
+     * @protected
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+        let me = this;
+
+        if (me.isConstructed) {
+            me.syncLocaleText();
+
+            if (me.locale == null && ['locale', 'owner', 'parent'].includes(payload.reason)) {
+                me.createFormatters();
+                me.syncMonths()
+            }
+        }
     }
 
     /**
@@ -682,6 +727,38 @@ class RangeSelector extends Container {
     }
 
     /**
+     * @summary Updates only captions still owned by the selector, leaving custom labels and bindings in control.
+     * @protected
+     */
+    syncLocaleText() {
+        const me       = this,
+              previous = me.localeLabels,
+              nav      = me.getItem('navigation');
+
+        if (me.vdom['aria-label'] === previous.label) {
+            previous.label = me.t('neo.date.rangeSelector.label');
+            me.changeVdomRootKey('aria-label', previous.label)
+        }
+
+        for (const key of ['previous', 'next']) {
+            const button = nav?.getItem(key);
+
+            if (button && !button.bind?.text && button.text === (previous[key] ?? null)) {
+                previous[key] = me.t('neo.date.rangeSelector.' + key);
+                button.text = previous[key]
+            }
+        }
+
+        for (const key of ['firstGrid', 'secondGrid']) {
+            const grid = me.getReference(key);
+
+            if (grid) {
+                grid.rangeI18nOverrides = me.i18nOverrides
+            }
+        }
+    }
+
+    /**
      * @summary Supplies both month grids from the same draft, committed range and focus snapshot.
      * @protected
      */
@@ -715,4 +792,5 @@ class RangeSelector extends Container {
     }
 }
 
+Catalog.registerDefaults(RangeSelector.i18n, 'Neo.date.RangeSelector');
 export default Neo.setupClass(RangeSelector);

@@ -9,6 +9,7 @@
     display         : flex;
     flex-direction  : row;
     flex-shrink     : 0;
+    font-family     : var(--neo-grid-header-button-font-family); /* a button takes the user agent's face unless told */
     font-size       : var(--neo-grid-header-button-font-size);
     font-weight     : var(--neo-grid-header-button-font-weight);
     height          : 29px; /* Webkit => Safari can not handle 100% */
