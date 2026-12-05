@@ -35,7 +35,7 @@ class ThreadGridBody extends GridBody {
      * @protected
      */
     afterSetClock(value, oldValue) {
-        oldValue !== undefined && this.createViewData(false, true)
+        oldValue !== undefined && this.view?.createViewData(false, true)
     }
 
     /**
