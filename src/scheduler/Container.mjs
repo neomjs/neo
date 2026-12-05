@@ -1264,7 +1264,8 @@ class Container extends GridContainer {
             // #23399: empty-track drag uses the track node as the drag element
             dragElement: barNode || trackNode,
             eventRecord: record,
-            resizeEdge,
+            // #23399: empty-track drag-create resizes from the end edge (createEdge)
+            resizeEdge: barNode ? resizeEdge : 'end',
             rtl        : initialRtl,
             store      : me.getTimelineRecordStore(),
             trackOrigin: computeOrigin(initialRtl)
