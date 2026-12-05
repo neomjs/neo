@@ -78,6 +78,14 @@ class Container extends SchedulerContainer {
          */
         barMarginPct: 14,
         /**
+         * Config passed to the bar tooltip singleton. Set to `false` to disable bar tooltips entirely.
+         * Any key overrides the default; set `renderer` to a function `(task) => String|DOMString` to replace
+         * the built-in title / dates / progress layout.
+         * @member {Object|Boolean} barTooltip_={}
+         * @reactive
+         */
+        barTooltip_: {},
+        /**
          * @member {String[]} baseCls=['neo-gantt','neo-grid-container']
          * @protected
          */
@@ -154,14 +162,6 @@ class Container extends SchedulerContainer {
                 tooltipProgress     : 'Progress'
             }
         },
-        /**
-         * Config passed to the bar tooltip singleton. Set to `false` to disable bar tooltips entirely.
-         * Any key overrides the default; set `renderer` to a function `(task) => String|DOMString` to replace
-         * the built-in title / dates / progress layout.
-         * @member {Object|Boolean} barTooltip_={}
-         * @reactive
-         */
-        barTooltip_: {},
         /**
          * Minimum visible width for a task bar.
          * @member {Number} minBarWidthPx=6
@@ -1116,21 +1116,21 @@ class Container extends SchedulerContainer {
      * @protected
      */
     onBarTooltipTargetOver(data, renderer) {
-        let me        = this,
-            tooltip   = me.#barTooltip,
-            eventId   = data?.currentTarget?.dataset?.eventId;
+        let me      = this,
+            tooltip = me.#barTooltip,
+            eventId = data?.currentTarget?.dataset?.eventId;
 
         if (!tooltip || !eventId) return;
 
-        let task       = me.store?.getAt(eventId) ?? me.store?.get(eventId),
-            labels     = me.labels;
+        let task   = me.store?.getAt(eventId) ?? me.store?.get(eventId),
+            labels = me.labels;
 
         if (!task) return;
 
-        let title    = task[me.nameField ?? 'name'] ?? '',
-            start    = task[me.startDateField ?? 'startDate'],
-            end      = task[me.endDateField   ?? 'endDate'],
-            progress = task.percentDone ?? 0,
+        let title       = task[me.nameField ?? 'name'] ?? '',
+            start       = task[me.startDateField ?? 'startDate'],
+            end         = task[me.endDateField   ?? 'endDate'],
+            progress    = task.percentDone ?? 0,
             isMilestone = task.milestone;
 
         let html;
