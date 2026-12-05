@@ -706,4 +706,494 @@ test.describe('Grid value and picker option typeface hooks', () => {
             expect(fonts.cellFont).toBe(fonts.hostFont)
         })
     }
+
+    for (const scheme of [
+        {expectedScheme: 'light', themeCls: 'neo-theme-hooks-light', baseTheme: 'neo-theme-neo-light'},
+        {expectedScheme: 'dark',  themeCls: 'neo-theme-hooks-dark',  baseTheme: 'neo-theme-neo-dark'}
+    ]) {
+        test(`${scheme.expectedScheme} scheme: list, tree, table, placeholder, timeline caption, and scheduler row header hooks apply independently without leaking`, async ({page}) => {
+            await page.setViewportSize({width: 1400, height: 1200});
+            await page.evaluate(async () => {
+                if (document.getElementById('component-hooks-test-themes')) {
+                    return
+                }
+
+                const rolesCss = await fetch('/dist/development/css/theme-neo/Global.css').then(r => r.text());
+
+                const retarget = css => css
+                    .replaceAll('neo-theme-neo-light', 'neo-theme-hooks-light')
+                    .replaceAll('neo-theme-neo-dark',  'neo-theme-hooks-dark');
+
+                const style = document.createElement('style');
+                style.id          = 'component-hooks-test-themes';
+                style.textContent = [
+                    retarget(rolesCss),
+                    `@layer neo.theme {
+                        .neo-theme-hooks-light,
+                        .neo-theme-hooks-dark {
+                            --neo-combobox-option-font-family            : var(--neo-font-family-sans);
+                            --neo-grid-cell-font-family                  : var(--neo-font-family-mono);
+                            --neo-list-item-border-bottom                : 1px solid rgb(128 128 128);
+                            --neo-list-item-font-family                  : var(--neo-font-family-mono);
+                            --neo-scheduler-row-header-font-family       : var(--neo-font-family-sans);
+                            --neo-table-container-cell-font-family       : var(--neo-font-family-mono);
+                            --neo-textfield-input-font-family            : var(--neo-font-family-mono);
+                            --neo-textfield-input-placeholder-font-family: var(--neo-font-family-sans);
+                            --neo-timeline-bar-label-font-family         : var(--neo-font-family-sans);
+                        }
+                    }`,
+                    `.mono-table-header-scope {
+                        --neo-table-header-button-font-family: var(--neo-font-family-mono);
+                    }`,
+                    `.grid-fallback-scheduler-scope {
+                        --neo-scheduler-row-header-font-family: var(--neo-grid-cell-font-family);
+                        --neo-timeline-bar-label-font-family  : var(--neo-grid-cell-font-family);
+                    }`
+                ].join('\n');
+
+                document.head.appendChild(style)
+            });
+
+            const ids = await page.evaluate(async ({themeCls}) => {
+                const host = await Neo.worker.App.createNeoInstance({
+                    ntype   : 'container',
+                    cls     : [themeCls],
+                    flex    : 'none',
+                    layout  : {ntype: 'vbox', align: 'stretch'},
+                    parentId: 'component-test-viewport',
+                    style   : {gap: '10px', padding: '16px'},
+                    width   : 1000
+                });
+
+                const combo = await Neo.worker.App.createNeoInstance({
+                    importPath  : '../form/field/ComboBox.mjs',
+                    ntype       : 'combobox',
+                    displayField: 'name',
+                    editable    : false,
+                    labelText   : 'Combo',
+                    parentId    : host.id,
+                    valueField  : 'id',
+                    width       : 320,
+                    store       : {
+                        data : [{id: '1', name: 'Option One'}],
+                        model: {fields: [{name: 'id', type: 'String'}, {name: 'name', type: 'String'}]}
+                    }
+                });
+
+                const list = await Neo.worker.App.createNeoInstance({
+                    importPath  : '../list/Base.mjs',
+                    ntype       : 'list',
+                    displayField: 'name',
+                    height      : 72,
+                    parentId    : host.id,
+                    width       : 260,
+                    store       : {
+                        data : [{id: 'l1', name: 'List Alpha'}, {id: 'l2', name: 'List Beta'}],
+                        model: {fields: [{name: 'id', type: 'String'}, {name: 'name', type: 'String'}]}
+                    }
+                });
+
+                const tree = await Neo.worker.App.createNeoInstance({
+                    importPath: '../tree/List.mjs',
+                    ntype     : 'treelist',
+                    height    : 96,
+                    parentId  : host.id,
+                    width     : 260,
+                    store     : {
+                        keyProperty: 'id',
+                        model      : {fields: [{name: 'id'}, {name: 'parentId'}, {name: 'isLeaf'}, {name: 'collapsed'}, {name: 'name'}]},
+                        data       : [
+                            {id: 'f1', parentId: null, isLeaf: false, collapsed: false, name: 'Folder'},
+                            {id: 'c1', parentId: 'f1', isLeaf: true, name: 'Leaf'}
+                        ]
+                    }
+                });
+
+                const menuList = await Neo.worker.App.createNeoInstance({
+                    importPath  : '../menu/List.mjs',
+                    ntype       : 'menu-list',
+                    displayField: 'text',
+                    parentId    : host.id,
+                    items       : [{iconCls: 'fa fa-compass', text: 'Menu Item'}]
+                });
+
+                const table = await Neo.worker.App.createNeoInstance({
+                    importPath: '../table/Container.mjs',
+                    ntype     : 'table-container',
+                    height    : 120,
+                    parentId  : host.id,
+                    width     : 420,
+                    columns   : [
+                        {dataField: 'code', text: 'Header Code'},
+                        {dataField: 'role', text: 'Header Role'}
+                    ],
+                    store     : {
+                        keyProperty: 'id',
+                        model      : {fields: [{name: 'id'}, {name: 'code'}, {name: 'role'}]},
+                        data       : [{id: 't1', code: 'TBL-01', role: 'Row'}]
+                    }
+                });
+
+                const monoHeaderTable = await Neo.worker.App.createNeoInstance({
+                    importPath: '../table/Container.mjs',
+                    ntype     : 'table-container',
+                    cls       : ['mono-table-header-scope'],
+                    height    : 100,
+                    parentId  : host.id,
+                    width     : 420,
+                    columns   : [{dataField: 'code', text: 'Mono Header'}],
+                    store     : {
+                        keyProperty: 'id',
+                        model      : {fields: [{name: 'id'}, {name: 'code'}]},
+                        data       : [{id: 't2', code: 'TBL-02'}]
+                    }
+                });
+
+                const textField = await Neo.worker.App.createNeoInstance({
+                    importPath     : '../form/field/Text.mjs',
+                    ntype          : 'textfield',
+                    labelText      : 'Order',
+                    parentId       : host.id,
+                    placeholderText: 'Enter order code',
+                    width          : 360
+                });
+
+                const schedulerHost = await Neo.worker.App.createNeoInstance({
+                    ntype   : 'container',
+                    cls     : [themeCls],
+                    height  : 200,
+                    parentId: 'component-test-viewport',
+                    width   : 740
+                });
+
+                const scheduler = await Neo.worker.App.createNeoInstance({
+                    importPath     : '../scheduler/Container.mjs',
+                    ntype          : 'scheduler',
+                    height         : 180,
+                    parentId       : schedulerHost.id,
+                    width          : 720,
+                    timeAxis       : {start: '2024-07-22T08:00:00Z', end: '2024-07-22T18:00:00Z', timeZone: 'UTC', tickUnit: 'hour', tickStep: 2, pxPerMinute: .72},
+                    resourceColumns: [{dataField: 'name', text: 'Resource', width: 120, locked: 'start'}],
+                    store          : {
+                        keyProperty: 'id',
+                        model      : {fields: [{name: 'id'}, {name: 'name'}]},
+                        data       : [{id: 'r1', name: 'Studio A'}]
+                    },
+                    eventStore     : {
+                        data: [{id: 'e1', resourceId: 'r1', title: 'Cover shoot', startDate: '2024-07-22T08:00:00Z', endDate: '2024-07-22T12:00:00Z'}]
+                    }
+                });
+
+                const fallbackSchedulerHost = await Neo.worker.App.createNeoInstance({
+                    ntype   : 'container',
+                    cls     : [themeCls, 'grid-fallback-scheduler-scope'],
+                    height  : 200,
+                    parentId: 'component-test-viewport',
+                    width   : 740
+                });
+
+                const fallbackScheduler = await Neo.worker.App.createNeoInstance({
+                    importPath     : '../scheduler/Container.mjs',
+                    ntype          : 'scheduler',
+                    height         : 180,
+                    parentId       : fallbackSchedulerHost.id,
+                    width          : 720,
+                    timeAxis       : {start: '2024-07-22T08:00:00Z', end: '2024-07-22T18:00:00Z', timeZone: 'UTC', tickUnit: 'hour', tickStep: 2, pxPerMinute: .72},
+                    resourceColumns: [{dataField: 'name', text: 'Resource', width: 120, locked: 'start'}],
+                    store          : {
+                        keyProperty: 'id',
+                        model      : {fields: [{name: 'id'}, {name: 'name'}]},
+                        data       : [{id: 'r1', name: 'Studio B'}]
+                    },
+                    eventStore     : {
+                        data: [{id: 'e1', resourceId: 'r1', title: 'Fallback bar', startDate: '2024-07-22T08:00:00Z', endDate: '2024-07-22T12:00:00Z'}]
+                    }
+                });
+
+                return {
+                    comboId                : combo.id,
+                    fallbackSchedulerHostId: fallbackSchedulerHost.id,
+                    fallbackSchedulerId    : fallbackScheduler.id,
+                    hostId                 : host.id,
+                    listId                 : list.id,
+                    menuListId             : menuList.id,
+                    monoHeaderTableId      : monoHeaderTable.id,
+                    schedulerHostId        : schedulerHost.id,
+                    schedulerId            : scheduler.id,
+                    tableId                : table.id,
+                    textId                 : textField.id,
+                    treeId                 : tree.id
+                }
+            }, scheme);
+
+            rootIds.push(ids.hostId, ids.schedulerHostId, ids.fallbackSchedulerHostId);
+
+            await expect(page.locator(`#${ids.listId} .neo-list-item`).first()).toBeVisible();
+            await expect(page.locator(`#${ids.treeId} .neo-list-item`).first()).toBeVisible();
+            await expect(page.locator(`#${ids.tableId} td.neo-table-cell`).first()).toBeVisible();
+            await expect(page.locator(`#${ids.schedulerId} .neo-timeline-bar-label`).first()).toBeVisible();
+            await expect(page.locator(`#${ids.fallbackSchedulerId} .neo-timeline-bar-label`).first()).toBeVisible();
+
+            await page.locator(`#${ids.comboId} .neo-field-trigger.fa-caret-down`).click();
+            await expect(page.locator(`#${ids.comboId}__picker .neo-combobox-list .neo-list-item[role="option"]`)).toHaveCount(1);
+
+            const reading = await page.evaluate(ids => {
+                const listItem        = document.querySelector(`#${ids.listId} .neo-list-item`),
+                      treeItem        = document.querySelector(`#${ids.treeId} .neo-list-item`),
+                      menuItem        = document.querySelector(`#${ids.menuListId} .neo-list-item .neo-content`),
+                      comboOption     = document.querySelector(`#${ids.comboId}__picker .neo-combobox-list .neo-list-item[role="option"]`),
+                      tableCell       = document.querySelector(`#${ids.tableId} td.neo-table-cell`),
+                      tableHeader     = document.querySelector(`#${ids.tableId} .neo-table-header-button`),
+                      monoTableHeader = document.querySelector(`#${ids.monoHeaderTableId} .neo-table-header-button`),
+                      textInput       = document.querySelector(`#${ids.textId} input.neo-textfield-input`),
+                      barLabel        = document.querySelector(`#${ids.schedulerId} .neo-timeline-bar-label`),
+                      rowHeader       = document.querySelector(`#${ids.schedulerId} .neo-grid-cell.neo-locked-start`),
+                      fbBarLabel      = document.querySelector(`#${ids.fallbackSchedulerId} .neo-timeline-bar-label`),
+                      fbRowHeader     = document.querySelector(`#${ids.fallbackSchedulerId} .neo-grid-cell.neo-locked-start`);
+
+                const listCs = getComputedStyle(listItem),
+                      treeCs = getComputedStyle(treeItem);
+
+                return {
+                    barLabelFont        : getComputedStyle(barLabel).fontFamily,
+                    comboOptionFont     : getComputedStyle(comboOption).fontFamily,
+                    fallbackBarLabelFont: getComputedStyle(fbBarLabel).fontFamily,
+                    fallbackRowHdrFont  : getComputedStyle(fbRowHeader).fontFamily,
+                    listBorderStyle     : listCs.borderBottomStyle,
+                    listBorderWidth     : listCs.borderBottomWidth,
+                    listFont            : listCs.fontFamily,
+                    menuFont            : getComputedStyle(menuItem).fontFamily,
+                    monoTableHeaderFont : getComputedStyle(monoTableHeader).fontFamily,
+                    placeholderFont     : getComputedStyle(textInput, '::placeholder').fontFamily,
+                    rowHeaderFont       : getComputedStyle(rowHeader).fontFamily,
+                    tableCellFont       : getComputedStyle(tableCell).fontFamily,
+                    tableHeaderFont     : getComputedStyle(tableHeader).fontFamily,
+                    textInputFont       : getComputedStyle(textInput).fontFamily,
+                    treeBorderStyle     : treeCs.borderBottomStyle,
+                    treeBorderWidth     : treeCs.borderBottomWidth,
+                    treeFont            : treeCs.fontFamily
+                }
+            }, ids);
+
+            expect(reading.listFont).toContain('Source Code Pro');
+            expect(reading.listBorderStyle).toBe('solid');
+            expect(reading.listBorderWidth).toBe('1px');
+
+            expect(reading.treeFont).toContain('Source Code Pro');
+            expect(reading.treeBorderStyle).toBe('solid');
+            expect(reading.treeBorderWidth).toBe('1px');
+
+            // ComboBox options and MenuList items keep their own fonts despite --neo-list-item-font-family
+            expect(reading.comboOptionFont).toContain('Source Sans 3');
+            expect(reading.menuFont).toContain('Source Sans 3');
+
+            // Table cells take --neo-table-container-cell-font-family without leaking into headers
+            expect(reading.tableCellFont).toContain('Source Code Pro');
+            expect(reading.tableHeaderFont).toContain('Source Sans 3');
+            expect(reading.monoTableHeaderFont).toContain('Source Code Pro');
+
+            // TextField placeholder overrides independently from input text
+            expect(reading.textInputFont).toContain('Source Code Pro');
+            expect(reading.placeholderFont).toContain('Source Sans 3');
+
+            // Timeline captions and scheduler row headers override independently and default to grid cell font
+            expect(reading.barLabelFont).toContain('Source Sans 3');
+            expect(reading.rowHeaderFont).toContain('Source Sans 3');
+            expect(reading.fallbackBarLabelFont).toContain('Source Code Pro');
+            expect(reading.fallbackRowHdrFont).toContain('Source Code Pro')
+        })
+    }
+
+    for (const themeCls of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
+        test(`${themeCls}: list, tree, table, placeholder, timeline caption, scheduler row header, and date SelectorContainer preserve defaults`, async ({page}) => {
+            await page.setViewportSize({width: 1400, height: 1200});
+            const customStack = `system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+
+            await page.evaluate(async () => {
+                for (const href of [
+                    '/dist/development/css/theme-emmy/Global.css',
+                    '/dist/development/css/theme-emmy/date/SelectorContainer.css'
+                ]) {
+                    if (!document.querySelector(`link[href="${href}"]`)) {
+                        const link = document.createElement('link');
+                        link.rel  = 'stylesheet';
+                        link.href = href;
+                        await new Promise((resolve, reject) => {
+                            link.onload  = resolve;
+                            link.onerror = reject;
+                            document.head.appendChild(link)
+                        })
+                    }
+                }
+            });
+
+            const ids = await page.evaluate(async ({themeCls, customStack}) => {
+                const host = await Neo.worker.App.createNeoInstance({
+                    ntype   : 'container',
+                    flex    : 'none',
+                    layout  : {ntype: 'vbox', align: 'stretch'},
+                    parentId: 'component-test-viewport',
+                    style   : {fontFamily: customStack, gap: '10px', padding: '16px'},
+                    theme   : themeCls,
+                    width   : 760
+                });
+
+                const list = await Neo.worker.App.createNeoInstance({
+                    importPath  : '../list/Base.mjs',
+                    ntype       : 'list',
+                    displayField: 'name',
+                    height      : 60,
+                    parentId    : host.id,
+                    width       : 240,
+                    store       : {
+                        data : [{id: '1', name: 'Item 1'}],
+                        model: {fields: [{name: 'id'}, {name: 'name'}]}
+                    }
+                });
+
+                const tree = await Neo.worker.App.createNeoInstance({
+                    importPath: '../tree/List.mjs',
+                    ntype     : 'treelist',
+                    height    : 60,
+                    parentId  : host.id,
+                    width     : 240,
+                    store     : {
+                        keyProperty: 'id',
+                        model      : {fields: [{name: 'id'}, {name: 'parentId'}, {name: 'isLeaf'}, {name: 'name'}]},
+                        data       : [{id: '1', parentId: null, isLeaf: true, name: 'Node 1'}]
+                    }
+                });
+
+                const table = await Neo.worker.App.createNeoInstance({
+                    importPath: '../table/Container.mjs',
+                    ntype     : 'table-container',
+                    height    : 90,
+                    parentId  : host.id,
+                    width     : 320,
+                    columns   : [{dataField: 'name', text: 'Header'}],
+                    store     : {
+                        keyProperty: 'id',
+                        model      : {fields: [{name: 'id'}, {name: 'name'}]},
+                        data       : [{id: '1', name: 'Row 1'}]
+                    }
+                });
+
+                const textField = await Neo.worker.App.createNeoInstance({
+                    importPath     : '../form/field/Text.mjs',
+                    ntype          : 'textfield',
+                    labelText      : 'Name',
+                    parentId       : host.id,
+                    placeholderText: 'Type here',
+                    width          : 300
+                });
+
+                const schedulerHost = await Neo.worker.App.createNeoInstance({
+                    ntype   : 'container',
+                    height  : 200,
+                    parentId: 'component-test-viewport',
+                    style   : {fontFamily: customStack},
+                    theme   : themeCls,
+                    width   : 720
+                });
+
+                const scheduler = await Neo.worker.App.createNeoInstance({
+                    importPath     : '../scheduler/Container.mjs',
+                    ntype          : 'scheduler',
+                    height         : 180,
+                    parentId       : schedulerHost.id,
+                    width          : 700,
+                    timeAxis       : {start: '2024-07-22T08:00:00Z', end: '2024-07-22T18:00:00Z', timeZone: 'UTC', tickUnit: 'hour', tickStep: 2, pxPerMinute: .72},
+                    resourceColumns: [{dataField: 'name', text: 'Resource', width: 120, locked: 'start'}],
+                    store          : {
+                        keyProperty: 'id',
+                        model      : {fields: [{name: 'id'}, {name: 'name'}]},
+                        data       : [{id: 'r1', name: 'Room 1'}]
+                    },
+                    eventStore     : {
+                        data: [{id: 'e1', resourceId: 'r1', title: 'Session', startDate: '2024-07-22T08:00:00Z', endDate: '2024-07-22T12:00:00Z'}]
+                    }
+                });
+
+                const defaultDateSelector = await Neo.worker.App.createNeoInstance({
+                    importPath: '../date/SelectorContainer.mjs',
+                    ntype     : 'date-selector',
+                    height    : 220,
+                    parentId  : host.id,
+                    width     : 260
+                });
+
+                const emmyDateSelector = await Neo.worker.App.createNeoInstance({
+                    importPath: '../date/SelectorContainer.mjs',
+                    ntype     : 'date-selector',
+                    height    : 220,
+                    parentId  : 'component-test-viewport',
+                    theme     : 'neo-theme-emmy-light',
+                    width     : 260
+                });
+
+                return {
+                    defaultDateId  : defaultDateSelector.id,
+                    emmyDateId     : emmyDateSelector.id,
+                    hostId         : host.id,
+                    listId         : list.id,
+                    schedulerHostId: schedulerHost.id,
+                    schedulerId    : scheduler.id,
+                    tableId        : table.id,
+                    textId         : textField.id,
+                    treeId         : tree.id
+                }
+            }, {themeCls, customStack});
+
+            rootIds.push(ids.hostId, ids.schedulerHostId, ids.emmyDateId);
+
+            await expect(page.locator(`#${ids.defaultDateId} .neo-today`).first()).toBeVisible();
+            await expect(page.locator(`#${ids.emmyDateId} .neo-today`).first()).toBeVisible();
+            await expect(page.locator(`#${ids.schedulerId} .neo-timeline-bar-label`).first()).toBeVisible();
+
+            const reading = await page.evaluate(ids => {
+                const hostEl      = document.getElementById(ids.hostId),
+                      listItem    = document.querySelector(`#${ids.listId} .neo-list-item`),
+                      treeItem    = document.querySelector(`#${ids.treeId} .neo-list-item`),
+                      tableCell   = document.querySelector(`#${ids.tableId} td.neo-table-cell`),
+                      tableHeader = document.querySelector(`#${ids.tableId} .neo-table-header-button`),
+                      textInput   = document.querySelector(`#${ids.textId} input.neo-textfield-input`),
+                      barLabel    = document.querySelector(`#${ids.schedulerId} .neo-timeline-bar-label`),
+                      rowHeader   = document.querySelector(`#${ids.schedulerId} .neo-grid-cell.neo-locked-start`),
+                      defaultToday = document.querySelector(`#${ids.defaultDateId} .neo-today`),
+                      emmyToday   = document.querySelector(`#${ids.emmyDateId} .neo-today`);
+
+                const listCs = getComputedStyle(listItem),
+                      treeCs = getComputedStyle(treeItem);
+
+                return {
+                    barLabelFont   : getComputedStyle(barLabel).fontFamily,
+                    defaultTodayDec: getComputedStyle(defaultToday).textDecorationLine,
+                    emmyTodayDec   : getComputedStyle(emmyToday).textDecorationLine,
+                    hostFont       : getComputedStyle(hostEl).fontFamily,
+                    listBorderStyle: listCs.borderBottomStyle,
+                    listFont       : listCs.fontFamily,
+                    placeholderFont: getComputedStyle(textInput, '::placeholder').fontFamily,
+                    rowHeaderFont  : getComputedStyle(rowHeader).fontFamily,
+                    tableCellFont  : getComputedStyle(tableCell).fontFamily,
+                    tableHeaderFont: getComputedStyle(tableHeader).fontFamily,
+                    textInputFont  : getComputedStyle(textInput).fontFamily,
+                    treeBorderStyle: treeCs.borderBottomStyle,
+                    treeFont       : treeCs.fontFamily
+                }
+            }, ids);
+
+            expect(reading.hostFont).toContain('system-ui');
+            expect(reading.listFont).toBe(reading.hostFont);
+            expect(reading.listBorderStyle).toBe('none');
+            expect(reading.treeFont).toBe(reading.hostFont);
+            expect(reading.treeBorderStyle).toBe('none');
+            expect(reading.tableCellFont).toBe(reading.hostFont);
+            expect(reading.tableHeaderFont).toBe(reading.hostFont);
+            expect(reading.placeholderFont).toBe(reading.textInputFont);
+            expect(reading.barLabelFont).toBe(reading.hostFont);
+            expect(reading.rowHeaderFont).toBe(reading.hostFont);
+            expect(reading.defaultTodayDec).toBe('none');
+            expect(reading.emmyTodayDec).toBe('underline')
+        })
+    }
 });

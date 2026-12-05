@@ -386,11 +386,20 @@ class Number extends Text {
         let me         = this,
             {stepSize} = me,
             oldValue   = Neo.isNumber(me.value) ? me.value : me.minValue,
-            value      = (oldValue - stepSize) < me.minValue ? me.maxValue : (oldValue - stepSize);
+            value      = (oldValue - stepSize) < me.minValue ? me.maxValue : (oldValue - stepSize),
+            nextValue;
 
         if (me.excludedValues) {
             while (me.excludedValues.includes(value)) {
-                value = Math.max(me.minValue, value - stepSize)
+                nextValue = Math.max(me.minValue, value - stepSize);
+
+                // An excluded minValue leaves no allowed value below: keep the current one
+                if (nextValue === value) {
+                    value = oldValue;
+                    break
+                }
+
+                value = nextValue
             }
         }
 
@@ -406,11 +415,20 @@ class Number extends Text {
         let me         = this,
             {stepSize} = me,
             oldValue   = Neo.isNumber(me.value) ? me.value : me.maxValue,
-            value      = (oldValue + stepSize) > me.maxValue ? me.minValue : (oldValue + stepSize);
+            value      = (oldValue + stepSize) > me.maxValue ? me.minValue : (oldValue + stepSize),
+            nextValue;
 
         if (me.excludedValues) {
             while (me.excludedValues.includes(value)) {
-                value = Math.min(me.maxValue, value + stepSize)
+                nextValue = Math.min(me.maxValue, value + stepSize);
+
+                // An excluded maxValue leaves no allowed value above: keep the current one
+                if (nextValue === value) {
+                    value = oldValue;
+                    break
+                }
+
+                value = nextValue
             }
         }
 

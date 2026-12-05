@@ -39,6 +39,7 @@
             align-items      : center;
             border-inline-end: 1px solid var(--neo-scheduler-divider-border-color);
             display          : flex;
+            font-family      : var(--neo-scheduler-row-header-font-family);
             font-weight      : 500;
         }
     }
