@@ -90,6 +90,13 @@ class DayViewComponent extends Base {
     }
 
     /**
+     * Formatter for visible day digits when the calendar uses a non-Latin numbering system.
+     * @member {Intl.NumberFormat|null} dayNumberFormat=null
+     * @protected
+     */
+    dayNumberFormat = null
+
+    /**
      * @param {Object} config
      */
     construct(config) {
@@ -114,6 +121,10 @@ class DayViewComponent extends Base {
      * @protected
      */
     afterSetIntlFormatDay(value, oldValue) {
+        const options = value?.resolvedOptions?.();
+
+        this.dayNumberFormat = options && options.numberingSystem !== 'latn'
+            ? new Intl.NumberFormat(options.locale, {numberingSystem: options.numberingSystem}) : null;
         this.isConstructed && this.recreateContent(false)
     }
 
@@ -235,7 +246,7 @@ class DayViewComponent extends Base {
                     tabIndex: hasContent ? -1 : null,
                     cn      : [{
                         cls : ['neo-cell-content'],
-                        text: hasContent ? day : me.showDisabledDays ? date.getDate() : ''
+                        text: hasContent || me.showDisabledDays ? (me.dayNumberFormat?.format(date.getDate()) ?? date.getDate()) : ''
                     }]
                 };
 
