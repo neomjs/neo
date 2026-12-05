@@ -1289,7 +1289,12 @@ class Container extends GridContainer {
         });
 
         if (zone.useProxy) {
-            me.configureEventDragPreview(zone, barNode, record)
+            // #23399: empty-track drag-create has no bar yet; drop still commits via commitTimelineEdit → moveTask
+            if (barNode) {
+                me.configureEventDragPreview(zone, barNode, record)
+            } else {
+                zone.useProxy = false
+            }
         }
 
         return zone.dragStart(data, gesture.terminal)
