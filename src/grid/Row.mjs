@@ -68,10 +68,6 @@ class Row extends Component {
          */
         rowIndex: null,
         /**
-         * @member {Number} updateDepth=-1
-         */
-        updateDepth: -1,
-        /**
          * @member {Object} _vdom={cn: []}
          */
         _vdom:
@@ -435,7 +431,13 @@ class Row extends Component {
             }
 
             vdom.style = {display: 'none'};
-            silent ? (gridBody && (gridBody.hasSilentVdomChanges = true)) : me.update();
+            if (!silent) {
+                if (me.components && Object.keys(me.components).length > 0) {
+                    me.updateDepth = -1
+                }
+
+                me.update()
+            }
             return
         }
 
@@ -463,17 +465,17 @@ class Row extends Component {
             data : {recordId, rowId: rowIndex},
             // Content-sized rows take height and offset from the view's geometry, fixed rows multiply
             style: {
-                display  : null, // Reset display in case it was hidden
-                height   : rowHeight,
+                display                     : null, // Reset display in case it was hidden
+                height                      : rowHeight,
                 '--neo-grid-row-cell-height': rowHeight,
-                transform: me.getRowTransform(gridBody.getRowOffset(rowIndex))
+                transform                   : me.getRowTransform(view.getRowOffset(rowIndex))
             }
         });
 
         // One ARIA row per record: the lead region's row carries the row semantics and owns the rows the other
         // regions render for the same record, which leave the accessibility tree as `role="none"`
         if (ariaRow) {
-            let owns = gridBody.getAriaRowOwns(rowIndex);
+            let owns = view.getAriaRowOwns(gridBody, rowIndex);
 
             vdom['aria-rowindex'] = rowIndex + 1 + gridContainer.headerRowCount; // body rows follow the header rows
             vdom.role             = 'row';
@@ -723,7 +725,13 @@ class Row extends Component {
             }
         }
 
-        silent ? (gridBody && (gridBody.hasSilentVdomChanges = true)) : me.update()
+        if (!silent) {
+            if (me.components && Object.keys(me.components).length > 0) {
+                me.updateDepth = -1
+            }
+
+            me.update()
+        }
     }
 
     /**
@@ -784,13 +792,14 @@ class Row extends Component {
     hasStaleGeometry() {
         let me            = this,
             gridBody      = me.parent,
+            view          = gridBody.view,
             {rowGeometry} = gridBody,
             {rowIndex}    = me,
             {style}       = me.vdom;
 
         return !!me.record && (me.renderedPageOffset !== gridBody.pageOffset || !!rowGeometry && (
             style.height    !== me.getRowHeight(rowIndex) + 'px' ||
-            style.transform !== me.getRowTransform(gridBody.getRowOffset(rowIndex))
+            style.transform !== me.getRowTransform(view.getRowOffset(rowIndex))
         ))
     }
 
@@ -865,6 +874,7 @@ class Row extends Component {
      * @param {Boolean} [data.recycle=true] True to reuse cell VDOMs only while retaining the same record instance.
      * @param {Number} data.rowIndex The new row index.
      * @param {Boolean} [data.silent=false] True to prevent an immediate VDOM update (useful for batching).
+     * @returns {Boolean} True when this row's VDOM was updated, false when skipped.
      */
     updateContent({force=false, record, recycle=true, rowIndex, silent=false}) {
         let me = this;
@@ -872,14 +882,15 @@ class Row extends Component {
         // Optimization: Skip VDOM generation if the state hasn't changed.
         // This prevents thousands of redundant updates during simple scrolling.
         if (!force && me.record === record && me.rowIndex === rowIndex && !me.hasStaleGeometry()) {
-            return
+            return false
         }
 
         recycle     = recycle && me.record === record;
         me.record   = record;
         me.rowIndex = rowIndex;
 
-        me.createVdom(silent, recycle)
+        me.createVdom(silent, recycle);
+        return true
     }
 }
 

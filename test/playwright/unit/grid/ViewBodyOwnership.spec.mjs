@@ -214,9 +214,10 @@ test.describe('Grid View body ownership and Wrapper toolbar ownership', () => {
 
         await grid.initVnode();
         grid.mounted = true;
-        grid.bodyStart.set({availableRows: 3, availableWidth: 140, containerWidth: 600});
-        grid.body.set({availableRows: 3, availableWidth: 200, containerWidth: 600});
-        grid.bodyEnd.set({availableRows: 3, availableWidth: 100, containerWidth: 600});
+        grid.bodyStart.set({availableWidth: 140, containerWidth: 600});
+        grid.body.set({availableWidth: 200, containerWidth: 600});
+        grid.bodyEnd.set({availableWidth: 100, containerWidth: 600});
+        grid.view.availableRows = 3;
         await grid.timeout(20);
 
         expect(grid.body.id).toBe('custom-center-body');
@@ -354,10 +355,11 @@ test.describe('Grid View body ownership and Wrapper toolbar ownership', () => {
 
         grid.bodyStart.columnPositions.add({dataField: 'code', width: 120, x: 0});
         grid.body.columnPositions.add({dataField: 'name', width: 200, x: 0});
-        grid.bodyStart.set({availableRows: 3, availableWidth: 120, containerWidth: 400});
-        grid.body.set({availableRows: 3, availableWidth: 200, containerWidth: 400});
-        grid.bodyStart.updateMountedAndVisibleColumns();
-        grid.bodyStart.createViewData(false, true);
+        grid.bodyStart.set({availableWidth: 120, containerWidth: 400});
+        grid.body.set({availableWidth: 200, containerWidth: 400});
+        grid.view.availableRows = 3;
+        grid.bodyStart.updateMountedAndVisibleColumns(false, true);
+        grid.repaintCells();
         await grid.timeout(20);
 
         const lockedCell = grid.bodyStart.items[0]?.components?.code;

@@ -309,10 +309,8 @@ test.describe('Neo.timeline.Column', () => {
             ]
         });
 
-        grid.body.set({
-            availableHeight: 200,
-            containerWidth : 480
-        });
+        grid.body.containerWidth  = 480;
+        grid.view.availableHeight = 200;
 
         const timelineCol    = grid.columns.get('timeline');
         const timelineHeader = grid.headerToolbar.getColumn('timeline');
@@ -339,10 +337,10 @@ test.describe('Neo.timeline.Column', () => {
         let bodyRenders   = 0;
         let headerUpdates = 0;
 
-        const origCreateViewData = grid.body.createViewData.bind(grid.body);
+        const origCreateViewData = grid.view.createViewData.bind(grid.view);
         const origHeaderUpdate   = timelineHeader.update.bind(timelineHeader);
 
-        grid.body.createViewData = (...args) => {
+        grid.view.createViewData = (...args) => {
             bodyRenders++;
             return origCreateViewData(...args);
         };
@@ -449,10 +447,8 @@ test.describe('Neo.timeline.Column', () => {
             ]
         });
 
-        grid.body.set({
-            availableHeight: 240,
-            containerWidth : 480
-        });
+        grid.body.containerWidth  = 480;
+        grid.view.availableHeight = 240;
 
         const getRowBars = resourceId => {
             const row = grid.body.items.find(item => !item.vdom.removeDom && item.record?.id === resourceId);
@@ -482,7 +478,7 @@ test.describe('Neo.timeline.Column', () => {
         expect(getRowBars('r-5').length).toBe(0);
 
         grid.headerToolbar.scrollLeft = 50;
-        grid.body.startIndex = 4;
+        grid.view.startIndex = 4;
 
         // Neither still-mounted r-5 nor newly recycled r-11 should show the 610px bar yet
         expect(getRowBars('r-5').length).toBe(0);

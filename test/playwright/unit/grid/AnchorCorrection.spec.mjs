@@ -79,7 +79,8 @@ async function createGrid(store, config = {}) {
     grid.mounted = true;
 
     await grid.headerToolbar.passSizeToBody();
-    grid.body.set({availableHeight: viewport, containerWidth: 600});
+    grid.body.containerWidth  = 600;
+    grid.view.availableHeight = viewport;
     await grid.timeout(50);
 
     return grid
@@ -137,7 +138,7 @@ test.describe('Grid content-sized rows: anchor correction', () => {
         // The anchor row keeps its distance to the scroll offset
         expect(view.scrollTop - geometry.offsetAt(50)).toBe(before);
         expect(view.scrollTop).toBe(50 * rowHeight + 80 + 10);
-        expect(grid.body.startIndex).toBe(50);
+        expect(view.startIndex).toBe(50);
 
         expect(metas.filter(meta => meta.scrollCorrection)).toEqual([{scrollCorrection: 80, scrollEpoch: 1, scrollTop: 2090}]);
         expect(metas.at(-1).scrollEpoch).toBe(1)
@@ -163,7 +164,7 @@ test.describe('Grid content-sized rows: anchor correction', () => {
         report(2010, 0);
         await expect.poll(() => view.isVdomUpdating || view.needsVdomUpdate).toBe(false);
         expect(view.scrollTop).toBe(2090);
-        expect(body.startIndex).toBe(50);
+        expect(view.startIndex).toBe(50);
 
         // Dispatched after it: the offset already includes the correction
         await grid.timeout(20);
@@ -243,7 +244,7 @@ test.describe('Grid content-sized rows: anchor correction', () => {
         expect(geometry.heightAt(10)).toBe(rowHeight + 300);
         expect(geometry.measuredMean).toBe(null);
         expect(view.scrollTop - geometry.offsetAt(50)).toBe(before);
-        expect(grid.body.startIndex).toBe(50);
+        expect(view.startIndex).toBe(50);
 
         // A wrapText change resets the measured heights, not the extra
         view.resetRowHeights();

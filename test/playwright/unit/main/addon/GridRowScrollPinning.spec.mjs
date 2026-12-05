@@ -305,5 +305,29 @@ test.describe('Neo.main.addon.GridRowScrollPinning — content-sized scroll corr
 
         deliver({scrollCorrection: 40, scrollEpoch: 1, scrollTop: 1040});
         expect(wrapper.scrollTop).toBe(1340)
+    });
+
+    test('ordinary non-pinning View updates never read wrapperNode.scrollTop; active thumb drags still read it live', () => {
+        let scrollTopReads = 0;
+
+        Object.defineProperty(wrapper, 'scrollTop', {
+            configurable: true,
+            get()      {scrollTopReads++; return this.top},
+            set(value) {this.top = Math.max(0, Math.min(value, this.max))}
+        });
+
+        // Ordinary feed / scroll updates without thumb dragging must not force layout via wrapperNode.scrollTop
+        deliver({scrollEpoch: 0, scrollTop: 1000});
+        deliver({scrollEpoch: 0, scrollTop: 1200});
+        expect(scrollTopReads, 'non-pinning updates skip wrapperNode.scrollTop layout read').toBe(0);
+
+        // Active thumb drag MUST still read the live uncached physical scrollTop (Chesterton's Fence)
+        addon.onMouseDown({currentTarget: scrollbar});
+        wrapper.top = 1500;
+        deliver({scrollEpoch: 0, scrollTop: 1200});
+        expect(scrollTopReads, 'active thumb drag reads live scrollTop').toBeGreaterThan(0);
+        expect(pinOffset()).toBe('300px');
+
+        addon.onMouseUp({})
     })
 });

@@ -238,7 +238,7 @@ class SortZone extends BaseSortZone {
         // The proxy ends with the rows: inside the grid's bottom border, or at the last row when fewer rows than fit.
         // It starts at the dragged element's top, which is the leaf header's for a leaf in a grouped grid.
         config.style.height =
-            `${Math.min(rect.bottom - 1, bodyRect.top + body.getContentHeight() - body.scrollTop) - me.dragElementRect.y}px`;
+            `${Math.min(rect.bottom - 1, bodyRect.top + grid.view.getContentHeight() - grid.view.scrollTop) - me.dragElementRect.y}px`;
 
         me.movedComponents = [];
 
@@ -297,7 +297,7 @@ class SortZone extends BaseSortZone {
             mounted() {
                 Neo.main.DomAccess.scrollTo({
                     id      : viewId,
-                    value   : body.scrollTop,
+                    value   : grid.view.scrollTop,
                     windowId: me.windowId
                 });
 
@@ -559,7 +559,7 @@ class SortZone extends BaseSortZone {
 
             await this.timeout(20);
 
-            me.gridBody.createViewData(false, true)
+            grid.repaintCells()
         }
 
         // Re-sync the centre header from the live Main-thread scrollbar once items re-enter flow

@@ -56,7 +56,8 @@ test.describe('Grid hidden row premeasurement', () => {
         for (let toolbar of [grid.headerWrapper.headerStart, grid.headerToolbar, grid.headerWrapper.headerEnd]) {
             toolbar && await toolbar.passSizeToBody()
         }
-        grid.view.bodies.forEach(body => body.set({availableHeight: 360, containerWidth: 600}));
+        grid.view.bodies.forEach(body => body.set({containerWidth: 600}));
+        grid.view.availableHeight = 360;
         await settle()
     });
 
@@ -80,15 +81,15 @@ test.describe('Grid hidden row premeasurement', () => {
     test('unmounted columns and ahead rows contribute without entering the physical row pool', async () => {
         let {body, view} = grid, pool = [...body.items];
         body.mountedColumns = [0, 0];
-        body.createViewData(true, true);
-        await body.promiseUpdate();
+        view.createViewData(true, true);
+        await view.promiseUpdate();
         await plugin.measureAheadRows();
         // The higher mean may shrink the normal pool; measurement identities never join it.
         expect(body.items.length).toBeLessThanOrEqual(pool.length);
         expect(body.items.every(row => pool.includes(row))).toBe(true);
         expect(body.rowMeasureVdom.style.visibility).toBe('hidden');
         expect(body.rowMeasureVdom.id).not.toBe(body.items[0].id);
-        expect(view.rowGeometry.heightAt(body.mountedRows[1] + 2)).toBe(85);
+        expect(view.rowGeometry.heightAt(view.mountedRows[1] + 2)).toBe(85);
         expect(view.rowGeometry.measuredMean).toBe(85);
         expect(view.rowGeometry.heightAt(79)).toBe(85)
     });
