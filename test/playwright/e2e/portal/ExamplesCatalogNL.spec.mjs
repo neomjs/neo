@@ -25,12 +25,28 @@ import {
  * @summary The overview, its banded index, the group pages and the phone's sheet over the canonical catalog.
  */
 test.describe('Portal examples section', () => {
-    test('the edition opens from the first phone screen and restores the same cards on a direct reload', async ({page}) => {
+    test('both editions open from the first phone screen and Preview 01 restores its cards on a direct reload', async ({page}) => {
         await page.setViewportSize({width: 390, height: 844});
         await page.goto(`${PORTAL}#/examples`);
         await expect(page.locator(`${FEATURED} .neo-list-item`).first()).toBeVisible();
-        const action = page.locator('.portal-examples-edition-link'),
-              count  = groupSize('new-in-preview-01', 'dist_prod');
+
+        const workingLight = page.getByRole('link', {name: 'Read Working Light', exact: true}),
+              action       = page.locator('.portal-examples-edition-link'),
+              count        = groupSize('new-in-preview-01', 'dist_prod');
+
+        await expect(workingLight).toBeInViewport({ratio: 1});
+        await expect.poll(() => workingLight.locator('img').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+
+        // Follow the public build URL into this checkout's reader so this test does not depend on deployment timing.
+        await page.context().route('https://neomjs.com/dist/production/examples/component/galleryBook/index.html?*', route => {
+            const {search} = new URL(route.request().url());
+            return route.fulfill({status: 302, headers: {
+                location: new URL(`/examples/component/galleryBook/index.html${search}`, page.url()).href
+            }})
+        });
+        const [reader] = await Promise.all([page.waitForEvent('popup'), workingLight.press('Enter')]);
+        await expect(reader.locator('.neo-gallery-book').getByRole('heading', {name: 'Working Light', exact: true})).toBeVisible();
+        await reader.close();
 
         if (!count) {
             await expect(action).toHaveCount(0);
