@@ -66,14 +66,14 @@ async function edit(page, cell, text, position) {
     await page.keyboard.press('Enter')
 }
 
-test('the page opens on fifteen standing lines and two in pencil, and 29,098 commits stand behind them', async ({page}) => {
+test('the page opens on fifteen standing lines and two in pencil, and says what pencil is', async ({page}) => {
     await page.emulateMedia({colorScheme: 'light'});
     await page.goto(route);
 
     await expect(page.locator('.daybook')).toHaveClass(/neo-theme-clio-light/);
     await expect(page.locator('.daybook-head h1')).toHaveText('Daybook');
     await expect(page.locator('.daybook-rule')).toHaveText('Nothing is kept without a source.');
-    await expect(page.locator('.daybook-lede')).toHaveText('The Engine\'s own record, read from git: its first commit and every major release.');
+    await expect(page.locator('.daybook-lede')).toHaveText('The record of Neo.mjs, read from git: its first commit and every major release.');
     await expect(page.locator('.daybook-said')).toHaveText(said('en'));
     await expect(page.locator('.daybook-kept')).toHaveText(today);
     await expect(page.locator('.daybook-voice .daybook-hint')).toHaveText('What is said changes with the voice; what is kept does not.');
@@ -99,8 +99,10 @@ test('the page opens on fifteen standing lines and two in pencil, and 29,098 com
     expect(commits.slice(0, 15).reduce((sum, value) => sum + value, 0)).toBe(28920);
     expect(commits[15]).toBe(178);
 
+    // While a line is in pencil, the foot's note says what pencil is; the sum waits until none is
     await expectTally(page, '15 lines kept', '2 lines in pencil');
-    await expect(page.locator('.daybook-sum')).toHaveText('29,098 commits stand behind these lines.');
+    await expect(page.locator('.daybook-pencil-note')).toHaveText('Slanted lines are in pencil. Keep takes each one that names a source.');
+    await expect(page.locator('.daybook-sum')).toBeHidden();
     await expect(page.locator('.daybook-refusal')).toBeHidden();
     await expect(pencilled(page)).toHaveCount(8);
 
@@ -152,23 +154,25 @@ test('Keep keeps the commit line, leaves the hearsay line in pencil, and keeps i
     const foot = page.locator('.daybook-foot');
 
     await expect(cells(page, 'no')).toHaveCount(17);
-    await expect(page.locator('.daybook-sum')).toBeVisible();
+    await expect(page.locator('.daybook-pencil-note')).toBeVisible();
 
     const footHeight = (await foot.boundingBox()).height;
 
     await page.getByRole('button', {name: 'Keep'}).click();
 
-    // The commit line is ink and the hearsay line stays pencil. The refusal takes the sum's place under the tally
+    // The commit line is ink and the hearsay line stays pencil. The refusal takes the note's place under the tally
     await expect(line(page, '016').locator('.neo-is-modified')).toHaveCount(0);
     await expect(line(page, '017').locator('.neo-is-modified')).toHaveCount(3);
     await expectTally(page, '16 lines kept', '1 line in pencil');
     await expect(page.locator('.daybook-refusal')).toBeVisible();
     await expect(page.locator('.daybook-refusal')).toHaveText('1 line has no source and stays in pencil.');
+    await expect(page.locator('.daybook-pencil-note')).toBeHidden();
     await expect(page.locator('.daybook-sum')).toBeHidden();
     await expect.poll(async () => (await foot.boundingBox()).height).toBe(footHeight);
 
-    // The editor opens on the source of the hearsay line
+    // The editor opens on the source of the hearsay line, and says what it asks for
     await expect(cell(page, '017', 'source').locator('.neo-grid-editor input')).toBeFocused();
+    await expect(editor(page)).toHaveAttribute('placeholder', 'a link, a hash, a page');
 
     await editor(page).fill('a page I read');
     await page.keyboard.press('Enter');
@@ -177,15 +181,16 @@ test('Keep keeps the commit line, leaves the hearsay line in pencil, and keeps i
     await expect(cell(page, '017', 'source')).toHaveClass(/neo-is-modified/);
     await expect(cell(page, '017', 'source')).not.toHaveClass(/daybook-unsourced/);
     await expect(page.locator('.daybook-refusal')).toBeHidden();
-    await expect(page.locator('.daybook-sum')).toBeVisible();
+    await expect(page.locator('.daybook-pencil-note')).toBeVisible();
     await expectTally(page, '16 lines kept', '1 line in pencil');
 
     await page.getByRole('button', {name: 'Keep'}).click();
 
+    // Nothing is in pencil now, so the note is the sum: every line is kept, and the commit line counts
     await expect(pencilled(page)).toHaveCount(0);
     await expectTally(page, '17 lines kept', '0 lines in pencil');
     await expect(page.locator('.daybook-refusal')).toBeHidden();
-    await expect(page.locator('.daybook-sum')).toHaveText('29,098 commits stand behind these lines.');
+    await expect(page.locator('.daybook-sum')).toHaveText('29,098 commits stand behind the kept lines.');
     await expect(cell(page, '017', 'source')).toHaveText('a page I read');
     await expect(cell(page, '017', 'source').locator('a')).toHaveCount(0)
 });
@@ -201,7 +206,7 @@ test('Erase takes both lines in pencil off the page', async ({page}) => {
     await expect(cells(page, 'entry').last()).toHaveText('14.1.0');
     await expect(pencilled(page)).toHaveCount(0);
     await expectTally(page, '15 lines kept', '0 lines in pencil');
-    await expect(page.locator('.daybook-sum')).toHaveText('28,920 commits stand behind these lines.');
+    await expect(page.locator('.daybook-sum')).toHaveText('28,920 commits stand behind the kept lines.');
     await expect(page.locator('.daybook-refusal')).toBeHidden()
 });
 
@@ -283,7 +288,7 @@ test('a line pencilled in without a source stays in pencil, until its source is 
     await expect(cell(page, '018', 'source')).toHaveText('');
     await expect(line(page, '018').locator('.neo-is-modified')).toHaveCount(3);
     await expectTally(page, '15 lines kept', '3 lines in pencil');
-    await expect(page.locator('.daybook-sum')).toHaveText('29,098 commits stand behind these lines.');
+    await expect(page.locator('.daybook-pencil-note')).toBeVisible();
     await expect(slip(page, 'entry')).toHaveValue('');
 
     // Keep keeps the commit line, says that two lines stay in pencil, and opens the editor on the first of them
@@ -314,13 +319,13 @@ test('a line pencilled in without a source stays in pencil, until its source is 
     await expect(cell(page, '018', 'source')).toHaveText('another page I read');
     await expect(cell(page, '018', 'source')).toHaveClass(/neo-is-modified/);
     await expect(page.locator('.daybook-refusal')).toBeHidden();
-    await expect(page.locator('.daybook-sum')).toBeVisible();
+    await expect(page.locator('.daybook-pencil-note')).toBeVisible();
 
     await page.getByRole('button', {name: 'Keep'}).click();
 
     await expect(pencilled(page)).toHaveCount(0);
     await expectTally(page, '18 lines kept', '0 lines in pencil');
-    await expect(page.locator('.daybook-sum')).toHaveText('29,098 commits stand behind these lines.');
+    await expect(page.locator('.daybook-sum')).toHaveText('29,098 commits stand behind the kept lines.');
     await expect(cell(page, '018', 'source').locator('a')).toHaveCount(0)
 });
 
@@ -369,7 +374,7 @@ test('the voice changes every sentence, the headers, the buttons and the number 
 
     await expect(page.locator('.daybook-head h1')).toHaveText('Journal');
     await expect(page.locator('.daybook-rule')).toHaveText('Ohne Quelle wird nichts festgehalten.');
-    await expect(page.locator('.daybook-lede')).toHaveText('Das eigene Protokoll der Engine, aus git gelesen: ihr erster Commit und jedes Major-Release.');
+    await expect(page.locator('.daybook-lede')).toHaveText('Das Protokoll von Neo.mjs, aus git gelesen: der erste Commit und jedes Major-Release.');
     await expect(page.locator('.daybook-head .daybook-caption')).toHaveText(['gesagt', 'festgehalten']);
     await expect(page.locator('.daybook-voice .daybook-caption')).toHaveText('Stimme');
     await expect(page.locator('.daybook-voice .daybook-hint')).toHaveText('Was gesagt wird, wechselt mit der Stimme; was festgehalten ist, nicht.');
@@ -383,7 +388,7 @@ test('the voice changes every sentence, the headers, the buttons and the number 
     await expect(page.locator('.daybook-slip .daybook-hint')).toHaveText('Eine Zeile steht mit Bleistift da, bis sie festgehalten ist. Festhalten nimmt jede Zeile, die eine Quelle nennt; Radieren nimmt den Bleistift von der Seite.');
     await expect(slip(page, 'source')).toHaveAttribute('placeholder', 'Link, Hash oder Seite');
     await expectTally(page, '15 Zeilen festgehalten', '2 Zeilen mit Bleistift');
-    await expect(page.locator('.daybook-sum')).toHaveText('29.098 Commits stehen hinter diesen Zeilen.');
+    await expect(page.locator('.daybook-pencil-note')).toHaveText('Schräge Zeilen stehen mit Bleistift da. Festhalten nimmt jede, die eine Quelle nennt.');
 
     // The record is kept, not said: every cell reads as it did
     expect(await records(page)).toEqual(before);
@@ -415,7 +420,7 @@ test('the voice changes every sentence, the headers, the buttons and the number 
     await expect(cells(page, 'no')).toHaveCount(16);
     await expect(page.locator('.daybook-refusal')).toBeHidden();
     await expectTally(page, '16 lines kept', '0 lines in pencil');
-    await expect(page.locator('.daybook-sum')).toHaveText('29,098 commits stand behind these lines.')
+    await expect(page.locator('.daybook-sum')).toHaveText('29,098 commits stand behind the kept lines.')
 });
 
 test('the page can start in German', async ({page}) => {
@@ -426,13 +431,19 @@ test('the page can start in German', async ({page}) => {
     await expect(page.getByRole('button', {name: 'Festhalten'})).toBeVisible();
     await expect(page.getByRole('button', {name: 'Deutsch', exact: true})).toHaveAttribute('aria-pressed', 'true');
     await expectTally(page, '15 Zeilen festgehalten', '2 Zeilen mit Bleistift');
-    await expect(page.locator('.daybook-sum')).toHaveText('29.098 Commits stehen hinter diesen Zeilen.');
+    await expect(page.locator('.daybook-pencil-note')).toHaveText('Schräge Zeilen stehen mit Bleistift da. Festhalten nimmt jede, die eine Quelle nennt.');
 
     // One line is left in pencil, and the refusal says so in the singular
     await page.getByRole('button', {name: 'Festhalten'}).click();
 
     await expect(page.locator('.daybook-refusal')).toHaveText('1 Zeile hat keine Quelle und bleibt Bleistift.');
-    await expectTally(page, '16 Zeilen festgehalten', '1 Zeile mit Bleistift')
+    await expectTally(page, '16 Zeilen festgehalten', '1 Zeile mit Bleistift');
+
+    // With the pencil off the page the note is the sum, in German digits
+    await page.getByRole('button', {name: 'Radieren'}).click();
+
+    await expectTally(page, '16 Zeilen festgehalten', '0 Zeilen mit Bleistift');
+    await expect(page.locator('.daybook-sum')).toHaveText('29.098 Commits stehen hinter den festgehaltenen Zeilen.')
 });
 
 test('a third voice says only what it says differently, and German says the rest', async ({page}) => {
@@ -459,9 +470,9 @@ test('a third voice says only what it says differently, and German says the rest
     await expect(page.locator('.daybook-page .neo-grid-header-button')).toHaveText(['Nr.', 'Datum', 'Eintrag', 'Commits', 'Source']);
     await expect(page.locator('.daybook-head .daybook-caption')).toHaveText(['gesagt', 'festgehalten']);
     await expect(page.locator('.daybook-voice .daybook-caption')).toHaveText('Stimme');
-    await expect(page.locator('.daybook-lede')).toHaveText('Das eigene Protokoll der Engine, aus git gelesen: ihr erster Commit und jedes Major-Release.');
+    await expect(page.locator('.daybook-lede')).toHaveText('Das Protokoll von Neo.mjs, aus git gelesen: der erste Commit und jedes Major-Release.');
     await expect(page.getByRole('button', {name: 'Festhalten'})).toBeVisible();
-    await expect(page.locator('.daybook-sum')).toHaveText('29.098 Commits stehen hinter diesen Zeilen.');
+    await expect(page.locator('.daybook-pencil-note')).toHaveText('Schräge Zeilen sind Drafts. Festhalten nimmt jeden, der eine Source nennt.');
     await expect(page.locator('.daybook-said')).toHaveText(said('de'));
 
     expect(await records(page)).toEqual(before);
@@ -477,7 +488,13 @@ test('a third voice says only what it says differently, and German says the rest
     await page.getByRole('button', {name: 'Festhalten'}).click();
 
     await expect(page.locator('.daybook-refusal')).toHaveText('2 Zeilen haben keine Source und bleiben Draft.');
-    await expectTally(page, '16 Zeilen stehen fest', '2 Zeilen sind Draft')
+    await expectTally(page, '16 Zeilen stehen fest', '2 Zeilen sind Draft');
+
+    // The sum is one of the sentences German says for it, in German digits
+    await page.getByRole('button', {name: 'Drafts verwerfen'}).click();
+
+    await expectTally(page, '16 Zeilen stehen fest', '0 Zeilen sind Draft');
+    await expect(page.locator('.daybook-sum')).toHaveText('29.098 Commits stehen hinter den festgehaltenen Zeilen.')
 });
 
 test('a scheme switch keeps a draft on the slip and a pencilled cell', async ({page}) => {

@@ -100,7 +100,8 @@ class LineGrid extends GridContainer {
     opened = false
 
     /**
-     * @summary Sets the headers in the voice of the page.
+     * @summary Sets the headers in the voice of the page, and what the open source field asks for: an editor is made
+     * anew for every edit, from its column's config.
      */
     applyVoice() {
         let me = this;
@@ -109,7 +110,11 @@ class LineGrid extends GridContainer {
             let text = me.t('daybook.column.' + column.dataField);
 
             column.text = text;
-            me.getButton(column.dataField)?.set({text})
+            me.getButton(column.dataField)?.set({text});
+
+            if (column.dataField === 'source') {
+                column.editor = {...column.editor, placeholderText: me.t('daybook.slip.sourcePlaceholder')}
+            }
         })
     }
 

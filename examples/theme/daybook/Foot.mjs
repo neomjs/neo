@@ -1,14 +1,16 @@
 import Button    from '../../../src/button/Base.mjs';
+import Component from '../../../src/component/Base.mjs';
 import Container from '../../../src/container/Base.mjs';
 import Sentence  from './Sentence.mjs';
 
 /**
- * @summary The foot of the sheet: what is kept and what is in pencil, how many commits stand behind the lines or why
- * a line stayed in pencil, and the two things a visitor does about it.
+ * @summary The foot of the sheet: what is kept and what is in pencil, one note below that, and the two things a
+ * visitor does about it.
  *
  * The sentences count what the state provider holds: `kept`, `pencil`, `total` and `refused`, the lines that Keep
- * refused for want of a source. While a refusal stands it takes the place of the sum, so the foot keeps its one row.
- * Keep is the one primary action of the page. Erase takes the pencil off.
+ * refused for want of a source. The note has one place and says one thing at a time: why a line stayed in pencil
+ * after a refused Keep, else what pencil is while a line is in pencil, else how many commits stand behind the kept
+ * lines. Keep is the one primary action of the page. Erase takes the pencil off.
  *
  * @class Neo.examples.theme.daybook.Foot
  * @extends Neo.container.Base
@@ -45,9 +47,14 @@ class Foot extends Container {
             }]
         }, {
             module: Sentence,
-            bind  : {count: 'total', hidden: data => !!data.refused},
+            bind  : {count: 'total', hidden: data => data.pencil > 0 || !!data.refused},
             cls   : ['daybook-sum'],
             key   : 'daybook.sum'
+        }, {
+            module: Component,
+            bind  : {hidden: data => !data.pencil || !!data.refused},
+            cls   : ['daybook-pencil-note'],
+            vdom  : {tag: 'p', i18n: {text: 'daybook.pencilNote'}}
         }, {
             module: Sentence,
             bind  : {count: 'refused', hidden: data => !data.refused},

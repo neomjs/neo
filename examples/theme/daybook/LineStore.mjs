@@ -77,7 +77,7 @@ class LineStore extends Store {
 
     /**
      * @summary Counts the lines the page speaks about: kept, in pencil and still without a source, and the commits
-     * that stand behind all of them. A line without a number of commits adds none.
+     * that stand behind the kept ones. A line in pencil adds none, and neither does a line without a number.
      * @returns {{kept: Number, pencil: Number, total: Number, unsourced: Number}}
      */
     getTally() {
@@ -88,7 +88,7 @@ class LineStore extends Store {
         return {
             kept     : lines.length - pencilled.length,
             pencil   : pencilled.length,
-            total    : lines.reduce((sum, record) => sum + (record.commits || 0), 0),
+            total    : lines.reduce((sum, record) => sum + (record.isModified ? 0 : record.commits || 0), 0),
             unsourced: pencilled.filter(record => !me.hasSource(record)).length
         }
     }

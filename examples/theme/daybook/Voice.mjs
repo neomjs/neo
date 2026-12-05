@@ -27,12 +27,12 @@ class Voice extends Container {
          * @member {Object[]} items
          */
         items: [{
+            module     : ThemeSwitcher,
+            themeLabels: {'neo-theme-clio-dark': 'In Order Dark', 'neo-theme-clio-light': 'In Order Light'}
+        }, {
             module: Component,
             cls   : ['daybook-caption'],
             vdom  : {tag: 'span', i18n: {text: 'daybook.voice.label'}}
-        }, {
-            module     : ThemeSwitcher,
-            themeLabels: {'neo-theme-clio-dark': 'In Order Dark', 'neo-theme-clio-light': 'In Order Light'}
         }, {
             module   : Segmented,
             choices  : [{text: 'English', value: 'en'}, {text: 'Deutsch', value: 'de'}, {text: 'Denglisch', value: 'de-x-clio'}],

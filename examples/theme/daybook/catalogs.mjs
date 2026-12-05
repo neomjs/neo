@@ -18,7 +18,8 @@ export default {
         'daybook.head.kept'     : 'festgehalten',
         'daybook.head.said'     : 'gesagt',
         'daybook.keep'          : 'Festhalten',
-        'daybook.lede'          : 'Das eigene Protokoll der Engine, aus git gelesen: ihr erster Commit und jedes Major-Release.',
+        'daybook.lede'          : 'Das Protokoll von Neo.mjs, aus git gelesen: der erste Commit und jedes Major-Release.',
+        'daybook.pencilNote'    : 'Schräge Zeilen stehen mit Bleistift da. Festhalten nimmt jede, die eine Quelle nennt.',
         'daybook.refusal'       : {
             one  : '{count} Zeile hat keine Quelle und bleibt Bleistift.',
             other: '{count} Zeilen haben keine Quelle und bleiben Bleistift.'
@@ -32,8 +33,8 @@ export default {
         'daybook.slip.sourcePlaceholder': 'Link, Hash oder Seite',
         'daybook.slip.title'            : 'Eine neue Zeile',
         'daybook.sum'                   : {
-            one  : '{total} Commit steht hinter diesen Zeilen.',
-            other: '{total} Commits stehen hinter diesen Zeilen.'
+            one  : '{total} Commit steht hinter den festgehaltenen Zeilen.',
+            other: '{total} Commits stehen hinter den festgehaltenen Zeilen.'
         },
         'daybook.tally.kept'            : {
             one  : '{count} Zeile festgehalten',
@@ -50,6 +51,7 @@ export default {
     'de-x-clio': {
         'daybook.column.source': 'Source',
         'daybook.erase'        : 'Drafts verwerfen',
+        'daybook.pencilNote'   : 'Schräge Zeilen sind Drafts. Festhalten nimmt jeden, der eine Source nennt.',
         'daybook.refusal'      : {
             one  : '{count} Zeile hat keine Source und bleibt Draft.',
             other: '{count} Zeilen haben keine Source und bleiben Draft.'
@@ -80,7 +82,8 @@ export default {
         'daybook.head.kept'     : 'kept',
         'daybook.head.said'     : 'said',
         'daybook.keep'          : 'Keep',
-        'daybook.lede'          : 'The Engine\'s own record, read from git: its first commit and every major release.',
+        'daybook.lede'          : 'The record of Neo.mjs, read from git: its first commit and every major release.',
+        'daybook.pencilNote'    : 'Slanted lines are in pencil. Keep takes each one that names a source.',
         'daybook.refusal'       : {
             one  : '{count} line has no source and stays in pencil.',
             other: '{count} lines have no source and stay in pencil.'
@@ -94,8 +97,8 @@ export default {
         'daybook.slip.sourcePlaceholder': 'a link, a hash, a page',
         'daybook.slip.title'            : 'A new line',
         'daybook.sum'                   : {
-            one  : '{total} commit stands behind these lines.',
-            other: '{total} commits stand behind these lines.'
+            one  : '{total} commit stands behind the kept lines.',
+            other: '{total} commits stand behind the kept lines.'
         },
         'daybook.tally.kept'            : {
             one  : '{count} line kept',

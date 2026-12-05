@@ -63,19 +63,16 @@
         }
     }
 
-    /* The picker under its caption, the scheme switch beside the caption, and what a change of voice changes */
+    /* The scheme switch on a row of its own, then the picker under its caption and what a change of voice changes */
     .daybook-voice {
-        align-items          : center;
-        display              : grid;
-        gap                  : var(--neo-space-2) var(--neo-space-3);
-        grid-area            : voice;
-        grid-template-columns: minmax(0, 1fr) auto;
-        overflow             : visible;
+        display      : grid;
+        gap          : var(--neo-space-2);
+        grid-area    : voice;
+        justify-items: start;
+        overflow     : visible;
 
-        .neo-segmented-button,
-        .daybook-hint {
-            grid-column : 1 / -1;
-            justify-self: start;
+        .neo-themeswitcher {
+            justify-self: end;
         }
     }
 
@@ -208,13 +205,17 @@
             }
         }
 
+        /* One line box for all three, so the foot does not move when the note changes */
         .daybook-sum,
+        .daybook-pencil-note,
         .daybook-refusal {
-            font-size: var(--neo-font-size-small);
-            grid-area: note;
+            font-size  : var(--neo-font-size-small);
+            grid-area  : note;
+            line-height: 1.5;
         }
 
-        .daybook-sum {
+        .daybook-sum,
+        .daybook-pencil-note {
             color: var(--neo-daybook-hint-color);
         }
 
