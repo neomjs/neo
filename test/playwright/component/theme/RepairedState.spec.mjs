@@ -71,7 +71,7 @@ async function readFields(page, ancestorBorder = null) {
 test.describe('The repaired state of a text field', () => {
     test.beforeEach(async ({page}) => {
         await page.goto(`${APP}?theme=${THEMES[0]}`);
-        await expect(page.locator('.neo-kitchen-sink .neo-kitchen-sink-card')).toHaveCount(23);
+        await expect(page.locator('.neo-kitchen-sink .neo-kitchen-sink-card')).toHaveCount(48);
         await page.addStyleTag({content: '*, *::before, *::after {animation: none !important; transition: none !important}'})
     });
 
