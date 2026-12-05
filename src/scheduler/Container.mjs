@@ -1197,7 +1197,13 @@ class Container extends GridContainer {
             eventId                          = barNode?.data?.eventId,
             record                           = me.resolveEventRecord(eventId);
 
-        if (!barNode || !record || (resizeEdge && !me.resizableBars)) {
+        // #23399: empty neo-draggable track may continue (seed+resize-create follows in later edits)
+        if (!barNode) {
+            const trackCls = Array.isArray(trackNode?.cls) ? trackNode.cls : String(trackNode?.cls || '').split(/\s+/);
+            if (!trackNode || !trackCls.includes('neo-draggable')) {
+                return
+            }
+        } else if (!record || (resizeEdge && !me.resizableBars)) {
             return
         }
 
