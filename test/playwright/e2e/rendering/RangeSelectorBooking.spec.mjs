@@ -176,6 +176,30 @@ test.describe('Date range booking example', () => {
         await expect(status).toHaveText('Choose a check-in date.')
     });
 
+    test('inherits the date locale until the consumer sets an explicit one', async ({page, neo}) => {
+        await page.goto('/test/playwright/component/apps/empty-viewport/index.html');
+        await expect(page.locator('#component-test-viewport')).toBeAttached();
+        const owner = 'component-test-viewport';
+        await neo.setConfig(owner, {localeProvider: {locale: 'ar-EG'}});
+        const {id} = await neo.createComponent({
+            importPath : '../date/RangeSelector.mjs',
+            ntype      : 'date-range-selector',
+            parentId   : owner,
+            initialDate: '2026-12-31'
+        });
+        const grid = page.locator(`#${id}`).getByRole('grid'),
+              last = day(page, '2026-12-31');
+
+        await expect(last).toHaveText('٣١');
+        await neo.setConfig(id, {locale: 'fr-FR'});
+        await expect(grid).toHaveAccessibleName('décembre 2026');
+        await neo.setConfig(owner, {localeProvider: {locale: 'de-DE'}});
+        await expect(grid).toHaveAccessibleName('décembre 2026');
+        await neo.setConfig(id, {locale: null});
+        await expect(grid).toHaveAccessibleName('Dezember 2026');
+        await expect(last).toHaveText('31')
+    });
+
     test('keeps focus and value when a mounted consumer customizes the month grids', async ({page, neo}) => {
         await page.goto('/test/playwright/component/apps/empty-viewport/index.html');
         await expect(page.locator('#component-test-viewport')).toBeAttached();
@@ -204,10 +228,25 @@ test.describe('Date range booking example', () => {
         await neo.setConfig(id, {i18nOverrides: {
             'neo.date.rangeSelector.label'   : 'Date interval',
             'neo.date.rangeSelector.previous': 'Back',
-            'neo.date.rangeSelector.next'    : 'Forward'
+            'neo.date.rangeSelector.next'    : 'Forward',
+            'neo.date.rangeDay.start'        : 'Arrival: {date}',
+            'neo.date.rangeDay.end'          : 'Checkout: {date}'
         }});
+        const start       = day(page, '2026-12-28'),
+              end         = day(page, '2027-01-03'),
+              firstGridId = await grids.first().getAttribute('id');
+
+        await expect(start).toHaveAccessibleName(/^Arrival: /);
+        await expect(end).toHaveAccessibleName(/^Checkout: /);
+        await neo.setConfig(firstGridId, {i18nOverrides: {'neo.date.rangeDay.start': 'Grid arrival: {date}'}});
+        await expect(start).toHaveAccessibleName(/^Grid arrival: /);
+        await neo.setConfig(firstGridId, {i18nOverrides: null});
+        await expect(start).toHaveAccessibleName(/^Arrival: /);
         await expect(selector.getByRole('button', {name: 'Forward'})).toBeVisible();
         await expect(selector.getByRole('button', {name: 'Earlier dates'})).toBeVisible();
+        await neo.setConfig(id, {i18nOverrides: null});
+        await expect(start).toHaveAccessibleName(/range start$/);
+        await expect(end).toHaveAccessibleName(/range end$/);
         await expect(selector).toHaveAccessibleName('Reservation dates');
         await expect(selector.locator('.neo-range-test-grid')).toHaveCount(2);
         await expect.poll(() => neo.getConfig(id, ['value'])).toEqual(value);

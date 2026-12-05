@@ -8,7 +8,11 @@ import DayViewComponent from './DayViewComponent.mjs';
  * @extends Neo.date.DayViewComponent
  */
 class RangeDayViewComponent extends DayViewComponent {
-    /** @summary Accessible date labels for the draft anchor and committed range boundaries. */
+    /**
+     * Accessible date labels for the draft anchor and committed range boundaries.
+     * @member {Object} i18n
+     * @static
+     */
     static i18n = {
         'neo.date.rangeDay.anchor': {default: '{date}, range start, choose an end date', context: 'Check-in selected; checkout is still open', params: ['date']},
         'neo.date.rangeDay.start' : {default: '{date}, range start', context: 'First date in a committed interval', params: ['date']},
@@ -29,6 +33,13 @@ class RangeDayViewComponent extends DayViewComponent {
          * @reactive
          */
         presentation_: null,
+        /**
+         * Boundary messages inherited from the range selector. A grid can override individual keys.
+         * @member {Object|null} rangeI18nOverrides_=null
+         * @protected
+         * @reactive
+         */
+        rangeI18nOverrides_: null,
         /**
          * @member {String} role='grid'
          * @reactive
@@ -63,6 +74,16 @@ class RangeDayViewComponent extends DayViewComponent {
     }
 
     /**
+     * @summary Repaints boundary labels when the selector changes its instance overrides.
+     * @protected
+     */
+    afterSetRangeI18nOverrides() {
+        if (this.isConstructed) {
+            this.onLocaleChange({reason: 'overrides'})
+        }
+    }
+
+    /**
      * @summary Builds the ordinary month grid before decorating the enabled range cells.
      * @param {Boolean} [silent=false]
      * @param {Object} [containerEl]
@@ -86,6 +107,7 @@ class RangeDayViewComponent extends DayViewComponent {
         }
 
         const {activeDate, anchor, end, formatDate, heading, start} = presentation,
+              overrides                                             = this.rangeI18nOverrides && {...this.rangeI18nOverrides, ...this.i18nOverrides},
               earliest                                              = anchor && (anchor < activeDate ? anchor : activeDate),
               latest                                                = anchor && (anchor > activeDate ? anchor : activeDate),
               rangeClasses                                          = ['neo-range-anchor', 'neo-range-day', 'neo-range-end', 'neo-range-preview', 'neo-range-start'];
@@ -132,12 +154,24 @@ class RangeDayViewComponent extends DayViewComponent {
 
                 cell['aria-label'] = date;
                 if (boundary) {
-                    cell.i18n = {'aria-label': {key: 'neo.date.rangeDay.' + boundary, params: {date}}}
+                    cell.i18n = {'aria-label': {key: 'neo.date.rangeDay.' + boundary, params: {date}}, overrides}
                 } else {
                     delete cell.i18n
                 }
             }
         }
+    }
+
+    /**
+     * @summary Refreshes boundary declarations when the grid overrides a selector-supplied label.
+     * @param {Object} payload Locale-provider notification.
+     * @protected
+     */
+    onLocaleChange(payload) {
+        if (payload.reason === 'overrides') {
+            this.decorateCells(this.vdom)
+        }
+        super.onLocaleChange(payload)
     }
 }
 

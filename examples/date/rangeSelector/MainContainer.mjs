@@ -80,7 +80,7 @@ class MainContainer extends Viewport {
                             module              : RangeSelector,
                             [mergeFrom]         : 'rangeConfig',
                             allowEqualEndpoints : false,
-                            bind                : {direction: 'direction', locale: 'bookingLocale', visibleMonths: 'visibleMonths'},
+                            bind                : {direction: 'direction', visibleMonths: 'visibleMonths'},
                             earlierSelectionMode: 'reanchor',
                             flex                : 'none',
                             initialDate         : '2026-12-07',
@@ -116,9 +116,16 @@ class MainContainer extends Viewport {
                 }
             }
         },
-        /** @member {Object} localeProvider The booking view owns its language and writing direction. */
+        /**
+         * The booking view owns its language and writing direction.
+         * @member {Object} localeProvider
+         * @reactive
+         */
         localeProvider: {catalogs: Messages, dir: 'auto', locale: 'en-US'},
-        /** @member {Boolean} localized Refresh the example's reactive control captions when its catalog changes. */
+        /**
+         * @member {Boolean} localized=true
+         * @reactive
+         */
         localized: true,
         /**
          * Overrides for the booking app's range grid.
@@ -159,6 +166,18 @@ class MainContainer extends Viewport {
     }
 
     /**
+     * @member {Intl.DateTimeFormat|null} summaryDates=null
+     * @protected
+     */
+    summaryDates = null
+
+    /**
+     * @member {Intl.NumberFormat|null} summaryNumbers=null
+     * @protected
+     */
+    summaryNumbers = null
+
+    /**
      * @summary Clears the range and its summary.
      */
     clearDates() {
@@ -169,9 +188,11 @@ class MainContainer extends Viewport {
      * @summary Confirms the currently selected sample stay.
      */
     confirmStay() {
-        if (!this.getState('anchor') && this.getState('nights') > 0) {
-            this.setState('confirmed', true);
-            this.refreshSummary()
+        let me = this;
+
+        if (!me.getState('anchor') && me.getState('nights') > 0) {
+            me.setState('confirmed', true);
+            me.refreshSummary()
         }
     }
 
@@ -215,7 +236,7 @@ class MainContainer extends Viewport {
         this.refreshSummary()
     }
 
-    /** @summary Projects the owning locale provider onto the controls and the selector's date formatter. */
+    /** @summary Formats the booking summary and control captions with the owning locale provider. */
     refreshLocale() {
         const me       = this,
               provider = me.getLocaleProvider(),
@@ -240,22 +261,22 @@ class MainContainer extends Viewport {
 
     /** @summary Formats the current draft, committed range or confirmation in the active language. */
     refreshSummary() {
-        const {anchor, confirmed, end, nights, start} = this.getStateProvider().getHierarchyData();
-
-        const date = key => this.summaryDates.format(DateUtil.toLocalNoon(key));
-        let summary;
+        let me                                      = this,
+            {anchor, confirmed, end, nights, start} = me.getStateProvider().getHierarchyData(),
+            date                                    = key => me.summaryDates.format(DateUtil.toLocalNoon(key)),
+            summary;
 
         if (anchor) {
-            summary = this.t('stay.draft', {date: date(anchor)})
+            summary = me.t('stay.draft', {date: date(anchor)})
         } else if (start && nights) {
-            const duration = this.t('stay.nights', {number: this.summaryNumbers.format(nights)}, {count: nights});
-            summary = this.t(confirmed ? 'stay.confirmed' : 'stay.range', {
+            const duration = me.t('stay.nights', {number: me.summaryNumbers.format(nights)}, {count: nights});
+            summary = me.t(confirmed ? 'stay.confirmed' : 'stay.range', {
                 start: date(start), end: date(end), nights: duration
             })
         } else {
-            summary = this.t(start ? 'stay.chooseLater' : 'stay.empty')
+            summary = me.t(start ? 'stay.chooseLater' : 'stay.empty')
         }
-        this.setState('summary', summary)
+        me.setState('summary', summary)
     }
 
     /**

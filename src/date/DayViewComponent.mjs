@@ -90,6 +90,13 @@ class DayViewComponent extends Base {
     }
 
     /**
+     * Formatter for visible day digits when the calendar uses a non-Latin numbering system.
+     * @member {Intl.NumberFormat|null} dayNumberFormat=null
+     * @protected
+     */
+    dayNumberFormat = null
+
+    /**
      * @param {Object} config
      */
     construct(config) {
