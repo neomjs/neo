@@ -253,5 +253,81 @@ test.describe('The Glass House — A2UI 1.0 x Neural Link Studio', () => {
         await expect(page.locator('.neo-example-glasshouse-pill').first()).toHaveText('Remounts: 0');
 
         expect(errors).toEqual([])
+    });
+
+    test('preserves pane subclass cls, tab-body padding, and vertical child gaps across Glass House panes', async ({page}) => {
+        const errors = [];
+
+        page.on('pageerror', err => errors.push(`pageerror: ${err.message}`));
+        page.on('console', msg => {
+            if (msg.type() === 'error') {
+                errors.push(`console.error: ${msg.text()}`)
+            }
+        });
+
+        await page.setViewportSize({height: 900, width: 1440});
+        await page.goto(`${APP_URL}?theme=neo-theme-neo-dark`);
+
+        await expect(page.locator('.gh-a2ui-grid .neo-grid-row').first()).toBeVisible({timeout: 15000});
+
+        const readPaneMetrics = selector => page.locator(selector).evaluate(el => {
+            const cs = getComputedStyle(el);
+
+            return {
+                paddingTop : parseFloat(cs.paddingTop),
+                paddingLeft: parseFloat(cs.paddingLeft),
+                rowGap     : parseFloat(cs.rowGap)
+            }
+        });
+
+        const surfaceMetrics = await readPaneMetrics('.neo-example-glasshouse-surface-host');
+        expect(surfaceMetrics.paddingTop).toBeGreaterThanOrEqual(12);
+        expect(surfaceMetrics.paddingLeft).toBeGreaterThanOrEqual(14);
+
+        const surfaceChildGap = await page.locator('.neo-example-glasshouse-surface-host .gh-a2ui-surface').evaluate(el => {
+            return parseFloat(getComputedStyle(el).rowGap)
+        });
+        expect(surfaceChildGap).toBeGreaterThanOrEqual(10);
+
+        await expect(page.locator('.neo-example-glasshouse-inspector')).toBeVisible();
+        const inspectorMetrics = await readPaneMetrics('.neo-example-glasshouse-inspector');
+        expect(inspectorMetrics.paddingTop).toBeGreaterThanOrEqual(12);
+        expect(inspectorMetrics.paddingLeft).toBeGreaterThanOrEqual(14);
+        expect(inspectorMetrics.rowGap).toBeGreaterThanOrEqual(10);
+
+        const inspectorChildSelectors = [
+            '.neo-example-glasshouse-writers',
+            '.neo-example-glasshouse-lock-banner',
+            '.neo-example-glasshouse-tx-bar',
+            '.neo-example-glasshouse-tape'
+        ];
+        const inspectorBoxes = [];
+        for (const sel of inspectorChildSelectors) {
+            const box = await page.locator(sel).boundingBox();
+            expect(box, `missing boundingBox for ${sel}`).not.toBeNull();
+            inspectorBoxes.push(box)
+        }
+        for (let i = 1; i < inspectorBoxes.length; i++) {
+            const gap = inspectorBoxes[i].y - (inspectorBoxes[i - 1].y + inspectorBoxes[i - 1].height);
+            expect(gap).toBeGreaterThan(0)
+        }
+
+        await page.getByRole('tab', {name: 'A2UI Stream & Export'}).click();
+        await expect(page.locator('.neo-example-glasshouse-stream')).toBeVisible();
+        const streamMetrics = await readPaneMetrics('.neo-example-glasshouse-stream');
+        expect(streamMetrics.paddingTop).toBeGreaterThanOrEqual(12);
+        expect(streamMetrics.paddingLeft).toBeGreaterThanOrEqual(14);
+        expect(streamMetrics.rowGap).toBeGreaterThanOrEqual(10);
+
+        const streamChildGaps = await page.locator('.neo-example-glasshouse-stream').evaluate(el => {
+            const children = [...el.children].map(c => c.getBoundingClientRect());
+            return children.slice(1).map((rect, idx) => rect.top - children[idx].bottom)
+        });
+        expect(streamChildGaps.length).toBeGreaterThanOrEqual(2);
+        for (const gap of streamChildGaps) {
+            expect(gap).toBeGreaterThan(0)
+        }
+
+        expect(errors).toEqual([])
     })
 });

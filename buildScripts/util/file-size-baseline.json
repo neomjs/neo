@@ -3,7 +3,7 @@
     "src/canvas/GraphScene.mjs": 1085,
     "src/collection/Base.mjs": 1005,
     "src/component/Base.mjs": 1074,
-    "src/dashboard/dock/Workspace.mjs": 1089,
+    "src/dashboard/dock/Workspace.mjs": 1096,
     "src/data/Store.mjs": 1142,
     "src/gantt/Container.mjs": 1070,
     "src/grid/View.mjs": 1207,
