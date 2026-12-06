@@ -119,7 +119,7 @@
         .neo-menu-check {
             align-items        : center;
             border             : 1px solid currentColor;
-            border-radius      : .15em;
+            border-radius      : calc(var(--neo-radius-small) / 2);
             display            : inline-flex;
             flex               : none;
             height             : 1em;
