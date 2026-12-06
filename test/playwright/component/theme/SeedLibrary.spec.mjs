@@ -119,6 +119,9 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
 
         await expect(library).toHaveClass(new RegExp(`neo-theme-vega-${scheme}`));
         await expect(tally).toHaveText('36 deposits on the shelves. Three slips came back to be mended.');
+        // A roomy window carries the instruction after the colour key
+        await expect(page.locator('.seed-library-rule-act')).toHaveText(' Mend the slips that came back, then deposit them.');
+        await expect(page.locator('.seed-library-rule-act')).toBeVisible();
         await expect(page.getByRole('gridcell', {name: 'Lazy Housewife'})).toBeVisible();
 
         // Rule 1: at rest, nothing on the page carries hue. A returned slip is found by its weight, not a colour.
@@ -289,6 +292,20 @@ test('every mend keeps its seam in the ledger, and the last returned slip lands 
     // Six values came back wrong in three records; each keeps its seam, and no other cell has one
     await expect.poll(mended).toEqual(['2025', '4', '74', '92', 'B-04', 'Green Zebra']);
 
+    // A seam says what it mended; a cell without one says nothing
+    const label = page.locator('.neo-tooltip:visible');
+
+    await seams.filter({hasText: /^92$/}).hover();
+    await expect(label).toHaveText('Mended: Germination came back as 112.');
+    await seams.filter({hasText: 'Green Zebra'}).hover();
+    await expect(label).toHaveText('Mended: Variety came back blank.');
+    await page.getByRole('gridcell', {name: 'Brandywine'}).hover();
+    await expect(label).toHaveCount(0);
+
+    // Nothing is left to open, so the button for it is gone rather than greyed, and the rule drops its instruction
+    await expect(page.getByRole('button', {name: 'Next returned slip'})).toBeHidden();
+    await expect(page.locator('.seed-library-rule-act')).toBeHidden();
+
     // The last returned slip to land lands the morning's work: the tally reads in the success role with it
     await expect(tally).toHaveText('Every slip is mended and on the shelves: 39 deposits.');
     await expect(tally).toHaveClass(/seed-library-landed/);
@@ -336,6 +353,37 @@ test('every mend keeps its seam in the ledger, and the last returned slip lands 
     expect(await mended()).toEqual(['2025', '4', '74', '92', 'B-04', 'Green Zebra'])
 });
 
+test('the tally, the instruction and the button follow the ledger, whoever changes it', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(app('light'));
+
+    const next  = page.getByRole('button', {name: 'Next returned slip'}),
+          act   = page.locator('.seed-library-rule-act'),
+          tally = page.locator('.seed-library-tally');
+
+    await expect(next).toBeVisible();
+    await expect.poll(() => page.workers().some(worker => worker.url().includes('/worker/App'))).toBe(true);
+
+    // The ledger changes in the App Worker, outside every act of the page's controller
+    const appWorker = page.workers().find(worker => worker.url().includes('/worker/App')),
+          ledgerId  = await page.locator('.seed-library-ledger').getAttribute('id'),
+          setStatus = (ids, status) => appWorker.evaluate(([ledgerId, ids, status]) => {
+              const {store} = Neo.getComponent(ledgerId);
+
+              ids.forEach(id => store.get(id).set({status}))
+          }, [ledgerId, ids, status]);
+
+    await setStatus([1, 2, 3], 'Deposited');
+    await expect(tally).toHaveText('Every slip is mended and on the shelves: 39 deposits.');
+    await expect(next).toBeHidden();
+    await expect(act).toBeHidden();
+
+    await setStatus([4], 'Returned');
+    await expect(tally).toHaveText('38 deposits on the shelves. One slip came back to be mended.');
+    await expect(next).toBeVisible();
+    await expect(act).toBeVisible()
+});
+
 test.describe('at the cover camera\'s 960 × 540', () => {
     test.use({viewport: {width: 960, height: 540}});
 
@@ -353,6 +401,9 @@ test.describe('at the cover camera\'s 960 × 540', () => {
                 const {x, width} = await header(name).boundingBox();
                 expect(x >= box.x - 1 && x + width <= box.x + box.width + 1, `${name} inside the ledger`).toBe(true)
             }
+
+            // The short window drops the instruction, so the colour key holds one line
+            await expect(page.locator('.seed-library-rule-act')).toBeHidden();
 
             const actions = await page.locator('.seed-library-slip-actions').boundingBox();
             expect(actions.y + actions.height).toBeLessThanOrEqual(540)
