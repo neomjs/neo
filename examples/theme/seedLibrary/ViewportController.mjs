@@ -13,7 +13,8 @@ import Tooltip             from '../../../src/tooltip/Base.mjs';
  * each mended value, which says on hover what came back. A new slip lands without one: what a visitor fixes before
  * a deposit never reached the ledger.
  * When the last returned slip lands, the tally reads in the success role with it. After a landing the slip starts
- * over as a new one. The tally, the slip's heading and its note are state provider data, kept current here.
+ * over as a new one. The tally, the slip's heading and its note's count and errors are state provider data, kept
+ * current here.
  * @class Neo.examples.theme.seedLibrary.ViewportController
  * @extends Neo.controller.Component
  */
@@ -127,6 +128,18 @@ class ViewportController extends ComponentController {
     }
 
     /**
+     * @summary What the note lists: each field that shows an error, in the slip's order, with the error it shows.
+     * A field shows its error once it is no longer clean, so a new slip lists nothing until the visitor acts.
+     * @param {Neo.form.field.Text[]} fields
+     * @returns {Object[]} `{label, text}` per field that shows an error
+     */
+    getErrors(fields) {
+        return fields
+            .filter(field => !field.clean && field.error)
+            .map(field => ({label: field.labelText, text: field.error}))
+    }
+
+    /**
      * @summary The sentence a refused deposit leaves on the slip: how many fields still need mending.
      * @param {Number} count The failing fields
      * @returns {String} The sentence, or an empty string once nothing fails
@@ -204,7 +217,8 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Deposits the slip if it holds, else names how many fields still need mending and focuses the first.
+     * @summary Deposits the slip if it holds, else names how many fields still need mending, lists why under the
+     * actions and focuses the first.
      * @returns {Promise<void>}
      */
     async onDepositClick() {
@@ -216,7 +230,7 @@ class ViewportController extends ComponentController {
         me.clearLanding();
 
         if (failing.length) {
-            me.getStateProvider().setData('note', me.getMendingNote(failing.length));
+            me.getStateProvider().setData({errors: me.getErrors(fields), note: me.getMendingNote(failing.length)});
             failing[0].focus();
             return
         }
@@ -288,22 +302,27 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary A visitor's edit is an act: it ends the latest landing and keeps a refusal's count true, so the note
-     * counts down and leaves with the last failing field. `fieldUserChange` fires for typing only, never for the reset
-     * after a deposit, which keeps the landing visible until the visitor moves on.
+     * @summary A visitor's edit is an act: it ends the latest landing and keeps the note true. Its list follows the
+     * errors the fields show, and a refusal's count counts down and leaves with the last failing field.
+     * `fieldUserChange` fires for typing only, never for the reset after a deposit, which keeps the landing visible
+     * until the visitor moves on.
      * @returns {Promise<void>}
      */
     async onSlipFieldUserChange() {
         let me       = this,
             provider = me.getStateProvider(),
-            fields;
+            fields, data;
 
         me.clearLanding();
 
+        fields = await me.getReference('slip').getFields();
+        data   = {errors: me.getErrors(fields)};
+
         if (provider.getData('note')) {
-            fields = await me.getReference('slip').getFields();
-            provider.setData('note', me.getMendingNote(fields.filter(field => !field.isValid()).length))
+            data.note = me.getMendingNote(fields.filter(field => !field.isValid()).length)
         }
+
+        provider.setData(data)
     }
 
     /**
@@ -319,12 +338,15 @@ class ViewportController extends ComponentController {
         me.record = record;
 
         me.getStateProvider().setData({
+            errors   : null,
             note     : '',
             slipTitle: `Returned: ${record.variety || 'a slip without a variety'}`
         });
 
         await slip.showRecord(record);
-        await slip.validate()
+        await slip.validate();
+
+        me.getStateProvider().setData('errors', me.getErrors(await slip.getFields()))
     }
 
     /**
@@ -352,7 +374,7 @@ class ViewportController extends ComponentController {
 
         me.record = null;
 
-        me.getStateProvider().setData({note: '', slipTitle: 'A new slip'});
+        me.getStateProvider().setData({errors: null, note: '', slipTitle: 'A new slip'});
         me.getReference('ledger').view.selectionModel.deselectAllRows();
 
         await me.getReference('slip').reset()

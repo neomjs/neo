@@ -138,6 +138,19 @@ async function cutOffBy(locator) {
     })
 }
 
+/**
+ * @summary Where each of the slip's controls stands: its name and its box, rounded to whole pixels.
+ * @param {import('@playwright/test').Locator} slip
+ * @returns {Promise<Array[]>}
+ */
+async function controlBoxes(slip) {
+    return slip.locator('input, button').evaluateAll(nodes => nodes.map(node => {
+        const {height, width, x, y} = node.getBoundingClientRect();
+
+        return [node.name || node.textContent.trim(), Math.round(x), Math.round(y), Math.round(width), Math.round(height)]
+    }))
+}
+
 for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
     test(`${scheme}: at rest only the cracks have hue, a mend turns them into seams and the deposit lands as the only green`, async ({page}) => {
         const pageErrors = [];
@@ -147,6 +160,8 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
 
         const library = page.locator('.seed-library'),
               note    = page.locator('.seed-library-slip-note'),
+              count   = note.locator('.seed-library-slip-count'),
+              listed  = note.locator('li'),
               tally   = page.locator('.seed-library-tally'),
               title   = page.locator('.seed-library-slip-title'),
               deposit = page.getByRole('button', {name: 'Deposit', exact: true}),
@@ -171,17 +186,22 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
         await expect(page.locator('.seed-library-returned')).toHaveText(['Returned', 'Returned', 'Returned']);
         await expect(page.locator('.seed-library-returned').first()).toHaveCSS('font-weight', '600');
 
-        // Opening a returned slip shows exactly its failing fields, in the danger role, with how to mend them
+        // Opening a returned slip shows exactly its failing fields, and the note under the actions says how to mend
+        // them, in the danger role. Each field keeps its sentence in the page without showing it
         await page.getByRole('gridcell', {name: 'Lazy Housewife'}).click();
         await expect(title).toHaveText('Returned: Lazy Housewife');
         await expect.poll(() => failingFields(page)).toEqual(['germination', 'drawer']);
+        await expect(listed).toHaveText([
+            'Germination How many of 100 seeds sprouted: 0 to 100.',
+            'Drawer A letter A to F, a dash, two digits: B\u{2011}04.'
+        ]);
+        await expect(listed.first()).toHaveCSS('color', await roleColour(page, '--neo-color-text-danger'));
         await expect(errorOf('germination')).toHaveText('How many of 100 seeds sprouted: 0 to 100.');
-        await expect(errorOf('drawer')).toHaveText('A letter A to F, a dash, two digits: B-04.');
-        await expect(errorOf('germination')).toHaveCSS('color', await roleColour(page, '--neo-color-text-danger'));
+        expect(await errorOf('germination').evaluate(node => node.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
 
         // A deposit that still fails lands nothing, names the count and focuses the first failing field
         await deposit.click();
-        await expect(note).toHaveText('Two fields still need mending.');
+        await expect(count).toHaveText('Two fields still need mending.');
         await expect(field('Germination')).toBeFocused();
 
         const housewife = await ledgerRecord(page, page.getByRole('row').filter({hasText: 'Lazy Housewife'}));
@@ -190,7 +210,8 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
 
         // Mending clears each error and the note counts down; the other fields keep what they hold
         await field('Germination').fill('92');
-        await expect(note).toHaveText('One field still needs mending.');
+        await expect(count).toHaveText('One field still needs mending.');
+        await expect(listed).toHaveText(['Drawer A letter A to F, a dash, two digits: B\u{2011}04.']);
         await field('Drawer').fill('B-04');
         await expect(note).toHaveText('');
         await expect.poll(() => failingFields(page)).toEqual([]);
@@ -385,7 +406,8 @@ test('every mend keeps its seam in the ledger, and the last returned slip lands 
     await field('Packets').fill('3');
     await field('Drawer').fill('E-1');
     await deposit.click();
-    await expect(page.locator('.seed-library-slip-note')).toHaveText('One field still needs mending.');
+    await expect(page.locator('.seed-library-slip-count')).toHaveText('One field still needs mending.');
+    await expect(page.locator('.seed-library-slip-note li')).toHaveText(['Drawer A letter A to F, a dash, two digits: B\u{2011}04.']);
     await field('Drawer').fill('E-01');
     await expect.poll(() => failingFields(page)).toEqual([]);
     await deposit.click();
@@ -465,17 +487,55 @@ test.describe('at the cover camera\'s 960 × 540', () => {
     }
 });
 
-// A slip with every error showing outgrows the desk: it runs past it and the page scrolls to it
-for (const [width, height] of [[1440, 900], [960, 540]]) {
-    test(`at ${width} × ${height} a slip showing all six errors is never cut off`, async ({page}) => {
-        await page.setViewportSize({width, height});
-        await page.goto(app('light'));
+// A refusal reads under the actions, so it moves no control above them. A slip with every error showing outgrows the
+// desk: it runs past it and the page scrolls to it
+for (const scheme of ['light', 'dark']) {
+    for (const [width, height] of [[1440, 900], [960, 540]]) {
+        test(`${scheme} at ${width} × ${height}: a refused deposit moves no control, reads every error whole and is never cut off`, async ({page}) => {
+            await page.setViewportSize({width, height});
+            await page.goto(app(scheme));
 
-        await page.getByRole('button', {name: 'Deposit', exact: true}).click();
-        await expect.poll(() => failingFields(page)).toHaveLength(6);
+            const slip   = page.locator('.seed-library-slip'),
+                  listed = slip.locator('.seed-library-slip-note li');
 
-        expect(await cutOffBy(page.locator('.seed-library-slip'))).toBeNull()
-    })
+            await page.waitForLoadState('networkidle');
+            const before = await controlBoxes(slip);
+
+            await slip.getByRole('button', {name: 'Deposit', exact: true}).click();
+            await expect.poll(() => failingFields(page)).toHaveLength(6);
+            await expect(listed).toHaveText([
+                'Variety Name the variety.',
+                'Kind Name the kind.',
+                'Harvested A harvest year from 2000 to this year.',
+                'Germination How many of 100 seeds sprouted: 0 to 100.',
+                'Packets At least one packet.',
+                'Drawer A letter A to F, a dash, two digits: B\u{2011}04.'
+            ]);
+            expect(await controlBoxes(slip)).toEqual(before);
+
+            // Whole: no line overflows, none reads smaller than a field's label, and the drawer's example keeps to
+            // one line
+            const labelSize = await slip.locator('.neo-textfield-label').first().evaluate(node => parseFloat(getComputedStyle(node).fontSize));
+
+            for (const line of await listed.all()) {
+                expect(await line.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+                expect(await line.evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(labelSize)
+            }
+
+            expect(await listed.last().evaluate(line => {
+                const text  = line.lastChild.firstChild,
+                      start = text.data.indexOf('B\u{2011}'),
+                      range = document.createRange();
+
+                range.setStart(text, start);
+                range.setEnd(text, start + 4);
+
+                return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size
+            })).toBe(1);
+
+            expect(await cutOffBy(slip)).toBeNull()
+        })
+    }
 }
 
 for (const width of [390, 320]) {

@@ -144,12 +144,38 @@
         }
     }
 
+    /* The note stands under the actions, so a refusal adds lines below Deposit and moves nothing above it. Each
+       failing field reads on its own line, label first, in the danger role at the size of the text around it */
     .seed-library-slip-note {
         line-height: 1.4;
 
         &:empty {
             display: none;
         }
+
+        p, ul {
+            margin: 0;
+        }
+
+        ul {
+            color: var(--neo-color-text-danger);
+            list-style: none;
+            padding: 0;
+        }
+    }
+
+    .seed-library-slip-error-label {
+        font-weight: 600;
+    }
+
+    /* A field keeps its error in the page's reading order without showing it: the note reads it. The error floats
+       (errorPositionAbsolute), so it never grows its field */
+    .seed-library-slip .neo-textfield-error {
+        clip-path: inset(50%);
+        height: 1px;
+        overflow: hidden;
+        white-space: nowrap;
+        width: 1px;
     }
 
     .seed-library-slip-actions {
