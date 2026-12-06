@@ -275,8 +275,8 @@ test('a cascade with a task with null dates moves nothing', () => {
     try {
         const res = chart.moveTask('a', {startDate: at(12), endDate: at(13)});
         expect(res.cascaded).toEqual([]);
-        expect(Number.isFinite(new Date(tasks.get('b').startDate).getTime())).toBe(false);
-        expect(Number.isFinite(new Date(tasks.get('b').endDate).getTime())).toBe(false);
+        expect(tasks.get('b').startDate).toBeNull();
+        expect(tasks.get('b').endDate).toBeNull();
         expect(tasks.get('a').startDate.toISOString()).toBe(at(12));
         expect(tasks.get('a').endDate.toISOString()).toBe(at(13))
     } finally { chart.destroy(); tasks.destroy(); edges.destroy() }
