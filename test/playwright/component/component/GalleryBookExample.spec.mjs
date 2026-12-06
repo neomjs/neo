@@ -98,10 +98,8 @@ test.describe('Standalone GalleryBook example', () => {
     });
 
     test.describe('Short-window book navigation', () => {
-        test.use({hasTouch: true});
-
         for (const [width, height] of [[960, 540], [844, 390]]) {
-            test(`Previous, Next and Contents are reachable by mouse wheel and touch drag at ${width} × ${height}`, async ({page}) => {
+            test(`Previous, Next and Contents are reachable by mouse wheel at ${width} × ${height}`, async ({page}) => {
                 await page.setViewportSize({width, height});
                 await page.emulateMedia({reducedMotion: 'reduce'});
                 await page.goto(route + '?edition=working-light&page=contents');
@@ -124,24 +122,57 @@ test.describe('Standalone GalleryBook example', () => {
                 }
 
                 await next.click();
-                await expect(page).toHaveURL(/[?&]page=shoreline-light(?:&|$)/);
+                await expect(page).toHaveURL(/[?&]page=shoreline-light(?:&|$)/)
+            })
+        }
+    });
 
-                // Repeat on a fresh load using a real touch scroll gesture.
+    test.describe('Short-window book navigation (touch)', () => {
+        test.use({hasTouch: true, isMobile: true});
+
+        for (const [width, height] of [[960, 540], [844, 390]]) {
+            test(`Previous, Next and Contents are reachable by touch drag at ${width} × ${height}`, async ({page}) => {
+                await page.setViewportSize({width, height});
+                await page.emulateMedia({reducedMotion: 'reduce'});
                 await page.goto(route + '?edition=working-light&page=contents');
+
+                const nav      = page.getByRole('navigation', {name: 'Book navigation'}),
+                      previous = nav.getByRole('button', {name: 'Previous'}),
+                      next     = nav.getByRole('button', {name: 'Next'}),
+                      contents = nav.getByRole('button', {name: 'Contents'}),
+                      stage    = page.locator('.neo-book-stage');
+
                 await expect(page.locator('.neo-book-contents-page')).toBeVisible();
                 await expect(nav).toBeVisible();
+                await expect.poll(() => stage.evaluate(node => {
+                    const gesture = Neo.main.addon.Gesture;
+                    if (!gesture || node.clientHeight < 100) return false;
+                    const sequence = gesture.createSequence({
+                        composedPath: () => [node], isTrusted: false, target: node, timeStamp: performance.now(), type: 'touchstart'
+                    }, 'touch');
+                    return sequence.claims.get('pan')?.node === node
+                })).toBe(true);
 
-                const client   = await page.context().newCDPSession(page),
-                      freshBox = await page.locator('.neo-book-stage').boundingBox();
+                const cdp   = await page.context().newCDPSession(page),
+                      rect  = await stage.boundingBox(),
+                      x     = Math.round(rect.x + rect.width * 0.25),
+                      y0    = Math.round(Math.min(height - 24, rect.y + rect.height - 24)),
+                      span  = Math.max(120, y0 - 24),
+                      touch = (type, px, py) => cdp.send('Input.dispatchTouchEvent', {
+                          type, touchPoints: type === 'touchEnd' ? [] : [{x: px, y: py}]
+                      });
 
-                await client.send('Input.synthesizeScrollGesture', {
-                    gestureSourceType: 'touch',
-                    preventFling     : true,
-                    speed            : 1200,
-                    x                : Math.round(freshBox.x + freshBox.width * 0.25),
-                    y                : Math.round(Math.min(height - 24, freshBox.y + freshBox.height * 0.5)),
-                    yDistance        : -600
-                });
+                try {
+                    for (let pass = 0; pass < 2; pass++) {
+                        await touch('touchStart', x, y0);
+                        for (let step = 1; step <= 12; step++) {
+                            await touch('touchMove', x, Math.round(y0 - (span * step) / 12))
+                        }
+                        await touch('touchEnd')
+                    }
+                } finally {
+                    await cdp.detach()
+                }
 
                 for (const button of [previous, next, contents]) {
                     await expect(button).toBeInViewport({ratio: 0.99})
