@@ -198,6 +198,35 @@ independently: this one as the `neo.mjs` npm package, the Brain as container ima
     2. Adding new npm packages => dependencies / devDependencies is fine, in case there are no licensing conflicts.
 7. Refer to the <a href="learn/guides/fundamentals/CodebaseOverview.md">codebase overview</a> to understand how our repository is structured.
 
+#### Help with your pull request
+
+You can ask for help in a PR comment or use the optional, unchecked box in the PR template to invite an offer.
+If a maintainer proposes a specific edit, reply on the PR to agree to that scope before they start. When changes are
+requested, the reviewer will give you an actionable list and you normally make the first revision. You can ask
+for help sooner, decline an offer, or withdraw your agreement at any time. We'll ask again if the scope changes.
+
+**Your first contribution.** If you've never had a PR merged in a public `neomjs` repository and your Engine PR
+contains substantive work, a maintainer may finish a specific repair after you've had 24 hours to act. That time
+starts when we post feedback on your PR that explains the fix and gives you a next step. Time waiting for our
+review, CI, or integration is excluded. We check that the repair still applies to the current branch. If you
+reply that you're working on it, have an open question on the PR or an agreed return date, or ask to finish it
+yourself, we'll leave the work with you. Decisions about what the change should do stay with you. The maintainer
+posts what changed and how it was checked, and a different maintainer reviews the updated branch before merge.
+If your draft is otherwise ready for approval, a maintainer may mark it ready.
+
+**Getting back to work after a maintainer update.** For a first contribution, we handle integrating changes from
+`dev` and coordinate CI and review. For later contributions, we'll handle mechanical updates where we can and ask
+you to rebase at most once for changes we've merged. When we update your PR branch, we keep your commits. On the
+local branch that tracks it, use `git pull --ff-only`. If Git reports that your branches diverged, keep your local
+work and ask us to help reconcile it. We'll ask you when resolving a conflict needs a decision about your change.
+
+**Dates and credit.** If other work depends on a next step you can take, we'll name what is waiting and give you
+a date and time zone at least three working days after the latest feedback that adds an action. The same waits
+are excluded. This is separate from claim expiry. We'll post the next decision when the date arrives. We preserve
+your commits and the credit from merging your original PR. If your issue has already been fixed and your PR still
+contains useful work, we'll first offer to link the original PR to a more focused issue. Reply if you'd like to
+continue there. Any content edits follow the same agreement and first-contribution rules above.
+
 #### Your standing
 
 Merged pull requests across the organisation's public repositories count toward your standing:
