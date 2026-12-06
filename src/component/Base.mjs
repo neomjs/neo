@@ -1930,11 +1930,10 @@ class Component extends Abstract {
      * sees a nested scope as empty and answers the app default instead.
      *
      * A chain that ends outside the window's root, as a toast's does, ends under the body. It
-     * answers what the body paints: the theme the window's body-owning root last published there
-     * (`container.Viewport#bodyTheme`), or before any publication the theme the window paints first.
-     * That root is looked up among all of the window's apps: a second app starting in the window takes
-     * `Neo.apps[windowId]`, not the body. The root's own `getTheme()` is not that answer: a root themed by
-     * its class alone never publishes.
+     * answers what the body paints: the theme the window's body last received from any of its apps'
+     * viewports (`worker.App#bodyThemes`), or before any publication the theme the window paints first.
+     * A viewport that owns the body never reads that back: its own `getTheme()` decides what it publishes,
+     * and a root themed by its class alone never publishes.
      * @returns {String}
      */
     getTheme() {
@@ -1956,10 +1955,8 @@ class Component extends Abstract {
             component = component.parent
         }
 
-        const root = Object.values(Neo.appsByName ?? {}).flat()
-            .find(app => app.windowId === windowId && app.mainView?.ownsBodySurface)?.mainView;
-
-        return (root !== me && root?.bodyTheme) || getStartTheme(Neo.windowConfigs?.[windowId] || Neo.config)
+        return (!me.ownsBodySurface && Neo.currentWorker.bodyThemes?.get(windowId)) ||
+            getStartTheme(Neo.windowConfigs?.[windowId] || Neo.config)
     }
 
     /**

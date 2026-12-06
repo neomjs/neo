@@ -99,6 +99,8 @@ Neo.currentWorker ??= {
     }),
     // Every window is visible until a spec says otherwise
     hiddenTick      : {isHidden: () => false},
+    // What each window's body last received from a viewport (`worker.App#bodyThemes`)
+    bodyThemes      : new Map(),
     // Every window paints every theme until a spec holds its loads (`util/heldThemeLoads.mjs`)
     canPaintTheme   : () => true,
     // A window admits its listed themes: nothing loads one at runtime
@@ -163,6 +165,9 @@ export function setup(options = {}) {
             }
         })
     }
+
+    // A body publication belongs to the file that made it
+    Neo.currentWorker.bodyThemes?.clear();
 
     priorNeoConfigOverrides = {};
     Object.keys(neoConfig).forEach(key => {

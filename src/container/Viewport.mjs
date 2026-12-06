@@ -41,14 +41,6 @@ class Viewport extends Container {
     }
 
     /**
-     * The theme {@link #syncBodyTheme} last published onto `document.body`, null before its first publication. A
-     * component whose chain ends under the body paints this theme, so `component.Base#getTheme` answers it
-     * @member {String|null} bodyTheme=null
-     * @protected
-     */
-    bodyTheme = null
-
-    /**
      * @summary True when this viewport mounts directly on `document.body` and owns body-level classes.
      * @returns {Boolean}
      * @protected
@@ -161,7 +153,8 @@ class Viewport extends Container {
 
         oldValue && remove.add(oldValue);
         remove.delete(theme);
-        me.bodyTheme = theme;
+        // The window's record, not this viewport's: a second app's viewport may publish onto the same body
+        Neo.currentWorker.bodyThemes.set(windowId, theme);
 
         // The dispatch owns its terminal outcome, and this call has no caller to propagate to, so the
         // console is the honest terminal surface. Without a handler the teardown case surfaces as an
