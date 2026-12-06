@@ -747,11 +747,32 @@ test.describe('Glass House Engine (#23508)', () => {
         const firstReset  = resetCtrl.onResetSession();
         const secondReset = resetCtrl.onResetSession(); // ignored while resetting
         await secondReset;
+        await resetCtrl.onStepNext();         // ignored while resetting
+        await resetCtrl.onPlayChoreography(); // ignored while resetting
         expect(order).toEqual(['envelope:deleteSurface', 'flush-start']);
         releaseFlush();
         await firstReset;
         expect(order).toEqual(['envelope:deleteSurface', 'flush-start', 'flush-end', 'reproject', 'sync']);
         expect(resetCtrl.resetting).toBe(false);
+
+        // 7. executeNextStep's finally clears `stepping` only for its own sessionEpoch (stale step never clears a reset's step flag).
+        let resolveStaleStep;
+        const epochHost = Neo.create(Container, {appName, controller: ViewportController});
+        const epochCtrl = epochHost.controller;
+        epochCtrl.kernel = {runStep: () => new Promise(resolve => { resolveStaleStep = resolve })};
+        epochCtrl.steps  = [{kind: 'a2ui', summary: 'stale', writerKey: 'claude'}];
+
+        const staleRun = epochCtrl.executeNextStep();
+        expect(epochCtrl.stepping).toBe(true);
+        // Simulate Reset advancing sessionEpoch and starting its own step while the stale step is still suspended.
+        epochCtrl.sessionEpoch++;
+        epochCtrl.stepping = true;
+        resolveStaleStep({outcome: {ok: true}});
+        expect(await staleRun).toBeNull();
+        expect(epochCtrl.stepping).toBe(true);
+        epochCtrl.kernel = null;
+        epochHost.destroy();
+
         resetCtrl.kernel    = null;
         resetCtrl.projector = null;
         resetHost.destroy();

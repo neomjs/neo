@@ -345,7 +345,9 @@ class ViewportController extends Component {
             await me.syncCockpit(banner, step.kind === 'collision' && result.outcome.blocked);
             return result
         } finally {
-            me.stepping = false
+            if (me.sessionEpoch === epoch) {
+                me.stepping = false
+            }
         }
     }
 
@@ -363,7 +365,7 @@ class ViewportController extends Component {
             status = me.getPaneControl('stream', 'stream-status'),
             raw    = editor?.value || '';
 
-        if (!me.kernel) {
+        if (!me.kernel || me.resetting) {
             return
         }
 
@@ -452,7 +454,7 @@ class ViewportController extends Component {
             return me.onPlayChoreography()
         }
 
-        if (me.playing || me.stepping || !me.kernel) {
+        if (me.playing || me.stepping || me.resetting || !me.kernel) {
             return
         }
 
@@ -493,7 +495,7 @@ class ViewportController extends Component {
             return me.onRedoGemini()
         }
 
-        if (!me.kernel) {
+        if (!me.kernel || me.resetting) {
             return
         }
 
@@ -516,6 +518,10 @@ class ViewportController extends Component {
 
         if (me !== this) {
             return me.onReleaseLocks()
+        }
+
+        if (me.resetting) {
+            return
         }
 
         const released = me.kernel?.releaseAllLocks() || 0;
@@ -612,7 +618,7 @@ class ViewportController extends Component {
             return me.onStepNext()
         }
 
-        if (me.playing || me.stepping) {
+        if (me.playing || me.stepping || me.resetting) {
             return
         }
 
@@ -636,7 +642,7 @@ class ViewportController extends Component {
             return me.onUndoGemini()
         }
 
-        if (!me.kernel) {
+        if (!me.kernel || me.resetting) {
             return
         }
 
@@ -661,7 +667,7 @@ class ViewportController extends Component {
             return me.onUndoGpt()
         }
 
-        if (!me.kernel) {
+        if (!me.kernel || me.resetting) {
             return
         }
 
