@@ -777,18 +777,21 @@ class View extends Base {
     }
 
     /**
-     * @summary Re-renders every bound pooled row across all bodies silently and flushes them in one View batch.
-     * @param {Object} payload Locale change payload from the owning `Neo.localization.Provider`
+     * @summary Re-renders mounted rows owned by the changing locale provider silently and flushes them in one View batch.
+     * @param {Object}             payload           Locale change payload from the owning `Neo.localization.Provider`
+     * @param {Neo.grid.Body|null} [targetBody=null] Optional single body when triggered by a body-scoped locale provider
      * @protected
      */
-    onLocaleChange(payload) {
-        let me   = this,
-            rows = [];
+    onLocaleChange(payload, targetBody=null) {
+        let me       = this,
+            bodies   = targetBody ? [targetBody] : me.bodies,
+            provider = payload?.provider,
+            rows     = [];
 
-        me.bodies.forEach(body => {
+        bodies.forEach(body => {
             body.items.forEach(row => {
-                if (row.record && !row.isDestroyed) {
-                    row.onLocaleChange(payload);
+                if (row.record && !row.isDestroyed && (!provider || row.getLocaleProvider() === provider)) {
+                    row.refreshLocaleVdom(payload);
                     rows.push(row)
                 }
             })
@@ -796,7 +799,7 @@ class View extends Base {
 
         if (me.vnodeInitialized && rows.length) {
             me.flushRowUpdates(rows, true)
-        } else {
+        } else if (!targetBody) {
             super.onLocaleChange(payload)
         }
     }

@@ -811,16 +811,54 @@ class Row extends Component {
     }
 
     /**
-     * @summary Re-renders this pooled row silently against its bound record when the owning locale provider changes;
-     * {@link Neo.grid.View#onLocaleChange} owns the VDOM flush across all bodies.
+     * @summary Handles locale-provider notifications on a pooled row: shared View-level providers flush through
+     * {@link Neo.grid.View#onLocaleChange}; body- or row-scoped providers and direct row overrides/owner switches
+     * route into the View's owning flush.
      * @param {Object} payload Locale change payload from the owning `Neo.localization.Provider`
      * @protected
      */
     onLocaleChange(payload) {
-        let me = this;
+        let me       = this,
+            gridBody = me.parent,
+            view     = gridBody?.view,
+            provider = payload?.provider,
+            reason   = payload?.reason;
 
         if (payload && me.#lastLocalePayload === payload) {
             return
+        }
+
+        // Shared provider notifications (on/above View) flush once across all matching bodies in View#onLocaleChange
+        if (!provider || (reason !== 'overrides' && reason !== 'owner' && view?.localized && view.getLocaleProvider() === provider)) {
+            me.refreshLocaleVdom(payload);
+            return
+        }
+
+        // Body-scoped provider notifications (below View) flush that whole body once through View
+        if (view && reason !== 'overrides' && reason !== 'owner' && gridBody?.getLocaleProvider() === provider) {
+            view.onLocaleChange(payload, gridBody);
+            return
+        }
+
+        // Row-scoped provider, direct i18nOverrides, or owner switch: rebuild and flush through View
+        if (me.refreshLocaleVdom(payload) && view?.vnodeInitialized) {
+            view.flushRowUpdates([me], true)
+        } else if (!view) {
+            super.onLocaleChange(payload)
+        }
+    }
+
+    /**
+     * @summary Re-renders this pooled row silently against its bound record on a locale change, deduplicating per payload.
+     * @param {Object} [payload] Locale change payload from the owning `Neo.localization.Provider`
+     * @returns {Boolean} True when this row rendered a fresh VDOM for `payload`
+     * @protected
+     */
+    refreshLocaleVdom(payload) {
+        let me = this;
+
+        if (payload && me.#lastLocalePayload === payload) {
+            return false
         }
 
         if (payload) {
@@ -828,8 +866,11 @@ class Row extends Component {
         }
 
         if (me.record) {
-            me.createVdom(true, false)
+            me.createVdom(true, false);
+            return true
         }
+
+        return false
     }
 
     /**

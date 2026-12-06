@@ -354,6 +354,161 @@ test.describe('grid.View single entry point for Container, locale updates, and C
         }
     });
 
+    test('body-scoped localeProvider routes through View flush without touching sibling bodies or breaking shared-provider batching', async () => {
+        const store = Neo.create(Store, {
+            keyProperty: 'id',
+            model      : {
+                fields: [
+                    {name: 'code', type: 'String'},
+                    {name: 'id',   type: 'Integer'},
+                    {name: 'name', type: 'String'},
+                    {name: 'tail', type: 'String'}
+                ]
+            },
+            data: Array.from({length: 8}, (_, index) => ({
+                code: `C-${index}`,
+                id  : index,
+                name: `Name ${index}`,
+                tail: `T-${index}`
+            }))
+        });
+
+        const host = Neo.create(Container, {
+            appName,
+            lang          : 'en',
+            localeProvider: {
+                catalogs: {
+                    de: {'grid.badge': 'Offen', 'grid.tail': 'Ende'},
+                    en: {'grid.badge': 'Open',  'grid.tail': 'End'}
+                },
+                locale: 'en'
+            },
+            items: [{
+                module   : GridContainer,
+                height   : 280,
+                rowHeight: 40,
+                store,
+                view     : {bufferRowRange: 1},
+                width    : 500,
+                columns  : [
+                    {
+                        dataField: 'code',
+                        locked   : 'start',
+                        renderer : ({row, value}) => `${row.t('grid.badge')}:${value}`,
+                        text     : 'Code',
+                        width    : 120
+                    },
+                    {
+                        dataField: 'name',
+                        renderer : ({value}) => ({
+                            cn: [
+                                {i18n: {text: 'grid.badge'}, tag: 'span'},
+                                {text: ` ${value}`, tag: 'span'}
+                            ]
+                        }),
+                        text : 'Name',
+                        width: 200
+                    },
+                    {
+                        dataField: 'tail',
+                        locked   : 'end',
+                        renderer : ({row, value}) => `${row.t('grid.tail')}:${value}`,
+                        text     : 'Tail',
+                        width    : 120
+                    }
+                ]
+            }]
+        });
+
+        await host.initVnode();
+        host.mounted = true;
+
+        const grid                             = host.items[0],
+              {body, bodyEnd, bodyStart, view} = grid,
+              originalUpdateBatch              = VdomHelper.updateBatch,
+              origFlushRowUpdates              = view.flushRowUpdates,
+              batches                          = [],
+              flushCalls                       = [];
+
+        body.localeProvider = {
+            catalogs: {
+                de: {'grid.badge': 'Scoped'},
+                en: {'grid.badge': 'Open'}
+            },
+            locale: 'en'
+        };
+
+        await Promise.all(grid.headerWrapper.getToolbars().map(toolbar => toolbar.passSizeToBody()));
+        view.applyContainerSize(500, 240, false);
+        await settleGrid(grid);
+
+        view.flushRowUpdates = function(rows, includeComponents, options) {
+            flushCalls.push({includeComponents, rows});
+            return origFlushRowUpdates.call(this, rows, includeComponents, options)
+        };
+        VdomHelper.updateBatch = async function(data) {
+            batches.push({roots: Object.keys(data.updates)});
+            return originalUpdateBatch.call(this, data)
+        };
+
+        try {
+            const firstRecord = store.get(0),
+                  startRow    = bodyStart.getRow(firstRecord),
+                  centerRow   = body.getRow(firstRecord),
+                  endRow      = bodyEnd.getRow(firstRecord);
+
+            expect(centerRow.getLocaleProvider()).toBe(body.localeProvider);
+            expect(startRow.getLocaleProvider()).toBe(host.localeProvider);
+            expect(vnodeCellText(startRow, 'code')).toBe('Open:C-0');
+            expect(JSON.stringify(centerRow.vnode)).toContain('Open');
+
+            // 1. Changing only center Body's scoped provider routes through one View#flushRowUpdates batch; start stays English
+            body.localeProvider.locale = 'de';
+            await settleGrid(grid);
+
+            expect(flushCalls, 'body-scoped locale change triggers one View#flushRowUpdates call').toHaveLength(1);
+            expect(flushCalls[0].rows.every(row => row.parent === body)).toBe(true);
+            expect(batches, 'body-scoped locale change emits one VDOM batch').toHaveLength(1);
+            expect(batches[0].roots, 'View participates as owning root without standalone body root').toContain(view.id);
+            expect(batches[0].roots).not.toContain(body.id);
+            expect(batches[0].roots).not.toContain(startRow.id);
+            expect(batches[0].roots).not.toContain(endRow.id);
+            expect(JSON.stringify(centerRow.vnode)).toContain('Scoped');
+            expect(vnodeCellText(startRow, 'code')).toBe('Open:C-0');
+            expect(vnodeCellText(endRow, 'tail')).toBe('End:T-0');
+
+            // 2. Changing the shared host provider updates start and end in one View batch while center keeps Scoped
+            batches.length    = 0;
+            flushCalls.length = 0;
+            host.localeProvider.locale = 'de';
+            await settleGrid(grid);
+
+            expect(flushCalls, 'shared host locale change triggers one View#flushRowUpdates call').toHaveLength(1);
+            expect(flushCalls[0].rows.some(row => row.parent === body)).toBe(false);
+            expect(batches, 'shared host locale change emits one View-owned batch').toHaveLength(1);
+            expect(batches[0].roots).toContain(view.id);
+            expect(vnodeCellText(startRow, 'code')).toBe('Offen:C-0');
+            expect(vnodeCellText(endRow, 'tail')).toBe('Ende:T-0');
+            expect(JSON.stringify(centerRow.vnode)).toContain('Scoped');
+
+            // 3. Direct i18nOverrides on a single row also flushes through View#flushRowUpdates
+            batches.length    = 0;
+            flushCalls.length = 0;
+            centerRow.i18nOverrides = {'grid.badge': 'Override'};
+            await settleGrid(grid);
+
+            expect(flushCalls).toHaveLength(1);
+            expect(flushCalls[0].rows).toEqual([centerRow]);
+            expect(batches).toHaveLength(1);
+            expect(JSON.stringify(centerRow.vnode)).toContain('Override')
+        } finally {
+            view.flushRowUpdates   = origFlushRowUpdates;
+            VdomHelper.updateBatch = originalUpdateBatch;
+            !host.isDestroyed  && host.destroy();
+            !store.isDestroyed && store.destroy()
+        }
+    });
+
     test('CellEditing#repaintRow routes through View#flushRowUpdates in a locked grid', async () => {
         const domAccess = Neo.main?.DomAccess,
               domEvents = Neo.main?.DomEvents;
