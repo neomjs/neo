@@ -227,7 +227,7 @@
         },
         {
             "id": "daybook-night",
-            "title": "Keep takes one and refuses the other",
+            "title": "Keep puts one line in ink",
             "image": "images/daybook-night.jpg",
             "alt": "After one press of Keep, the line that cites its commit stands upright in ink. “It worked on my machine” stays in pencil with its source field open. The dark sheet counts sixteen lines kept and one in pencil.",
             "linkText": "Open the Daybook",
