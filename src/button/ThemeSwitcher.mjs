@@ -1,5 +1,6 @@
-import Button            from './Base.mjs';
-import {isDescriptor}    from '../core/ConfigSymbols.mjs';
+import Button         from './Base.mjs';
+import Catalog        from '../localization/Catalog.mjs';
+import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
  * @summary Switches the owning viewport between configured themes, as a toggle for two or a menu for more.
@@ -11,6 +12,13 @@ import {isDescriptor}    from '../core/ConfigSymbols.mjs';
  * @extends Neo.button.Base
  */
 class ThemeSwitcher extends Button {
+    /** @member {Object} i18n English defaults and translator context for the trigger's text and accessible name. */
+    static i18n = {
+        'neo.button.themeSwitcher.current' : {default: 'Theme: {theme}', context: 'Accessible name of a trigger that opens the theme menu, naming the current theme', params: ['theme']},
+        'neo.button.themeSwitcher.switchTo': {default: 'Switch to {theme}', context: 'Text and accessible name of a two-theme toggle, naming the theme a click applies', params: ['theme']},
+        'neo.button.themeSwitcher.theme'   : {default: 'Theme', context: 'Trigger text while no theme is known'}
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.button.ThemeSwitcher'
@@ -36,7 +44,8 @@ class ThemeSwitcher extends Button {
          */
         loadingTheme_: null,
         /**
-         * Shows the action or current theme beside the icon when space allows.
+         * Shows text beside the icon: for two themes the action, which is also the accessible name
+         * (`Switch to Neo Light`), for more the current theme's label.
          * @member {Boolean} showText_=true
          * @reactive
          */
@@ -248,6 +257,19 @@ class ThemeSwitcher extends Button {
     }
 
     /**
+     * @summary Resolves the trigger's text and accessible name again in the new locale.
+     * @param {Object} payload
+     * @protected
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+
+        if (this.isConstructed && !this.isDestroying && !this.isDestroyed) {
+            this.syncPresentation()
+        }
+    }
+
+    /**
      * @summary Loads a supported theme, then applies it after the owning window captures the old theme for a
      * decorative reveal.
      *
@@ -348,7 +370,8 @@ class ThemeSwitcher extends Button {
               choices   = me.#host ? [...new Set(me.themes ?? loaded)].filter(theme => loaded.includes(theme)) : [],
               active    = me.activeTheme,
               next      = choices.length === 2 ? choices.find(theme => theme !== active) : null,
-              label     = (next || active) ? me.getThemeLabel(next || active) : 'Theme',
+              label     = (next || active) ? me.getThemeLabel(next || active) : me.t('neo.button.themeSwitcher.theme'),
+              action    = next ? me.t('neo.button.themeSwitcher.switchTo', {theme: label}) : null,
               icon      = next?.endsWith('-dark') ? 'moon' : next?.endsWith('-light') ? 'sun' : 'palette',
               menuItems = choices.length > 2 ? choices.map(id => ({id, text: me.getThemeLabel(id)})) : null;
 
@@ -378,12 +401,13 @@ class ThemeSwitcher extends Button {
         }
 
         me.set({
-            ariaLabel: next ? 'Switch to ' + label : 'Theme: ' + label,
+            ariaLabel: action || me.t('neo.button.themeSwitcher.current', {theme: label}),
             iconCls  : 'neo-themeswitcher-icon-' + icon,
-            text     : me.showText ? label : null
+            text     : me.showText ? action || label : null
         });
         me.syncMenuAria()
     }
 }
 
+Catalog.registerDefaults(ThemeSwitcher.i18n, 'Neo.button.ThemeSwitcher');
 export default Neo.setupClass(ThemeSwitcher);

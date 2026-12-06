@@ -1,14 +1,19 @@
 import '../../../src/component/Toast.mjs';
 import ComponentController from '../../../src/controller/Component.mjs';
+import Tooltip             from '../../../src/tooltip/Base.mjs';
 
 /**
  * @summary Tends the slips: opens a returned one, deposits a mended one, refuses one that still fails, starts a new one.
  *
- * Nothing here paints. Opening a slip runs the form's own validation, so a failing field shows the danger role.
- * Depositing changes its record's `status` under the grid's change mark and marks it `landed`: its Status reads in
- * the success role until the visitor's next act returns it to ink, and a toast confirms it and leaves by itself.
- * After a landing the slip starts over as a new one. The tally, the slip's heading and its note are state provider
- * data, kept current here.
+ * Nothing here paints. A returned record knows its cracks, so the ledger shows them at rest. Opening a slip runs the
+ * form's own validation, so its cracks show again as failing fields, in the danger role. Depositing changes its
+ * record's `status` under the grid's change mark, marks it `landed` and keeps its cracks in `mended`: its Status
+ * reads in the success role until the
+ * visitor's next act returns it to ink, a toast confirms it and leaves by itself, and the ledger keeps a seam under
+ * each mended value, which says on hover what came back. A new slip lands without one: what a visitor fixes before
+ * a deposit never reached the ledger.
+ * When the last returned slip lands, the tally reads in the success role with it. After a landing the slip starts
+ * over as a new one. The tally, the slip's heading and its note are state provider data, kept current here.
  * @class Neo.examples.theme.seedLibrary.ViewportController
  * @extends Neo.controller.Component
  */
@@ -38,15 +43,26 @@ class ViewportController extends ComponentController {
      * @member {Neo.examples.theme.seedLibrary.Deposit|null} record=null
      */
     record = null
+    /**
+     * The ledger's one tooltip, delegated to its seams: it says what the hovered seam mended
+     * @member {Neo.tooltip.Base|null} seamTooltip=null
+     */
+    seamTooltip = null
 
     /**
      * @summary Returns the latest landing to ink: the green arrives once and never stays past the next act.
+     *
+     * An act works on the ledger or the slip: choosing a line, writing, opening a slip, starting one, depositing.
+     * A scheme switch is a change of view, not an act, so the landing stays and the moment reads in both schemes.
      */
     clearLanding() {
         let me = this;
 
-        me.landedRecord?.set({landed: false});
-        me.landedRecord = null
+        if (me.landedRecord) {
+            me.landedRecord.set({landed: false});
+            me.landedRecord = null;
+            me.getStateProvider().setData('tallyLanded', false)
+        }
     }
 
     /**
@@ -59,7 +75,8 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Lands the slip: a returned one in its own line, a new one at the top of the ledger.
+     * @summary Lands the slip: a returned one in its own line with the seams of its mends, a new one at the top of
+     * the ledger. The last returned slip to land lands the tally with it.
      * @param {Object} values The slip's values, as the form reports them
      */
     deposit(values) {
@@ -71,6 +88,7 @@ class ViewportController extends ComponentController {
                 germination: +values.germination,
                 harvested  : +values.harvested,
                 landed     : true,
+                mended     : record ? record.cracks : null,
                 packets    : +values.packets,
                 source     : values.source || '',
                 status     : 'Deposited'
@@ -86,6 +104,7 @@ class ViewportController extends ComponentController {
         }
 
         me.landedRecord = record;
+        me.getStateProvider().setData('tallyLanded', !!me.record && !store.getReturned().length);
 
         Neo.toast({
             appName : me.component.appName,
@@ -96,6 +115,15 @@ class ViewportController extends ComponentController {
             theme   : me.component.getTheme(),
             windowId: me.component.windowId
         })
+    }
+
+    /**
+     * @summary Destroys the seam tooltip with the controller: it lives outside the component tree.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.seamTooltip?.destroy();
+        super.destroy(...args)
     }
 
     /**
@@ -112,13 +140,40 @@ class ViewportController extends ComponentController {
     }
 
     /**
+     * @summary What a seam says: its column and the value the slip came back with, under the one that mended it.
+     * @param {Neo.examples.theme.seedLibrary.Deposit} record
+     * @param {String}                                 field
+     * @returns {String}
+     */
+    getMendText(record, field) {
+        let label = this.getReference('ledger').columns.items.find(column => column.dataField === field)?.text ?? field,
+            value = record.mended?.[field];
+
+        return value === '' || value == null ? `Mended: ${label} came back blank.` : `Mended: ${label} came back as ${value}.`
+    }
+
+    /**
      * Wires the ledger's selection, the visitor's edits of the slip and the width that decides the ledger's locks,
      * and writes the first tally.
      */
     onComponentConstructed() {
-        let me = this;
+        let me     = this,
+            ledger = me.getReference('ledger');
 
-        me.getReference('ledger').view.selectionModel.on('selectionChange', me.onLedgerSelectionChange, me);
+        // The anchor points at the seam it names: below the cell, the label would otherwise read as the next row's
+        me.seamTooltip = Neo.create(Tooltip, {
+            anchor     : true,
+            appName    : ledger.appName,
+            componentId: ledger.id,
+            delegate   : '.seed-library-mended',
+            windowId   : ledger.windowId
+        });
+
+        me.seamTooltip.on({scope: me, targetOver: me.onSeamOver});
+
+        // The tally follows the ledger, whoever changes it, and with it the instruction and "Next returned slip"
+        ledger.store.on({mutate: me.publishTally, recordChange: me.publishTally, scope: me});
+        ledger.view.selectionModel.on('selectionChange', me.onLedgerSelectionChange, me);
         me.getReference('slip').on('fieldUserChange', me.onSlipFieldUserChange, me);
         me.component.addDomListeners({resize: me.onViewportResize, scope: me});
         me.publishTally()
@@ -167,8 +222,7 @@ class ViewportController extends ComponentController {
         }
 
         me.deposit(await slip.getValues());
-        await me.startNewSlip();
-        me.publishTally()
+        await me.startNewSlip()
     }
 
     /**
@@ -217,6 +271,23 @@ class ViewportController extends ComponentController {
     }
 
     /**
+     * @summary Sets the seam tooltip's text for the hovered seam, before it aligns: the cell's grid body resolves its
+     * record, the cell names its field.
+     * @param {Object} event
+     * @param {Object} event.data The delegated mouseenter: `currentTarget` is the cell, `path` its ancestors
+     */
+    onSeamOver({data}) {
+        let me     = this,
+            cell   = data.path?.find(node => node.id === data.currentTarget),
+            body   = Neo.getComponent(data.path?.find(node => node.cls?.includes('neo-grid-body'))?.id),
+            record = body?.getRecord(data.currentTarget);
+
+        if (cell && record) {
+            me.seamTooltip.text = me.getMendText(record, cell.data.field)
+        }
+    }
+
+    /**
      * @summary A visitor's edit is an act: it ends the latest landing and keeps a refusal's count true, so the note
      * counts down and leaves with the last failing field. `fieldUserChange` fires for typing only, never for the reset
      * after a deposit, which keeps the landing visible until the visitor moves on.
@@ -236,7 +307,7 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Shows a returned slip as it was written and lets the form say what fails.
+     * @summary Shows a returned slip as it was written and lets the form say what fails: its cracks, as errors.
      * @param {Neo.examples.theme.seedLibrary.Deposit} record
      * @returns {Promise<void>}
      */
@@ -252,21 +323,13 @@ class ViewportController extends ComponentController {
             slipTitle: `Returned: ${record.variety || 'a slip without a variety'}`
         });
 
-        await slip.reset({
-            drawer     : record.drawer,
-            germination: record.germination,
-            harvested  : record.harvested,
-            kind       : record.kind,
-            packets    : record.packets,
-            source     : record.source,
-            variety    : record.variety
-        });
-
+        await slip.showRecord(record);
         await slip.validate()
     }
 
     /**
-     * @summary Writes the tally: the lines on the shelves and the slips still out.
+     * @summary Writes the tally: the lines on the shelves and the slips still out. It runs once at construction and
+     * then on every change of the ledger's store, so a slip that returns by any path brings its count back.
      */
     publishTally() {
         let me                    = this,

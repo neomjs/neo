@@ -34,6 +34,14 @@ const
         {family: 'IBM Plex Sans', role: 'sans', style: 'italic', file: 'ibm-plex-sans/ibm-plex-sans-latin-italic.woff2'},
         {family: 'IBM Plex Mono', role: 'mono', style: 'normal', file: 'ibm-plex-mono/ibm-plex-mono-latin-400.woff2'},
         {family: 'IBM Plex Mono', role: 'mono', style: 'italic', file: 'ibm-plex-mono/ibm-plex-mono-latin-400-italic.woff2'}
+    ],
+    MNEMOSYNE_FACES = [
+        {family: 'Source Serif 4',  role: 'display', style: 'normal', file: 'source-serif-4/source-serif-4-latin.woff2'},
+        {family: 'Source Serif 4',  role: 'display', style: 'italic', file: 'source-serif-4/source-serif-4-latin-italic.woff2'},
+        {family: 'Source Sans 3',   role: 'sans',    style: 'normal', file: 'source-sans-3/source-sans-3-latin.woff2'},
+        {family: 'Source Sans 3',   role: 'sans',    style: 'italic', file: 'source-sans-3/source-sans-3-latin-italic.woff2'},
+        {family: 'Source Code Pro', role: 'mono',    style: 'normal', file: 'source-code-pro/source-code-pro-latin.woff2'},
+        {family: 'Source Code Pro', role: 'mono',    style: 'italic', file: 'source-code-pro/source-code-pro-latin-italic.woff2'}
     ];
 
 /**
@@ -106,6 +114,10 @@ test('theme Ada (Two Pans) renders its faces from the engine\'s own files', asyn
 
 test('theme Grace (Moth Light) renders its faces from the engine\'s own files', async ({page}) => {
     await verifyThemeFaces(page, 'neo-theme-grace-light', GRACE_FACES)
+});
+
+test('theme Mnemosyne renders its faces from the engine\'s own files', async ({page}) => {
+    await verifyThemeFaces(page, 'neo-theme-mnemosyne-light', MNEMOSYNE_FACES)
 });
 
 // Chrome's console message for a preload nothing used within a few seconds of the load event

@@ -7,10 +7,10 @@
     padding    : .4rem 0;
 
     .attribution {
-        color         : #666;
-        font-size     : 0.8rem;
-        font-weight   : 300;
-        margin-left   : 10px;
-        vertical-align: middle;
+        color              : #666;
+        font-size          : 0.8rem;
+        font-weight        : 300;
+        margin-inline-start: 10px;
+        vertical-align     : middle;
     }
 }

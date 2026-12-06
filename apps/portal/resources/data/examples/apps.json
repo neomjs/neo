@@ -296,7 +296,7 @@
         "image": "devmode/seed-library-14.jpg",
         "hasLightCover": true,
         "feature": "Returned seed slips as a grid and a form, in a theme that keeps colour for what happens.",
-        "lookFor": "Open the next returned slip: the fields to mend turn red. Mend them and deposit it: its status lands in leaf green until your next act.",
+        "lookFor": "The slips that came back show their cracks in red. Open one and mend it: each crack becomes a gold seam, and its status lands in leaf green until your next act.",
         "keywords": ["seed library", "returned slips", "form validation", "grid", "theme", "Seam and Sprig"],
         "launchThemes": ["neo-theme-vega-light", "neo-theme-vega-dark"],
         "sourceUrl": "examples/theme/seedLibrary",
@@ -305,6 +305,50 @@
             "dist_dev": "dist/development/examples/theme/seedLibrary/index.html",
             "dist_esm": "dist/esm/examples/theme/seedLibrary/index.html",
             "dist_prod": "dist/production/examples/theme/seedLibrary/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "note-g",
+        "family": "apps",
+        "order": 1350,
+        "component": "Theme",
+        "name": "Note G",
+        "environments": ["Desktop", "Mobile"],
+        "image": "devmode/note-g-14.jpg",
+        "hasLightCover": true,
+        "feature": "Ada Lovelace’s Note G, the first published program, run card by card on the Analytical Engine, in a theme that keeps its one warm colour for the action that runs it.",
+        "lookFor": "Run to B₇ as printed, then choose As corrected and run again: with both pans loaded, the balance marks −1/30 right and −139/630 wrong.",
+        "keywords": ["note g", "ada lovelace", "analytical engine", "bernoulli numbers", "table", "theme", "Two Pans"],
+        "launchThemes": ["neo-theme-ada-light", "neo-theme-ada-dark"],
+        "sourceUrl": "examples/theme/noteG",
+        "urls": {
+            "devmode": "examples/theme/noteG/index.html",
+            "dist_dev": "dist/development/examples/theme/noteG/index.html",
+            "dist_esm": "dist/esm/examples/theme/noteG/index.html",
+            "dist_prod": "dist/production/examples/theme/noteG/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "daybook",
+        "family": "apps",
+        "order": 1351,
+        "component": "Theme",
+        "name": "Daybook",
+        "environments": ["Desktop", "Mobile"],
+        "image": "devmode/daybook-14.jpg",
+        "hasLightCover": true,
+        "feature": "One ruled sheet of dated lines under one rule: nothing is kept without a source. A new line is pencil until Keep takes it, and the page speaks English, German or Denglisch while no kept value changes.",
+        "lookFor": "Press Keep: the line that names its commit turns to ink, and “It worked on my machine” stays in pencil until you type its source. Then change the voice to Deutsch or Denglisch.",
+        "keywords": ["daybook", "ledger", "sources", "cell editing", "unsaved changes", "localization", "Denglisch", "grid", "theme", "In Order"],
+        "launchThemes": ["neo-theme-clio-light", "neo-theme-clio-dark"],
+        "sourceUrl": "examples/theme/daybook",
+        "urls": {
+            "devmode": "examples/theme/daybook/index.html",
+            "dist_dev": "dist/development/examples/theme/daybook/index.html",
+            "dist_esm": "dist/esm/examples/theme/daybook/index.html",
+            "dist_prod": "dist/production/examples/theme/daybook/index.html"
         },
         "hiddenIn": []
     }

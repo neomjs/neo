@@ -1,0 +1,19 @@
+/* Daybook under any theme: the cloth is the theme's canvas, the sheet its page, the slip a raised sheet beside it.
+   The voice speaks in the sans, the record in the mono. */
+[class*="neo-theme-"] {
+    --neo-daybook-background-color      : var(--neo-color-background-canvas);
+    --neo-daybook-caption-color         : var(--neo-color-text-subtle);
+    --neo-daybook-color                 : var(--neo-color-text-default);
+    --neo-daybook-hint-color            : var(--neo-color-text-muted);
+    --neo-daybook-mono-font-family      : var(--neo-font-family-mono);
+    --neo-daybook-page-rule-border-color: var(--neo-color-border-default);
+    --neo-daybook-refusal-color         : var(--neo-color-text-danger);
+    --neo-daybook-sans-font-family      : var(--neo-font-family-sans);
+    --neo-daybook-sheet-background-color: var(--neo-color-background-surface);
+    --neo-daybook-sheet-border-color    : var(--neo-color-border-default);
+    --neo-daybook-sheet-box-shadow      : var(--neo-elevation-2);
+    --neo-daybook-slip-background-color : var(--neo-color-background-surface-raised);
+    --neo-daybook-slip-box-shadow       : var(--neo-elevation-1);
+    --neo-daybook-strong-color          : var(--neo-color-text-strong);
+    --neo-daybook-unsourced-border-color: var(--neo-color-border-danger);
+}
