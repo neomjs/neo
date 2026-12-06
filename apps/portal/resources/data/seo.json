@@ -2553,5 +2553,11 @@
         "description": "The same prime count in two workers shows when the interface can keep responding. Type while the Task Worker runs, then run the App Worker and compare the...",
         "schemaType": "WebPage",
         "lastmod": "2026-11-22"
+    },
+    "/examples/worker/threeShadows/index.html": {
+        "title": "Three Shadows — a bronze sculpture studio | Neo.mjs",
+        "description": "Carve one sculpture from three silhouettes. Turn it, change a shadow, share your edition or download its actual 3D geometry.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-12-06"
     }
 }

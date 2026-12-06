@@ -23,6 +23,26 @@
         "hiddenIn": []
     },
     {
+        "id": "three-shadows",
+        "family": "platform",
+        "order": 162,
+        "environments": ["Desktop", "Mobile"],
+        "alsoIn": ["charts"],
+        "feature": "Carve one bronze sculpture from three silhouettes and inspect its actual orthographic shadows in a Canvas Worker.",
+        "lookFor": "Turn through N, E and O, change a stencil square, then save the study print or download the mesh you made.",
+        "image": "devmode/three-shadows-14.jpg",
+        "hasLightCover": true,
+        "name": "Three Shadows",
+        "sourceUrl": "examples/worker/threeShadows",
+        "urls": {
+            "devmode": "examples/worker/threeShadows/index.html",
+            "dist_dev": "dist/development/examples/worker/threeShadows/index.html",
+            "dist_esm": "dist/esm/examples/worker/threeShadows/index.html",
+            "dist_prod": "dist/production/examples/worker/threeShadows/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "task-worker",
         "family": "platform",
         "order": 165,
