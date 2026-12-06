@@ -1917,8 +1917,8 @@ class Component extends Abstract {
 
     /**
      * @summary Returns the closest theme: this component's own, then the nearest ancestor's along
-     * the component chain, then the theme the window's root paints on the body, then the theme the
-     * window paints first (`Neo.util.Theme#getStartTheme`).
+     * the component chain, then the theme the window's root last published onto the body, then the
+     * theme the window paints first (`Neo.util.Theme#getStartTheme`).
      *
      * The inherited theme travels as a config (`container.Base#afterSetTheme` propagates it), and a
      * child inside a themed scope carries no theme class of its own by design, so an explicitly
@@ -1930,8 +1930,9 @@ class Component extends Abstract {
      * sees a nested scope as empty and answers the app default instead.
      *
      * A chain that ends outside the window's root, as a toast's does, ends under the body. It
-     * answers what the body paints: the root's theme, when the root owns the body
-     * (`container.Viewport#syncBodyTheme` publishes it there on every switch).
+     * answers what the body paints: the theme the root last published there
+     * (`container.Viewport#bodyTheme`), or before any publication the theme the window paints first.
+     * The root's own `getTheme()` is not that answer: a root themed by its class alone never publishes.
      * @returns {String}
      */
     getTheme() {
@@ -1954,7 +1955,7 @@ class Component extends Abstract {
 
         const root = Neo.apps?.[me.windowId]?.mainView;
 
-        return root !== me && root?.ownsBodySurface ? root.getTheme() : getStartTheme(Neo.windowConfigs?.[me.windowId] || Neo.config)
+        return (root !== me && root?.bodyTheme) || getStartTheme(Neo.windowConfigs?.[me.windowId] || Neo.config)
     }
 
     /**

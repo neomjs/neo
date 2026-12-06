@@ -283,6 +283,20 @@ test.describe('Neo.container.Viewport — body-theme publication', () => {
             expect(published(), 'the body takes the switch').toBe('neo-theme-neo-dark');
             expect(toast.getTheme(), 'and so does the answer of what it paints').toBe('neo-theme-neo-dark');
 
+            // A reset republishes the effective theme, and the answer follows the publication
+            viewport.theme = null;
+            expect(toast.getTheme()).toBe(published());
+
+            // A root themed by its class alone never publishes: the body keeps the theme the window paints first
+            const classTheme = Neo.config.themes[0] === 'neo-theme-neo-light' ? 'neo-theme-neo-dark' : 'neo-theme-neo-light',
+                  classOnly  = Neo.create(Viewport, {appName, autoMount: false, cls: [classTheme], windowId: 1});
+
+            app.mainView = classOnly;
+            expect(classOnly.bodyTheme, 'it published nothing').toBe(null);
+            expect(classOnly.getTheme(), 'its own answer is its class').toBe(classTheme);
+            expect(toast.getTheme(), 'the toast answers what the body paints').toBe(Neo.config.themes[0]);
+            classOnly.destroy();
+
             // A root that does not own the body leaves it on the theme the window paints first
             app.mainView = Neo.create(Container, {appName, theme: 'neo-theme-neo-dark', windowId: 1});
             expect(toast.getTheme()).toBe(Neo.config.themes[0]);
