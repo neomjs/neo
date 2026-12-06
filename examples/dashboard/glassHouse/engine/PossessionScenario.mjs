@@ -313,12 +313,12 @@ class PossessionScenario extends Base {
                         {
                             '@catalogId': A2uiProtocol.CATALOG_NEO,
                             columns     : [
-                                {dataField: 'service',    text: 'Worker Service'},
-                                {dataField: 'region',     text: 'Region'},
-                                {dataField: 'latencyMs',  text: 'Latency (ms)'},
-                                {dataField: 'errorRate',  text: 'Error %'},
-                                {dataField: 'throughput', text: 'Req/s'},
-                                {dataField: 'status',     text: 'State'}
+                                {dataField: 'service',    flex: 1.5, minWidth: 145, text: 'Worker Service'},
+                                {dataField: 'region',     flex: 1,   minWidth: 105, text: 'Region'},
+                                {dataField: 'latencyMs',  flex: 0.9, minWidth: 95,  text: 'Latency (ms)'},
+                                {dataField: 'errorRate',  flex: 0.7, minWidth: 75,  text: 'Error %'},
+                                {dataField: 'throughput', flex: 0.8, minWidth: 80,  text: 'Req/s'},
+                                {dataField: 'status',     flex: 0.8, minWidth: 80,  text: 'State'}
                             ],
                             component: 'Grid',
                             flex     : 1,

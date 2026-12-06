@@ -1,0 +1,100 @@
+import {test, expect} from '@playwright/test';
+
+const APP_URL = '/examples/dashboard/glassHouse/index.html';
+
+test.describe('The Glass House — A2UI 1.0 x Neural Link Studio (#23513)', () => {
+    test('boots with 2,000-row live surface, survives WriteGuard collision + TransactionService undo/redo with zero remounts, and exports ESM', async ({page}) => {
+        const errors = [];
+
+        page.on('pageerror', err => errors.push(`pageerror: ${err.message}`));
+        page.on('console', msg => {
+            if (msg.type() === 'error') {
+                errors.push(`console.error: ${msg.text()}`)
+            }
+        });
+
+        await page.setViewportSize({height: 900, width: 1440});
+        await page.goto(`${APP_URL}?theme=neo-theme-neo-dark`);
+
+        // Frame 1: studio header + mixed A2UI Basic + Neo Enterprise live surface rendered immediately.
+        await expect(page.locator('.neo-example-glasshouse-brand')).toContainText('The Glass House');
+        await expect(page.locator('.gh-text-h2')).toHaveText('Live Telemetry Control Surface', {timeout: 15000});
+        await expect(page.locator('.gh-a2ui-grid .neo-grid-row').first()).toBeVisible({timeout: 15000});
+        await expect(page.locator('.neo-example-glasshouse-pill').first()).toHaveText('Remounts: 0');
+
+        // Type an unsaved operator draft before agents mutate the live surface.
+        const noteInput = page.locator('.gh-a2ui-textfield input').first();
+        await noteInput.fill('Keep my draft across possession');
+        await expect(noteInput).toHaveValue('Keep my draft across possession');
+
+        const stepBtn = page.getByRole('button', {name: /^Step \d+\/6$/});
+
+        // Step 2: GPT commits triage transaction and retains WriteGuard subtree lock.
+        await stepBtn.click();
+        await expect(page.locator('.gh-text-h2')).toHaveText('Incident Triage — eu-central p99 elevated');
+        await expect(page.locator('.neo-example-glasshouse-lock-banner')).toContainText('GPT opens a real Neural Link transaction');
+        await expect(page.locator('.neo-example-glasshouse-pill').nth(1)).toHaveText('Locked: gpt');
+        await expect(noteInput).toHaveValue('Keep my draft across possession');
+
+        // Step 3: Gemini overlapping write is genuinely refused by real WriteGuard.
+        await stepBtn.click();
+        await expect(page.locator('.neo-example-glasshouse-lock-banner')).toContainText('WriteGuard refused Gemini');
+        await expect(page.locator('.neo-example-glasshouse-lock-banner')).toContainText('Write denied');
+        await expect(page.locator('.gh-text-h2')).toHaveText('Incident Triage — eu-central p99 elevated');
+
+        // Step 4: GPT releases its WriteGuard lease.
+        await stepBtn.click();
+        await expect(page.locator('.neo-example-glasshouse-pill').nth(1)).toHaveText('Locks: 0');
+
+        // Step 5: Gemini acquires freed subtree and commits remediation transaction.
+        await stepBtn.click();
+        await expect(page.locator('.gh-text-h2')).toHaveText('Cluster Stabilized — Worker Pool Rebalanced');
+        await expect(page.getByRole('button', {name: 'Undo Gemini (1)'})).toBeEnabled();
+
+        // Step 6: Claude streams incremental A2UI updateDataModel patch — zero remounts, draft intact.
+        await stepBtn.click();
+        await expect(page.locator('.gh-text-caption')).toContainText('0 remounts');
+        await expect(page.locator('.neo-example-glasshouse-pill').first()).toHaveText('Remounts: 0');
+        await expect(noteInput).toHaveValue('Keep my draft across possession');
+
+        // Real TransactionService atomic Undo & Redo for Gemini.
+        await page.getByRole('button', {name: 'Undo Gemini (1)'}).click();
+        await expect(page.locator('.gh-text-h2')).toHaveText('Incident Triage — eu-central p99 elevated');
+        await expect(page.getByRole('button', {name: 'Redo Gemini (1)'})).toBeEnabled();
+
+        await page.getByRole('button', {name: 'Redo Gemini (1)'}).click();
+        await expect(page.locator('.gh-text-h2')).toHaveText('Cluster Stabilized — Worker Pool Rebalanced');
+
+        // Switch right-pane tab to A2UI Stream & Export.
+        await page.getByRole('tab', {name: 'A2UI Stream & Export'}).click();
+        await page.getByRole('button', {name: 'Apply JSONL'}).click();
+        await expect(page.locator('.gh-text-h2')).toHaveText('Custom A2UI Patch — Zero Remounts');
+        await expect(page.locator('.neo-example-glasshouse-stream-status')).toContainText('0 diagnostics');
+        await expect(noteInput).toHaveValue('Keep my draft across possession');
+
+        // Malformed JSONL diagnostic test.
+        await page.getByRole('button', {name: 'Malformed'}).click();
+        await page.getByRole('button', {name: 'Apply JSONL'}).click();
+        await expect(page.locator('.neo-example-glasshouse-stream-status')).toContainText('2 diagnostic(s)');
+
+        // Standalone ESM export.
+        await page.getByRole('button', {name: 'Export .mjs'}).click();
+        await expect(page.locator('.neo-example-glasshouse-export-field textarea')).toHaveValue(/Neo\.setupClass\(OpsSurface\)/);
+
+        // Theme switch neo-theme-neo-dark -> neo-theme-neo-light.
+        await page.getByRole('button', {name: /Switch to Neo Light/}).click();
+        await expect(page.locator('.neo-example-glasshouse')).toHaveClass(/neo-theme-neo-light/);
+
+        expect(errors).toEqual([])
+    });
+
+    test('tear-out route (?tearout=surface) boots cleanly as an empty render target', async ({page}) => {
+        const errors = [];
+
+        page.on('pageerror', err => errors.push(`pageerror: ${err.message}`));
+
+        await page.goto(`${APP_URL}?tearout=surface&theme=neo-theme-neo-dark`);
+        await expect(page.locator('.neo-example-glasshouse.tear-out-target')).toBeVisible({timeout: 15000});
+        expect(errors).toEqual([])
+    })
+});

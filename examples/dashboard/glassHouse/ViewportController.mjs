@@ -1,0 +1,616 @@
+import AiClient           from '../../../src/ai/Client.mjs';
+import ArtifactCodec      from './engine/ArtifactCodec.mjs';
+import Component          from '../../../src/controller/Component.mjs';
+import PossessionKernel   from './engine/PossessionKernel.mjs';
+import PossessionScenario from './engine/PossessionScenario.mjs';
+import SurfaceProjector   from './engine/SurfaceProjector.mjs';
+
+const
+    DEFAULT_PATCH_JSONL = [
+        JSON.stringify({
+            version         : '1.0',
+            updateComponents: {
+                surfaceId : 'ops',
+                components: [
+                    {component: 'Text', id: 'headline', text: 'Custom A2UI Patch — Zero Remounts'}
+                ]
+            }
+        }),
+        JSON.stringify({
+            version        : '1.0',
+            updateDataModel: {
+                path     : '/metrics/summary',
+                surfaceId: 'ops',
+                value    : 'Live A2UI 1.0 patch applied in place · user drafts preserved'
+            }
+        })
+    ].join('\n'),
+
+    MALFORMED_JSONL = [
+        '{broken json line for diagnostic proof',
+        JSON.stringify({version: '1.0', unknownEnvelope: {surfaceId: 'ops'}}),
+        JSON.stringify({
+            version        : '1.0',
+            updateDataModel: {
+                path     : '/metrics/summary',
+                surfaceId: 'ops',
+                value    : 'Valid line still applied beside 2 structured diagnostics'
+            }
+        })
+    ].join('\n'),
+
+    V08_COMPAT_JSONL = [
+        JSON.stringify({
+            surfaceUpdate: {
+                components: [{
+                    component: {Text: {text: {literalString: 'A2UI v0.8 Compatibility Patch Applied'}}},
+                    id       : 'headline'
+                }],
+                surfaceId : 'ops'
+            }
+        }),
+        JSON.stringify({
+            dataModelUpdate: {
+                contents : [{key: 'summary', valueString: 'Normalized v0.8 dataModelUpdate into RFC 6901 in place'}],
+                path     : '/metrics',
+                surfaceId: 'ops'
+            }
+        })
+    ].join('\n');
+
+/**
+ * @summary Controller orchestrating live A2UI 1.0 projection, real multi-writer `Neo.ai.Client`
+ * Neural Link possession, `WriteGuard` lock contention visualization, `TransactionService`
+ * time-travel, URL hash sharing, and `.mjs` export for The Glass House.
+ *
+ * @class Neo.examples.dashboard.glassHouse.ViewportController
+ * @extends Neo.controller.Component
+ */
+class ViewportController extends Component {
+    static config = {
+        /**
+         * @member {String} className='Neo.examples.dashboard.glassHouse.ViewportController'
+         * @protected
+         */
+        className: 'Neo.examples.dashboard.glassHouse.ViewportController'
+    }
+
+    /**
+     * Reference to the initial projected root component used to verify zero remounts (`===`).
+     * @member {Neo.component.Base|null} initialRootRef=null
+     * @protected
+     */
+    initialRootRef = null
+    /**
+     * Multi-writer Neural Link kernel instance.
+     * @member {Neo.examples.dashboard.glassHouse.engine.PossessionKernel|null} kernel=null
+     * @protected
+     */
+    kernel = null
+    /**
+     * Monotonic event counter for tape record IDs.
+     * @member {Number} logCounter=0
+     * @protected
+     */
+    logCounter = 0
+    /**
+     * Guard preventing overlapping choreography playback.
+     * @member {Boolean} playing=false
+     * @protected
+     */
+    playing = false
+    /**
+     * Surface projector instance mounting into the `surface` dock pane.
+     * @member {Neo.examples.dashboard.glassHouse.engine.SurfaceProjector|null} projector=null
+     * @protected
+     */
+    projector = null
+    /**
+     * Count of unexpected root remounts detected across the session.
+     * @member {Number} remountCount=0
+     * @protected
+     */
+    remountCount = 0
+    /**
+     * Index of the next choreography step to run.
+     * @member {Number} stepIndex=0
+     * @protected
+     */
+    stepIndex = 0
+    /**
+     * Ordered multi-agent choreography steps.
+     * @member {Object[]} steps=[]
+     * @protected
+     */
+    steps = []
+
+    /**
+     * @summary Appends one formatted row to the live Possession & Locks event tape store.
+     * @param {Object} entry
+     * @param {String} entry.kind
+     * @param {String} entry.text
+     * @param {String} entry.writer
+     * @protected
+     */
+    appendTapeEntry({kind, text, writer}) {
+        const tape = this.getPaneControl('inspector', 'event-tape');
+
+        if (!tape?.store) {
+            return
+        }
+
+        const seq = ++this.logCounter;
+
+        tape.store.add({
+            cls : [`neo-example-glasshouse-tape-${kind}`, `neo-example-glasshouse-writer-${writer}`],
+            id  : `ev-${seq}`,
+            kind,
+            text: `#${String(seq).padStart(2, '0')} [${writer.toUpperCase()} · ${kind.toUpperCase()}] ${text}`,
+            writer
+        })
+    }
+
+    /**
+     * @summary Cleans up kernel locks, transaction stacks, and projector on destroy.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        me.kernel?.releaseAllLocks();
+        me.projector?.destroy();
+
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Resolves a named child inside a studio pane even while the pane is torn out.
+     * @param {String} paneKey
+     * @param {String} refName
+     * @returns {Neo.component.Base|null}
+     * @protected
+     */
+    getPaneControl(paneKey, refName) {
+        const workspace = this.getReference('workspace');
+        return workspace?.getStudioPane(paneKey)?.getReference(refName) || this.getReference(refName) || null
+    }
+
+    /**
+     * @summary Initializes the live `SurfaceProjector` + `PossessionKernel` and runs Step 1 on boot.
+     * @param {String} [initialHash='']
+     */
+    async initStudio(initialHash='') {
+        let me        = this,
+            workspace = me.getReference('workspace'),
+            host      = workspace?.getStudioPane('surface');
+
+        if (!host) {
+            return
+        }
+
+        me.projector = Neo.create(SurfaceProjector, {
+            appName      : me.component.appName,
+            hostContainer: host,
+            idPrefix     : 'gh-studio',
+            onAction     : ({action}) => {
+                me.appendTapeEntry({
+                    kind  : 'action',
+                    text  : `Button triggered A2UI action '${action?.name || 'custom'}' on surface '${action?.target || 'ops'}'`,
+                    writer: 'user'
+                })
+            }
+        });
+
+        me.kernel = Neo.create(PossessionKernel, {
+            aiClient : AiClient,
+            projector: me.projector
+        });
+
+        me.steps        = PossessionScenario.createDefaultSteps({idPrefix: 'gh-studio', rowCount: 2000, surfaceId: 'ops'});
+        me.stepIndex    = 0;
+        me.remountCount = 0;
+
+        const editor = me.getPaneControl('stream', 'jsonl-editor');
+        editor && (editor.value = DEFAULT_PATCH_JSONL);
+
+        const decoded = initialHash ? ArtifactCodec.decodeSession(initialHash) : {ok: false};
+
+        if (decoded.ok) {
+            const entry = me.kernel.applyA2ui('claude', decoded.session.jsonl);
+            me.initialRootRef = me.projector.getComponent('ops', 'root');
+            me.stepIndex      = 1;
+            editor && (editor.value = decoded.session.jsonl);
+            me.appendTapeEntry({
+                kind  : 'a2ui',
+                text  : `Restored shared URL session (${entry.appliedCount} envelopes)`,
+                writer: 'claude'
+            })
+        } else {
+            await me.executeNextStep()
+        }
+
+        await me.syncCockpit('Ready — 2,000-row live surface mounted via A2UI 1.0. Click <b>Play Choreography</b> or <b>Step Next</b>.')
+    }
+
+    /**
+     * @summary Runs the next scenario step and updates the Neural Link cockpit and permanence meter.
+     * @returns {Promise<Object|null>}
+     * @protected
+     */
+    async executeNextStep() {
+        let me = this;
+
+        if (!me.kernel || me.stepIndex >= me.steps.length) {
+            return null
+        }
+
+        const step   = me.steps[me.stepIndex++];
+        const result = await me.kernel.runStep(step);
+
+        if (me.stepIndex === 1) {
+            me.initialRootRef = me.projector.getComponent('ops', 'root')
+        } else {
+            const currentRoot = me.projector.getComponent('ops', 'root');
+            if (me.initialRootRef && currentRoot && currentRoot !== me.initialRootRef) {
+                me.remountCount++
+            }
+        }
+
+        let banner = step.summary;
+
+        if (step.kind === 'collision') {
+            banner = result.outcome.blocked
+                ? `⛔ WriteGuard refused Gemini: <code>${result.outcome.error}</code>`
+                : 'Unexpected: overlapping write was not blocked';
+
+            me.appendTapeEntry({
+                kind  : result.outcome.blocked ? 'denied' : 'rpc',
+                text  : result.outcome.blocked ? result.outcome.error : 'Write admitted',
+                writer: step.writerKey
+            })
+        } else if (step.kind === 'release-lock') {
+            me.appendTapeEntry({
+                kind  : 'release',
+                text  : `Released ${result.outcome.released} WriteGuard lease(s)`,
+                writer: step.writerKey
+            })
+        } else if (step.kind === 'neural-link') {
+            me.appendTapeEntry({
+                kind  : 'rpc',
+                text  : `Committed tx '${step.txName}' (${step.ops.length} ops, lock ${step.releaseAfter ? 'released' : 'held'})`,
+                writer: step.writerKey
+            })
+        } else {
+            me.appendTapeEntry({
+                kind  : 'a2ui',
+                text  : step.summary,
+                writer: step.writerKey
+            })
+        }
+
+        await me.syncCockpit(banner, step.kind === 'collision' && result.outcome.blocked);
+        return result
+    }
+
+    /**
+     * @summary Applies the JSONL stream currently in the Stream & Export editor in place.
+     */
+    async onApplyJsonl() {
+        let me     = this,
+            editor = me.getPaneControl('stream', 'jsonl-editor'),
+            status = me.getPaneControl('stream', 'stream-status'),
+            raw    = editor?.value || '';
+
+        if (!me.kernel) {
+            return
+        }
+
+        const entry = me.kernel.applyA2ui('claude', raw);
+
+        if (me.initialRootRef && me.projector.getComponent('ops', 'root') !== me.initialRootRef) {
+            me.remountCount++
+        }
+
+        const diagText = entry.diagnostics.length > 0
+            ? ` · ${entry.diagnostics.length} diagnostic(s): line ${entry.diagnostics[0].line} — ${entry.diagnostics[0].message}`
+            : ' · 0 diagnostics · 0 remounts';
+
+        status && (status.html = `Applied <b>${entry.appliedCount}</b> envelope(s)${diagText}`);
+
+        me.appendTapeEntry({
+            kind  : entry.diagnostics.length > 0 ? 'warn' : 'a2ui',
+            text  : `Applied custom JSONL (${entry.appliedCount} ok, ${entry.diagnostics.length} diag)`,
+            writer: 'claude'
+        });
+
+        await me.syncCockpit()
+    }
+
+    /**
+     * @summary Compiles the live projected surface into standalone `Neo.setupClass` ESM source.
+     */
+    onExportModule() {
+        let me       = this,
+            output   = me.getPaneControl('stream', 'export-output'),
+            status   = me.getPaneControl('stream', 'stream-status'),
+            snapshot = me.projector?.getSurfaceSnapshot('ops');
+
+        if (!snapshot) {
+            return
+        }
+
+        const source = ArtifactCodec.exportNeoModule(snapshot, {
+            className : 'GlassHouseExport.view.OpsSurface',
+            symbolName: 'OpsSurface'
+        });
+
+        output && (output.value = source);
+        status && (status.html = `Exported runnable ESM module (<b>${source.split('\n').length}</b> lines, <code>Neo.setupClass(OpsSurface)</code>).`)
+    }
+
+    /**
+     * @summary Loads the malformed JSONL diagnostic test preset into the Stream editor.
+     */
+    onLoadMalformedPreset() {
+        const editor = this.getPaneControl('stream', 'jsonl-editor');
+        editor && (editor.value = MALFORMED_JSONL)
+    }
+
+    /**
+     * @summary Loads the default incremental A2UI 1.0 patch preset into the Stream editor.
+     */
+    onLoadTelemetryPreset() {
+        const editor = this.getPaneControl('stream', 'jsonl-editor');
+        editor && (editor.value = DEFAULT_PATCH_JSONL)
+    }
+
+    /**
+     * @summary Loads the A2UI v0.8 compatibility envelope preset into the Stream editor.
+     */
+    onLoadV08Preset() {
+        const editor = this.getPaneControl('stream', 'jsonl-editor');
+        editor && (editor.value = V08_COMPAT_JSONL)
+    }
+
+    /**
+     * @summary Plays all remaining multi-agent choreography steps sequentially with visible pacing.
+     */
+    async onPlayChoreography() {
+        let me = this;
+
+        if (me.playing || !me.kernel) {
+            return
+        }
+
+        if (me.stepIndex >= me.steps.length) {
+            await me.onResetSession()
+        }
+
+        me.playing = true;
+
+        try {
+            while (me.stepIndex < me.steps.length && !me.isDestroyed) {
+                await me.executeNextStep();
+                if (me.stepIndex < me.steps.length) {
+                    await me.timeout(380)
+                }
+            }
+        } finally {
+            me.playing = false
+        }
+    }
+
+    /**
+     * @summary Redoes Gemini's latest undone Neural Link transaction via `TransactionService`.
+     */
+    async onRedoGemini() {
+        let me = this;
+
+        if (!me.kernel) {
+            return
+        }
+
+        const entry = await me.kernel.redo('gemini');
+
+        me.appendTapeEntry({
+            kind  : entry.ok ? 'redo' : 'denied',
+            text  : entry.ok ? 'Replayed Gemini remediation transaction atomically' : entry.error,
+            writer: 'gemini'
+        });
+
+        await me.syncCockpit(entry.ok ? 'Redid Gemini transaction via <code>TransactionService</code>.' : entry.error)
+    }
+
+    /**
+     * @summary Releases all active `WriteGuard` leases across writers.
+     */
+    async onReleaseLocks() {
+        let me       = this,
+            released = me.kernel?.releaseAllLocks() || 0;
+
+        me.appendTapeEntry({
+            kind  : 'release',
+            text  : `Manually released ${released} WriteGuard lease(s)`,
+            writer: 'user'
+        });
+
+        await me.syncCockpit(`Released <b>${released}</b> active WriteGuard lease(s).`)
+    }
+
+    /**
+     * @summary Resets locks, transaction stacks, event tape, and re-projects the initial surface.
+     */
+    async onResetSession() {
+        let me   = this,
+            tape = me.getPaneControl('inspector', 'event-tape');
+
+        if (!me.kernel || !me.projector) {
+            return
+        }
+
+        me.kernel.releaseAllLocks();
+        Object.values(PossessionScenario.WRITERS).forEach(({agentId, sessionId}) => {
+            AiClient.transactionService?.clear?.({id: {agentId, sessionId}})
+        });
+
+        me.projector.applyEnvelope({kind: 'deleteSurface', surfaceId: 'ops'});
+        tape?.store?.clear();
+
+        me.steps        = PossessionScenario.createDefaultSteps({idPrefix: 'gh-studio', rowCount: 2000, surfaceId: 'ops'});
+        me.stepIndex    = 0;
+        me.remountCount = 0;
+
+        await me.executeNextStep();
+        await me.syncCockpit('Session reset — 2,000-row live surface ready for possession.')
+    }
+
+    /**
+     * @summary Encodes the active JSONL stream into a portable `#session=...` URL hash.
+     */
+    onShareUrl() {
+        let me     = this,
+            editor = me.getPaneControl('stream', 'jsonl-editor'),
+            output = me.getPaneControl('stream', 'export-output'),
+            status = me.getPaneControl('stream', 'stream-status'),
+            jsonl  = editor?.value || DEFAULT_PATCH_JSONL;
+
+        const encoded = ArtifactCodec.encodeSession({jsonl, title: 'The Glass House Session'});
+        const hash    = `#session=${encoded}`;
+
+        output && (output.value = hash);
+        status && (status.html = `Encoded portable share hash (<b>${hash.length}</b> chars) — append to page URL to restore.`)
+    }
+
+    /**
+     * @summary Advances the multi-agent possession choreography by exactly one deterministic step.
+     */
+    async onStepNext() {
+        if (this.playing) {
+            return
+        }
+
+        await this.executeNextStep()
+    }
+
+    /**
+     * @summary Boots the studio once the dock workspace finishes materializing its initial panes.
+     */
+    async onStudioReady() {
+        await this.initStudio(this.component?.initialHash || '')
+    }
+
+    /**
+     * @summary Undoes Gemini's latest committed Neural Link transaction via `TransactionService`.
+     */
+    async onUndoGemini() {
+        let me = this;
+
+        if (!me.kernel) {
+            return
+        }
+
+        const entry = await me.kernel.undo('gemini');
+
+        me.appendTapeEntry({
+            kind  : entry.ok ? 'undo' : 'denied',
+            text  : entry.ok ? 'Undid Gemini remediation transaction atomically' : entry.error,
+            writer: 'gemini'
+        });
+
+        await me.syncCockpit(entry.ok ? 'Undid Gemini transaction via <code>TransactionService</code>.' : entry.error)
+    }
+
+    /**
+     * @summary Undoes GPT's latest committed Neural Link transaction via `TransactionService`.
+     */
+    async onUndoGpt() {
+        let me = this;
+
+        if (!me.kernel) {
+            return
+        }
+
+        const entry = await me.kernel.undo('gpt');
+
+        me.appendTapeEntry({
+            kind  : entry.ok ? 'undo' : 'denied',
+            text  : entry.ok ? 'Undid GPT triage transaction atomically' : entry.error,
+            writer: 'gpt'
+        });
+
+        await me.syncCockpit(entry.ok ? 'Undid GPT transaction via <code>TransactionService</code>.' : entry.error)
+    }
+
+    /**
+     * @summary Refreshes header pills, writer cards, lock banner, and TransactionService undo/redo buttons.
+     * @param {String} [bannerHtml]
+     * @param {Boolean} [isCollision=false]
+     * @protected
+     */
+    async syncCockpit(bannerHtml, isCollision=false) {
+        let me            = this,
+            locks         = me.kernel?.getHeldLocks() || [],
+            geminiStack   = me.kernel ? await me.kernel.listTransactions('gemini') : {committed: [], redo: []},
+            gptStack      = me.kernel ? await me.kernel.listTransactions('gpt')    : {committed: [], redo: []},
+            permPill      = me.getReference('permanence-pill'),
+            lockPill      = me.getReference('lock-pill'),
+            stepBtn       = me.getReference('step-btn'),
+            writerStrip   = me.getPaneControl('inspector', 'writer-strip'),
+            lockBanner    = me.getPaneControl('inspector', 'lock-banner'),
+            undoGeminiBtn = me.getPaneControl('inspector', 'undo-gemini-btn'),
+            redoGeminiBtn = me.getPaneControl('inspector', 'redo-gemini-btn'),
+            undoGptBtn    = me.getPaneControl('inspector', 'undo-gpt-btn'),
+            releaseBtn    = me.getPaneControl('inspector', 'release-locks-btn');
+
+        permPill && (permPill.text = `Remounts: ${me.remountCount}`);
+
+        if (lockPill) {
+            const owners = [...new Set(locks.map(lock => lock.agentId))];
+            lockPill.text = isCollision
+                ? 'Refused: gemini → gpt'
+                : owners.length > 0 ? `Locked: ${owners.join(', ')}` : 'Locks: 0';
+            lockPill.toggleCls('neo-example-glasshouse-pill-alert', isCollision || owners.length > 0)
+        }
+
+        if (stepBtn) {
+            stepBtn.text     = me.stepIndex < me.steps.length ? `Step ${me.stepIndex + 1}/${me.steps.length}` : 'Done';
+            stepBtn.disabled = me.stepIndex >= me.steps.length
+        }
+
+        if (writerStrip) {
+            const lockedAgents = new Set(locks.map(lock => lock.agentId));
+            writerStrip.html = ['claude', 'gpt', 'gemini'].map(key => {
+                const writer = PossessionScenario.WRITERS[key];
+                const locked = lockedAgents.has(writer.agentId);
+                return `<div class="neo-example-glasshouse-writer-card neo-example-glasshouse-card-${writer.agentId}${locked ? ' is-locked' : ''}">` +
+                    `<strong>${writer.label}</strong><span>${writer.role}</span><em>${locked ? 'LOCKED' : 'idle'}</em></div>`
+            }).join('')
+        }
+
+        if (lockBanner && bannerHtml) {
+            lockBanner.html = bannerHtml;
+            lockBanner.toggleCls('neo-example-glasshouse-lock-denied', isCollision)
+        }
+
+        if (undoGeminiBtn) {
+            undoGeminiBtn.text     = `Undo Gemini (${geminiStack.committed.length})`;
+            undoGeminiBtn.disabled = geminiStack.committed.length === 0
+        }
+
+        if (redoGeminiBtn) {
+            redoGeminiBtn.text     = `Redo Gemini (${geminiStack.redo.length})`;
+            redoGeminiBtn.disabled = geminiStack.redo.length === 0
+        }
+
+        if (undoGptBtn) {
+            undoGptBtn.text     = `Undo GPT (${gptStack.committed.length})`;
+            undoGptBtn.disabled = gptStack.committed.length === 0
+        }
+
+        if (releaseBtn) {
+            releaseBtn.disabled = locks.length === 0
+        }
+    }
+}
+
+export default Neo.setupClass(ViewportController);

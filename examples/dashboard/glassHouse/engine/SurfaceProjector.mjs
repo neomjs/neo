@@ -195,7 +195,8 @@ class SurfaceProjector extends Base {
                     config: {
                         ...cfg,
                         cls   : ['gh-a2ui-row', ...(cfg.cls || [])],
-                        layout: {align: props.align || 'center', ntype: 'hbox'}
+                        flex  : props.flex ?? 'none',
+                        layout: {align: props.align || 'center', ntype: 'hbox', wrap: 'wrap'}
                     },
                     module: Container
                 };
@@ -205,6 +206,7 @@ class SurfaceProjector extends Base {
                 const cardCfg = {
                     ...cfg,
                     cls   : ['gh-a2ui-card', ...(cfg.cls || [])],
+                    flex  : props.flex ?? 'none',
                     layout: {align: 'stretch', ntype: 'vbox'}
                 };
 
@@ -236,6 +238,7 @@ class SurfaceProjector extends Base {
                     config: {
                         ...cfg,
                         cls : ['gh-a2ui-text', `gh-text-${variant}`, ...(cfg.cls || [])],
+                        flex: props.flex ?? 'none',
                         text: text === undefined ? '' : String(text)
                     },
                     module: Label
@@ -247,6 +250,7 @@ class SurfaceProjector extends Base {
                 const btnCfg = {
                     ...cfg,
                     cls : ['gh-a2ui-button', ...(cfg.cls || [])],
+                    flex: props.flex ?? 'none',
                     text: label === undefined ? '' : String(label)
                 };
 
@@ -274,7 +278,8 @@ class SurfaceProjector extends Base {
                 const placeholder = props.placeholder !== undefined ? me.protocol.resolveValue(props.placeholder, data) : undefined;
                 const fieldCfg    = {
                     ...cfg,
-                    cls: ['gh-a2ui-textfield', ...(cfg.cls || [])]
+                    cls : ['gh-a2ui-textfield', ...(cfg.cls || [])],
+                    flex: props.flex ?? 'none'
                 };
 
                 if (label !== undefined) {
@@ -299,11 +304,12 @@ class SurfaceProjector extends Base {
                 const label  = props.label !== undefined ? me.protocol.resolveValue(props.label, data) : undefined;
                 const boxCfg = {
                     ...cfg,
-                    cls: ['gh-a2ui-checkbox', ...(cfg.cls || [])]
+                    cls : ['gh-a2ui-checkbox', ...(cfg.cls || [])],
+                    flex: props.flex ?? 'none'
                 };
 
                 if (label !== undefined) {
-                    boxCfg.valueLabelText = String(label)
+                    boxCfg.labelText = String(label)
                 }
 
                 if (Object.hasOwn(props, 'value') || Object.hasOwn(props, 'checked')) {
@@ -321,7 +327,8 @@ class SurfaceProjector extends Base {
                 const label    = me.protocol.resolveValue(props.label ?? props.text, data);
                 const badgeCfg = {
                     ...cfg,
-                    cls  : ['gh-a2ui-badge', ...(cfg.cls || [])],
+                    cls : ['gh-a2ui-badge', ...(cfg.cls || [])],
+                    flex: props.flex ?? 'none',
                     state
                 };
 
@@ -337,7 +344,8 @@ class SurfaceProjector extends Base {
                 const label  = props.label !== undefined ? me.protocol.resolveValue(props.label, data) : undefined;
                 const numCfg = {
                     ...cfg,
-                    cls: ['gh-a2ui-numberfield', ...(cfg.cls || [])]
+                    cls : ['gh-a2ui-numberfield', ...(cfg.cls || [])],
+                    flex: props.flex ?? 'none'
                 };
 
                 if (label !== undefined) {
@@ -372,6 +380,7 @@ class SurfaceProjector extends Base {
                     config: {
                         ...cfg,
                         cls          : ['gh-a2ui-sparkline', ...(cfg.cls || [])],
+                        flex         : props.flex ?? 'none',
                         usePulse     : props.usePulse ?? false,
                         useTransition: props.useTransition ?? false,
                         values       : Array.isArray(values) ? values.map(Number) : []
