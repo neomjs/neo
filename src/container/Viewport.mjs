@@ -153,6 +153,8 @@ class Viewport extends Container {
 
         oldValue && remove.add(oldValue);
         remove.delete(theme);
+        // The window's record, not this viewport's: a second app's viewport may publish onto the same body
+        Neo.currentWorker.bodyThemes.set(windowId, theme);
 
         // The dispatch owns its terminal outcome, and this call has no caller to propagate to, so the
         // console is the honest terminal surface. Without a handler the teardown case surfaces as an

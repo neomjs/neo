@@ -197,6 +197,8 @@ test.describe('ConfigurationViewport Workbench (Stage, Inspector, Reset, Theme)'
     test('initial theme connects to Portal default (neo-theme-neo-dark)', async () => {
         const prevThemes = Neo.config.themes;
         Neo.config.themes = ['neo-theme-neo-dark', 'neo-theme-neo-light', 'neo-theme-light', 'neo-theme-dark'];
+        // A fresh Portal page: its body has received nothing from the viewports of earlier tests
+        Neo.currentWorker.bodyThemes.clear();
 
         const viewport = Neo.create(FieldMainContainer, {
             autoMount: false

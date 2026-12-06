@@ -18,7 +18,7 @@ import TextField     from '../../../../src/form/field/Text.mjs';
 
 const
     CONTAINER_TYPES  = new Set(['Card', 'Column', 'Row', 'Tabs']),
-    SAFE_COLUMN_KEYS = new Set(['cellAlign', 'dataField', 'flex', 'maxWidth', 'minWidth', 'sortable', 'text', 'width']),
+    SAFE_COLUMN_KEYS = new Set(['cellAlign', 'dataField', 'flex', 'headerAlign', 'maxWidth', 'minWidth', 'sortable', 'text', 'width']),
     STATUS_STATES    = new Set(['alert', 'error', 'info', 'neutral', 'success']);
 
 /**
@@ -73,6 +73,26 @@ class SurfaceProjector extends Base {
      */
     static escapeCellRenderer({value}) {
         return value === null || value === undefined ? '' : StringUtil.escapeHtml(String(value))
+    }
+
+    /**
+     * @summary Renders allowlisted grid status values (`success`/`info`/`alert`/`error`/`neutral`) with state classes while keeping cell HTML strictly escaped.
+     * @param {Object} data
+     * @param {*} data.value
+     * @returns {Object|String}
+     */
+    static statusCellRenderer({value}) {
+        const raw     = value === null || value === undefined ? '' : String(value);
+        const escaped = StringUtil.escapeHtml(raw);
+
+        if (!STATUS_STATES.has(raw)) {
+            return escaped
+        }
+
+        return {
+            cls : ['gh-grid-state-cell', `gh-grid-state-${raw}`],
+            html: escaped
+        }
     }
 
     /**
@@ -195,7 +215,8 @@ class SurfaceProjector extends Base {
                     config: {
                         ...cfg,
                         cls   : ['gh-a2ui-row', ...(cfg.cls || [])],
-                        layout: {align: props.align || 'center', ntype: 'hbox'}
+                        flex  : props.flex ?? 'none',
+                        layout: {align: props.align || 'center', ntype: 'hbox', wrap: 'wrap'}
                     },
                     module: Container
                 };
@@ -205,6 +226,7 @@ class SurfaceProjector extends Base {
                 const cardCfg = {
                     ...cfg,
                     cls   : ['gh-a2ui-card', ...(cfg.cls || [])],
+                    flex  : props.flex ?? 'none',
                     layout: {align: 'stretch', ntype: 'vbox'}
                 };
 
@@ -236,6 +258,7 @@ class SurfaceProjector extends Base {
                     config: {
                         ...cfg,
                         cls : ['gh-a2ui-text', `gh-text-${variant}`, ...(cfg.cls || [])],
+                        flex: props.flex ?? 'none',
                         text: text === undefined ? '' : String(text)
                     },
                     module: Label
@@ -247,6 +270,7 @@ class SurfaceProjector extends Base {
                 const btnCfg = {
                     ...cfg,
                     cls : ['gh-a2ui-button', ...(cfg.cls || [])],
+                    flex: props.flex ?? 'none',
                     text: label === undefined ? '' : String(label)
                 };
 
@@ -274,8 +298,17 @@ class SurfaceProjector extends Base {
                 const placeholder = props.placeholder !== undefined ? me.protocol.resolveValue(props.placeholder, data) : undefined;
                 const fieldCfg    = {
                     ...cfg,
-                    cls: ['gh-a2ui-textfield', ...(cfg.cls || [])]
+                    cls : ['gh-a2ui-textfield', ...(cfg.cls || [])],
+                    flex: props.flex ?? 'none'
                 };
+
+                if (props.labelWidth !== undefined) {
+                    fieldCfg.labelWidth = props.labelWidth
+                }
+
+                if (props.clearable !== undefined) {
+                    fieldCfg.clearable = props.clearable
+                }
 
                 if (label !== undefined) {
                     fieldCfg.labelText = String(label)
@@ -299,11 +332,13 @@ class SurfaceProjector extends Base {
                 const label  = props.label !== undefined ? me.protocol.resolveValue(props.label, data) : undefined;
                 const boxCfg = {
                     ...cfg,
-                    cls: ['gh-a2ui-checkbox', ...(cfg.cls || [])]
+                    cls       : ['gh-a2ui-checkbox', ...(cfg.cls || [])],
+                    flex      : props.flex ?? 'none',
+                    labelWidth: props.labelWidth ?? 'auto'
                 };
 
                 if (label !== undefined) {
-                    boxCfg.valueLabelText = String(label)
+                    boxCfg.labelText = String(label)
                 }
 
                 if (Object.hasOwn(props, 'value') || Object.hasOwn(props, 'checked')) {
@@ -321,7 +356,8 @@ class SurfaceProjector extends Base {
                 const label    = me.protocol.resolveValue(props.label ?? props.text, data);
                 const badgeCfg = {
                     ...cfg,
-                    cls  : ['gh-a2ui-badge', ...(cfg.cls || [])],
+                    cls : ['gh-a2ui-badge', ...(cfg.cls || [])],
+                    flex: props.flex ?? 'none',
                     state
                 };
 
@@ -337,8 +373,13 @@ class SurfaceProjector extends Base {
                 const label  = props.label !== undefined ? me.protocol.resolveValue(props.label, data) : undefined;
                 const numCfg = {
                     ...cfg,
-                    cls: ['gh-a2ui-numberfield', ...(cfg.cls || [])]
+                    cls : ['gh-a2ui-numberfield', ...(cfg.cls || [])],
+                    flex: props.flex ?? 'none'
                 };
+
+                if (props.labelWidth !== undefined) {
+                    numCfg.labelWidth = props.labelWidth
+                }
 
                 if (label !== undefined) {
                     numCfg.labelText = String(label)
@@ -372,6 +413,7 @@ class SurfaceProjector extends Base {
                     config: {
                         ...cfg,
                         cls          : ['gh-a2ui-sparkline', ...(cfg.cls || [])],
+                        flex         : props.flex ?? 'none',
                         usePulse     : props.usePulse ?? false,
                         useTransition: props.useTransition ?? false,
                         values       : Array.isArray(values) ? values.map(Number) : []
@@ -397,7 +439,8 @@ class SurfaceProjector extends Base {
                 }
 
                 const sanitizeColumn = col => {
-                    const clean = {renderer: SurfaceProjector.escapeCellRenderer};
+                    const isStatus = col?.dataField === 'status';
+                    const clean    = {renderer: isStatus ? SurfaceProjector.statusCellRenderer : SurfaceProjector.escapeCellRenderer};
 
                     if (col && typeof col === 'object') {
                         Object.entries(col).forEach(([key, val]) => {
@@ -795,7 +838,10 @@ class SurfaceProjector extends Base {
 
             if (Array.isArray(parent.items) && typeof parent.remove === 'function') {
                 [...parent.items].forEach(existingChild => {
-                    if (!desiredInstances.has(existingChild)) {
+                    const isPanelHeader = existingChild?.cls?.includes('neo-panel-header-toolbar') ||
+                        parent.headers?.includes(existingChild);
+
+                    if (!isPanelHeader && !desiredInstances.has(existingChild)) {
                         parent.remove(existingChild, false)
                     }
                 })

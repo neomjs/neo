@@ -9,6 +9,8 @@ setup({
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
+import Application    from '../../../../src/controller/Application.mjs';
+import Component      from '../../../../src/component/Base.mjs';
 import Container      from '../../../../src/container/Base.mjs';
 import Viewport       from '../../../../src/container/Viewport.mjs';
 import WorkerBase     from '../../../../src/worker/Base.mjs';
@@ -48,6 +50,8 @@ test.describe('Neo.container.Viewport — body-theme publication', () => {
         originalDeparted     = Neo.currentWorker.isWindowDeparted;
         originalDeparture    = Neo.currentWorker.isDeparture;
         originalWindowThemes = Neo.currentWorker.getWindowThemes;
+        // Each test starts on a body nothing has published to
+        Neo.currentWorker.bodyThemes.clear();
         Neo.currentWorker.isWindowDeparted = () => departed;
         // The real predicate over the stubbed evidence: the site asks `isDeparture`, which reads both halves.
         Neo.currentWorker.isDeparture = WorkerBase.prototype.isDeparture;
@@ -263,6 +267,99 @@ test.describe('Neo.container.Viewport — body-theme publication', () => {
             expect(calls).toHaveLength(0)
         } finally {
             host.destroy()
+        }
+    });
+
+    test('a parentless component answers what the body paints: its window root\'s theme, across a switch', () => {
+        const app      = Neo.apps[1],
+              mainView = app.mainView,
+              toast    = Neo.create(Component, {appName, parentId: 'document.body', windowId: 1});
+
+        viewport = Neo.create(Viewport, {appName, autoMount: false, theme: 'neo-theme-neo-light', windowId: 1});
+        // What an app names its root once it has rendered one
+        app.mainView = viewport;
+
+        try {
+            expect(toast.getTheme()).toBe('neo-theme-neo-light');
+
+            viewport.theme = 'neo-theme-neo-dark';
+            expect(published(), 'the body takes the switch').toBe('neo-theme-neo-dark');
+            expect(toast.getTheme(), 'and so does the answer of what it paints').toBe('neo-theme-neo-dark');
+
+            // A reset republishes the effective theme, and the answer follows the publication
+            viewport.theme = null;
+            expect(toast.getTheme()).toBe(published());
+
+            // A root themed by its class alone never publishes: the body keeps the theme the window paints first
+            const classTheme   = Neo.config.themes[0] === 'neo-theme-neo-light' ? 'neo-theme-neo-dark' : 'neo-theme-neo-light',
+                  publications = calls.length,
+                  classOnly    = Neo.create(Viewport, {appName, autoMount: false, cls: [classTheme], windowId: 1});
+
+            app.mainView = classOnly;
+            expect(calls, 'it published nothing').toHaveLength(publications);
+            expect(classOnly.getTheme(), 'its own answer is its class').toBe(classTheme);
+            expect(toast.getTheme(), 'the toast answers what the body paints').toBe(Neo.config.themes[0]);
+            classOnly.destroy();
+
+            // A root that does not own the body leaves it on the theme the window paints first
+            app.mainView = Neo.create(Container, {appName, theme: 'neo-theme-neo-dark', windowId: 1});
+            expect(toast.getTheme()).toBe(Neo.config.themes[0]);
+            app.mainView.destroy()
+        } finally {
+            app.mainView = mainView;
+            toast.destroy()
+        }
+    });
+
+    test('a second app starting in the window takes its app slot, not its body', () => {
+        const app      = Neo.apps[1],
+              mainView = app.mainView,
+              toast    = Neo.create(Component, {appName, parentId: 'document.body', windowId: 1});
+
+        viewport = Neo.create(Viewport, {appName, autoMount: false, theme: 'neo-theme-neo-light', windowId: 1});
+        app.mainView = viewport;
+
+        // A sibling app in the same window whose root is a container that never publishes
+        const sibling = Neo.create(Application, {name: 'ViewportBodyThemeSibling', windowId: 1});
+
+        sibling.mainView = Neo.create(Container, {appName: 'ViewportBodyThemeSibling', autoMount: false, windowId: 1});
+
+        try {
+            expect(Neo.apps[1], 'the sibling holds the app slot').toBe(sibling);
+            expect(toast.getTheme(), 'the body still paints the viewport\'s publication').toBe('neo-theme-neo-light');
+
+            viewport.theme = 'neo-theme-neo-dark';
+            expect(toast.getTheme(), 'and follows its next one').toBe('neo-theme-neo-dark')
+        } finally {
+            sibling.destroy();
+            app.mainView = mainView;
+            toast.destroy()
+        }
+    });
+
+    test('two apps whose viewports both own the body: the answer is the latest publication', () => {
+        const app      = Neo.apps[1],
+              mainView = app.mainView,
+              toast    = Neo.create(Component, {appName, parentId: 'document.body', windowId: 1});
+
+        viewport = Neo.create(Viewport, {appName, autoMount: false, theme: 'neo-theme-neo-light', windowId: 1});
+        app.mainView = viewport;
+
+        const sibling = Neo.create(Application, {name: 'ViewportBodyThemeSecond', windowId: 1});
+
+        sibling.mainView = Neo.create(Viewport, {appName: 'ViewportBodyThemeSecond', autoMount: false, theme: 'neo-theme-neo-dark', windowId: 1});
+
+        try {
+            expect(published(), 'the second app published last').toBe('neo-theme-neo-dark');
+            expect(toast.getTheme(), 'the body paints its publication').toBe('neo-theme-neo-dark');
+
+            // The first app publishes again: the latest is its own
+            viewport.theme = null;
+            expect(toast.getTheme()).toBe(published())
+        } finally {
+            sibling.destroy();
+            app.mainView = mainView;
+            toast.destroy()
         }
     })
 });
