@@ -32,6 +32,7 @@
         "lookFor": "Play the three-shadow hunt, carve a new challenge for a friend, or save the sculpture and its seven construction layers.",
         "image": "devmode/three-shadows-14.jpg",
         "hasLightCover": true,
+        "launchThemes": ["neo-theme-emmy-light", "neo-theme-emmy-dark"],
         "name": "Three Shadows",
         "sourceUrl": "examples/worker/threeShadows",
         "urls": {
