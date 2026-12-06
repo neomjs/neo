@@ -28,9 +28,9 @@ export const threads = [{
     since    : '02:51',
     nextCheck: '03:25',
     heldBy   : 'Lookout',
-    planned  : 'Alter to starboard if her bearing steadies',
+    planned  : 'Give way to starboard',
     opened   : 'Opened 02:51. A coaster on the starboard bow, crossing ahead. Call the master below 0.5 nm.',
-    note     : 'She is on our starboard side, so we give way. Her bearing was steady until 02:58 and opens now: she should pass ahead. If it steadies again, alter to starboard and pass astern of her.',
+    note     : 'She is on our starboard side: we give way. Her bearing opens since 02:58. If it steadies, alter to starboard and pass astern.',
     unit     : 'nm',
     limit    : 0.5,
     limitKind: 'min',
@@ -243,14 +243,16 @@ export const threads = [{
 
 /**
  * What the watch writes from 03:12 to the relief, in order. A check falls due at its time and is written a minute
- * later. `value` is a reading and `text` its log line, `nextCheck` the check planned next, `tie` closes the thread
+ * later. `value` is a reading and `text` its log line, `nextCheck` the check planned next, `note` what the relief
+ * must know now that the line is written (it replaces a note the visitor has not edited), `tie` closes the thread
  * with `keptAs` as its line in the kept list, and `look` turns the desk to the thread while the visitor has picked
  * none. At 04:00 three threads are open, two are carried over, eight are tied, and two checks are due.
  */
 export const script = [
     {at: '03:21', id: 'eng-2',  text: 'Day tank level',            value: 78,  nextCheck: '03:40'},
     {at: '03:26', id: 'nav-1',  text: 'Closest point of approach', value: 0.6, nextCheck: '03:32', look: true},
-    {at: '03:31', id: 'eng-1',  text: 'Reading',                   value: 2.8, nextCheck: '04:00'},
+    {at: '03:31', id: 'eng-1',  text: 'Reading',                   value: 2.8, nextCheck: '04:00',
+        note: 'Held from 02:10, fell again at 03:31. The starboard generator is ready to take the load. If it reaches 2.6, change over first and call after.'},
     {at: '03:31', id: 'nav-2',  text: 'Range to the bank',         value: 1.2, nextCheck: '03:40'},
     {at: '03:33', id: 'nav-1',  text: 'Closest point of approach', value: 0.4, nextCheck: '03:36'},
     {at: '03:33', id: 'nav-1',  text: 'Bearing steady again. Master called.'},
@@ -258,7 +260,8 @@ export const script = [
     {at: '03:37', id: 'nav-1',  text: 'Closest point of approach', value: 0.9, nextCheck: '03:42'},
     {at: '03:41', id: 'eng-2',  text: 'Day tank level',            value: 87,  nextCheck: '03:46'},
     {at: '03:41', id: 'nav-2',  text: 'Range to the bank',         value: 0.8, look: true},
-    {at: '03:41', id: 'nav-2',  text: 'Speed 10 knots. Fog signal on, second radar on.', nextCheck: '03:50'},
+    {at: '03:41', id: 'nav-2',  text: 'Speed 10 knots. Fog signal on, second radar on.', nextCheck: '03:50',
+        note: 'Under 1 nm since 03:41: 10 knots, fog signal on, second radar on. The master is on the bridge.'},
     {at: '03:41', id: 'deck-2', text: 'Supply air',                value: -16, nextCheck: '04:10'},
     {at: '03:43', id: 'nav-1',  text: 'Past and clear. Back on 214°.', tie: true, keptAs: 'Crossing traffic: passed astern of her'},
     {at: '03:46', id: 'eng-3',  text: 'Oil outlet',                value: 88},

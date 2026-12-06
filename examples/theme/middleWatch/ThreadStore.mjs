@@ -220,12 +220,13 @@ class ThreadStore extends TreeStore {
      * @param {String}  entry.id          The thread's id
      * @param {String}  [entry.keptAs]    The thread's line in the kept list, with `tie`
      * @param {String}  [entry.nextCheck] `HH:MM`
+     * @param {String}  [entry.note]      The note for the relief; a note the visitor edited and has not kept stays
      * @param {String}  entry.text        The log line
      * @param {Boolean} [entry.tie]       True closes the thread at `at`
      * @param {Number}  [entry.value]     A reading
      * @returns {Neo.data.Record|null} The thread, or null when the store holds none under that id or it is tied
      */
-    write({at, id, keptAs, nextCheck, text, tie, value}) {
+    write({at, id, keptAs, nextCheck, note, text, tie, value}) {
         let me     = this,
             record = me.get(id),
             fields;
@@ -242,6 +243,10 @@ class ThreadStore extends TreeStore {
 
         if (nextCheck != null) {
             fields.nextCheck = nextCheck
+        }
+
+        if (note != null && !record.isModifiedField('note')) {
+            fields.note = note
         }
 
         if (tie && keptAs) {
