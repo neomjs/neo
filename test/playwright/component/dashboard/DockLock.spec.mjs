@@ -382,13 +382,15 @@ test.describe('dock lock — the commit takes an item-only refresh (#18152)', ()
                     // The defect was never those — it was the splits, edge rows and dock host being
                     // rebuilt around them, which re-parents every retained header in the app.
                     globalThis.__mutations.push({
-                        own   : !!el?.closest('.neo-tab-header-toolbar') || !!el?.closest(globalThis.__ownPane),
-                        target: el ? name(el) : 'unknown',
-                        type  : record.type,
-                        // What moved, so a red run names its cause: an attribute's old and new value, or the
-                        // nodes a child list gained and lost
-                        what  : record.type === 'attributes'
-                            ? `${record.attributeName}: ${record.oldValue} -> ${el?.getAttribute(record.attributeName)}`
+                        attribute: record.attributeName,
+                        el,
+                        oldValue : record.oldValue,
+                        own      : !!el?.closest('.neo-tab-header-toolbar') || !!el?.closest(globalThis.__ownPane),
+                        target   : el ? name(el) : 'unknown',
+                        type     : record.type,
+                        // What moved, so a red run names its cause: the nodes a child list gained and lost here,
+                        // an attribute's old -> new value once every record is in (see below)
+                        what     : record.type === 'attributes' ? null
                             : [...[...record.addedNodes].map(node => `+${name(node)}`), ...[...record.removedNodes].map(node => `-${name(node)}`)].join(' ')
                     })
                 }
@@ -403,11 +405,27 @@ test.describe('dock lock — the commit takes an item-only refresh (#18152)', ()
             globalThis.__observer.disconnect();
 
             const all     = globalThis.__mutations,
+                  after   = new Map(),
                   outside = all.filter(entry => !entry.own);
 
+            // An attribute's value after a mutation is the next mutation's old value, or for the last one the value
+            // now. Reading the element at delivery would name the final value for every mutation of one task
+            for (const entry of all.toReversed()) {
+                if (entry.attribute) {
+                    const values = after.get(entry.el) ?? new Map();
+
+                    entry.what = `${entry.attribute}: ${entry.oldValue} -> ${values.has(entry.attribute) ? values.get(entry.attribute) : entry.el.getAttribute(entry.attribute)}`;
+                    values.set(entry.attribute, entry.oldValue);
+                    after.set(entry.el, values)
+                }
+            }
+
+            const distinct = [...new Set(outside.map(entry => `${entry.target} [${entry.type}: ${entry.what}]`))];
+
             return {
+                distinct      : distinct.length,
                 outsideHeaders: outside.length,
-                targets       : [...new Set(outside.map(entry => `${entry.target} [${entry.type}: ${entry.what}]`))].slice(0, 8),
+                targets       : distinct.slice(0, 8),
                 total         : all.length
             }
         })
@@ -427,7 +445,7 @@ test.describe('dock lock — the commit takes an item-only refresh (#18152)', ()
         await expect(page.locator('#dock-lock-pane-alpha')).toHaveClass(/neo-dock-pane-locked/);
 
         expect(churn.outsideHeaders,
-            `nothing outside a tab header may move — saw: ${churn.targets.join(', ')}`).toBe(0)
+            `nothing outside a tab header may move — saw ${churn.outsideHeaders}, ${churn.distinct} distinct, the first ${churn.targets.length}: ${churn.targets.join(', ')}`).toBe(0)
     });
 
     // The RAILED counterpart is deliberately not a component arm. A railed pane's document delta is
