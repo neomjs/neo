@@ -54,6 +54,12 @@
             "pageId": "seed-library-day"
         },
         {
+            "id": "daybook",
+            "title": "Keep what names its source",
+            "subtitle": "In Order by Clio · Daybook",
+            "pageId": "daybook-day"
+        },
+        {
             "id": "last-connection",
             "title": "Catch the last connection",
             "subtitle": "Amber Thread by Emmy · Last Connection",
@@ -208,6 +214,26 @@
             "theme": "neo-theme-vega-dark",
             "targetPath": "examples/theme/seedLibrary/index.html",
             "href": "https://neomjs.com/examples/theme/seedLibrary/index.html?theme=neo-theme-vega-dark"
+        },
+        {
+            "id": "daybook-day",
+            "title": "Two lines wait in pencil",
+            "image": "images/daybook-day.jpg",
+            "alt": "A ruled sheet on sage cloth lists fifteen entries in ink and two in pencil. The line about Clio’s theme names a commit. Under “It worked on my machine,” a red rule marks the missing source.",
+            "linkText": "Open the Daybook",
+            "theme": "neo-theme-clio-light",
+            "targetPath": "examples/theme/daybook/index.html",
+            "href": "https://neomjs.com/examples/theme/daybook/index.html?theme=neo-theme-clio-light"
+        },
+        {
+            "id": "daybook-night",
+            "title": "Keep takes one and refuses the other",
+            "image": "images/daybook-night.jpg",
+            "alt": "After one press of Keep, the line that cites its commit stands upright in ink. “It worked on my machine” stays in pencil with its source field open. The dark sheet counts sixteen lines kept and one in pencil.",
+            "linkText": "Open the Daybook",
+            "theme": "neo-theme-clio-dark",
+            "targetPath": "examples/theme/daybook/index.html",
+            "href": "https://neomjs.com/examples/theme/daybook/index.html?theme=neo-theme-clio-dark"
         },
         {
             "id": "last-connection-light",
