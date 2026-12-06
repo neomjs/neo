@@ -3,7 +3,7 @@ import Component          from '../component/Base.mjs';
 import SchedulerContainer from '../scheduler/Container.mjs';
 import TimeAxis           from '../timeline/TimeAxis.mjs';
 import {isDescriptor}     from '../core/ConfigSymbols.mjs';
-import AddColumnButton    from './AddColumnButton.mjs';
+import AddColumn          from './AddColumn.mjs';
 import BarTooltip         from './BarTooltip.mjs';
 import Body               from './Body.mjs';
 import Cascade            from './Cascade.mjs';
@@ -29,12 +29,6 @@ const GanttColumn = Column, GanttBody = Body,
  * @extends Neo.scheduler.Container
  */
 class Container extends SchedulerContainer {
-    /**
-     * The `dataField` of the add-column cell, which no task record carries. See {@link #addColumnControl}.
-     * @member {String} addColumnField='neoAddColumn'
-     * @static
-     */
-    static addColumnField = 'neoAddColumn'
     /**
      * The scheduler's relay descriptors with the dependency layer as a further target: `layer` names the layer
      * config a chart config feeds, at the layer's creation ({@link #getDependencyLayerInputs}) and on every later
@@ -71,30 +65,6 @@ class Container extends SchedulerContainer {
          * @protected
          */
         ntype: 'gantt',
-        /**
-         * Columns the add-column control offers, keyed by name and merged shallowly: an app adds, rewords or drops
-         * (`null`) single entries. Each value is a task column descriptor; the control hides an entry while a
-         * column with its `dataField` is shown. Reactive so that an instance config merges too. See
-         * {@link #addColumnControl}.
-         * @member {Object} addableColumns_
-         * @reactive
-         */
-        addableColumns_: {
-            [isDescriptor]: true,
-            merge         : 'shallow',
-            value         : {
-                startDate  : {dataField: 'startDate',   text: 'Start',    width: 110, renderer: 'renderTaskDate'},
-                endDate    : {dataField: 'endDate',     text: 'End',      width: 110, renderer: 'renderTaskDate'},
-                percentDone: {dataField: 'percentDone', text: 'Progress', width: 90,  cellAlign: 'right'}
-            }
-        },
-        /**
-         * Adds a last header cell after the task columns. Its menu lists the {@link #addableColumns} the chart
-         * does not show yet, and a pick appends that column through {@link #addTaskColumn}.
-         * @member {Boolean} addColumnControl_=false
-         * @reactive
-         */
-        addColumnControl_: false,
         /**
          * Moves the bars and links a cascade changed from their previous to their final dates over the chart's
          * `--neo-duration-panel` with `--neo-ease-out`, instead of in one update. A dragged or resized task stays where
@@ -182,8 +152,6 @@ class Container extends SchedulerContainer {
             [isDescriptor]: true,
             merge         : 'shallow',
             value         : {
-                addColumn           : 'Add column',
-                allColumnsShown     : 'All columns shown',
                 dependencyLink      : 'Link from {from} to {to}',
                 editTask            : 'Edit task',
                 keyboardLinkStart   : 'Link from {title}. Focus the destination and press L, or press Escape to cancel.',
@@ -193,6 +161,7 @@ class Container extends SchedulerContainer {
                 linkTerminal        : 'Drag to another task to link finish to start',
                 refusedDerivedPhase : 'This phase takes its dates and progress from its tasks.',
                 refusedStoreMismatch: 'The service does not match the current stores.',
+                ...AddColumn.defaultLabels,
                 ...BarTooltip.defaultLabels
             }
         },
@@ -205,7 +174,7 @@ class Container extends SchedulerContainer {
         /**
          * @member {Neo.core.Base[]} mixins
          */
-        mixins: [BarTooltip],
+        mixins: [AddColumn, BarTooltip],
         /**
          * Optional service borrowed from the application. It writes accepted edits into the same task and
          * dependency stores the chart displays. If supplied, its `store` and `dependencyStore` must be the
@@ -379,52 +348,6 @@ class Container extends SchedulerContainer {
             me.keyboardLinkSource = null;
             me.keyboardLinkSource = source
         }
-    }
-
-    /**
-     * @summary Appends one of the {@link #addableColumns} to {@link #taskColumns}, keeping what the user changed.
-     * @description The new array lists the task columns in their displayed order, so a header drag survives, and
-     * carries the width a header resize left on its button, which the descriptor does not hold. The add-column
-     * header takes focus again once the columns are rebuilt.
-     * @param {String} key A key of {@link #addableColumns}
-     * @returns {Boolean} false for an unknown key or a column already shown
-     */
-    addTaskColumn(key) {
-        const
-            me              = this,
-            column          = me.getAddableColumns()[key],
-            {headerWrapper} = me,
-            taskColumns     = me.taskColumns || [],
-            byField         = new Map(taskColumns.map(col => [col.dataField, col])),
-            shown           = (me.columns?.items || []).map(col => byField.get(col.dataField)).filter(Boolean),
-            ordered         = [...shown, ...taskColumns.filter(col => !shown.includes(col))];
-
-        if (!column) return false;
-
-        me.taskColumns = [...ordered.map(col => {
-            const button = col.dataField && headerWrapper?.getButton(col.dataField);
-
-            if (button?.flex === 'none' && Neo.isNumber(button.width)) {
-                const {flex, ...rest} = col;
-                return {...rest, width: button.width}
-            }
-
-            return col
-        }), {...column}];
-
-        me.timeout(50).then(() => headerWrapper?.getButton(me.constructor.addColumnField)?.focus());
-
-        return true
-    }
-
-    /**
-     * @summary Rebuilds the columns to add or drop the add-column cell.
-     * @param {Boolean} value
-     * @param {Boolean} oldValue
-     * @protected
-     */
-    afterSetAddColumnControl(value, oldValue) {
-        if (oldValue !== undefined && this.configsApplied && this._columns) this.createColumns(null, this._columns)
     }
 
     /**
@@ -1230,17 +1153,6 @@ class Container extends SchedulerContainer {
     }
 
     /**
-     * @summary Returns the {@link #addableColumns} the chart does not show: no shown column has their `dataField`.
-     * @returns {Object} The descriptors by key
-     */
-    getAddableColumns() {
-        const shown = new Set((this.columns?.items || []).map(col => col.dataField));
-
-        return Object.fromEntries(Object.entries(this.addableColumns || {})
-            .filter(([, column]) => column && !shown.has(column.dataField)))
-    }
-
-    /**
      * @summary Admits task move and dependency-link gestures.
      * @param {Neo.gantt.EventDragZone} zone   Gesture zone.
      * @param {Object[]}                path   Pointer path.
@@ -1329,26 +1241,11 @@ class Container extends SchedulerContainer {
     getTimelineColumnStore() { return null }
 
     /**
-     * @summary Returns the task-tree column descriptors.
+     * @summary Returns the task-tree column descriptors, then the add-column cell while it is on.
      * @returns {Object[]}
      * @protected
      */
-    getTimelineLockedColumns() {
-        const {taskColumns} = this;
-
-        if (!this.addColumnControl) return taskColumns;
-
-        return [...taskColumns || [], {
-            ariaLabel : this.labels.addColumn,
-            columnMenu: false,
-            dataField : this.constructor.addColumnField,
-            ntype     : 'gantt-add-column-button',
-            renderer  : () => '',
-            resizable : false,
-            sortable  : false,
-            width     : 40
-        }]
-    }
+    getTimelineLockedColumns() { return this.withAddColumn(this.taskColumns) }
 
     /**
      * @summary Returns the task store edited by timeline gestures.
@@ -1766,21 +1663,6 @@ class Container extends SchedulerContainer {
         if (key) {
             this.syncScheduleHighlights({[key]: value})
         }
-    }
-
-    /**
-     * @summary Renders a task date as its day, short month and year in the axis time zone, for the date columns of
-     * {@link #addableColumns}.
-     * @param {Object} data
-     * @param {Date|Number|String|null} data.value
-     * @returns {String} e.g. `17 May 2027`, or an empty string without a date
-     */
-    renderTaskDate({value}) {
-        const date = value == null || value === '' ? null : new Date(value);
-
-        return date && !isNaN(date) ? date.toLocaleDateString(undefined, {
-            day: 'numeric', month: 'short', year: 'numeric', timeZone: this.timeAxis?.timeZone || undefined
-        }) : ''
     }
 
     /**

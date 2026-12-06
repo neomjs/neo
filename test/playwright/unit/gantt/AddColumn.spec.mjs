@@ -3,6 +3,7 @@ import {setup}        from '../../setup.mjs';
 import Neo            from '../../../../src/Neo.mjs';
 import '../../../../src/core/_export.mjs';
 import '../../../../src/manager/Instance.mjs';
+import AddColumn       from '../../../../src/gantt/AddColumn.mjs';
 import AddColumnButton from '../../../../src/gantt/AddColumnButton.mjs';
 import GanttContainer  from '../../../../src/gantt/Container.mjs';
 import TaskStore       from '../../../../src/gantt/TaskStore.mjs';
@@ -18,7 +19,7 @@ test.describe('Neo.gantt.Container add-column control', () => {
     let gantt;
 
     const
-        FIELD   = GanttContainer.addColumnField,
+        FIELD   = AddColumn.addColumnField,
         columns = () => [
             {type: 'tree', dataField: 'title', text: 'Task',  width: 200, locked: 'start'},
             {dataField: 'owner',               text: 'Owner', width: 120, locked: 'start'}

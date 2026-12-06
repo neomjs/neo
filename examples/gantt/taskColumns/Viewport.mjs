@@ -118,7 +118,8 @@ class TaskColumnsViewport extends Viewport {
                 {dataField: 'outline',     text: '#',      width: 44,  ...NUMBER},
                 {dataField: 'title',       text: 'Task',   width: 208, type: 'tree'},
                 {dataField: 'owner',       text: 'Owner',  width: 144, renderer: 'up.ownerRenderer'},
-                {dataField: 'days',        text: 'Days',   width: 66,  ...NUMBER},
+                {dataField: 'endDate',     text: 'Finish', width: 68,  ...NUMBER, renderer: 'up.finishRenderer'},
+                {dataField: 'days',       text: 'Days',   width: 66,  ...NUMBER},
                 {dataField: 'percentDone', text: 'Done',   width: 112, renderer: 'up.doneRenderer'}
             ],
             responsiveLockPolicy: {breakpoints: [
