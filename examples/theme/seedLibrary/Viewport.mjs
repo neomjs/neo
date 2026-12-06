@@ -59,7 +59,7 @@ class Viewport extends BaseViewport {
                     bind  : {cls: data => data.returned ? ['seed-library-rule'] : ['seed-library-rule', 'seed-library-rule-done']},
                     // The key, then the instruction, which a short window drops to keep the slip's actions in view
                     vdom  : {cn: [
-                        {tag: 'span', text: 'Colour is kept for what happens: a crack is red, its mend stays gold, and a deposit lands in green.'},
+                        {tag: 'span', text: 'Colour is kept for what happens: a crack is red, its mend gold, a deposit green.'},
                         {tag: 'span', cls: ['seed-library-rule-act'], text: ' Mend the slips that came back, then deposit them.'}
                     ]}
                 }]
