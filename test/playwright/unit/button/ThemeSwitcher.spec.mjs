@@ -138,6 +138,37 @@ test('refreshes workspace theme labels in the trigger and menu while retaining b
  * screen, and the commit has to land inside its delay. The arms hold the loads (`holdThemeLoads`) and record the
  * reveals and the body-theme publications, the surface an open Toast paints on.
  */
+test('reads its action and its menu name from the locale catalog, again when the locale changes', async () => {
+    const host = Neo.create(Container, {
+              appName,
+              theme         : light,
+              localeProvider: {
+                  catalogs: {de: {
+                      'neo.button.themeSwitcher.current' : 'Design: {theme}',
+                      'neo.button.themeSwitcher.switchTo': '{theme} anwenden'
+                  }},
+                  locale: 'en'
+              },
+              items: [{module: ThemeSwitcher, themes: [light, dark]}]
+          }),
+          switcher = host.items[0];
+
+    try {
+        switcher.target = host;
+        expect(switcher.text).toBe('Switch to Neo Dark');
+
+        host.localeProvider.locale = 'de';
+        await expect.poll(() => switcher.text).toBe('Neo Dark anwenden');
+        expect(switcher.ariaLabel).toBe('Neo Dark anwenden');
+
+        switcher.themes = null;
+        expect(switcher.text).toBe('Neo Light');
+        expect(switcher.ariaLabel).toBe('Design: Neo Light')
+    } finally {
+        host.destroy()
+    }
+});
+
 test.describe('ThemeSwitcher with themes loaded on demand', () => {
     const windowId = 1;
 
