@@ -91,6 +91,11 @@ class Cascade extends Base {
             return null
         }
 
+        // Null dates stay unscheduled. new Date(null) is epoch 0 and would otherwise cascade.
+        if (succ[chart.startDateField] == null || succ[chart.endDateField] == null) {
+            return null
+        }
+
         let useWorking   = Boolean(chart.useWorkingTime && axis?.hasWorkingCalendar()),
             succStart    = new Date(succ[chart.startDateField]).getTime(),
             succEnd      = new Date(succ[chart.endDateField]).getTime(),
@@ -127,9 +132,17 @@ class Cascade extends Base {
                 continue
             }
 
-            let planned   = staged?.get(pred),
-                predStart = new Date(planned?.[chart.startDateField] ?? pred[chart.startDateField]).getTime(),
-                predEnd   = new Date(planned?.[chart.endDateField]   ?? pred[chart.endDateField]).getTime();
+            let planned      = staged?.get(pred),
+                rawPredStart = planned?.[chart.startDateField] ?? pred[chart.startDateField],
+                rawPredEnd   = planned?.[chart.endDateField]   ?? pred[chart.endDateField];
+
+            // An unscheduled predecessor cannot constrain successors (same Date(null) pitfall).
+            if (rawPredStart == null || rawPredEnd == null) {
+                continue
+            }
+
+            let predStart = new Date(rawPredStart).getTime(),
+                predEnd   = new Date(rawPredEnd).getTime();
 
             if (!Number.isFinite(predStart) || !Number.isFinite(predEnd)) {
                 continue
