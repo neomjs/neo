@@ -274,7 +274,8 @@ test.describe('Dual-theme examples that list Neo Dark first', () => {
         'examples/menu/contextFiles',
         'apps/form',
         'examples/dashboard/crossWindow',
-        'examples/dashboard/tearOut'
+        'examples/dashboard/tearOut',
+        'examples/worker/neonOptics'
     ];
 
     for (const path of paths) {

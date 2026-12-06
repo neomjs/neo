@@ -2548,6 +2548,12 @@
         "schemaType": "WebPage",
         "lastmod": "2026-11-22"
     },
+    "/examples/worker/neonOptics/index.html": {
+        "title": "Neon Optics — Multi-Window WebGL2 Caustic Light Bench | Neo.mjs",
+        "description": "Real-time WebGL2 spectral dispersion, caustics, and GRIN geodesics in the Canvas Worker with multi-window tear-out and a 3s main-thread freeze proof.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-12-06"
+    },
     "/examples/worker/task/index.html": {
         "title": "Heavy work off the UI · Neo Task Worker — Live Demo | Neo.mjs",
         "description": "The same prime count in two workers shows when the interface can keep responding. Type while the Task Worker runs, then run the App Worker and compare the...",
