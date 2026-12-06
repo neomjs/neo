@@ -249,7 +249,7 @@ class MainContainer extends Viewport {
             provider = me.getStateProvider();
 
         provider.setData('saved', {...provider.getData('settings')});
-        Neo.toast({appName: me.appName, msg: 'Settings saved', theme: me.getTheme(), windowId: me.windowId})
+        Neo.toast({appName: me.appName, msg: 'Settings saved', windowId: me.windowId})
     }
 }
 
