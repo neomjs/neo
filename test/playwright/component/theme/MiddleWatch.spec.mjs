@@ -517,3 +517,88 @@ test('at night a rule shows on the lit pane', async ({page}) => {
         return [alphaOf(line) > 0, line !== ground]
     }, 'the rule: a visible colour that is not the lit pane\'s own').toEqual([true, true])
 });
+
+test('the Reading field and the log share one decimal sign in en-US and de-DE', async ({browser}) => {
+    for (const [locale, sign] of [['en-US', '.'], ['de-DE', ',']]) {
+        const context = await browser.newContext({locale});
+        const page    = await context.newPage();
+
+        try {
+            await page.setViewportSize({width: 1440, height: 900});
+            await page.goto(route);
+
+            const readingInput = field(page, 'reading'),
+                  logValue     = page.locator('.mw-log .mw-log-value').filter({hasText: /\d[.,]\d/}).first();
+
+            await expect(readingInput).toBeVisible();
+            await expect(readingInput).toHaveAttribute('type', 'text');
+            await expect(readingInput).toHaveAttribute('inputmode', 'decimal');
+            await expect(logValue).toBeVisible();
+
+            const cdp = await context.newCDPSession(page);
+
+            let paintedReading = '';
+
+            await expect.poll(async () => {
+                const {root}   = await cdp.send('DOM.getDocument', {depth: -1}),
+                      {nodeId} = await cdp.send('DOM.querySelector', {
+                          nodeId  : root.nodeId,
+                          selector: '.mw-record input[name="reading"]'
+                      });
+
+                if (!nodeId) {
+                    return ''
+                }
+
+                const {node}  = await cdp.send('DOM.describeNode', {nodeId}),
+                      {nodes} = await cdp.send('Accessibility.getFullAXTree'),
+                      byId    = new Map(nodes.map(ax => [ax.nodeId, ax])),
+                      axInput = nodes.find(ax => ax.backendDOMNodeId === node.backendNodeId),
+                      queue   = axInput ? [...(axInput.childIds || [])] : [];
+
+                paintedReading = '';
+
+                while (queue.length > 0) {
+                    const current = byId.get(queue.shift());
+
+                    if (!current) {
+                        continue
+                    }
+
+                    if (current.role?.value === 'StaticText' && current.name?.value) {
+                        paintedReading = current.name.value;
+                        break
+                    }
+
+                    if (current.childIds?.length) {
+                        queue.push(...current.childIds)
+                    }
+                }
+
+                return paintedReading
+            }, `${locale}: the Reading field's painted StaticText in the accessibility tree`).toMatch(/^\d+[.,]\d+$/);
+
+            const logReading  = (await logValue.textContent()).trim(),
+                  readingSign = paintedReading.match(/[.,]/)?.[0],
+                  logSign     = logReading.match(/[.,]/)?.[0];
+
+            expect(readingSign, `${locale}: Reading painted "${paintedReading}"`).toBe(sign);
+            expect(logSign, `${locale}: log painted "${logReading}"`).toBe(sign);
+            expect(readingSign, `${locale}: Reading ("${paintedReading}") and log ("${logReading}") share one decimal sign`).toBe(logSign);
+
+            if (locale === 'de-DE') {
+                await readingInput.click();
+                await readingInput.fill('');
+                await readingInput.pressSequentially('2,');
+                await expect(readingInput).toHaveValue('2,');
+                await readingInput.pressSequentially('6');
+                await expect(readingInput).toHaveValue('2,6');
+                await expect(page.locator('.mw-log .mw-log-value').filter({hasText: '2,6 bar'}).first()).toBeVisible()
+            }
+
+            await cdp.detach()
+        } finally {
+            await context.close()
+        }
+    }
+});

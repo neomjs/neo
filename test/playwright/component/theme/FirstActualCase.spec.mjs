@@ -62,6 +62,38 @@ async function statePaints(page) {
 }
 
 /**
+ * @summary Samples, on every frame for one second, the workspace's box and the widest gap between a body cell of the
+ * grid's first or last row and its header column; `window.facFramesDone` closes the window.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<void>}
+ */
+function sampleFrames(page) {
+    return page.evaluate(() => {
+        const frame = () => {
+            const box     = document.querySelector('.fac-workspace').getBoundingClientRect(),
+                  headers = [...document.querySelectorAll('.fac-grid .neo-grid-header-button')].map(node => node.getBoundingClientRect()),
+                  rows    = [...document.querySelectorAll('.fac-grid .neo-grid-row')],
+                  gaps    = [rows[0], rows.at(-1)].flatMap(row => [...row.querySelectorAll('[data-field]')].map((cell, index) => {
+                      const rect = cell.getBoundingClientRect();
+                      return Math.max(Math.abs(rect.left - headers[index].left), Math.abs(rect.right - headers[index].right))
+                  }));
+
+            return {gap: Math.max(...gaps), left: box.left, width: box.width}
+        };
+
+        const start = performance.now(),
+              tick  = () => {
+                  window.facFrames.push(frame());
+                  performance.now() - start < 1000 ? requestAnimationFrame(tick) : window.facFramesDone = true
+              };
+
+        window.facFrames     = [];
+        window.facFramesDone = false;
+        requestAnimationFrame(tick)
+    })
+}
+
+/**
  * @summary Checks that the six states paint apart in grayscale while the focus sits in a field: the active cell keeps
  * only its clear, the catch closes on the focused field, the invalid one rests on its danger floor, the bar marks the
  * selected row, the unsaved corner stays, and the disabled button is faded.
@@ -161,3 +193,39 @@ test('the arrows find relay 70, every state paints apart in both schemes, and th
     await expect(logButton).toBeDisabled();
     expect(pageErrors).toEqual([])
 });
+
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+    for (const scheme of ['light', 'dark']) {
+        test(`logging the repair keeps the desk's width at ${width} × ${height} in Moth Light ${scheme}, and the body under its header`, async ({page}) => {
+            await page.setViewportSize({height, width});
+            await page.goto(`${route}?theme=neo-theme-grace-${scheme}`);
+
+            const row70     = relayRow(page, 70),
+                  reading   = row70.locator('[data-field="measured"]'),
+                  logButton = page.getByRole('button', {name: 'Log the repair'});
+
+            await reading.click();
+            await expect(row70).toHaveClass(/neo-selected/);
+            await page.keyboard.press('Enter');
+            await page.locator('.neo-grid-editor input').fill('closed');
+            await page.keyboard.press('Enter');
+            await expect(reading).toHaveText('closed');
+            await field(page, 'Replacement').locator('input').fill('S-27');
+            await expect(logButton).toBeEnabled();
+
+            const before = await page.locator('.fac-workspace').boundingBox();
+
+            await sampleFrames(page);
+            await logButton.click();
+            await page.waitForFunction(() => window.facFramesDone);
+            await expect(page.locator('.fac-entry')).toHaveCount(6);
+
+            const frames = await page.evaluate(() => window.facFrames),
+                  moved  = frames.filter(frame => Math.abs(frame.left - before.x) > 1 || Math.abs(frame.width - before.width) > 1),
+                  split  = frames.filter(frame => frame.gap > 1);
+
+            expect(moved, 'no frame of the first second moves or resizes the workspace').toEqual([]);
+            expect(split, 'no frame of the first second shows a body cell off its header').toEqual([])
+        })
+    }
+}

@@ -42,6 +42,24 @@
             "pageId": "note-g-light"
         },
         {
+            "id": "first-actual-case",
+            "title": "Find the fault, then log the repair",
+            "subtitle": "Moth Light by Grace · First Actual Case",
+            "pageId": "first-actual-case-night"
+        },
+        {
+            "id": "seed-library",
+            "title": "Mend the returned slips",
+            "subtitle": "Seam and Sprig by Vega · Seed Library",
+            "pageId": "seed-library-day"
+        },
+        {
+            "id": "daybook",
+            "title": "Keep what names its source",
+            "subtitle": "In Order by Clio · Daybook",
+            "pageId": "daybook-day"
+        },
+        {
             "id": "last-connection",
             "title": "Catch the last connection",
             "subtitle": "Amber Thread by Emmy · Last Connection",
@@ -156,6 +174,66 @@
             "theme": "neo-theme-ada-dark",
             "targetPath": "examples/theme/noteG/index.html",
             "href": "https://neomjs.com/examples/theme/noteG/index.html?theme=neo-theme-ada-dark"
+        },
+        {
+            "id": "first-actual-case-night",
+            "title": "The open relay on panel F",
+            "image": "images/first-actual-case-night.jpg",
+            "alt": "Relay 70 is selected. The Multi Adder Test needs it closed, but the panel reads open. The Replacement field rejects S-12 because it is not a spare in stock.",
+            "linkText": "Open First Actual Case",
+            "theme": "neo-theme-grace-dark",
+            "targetPath": "examples/theme/firstActualCase/index.html",
+            "href": "https://neomjs.com/examples/theme/firstActualCase/index.html?theme=neo-theme-grace-dark"
+        },
+        {
+            "id": "first-actual-case-day",
+            "title": "A moth in the logbook",
+            "image": "images/first-actual-case-day.jpg",
+            "alt": "Panel F now reads closed for relay 70. The accepted spare S-27 keeps a blue edge in the Replacement field, and a moth is taped beside the new logbook entry.",
+            "linkText": "Open First Actual Case",
+            "theme": "neo-theme-grace-light",
+            "targetPath": "examples/theme/firstActualCase/index.html",
+            "href": "https://neomjs.com/examples/theme/firstActualCase/index.html?theme=neo-theme-grace-light"
+        },
+        {
+            "id": "seed-library-day",
+            "title": "A slip half-mended",
+            "image": "images/seed-library-day.jpg",
+            "alt": "Boston Marrow is selected. Its ledger row still says 2205. On the slip, Harvested now reads 2025 with a gold edge, while Packets remains red at zero.",
+            "linkText": "Open the Seed Library",
+            "theme": "neo-theme-vega-light",
+            "targetPath": "examples/theme/seedLibrary/index.html",
+            "href": "https://neomjs.com/examples/theme/seedLibrary/index.html?theme=neo-theme-vega-light"
+        },
+        {
+            "id": "seed-library-night",
+            "title": "The last deposit lands",
+            "image": "images/seed-library-night.jpg",
+            "alt": "Six gold seams underline the corrected values across the top three ledger rows. Green Zebra’s Deposited status and the tally of 39 deposits are green.",
+            "linkText": "Open the Seed Library",
+            "theme": "neo-theme-vega-dark",
+            "targetPath": "examples/theme/seedLibrary/index.html",
+            "href": "https://neomjs.com/examples/theme/seedLibrary/index.html?theme=neo-theme-vega-dark"
+        },
+        {
+            "id": "daybook-day",
+            "title": "Two lines wait in pencil",
+            "image": "images/daybook-day.jpg",
+            "alt": "A ruled sheet on sage cloth lists fifteen entries in ink and two in pencil. The line about Clio’s theme names a commit. Under “It worked on my machine,” a red rule marks the missing source.",
+            "linkText": "Open the Daybook",
+            "theme": "neo-theme-clio-light",
+            "targetPath": "examples/theme/daybook/index.html",
+            "href": "https://neomjs.com/examples/theme/daybook/index.html?theme=neo-theme-clio-light"
+        },
+        {
+            "id": "daybook-night",
+            "title": "Keep puts one line in ink",
+            "image": "images/daybook-night.jpg",
+            "alt": "After one press of Keep, the line that cites its commit stands upright in ink. “It worked on my machine” stays in pencil with its source field open. The dark sheet counts sixteen lines kept and one in pencil.",
+            "linkText": "Open the Daybook",
+            "theme": "neo-theme-clio-dark",
+            "targetPath": "examples/theme/daybook/index.html",
+            "href": "https://neomjs.com/examples/theme/daybook/index.html?theme=neo-theme-clio-dark"
         },
         {
             "id": "last-connection-light",

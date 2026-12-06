@@ -1,6 +1,5 @@
 .rw2-taglist-component {
-    padding-left : 15px;
-    padding-right: 15px;
+    padding-inline: 15px;
 
     .sidebar {
         background   : #f3f3f3;
