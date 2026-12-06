@@ -3,6 +3,7 @@ import Component          from '../component/Base.mjs';
 import SchedulerContainer from '../scheduler/Container.mjs';
 import TimeAxis           from '../timeline/TimeAxis.mjs';
 import {isDescriptor}     from '../core/ConfigSymbols.mjs';
+import BarTooltip         from './BarTooltip.mjs';
 import Body               from './Body.mjs';
 import Cascade            from './Cascade.mjs';
 import CascadeMotion      from './CascadeMotion.mjs';
@@ -158,7 +159,8 @@ class Container extends SchedulerContainer {
                 lagMinute           : '{lag}m',
                 linkTerminal        : 'Drag to another task to link finish to start',
                 refusedDerivedPhase : 'This phase takes its dates and progress from its tasks.',
-                refusedStoreMismatch: 'The service does not match the current stores.'
+                refusedStoreMismatch: 'The service does not match the current stores.',
+                ...BarTooltip.defaultLabels
             }
         },
         /**
@@ -167,6 +169,10 @@ class Container extends SchedulerContainer {
          * @reactive
          */
         minBarWidthPx: 6,
+        /**
+         * @member {Neo.core.Base[]} mixins
+         */
+        mixins: [BarTooltip],
         /**
          * Optional service borrowed from the application. It writes accepted edits into the same task and
          * dependency stores the chart displays. If supplied, its `store` and `dependencyStore` must be the
@@ -333,6 +339,7 @@ class Container extends SchedulerContainer {
         if (me.dependencyCreation && !me.barDraggable) me.ensureEventDragZone();
         me.bindTimelineSubscriptions();
         me.syncDependencyLayer();
+        me.syncBarTooltip();
 
         // An endpoint armed by config arms again now that its row and the live region exist
         if (source) {
@@ -1033,6 +1040,7 @@ class Container extends SchedulerContainer {
         this.#cleanups.forEach(fn => fn());
         this.#storeCleanups.forEach(fn => fn());
         this.#dependencyCleanups.forEach(fn => fn());
+        this.destroyBarTooltip();
         let cascade = this.cascade,
             deps    = this.dependencyStore,
             tasks   = this.store;

@@ -79,12 +79,14 @@ class Column extends TimelineColumn {
                 node.cls.push('neo-gantt-link-armed')
             }
             node['aria-keyshortcuts'] = 'L';
-            node.title ||= 'Press L on the predecessor, then L on the successor to link the tasks';
+            if (grid.barTooltip === false) {
+                node.title ||= 'Press L on the predecessor, then L on the successor to link the tasks'
+            }
             node.cn.push({
                 id           : node.id + '__link-finish',
                 cls          : ['neo-gantt-link-terminal', 'neo-draggable'],
                 data         : {linkFrom: String(descriptor.barKey)},
-                title        : grid.labels.linkTerminal,
+                ...(grid.barTooltip === false ? {title: grid.labels.linkTerminal} : {}),
                 'aria-hidden': 'true'
             });
         }

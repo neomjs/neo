@@ -89,7 +89,8 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Discards the draft and ends the session. The editor's destruction returns focus to where the edit took it from.
+     * Discards the draft and ends the session. The editor's destruction returns focus to where the edit took it from,
+     * without scrolling an ancestor that clips the grid.
      *
      * No cancel is silent: the grid fires `cellEditCancel` with `{dataField, reason, record}` once the session is
      * over, so a listener may start the next edit. `reason` is `'escape'`, `'notEditable'` (the column stopped being
@@ -850,8 +851,9 @@ class CellEditing extends Plugin {
         }
 
         editor = Neo.create({
-            module           : TextField,
-            showPickerOnEnter: false,
+            module                  : TextField,
+            focusReturnPreventScroll: true,
+            showPickerOnEnter       : false,
             ...column.editor,
             appName  : owner.appName,
             cls      : NeoArray.union(column.editor?.cls || [], ['neo-grid-editor']),
