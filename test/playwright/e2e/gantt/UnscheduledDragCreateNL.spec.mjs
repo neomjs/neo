@@ -32,7 +32,7 @@ test('dragging an unscheduled Gantt row schedules the task via Neural Link', asy
     await page.mouse.up();
 
     // Expected dates from the example time axis at the drag offsets (not invented px/ISO).
-    const expected = await page.evaluate(() => {
+    const expected = await page.workers().find(w => w.url().includes('worker/App')).evaluate(() => {
         const gantt = [...Neo.manager.Instance.items.values()].find(i => i.className === 'Neo.gantt.Container');
         const axis = gantt.timeAxis;
         const startDate = axis.snap(axis.offsetToDate(96));
