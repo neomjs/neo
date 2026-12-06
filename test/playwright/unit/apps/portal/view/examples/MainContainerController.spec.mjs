@@ -121,7 +121,7 @@ function expectedMatchCounts(query) {
  * @returns {Object[]}
  */
 const devmodeEmptiesComponents = () => structuredClone(catalog).map(record =>
-    record.family === 'components' ? {...record, hiddenIn: ['devmode']} : record
+    Example.belongsTo(record, 'components') ? {...record, hiddenIn: ['devmode']} : record
 );
 
 /**
@@ -244,7 +244,7 @@ test.describe('Portal examples overview and group pages', () => {
         // shows tiles alone
         const records = structuredClone(catalog).map(record =>
                   record.id === 'clock' ? {...record, hiddenIn: ['dist_esm']} :
-                  record.family === 'components' && record.kind !== 'component' ? {...record, hiddenIn: ['devmode']} : record
+                  Example.belongsTo(record, 'components') && record.kind !== 'component' ? {...record, hiddenIn: ['devmode']} : record
               ),
               view    = createView(records),
               group   = () => view.getGroupStore().get('components'),
@@ -282,16 +282,16 @@ test.describe('Portal examples overview and group pages', () => {
               intro    = overview.down({reference: 'overview-intro'}),
               list     = overview.getList();
 
-        expect(intro.vdom.cn[1].text).toBe(`${publishedCount} live examples in ${groupCount} groups`);
+        expect(intro.vdom.cn[0].text).toBe(`${publishedCount} live examples in ${groupCount} groups`);
         expect(overview.down({reference: 'overview-index-heading'}).vdom.cn[0].text).toBe(`All ${groupCount} groups`);
         expect(list.leadCard).toBe(true);
         expect(list.showGroup).toBe(true);
         expect(list.store.items.map(record => record.id)).toEqual(startHereIds);
 
         // the action opens its record in the selected build
-        expect(overview.down({reference: 'overview-action-grid-big-data'}).url).toBe('https://neomjs.com/dist/production/examples/grid/bigData/index.html');
+        expect(overview.down({reference: 'overview-action-gallery-book'}).url).toBe('https://neomjs.com/dist/production/examples/component/galleryBook/index.html?edition=working-light');
         view.getController().onSelectBuild({id: 'dist_esm'});
-        expect(overview.down({reference: 'overview-action-grid-big-data'}).url).toBe('https://neomjs.com/dist/esm/examples/grid/bigData/index.html')
+        expect(overview.down({reference: 'overview-action-gallery-book'}).url).toBe('https://neomjs.com/dist/esm/examples/component/galleryBook/index.html?edition=working-light')
     });
 
     test('the hoisted group index links unbanded Apps plus every band with its count, and marks the open destination', async () => {
@@ -672,7 +672,7 @@ test.describe('Portal examples overview and group pages', () => {
         expect(pageIds(view, 'grid-table')).toEqual(expectedPage('grid-table').cards);
         expect(tileIds(view, 'forms')).toEqual(expectedPage('forms').tiles);
 
-        store.remove(store.items.filter(record => record.family === 'grid-table'));
+        store.remove(store.items.filter(record => Example.belongsTo(record, 'grid-table')));
         store.fire('load');
         // Trees lends the tree grids from Grid & Table through alsoIn and keeps its own file explorer when they go
         expect(view.getGroupStore().items.map(group => group.route)).toEqual(
@@ -719,8 +719,8 @@ test.describe('Portal examples overview and group pages', () => {
         expect(view.getGroupPage('components')).toBeNull();
         expect(openCard(view)).toBe('overview');
         // the overview's headline follows the build: Dev mode opens none of the More components records
-        expect(view.down({reference: 'overview-intro'}).vdom.cn[1].text)
-            .toBe(`${publishedCount - groupCounts.components[0]} live examples in ${groupCount - 1} groups`);
+        expect(view.down({reference: 'overview-intro'}).vdom.cn[0].text)
+            .toBe(`${publishedCount - groupCounts.components[0] - groupCounts.components[1]} live examples in ${groupCount - 1} groups`);
 
         // the route still names the group: its page returns with its cards
         controller.onSelectBuild({id: 'dist_prod'});
@@ -1014,14 +1014,14 @@ test.describe('Portal examples overview and group pages', () => {
             expect(view.environmentFilter).toBe('all');
             expect(view.getStateProvider().getData('filteredCount')).toBe(published.length);
 
-            expect(overview.down({reference: 'overview-action-grid-big-data'}).hidden).toBe(false);
-            expect(overview.down({reference: 'overview-action-grid-big-data'}).text).toBe('Open the 100,000 × 200 grid');
-            expect(overview.down({reference: 'overview-action-grid-big-data'}).ui).toBe('primary');
+            expect(overview.down({reference: 'overview-action-gallery-book'}).hidden).toBe(false);
+            expect(overview.down({reference: 'overview-action-gallery-book'}).text).toBe('Open Gallery Book');
+            expect(overview.down({reference: 'overview-action-gallery-book'}).ui).toBe('tertiary');
             expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(false);
-            expect(overview.down({reference: 'overview-action-workstation'}).text).toBe('or the Workstation');
-            expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('tertiary');
-            expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-arrow-right');
-            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('end');
+            expect(overview.down({reference: 'overview-action-workstation'}).text).toBe('Open Workstation');
+            expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('primary');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-play');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('start');
 
             // Switching to phone-ready updates Overview, GroupPage stores, GroupIndex counts, and Storage
             controller.onSelectEnvironment({component: {environmentValue: 'phone'}});
@@ -1029,13 +1029,13 @@ test.describe('Portal examples overview and group pages', () => {
             expect(storage.get('portalExamplesEnvironmentFilter')).toBe('phone');
             expect(view.getStateProvider().getData('filteredCount')).toBe(phone.length);
             expect(view.getSidebarFindField().placeholderText).toBe(`Search ${phone.length} phone-ready…  /`);
-            expect(overview.down({reference: 'overview-action-grid-big-data'}).hidden).toBe(false);
-            expect(overview.down({reference: 'overview-action-grid-big-data'}).text).toBe('Open the 100,000 × 200 grid');
-            expect(overview.down({reference: 'overview-action-grid-big-data'}).ui).toBe('primary');
-            expect(overview.down({reference: 'overview-action-grid-big-data'}).iconCls).toBe('fa fa-play');
-            expect(overview.down({reference: 'overview-action-grid-big-data'}).iconPosition).toBe('start');
+            expect(overview.down({reference: 'overview-action-gallery-book'}).hidden).toBe(false);
+            expect(overview.down({reference: 'overview-action-gallery-book'}).text).toBe('Open Gallery Book');
+            expect(overview.down({reference: 'overview-action-gallery-book'}).ui).toBe('primary');
+            expect(overview.down({reference: 'overview-action-gallery-book'}).iconCls).toBe('fa fa-play');
+            expect(overview.down({reference: 'overview-action-gallery-book'}).iconPosition).toBe('start');
             expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(true);
-            expect(overview.down({reference: 'overview-intro'}).vdom.cn[1].text)
+            expect(overview.down({reference: 'overview-intro'}).vdom.cn[0].text)
                 .toBe(`${phone.length} phone-ready examples in ${phoneGroups.length} groups`);
             expect(overview.getList().store.items.map(r => r.id))
                 .toEqual(phone.filter(r => r.featured).map(r => r.id));
@@ -1049,13 +1049,13 @@ test.describe('Portal examples overview and group pages', () => {
             expect(view.environmentFilter).toBe('desktop');
             expect(storage.get('portalExamplesEnvironmentFilter')).toBe('desktop');
             expect(view.getSidebarFindField().placeholderText).toBe(`Search ${desktop.length} desktop-only…  /`);
-            expect(overview.down({reference: 'overview-action-grid-big-data'}).hidden).toBe(true);
+            expect(overview.down({reference: 'overview-action-gallery-book'}).hidden).toBe(true);
             expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(false);
-            expect(overview.down({reference: 'overview-action-workstation'}).text).toBe('Open the Workstation');
+            expect(overview.down({reference: 'overview-action-workstation'}).text).toBe('Open Workstation');
             expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('primary');
             expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-play');
             expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('start');
-            expect(overview.down({reference: 'overview-intro'}).vdom.cn[1].text)
+            expect(overview.down({reference: 'overview-intro'}).vdom.cn[0].text)
                 .toBe(`${desktop.length} desktop-only examples in ${desktopGroups.length} groups`);
 
             // Zero-match group remains in groupStore and reachable, dimmed in GroupIndex, with EmptyState on GroupPage
@@ -1142,12 +1142,12 @@ test.describe('Portal examples overview and group pages', () => {
             // Reset via Show all action clears environment filter and omits env param from copied search link
             controller.onShowAllEnvironments();
             expect(view.environmentFilter).toBe('all');
-            expect(overview.down({reference: 'overview-action-grid-big-data'}).hidden).toBe(false);
+            expect(overview.down({reference: 'overview-action-gallery-book'}).hidden).toBe(false);
             expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(false);
-            expect(overview.down({reference: 'overview-action-workstation'}).text).toBe('or the Workstation');
-            expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('tertiary');
-            expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-arrow-right');
-            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('end');
+            expect(overview.down({reference: 'overview-action-workstation'}).text).toBe('Open Workstation');
+            expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('primary');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-play');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('start');
             expect(view.down({reference: 'environment-status'}).vdom.text)
                 .toMatch(/^Showing \d+ matching examples?$/);
             await controller.onCopySearchLink();
@@ -1200,8 +1200,8 @@ const {records: rawCatalog} = await readExampleCatalog(path.join(repoRoot, EXAMP
       modes                 = ['devmode', 'dist_dev', 'dist_esm', 'dist_prod'],
       // the 12 Start here demonstrations placed first in featured catalog order
       startHereIds = [
-          'workstation', 'grid-big-data', 'grid-tree-big-data', 'devindex', 'shared-covid',
-          'grid-issues', 'scheduler-basic', 'gantt-basic', 'board-basic', 'calendar', 'webdesktop', 'dock-choreography'
+          'workstation', 'gallery-book', 'devindex', 'neon-optics', 'marbling-room', 'grid-big-data',
+          'scheduler-basic', 'gantt-basic', 'board-basic', 'calendar', 'webdesktop', 'seed-library'
       ],
       componentExampleIds = [
           'carousel', 'chip', 'circle', 'clock', 'magic-move-text',
@@ -1649,6 +1649,7 @@ test.describe('Portal examples canonical catalog', () => {
                   dist_prod: 'https://neomjs.com/devindex/dist/production/apps/devindex/'
               };
 
+        expect(Example.belongsTo(devIndex, 'grid-table')).toBe(true);
         modes.forEach(mode => {
             list.catalogMode = mode;
             expect(list.createLink(devIndex).href, mode).toBe(devIndexUrls[mode]);
@@ -1838,15 +1839,15 @@ test.describe('Portal examples canonical catalog', () => {
         expect(crumb.layout.ntype).toBe('layout-hbox');
         expect(crumb.layout.wrap).toBe('wrap');
         expect(find.flex).toBe('1 1 180px');
-        expect(intro.vdom.cn[2].text).toBe(overview.lead);
+        expect(intro.vdom.cn[1].text).toBe(overview.lead);
 
         view.getStateProvider().setData({size: 'x-small'});
         expect(overview.compactLead).toBe(true);
-        expect(intro.vdom.cn[2].text).toBe('Grids, Gantt charts, forms and apps, each one running live in your browser.');
+        expect(intro.vdom.cn[1].text).toBe('Turn the pages of Gallery Book or explore GitHub contributors in DevIndex.');
 
         view.getStateProvider().setData({size: 'large'});
         expect(overview.compactLead).toBe(false);
-        expect(intro.vdom.cn[2].text).toBe(overview.lead)
+        expect(intro.vdom.cn[1].text).toBe(overview.lead)
     });
 
     test('pairs the Button, hosted-button and Web Desktop tiles and gives published records visitor-facing names', () => {

@@ -41,12 +41,12 @@ test.describe('Portal examples builds, card layout and live launch', () => {
             ['Production build', 'dist_prod', 'dist/production/']
         ]) {
             await selectBuild(page, label);
-            await expect(page.locator('.portal-examples-overview:visible').getByRole('link', {name: 'Open the 100,000 × 200 grid'}))
-                .toHaveAttribute('href', `https://neomjs.com/${prefix}examples/grid/bigData/index.html${THEME}`);
-            await expect(page.locator('.portal-examples-overview:visible').getByRole('link', {name: 'or the Workstation'}))
+            await expect(page.locator('.portal-examples-overview:visible').getByRole('link', {name: 'Open Gallery Book'}))
+                .toHaveAttribute('href', `https://neomjs.com/${prefix}examples/component/galleryBook/index.html?edition=working-light&${THEME.slice(1)}`);
+            await expect(page.locator('.portal-examples-overview:visible').getByRole('link', {name: 'Open Workstation'}))
                 .toHaveAttribute('href', `https://neomjs.com/${prefix}apps/workstation/index.html${THEME}`);
-            await expect(page.getByRole('link', {name: 'Read Working Light', exact: true}))
-                .toHaveAttribute('href', `https://neomjs.com/${prefix}examples/component/galleryBook/index.html${THEME}&edition=working-light`);
+            await expect(page.locator(FEATURED).getByRole('link', {name: 'Gallery Book', exact: true}))
+                .toHaveAttribute('href', `https://neomjs.com/${prefix}examples/component/galleryBook/index.html?edition=working-light&${THEME.slice(1)}`);
 
             await openGroup(page, 'Grid & Table');
             await expect(page.locator(CARDS).getByRole('link', {name: 'TreeGrid - Big Data', exact: true}))
@@ -70,7 +70,7 @@ test.describe('Portal examples builds, card layout and live launch', () => {
         for (const [mode, prefix] of [['dist_prod', 'dist/production/'], ['dist_esm', 'dist/esm/'], ['dist_dev', 'dist/development/'], ['devmode', '']]) {
             await page.goto(`${PORTAL}#/examples/${mode}`);
             await expect(page.locator(FEATURED)).toBeVisible();
-            await expect(page.locator('.portal-examples-overview:visible').getByRole('link', {name: 'or the Workstation'}))
+            await expect(page.locator('.portal-examples-overview:visible').getByRole('link', {name: 'Open Workstation'}))
                 .toHaveAttribute('href', `https://neomjs.com/${prefix}apps/workstation/index.html${THEME}`)
         }
     });
@@ -141,8 +141,9 @@ test.describe('Portal examples builds, card layout and live launch', () => {
                 }
                 await expect(featured.locator('.neo-title').nth(0)).toHaveText('Workstation');
                 await expect(featured.locator('.portal-example-group-badge').nth(0)).toHaveText('Multi-Window');
-                await expect(featured.locator('.neo-title').nth(1)).toHaveText('Data Grid: 100k Rows & 200 Columns');
-                await expect(featured.locator('.portal-example-group-badge').nth(1)).toHaveText('Grid & Table');
+                await expect(featured.locator('.neo-title').nth(1)).toHaveText('Gallery Book');
+                await expect(featured.locator('.neo-title').nth(2)).toHaveText('DevIndex');
+                await expect(featured.locator('.portal-example-group-badge').nth(1)).toHaveText('Lists & Galleries');
                 await expect(featured.locator('.neo-multi-window[aria-label="Multi-window live example"]').first().locator('.neo-multi-window-label')).toHaveText('Multi-window');
                 await expectCaptionContrast(featured.locator('.portal-example-footer').first(), testInfo, 'start-here-caption-contrast');
 
@@ -157,9 +158,9 @@ test.describe('Portal examples builds, card layout and live launch', () => {
                 expect(columns).toBe(viewport.width === 1440 ? 3 : 1);
                 expect(list.id).toBe(await overview.getAttribute('id'));
                 expect(list.properties.store.model.className).toBe('Portal.model.Example');
-                await expect(overview.locator('.neo-title').nth(0)).toHaveText('Data Grid: 100k Rows & 200 Columns');
-                await expect(overview.locator('.neo-title').nth(1)).toHaveText('TreeGrid - Big Data');
-                await expect(overview.locator('.neo-title').nth(2)).toHaveText('GitHub Issues Grid');
+                await expect(overview.locator('.neo-title').nth(0)).toHaveText('DevIndex');
+                await expect(overview.locator('.neo-title').nth(1)).toHaveText('Data Grid: 100k Rows & 200 Columns');
+                await expect(overview.locator('.neo-title').nth(2)).toHaveText('TreeGrid - Big Data');
 
                 const covered = overview.locator('.portal-example-image-card .portal-example-footer');
                 await expect(covered).toHaveCount(cards);
@@ -171,9 +172,9 @@ test.describe('Portal examples builds, card layout and live launch', () => {
                     .toContain(theme === 'neo-theme-neo-light' ? 'grid-issues-14-light.jpg' : 'grid-issues-14.jpg');
 
                 const geometry = await expectCardLayout(overview, viewport.width);
-                await expectCaptionContrast(covered.nth(2), testInfo, 'issues-caption-contrast');
+                await expectCaptionContrast(issues.locator('.portal-example-footer'), testInfo, 'issues-caption-contrast');
                 // Table Filtering has a white cover: the footer rail and selected band stay legible across both themes.
-                await expectCaptionContrast(covered.nth(4), testInfo, 'light-cover-caption-contrast');
+                await expectCaptionContrast(overview.locator('[data-record-id="table-filtering"] .portal-example-footer'), testInfo, 'light-cover-caption-contrast');
                 await testInfo.attach('card-geometry', {body: JSON.stringify(geometry), contentType: 'application/json'});
                 expect(await page.locator(PAGE).evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
                 await page.screenshot({path: testInfo.outputPath(`grid-page-${viewport.width}.png`)});

@@ -1,5 +1,46 @@
 [
     {
+        "id": "shoreline-survey",
+        "family": "charts",
+        "order": 458,
+        "alsoIn": ["grid-table"],
+        "name": "Shoreline Survey",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Soundings along a coastal survey transect",
+        "lookFor": "Select a transect on the map or in the log and compare its depth profile with the next one.",
+        "launchThemes": ["neo-theme-euclid-light", "neo-theme-euclid-dark"],
+        "image": "devmode/shoreline-survey-14.jpg",
+        "hasLightCover": true,
+        "sourceUrl": "examples/theme/shorelineSurvey",
+        "urls": {
+            "devmode": "examples/theme/shorelineSurvey/index.html",
+            "dist_dev": "dist/development/examples/theme/shorelineSurvey/index.html",
+            "dist_esm": "dist/esm/examples/theme/shorelineSurvey/index.html",
+            "dist_prod": "dist/production/examples/theme/shorelineSurvey/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "floor-sheet",
+        "family": "charts",
+        "order": 459,
+        "name": "Floor Sheet",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Draw geodesics on a hyperbolic disk",
+        "lookFor": "Change a geodesic’s endpoints, toggle the rings, then download your drawing as SVG.",
+        "launchThemes": ["neo-theme-maryam-light", "neo-theme-maryam-dark"],
+        "image": "devmode/floor-sheet-14.jpg",
+        "hasLightCover": true,
+        "sourceUrl": "examples/theme/floorSheet",
+        "urls": {
+            "devmode": "examples/theme/floorSheet/index.html",
+            "dist_dev": "dist/development/examples/theme/floorSheet/index.html",
+            "dist_esm": "dist/esm/examples/theme/floorSheet/index.html",
+            "dist_prod": "dist/production/examples/theme/floorSheet/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "open-street-maps",
         "family": "charts",
         "order": 460,
