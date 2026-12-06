@@ -1253,9 +1253,20 @@ class Container extends GridContainer {
                     // Force unscheduled AFTER prevCancel (which may restore a seeded baseline).
                     restoreEmptyTrackZone(this, {clearDates: true});
                     return result
+                };
+
+                zone.onDragEnd = function(data={}) {
+                    const result = prevEnd(data);
+                    // Successful drop/end: keep committed dates, only clear the flag + restore useProxy.
+                    restoreEmptyTrackZone(this, {clearDates: false});
+                    return result
                 }
             }
+        } else if (zone._clearDatesOnCancel) {
+            // A later real-bar drag must not inherit the empty-track cancel flag.
+            zone._clearDatesOnCancel = null
         }
+
         const gesture = me.getBarDragContext(zone, path, record);
         if (!gesture) return;
 
