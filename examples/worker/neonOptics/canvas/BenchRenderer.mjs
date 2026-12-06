@@ -351,7 +351,7 @@ class BenchRenderer extends Base {
 
         this.blockWindow     = {duration: dur, end: now + dur, frames: 0, start: now};
         this.lastBlockFrames = 0;
-        Object.assign(this.clock, {end: now + dur, gap: 0});
+        Object.assign(this.clock, {end: now + dur, gap: 0, last: now});
         this.startLoop()
     }
 
@@ -436,7 +436,7 @@ class BenchRenderer extends Base {
      */
     getClockGap() {
         const {end, gap, last} = this.clock;
-        return Math.round(last && last < end ? Math.max(gap, performance.now() - last) : gap)
+        return Math.round(last && last < end ? Math.max(gap, Math.min(performance.now(), end) - last) : gap)
     }
 
     /**
@@ -941,7 +941,7 @@ class BenchRenderer extends Base {
             now     = performance.now();
 
         if (clock.last && clock.last < clock.end) {
-            clock.gap = Math.max(clock.gap, now - clock.last)
+            clock.gap = Math.max(clock.gap, Math.min(now, clock.end) - clock.last)
         }
 
         Object.assign(clock, {last: now, text})
