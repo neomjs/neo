@@ -1270,7 +1270,7 @@ class Container extends GridContainer {
         const gesture = me.getBarDragContext(zone, path, record);
         if (!gesture) {
             if (zone._neo23399PrevUseProxy !== undefined) {
-                zone.useProxy = zone._neo23393PrevUseProxy;
+                zone.useProxy = zone._neo23399PrevUseProxy;
                 delete zone._neo23399PrevUseProxy
             }
             return
