@@ -1208,6 +1208,7 @@ class Container extends GridContainer {
         }
 
         // #23399: resolve the unscheduled task from the empty neo-draggable track
+        // Seed only after the gesture is confirmed (below), so a missing gesture cannot leave dates.
         if (!barNode && !record) {
             const rowId = typeof trackNode.id === 'string' && trackNode.id.endsWith('__track')
                 ? trackNode.id.slice(0, -'__track'.length)
@@ -1216,30 +1217,6 @@ class Container extends GridContainer {
             record = me.resolveEventRecord(rowComp?.record ?? rowComp?.data?.record);
             if (!record) {
                 return
-            }
-            // #23399: seed min-duration provisional dates at the pointer
-            const
-                startField = me.startDateField,
-                endField   = me.endDateField,
-                axis       = me.timeAxis,
-                isRtl      = me.vdom?.dir === 'rtl' || me.isRtlDirection,
-                origin     = isRtl
-                    ? (Number.isFinite(trackNode?.rect?.right)
-                        ? trackNode.rect.right
-                        : (Number.isFinite(trackNode?.rect?.left) && Number.isFinite(trackNode?.rect?.width)
-                            ? trackNode.rect.left + trackNode.rect.width
-                            : 0))
-                    : (Number.isFinite(trackNode?.rect?.left) ? trackNode.rect.left
-                        : (Number.isFinite(trackNode?.rect?.x) ? trackNode.rect.x : 0)),
-                clientX    = data.clientX ?? data.pageX ?? origin,
-                offset     = Math.max(0, isRtl ? origin - clientX : clientX - origin),
-                startDate  = axis.snap(axis.offsetToDate(offset)),
-                endDate    = new Date(startDate.getTime() + me.getMinimumDurationMs());
-            if (typeof record.set === 'function') {
-                record.set({[startField]: startDate, [endField]: endDate})
-            } else {
-                record[startField] = startDate;
-                record[endField]   = endDate
             }
         }
 
