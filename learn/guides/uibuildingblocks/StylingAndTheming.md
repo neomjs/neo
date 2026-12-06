@@ -510,7 +510,7 @@ Start from an existing theme with the theme generator. It gives you the base's v
     The generated value sheets are yours to edit. Later changes to the base theme are not copied automatically. Keep the seven normal-motion role declarations in your theme's `Global.css`. The Engine's `src/Global.css` sets the duration roles to zero when reduced motion is enabled.
 
 3.  **Configure Your Application:**
-    In your `neo-config.json`, add both generated class names to `themes`. The first class in this example starts the application in Light, and the theme switcher can select Dark.
+    In your `neo-config.json`, add both generated class names to `themes`. The first class starts the application in Light, unless the visit asks for another: a `?theme=` link, a stored choice or a dark system preference decides the start theme, as [Themes on Demand](./ThemesOnDemand.md) explains. The theme switcher can select either class.
 
     ```json readonly
     {
@@ -566,8 +566,9 @@ The `npm run build-themes` command is the main script for a full theme build. It
 3.  Places the output into the `dist/<environment>/css/` directory.
 4.  Generates a critical file: `resources/theme-map.json`.
 
-The `theme-map.json` file records two things in one artifact:
+The `theme-map.json` file records, in one artifact:
 - **`themes` (`class → folders`):** Maps every `.neo-theme-*` class selector declared in a folder's `Global.css` to the folder(s) that serve it. A theme class with no entry in `themes` loads no theme sheets and logs a single warning.
+- **`schemes` and `fonts`:** The light or dark scheme each theme class declares through `--neo-color-scheme`, and the faces it names. Main preloads the faces of the theme a window paints first.
 - **Class namespaces (`Neo.*`, `apps.*`):** Lists which folders (`src`, `theme-base`, and theme folders) provide a sheet for each component or view class.
 
 A full build **regenerates** the map from the effective CSS tree on every run — it does not merge the previous map, so deleting or renaming a CSS file removes its key on the next build. The one merge that remains is the workspace overlay (§8): a workspace build seeds from the *engine's* map so engine components stay resolvable, then overlays the workspace's own scan.
@@ -586,12 +587,12 @@ You do not need to manually include any theme CSS files in your application's `i
 
 Here's how it works:
 
-1.  When the application starts, `worker.App` loads `resources/theme-map.json`, syncs the `themes` (`class → folders`) table to `main.addon.Stylesheet`, and queues `Neo.Global` ahead of component stylesheets.
-2.  When a component is created, `worker.App` walks its prototype chain against `theme-map.json` and sends the available folders to `main.addon.Stylesheet#addThemeFiles`.
-3.  `Stylesheet` admits `src` and `theme-base` unconditionally and resolves the application's configured `themes` classes through the `themes` map, requesting each folder's `Global.css` and per-component sheet once. `Neo.setCssVariable` resolves target sheets through the same map, walks into `@layer` blocks, and skips inline `<style>` elements.
-4.  The browser then loads the CSS file.
+1.  When the application starts, `worker.App` loads `resources/theme-map.json`, syncs its `themes` (`class → folders`) and `fonts` tables to `main.addon.Stylesheet`, and queues `Neo.Global` ahead of component stylesheets.
+2.  When a component class first mounts in a window, `worker.App` walks its prototype chain against `theme-map.json` and asks `main.addon.Stylesheet#addThemeFiles` for its sheets: `src` and `theme-base`, plus the folders of each theme the window admits.
+3.  A window admits the theme it paints first, not every class in `themes`. Another theme loads the first time something uses it. [Themes on Demand](./ThemesOnDemand.md) explains how the start theme is chosen, what a switch waits for, and what happens when a load fails.
+4.  `Stylesheet` requests each folder's `Global.css` and per-component sheet once, and the browser loads them. `Neo.setCssVariable` resolves its target sheets through the same map: it loads the theme first when the window has not loaded it, walks into `@layer` blocks, and skips inline `<style>` elements.
 
-This process ensures that you only ever load the CSS that is actually needed for the components currently in your application, which can significantly improve initial load times.
+This process ensures that you only ever load the CSS your application needs for the components it shows, in the themes it paints, which can significantly improve initial load times.
 
 ### VDOM Updates and Style Loading
 

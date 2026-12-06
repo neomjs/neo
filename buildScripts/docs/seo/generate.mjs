@@ -164,6 +164,7 @@ const PRIORITIES = new Map([
     ['guides/uibuildingblocks/DockLayoutsPanes'       , 0.8],
     ['guides/uibuildingblocks/DockLayoutsWindows'     , 0.8],
     ['guides/uibuildingblocks/WebDesktops'            , 0.8],
+    ['guides/uibuildingblocks/ThemesOnDemand'         , 0.8],
     ['guides/testing/DockLayoutsTesting'              , 0.8],
     ['tutorials/DockLayoutsFirstLayout'               , 0.8],
     ['tutorials/EnterpriseGrid'                       , 0.8],

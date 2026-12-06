@@ -78,6 +78,11 @@ const ROUTES = [{
     name   : 'a benefits route — the engine page opens on its agent loop diagram',
     source : '/learn/benefits/body/ApplicationEngine.md',
     url    : '/apps/portal/index.html#/learn/benefits/body/ApplicationEngine'
+}, {
+    editors: true,
+    name   : 'a theme guide route — the boot diagram beside a live preview',
+    source : '/learn/guides/uibuildingblocks/ThemesOnDemand.md',
+    url    : '/apps/portal/index.html#/learn/guides/uibuildingblocks/ThemesOnDemand'
 }];
 
 test.describe('learn guide mermaid rendering', () => {
