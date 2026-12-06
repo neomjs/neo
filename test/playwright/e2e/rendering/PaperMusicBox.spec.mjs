@@ -157,7 +157,9 @@ test('on a phone every bar has six reachable columns, and the motor can reverse 
         await crank(page, 1, true);
         await expect(page.locator('.pm-reading')).toContainText('09 / 24');
         await expect(page.locator('.pm-hole:visible')).toHaveCount(48);
-        await page.getByRole('button', {name: 'Bar 4', exact: true}).tap();
+        let fourthBar = page.getByRole('button', {name: 'Bar 4', exact: true});
+        await fourthBar.tap();
+        await expect(fourthBar).toHaveAttribute('aria-pressed', 'true');
         let last = page.getByRole('button', {name: 'G5, column 24', exact: true});
         await expect(last).toBeInViewport();
         await last.tap();

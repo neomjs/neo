@@ -26,8 +26,17 @@ class PunchStrip extends Component {
 
     /** @param {Object} config Initial component configuration. */
     construct(config) {
+        let me = this;
         super.construct(config);
-        this.addDomListeners({keydown: {fn: this.onScoreKey, bubble: true}, scope: this});
+        me.addDomListeners([
+            {keydown: {fn: me.onScoreKey, bubble: true}, scope: me},
+            ...Array.from({length: 4}, (_, bar) => ({
+                // A completed finger tap selects its bar even when the browser omits the
+                // compatibility click after a crank gesture. Keyboard activation still clicks the button.
+                tap  : {vnodeId: me.id + '-bar-' + bar, local: true, bubble: false, fn: () => me.setBar(bar)},
+                scope: me
+            }))
+        ]);
     }
 
     /** @param {Object} event Delegated key name and path of the focused hole. */
@@ -52,6 +61,7 @@ class PunchStrip extends Component {
 
     /** @param {Number} bar Zero-based bar visible in the phone editor. */
     setBar(bar) {
+        if (this.bar === bar) return;
         this.bar = bar;
         this.focusColumn = bar * 6 + (this.focusColumn % 6);
         this.display(this.edition);
