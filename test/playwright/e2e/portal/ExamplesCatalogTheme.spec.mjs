@@ -76,7 +76,11 @@ test.describe('Examples catalog: an example opens on the catalog\'s theme', () =
         ['Middle Watch',       'middle-watch',       'middleWatch',      'neo-theme-mnemosyne-light', 1440, 900],
         ['Middle Watch',       'middle-watch',       'middleWatch',      LIGHT,                       1440, 900],
         ['Seed Library',       'seed-library',       'seedLibrary',      DARK,                        390,  844, 'neo-theme-vega-dark'],
-        ['Seed Library',       'seed-library',       'seedLibrary',      LIGHT,                       1440, 900, 'neo-theme-vega-light']
+        ['Seed Library',       'seed-library',       'seedLibrary',      LIGHT,                       1440, 900, 'neo-theme-vega-light'],
+        ['Note G',             'note-g',             'noteG',            DARK,                        390,  844, 'neo-theme-ada-dark'],
+        ['Note G',             'note-g',             'noteG',            LIGHT,                       1440, 900, 'neo-theme-ada-light'],
+        ['Daybook',            'daybook',            'daybook',          DARK,                        390,  844, 'neo-theme-clio-dark'],
+        ['Daybook',            'daybook',            'daybook',          LIGHT,                       1440, 900, 'neo-theme-clio-light']
     ]) {
         test(`${name} opens in ${opens} at ${width}px`, async ({page, neuralLink, context}) => {
             await page.setViewportSize({width, height});
@@ -158,6 +162,36 @@ test.describe('Examples catalog: an example opens on the catalog\'s theme', () =
             }
         });
 
+        test(`The Glass House catalog card opens on ${theme} with zero errors`, async ({page, neuralLink, context}) => {
+            await page.setViewportSize({width: 1440, height: 900});
+            await bootCatalog(page, neuralLink, theme);
+            await openGroup(page, 'Dashboard & Docking');
+
+            const card = page.locator(`${CARDS} [data-record-id="glass-house"]`),
+                  link = card.getByRole('link', {name: 'The Glass House', exact: true});
+
+            await expect(card).toBeVisible();
+            await expect(link).toHaveAttribute('href', new RegExp(`/examples/dashboard/glassHouse/index\\.html\\?theme=${theme}$`));
+
+            const {hash, pathname, search} = new URL(await link.getAttribute('href')),
+                  errors                   = [],
+                  example                  = await context.newPage();
+
+            example.on('pageerror', err => errors.push(`pageerror: ${err.message}`));
+            example.on('console', msg => {
+                if (msg.type() === 'error') {
+                    errors.push(`console.error: ${msg.text()}`)
+                }
+            });
+
+            const response = await example.goto(pathname + search + hash);
+            expect(response?.status()).toBe(200);
+            await expect(example.locator('.neo-viewport').first()).toHaveClass(new RegExp(`\\b${theme}\\b`));
+            await expect(example.locator('.gh-text-h2')).toHaveText('Live Telemetry Control Surface', {timeout: 15000});
+            expect(errors).toEqual([]);
+            await example.close()
+        });
+
         test(`Grid & Table cards open their examples on ${theme}`, async ({page, neuralLink, context}) => {
             await bootCatalog(page, neuralLink, theme);
             await openGroup(page, 'Grid & Table');
@@ -184,10 +218,10 @@ test.describe('Examples catalog: an example opens on the catalog\'s theme', () =
     test('the overview\'s actions and cards follow a theme switch without a reload', async ({page, neuralLink}) => {
         const app      = await bootCatalog(page, neuralLink, DARK),
               action   = page.locator('.portal-examples-overview-actions a').first(),
-              card     = page.locator(`${FEATURED} [data-record-id="grid-big-data"] a.neo-title`),
+              card     = page.locator(`${FEATURED} [data-record-id="gallery-book"] a.neo-title`),
               [toggle] = await app.queryComponent({reference: 'theme-switch-button'}, ['id']);
 
-        await page.goto(`${PORTAL}#/examples`);
+        await expect(card).toHaveAttribute('href', /[?&]edition=working-light(?:&|$)/);
         await expect(action).toHaveAttribute('href', new RegExp(`[?&]theme=${DARK}$`));
         await expect(card).toHaveAttribute('href', new RegExp(`[?&]theme=${DARK}$`));
 
@@ -270,7 +304,9 @@ test.describe('Dual-theme examples that list Neo Dark first', () => {
         'examples/menu/contextFiles',
         'apps/form',
         'examples/dashboard/crossWindow',
-        'examples/dashboard/tearOut'
+        'examples/dashboard/tearOut',
+        'examples/dashboard/glassHouse',
+        'examples/worker/neonOptics'
     ];
 
     for (const path of paths) {

@@ -30,6 +30,35 @@ test.describe('Neo.gantt.Container', () => {
         gantt = null
     });
 
+    test('bar tooltip exposes a renderer seam, uses chart labels, and releases its instance when disabled', () => {
+        const store = Neo.create(TaskStore, {data: [{
+            id: 'survey', title: 'Survey & plan', startDate: '2026-11-09T00:00:00Z', endDate: '2026-11-10T00:00:00Z'
+        }]});
+
+        gantt = Neo.create(GanttContainer, {
+            appName,
+            labels  : {tooltipStart: 'Begins'},
+            store,
+            timeAxis: {start: '2026-11-09', end: '2026-11-12', timeZone: 'UTC', tickUnit: 'day'}
+        });
+
+        const bar  = {id: 'survey-bar', data: {eventId: 'survey'}},
+              data = {currentTarget: bar.id, path: [bar]};
+
+        gantt.barTooltipInstance.fire('targetOver', {data});
+        expect(gantt.barTooltipInstance.html).toContain('Survey &amp; plan');
+        expect(gantt.barTooltipInstance.html).toContain('Begins:');
+
+        gantt.barTooltip = {renderer: task => task.id};
+        const tooltip = gantt.barTooltipInstance;
+        tooltip.fire('targetOver', {data});
+        expect(tooltip.html).toBe('survey');
+
+        gantt.barTooltip = false;
+        expect(tooltip.isDestroyed).toBe(true);
+        expect(gantt.barTooltipInstance).toBeNull()
+    });
+
     test('moveTask() is the single writer and executes cycle-safe topological dependency cascade across FS, SS, FF, SF, lag, and cyclic graphs', () => {
         const
             taskStore = Neo.create(TaskStore, {

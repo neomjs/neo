@@ -10,6 +10,9 @@ const relayRow = (page, relay) => page.locator('.fac-grid .neo-grid-row', {
 /** @summary A field of the repair plate by its label. */
 const field = (page, label) => page.locator('.fac-repair .neo-textfield', {hasText: label});
 
+/** @summary How far the desk and its shell are scrolled, as `[desk, shell]`. */
+const scrollTops = page => page.evaluate(() => ['.fac-desk', '.fac-shell'].map(selector => document.querySelector(selector).scrollTop));
+
 /**
  * @summary Reads how each of Moth Light's states paints, from computed styles: the catch is eight corner gradients on
  * the active cell or a field's box, and its layers' geometry says whether it marks focus or an invalid value, which
@@ -58,6 +61,38 @@ async function statePaints(page) {
 
         probe.remove();
         return paints
+    })
+}
+
+/**
+ * @summary Samples, on every frame for one second, the workspace's box and the widest gap between a body cell of the
+ * grid's first or last row and its header column; `window.facFramesDone` closes the window.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<void>}
+ */
+function sampleFrames(page) {
+    return page.evaluate(() => {
+        const frame = () => {
+            const box     = document.querySelector('.fac-workspace').getBoundingClientRect(),
+                  headers = [...document.querySelectorAll('.fac-grid .neo-grid-header-button')].map(node => node.getBoundingClientRect()),
+                  rows    = [...document.querySelectorAll('.fac-grid .neo-grid-row')],
+                  gaps    = [rows[0], rows.at(-1)].flatMap(row => [...row.querySelectorAll('[data-field]')].map((cell, index) => {
+                      const rect = cell.getBoundingClientRect();
+                      return Math.max(Math.abs(rect.left - headers[index].left), Math.abs(rect.right - headers[index].right))
+                  }));
+
+            return {gap: Math.max(...gaps), left: box.left, width: box.width}
+        };
+
+        const start = performance.now(),
+              tick  = () => {
+                  window.facFrames.push(frame());
+                  performance.now() - start < 1000 ? requestAnimationFrame(tick) : window.facFramesDone = true
+              };
+
+        window.facFrames     = [];
+        window.facFramesDone = false;
+        requestAnimationFrame(tick)
     })
 }
 
@@ -160,4 +195,68 @@ test('the arrows find relay 70, every state paints apart in both schemes, and th
     await expect(page.getByRole('img', {name: 'A moth, taped in'})).toBeVisible();
     await expect(logButton).toBeDisabled();
     expect(pageErrors).toEqual([])
+});
+
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+    for (const scheme of ['light', 'dark']) {
+        test(`logging the repair keeps the desk's width at ${width} × ${height} in Moth Light ${scheme}, and the body under its header`, async ({page}) => {
+            await page.setViewportSize({height, width});
+            await page.goto(`${route}?theme=neo-theme-grace-${scheme}`);
+
+            const row70     = relayRow(page, 70),
+                  reading   = row70.locator('[data-field="measured"]'),
+                  logButton = page.getByRole('button', {name: 'Log the repair'});
+
+            await reading.click();
+            await expect(row70).toHaveClass(/neo-selected/);
+            await page.keyboard.press('Enter');
+            await page.locator('.neo-grid-editor input').fill('closed');
+
+            const scrolled = await scrollTops(page);
+
+            await page.keyboard.press('Enter');
+            await expect(reading).toHaveText('closed');
+            expect(await scrollTops(page), 'the Enter commit scrolls neither the desk nor its shell').toEqual(scrolled);
+            expect(await page.locator('.fac-shell').evaluate(node => node.scrollHeight - node.clientHeight),
+                'the shell clips nothing the desk could scroll to').toBe(0);
+            await field(page, 'Replacement').locator('input').fill('S-27');
+            await expect(logButton).toBeEnabled();
+
+            const before = await page.locator('.fac-workspace').boundingBox();
+
+            await sampleFrames(page);
+            await logButton.click();
+            await page.waitForFunction(() => window.facFramesDone);
+            await expect(page.locator('.fac-entry')).toHaveCount(6);
+
+            const frames = await page.evaluate(() => window.facFrames),
+                  moved  = frames.filter(frame => Math.abs(frame.left - before.x) > 1 || Math.abs(frame.width - before.width) > 1),
+                  split  = frames.filter(frame => frame.gap > 1);
+
+            expect(moved, 'no frame of the first second moves or resizes the workspace').toEqual([]);
+            expect(split, 'no frame of the first second shows a body cell off its header').toEqual([])
+        })
+    }
+}
+
+test('at 1440 × 800 the desk scrolls, and an Enter commit hands focus back to the grid without moving it', async ({page}) => {
+    await page.setViewportSize({height: 800, width: 1440});
+    await page.goto(`${route}?theme=neo-theme-grace-light`);
+
+    const reading = relayRow(page, 70).locator('[data-field="measured"]');
+
+    await reading.click();
+    await page.keyboard.press('Enter');
+    await page.locator('.neo-grid-editor input').fill('closed');
+
+    const scrolled = await scrollTops(page);
+
+    // The grid's bottom edge lies below the window here, so a focus that may scroll brings it up
+    await page.keyboard.press('Enter');
+    await expect(reading).toHaveText('closed');
+    expect(await scrollTops(page)).toEqual(scrolled);
+
+    // The grid holds the focus it got back: the arrows go on from the edited cell
+    await page.keyboard.press('ArrowDown');
+    await expect(relayRow(page, 71).locator('[data-field="measured"]')).toHaveClass(/neo-selected/)
 });

@@ -34,7 +34,9 @@ class Column extends TimelineColumn {
             node.cn.unshift(bracket)
         }
         if (record.isLeaf !== false && record.milestone) {
-            let half = DependencyLayer.milestoneHalfSize(grid?.rowHeight),
+            let half = grid?.dependencyLayer?.constructor?.milestoneHalfSize?.(grid?.rowHeight)
+                    ?? grid?.dependencyLayerConfig?.module?.milestoneHalfSize?.(grid?.rowHeight)
+                    ?? DependencyLayer.milestoneHalfSize(grid?.rowHeight),
                 size = half * 2;
 
             node.cls.push('neo-gantt-bar-milestone');
@@ -77,12 +79,14 @@ class Column extends TimelineColumn {
                 node.cls.push('neo-gantt-link-armed')
             }
             node['aria-keyshortcuts'] = 'L';
-            node.title ||= 'Press L on the predecessor, then L on the successor to link the tasks';
+            if (grid.barTooltip === false) {
+                node.title ||= 'Press L on the predecessor, then L on the successor to link the tasks'
+            }
             node.cn.push({
                 id           : node.id + '__link-finish',
                 cls          : ['neo-gantt-link-terminal', 'neo-draggable'],
                 data         : {linkFrom: String(descriptor.barKey)},
-                title        : grid.labels.linkTerminal,
+                ...(grid.barTooltip === false ? {title: grid.labels.linkTerminal} : {}),
                 'aria-hidden': 'true'
             });
         }

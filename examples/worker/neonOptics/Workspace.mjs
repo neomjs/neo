@@ -1,0 +1,376 @@
+import BenchCanvas                             from './BenchCanvas.mjs';
+import BenchState                              from './BenchState.mjs';
+import DockWorkspace                           from '../../../src/dashboard/dock/Workspace.mjs';
+import ElementsPane                            from './ElementsPane.mjs';
+import LayoutAdapter                           from '../../../src/dashboard/dock/projection/LayoutAdapter.mjs';
+import SpectrumCanvas                          from './SpectrumCanvas.mjs';
+import {BENCH_HEIGHT, BENCH_WIDTH, traceBench} from './physics.mjs';
+import {createElementTemplate, getPreset}      from './presets.mjs';
+import {encodeBenchHash}                       from './urlCodec.mjs';
+
+/**
+ * @summary Multi-window DockWorkspace coordinating the WebGL2 Optical Bench, reactive Optical Elements Grid,
+ * and live Spectral & Caustic Analyzer across windows over SharedWorker.
+ *
+ * Each pane is materialized once and keeps its shared `BenchState` store and live synchronization even
+ * when popped out into separate OS browser windows.
+ *
+ * @class Neo.examples.worker.neonOptics.Workspace
+ * @extends Neo.dashboard.dock.Workspace
+ */
+class OpticsWorkspace extends DockWorkspace {
+    static config = {
+        /**
+         * @member {String} className='Neo.examples.worker.neonOptics.Workspace'
+         * @protected
+         */
+        className: 'Neo.examples.worker.neonOptics.Workspace',
+        /**
+         * @member {String[]} cls=['neon-optics-workspace']
+         * @reactive
+         */
+        cls: ['neon-optics-workspace'],
+        /**
+         * @member {Boolean} enableDockTearOutLifecycle=true
+         */
+        enableDockTearOutLifecycle: true,
+        /**
+         * @member {Object} panes
+         */
+        panes: {
+            bench   : {module: BenchCanvas,    header: {text: 'Optical Bench'}, closable: false, pinnable: false},
+            elements: {module: ElementsPane,   header: {text: 'Elements'},      closable: false, pinnable: false},
+            spectrum: {module: SpectrumCanvas, header: {text: 'Spectrum'},      closable: false, pinnable: false}
+        },
+        /**
+         * @member {Object} stateProvider={module:BenchState}
+         */
+        stateProvider: {module: BenchState},
+        /**
+         * @member {Object} zones
+         */
+        zones: {
+            center: {
+                orientation: 'horizontal',
+                sizes      : [0.64, 0.36],
+                children   : [
+                    {items: ['bench']},
+                    {
+                        orientation: 'vertical',
+                        sizes      : [0.56, 0.44],
+                        children   : [
+                            {items: ['elements']},
+                            {items: ['spectrum']}
+                        ]
+                    }
+                ]
+            }
+        }
+    }
+
+    /**
+     * @summary Adds a new optical element with a collision-free id to the shared store, selects it, and updates the bench.
+     * @param {String} kind
+     * @returns {Object}
+     */
+    addElement(kind) {
+        const
+            me    = this,
+            store = me.getElementsStore();
+
+        let seq  = 1,
+            item = createElementTemplate(kind, seq);
+
+        while (store.get(item.id)) {
+            item = createElementTemplate(kind, ++seq)
+        }
+
+        store.add(item);
+        me.selectElement(item.id);
+        me.syncRenderers(true);
+        return item
+    }
+
+    /**
+     * @summary Applies a decoded URL circuit or preset directly to the shared store.
+     * @param {Object} circuit
+     * @param {String} [circuit.presetId]
+     * @param {Object[]} circuit.elements
+     * @param {String} [circuit.subtitle]
+     * @param {Boolean} [writeHash=false]
+     */
+    applyCircuit(circuit, writeHash = false) {
+        const
+            me       = this,
+            provider = me.getStateProvider(),
+            store    = me.getElementsStore(),
+            first    = circuit.elements.find(e => e.kind !== 'emitter') || circuit.elements[0];
+
+        store.data = circuit.elements.map(el => ({...el}));
+        provider.setData({
+            presetId   : circuit.presetId || 'custom',
+            presetTitle: circuit.subtitle || 'Custom optical circuit loaded from share URL',
+            selectedId : first?.id || null
+        });
+        me.getOpticsPane('elements')?.syncSelection(first?.id || null);
+        me.syncRenderers(writeHash)
+    }
+
+    /**
+     * @summary Deletes an element by id while keeping at least one beam emitter active on the bench.
+     * @param {String} id
+     */
+    deleteElement(id) {
+        const
+            me    = this,
+            store = me.getElementsStore(),
+            rec   = store.get(id);
+
+        if (!rec) return;
+
+        if (rec.kind === 'emitter') {
+            const emitters = store.items.filter(item => item.kind === 'emitter');
+            if (emitters.length <= 1) {
+                return
+            }
+        }
+
+        store.remove(rec);
+        const next = store.items.find(item => item.kind !== 'emitter') || store.items[0] || null;
+        me.selectElement(next?.id || null);
+        me.syncRenderers(true)
+    }
+
+    /**
+     * @summary Keeps default tear-out routing and enables popped-out panes to return on close.
+     * @returns {Object}
+     */
+    getDockProjectionOptions() {
+        return {...super.getDockProjectionOptions(), crossWindowSortGroup: this.id}
+    }
+
+    /**
+     * @summary Returns the shared `elements` store owned by `BenchState`.
+     * @returns {Neo.examples.worker.neonOptics.Store}
+     */
+    getElementsStore() {
+        return this.getStateProvider().getStore('elements')
+    }
+
+    /**
+     * @summary Resolves a resident pane instance even when detached into another browser window.
+     * @param {'bench'|'elements'|'spectrum'} key
+     * @returns {Neo.component.Base|null}
+     */
+    getOpticsPane(key) {
+        const declaration = this.getPaneDeclaration(key);
+        return declaration && Neo.get(declaration.id)
+    }
+
+    /**
+     * @summary Switches to a curated optical preset by id and syncs both canvases and URL hash.
+     * @param {String} presetId
+     */
+    loadPreset(presetId) {
+        const preset = getPreset(presetId);
+        this.applyCircuit({
+            presetId: preset.id,
+            subtitle: preset.subtitle,
+            elements: preset.elements
+        }, true)
+    }
+
+    /**
+     * @summary Mutates a single element record in the shared store and immediately updates both Canvas Workers.
+     * @param {String} id
+     * @param {Object} patch
+     * @param {Boolean} [writeHash=true]
+     */
+    mutateElement(id, patch, writeHash = true) {
+        const
+            me    = this,
+            store = me.getElementsStore(),
+            rec   = store.get(id);
+
+        if (!rec) return;
+
+        rec.set(patch);
+        me.getOpticsPane('elements')?.updateSummary(rec);
+        me.syncRenderers(writeHash)
+    }
+
+    /**
+     * @summary Nudges the selected element by `(dx, dy)` mm inside bench boundaries.
+     * @param {Number} dx
+     * @param {Number} dy
+     */
+    nudgeSelected(dx, dy) {
+        const
+            me  = this,
+            id  = me.getStateProvider().getData('selectedId'),
+            rec = id ? me.getElementsStore().get(id) : null;
+
+        if (!rec) return;
+
+        me.mutateElement(id, {
+            x: Math.round(Math.max(24, Math.min(BENCH_WIDTH - 24, rec.x + dx))),
+            y: Math.round(Math.max(24, Math.min(BENCH_HEIGHT - 24, rec.y + dy)))
+        }, true)
+    }
+
+    /**
+     * @summary Rotates the selected element by `deltaDeg` degrees.
+     * @param {Number} deltaDeg
+     */
+    rotateSelected(deltaDeg) {
+        const
+            me  = this,
+            id  = me.getStateProvider().getData('selectedId'),
+            rec = id ? me.getElementsStore().get(id) : null;
+
+        if (!rec) return;
+
+        me.mutateElement(id, {
+            angle: Math.round(((rec.angle || 0) + deltaDeg) * 10) / 10
+        }, true)
+    }
+
+    /**
+     * @summary Materializes each resident pane once and binds cross-pane reactivity that survives tear-out.
+     * @param {String} key
+     * @param {Object} item
+     * @returns {Neo.component.Base}
+     */
+    resolvePane(key, item) {
+        const
+            me          = this,
+            declaration = super.resolvePane(key, item);
+
+        if (!me.getPaneDeclaration(key) || Neo.typeOf(declaration) === 'NeoInstance') {
+            return declaration
+        }
+
+        const
+            config   = LayoutAdapter.decorateItemConfig(declaration, key, item),
+            provider = me.getStateProvider(),
+            store    = me.getElementsStore();
+
+        if (key === 'bench') {
+            const bench = Neo.create({...config});
+
+            bench.on({
+                benchDragEnd    : () => me.syncUrlHash(),
+                benchElementEdit: ({id, patch}) => me.mutateElement(id, patch, false),
+                benchNudge      : ({dx, dy}) => me.nudgeSelected(dx, dy),
+                benchRotate     : ({deltaDeg}) => me.rotateSelected(deltaDeg),
+                benchSelect     : ({id}) => me.selectElement(id),
+                canvasReady     : () => me.syncRenderers(false)
+            });
+
+            me.syncRenderers(false, bench);
+            return bench
+        }
+
+        if (key === 'elements') {
+            const pane = Neo.create({...config, store});
+
+            pane.on({
+                elementAdd   : ({kind}) => me.addElement(kind),
+                elementDelete: ({id}) => me.deleteElement(id),
+                elementMutate: ({id, patch}) => me.mutateElement(id, patch, true),
+                elementSelect: ({id}) => me.selectElement(id)
+            });
+
+            pane.syncSelection(provider.getData('selectedId'));
+            return pane
+        }
+
+        if (key === 'spectrum') {
+            const spec = Neo.create({...config});
+
+            spec.on('canvasReady', () => me.syncRenderers(false));
+            me.syncRenderers(false, null, spec);
+            return spec
+        }
+
+        return Neo.create(config)
+    }
+
+    /**
+     * @summary Updates selected element id across the WebGL2 bench and Elements Grid.
+     * @param {String|null} id
+     */
+    selectElement(id) {
+        const
+            me       = this,
+            provider = me.getStateProvider();
+
+        provider.setData('selectedId', id);
+        me.getOpticsPane('elements')?.syncSelection(id);
+        me.syncRenderers(false)
+    }
+
+    /**
+     * @summary Enables or disables continuous Canvas-Worker sweep animation.
+     * @param {Boolean} enabled
+     */
+    setAutoSweep(enabled) {
+        const
+            me   = this,
+            next = Boolean(enabled);
+
+        me.getStateProvider().setData('autoSweep', next);
+        me.getOpticsPane('bench')?.setAutoSweep(next)
+    }
+
+    /**
+     * @summary Pushes the current store elements to both `BenchCanvas` and `SpectrumCanvas` (wherever windowed).
+     * @param {Boolean} [writeHash=false]
+     * @param {Neo.examples.worker.neonOptics.BenchCanvas|null} [benchOverride=null]
+     * @param {Neo.examples.worker.neonOptics.SpectrumCanvas|null} [spectrumOverride=null]
+     */
+    syncRenderers(writeHash = false, benchOverride = null, spectrumOverride = null) {
+        const
+            me         = this,
+            provider   = me.getStateProvider(),
+            store      = me.getElementsStore(),
+            elements   = store.toPlainElements(),
+            selectedId = provider.getData('selectedId'),
+            bench      = benchOverride || me.getOpticsPane('bench'),
+            spectrum   = spectrumOverride || me.getOpticsPane('spectrum');
+
+        bench?.pushScene(elements, selectedId);
+
+        if (spectrum) {
+            const traced = traceBench(elements);
+            spectrum.pushSnapshot({
+                angularBins: Array.from(traced.angularBins),
+                spectrum   : traced.spectrum,
+                stats      : traced.stats
+            })
+        }
+
+        if (writeHash) {
+            me.syncUrlHash()
+        }
+    }
+
+    /**
+     * @summary Encodes the active bench circuit into the browser URL hash without reloading the page.
+     * @returns {String} The encoded `#bench=...` hash string
+     */
+    syncUrlHash() {
+        const
+            me       = this,
+            provider = me.getStateProvider(),
+            hash     = encodeBenchHash({
+                presetId: provider.getData('presetId'),
+                elements: me.getElementsStore().toPlainElements()
+            });
+
+        Neo.Main.setRoute({replace: true, value: hash, windowId: me.windowId});
+        return hash
+    }
+}
+
+export default Neo.setupClass(OpticsWorkspace);

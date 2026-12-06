@@ -26,7 +26,9 @@ import {
     LINEAR_SRGB_GAMUT_TOLERANCE,
     fitOklchChromaToSrgb,
     inspectGeneratedThemePalette,
+    isLinearSrgbInGamut,
     oklchToUnclampedLinearSrgb,
+    parseSerializedOklch,
     verifySerializedPaletteGamut
 }                                  from '../../../../buildScripts/util/themeOklchPalette.mjs';
 
@@ -864,6 +866,94 @@ test.describe('buildScripts/create/theme.mjs consumer workspace scaffolding', ()
 
             expect(res.status).toBeGreaterThan(0);
             expect(snapshot(root)).toEqual(before);
+        }
+    });
+
+    test('round-trips per-grade hue and chroma arrays through --palette and rejects non-11 array lengths cleanly', () => {
+        const
+            sourceCss   = read(path.join(repoRoot, 'resources/css/theme-neo/Global.css')),
+            source      = new Map(),
+            paletteFile = path.join(root, 'ramps.json'),
+            paletteProp = (slot, grade) => '--' + ['neo', 'palette', slot, grade].join('-'),
+            names       = new Set(PALETTE_SLOTS.flatMap(slot => PALETTE_GRADES.map(grade => paletteProp(slot, grade))));
+
+        postcss.parse(sourceCss).walkDecls(decl => {
+            if (!names.has(decl.prop)) return;
+
+            const color = parseSerializedOklch(decl.value);
+
+            if (color) source.set(decl.prop, color);
+        });
+
+        expect(source.size).toBe(PALETTE_SLOTS.length * PALETTE_GRADES.length);
+
+        const
+            ladder = PALETTE_GRADES.map(grade => source.get(paletteProp('neutral', grade)).lightness),
+            slots  = Object.fromEntries(PALETTE_SLOTS.map(slot => {
+                const ramp = PALETTE_GRADES.map(grade => source.get(paletteProp(slot, grade)));
+
+                return [slot, {
+                    chroma: ramp.map(color => color.chroma),
+                    hue   : ramp.map(color => color.hue)
+                }];
+            }));
+
+        write(paletteFile, JSON.stringify({lightness: ladder, slots}));
+
+        const res = spawnSync(process.execPath, [
+            createPath, '--name', 'theme-roundtrip', '--base', 'theme-neo', '--noquestions', '--palette', paletteFile
+        ], {cwd: root, encoding: 'utf8', timeout: 10000});
+
+        expect(res.status, res.stderr).toBe(0);
+
+        const
+            generatedCss     = read(path.join(cssRoot, 'theme-roundtrip/Global.css')),
+            generatedEntries = verifySerializedPaletteGamut(generatedCss, LINEAR_SRGB_GAMUT_TOLERANCE).entries;
+
+        expect(generatedEntries.size).toBe(source.size);
+
+        const fits = [];
+
+        for (const [name, color] of source) {
+            const
+                actual = generatedEntries.get(name),
+                rgb    = oklchToUnclampedLinearSrgb(color.lightness, color.chroma, color.hue);
+
+            expect(actual.lightness, name).toBe(color.lightness);
+            expect(actual.hue, name).toBe(color.hue);
+
+            if (isLinearSrgbInGamut(rgb, LINEAR_SRGB_GAMUT_TOLERANCE)) {
+                expect(actual.chroma, name).toBe(color.chroma);
+            } else {
+                expect(actual.chroma, name).toBeLessThan(color.chroma);
+                fits.push(name);
+            }
+        }
+
+        expect(fits.length).toBeGreaterThan(0);
+        expect(fits.length).toBeLessThan(source.size);
+
+        for (const [slot, prop, values] of [
+            ['neutral', 'hue',    ladder.slice(0, 10).map(() => 250)],
+            ['accent',  'chroma', ladder.concat([0.05]).map(() => 0.1)]
+        ]) {
+            const badFile = path.join(root, `bad-${slot}-${prop}.json`);
+
+            write(badFile, JSON.stringify({
+                ...slots,
+                [slot]: {...slots[slot], [prop]: values}
+            }));
+
+            const snapWithInput = snapshot(root),
+                  badRes        = spawnSync(process.execPath, [
+                      createPath, '--name', 'theme-bad-ramp', '--base', 'theme-neo', '--noquestions', '--palette', badFile
+                  ], {cwd: root, encoding: 'utf8', timeout: 5000});
+
+            expect(badRes.status).toBeGreaterThan(0);
+            expect(badRes.stderr).toContain(
+                `Slot '${slot}' ${prop} array must have ${PALETTE_GRADES.length} values (got ${values.length}).`
+            );
+            expect(snapshot(root)).toEqual(snapWithInput);
         }
     });
 });

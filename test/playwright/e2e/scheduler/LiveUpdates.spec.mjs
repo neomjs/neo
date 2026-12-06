@@ -71,7 +71,7 @@ async function readWorkerSnapshot(page, flightIds=[]) {
             gateCount  : scheduler?.store?.getCount() ?? 0,
             paused     : Boolean(provider?.data?.paused),
             scrollLeft : scheduler?.scrollManager?.scrollLeft ?? 0,
-            scrollTop  : scheduler?.scrollManager?.scrollTop ?? 0
+            scrollTop  : scheduler?.view?.scrollTop ?? 0
         }
     }, flightIds)
 }

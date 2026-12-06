@@ -767,6 +767,11 @@ export function parseContrastCli(argv) {
             continue
         }
 
+        if (arg.startsWith('--neo-color-') || arg.startsWith('--neo-palette-')) {
+            positional.push(arg);
+            continue
+        }
+
         if (arg.startsWith('-')) {
             error = `Unknown option '${arg}'`;
             continue

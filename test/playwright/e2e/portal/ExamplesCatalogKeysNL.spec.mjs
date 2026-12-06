@@ -194,7 +194,8 @@ test.describe('Portal examples search, selection and row navigation', () => {
 
     test('cards keep pointer and selection feedback distinct and preserve launch hitboxes and row navigation (#21676)', async ({page, neuralLink, context, baseURL}) => {
         await page.emulateMedia({reducedMotion: 'reduce'});
-        await page.setViewportSize({width: 1440, height: 1080});
+        // Keep both rows visible so browser focus scrolling cannot mask a moving launch target.
+        await page.setViewportSize({width: 1440, height: 1200});
         await page.goto(`${PORTAL}#/examples/grid`);
         const app = await neuralLink.connectToApp('Portal');
         await expectOpenPage(page, 'Grid & Table');
@@ -207,12 +208,14 @@ test.describe('Portal examples search, selection and row navigation', () => {
 
         await app.setProperties(gridList.id, {baseUrl: `${baseURL}/`});
         await app.callMethod(gridList.id, 'createItems');
-        await expect(card0.locator('.portal-example-open-cue')).toHaveAttribute('href', new RegExp(`^${baseURL}`));
+        await expect(card0.locator('.neo-title')).toHaveText('DevIndex');
+        await expect(card0.locator('.portal-example-open-cue')).toHaveAttribute('href', /^https:\/\/neomjs\.com\/devindex\//);
+        await expect(card1.locator('.portal-example-open-cue')).toHaveAttribute('href', new RegExp(`^${baseURL}/.*/examples/grid/bigData/index\\.html`));
 
         await expect(card0.locator('.preview-image')).toHaveCSS('background-position', '0% 0%');
         await expect(card1.locator('.preview-image')).toHaveCSS('background-position', '0% 0%');
 
-        // AC-4: zero browser lists anywhere; Grid Big Data shows Desktop · Mobile without Multi-window
+        // AC-4: zero browser lists anywhere; DevIndex shows Desktop · Mobile without Multi-window
         await expect(page.locator(CARDS).filter({hasText: 'Chrome, Edge, Firefox, Safari'})).toHaveCount(0);
         await expect(card0.locator('.portal-example-mobile')).toHaveText('Desktop · Mobile');
         await expect(card0.locator('.neo-multi-window')).toHaveCount(0);
@@ -318,6 +321,7 @@ test.describe('Portal examples search, selection and row navigation', () => {
         await expect(card3).toHaveClass(/neo-selected/);
         await expect(card0).not.toHaveClass(/neo-selected/);
         const afterCrossRow = await measureRects();
+        expect(afterCrossRow.scrollTop).toBe(beforeHover.scrollTop);
         expect(Math.abs(afterCrossRow.card3Cue.y - beforeHover.card3Cue.y)).toBe(0);
 
         const bandBounds = await card3.evaluate(node => {
@@ -359,7 +363,9 @@ test.describe('Portal examples search, selection and row navigation', () => {
         });
 
         // At 1440px 3-col, Country Statistics Grid (115-char scope) keeps Desktop · Mobile on 1 unwrapped line box
-        await expect.poll(() => readPill(card3), '1440px Country Statistics Grid pill').toEqual({
+        const countries = cards.filter({has: page.getByRole('link', {name: 'Country Statistics Grid', exact: true})});
+        await countries.locator('.preview-image-wrap').click({position: {x: 32, y: 32}});
+        await expect.poll(() => readPill(countries), '1440px Country Statistics Grid pill').toEqual({
             fitsX     : true,
             fitsY     : true,
             hasMeta   : true,
@@ -372,13 +378,16 @@ test.describe('Portal examples search, selection and row navigation', () => {
         });
 
         // AC-5: With card3 selected, clicking card1's Open live ↗ launches once and leaves card3 selected; zero focusables in .portal-example-more
+        await card3.locator('.preview-image-wrap').click({position: {x: 32, y: 32}});
         const focusablesInMore = await card3.locator('.portal-example-more a, .portal-example-more button, .portal-example-more input, .portal-example-more [tabindex]').count();
         expect(focusablesInMore).toBe(0);
 
-        await context.route('**/examples/grid/treeBigData/index.html', route => route.fulfill({status: 200, contentType: 'text/html', body: '<title>TreeGrid</title>'}));
+        const launchUrl = await card1.locator('.portal-example-open-cue').getAttribute('href');
+        await context.route(launchUrl, route => route.fulfill({status: 200, contentType: 'text/html', body: '<title>Local grid</title>'}));
         const popupPromise = context.waitForEvent('page');
         await card1.locator('.portal-example-open-cue').click();
         const popup = await popupPromise;
+        await expect(popup).toHaveURL(launchUrl);
         await popup.close();
         await expect(card3).toHaveClass(/neo-selected/);
         await expect(card1).not.toHaveClass(/neo-selected/);

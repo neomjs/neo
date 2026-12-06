@@ -594,8 +594,7 @@ class GridContainer extends BaseContainer {
                 return
             }
 
-            me.view.bodies.forEach(body => body.updateMountedAndVisibleColumns(false, true));
-            me.view.createViewData()
+            me.view.syncColumnWindows(true)
         }
     }
 
@@ -826,7 +825,7 @@ class GridContainer extends BaseContainer {
      */
     afterSetUseInternalId(value, oldValue) {
         if (oldValue !== undefined) {
-            this.view?.bodies.forEach(body => {body.useInternalId = value})
+            this.view?.applyUseInternalId(value)
         }
     }
 
@@ -930,7 +929,7 @@ class GridContainer extends BaseContainer {
      * @protected
      */
     beforeSetBody(value, oldValue) {
-        return this.mergeSubGridConfig(value, oldValue, BODY_OWNED_KEYS, this.view?.bodies, '_body', 'body')
+        return this.mergeSubGridConfig(value, oldValue, BODY_OWNED_KEYS, this.view ? cfg => this.view.applyBodyConfig(cfg) : null, '_body', 'body')
     }
 
     /**
@@ -1001,9 +1000,9 @@ class GridContainer extends BaseContainer {
      * @param {Object|Function|null} value
      * @param {Object|null}          oldValue
      * @param {Set<String>}          owned
-     * @param {Object[]|undefined}   targets
-     * @param {String}               backingKey
-     * @param {String}               configName
+     * @param {Object[]|Function|undefined} targets Live targets array or applier callback receiving filtered config keys
+     * @param {String}                      backingKey
+     * @param {String}                      configName
      * @returns {Object|null}
      * @protected
      */
@@ -1023,7 +1022,7 @@ class GridContainer extends BaseContainer {
                 merged   = Neo.mergeConfig(oldValue, filtered, 'deep');
 
             this[backingKey] = merged;
-            targets.forEach(target => target.set(filtered));
+            typeof targets === 'function' ? targets(filtered) : targets.forEach(target => target.set(filtered));
             return merged
         }
 
@@ -1363,8 +1362,7 @@ class GridContainer extends BaseContainer {
         // and visible columns so createViewData can render their rows.
         me.passSizeToBody().then(() => {
             if (!me.isDestroyed) {
-                me.view.bodies.forEach(body => body.updateMountedAndVisibleColumns(false, true));
-                me.view.createViewData()
+                me.view.syncColumnWindows(true)
             }
         });
 
@@ -1465,7 +1463,7 @@ class GridContainer extends BaseContainer {
             return
         }
 
-        me.view.bodies.forEach(body => body.updateMountedAndVisibleColumns(false, true));
+        me.view.syncColumnWindows(false);
 
         await me.headerToolbar.passSizeToBody(false, false);
 
@@ -1575,21 +1573,7 @@ class GridContainer extends BaseContainer {
         scrollbar && (scrollbar.style = {...scrollbar.style, top: `${viewRect.top}px`, height: `${viewRect.height}px`, bottom: 'auto'});
 
         // Horizontal width belongs to each body; vertical height belongs to the View once.
-        // Batch under `view.sizingBodies` so reactive observers on `containerWidth`, `availableHeight`,
-        // and `availableRows` fire while coalescing all body repaints into one View flush.
-        view.sizingBodies = true;
-
-        try {
-            view.bodies.forEach(body => body[silent ? 'setSilent' : 'set']({containerWidth: containerRect.width}));
-            view[silent ? 'setSilent' : 'set']({availableHeight: viewRect.height})
-        } finally {
-            view.sizingBodies = false
-        }
-
-        if (!silent) {
-            view.bodies.forEach(body => body.updateMountedAndVisibleColumns(false, true));
-            view.createViewData()
-        }
+        view.applyContainerSize(containerRect.width, viewRect.height, silent)
     }
 
     /**
@@ -1658,7 +1642,7 @@ class GridContainer extends BaseContainer {
         let me                                                   = this,
             {horizontalScrollbar, scrollManager, view, windowId} = me;
 
-        if (!view || !(scrollManager.scrollLeft !== 0 || scrollManager.scrollTop > 0)) {
+        if (!view || !(scrollManager.scrollLeft !== 0 || view.scrollTop > 0)) {
             return
         }
 
@@ -1675,7 +1659,7 @@ class GridContainer extends BaseContainer {
 
         let {scrollLeft} = scrollManager,
             // The main thread's offset: the logical one less the page offset
-            scrollTop    = scrollManager.scrollTop - view.pageOffset;
+            scrollTop    = view.scrollTop - view.pageOffset;
 
         scrollLeft !== 0 && bar?.scrollLeft === 0 && Neo.main.DomAccess.scrollTo({
             direction: 'left', id: horizontalScrollbar.id, value: scrollLeft, windowId

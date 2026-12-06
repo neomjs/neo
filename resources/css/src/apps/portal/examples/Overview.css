@@ -14,15 +14,6 @@
         min-width: min(100%, 480px);
     }
 
-    .portal-examples-overview-eyebrow {
-        color         : var(--neo-portal-examples-accent-color);
-        font-size     : 13px;
-        font-weight   : 600;
-        letter-spacing: 0.08em;
-        margin        : 0 0 6px;
-        text-transform: uppercase;
-    }
-
     .portal-examples-overview-headline {
         font-size  : 38px;
         font-weight: 700;

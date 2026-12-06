@@ -1,0 +1,4 @@
+/* The ground under the orbit fades from ink to ink: no brass tint at its far end. */
+:where(.neo-theme-ada-light, .neo-theme-ada-dark) {
+    --neo-portal-hero-canvas-ground-end-color: color-mix(in srgb, var(--neo-color-border-strong) 8%, transparent);
+}

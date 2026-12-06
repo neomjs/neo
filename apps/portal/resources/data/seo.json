@@ -1690,6 +1690,12 @@
         "schemaType": "WebPage",
         "lastmod": "2026-11-29"
     },
+    "/examples/dashboard/glassHouse/index.html": {
+        "title": "The Glass House — A2UI 1.0 × Neural Link Studio | Neo.mjs",
+        "description": "Live A2UI 1.0 JSONL projection meets multi-agent Neural Link possession, WriteGuard locks, and atomic Undo/Redo across pop-out windows with zero remounts.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-12-06"
+    },
     "/examples/dashboard/planning/index.html": {
         "title": "One plan, three windows · Gallery opening — Live Demo | Neo.mjs",
         "description": "Move a gallery booking in the Scheduler and follow its task, dependency and board card across three browser windows.",
@@ -2548,10 +2554,28 @@
         "schemaType": "WebPage",
         "lastmod": "2026-11-22"
     },
+    "/examples/worker/neonOptics/index.html": {
+        "title": "Neon Optics — Multi-Window WebGL2 Caustic Light Bench | Neo.mjs",
+        "description": "Real-time WebGL2 spectral dispersion, caustics, and GRIN geodesics in the Canvas Worker with multi-window tear-out and a 3s main-thread freeze proof.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-12-06"
+    },
+    "/examples/worker/paperMusicBox/index.html": {
+        "title": "Paper Music Box | Neo.mjs",
+        "description": "Punch a paper melody and turn a brass crank in either direction. Hear the tines, share the strip or take the tune as MIDI.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-12-06"
+    },
     "/examples/worker/task/index.html": {
         "title": "Heavy work off the UI · Neo Task Worker — Live Demo | Neo.mjs",
         "description": "The same prime count in two workers shows when the interface can keep responding. Type while the Task Worker runs, then run the App Worker and compare the...",
         "schemaType": "WebPage",
         "lastmod": "2026-11-22"
+    },
+    "/examples/worker/threeShadows/index.html": {
+        "title": "Three Shadows — a bronze sculpture studio | Neo.mjs",
+        "description": "Carve one sculpture from three silhouettes. Turn it, change a shadow, share your edition or download its actual 3D geometry.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-12-06"
     }
 }

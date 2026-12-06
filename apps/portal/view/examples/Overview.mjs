@@ -93,21 +93,21 @@ class Overview extends Container {
          * What the section offers and why it runs as it does, under the headline.
          * @member {String} lead
          */
-        lead: 'Grids with 100,000 rows × 200 columns, forms, calendars, a Gantt chart, docking dashboards and multi-window apps, each one running live in your browser. Neo.mjs keeps the app and its data in workers, so the main thread only paints.',
+        lead: 'Move a Workstation panel between windows, turn through ten theme pairs in Gallery Book, or explore GitHub contributor rankings in DevIndex.',
         /**
          * Concise single-sentence lead shown on phone viewports (`size: 'x-small'`, `<= 640 px`) so the first featured
          * card starts by the middle of the first screen.
          * @member {String} phoneLead
          */
-        phoneLead: 'Grids, Gantt charts, forms and apps, each one running live in your browser.',
+        phoneLead: 'Turn the pages of Gallery Book or explore GitHub contributors in DevIndex.',
         /**
          * The action that tests the headline's first claim, and the one beside it: a catalog record each, opened in the
          * selected build.
          * @member {Object[]} actions
          */
         actions: [
-            {record: 'grid-big-data', text: 'Open the 100,000 × 200 grid', soloText: 'Open the 100,000 × 200 grid', iconCls: 'fa fa-play',        iconPosition: 'start', ui: 'primary'},
-            {record: 'workstation',   text: 'or the Workstation',          soloText: 'Open the Workstation',        iconCls: 'fa fa-arrow-right', iconPosition: 'end',   ui: 'tertiary'}
+            {record: 'workstation',  text: 'Open Workstation',   iconCls: 'fa fa-play',        iconPosition: 'start', ui: 'primary'},
+            {record: 'gallery-book', text: 'Open Gallery Book', iconCls: 'fa fa-arrow-right', iconPosition: 'end',   ui: 'tertiary'}
         ]
     }
 
@@ -122,7 +122,7 @@ class Overview extends Container {
             const intro = this.down({reference: 'overview-intro'});
 
             if (intro) {
-                intro.vdom.cn[2].text = value ? this.phoneLead : this.lead;
+                intro.vdom.cn[1].text = value ? this.phoneLead : this.lead;
                 intro.update()
             }
         }
@@ -158,7 +158,6 @@ class Overview extends Container {
                 flex     : 1,
                 reference: 'overview-intro',
                 vdom     : {tag: 'header', cn: [
-                    {tag: 'p',  cls: ['portal-examples-overview-eyebrow'], text: 'Neo.mjs examples'},
                     {tag: 'h1', cls: ['portal-examples-overview-headline']},
                     {tag: 'p',  cls: ['portal-examples-overview-lead'], text: me.compactLead ? me.phoneLead : me.lead}
                 ]}
@@ -296,27 +295,30 @@ class Overview extends Container {
             }
         });
 
-        intro.vdom.cn[1].text = `${examples} ${scope} examples in ${environmentFilter === 'all' ? groups : matchingGroups} groups`;
+        intro.vdom.cn[0].text = `${examples} ${scope} examples in ${environmentFilter === 'all' ? groups : matchingGroups} groups`;
         intro.update();
 
         indexHeading.vdom.cn[0].text = `All ${groups} groups`;
         indexHeading.update();
 
-        me.syncEditionLink();
         me.updateActions()
     }
 
-    /** @summary Keeps the first-screen edition link in step with the published, filtered group. */
+    /** @summary Keeps the edition's group link in step with the published examples and active device filter. */
     syncEditionLink() {
-        const me = this, heading = me.down({reference: 'start-heading'}), group = me.groupStore?.get(editionFamily);
+        const heading = this.down({reference: 'start-heading'}),
+              group   = this.groupStore?.get(editionFamily);
+
         if (!heading) return;
 
-        const link = heading.vdom.cn[2];
-        link.removeDom = !group || group.count + group.crossCount === 0;
-        if (!link.removeDom) {
-            link.href = StringUtil.toRouteHref(group.route, me.windowId);
-            link.text = group.title
+        const preview = heading.vdom.cn[2];
+
+        preview.removeDom = !group || group.count + group.crossCount === 0;
+        if (!preview.removeDom) {
+            preview.href = StringUtil.toRouteHref(group.route, this.windowId);
+            preview.text = group.title
         }
+
         heading.update()
     }
 
@@ -354,7 +356,9 @@ class Overview extends Container {
                 ui          : isSolo ? 'primary'                      : action.ui,
                 url         : item   ? Example.href(item, catalogMode, {theme: me.exampleTheme}) : null
             })
-        })
+        });
+
+        me.syncEditionLink()
     }
 }
 

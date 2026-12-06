@@ -89,7 +89,8 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Discards the draft and ends the session. The editor's destruction returns focus to where the edit took it from.
+     * Discards the draft and ends the session. The editor's destruction returns focus to where the edit took it from,
+     * without scrolling an ancestor that clips the grid.
      *
      * No cancel is silent: the grid fires `cellEditCancel` with `{dataField, reason, record}` once the session is
      * over, so a listener may start the next edit. `reason` is `'escape'`, `'notEditable'` (the column stopped being
@@ -765,21 +766,23 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Re-renders a Row. The promise owns the render's outcome, since no caller reports it: a Row destroyed with its
+     * @summary Re-renders a Row silently and flushes it through {@link Neo.grid.View#flushRowUpdates}.
+     * The promise owns the render's outcome, since no caller reports it: a Row destroyed with its
      * grid rejects with `Neo.isDestroyed`, an expected end to this render; anything else is a failure.
      * @param {Neo.grid.Row|null} row
      * @returns {Promise<void>} settles once the render has landed
      * @protected
      */
     repaintRow(row) {
-        if (!row) {
+        let view = this.owner?.view;
+
+        if (!row || !view) {
             return Promise.resolve()
         }
 
         row.createVdom(true, false);
-        row.updateDepth = -1;
 
-        return row.promiseUpdate().catch(reason => {
+        return view.flushRowUpdates([row], true, {forceFullDepth: true, returnPromise: true}).catch(reason => {
             reason !== Neo.isDestroyed && console.error('grid.plugin.CellEditing: repaint failed', {id: row.id, reason})
         })
     }
@@ -850,8 +853,9 @@ class CellEditing extends Plugin {
         }
 
         editor = Neo.create({
-            module           : TextField,
-            showPickerOnEnter: false,
+            module                  : TextField,
+            focusReturnPreventScroll: true,
+            showPickerOnEnter       : false,
             ...column.editor,
             appName  : owner.appName,
             cls      : NeoArray.union(column.editor?.cls || [], ['neo-grid-editor']),

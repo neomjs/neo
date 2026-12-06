@@ -5,7 +5,8 @@ const APP      = '/examples/theme/kitchenSink/index.html',
       MAP      = JSON.parse(fs.readFileSync(new URL('../../../../resources/theme-map.json', import.meta.url), 'utf8')),
       THEMES   = Object.keys(MAP.themes).sort(),
       ANCESTOR = 'rgb(1, 2, 3)',
-      VEGA     = /^neo-theme-vega-/;
+      // The themes that give the repaired role a look of their own; every other theme leaves a repair unmarked
+      MARKED   = /^neo-theme-(?:grace|vega)-/;
 
 /**
  * @summary Sets the viewport's theme inside the App worker, the one write the theme switcher makes.
@@ -71,14 +72,14 @@ async function readFields(page, ancestorBorder = null) {
 test.describe('The repaired state of a text field', () => {
     test.beforeEach(async ({page}) => {
         await page.goto(`${APP}?theme=${THEMES[0]}`);
-        await expect(page.locator('.neo-kitchen-sink .neo-kitchen-sink-card')).toHaveCount(23);
+        await expect(page.locator('.neo-kitchen-sink .neo-kitchen-sink-card')).toHaveCount(48);
         await page.addStyleTag({content: '*, *::before, *::after {animation: none !important; transition: none !important}'})
     });
 
-    test('paints nothing outside theme Vega: a repaired field at rest, hovered and focused looks like one that never broke', async ({page}) => {
+    test('paints nothing in a theme without a repaired look: a repaired field at rest, hovered and focused looks like one that never broke', async ({page}) => {
         test.setTimeout(180_000);
 
-        for (const theme of THEMES.filter(theme => !VEGA.test(theme))) {
+        for (const theme of THEMES.filter(theme => !MARKED.test(theme))) {
             await switchTheme(page, theme);
 
             const
@@ -94,10 +95,10 @@ test.describe('The repaired state of a text field', () => {
         }
     });
 
-    test('outside theme Vega, a rest border an app sets on an ancestor survives a repair', async ({page}) => {
+    test('in a theme without a repaired look, a rest border an app sets on an ancestor survives a repair', async ({page}) => {
         test.setTimeout(180_000);
 
-        for (const theme of THEMES.filter(theme => !VEGA.test(theme))) {
+        for (const theme of THEMES.filter(theme => !MARKED.test(theme))) {
             await switchTheme(page, theme);
 
             const fields = await readFields(page, ANCESTOR);
@@ -110,8 +111,8 @@ test.describe('The repaired state of a text field', () => {
         }
     });
 
-    test('theme Vega marks only the rest edge of a repaired field: hover and focus paint as before, in both schemes', async ({page}) => {
-        for (const theme of THEMES.filter(theme => VEGA.test(theme))) {
+    test('a theme with a repaired look marks only the rest edge of a repaired field: hover and focus paint as before, in both schemes', async ({page}) => {
+        for (const theme of THEMES.filter(theme => MARKED.test(theme))) {
             await switchTheme(page, theme);
 
             for (const ancestor of [null, ANCESTOR]) {

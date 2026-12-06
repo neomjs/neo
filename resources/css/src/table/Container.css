@@ -50,6 +50,7 @@
         border-bottom    : var(--neo-table-container-cell-border-bottom);
         border-inline-end: 1px solid var(--neo-table-container-border-color);
         border-top       : 1px solid transparent;
+        font-family      : var(--neo-table-container-cell-font-family);
         height           : var(--neo-table-container-cell-height) !important;
         max-height       : var(--neo-table-container-cell-height) !important;
         padding          : var(--neo-table-container-cell-padding);

@@ -511,6 +511,7 @@
         border          : var(--neo-textfield-border-width) solid var(--neo-textfield-border-color);
         border-width    : var(--neo-textfield-top-edge) var(--neo-textfield-inline-edge) var(--neo-textfield-bottom-edge);
         border-radius   : var(--neo-textfield-border-radius);
+        box-shadow      : var(--neo-textfield-input-box-shadow);
         display         : flex;
         flex            : 1 1 1px;
         min-height      : var(--neo-textfield-input-height);
@@ -530,7 +531,7 @@
 
     .neo-textfield-error {
         color      : var(--neo-textfield-error-color);
-        font-size  : 11px;
+        font-size  : var(--neo-textfield-error-font-size);
         margin-top : .3em;
         white-space: break-spaces;
         word-break : break-word;
@@ -549,6 +550,7 @@
         border          : var(--neo-textfield-border-width) solid var(--neo-textfield-border-color);
         border-width    : var(--neo-textfield-top-edge) var(--neo-textfield-inline-edge) var(--neo-textfield-bottom-edge);
         border-radius   : var(--neo-textfield-border-radius);
+        box-shadow      : var(--neo-textfield-input-box-shadow);
         color           : var(--neo-textfield-input-color);
         font-family     : var(--neo-textfield-input-font-family);
         font-size       : var(--neo-textfield-input-font-size);
@@ -571,9 +573,10 @@
         }
 
         &::placeholder {
-            color     : var(--neo-textfield-input-placeholder-color) !important;
-            font-style: var(--neo-textfield-input-font-style);
-            opacity   : var(--neo-textfield-input-placeholder-opacity) !important;
+            color      : var(--neo-textfield-input-placeholder-color) !important;
+            font-family: var(--neo-textfield-input-placeholder-font-family);
+            font-style : var(--neo-textfield-input-font-style);
+            opacity    : var(--neo-textfield-input-placeholder-opacity) !important;
         }
 
         &.neo-invalid {

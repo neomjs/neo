@@ -108,12 +108,13 @@ test.describe('themeCss — resolveThemeFaces', () => {
             mono   : ['resources/fonts/ibm-plex-mono/ibm-plex-mono-latin-400.woff2'],
             sans   : ['resources/fonts/ibm-plex-sans/ibm-plex-sans-latin.woff2']
         });
-        // Classic and Material name faces the Engine does not ship; Mnemosyne's display face loads from elsewhere
+        // Classic and Material name faces the Engine does not ship
         expect(fonts['neo-theme-light']).toBeUndefined();
         expect(fonts['neo-theme-material-dark']).toBeUndefined();
         expect(fonts['neo-theme-mnemosyne-light']).toEqual({
-            mono: ['resources/fonts/source-code-pro/source-code-pro-latin.woff2'],
-            sans: [sans]
+            display: ['resources/fonts/source-serif-4/source-serif-4-latin.woff2'],
+            mono   : ['resources/fonts/source-code-pro/source-code-pro-latin.woff2'],
+            sans   : [sans]
         })
     });
 

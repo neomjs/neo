@@ -42,16 +42,23 @@ test.describe('#15065 cross-window drag safety witness (L3, cold first gesture)'
             return vdom?.['data-status'] === 'done' ? 'reported' : 'pending';
         }, { message: 'the cross-window witness harness must report its result', timeout: 60000, intervals: [1000] }).toBe('reported');
 
-        expect(vdom['data-transfer-count'],    'the cross-window transferItem commits EXACTLY once').toBe('1');
-        expect(vdom['data-drop-fires'],        'the source local dockCrossZoneDrop is SUPPRESSED (never fires) on a committed remote drop').toBe('0');
-        expect(vdom['data-remote-committed'],  'the one-shot suppression flag is consumed, not sticky').toBe('false');
-        expect(vdom['data-coordinator-warmed'],'construct-preload warmed the coordinator BEFORE the cold first gesture').toBe('true');
-        // the same gesture crossed a second root's popup first — same bare workspace ids, another
-        // commit authority: no preview, no staged embodiment, no commit, its documents byte-identical
-        expect(vdom['data-foreign-previews'],     'a target of another Group never previews').toBe('0');
-        expect(vdom['data-foreign-transfers'],    'a target of another Group never commits, locally or by transfer').toBe('0');
-        expect(vdom['data-foreign-proxy-hidden'], 'no staged embodiment: the source proxy stayed visible over the foreign popup').toBe('false');
-        expect(vdom['data-foreign-docs-intact'],  'the other root\'s documents are byte-identical after the gesture').toBe('true');
-        expect(vdom['data-pass'],              'the AC2 cross-window safety witness passes end-to-end').toBe('true')
+        const checks = [
+            ['the cross-window transferItem commits EXACTLY once',                                         'data-transfer-count',       '1'],
+            ['the source local dockCrossZoneDrop is SUPPRESSED (never fires) on a committed remote drop', 'data-drop-fires',           '0'],
+            ['the one-shot suppression flag is consumed, not sticky',                                     'data-remote-committed',     'false'],
+            ['construct-preload warmed the coordinator BEFORE the cold first gesture',                    'data-coordinator-warmed',   'true'],
+            // the same gesture crossed a second root's popup first — same bare workspace ids, another
+            // commit authority: no preview, no staged embodiment, no commit, its documents byte-identical
+            ['a target of another Group never previews',                                                  'data-foreign-previews',     '0'],
+            ['a target of another Group never commits, locally or by transfer',                           'data-foreign-transfers',    '0'],
+            ['no staged embodiment: the source proxy stayed visible over the foreign popup',              'data-foreign-proxy-hidden', 'false'],
+            ['the other root\'s documents are byte-identical after the gesture',                          'data-foreign-docs-intact',  'true'],
+            ['the AC2 cross-window safety witness passes end-to-end',                                     'data-pass',                 'true']
+        ];
+
+        // One expectation over every claim: a red run names each one that failed, and its message is the
+        // harness's whole result, the coordinator's claim decisions included
+        expect(Object.fromEntries(checks.map(([claim, field]) => [claim, vdom[field]])), vdom.text)
+            .toEqual(Object.fromEntries(checks.map(([claim, , value]) => [claim, value])))
     });
 });

@@ -3,6 +3,7 @@ import Component          from '../component/Base.mjs';
 import SchedulerContainer from '../scheduler/Container.mjs';
 import TimeAxis           from '../timeline/TimeAxis.mjs';
 import {isDescriptor}     from '../core/ConfigSymbols.mjs';
+import BarTooltip         from './BarTooltip.mjs';
 import Body               from './Body.mjs';
 import Cascade            from './Cascade.mjs';
 import CascadeMotion      from './CascadeMotion.mjs';
@@ -35,16 +36,21 @@ class Container extends SchedulerContainer {
      * @static
      */
     static timelineRelays = Neo.merge(Neo.clone(SchedulerContainer.timelineRelays, true), {
-        appName        : {layer: 'appName'},
-        barMarginPct   : {layer: 'barMarginPct'},
-        bufferPx       : {layer: 'bufferPx'},
-        dependencyStore: {layer: 'dependencyStore'},
-        endDateField   : {layer: 'endDateField'},
-        rowHeight      : {layer: 'rowHeight'},
-        startDateField : {layer: 'startDateField'},
-        store          : {layer: 'taskStore'},
-        timeAxis       : {layer: 'timeAxis'},
-        windowId       : {layer: 'windowId'}
+        appName              : {layer: 'appName'},
+        barMarginPct         : {layer: 'barMarginPct'},
+        bufferPx             : {layer: 'bufferPx'},
+        dependencyCreation   : {layer: 'dependencyCreation'},
+        dependencyStore      : {layer: 'dependencyStore'},
+        endDateField         : {layer: 'endDateField'},
+        labels               : {layer: 'labels'},
+        minBarWidthPx        : {layer: 'minBarWidthPx'},
+        rowHeight            : {layer: 'rowHeight'},
+        selectedDependencyIds: {layer: 'selectedDependencyIds'},
+        startDateField       : {layer: 'startDateField'},
+        store                : {layer: 'taskStore'},
+        timeAxis             : {layer: 'timeAxis'},
+        titleField           : {layer: 'titleField'},
+        windowId             : {layer: 'windowId'}
     })
 
     static config = {
@@ -136,18 +142,25 @@ class Container extends SchedulerContainer {
         keyboardLinkSource_: null,
         /**
          * User-facing texts, merged shallowly so an app can translate or reword single keys.
-         * `keyboardLinkStart` replaces `{title}` with the source task's title.
+         * `keyboardLinkStart` replaces `{title}` with the source task's title; the lag texts replace `{lag}` with a
+         * link's signed lag, and `dependencyLink`, a link's accessible name, `{from}` and `{to}` with its tasks'
+         * titles. The dependency layer receives them when it is created.
          * @member {Object} labels
          */
         labels: {
             [isDescriptor]: true,
             merge         : 'shallow',
             value         : {
+                dependencyLink      : 'Link from {from} to {to}',
                 editTask            : 'Edit task',
                 keyboardLinkStart   : 'Link from {title}. Focus the destination and press L, or press Escape to cancel.',
+                lagDay              : '{lag}d',
+                lagHour             : '{lag}h',
+                lagMinute           : '{lag}m',
                 linkTerminal        : 'Drag to another task to link finish to start',
                 refusedDerivedPhase : 'This phase takes its dates and progress from its tasks.',
-                refusedStoreMismatch: 'The service does not match the current stores.'
+                refusedStoreMismatch: 'The service does not match the current stores.',
+                ...BarTooltip.defaultLabels
             }
         },
         /**
@@ -157,12 +170,17 @@ class Container extends SchedulerContainer {
          */
         minBarWidthPx: 6,
         /**
+         * @member {Neo.core.Base[]} mixins
+         */
+        mixins: [BarTooltip],
+        /**
          * Optional service borrowed from the application. It writes accepted edits into the same task and
          * dependency stores the chart displays. If supplied, its `store` and `dependencyStore` must be the
          * same instances as the chart's. Each hook is optional:
          *
          * - `handlesTask(key)` selects service-owned tasks; false uses the ordinary cascade.
-         * - `moveTask(key, changes)` applies an edit and returns its receipt; `linkTasks(edge)` handles a link.
+         * - `moveTask(key, changes)` applies an edit and returns its receipt; `linkTasks(edge)` handles a link and
+         *   `unlinkTasks(edge)` its removal.
          *   If a method is absent, the chart handles that operation.
          * - `onCommit(listener)` returns an unsubscribe function and notifies after a committed batch.
          *   `isPublishing` marks the batch's notification phase so subscribed charts defer intermediate redraws.
@@ -178,6 +196,15 @@ class Container extends SchedulerContainer {
          * @reactive
          */
         schedule_: null,
+        /**
+         * Keys of the selected links. A click on a link selects it, a click elsewhere in the chart or Escape
+         * clears the selection, and Delete or Backspace removes the selected links through {@link #unlinkTasks}.
+         * Where `dependencyCreation` does not admit a link, it stays selectable but is not removed. Keys are the dependency store's own, type included: `7` and `'7'` name different links.
+         * @member {Array<String|Number>} selectedDependencyIds_=[]
+         * @protected
+         * @reactive
+         */
+        selectedDependencyIds_: [],
         /**
          * Displays the axis working calendar.
          * @member {Boolean} showNonWorkingTime=true
@@ -277,6 +304,13 @@ class Container extends SchedulerContainer {
      */
     #pendingCleanup = null
     /**
+     * The link record each selected key named when it was selected: a key that later names another record, in a
+     * replaced store or after a replaced record, no longer selects it.
+     * @member {Map} #selectedRecords
+     * @private
+     */
+    #selectedRecords = new Map()
+    /**
      * Ends the subscription to the service's commits, null without a service that offers `onCommit`.
      * @member {Function|null} #serviceCleanup=null
      * @private
@@ -299,11 +333,13 @@ class Container extends SchedulerContainer {
         let me     = this,
             source = me.keyboardLinkSource;
 
+        me.addDomListeners({click: me.onDependencyClick, scope: me});
         me.ensureDependencyLayer();
         if (me.dependencyCreation) me.ensureKeyboardLinkStatus();
         if (me.dependencyCreation && !me.barDraggable) me.ensureEventDragZone();
         me.bindTimelineSubscriptions();
         me.syncDependencyLayer();
+        me.syncBarTooltip();
 
         // An endpoint armed by config arms again now that its row and the live region exist
         if (source) {
@@ -372,6 +408,7 @@ class Container extends SchedulerContainer {
             if (value && !this.eventDragZone) this.ensureEventDragZone();
             this.timelineColumn?.refreshMountedRows()
         }
+        this.relayTimelineConfig('dependencyCreation', value, oldValue)
     }
 
     /**
@@ -388,6 +425,7 @@ class Container extends SchedulerContainer {
         if (value) {
             let changed = () => {
                     if (this._movingTask || value.isUpdatingRows) return;
+                    this.pruneDependencySelection();
                     this.#analysis?.invalidateSchedule();
                     if (!(this.schedule?.isPublishing && this.#serviceCleanup)) this.syncDependencyLayer()
                 },
@@ -395,6 +433,7 @@ class Container extends SchedulerContainer {
             value.on(listeners);
             this.#dependencyCleanups.push(() => value.un(listeners))
         }
+        this.pruneDependencySelection();
         this.relayTimelineConfig('dependencyStore', value, oldValue);
         if (oldValue && oldValue !== value && this.#ownedDependencies.has(oldValue)) oldValue.destroy()
     }
@@ -466,6 +505,17 @@ class Container extends SchedulerContainer {
                 this.syncDependencyLayer()
             }
         }) || null
+    }
+
+    /**
+     * @summary Remembers the records the selected keys name, then forwards the selection to the overlay.
+     * @param {Array<String|Number>} value    The keys of the selected links
+     * @param {Array<String|Number>} oldValue The keys selected before
+     * @protected
+     */
+    afterSetSelectedDependencyIds(value, oldValue) {
+        this.#selectedRecords = new Map((value || []).map(id => [id, this.dependencyStore?.get(id)]));
+        this.relayTimelineConfig('selectedDependencyIds', value, oldValue)
     }
 
     /**
@@ -990,6 +1040,7 @@ class Container extends SchedulerContainer {
         this.#cleanups.forEach(fn => fn());
         this.#storeCleanups.forEach(fn => fn());
         this.#dependencyCleanups.forEach(fn => fn());
+        this.destroyBarTooltip();
         let cascade = this.cascade,
             deps    = this.dependencyStore,
             tasks   = this.store;
@@ -1368,6 +1419,67 @@ class Container extends SchedulerContainer {
             if (target) return this.linkTasks({fromId: source.record, toId: target})
         }
         else if (this.canLinkTasks(target)) this.keyboardLinkSource = {barId: barNode.id, record: target}
+    }
+
+    /**
+     * @summary Selects the link under a click, or clears the selection for a click anywhere else in the chart.
+     * @param {Object} [data={}] The click event data
+     * @protected
+     */
+    onDependencyClick(data={}) {
+        let hit = (data.path || []).find(node => node.cls?.includes('neo-gantt-dependency-hit')),
+            // The hit path writes its key with the key's type (`number:7`), so the store finds the clicked record
+            key = DependencyLayer.parseTypedKey(hit?.data?.dependencyHit),
+            ids = key === undefined ? [] : [key];
+
+        if (!Neo.isEqual(this.selectedDependencyIds, ids)) this.selectedDependencyIds = ids
+    }
+
+    /**
+     * @summary Drops the selected keys that no longer name the record they named when selected: the link was
+     * removed, replaced, or the dependency store swapped.
+     * @protected
+     */
+    pruneDependencySelection() {
+        let me       = this,
+            selected = me.selectedDependencyIds || [],
+            kept     = selected.filter(id => {
+                let record = me.dependencyStore?.get(id);
+                return record && record === me.#selectedRecords.get(id)
+            });
+
+        if (kept.length !== selected.length) me.selectedDependencyIds = kept
+    }
+
+    /**
+     * @summary With links selected, Escape clears the selection and Delete or Backspace removes the links through
+     * {@link #unlinkTasks}. A key typed into a field is left to the field.
+     * @param {Object} [data={}] The keydown event data
+     * @protected
+     */
+    onSchedulerKeyDown(data={}) {
+        let me       = this,
+            selected = me.selectedDependencyIds,
+            target   = data.path?.[0];
+
+        if (selected?.length && !target?.isContentEditable && !['input', 'select', 'textarea'].includes(target?.tagName)) {
+            if (data.key === 'Escape') {
+                me.selectedDependencyIds = []
+            } else if (data.key === 'Delete' || data.key === 'Backspace') {
+                // Only the records selected are removed or stay selected: a record put under a selected key since,
+                // by a service while it removes another one too, is neither
+                let records    = me.#selectedRecords,
+                    isSelected = id => {
+                        let record = me.dependencyStore?.get(id);
+                        return Boolean(record) && record === records.get(id)
+                    };
+
+                selected.forEach(id => isSelected(id) && me.unlinkTasks(id));
+                me.selectedDependencyIds = selected.filter(isSelected)
+            }
+        }
+
+        super.onSchedulerKeyDown(data)
     }
 
     /**
@@ -1788,6 +1900,35 @@ class Container extends SchedulerContainer {
     }
 
     /**
+     * @summary Removes a link: the counterpart of {@link #linkTasks}, refusing where {@link #canLinkTasks} refuses
+     * the link's endpoints.
+     * @param {Neo.gantt.DependencyModel|Object|String|Number} edge The link record, an object with the dependency store's
+     * key property (`id` by default), or its key. A record must still be the store's: one removed or replaced is refused
+     * @returns {Object} `{status: 'committed', edge}`, a refusal, or the service's result
+     */
+    unlinkTasks(edge) {
+        let me     = this,
+            store  = me.dependencyStore,
+            record = store?.get(edge !== null && typeof edge === 'object' ? store.getKey(edge) : edge),
+            to     = record && me.resolveTaskRecord(record.toId);
+
+        // A record no longer in the store names a link that is gone, not the record now under its key
+        if (!record || edge?.isRecord && edge !== record) return {status: 'refused', reason: 'unknown-link'};
+
+        if (!to || !me.canLinkTasks(me.resolveTaskRecord(record.fromId), to)) {
+            return {status: 'refused', reason: 'invalid-endpoints'}
+        }
+
+        if (me.schedule?.unlinkTasks) {
+            return me.usesService(me.schedule) ? me.schedule.unlinkTasks(record) :
+                {status: 'refused', message: me.labels.refusedStoreMismatch}
+        }
+
+        me.dependencyStore.remove(record);
+        return {status: 'committed', edge: record}
+    }
+
+    /**
      * @summary Checks that an external service still describes the chart's current stores.
      * @param {Neo.gantt.Container.GanttScheduleService|null} service The service to check
      * @returns {Boolean}
@@ -1878,6 +2019,8 @@ class Container extends SchedulerContainer {
  * and a normalized field patch. Apply accepted writes before returning a committed receipt.
  * @property {Function} [linkTasks] `linkTasks(edge) => Object`. Admits or refuses a link between the
  * resolved `fromId` and `toId`. The chart returns the service's result to the caller.
+ * @property {Function} [unlinkTasks] `unlinkTasks(edge) => Object`. Removes the link record, or refuses to.
+ * The chart returns the service's result to the caller.
  * @property {Function} [onCommit] `onCommit(listener) => unsubscribe`. Notify after a batch of writes
  * is committed so every attached chart refreshes its analysis and dependency overlay.
  * @property {Boolean} [isPublishing] Set while publishing such a batch to defer intermediate redraws
