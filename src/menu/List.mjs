@@ -731,7 +731,7 @@ class List extends BaseList {
      * @returns {Boolean}
      */
     isCheckableCommand(record) {
-        return !this.useCheckBoxes && typeof record.checked === 'boolean' && !record.separator && !this.hasChildren(record)
+        return this.role === 'menu' && !this.useCheckBoxes && typeof record.checked === 'boolean' && !record.separator && !this.hasChildren(record)
     }
 
     /**
