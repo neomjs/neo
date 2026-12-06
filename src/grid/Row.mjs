@@ -75,6 +75,13 @@ class Row extends Component {
     }
 
     /**
+     * Last locale change payload applied to this row, deduplicating notifications when both
+     * {@link Neo.grid.View#onLocaleChange} and the locale provider visit this row in the same tick.
+     * @member {Object|null} #lastLocalePayload=null
+     * @private
+     */
+    #lastLocalePayload = null
+    /**
      * The view's page offset this row last rendered with, see {@link Neo.grid.View#pageOffset}
      * @member {Number} renderedPageOffset=0
      * @protected
@@ -804,18 +811,24 @@ class Row extends Component {
     }
 
     /**
-     * Re-renders this pooled row against its currently bound record when the owning locale provider changes,
-     * ensuring recycled rows never retain stale translated labels or ARIA attributes from prior records.
+     * @summary Re-renders this pooled row silently against its bound record when the owning locale provider changes;
+     * {@link Neo.grid.View#onLocaleChange} owns the VDOM flush across all bodies.
      * @param {Object} payload Locale change payload from the owning `Neo.localization.Provider`
      * @protected
      */
     onLocaleChange(payload) {
         let me = this;
 
+        if (payload && me.#lastLocalePayload === payload) {
+            return
+        }
+
+        if (payload) {
+            me.#lastLocalePayload = payload
+        }
+
         if (me.record) {
-            me.createVdom(false, false)
-        } else {
-            super.onLocaleChange(payload)
+            me.createVdom(true, false)
         }
     }
 
