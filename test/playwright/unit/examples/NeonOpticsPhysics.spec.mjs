@@ -5,6 +5,7 @@ import {
     evalGrinField,
     getRotateHandle,
     hitTestElement,
+    measureWindowCapture,
     traceBench
 } from '../../../../examples/worker/neonOptics/physics.mjs';
 import {PRESETS, createElementTemplate, getPreset} from '../../../../examples/worker/neonOptics/presets.mjs';
@@ -223,5 +224,45 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
         expect(decodeBenchHash('')).toBeNull();
         expect(decodeBenchHash('#other=123')).toBeNull();
         expect(decodeBenchHash('#bench=!!!not-valid-base64!!!')).toBeNull()
+    });
+
+    test('Across the Desk custom bounds and receiver detect full 11-band capture and go dark when prism moves away', () => {
+        const
+            bounds = {minX: -200, minY: -200, maxX: 2000, maxY: 1400},
+            lamp   = {id: 'lamp', kind: 'emitter', x: 160, y: 400, angle: 0, size: 28, rays: 7, spread: 0, mode: 'white', active: true},
+            prism  = {id: 'prism', kind: 'prism', x: 600, y: 400, angle: 8, apexAngle: 34, size: 152, n0: 1.62, dispersion: 0.052, active: true},
+            rec    = {id: 'rec', kind: 'receiver', x: 1060, y: 605, angle: 0, size: 220, active: true};
+
+        // Aligned 3-window chain across wide desktop gaps catches all 11 bands on Receiver
+        const aligned = traceBench([lamp, prism, rec], {bounds});
+        expect(aligned.receivers.rec.capturedBands).toBe(11);
+        expect(aligned.receivers.rec.totalPower).toBeGreaterThan(1);
+
+        // Exact pixel entry at Prism window's left bezel matches horizontal Lamp height (y = 400)
+        const prismCap = measureWindowCapture(aligned, {x: 440, y: 220, width: 360, height: 360});
+        expect(prismCap.beamsInWindow).toBeGreaterThan(0);
+        const leftEntries = prismCap.entryPoints.filter(p => p.edge === 'left');
+        expect(leftEntries.length).toBeGreaterThanOrEqual(7);
+        for (const pt of leftEntries) {
+            expect(Math.abs(pt.y - 400)).toBeLessThanOrEqual(15)
+        }
+
+        // Pull Prism up out of the white beam: Receiver (placed in the dispersed fan) goes completely dark
+        const missed = traceBench([lamp, {...prism, y: 80}, rec], {bounds});
+        expect(missed.receivers.rec.capturedBands).toBe(0);
+        expect(missed.receivers.rec.totalPower).toBe(0)
+    });
+
+    test('unified desktop-space trace reflects beams back from a remote Mirror window into the Lamp window', () => {
+        const
+            bounds  = {minX: -200, minY: -200, maxX: 2000, maxY: 1400},
+            lampWin = {x: 60, y: 220, width: 380, height: 360},
+            lamp    = {id: 'lamp', kind: 'emitter', x: 166, y: 400, angle: 0, size: 24, rays: 5, spread: 0, mode: 'white', active: true},
+            mirror  = {id: 'mir', kind: 'mirror', x: 640, y: 400, angle: 180, size: 200, curvature: 0.0012, active: true},
+            traced  = traceBench([lamp, mirror], {bounds}),
+            lampCap = measureWindowCapture(traced, lampWin);
+
+        expect(traced.stats.reflections).toBeGreaterThanOrEqual(5);
+        expect(lampCap.leftwardBeams, 'reflected rays re-enter Window 1 across the desktop gap').toBeGreaterThan(0)
     })
 });

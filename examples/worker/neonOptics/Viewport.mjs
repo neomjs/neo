@@ -1,6 +1,8 @@
 import Button            from '../../../src/button/Base.mjs';
 import Component         from '../../../src/component/Base.mjs';
 import Container         from '../../../src/container/Base.mjs';
+import DeskCoordinator   from './DeskCoordinator.mjs';
+import DeskWindow        from './DeskWindow.mjs';
 import OpticsWorkspace   from './Workspace.mjs';
 import ThemeSwitcher     from '../../../src/button/ThemeSwitcher.mjs';
 import Viewport          from '../../../src/container/Viewport.mjs';
@@ -94,9 +96,54 @@ class OpticsViewport extends Viewport {
             return
         }
 
-        const
-            compact       = dimensions.innerWidth < 720,
-            decoded       = decodeBenchHash(parsedUrl.hash),
+        // Across the Desk popup vessel window: full-bleed WebGL2 slice of the unified desktop optical bench
+        if (parsedUrl.searchParams.has('desk')) {
+            const
+                role          = parsedUrl.searchParams.get('desk') || 'prism',
+                ownerParam    = parsedUrl.searchParams.get('owner'),
+                route         = dimensions.nativeRoute,
+                ownerWindowId = ownerParam || route?.ownerWindowId || DeskCoordinator.ownerWindowId,
+                owner         = ownerWindowId && Neo.apps[ownerWindowId]?.mainView;
+
+            me.addCls('neon-optics-desk-vessel');
+
+            if (owner instanceof OpticsViewport) {
+                me.theme = owner.getTheme();
+                me.observeConfig(owner, 'theme', theme => {
+                    if (theme && !me.isDestroyed) {
+                        me.theme = theme
+                    }
+                })
+            }
+
+            me.add({
+                module   : DeskWindow,
+                deskRole : role,
+                flex     : 1,
+                reference: 'desk-window'
+            });
+            return
+        }
+
+        // Direct "Across the Desk" Lamp launch via ?mode=desk
+        if (parsedUrl.searchParams.get('mode') === 'desk') {
+            me.compactViewport = dimensions.innerWidth < 720;
+            me.addCls('neon-optics-desk-mode');
+            me.mountDeskWindow();
+            return
+        }
+
+        me.buildBenchUi(dimensions.innerWidth < 720, decodeBenchHash(parsedUrl.hash))
+    }
+
+    /**
+     * @summary Builds the primary single-bench header, preset ribbon, DockWorkspace, and 10 Hz clock loop.
+     * @param {Boolean} compact
+     * @param {Object|null} [decoded=null]
+     * @protected
+     */
+    buildBenchUi(compact, decoded = null) {
+        let me            = this,
             presetButtons = PRESETS.map(p => ({
                 module  : Button,
                 cls     : ['neon-optics-preset-btn', ...(p.id === (decoded?.presetId || 'chromatic-prism') ? ['neon-optics-preset-active'] : [])],
@@ -109,11 +156,12 @@ class OpticsViewport extends Viewport {
         me.compactViewport = compact;
 
         me.add([{
-            module: Container,
-            cls   : ['neon-optics-header'],
-            flex  : 'none',
-            layout: {ntype: 'vbox', align: 'stretch'},
-            items : [{
+            module   : Container,
+            cls      : ['neon-optics-header'],
+            flex     : 'none',
+            layout   : {ntype: 'vbox', align: 'stretch'},
+            reference: 'bench-header',
+            items    : [{
                 module: Container,
                 cls   : ['neon-optics-topbar'],
                 flex  : 'none',
@@ -148,7 +196,15 @@ class OpticsViewport extends Viewport {
                     reference: 'freeze-button',
                     text     : compact ? 'Freeze (3s)' : 'Freeze Main Thread (3s)',
                     ui       : 'primary'
-                }, {
+                }, ...(!compact ? [{
+                    module   : Button,
+                    cls      : ['neon-optics-desk-launch-btn'],
+                    flex     : 'none',
+                    handler  : 'up.onAcrossDeskClick',
+                    iconCls  : 'fa-solid fa-up-right-from-square',
+                    reference: 'desk-button',
+                    text     : 'Across the Desk'
+                }] : []), {
                     module   : Button,
                     cls      : ['neon-optics-action-btn'],
                     flex     : 'none',
@@ -194,6 +250,81 @@ class OpticsViewport extends Viewport {
         }
 
         me.runPageClock()
+    }
+
+    /**
+     * @summary Switches this window into "Across the Desk" (`Catch the Light`) Lamp mode and spawns Prism + Receiver popups.
+     */
+    async onAcrossDeskClick() {
+        let me        = this,
+            header    = me.getReference('bench-header'),
+            workspace = me.getReference('workspace'),
+            theme     = me.getTheme() || 'neo-theme-neo-dark';
+
+        header && (header.hidden = true);
+        if (workspace) {
+            workspace.getOpticsPane('bench')?.pause();
+            workspace.hidden = true
+        }
+        me.addCls('neon-optics-desk-mode');
+
+        let deskWin      = me.mountDeskWindow(),
+            winData      = await Neo.Main.getWindowData({windowId: me.windowId}),
+            [prism, rec] = await Promise.all([
+                DeskCoordinator.openDeskWindow({ownerWindowId: me.windowId, role: 'prism',    slotIndex: 1, theme, winData}),
+                DeskCoordinator.openDeskWindow({ownerWindowId: me.windowId, role: 'receiver', slotIndex: 2, theme, winData})
+            ]);
+
+        deskWin.spawnedCount = (prism.opened ? 1 : 0) + (rec.opened ? 1 : 0);
+
+        if ((!prism.opened || !rec.opened) && !deskWin.isDestroyed) {
+            let missing = !prism.opened ? 'Prism & Receiver' : 'Receiver',
+                status  = deskWin.getReference('capture-status');
+
+            if (status) {
+                status.text = `Browser blocked automatic popup for ${missing} — click + Prism / + Receiver above to open.`
+            }
+        }
+    }
+
+    /**
+     * @summary Mounts the Lamp-role `DeskWindow` inside this viewport and wires the return-to-bench exit handler.
+     * @returns {Neo.examples.worker.neonOptics.DeskWindow}
+     * @protected
+     */
+    mountDeskWindow() {
+        let me       = this,
+            existing = me.getReference('desk-window');
+
+        if (existing) {
+            existing.hidden = false;
+            return existing
+        }
+
+        let deskWin = me.add({
+            module   : DeskWindow,
+            deskRole : 'lamp',
+            flex     : 1,
+            reference: 'desk-window'
+        });
+
+        deskWin.on('exitDesk', () => {
+            let header    = me.getReference('bench-header'),
+                workspace = me.getReference('workspace');
+
+            me.remove(deskWin, true);
+            me.removeCls('neon-optics-desk-mode');
+
+            if (header && workspace) {
+                header.hidden    = false;
+                workspace.hidden = false;
+                workspace.getOpticsPane('bench')?.resume()
+            } else {
+                me.buildBenchUi(me.compactViewport, null)
+            }
+        });
+
+        return deskWin
     }
 
     /**
