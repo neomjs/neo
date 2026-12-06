@@ -356,6 +356,7 @@ class Container extends GridContainer {
         me.addDomListeners([
             {dblclick    : me.onBarDoubleClick, delegate: '.neo-timeline-bar', scope: me},
             {'drag:start': me.onBarDragStart,   delegate: '.neo-timeline-bar', scope: me},
+            {'drag:start': me.onBarDragStart,   delegate: '.neo-timeline-track.neo-draggable', scope: me},
             {focusin     : me.onBarFocusIn,     delegate: '.neo-timeline-bar', scope: me},
             {keydown     : me.onBarKeyDown,     delegate: '.neo-timeline-bar', scope: me},
             {keydown     : me.onSchedulerKeyDown, scope: me}
@@ -1193,16 +1194,115 @@ class Container extends GridContainer {
         const
             path                             = data.path || data.targetPath || [],
             {barNode, resizeEdge, trackNode} = me.extractBarTarget(path),
-            eventId                          = barNode?.data?.eventId,
-            record                           = me.resolveEventRecord(eventId);
+            eventId                          = barNode?.data?.eventId;
+        let record = me.resolveEventRecord(eventId);
 
-        if (!barNode || !record || (resizeEdge && !me.resizableBars)) {
+        // Empty neo-draggable track may continue (seed+resize-create follows in later edits)
+        if (!barNode) {
+            const trackCls = Array.isArray(trackNode?.cls) ? trackNode.cls : String(trackNode?.cls || '').split(/\s+/);
+            if (!trackNode || !trackCls.includes('neo-draggable')) {
+                return
+            }
+        } else if (!record || (resizeEdge && !me.resizableBars)) {
             return
         }
 
-        const zone    = me.ensureEventDragZone();
+        // Resolve the unscheduled task from the empty neo-draggable track
+        // Seed only after the gesture is confirmed (below), so a missing gesture cannot leave dates.
+        if (!barNode && !record) {
+            const rowId = typeof trackNode.id === 'string' && trackNode.id.endsWith('__track')
+                ? trackNode.id.slice(0, -'__track'.length)
+                : null;
+            const rowComp = rowId && globalThis.Neo?.getComponent?.(rowId);
+            record = me.resolveEventRecord(rowComp?.record ?? rowComp?.data?.record);
+            if (!record) {
+                return
+            }
+        }
+
+        const zone = me.ensureEventDragZone();
+
+        // Empty-track cancel/end hooks — force unscheduled after prevCancel, restore useProxy,
+        // and clear the cancel flag on successful end so a later cancel cannot null the wrong record.
+        if (!barNode) {
+            if (!zone._neo23399ClearHook) {
+                zone._neo23399ClearHook = true;
+                const prevCancel = zone.onDragCancel.bind(zone);
+                const prevEnd    = zone.onDragEnd.bind(zone);
+
+                const restoreEmptyTrackZone = (zoneRef, {clearDates=false}={}) => {
+                    const clear  = zoneRef._clearDatesOnCancel;
+                    const rec    = zoneRef.eventRecord;
+                    if (clearDates && clear && rec) {
+                        const updates = {[clear.startField]: null, [clear.endField]: null};
+                        if (typeof rec.set === 'function') {
+                            rec.set(updates)
+                        } else {
+                            Object.assign(rec, updates)
+                        }
+                    }
+                    zoneRef._clearDatesOnCancel = null;
+                    if (zoneRef._neo23399PrevUseProxy !== undefined) {
+                        zoneRef.useProxy = zoneRef._neo23399PrevUseProxy;
+                        delete zoneRef._neo23399PrevUseProxy
+                    }
+                };
+
+                zone.onDragCancel = function(data={}) {
+                    const result = prevCancel(data);
+                    // Force unscheduled AFTER prevCancel (which may restore a seeded baseline).
+                    restoreEmptyTrackZone(this, {clearDates: true});
+                    return result
+                };
+
+                zone.onDragEnd = function(data={}) {
+                    const result = prevEnd(data);
+                    // Successful drop/end: keep committed dates, only clear the flag + restore useProxy.
+                    restoreEmptyTrackZone(this, {clearDates: false});
+                    return result
+                }
+            }
+        } else if (zone._clearDatesOnCancel) {
+            // A later real-bar drag must not inherit the empty-track cancel flag.
+            zone._clearDatesOnCancel = null
+        }
+
         const gesture = me.getBarDragContext(zone, path, record);
-        if (!gesture) return;
+        if (!gesture) {
+            if (zone._neo23399PrevUseProxy !== undefined) {
+                zone.useProxy = zone._neo23399PrevUseProxy;
+                delete zone._neo23399PrevUseProxy
+            }
+            return
+        }
+
+        // Seed min-duration provisional dates only after the gesture is confirmed
+        if (!barNode) {
+            const
+                startField = me.startDateField,
+                endField   = me.endDateField,
+                axis       = me.timeAxis,
+                isRtl      = me.vdom?.dir === 'rtl' || me.isRtlDirection,
+                origin     = isRtl
+                    ? (Number.isFinite(trackNode?.rect?.right)
+                        ? trackNode.rect.right
+                        : (Number.isFinite(trackNode?.rect?.left) && Number.isFinite(trackNode?.rect?.width)
+                            ? trackNode.rect.left + trackNode.rect.width
+                            : 0))
+                    : (Number.isFinite(trackNode?.rect?.left) ? trackNode.rect.left
+                        : (Number.isFinite(trackNode?.rect?.x) ? trackNode.rect.x : 0)),
+                clientX    = data.clientX ?? data.pageX ?? origin,
+                offset     = Math.max(0, isRtl ? origin - clientX : clientX - origin),
+                startDate  = axis.snap(axis.offsetToDate(offset)),
+                endDate    = new Date(startDate.getTime() + me.getMinimumDurationMs());
+            if (typeof record.set === 'function') {
+                record.set({[startField]: startDate, [endField]: endDate})
+            } else {
+                record[startField] = startDate;
+                record[endField]   = endDate
+            }
+            zone._clearDatesOnCancel = {startField, endField}
+        }
 
         const
             computeOrigin = rtl => {
@@ -1242,16 +1342,24 @@ class Container extends GridContainer {
 
         zone.set({
             axis       : me.timeAxis,
-            dragElement: barNode,
+            // Empty-track drag uses the track node as the drag element
+            dragElement: barNode || trackNode,
             eventRecord: record,
-            resizeEdge,
+            // Empty-track drag-create resizes from the end edge (createEdge)
+            resizeEdge: barNode ? resizeEdge : 'end',
             rtl        : initialRtl,
             store      : me.getTimelineRecordStore(),
             trackOrigin: computeOrigin(initialRtl)
         });
 
         if (zone.useProxy) {
-            me.configureEventDragPreview(zone, barNode, record)
+            // Empty-track drag-create has no bar yet; drop still commits via commitTimelineEdit → moveTask
+            if (barNode) {
+                me.configureEventDragPreview(zone, barNode, record)
+            } else {
+                zone._neo23399PrevUseProxy = zone.useProxy;
+                zone.useProxy = false
+            }
         }
 
         return zone.dragStart(data, gesture.terminal)

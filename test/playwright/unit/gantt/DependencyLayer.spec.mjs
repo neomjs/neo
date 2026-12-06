@@ -264,6 +264,22 @@ test('uses insetInlineStart for axisLeft and honors negative RTL scrollLeft offs
     }
 });
 
+test('a link to a task with null dates draws nothing', () => {
+    const date  = x => new Date(epoch + x * 60_000);
+    const store = Neo.create(TaskStore, {data: [
+        {id: 'a', isLeaf: true, startDate: date(10), endDate: date(20)},
+        {id: 'b', isLeaf: true, startDate: null, endDate: null}
+    ]});
+    const links = Neo.create(DependencyStore, {data: [{id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, rowHeight: 24, timeAxis: axis, viewportWidth: 400, bufferPx: 0});
+    try {
+        expect(layer.project()).toEqual([])
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
 test('a link with lag projects an escaped label before its arrowhead, through the labels; a link without lag projects none', () => {
     const day  = 86_400_000,
           date = x => new Date(epoch + x * day),
