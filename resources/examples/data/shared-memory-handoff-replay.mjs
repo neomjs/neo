@@ -1,13 +1,15 @@
 /**
  * Replays the three handoff notes in Part 4 using two pinned Brain extractors.
- * Run with Node 22.13+; the first process needs access to raw.githubusercontent.com.
+ * The extractor replay runs with Node 22.13+ and fetches immutable source from raw.githubusercontent.com.
+ * The optional handoff mode takes an installed Brain checkout (Node 24+) and runs its standalone MCP server.
  * The SQLite file is a disposable teaching index. No Neo account or live graph is used.
  */
 import {createHash}    from 'node:crypto';
 import {spawnSync}     from 'node:child_process';
 import {mkdtempSync}   from 'node:fs';
+import {createRequire} from 'node:module';
 import {tmpdir}        from 'node:os';
-import {join}          from 'node:path';
+import {join, resolve} from 'node:path';
 import {DatabaseSync}  from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import vm              from 'node:vm';
@@ -64,9 +66,62 @@ function read(file) {
     } finally { db.close() }
 }
 
-if (process.argv[2] === 'read') {
+/**
+ * Saves the notes with the reader's installed Brain checkout. Fresh MCP server processes share one temporary
+ * workspace, so the reader has to retrieve the stored notes. The local search is lexical.
+ * @param {String} checkout Path to an installed neo-agent-brain checkout
+ */
+async function handoff(checkout) {
+    const root     = resolve(checkout),
+          require  = createRequire(join(root, 'package.json')),
+          dataRoot = mkdtempSync(join(tmpdir(), 'neo-handoff-')),
+          records  = new Map();
+    const {Client}               = require('@modelcontextprotocol/sdk/client/index.js'),
+          {StdioClientTransport} = require('@modelcontextprotocol/sdk/client/stdio.js');
+
+    async function call(session, name, args) {
+        const client    = new Client({name: 'handoff-reader', version: '1.0'});
+        const transport = new StdioClientTransport({
+            command: process.execPath,
+            cwd    : root,
+            args   : [join(root, 'ai/mcp/server/memory-core/standalone.mjs'),
+                '--data-root', dataRoot, '--workspace', 'ticket-audit', '--session-id', session]
+        });
+        try {
+            await client.connect(transport);
+            const result = await client.callTool({name, arguments: args});
+            if (result.isError) throw Error(JSON.stringify(result.content));
+            return result.structuredContent
+        } finally { await client.close() }
+    }
+
+    console.log(`Local Memory Core: ${dataRoot}`);
+    for (const [label, response] of notes) {
+        const saved = await call('writer-' + label, 'add_memory', {
+            agent: 'desk-writer', prompt: 'Save this handoff.', decisionContext: 'Reader exercise.', response
+        });
+        records.set(saved.id, label);
+        console.log('saved', label, saved.id)
+    }
+    const recent = await call('reader', 'query_recent_turns', {limit: 1, detail: 'full', projection: 'public'});
+    const newest = recent.turns[0];
+    if (!newest || !records.has(newest.id)) throw Error('Could not recover a saved handoff from the new session.');
+    console.log('Newest handoff:', records.get(newest.id), newest.id);
+
+    for (const query of ['552', '553']) {
+        const reply = await call('reader', 'query_raw_memories', {query, nResults: 5, detail: 'full', projection: 'public'});
+        console.log(`Search ${query} (${reply.retrievalMode}):`);
+        for (const {id, response} of reply.results) {
+            console.log(' ', records.get(id), id, response)
+        }
+    }
+}
+
+if (process.argv[2] === 'handoff' && process.argv[3]) {
+    await handoff(process.argv[3])
+} else if (process.argv[2] === 'read' && process.argv[3]) {
     read(process.argv[3])
-} else {
+} else if (process.argv.length === 2) {
     const rules = await extractors(),
           file  = join(mkdtempSync(join(tmpdir(), 'handoff-')), 'index.sqlite'),
           db    = new DatabaseSync(file);
@@ -84,4 +139,6 @@ if (process.argv[2] === 'read') {
     const reader = spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'read', file], {stdio: 'inherit'});
     if (reader.error) throw reader.error;
     process.exitCode = reader.status ?? 1
+} else {
+    throw Error('Usage: node shared-memory-handoff-replay.mjs [read FILE | handoff BRAIN_CHECKOUT]')
 }
