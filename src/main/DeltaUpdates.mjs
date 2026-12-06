@@ -940,7 +940,7 @@ class DeltaUpdates extends Base {
                                 } else {
                                     node[key] = val === 'true' // vnode attribute values get converted into strings
                                 }
-                            } else if (val === null || val === '') {
+                            } else if (val === null || (val === '' && !key.startsWith('data-'))) {
                                 if (key === 'value') {
                                     node[key] = '' // input fields => pseudo attribute can not be removed
                                 } else {

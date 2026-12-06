@@ -614,4 +614,94 @@ test.describe('Neo.vdom.Helper', () => {
         expect(dateRootVnode.attributes).toEqual({});
         expect(customRootVnode.attributes).toEqual({});
     });
+
+    test('explicitly empty data-* attributes stay retained across updates, emit no repeat phantom deltas, and leave non-data/value removal unchanged', () => {
+        let vdom = {
+            tag  : 'input',
+            id   : 'data-empty-node',
+            title: 'initial-tip',
+            value: 'initial-val',
+            data : {
+                sample : 'x',
+                book   : {flag: 'on'},
+                omitted: null,
+                missing: undefined
+            },
+            'data-direct': 'y'
+        };
+
+        let { vnode } = VdomHelper.create({vdom});
+        VDomUtil.syncVdomState(vnode, vdom);
+
+        // Non-empty -> empty string on data-* keeps '' in retained vnode.attributes, while non-data/value still clear
+        vdom.data.sample       = '';
+        vdom.data.book.flag    = '';
+        vdom['data-direct']    = '';
+        vdom.title             = '';
+        vdom.value             = '';
+
+        let { deltas: toEmptyDeltas, vnode: vnode2 } = VdomHelper.update({vdom, vnode});
+
+        expect(toEmptyDeltas).toEqual([{
+            id        : 'data-empty-node',
+            attributes: {
+                'data-sample'   : '',
+                'data-book-flag': '',
+                'data-direct'   : '',
+                title           : '',
+                value           : ''
+            }
+        }]);
+        expect(vnode2.attributes).toEqual({
+            'data-sample'   : '',
+            'data-book-flag': '',
+            'data-direct'   : ''
+        });
+
+        // Repeating the unchanged empty data-* values must emit zero phantom deltas
+        delete vdom.title;
+        delete vdom.value;
+        let { deltas: repeatDeltas, vnode: vnode3 } = VdomHelper.update({vdom, vnode: vnode2});
+
+        expect(repeatDeltas).toEqual([]);
+        expect(vnode3.attributes).toEqual({
+            'data-sample'   : '',
+            'data-book-flag': '',
+            'data-direct'   : ''
+        });
+
+        // Setting empty data-* attributes to null / undefined removes them cleanly and settles to zero deltas
+        vdom.data.sample    = null;
+        vdom.data.book.flag = undefined;
+        vdom['data-direct'] = null;
+
+        let { deltas: removeDeltas, vnode: vnode4 } = VdomHelper.update({vdom, vnode: vnode3});
+
+        expect(removeDeltas).toEqual([{
+            id        : 'data-empty-node',
+            attributes: {
+                'data-sample'   : null,
+                'data-book-flag': null,
+                'data-direct'   : null
+            }
+        }]);
+        expect(vnode4.attributes).toEqual({});
+
+        let { deltas: postRemoveNoOp } = VdomHelper.update({vdom, vnode: vnode4});
+        expect(postRemoveNoOp).toEqual([]);
+
+        // Absent -> empty string emits '' and retains it on the VNode
+        vdom.data.sample = '';
+
+        let { deltas: addEmptyDeltas, vnode: vnode5 } = VdomHelper.update({vdom, vnode: vnode4});
+
+        expect(addEmptyDeltas).toEqual([{
+            id        : 'data-empty-node',
+            attributes: {'data-sample': ''}
+        }]);
+        expect(vnode5.attributes).toEqual({'data-sample': ''});
+
+        let { deltas: postAddNoOp } = VdomHelper.update({vdom, vnode: vnode5});
+        expect(postAddNoOp).toEqual([]);
+    });
 });
