@@ -175,7 +175,7 @@ class PossessionScenario extends Base {
             {
                 id       : 'step-6-a2ui-live-patch',
                 kind     : 'a2ui',
-                summary  : 'Claude streams an A2UI updateDataModel patch — updating KPIs in place with zero remount.',
+                summary  : 'Claude streams an A2UI updateDataModel patch — healing Grid telemetry and summary in place with zero remount.',
                 writerKey: 'claude',
                 envelopes: [
                     {
@@ -184,6 +184,14 @@ class PossessionScenario extends Base {
                             path : '/metrics/summary',
                             surfaceId,
                             value: '2,000 live telemetry rows · 0 remounts · p99 14ms'
+                        }
+                    },
+                    {
+                        version        : '1.0',
+                        updateDataModel: {
+                            path : '/rows',
+                            surfaceId,
+                            value: PossessionScenario.createTelemetryRows(rowCount, {stabilized: true})
                         }
                     }
                 ]
@@ -253,7 +261,7 @@ class PossessionScenario extends Base {
                             '@catalogId': A2uiProtocol.CATALOG_NEO,
                             component   : 'StatusBadge',
                             id          : 'status-badge',
-                            labelInfo   : 'Monitoring',
+                            label       : 'Monitoring',
                             state       : 'info'
                         },
                         {
@@ -285,18 +293,22 @@ class PossessionScenario extends Base {
                             component  : 'TextField',
                             id         : 'note-field',
                             label      : 'Operator Note',
+                            labelWidth : 112,
                             placeholder: 'Survives live agent mutations…',
-                            value      : {'@path': '/controls/note'}
+                            value      : {'@path': '/controls/note'},
+                            width      : 385
                         },
                         {
                             '@catalogId': A2uiProtocol.CATALOG_NEO,
                             component   : 'NumberField',
                             id          : 'threshold-field',
                             label       : 'SLA Threshold (ms)',
+                            labelWidth  : 154,
                             maxValue    : 500,
                             minValue    : 5,
                             stepSize    : 5,
-                            value       : {'@path': '/controls/thresholdMs'}
+                            value       : {'@path': '/controls/thresholdMs'},
+                            width       : 268
                         },
                         {
                             checked  : {'@path': '/controls/autoBalance'},
@@ -315,10 +327,10 @@ class PossessionScenario extends Base {
                             columns     : [
                                 {dataField: 'service',    flex: 1.5, minWidth: 145, text: 'Worker Service'},
                                 {dataField: 'region',     flex: 1,   minWidth: 105, text: 'Region'},
-                                {dataField: 'latencyMs',  flex: 0.9, minWidth: 95,  text: 'Latency (ms)'},
-                                {dataField: 'errorRate',  flex: 0.7, minWidth: 75,  text: 'Error %'},
-                                {dataField: 'throughput', flex: 0.8, minWidth: 80,  text: 'Req/s'},
-                                {dataField: 'status',     flex: 0.8, minWidth: 80,  text: 'State'}
+                                {cellAlign: 'right', dataField: 'latencyMs',  flex: 0.9, minWidth: 95, text: 'Latency (ms)'},
+                                {cellAlign: 'right', dataField: 'errorRate',  flex: 0.7, minWidth: 75, text: 'Error %'},
+                                {cellAlign: 'right', dataField: 'throughput', flex: 0.8, minWidth: 80, text: 'Req/s'},
+                                {dataField: 'status',     flex: 0.8, minWidth: 80, text: 'State'}
                             ],
                             component: 'Grid',
                             flex     : 1,
@@ -334,18 +346,20 @@ class PossessionScenario extends Base {
     /**
      * @summary Generates deterministic multi-worker cluster telemetry rows for the Neo Enterprise Grid.
      * @param {Number} [count=2000]
+     * @param {Object} [options={}]
+     * @param {Boolean} [options.stabilized=false]
      * @returns {Object[]}
      */
-    static createTelemetryRows(count=2000) {
+    static createTelemetryRows(count=2000, {stabilized=false}={}) {
         const rows = [];
 
         for (let i = 0; i < count; i++) {
             const
                 service    = SERVICES[i % SERVICES.length],
                 region     = REGIONS[(i * 3) % REGIONS.length],
-                latencyMs  = 8 + ((i * 17) % 44),
-                errorRate  = Number((((i * 7) % 19) * 0.05).toFixed(2)),
-                throughput = 420 + ((i * 29) % 1800),
+                latencyMs  = stabilized ? 7 + ((i * 5) % 11) : 8 + ((i * 17) % 44),
+                errorRate  = stabilized ? Number((((i * 3) % 4) * 0.01).toFixed(2)) : Number((((i * 7) % 19) * 0.05).toFixed(2)),
+                throughput = (stabilized ? 680 : 420) + ((i * 29) % 1800),
                 status     = latencyMs > 44 ? 'alert' : latencyMs > 34 ? 'info' : 'success';
 
             rows.push({

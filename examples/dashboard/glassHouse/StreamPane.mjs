@@ -63,12 +63,12 @@ class StreamPane extends Container {
             reference: 'stream-status'
         }, {
             module       : TextArea,
-            cls          : ['neo-example-glasshouse-code-field'],
-            flex         : 1,
+            cls          : ['neo-example-glasshouse-code-field', 'neo-example-glasshouse-jsonl-field'],
+            flex         : '0 0 180px',
             labelPosition: 'top',
             labelText    : 'A2UI 1.0 / v0.8 JSONL Stream',
             reference    : 'jsonl-editor',
-            rows         : 9
+            rows         : 7
         }, {
             module       : TextArea,
             cls          : ['neo-example-glasshouse-code-field', 'neo-example-glasshouse-export-field'],
@@ -77,7 +77,7 @@ class StreamPane extends Container {
             labelText    : 'Exported Neo.setupClass ESM Module / Share Hash',
             readOnly     : true,
             reference    : 'export-output',
-            rows         : 9
+            rows         : 14
         }],
         /**
          * @member {Object} layout={align:'stretch',ntype:'vbox'}

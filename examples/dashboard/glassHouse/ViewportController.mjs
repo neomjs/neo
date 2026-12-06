@@ -229,7 +229,7 @@ class ViewportController extends Component {
             await me.executeNextStep()
         }
 
-        await me.syncCockpit('Ready — 2,000-row live surface mounted via A2UI 1.0. Click <b>Play Choreography</b> or <b>Step Next</b>.')
+        await me.syncCockpit('Ready — 2,000-row live surface mounted via A2UI 1.0. Click <b>Play Choreography</b> or <b>Step 2/6</b>.')
     }
 
     /**

@@ -282,6 +282,14 @@ class SurfaceProjector extends Base {
                     flex: props.flex ?? 'none'
                 };
 
+                if (props.labelWidth !== undefined) {
+                    fieldCfg.labelWidth = props.labelWidth
+                }
+
+                if (props.clearable !== undefined) {
+                    fieldCfg.clearable = props.clearable
+                }
+
                 if (label !== undefined) {
                     fieldCfg.labelText = String(label)
                 }
@@ -304,8 +312,9 @@ class SurfaceProjector extends Base {
                 const label  = props.label !== undefined ? me.protocol.resolveValue(props.label, data) : undefined;
                 const boxCfg = {
                     ...cfg,
-                    cls : ['gh-a2ui-checkbox', ...(cfg.cls || [])],
-                    flex: props.flex ?? 'none'
+                    cls       : ['gh-a2ui-checkbox', ...(cfg.cls || [])],
+                    flex      : props.flex ?? 'none',
+                    labelWidth: props.labelWidth ?? 'auto'
                 };
 
                 if (label !== undefined) {
@@ -347,6 +356,10 @@ class SurfaceProjector extends Base {
                     cls : ['gh-a2ui-numberfield', ...(cfg.cls || [])],
                     flex: props.flex ?? 'none'
                 };
+
+                if (props.labelWidth !== undefined) {
+                    numCfg.labelWidth = props.labelWidth
+                }
 
                 if (label !== undefined) {
                     numCfg.labelText = String(label)
