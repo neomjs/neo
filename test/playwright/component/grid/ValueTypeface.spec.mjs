@@ -1009,24 +1009,6 @@ test.describe('Grid value and picker option typeface hooks', () => {
             await page.setViewportSize({width: 1400, height: 1200});
             const customStack = `system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
 
-            await page.evaluate(async () => {
-                for (const href of [
-                    '/dist/development/css/theme-emmy/Global.css',
-                    '/dist/development/css/theme-emmy/date/SelectorContainer.css'
-                ]) {
-                    if (!document.querySelector(`link[href="${href}"]`)) {
-                        const link = document.createElement('link');
-                        link.rel  = 'stylesheet';
-                        link.href = href;
-                        await new Promise((resolve, reject) => {
-                            link.onload  = resolve;
-                            link.onerror = reject;
-                            document.head.appendChild(link)
-                        })
-                    }
-                }
-            });
-
             const ids = await page.evaluate(async ({themeCls, customStack}) => {
                 const host = await Neo.worker.App.createNeoInstance({
                     ntype   : 'container',
@@ -1148,6 +1130,8 @@ test.describe('Grid value and picker option typeface hooks', () => {
 
             await expect(page.locator(`#${ids.defaultDateId} .neo-today`).first()).toBeVisible();
             await expect(page.locator(`#${ids.emmyDateId} .neo-today`).first()).toBeVisible();
+            // A visible cell can still wear the inherited theme: Emmy loads at runtime and paints once it lands
+            await expect(page.locator(`#${ids.emmyDateId}`)).toHaveClass(/\bneo-theme-emmy-light\b/);
             await expect(page.locator(`#${ids.schedulerId} .neo-timeline-bar-label`).first()).toBeVisible();
 
             const reading = await page.evaluate(ids => {
