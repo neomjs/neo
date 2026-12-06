@@ -263,7 +263,8 @@ class ViewportController extends ComponentController {
 
     /**
      * @summary Opens the logbook's record as it stands at 03:12: one value changed and not kept yet, the port
-     * generator's thread selected, no line of the script written, and the desk following the watch.
+     * generator's thread selected, no line of the script written, the desk following the watch, and no cell edit of
+     * the last watch left open.
      */
     loadRecord() {
         let me    = this,
@@ -273,6 +274,9 @@ class ViewportController extends ComponentController {
         me.following = true;
         me.thread    = null;
         me.written   = 0;
+
+        // The cancel needs the edited record: it goes before the records do
+        me.getReference('thread-grid').getPlugin('grid-cell-editing')?.cancelEdit();
 
         store.data = ThreadStore.createNodes();
         store.snapshotAll();
@@ -616,8 +620,8 @@ class ViewportController extends ComponentController {
     /**
      * @summary Moves the watch. A new watch opens the logbook's record at 03:12 and, on a desk that runs, starts
      * the ship's clock. The relief reads the record at 04:00: the minutes the clock had not reached are stood at
-     * once, every open edit is kept, and the desk, if the visitor left it to the watch, shows the port generator,
-     * whose check is due.
+     * once, every open edit is kept, a valid draft still open in a grid cell included, and the desk, if the visitor
+     * left it to the watch, shows the port generator, whose check is due.
      * @param {Boolean} day True for the relief
      */
     setWatch(day) {
@@ -634,6 +638,9 @@ class ViewportController extends ComponentController {
 
         if (day) {
             me.standTo(relief);
+
+            // An open cell edit is checked and written as Enter does
+            me.getReference('thread-grid').getPlugin('grid-cell-editing')?.completeEdit();
             store.keepAll();
 
             me.following && me.pickThread(store.get('eng-1'))

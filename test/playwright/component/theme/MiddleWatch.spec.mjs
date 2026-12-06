@@ -955,6 +955,85 @@ test('the clock runs the last 48 minutes by itself and the relief reads the reco
     expect((await readLayers(page))[1].keyframes[0].maskImage).toMatch(/^linear-gradient\(to top,/)
 });
 
+/**
+ * @summary The pilot ladder's next check as the App Worker holds it: what its record says, and what the store keeps
+ * as its saved value.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<{kept: String, value: String}>}
+ */
+const readPilotLadder = async page => appWorker(page).evaluate(id => {
+    const store  = Neo.getComponent(id).getStateProvider().getStore('threads'),
+          record = store.get('deck-1');
+
+    return {kept: store.getSavedValue(record, 'nextCheck'), value: record.nextCheck}
+}, await page.locator('.middle-watch').getAttribute('id'));
+
+/**
+ * @summary Lets the clock reach 04:00 while a grid cell holds a draft no key has committed: the pilot ladder's next
+ * check, typed and left focused. The Run button's click is dispatched, not pressed: a press would take the focus out
+ * of the cell, and a focus leave commits a valid draft by itself.
+ * @param {import('@playwright/test').Page} page
+ * @param {String} draft What is typed into the cell
+ * @returns {Promise<void>}
+ */
+async function reliefWithDraft(page, draft) {
+    const editor = page.locator('.neo-grid-editor input');
+
+    await openDesk(page, {held: true, minuteMs: 5});
+    await row(page, 'Pilot ladder, starboard').locator('[data-field="nextCheck"]').dblclick();
+    await editor.fill(draft);
+    await expect(editor).toBeFocused();
+    expect(await readPilotLadder(page), 'the draft is not in the record yet').toEqual({kept: '05:45', value: '05:45'});
+
+    await page.locator('.mw-run').dispatchEvent('click');
+    await expect(page.locator('.middle-watch')).toHaveClass(/neo-theme-mnemosyne-light/, {timeout: 15000});
+    await expect(page.locator('.mw-clock')).toHaveText('04:00')
+}
+
+test('a valid edit still focused in a grid cell when the clock reaches 04:00 is kept by the relief', async ({page}) => {
+    await reliefWithDraft(page, '05:53');
+
+    // The record and what the store keeps both read what the cell said, and nothing is left open
+    await expect.poll(() => readPilotLadder(page)).toEqual({kept: '05:53', value: '05:53'});
+    await expect(row(page, 'Pilot ladder, starboard').locator('[data-field="nextCheck"]')).toHaveText('05:53');
+    await expect(page.locator('.neo-grid-editor')).toHaveCount(0);
+    await expect(page.locator('.mw-threads .neo-is-modified')).toHaveCount(0);
+    await expect(field(page, 'nextCheck')).toHaveValue('05:53');
+    await expect(page.locator('.mw-hint')).toHaveText('Everything here is kept.')
+});
+
+test('an invalid draft still focused when the clock reaches 04:00 is not written', async ({page}) => {
+    await reliefWithDraft(page, '05:61');
+
+    // The cell's own check refuses the draft as it refuses Enter: its edit stays open, and the record and what the
+    // store keeps read what they read before
+    await expect(page.locator('.neo-grid-editor input')).toHaveValue('05:61');
+    await expect.poll(() => readPilotLadder(page)).toEqual({kept: '05:45', value: '05:45'});
+    await expect(page.locator('.mw-threads .neo-is-modified')).toHaveCount(0);
+    await expect(field(page, 'nextCheck')).toHaveValue('05:45');
+    await expect(page.locator('.mw-hint')).toHaveText('Everything here is kept.')
+});
+
+test('a new watch drops a draft the relief left open, and the grid edits again', async ({page}) => {
+    const editor = page.locator('.neo-grid-editor input'),
+          next   = row(page, 'Fog bank ahead').locator('[data-field="nextCheck"]');
+
+    await reliefWithDraft(page, '05:61');
+    await page.getByRole('button', {name: 'Accept the handover'}).click();
+    await expect(page.locator('.middle-watch')).toHaveClass(/neo-theme-mnemosyne-dark/, {timeout: 15000});
+    await expect(page.locator('.mw-clock')).toHaveText('03:12');
+
+    // The old draft belongs to the last watch: another thread's cell opens an editor, and Enter writes its value
+    await next.dblclick();
+    await expect(editor).toHaveCount(1);
+    await editor.fill('03:40');
+    await page.keyboard.press('Enter');
+
+    await expect(next).toHaveText('03:40');
+    await expect(editor).toHaveCount(0);
+    await expect.poll(async () => (await readThreads(page)).find(({id}) => id === 'nav-2').nextCheck).toBe('03:40')
+});
+
 test('Hold stops the clock where it stands and Run lets it go on', async ({page}) => {
     await runDesk(page, 200);
 
