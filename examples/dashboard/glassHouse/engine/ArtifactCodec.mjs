@@ -1,7 +1,9 @@
 import Base from '../../../../src/core/Base.mjs';
 
 const
-    MODULE_IMPORTS = Object.freeze({
+    DOTTED_IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*$/,
+    FORBIDDEN_KEYS  = new Set(['__proto__', 'constructor', 'prototype']),
+    MODULE_IMPORTS  = Object.freeze({
         Badge      : {alias: 'StatusBadge', path: 'neo.mjs/src/component/StatusBadge.mjs'},
         Button     : {alias: 'Button',      path: 'neo.mjs/src/button/Base.mjs'},
         Card       : {alias: 'Panel',       path: 'neo.mjs/src/container/Panel.mjs'},
@@ -106,16 +108,21 @@ class ArtifactCodec extends Base {
      */
     static exportNeoModule(snapshot, {className='MyApp.view.ExportedSurface', symbolName='ExportedSurface'}={}) {
         const
-            safeSymbol = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(symbolName) ? symbolName : 'ExportedSurface',
+            safeClass  = typeof className === 'string' && DOTTED_IDENT_RE.test(className) ? className : 'MyApp.view.ExportedSurface',
+            safeSymbol = typeof symbolName === 'string' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(symbolName) ? symbolName : 'ExportedSurface',
+            surfaceId  = String(snapshot?.surfaceId || 'surface'),
             components = Array.isArray(snapshot?.components) ? snapshot.components : [],
             byId       = new Map(components.map(def => [def.id, def])),
             importsMap = new Map([['Container', 'neo.mjs/src/container/Base.mjs']]),
             rootDef    = byId.get(snapshot?.rootId || 'root') || components[0] || null;
 
-        const buildItemExpr = (def, depth=2) => {
-            if (!def) {
+        const buildItemExpr = (def, depth=2, visited=new Set()) => {
+            if (!def || visited.has(def.id)) {
                 return '{}'
             }
+
+            const nextVisited = new Set(visited);
+            nextVisited.add(def.id);
 
             const
                 imp    = MODULE_IMPORTS[def.type] || {alias: 'Label', path: 'neo.mjs/src/component/Label.mjs'},
@@ -132,7 +139,7 @@ class ArtifactCodec extends Base {
             }
 
             Object.entries(def.props || {}).forEach(([key, val]) => {
-                if (key === 'children' || key === 'rows' || key === 'action') {
+                if (key === 'children' || key === 'rows' || key === 'action' || FORBIDDEN_KEYS.has(key)) {
                     return
                 }
 
@@ -152,8 +159,8 @@ class ArtifactCodec extends Base {
             if (Array.isArray(def.props?.children) && def.props.children.length > 0) {
                 const childBlocks = def.props.children
                     .map(childId => byId.get(childId))
-                    .filter(Boolean)
-                    .map(childDef => buildItemExpr(childDef, depth + 2));
+                    .filter(childDef => childDef && !nextVisited.has(childDef.id))
+                    .map(childDef => buildItemExpr(childDef, depth + 2, nextVisited));
 
                 if (childBlocks.length > 0) {
                     lines.push(`${inner}items: [\n${childBlocks.join(',\n')}\n${inner}]`)
@@ -172,21 +179,25 @@ class ArtifactCodec extends Base {
             ...importLines,
             '',
             '/**',
-            ` * @summary Standalone Neo.mjs surface exported from The Glass House (${snapshot?.surfaceId || 'surface'}).`,
-            ` * @class ${className}`,
+            ' * @summary Standalone Neo.mjs surface exported from The Glass House.',
+            ` * @class ${safeClass}`,
             ' * @extends Neo.container.Base',
             ' */',
             `class ${safeSymbol} extends Container {`,
             '    static config = {',
             '        /**',
-            `         * @member {String} className='${className}'`,
+            `         * @member {String} className=${JSON.stringify(safeClass)}`,
             '         * @protected',
             '         */',
-            `        className: '${className}',`,
+            `        className: ${JSON.stringify(safeClass)},`,
             '        /**',
             '         * @member {Object} layout={ntype:\'vbox\',align:\'stretch\'}',
             '         */',
             '        layout: {align: \'stretch\', ntype: \'vbox\'},',
+            '        /**',
+            '         * @member {String} surfaceId',
+            '         */',
+            `        surfaceId: ${JSON.stringify(surfaceId)},`,
             '        /**',
             '         * @member {Object[]} items',
             '         */',

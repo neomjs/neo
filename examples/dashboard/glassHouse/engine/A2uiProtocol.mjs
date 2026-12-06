@@ -1,9 +1,10 @@
 import Base from '../../../../src/core/Base.mjs';
 
 const
-    CATALOG_BASIC = 'https://a2ui.org/specification/v1_0/basic_catalog.json',
-    CATALOG_NEO   = 'neo',
-    ENVELOPE_KEYS = Object.freeze([
+    ARRAY_INDEX_RE = /^(?:0|[1-9]\d*)$/,
+    CATALOG_BASIC  = 'https://a2ui.org/specification/v1_0/basic_catalog.json',
+    CATALOG_NEO    = 'neo',
+    ENVELOPE_KEYS  = Object.freeze([
         'beginRendering',
         'createSurface',
         'dataModelUpdate',
@@ -11,7 +12,9 @@ const
         'surfaceUpdate',
         'updateComponents',
         'updateDataModel'
-    ]);
+    ]),
+    MAX_V08_DEPTH    = 64,
+    PROTO_CHAIN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 /**
  * @summary Pure A2UI 1.0 (plus v0.8 compatibility) JSONL parser, RFC 6901 JSON Pointer evaluator,
@@ -74,20 +77,39 @@ class A2uiProtocol extends Base {
     }
 
     /**
-     * @summary Converts a v0.8 `dataModelUpdate.contents` array into a plain JS object.
+     * @summary Converts a v0.8 `dataModelUpdate.contents` array into a plain JS object with bounded recursion.
      * @param {Object[]} contents
+     * @param {Number} [depth=0]
+     * @param {Object[]|null} [diagnostics=null]
+     * @param {Number} [line=1]
      * @returns {Object}
      * @protected
      */
-    convertV08Contents(contents) {
+    convertV08Contents(contents, depth=0, diagnostics=null, line=1) {
         const result = {};
 
         if (!Array.isArray(contents)) {
             return result
         }
 
+        if (depth > MAX_V08_DEPTH) {
+            diagnostics?.push({
+                line,
+                message: `v0.8 dataModelUpdate.contents exceeded max depth (${MAX_V08_DEPTH})`
+            });
+            return result
+        }
+
         contents.forEach(entry => {
             if (!entry || typeof entry.key !== 'string') {
+                return
+            }
+
+            if (PROTO_CHAIN_KEYS.has(entry.key)) {
+                diagnostics?.push({
+                    line,
+                    message: `Forbidden prototype-chain key '${entry.key}' in v0.8 dataModelUpdate.contents`
+                });
                 return
             }
 
@@ -98,7 +120,7 @@ class A2uiProtocol extends Base {
             } else if (Object.hasOwn(entry, 'valueBoolean')) {
                 result[entry.key] = entry.valueBoolean
             } else if (Array.isArray(entry.valueMap)) {
-                result[entry.key] = this.convertV08Contents(entry.valueMap)
+                result[entry.key] = this.convertV08Contents(entry.valueMap, depth + 1, diagnostics, line)
             } else if (Object.hasOwn(entry, 'value')) {
                 result[entry.key] = entry.value
             }
@@ -163,13 +185,17 @@ class A2uiProtocol extends Base {
     }
 
     /**
-     * @summary Resolves an RFC 6901 JSON Pointer against `data`. Returns `undefined` when missing.
+     * @summary Resolves an RFC 6901 JSON Pointer against `data` walking own properties only.
+     *
+     * Per RFC 6901 §4: `""` resolves to the whole document, `"/"` resolves to the `""` key,
+     * array tokens require canonical non-negative integers (`0` or `[1-9]\d*`), and prototype-chain
+     * tokens (`__proto__`, `constructor`, `prototype`) are refused.
      * @param {*} data
      * @param {String} pointer
      * @returns {*}
      */
     getPointer(data, pointer) {
-        if (pointer === '' || pointer === '/' || pointer === undefined || pointer === null) {
+        if (pointer === '' || pointer === undefined || pointer === null) {
             return data
         }
 
@@ -186,22 +212,204 @@ class A2uiProtocol extends Base {
                 return undefined
             }
 
-            current = current[token]
+            if (Array.isArray(current)) {
+                if (!ARRAY_INDEX_RE.test(token)) {
+                    return undefined
+                }
+
+                const idx = Number(token);
+
+                if (idx >= current.length) {
+                    return undefined
+                }
+
+                current = current[idx]
+            } else {
+                if (!Object.hasOwn(current, token)) {
+                    return undefined
+                }
+
+                current = current[token]
+            }
         }
 
         return current
     }
 
     /**
+     * @summary Mutates a copy-on-write clone of `data` at RFC 6901 `pointer`, returning a diagnostic on refusal.
+     *
+     * Enforces RFC 6901 §4 array index rules (`-` appends on set and fails on delete; leading zeros,
+     * negative numbers, and non-integers fail) and blocks prototype-chain tokens (`__proto__`,
+     * `constructor`, `prototype`) without ever mutating `Object.prototype`.
+     * @param {*} data
+     * @param {String} pointer
+     * @param {*} value Pass `undefined` to delete the target member
+     * @returns {{data: *, diagnostic: Object|null, ok: Boolean}}
+     */
+    mutatePointer(data, pointer, value) {
+        const validation = this.validatePointer(pointer);
+
+        if (!validation.ok) {
+            return {
+                data,
+                diagnostic: {message: validation.reason, pointer},
+                ok        : false
+            }
+        }
+
+        const {tokens} = validation;
+
+        if (tokens.length === 0) {
+            return {
+                data      : value === undefined ? {} : structuredClone(value),
+                diagnostic: null,
+                ok        : true
+            }
+        }
+
+        const root   = data && typeof data === 'object' ? structuredClone(data) : {};
+        let   cursor = root;
+
+        for (let i = 0; i < tokens.length - 1; i++) {
+            const token     = tokens[i];
+            const nextToken = tokens[i + 1];
+
+            if (Array.isArray(cursor)) {
+                if (!ARRAY_INDEX_RE.test(token)) {
+                    return {
+                        data,
+                        diagnostic: {message: `Invalid array index token '${token}' in pointer '${pointer}'`, pointer},
+                        ok        : false
+                    }
+                }
+
+                const idx = Number(token);
+
+                if (idx >= cursor.length) {
+                    return {
+                        data,
+                        diagnostic: {message: `Array index ${idx} out of bounds in pointer '${pointer}'`, pointer},
+                        ok        : false
+                    }
+                }
+
+                if (!cursor[idx] || typeof cursor[idx] !== 'object') {
+                    if (value === undefined) {
+                        return {data: root, diagnostic: null, ok: true}
+                    }
+
+                    cursor[idx] = (ARRAY_INDEX_RE.test(nextToken) || nextToken === '-') ? [] : {}
+                }
+
+                cursor = cursor[idx]
+            } else {
+                const hasOwn = Object.hasOwn(cursor, token);
+
+                if (!hasOwn || !cursor[token] || typeof cursor[token] !== 'object') {
+                    if (value === undefined) {
+                        return {data: root, diagnostic: null, ok: true}
+                    }
+
+                    cursor[token] = (ARRAY_INDEX_RE.test(nextToken) || nextToken === '-') ? [] : {}
+                }
+
+                cursor = cursor[token]
+            }
+        }
+
+        const leaf = tokens[tokens.length - 1];
+
+        if (Array.isArray(cursor)) {
+            if (value === undefined) {
+                if (!ARRAY_INDEX_RE.test(leaf)) {
+                    return {
+                        data,
+                        diagnostic: {message: `Invalid array delete token '${leaf}' in pointer '${pointer}'`, pointer},
+                        ok        : false
+                    }
+                }
+
+                const idx = Number(leaf);
+
+                if (idx >= cursor.length) {
+                    return {
+                        data,
+                        diagnostic: {message: `Array index ${idx} out of bounds in pointer '${pointer}'`, pointer},
+                        ok        : false
+                    }
+                }
+
+                cursor.splice(idx, 1)
+            } else if (leaf === '-') {
+                cursor.push(structuredClone(value))
+            } else {
+                if (!ARRAY_INDEX_RE.test(leaf)) {
+                    return {
+                        data,
+                        diagnostic: {message: `Invalid array index token '${leaf}' in pointer '${pointer}'`, pointer},
+                        ok        : false
+                    }
+                }
+
+                const idx = Number(leaf);
+
+                if (idx > cursor.length) {
+                    return {
+                        data,
+                        diagnostic: {message: `Array index ${idx} out of bounds in pointer '${pointer}'`, pointer},
+                        ok        : false
+                    }
+                }
+
+                cursor[idx] = structuredClone(value)
+            }
+        } else if (value === undefined) {
+            if (Object.hasOwn(cursor, leaf)) {
+                delete cursor[leaf]
+            }
+        } else {
+            cursor[leaf] = structuredClone(value)
+        }
+
+        return {data: root, diagnostic: null, ok: true}
+    }
+
+    /**
      * @summary Normalizes one raw A2UI 1.0 or v0.8 component record into a flat `{id, type, catalogId, props}` shape.
+     *
+     * Unwraps v0.8 `children: {explicitList: [...]}` arrays and emits a diagnostic for unsupported
+     * `children: {template: {...}}` bindings.
      * @param {Object} raw
      * @param {String} [defaultCatalogId]
+     * @param {Object[]|null} [diagnostics=null]
+     * @param {Number} [line=1]
      * @returns {Object|null}
      */
-    normalizeComponent(raw, defaultCatalogId=CATALOG_BASIC) {
+    normalizeComponent(raw, defaultCatalogId=CATALOG_BASIC, diagnostics=null, line=1) {
         if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !raw.id.trim()) {
             return null
         }
+
+        const normalizeChildren = (props, componentId) => {
+            const rawChildren = props.children;
+
+            if (rawChildren && typeof rawChildren === 'object' && !Array.isArray(rawChildren)) {
+                if (Array.isArray(rawChildren.explicitList)) {
+                    props.children = rawChildren.explicitList.filter(item => typeof item === 'string')
+                } else if (Object.hasOwn(rawChildren, 'template')) {
+                    props.children = [];
+                    diagnostics?.push({
+                        line,
+                        message: `Unsupported v0.8 children.template on component '${componentId}'`
+                    })
+                } else {
+                    props.children = []
+                }
+            }
+
+            return props
+        };
 
         if (typeof raw.component === 'string') {
             const {id, component, catalogId, '@catalogId': atCatalogId, ...props} = raw;
@@ -209,7 +417,7 @@ class A2uiProtocol extends Base {
             return {
                 catalogId: atCatalogId || catalogId || defaultCatalogId,
                 id,
-                props,
+                props    : normalizeChildren(props, id),
                 type     : component
             }
         }
@@ -230,8 +438,8 @@ class A2uiProtocol extends Base {
 
             return {
                 catalogId,
-                id: raw.id,
-                props,
+                id   : raw.id,
+                props: normalizeChildren(props, raw.id),
                 type
             }
         }
@@ -294,14 +502,21 @@ class A2uiProtocol extends Base {
         }
 
         if (matchedKey === 'updateComponents' || matchedKey === 'surfaceUpdate') {
-            const list       = Array.isArray(payload.components) ? payload.components : [];
-            const components = list
-                .map(item => me.normalizeComponent(item, payload['@catalogId'] || payload.catalogId || CATALOG_BASIC))
+            const itemDiagnostics = [];
+            const list            = Array.isArray(payload.components) ? payload.components : [];
+            const components      = list
+                .map(item => me.normalizeComponent(
+                    item,
+                    payload['@catalogId'] || payload.catalogId || CATALOG_BASIC,
+                    itemDiagnostics,
+                    line
+                ))
                 .filter(Boolean);
 
             return {
-                diagnostic: null,
-                envelope  : {
+                diagnostic : itemDiagnostics[0] || null,
+                diagnostics: itemDiagnostics,
+                envelope   : {
                     components,
                     kind: 'updateComponents',
                     surfaceId,
@@ -311,14 +526,25 @@ class A2uiProtocol extends Base {
         }
 
         if (matchedKey === 'updateDataModel' || matchedKey === 'dataModelUpdate') {
-            const path  = typeof payload.path === 'string' ? payload.path : '/';
+            const itemDiagnostics = [];
+            const path            = typeof payload.path === 'string' ? payload.path : '';
+            const pointerCheck    = me.validatePointer(path);
+
+            if (!pointerCheck.ok) {
+                return {
+                    diagnostic: {line, message: pointerCheck.reason, raw},
+                    envelope  : null
+                }
+            }
+
             const value = matchedKey === 'dataModelUpdate' && Array.isArray(payload.contents)
-                ? me.convertV08Contents(payload.contents)
+                ? me.convertV08Contents(payload.contents, 0, itemDiagnostics, line)
                 : payload.value;
 
             return {
-                diagnostic: null,
-                envelope  : {
+                diagnostic : itemDiagnostics[0] || null,
+                diagnostics: itemDiagnostics,
+                envelope   : {
                     kind : 'updateDataModel',
                     path,
                     surfaceId,
@@ -348,20 +574,23 @@ class A2uiProtocol extends Base {
             diagnostics = [],
             envelopes   = [];
 
-        if (Array.isArray(input)) {
-            input.forEach((item, index) => {
-                const {diagnostic, envelope} = me.normalizeEnvelope(item, index + 1);
-                diagnostic && diagnostics.push(diagnostic);
-                envelope   && envelopes.push(envelope)
-            });
+        const collectOutcome = (outcome) => {
+            if (Array.isArray(outcome.diagnostics) && outcome.diagnostics.length > 0) {
+                diagnostics.push(...outcome.diagnostics)
+            } else if (outcome.diagnostic) {
+                diagnostics.push(outcome.diagnostic)
+            }
 
+            outcome.envelope && envelopes.push(outcome.envelope)
+        };
+
+        if (Array.isArray(input)) {
+            input.forEach((item, index) => collectOutcome(me.normalizeEnvelope(item, index + 1)));
             return {diagnostics, envelopes}
         }
 
         if (input && typeof input === 'object') {
-            const {diagnostic, envelope} = me.normalizeEnvelope(input, 1);
-            diagnostic && diagnostics.push(diagnostic);
-            envelope   && envelopes.push(envelope);
+            collectOutcome(me.normalizeEnvelope(input, 1));
             return {diagnostics, envelopes}
         }
 
@@ -392,34 +621,21 @@ class A2uiProtocol extends Base {
                 return
             }
 
-            const {diagnostic, envelope} = me.normalizeEnvelope(parsed, index + 1);
-            diagnostic && diagnostics.push(diagnostic);
-            envelope   && envelopes.push(envelope)
+            collectOutcome(me.normalizeEnvelope(parsed, index + 1))
         });
 
         return {diagnostics, envelopes}
     }
 
     /**
-     * @summary Splits an RFC 6901 pointer into unescaped reference tokens; returns `null` if invalid.
+     * @summary Splits an RFC 6901 pointer into unescaped reference tokens; returns `null` if invalid or forbidden.
      * @param {String} pointer
      * @returns {String[]|null}
      * @protected
      */
     parsePointerTokens(pointer) {
-        if (typeof pointer !== 'string') {
-            return null
-        }
-
-        if (pointer === '' || pointer === '/') {
-            return []
-        }
-
-        if (!pointer.startsWith('/')) {
-            return null
-        }
-
-        return pointer.slice(1).split('/').map(token => this.unescapePointerToken(token))
+        const result = this.validatePointer(pointer);
+        return result.ok ? result.tokens : null
     }
 
     /**
@@ -429,8 +645,8 @@ class A2uiProtocol extends Base {
      * @returns {Boolean}
      */
     pointerIntersects(mutatedPath, bindingPath) {
-        const a = mutatedPath === '/' ? '' : (mutatedPath || '');
-        const b = bindingPath === '/' ? '' : (bindingPath || '');
+        const a = mutatedPath ?? '';
+        const b = bindingPath ?? '';
 
         if (a === '' || b === '' || a === b) {
             return true
@@ -482,7 +698,11 @@ class A2uiProtocol extends Base {
         const pathRef = me.readPathReference(value);
 
         if (pathRef !== null) {
-            const fullPath = pathRef.startsWith('/') ? pathRef : `${scopePath}/${pathRef}`.replace(/\/+/g, '/');
+            const fullPath = pathRef === ''
+                ? scopePath
+                : pathRef.startsWith('/')
+                    ? pathRef
+                    : `${scopePath}/${pathRef}`;
             const resolved = me.getPointer(dataModel, fullPath);
             return resolved !== undefined ? resolved : (value.fallback ?? value.literalString ?? undefined)
         }
@@ -506,7 +726,9 @@ class A2uiProtocol extends Base {
             const resolvedArgs = {};
 
             Object.entries(rawArgs).forEach(([key, argVal]) => {
-                resolvedArgs[key] = me.resolveValue(argVal, dataModel, scopePath)
+                if (!PROTO_CHAIN_KEYS.has(key)) {
+                    resolvedArgs[key] = me.resolveValue(argVal, dataModel, scopePath)
+                }
             });
 
             return me.evaluateCall(callName, resolvedArgs)
@@ -515,7 +737,9 @@ class A2uiProtocol extends Base {
         const out = {};
 
         Object.entries(value).forEach(([key, entry]) => {
-            out[key] = me.resolveValue(entry, dataModel, scopePath)
+            if (!PROTO_CHAIN_KEYS.has(key)) {
+                out[key] = me.resolveValue(entry, dataModel, scopePath)
+            }
         });
 
         return out
@@ -529,43 +753,7 @@ class A2uiProtocol extends Base {
      * @returns {*}
      */
     setPointer(data, pointer, value) {
-        const tokens = this.parsePointerTokens(pointer);
-
-        if (tokens === null) {
-            return data
-        }
-
-        if (tokens.length === 0) {
-            return value === undefined ? {} : structuredClone(value)
-        }
-
-        const root   = data && typeof data === 'object' ? structuredClone(data) : {};
-        let   cursor = root;
-
-        for (let i = 0; i < tokens.length - 1; i++) {
-            const token     = tokens[i];
-            const nextToken = tokens[i + 1];
-
-            if (!cursor[token] || typeof cursor[token] !== 'object') {
-                cursor[token] = /^\d+$/.test(nextToken) ? [] : {}
-            }
-
-            cursor = cursor[token]
-        }
-
-        const leaf = tokens[tokens.length - 1];
-
-        if (value === undefined) {
-            if (Array.isArray(cursor)) {
-                cursor.splice(Number(leaf), 1)
-            } else {
-                delete cursor[leaf]
-            }
-        } else {
-            cursor[leaf] = structuredClone(value)
-        }
-
-        return root
+        return this.mutatePointer(data, pointer, value).data
     }
 
     /**
@@ -575,6 +763,36 @@ class A2uiProtocol extends Base {
      */
     unescapePointerToken(token) {
         return String(token).replace(/~1/g, '/').replace(/~0/g, '~')
+    }
+
+    /**
+     * @summary Validates an RFC 6901 pointer and returns its unescaped tokens or a refusal reason.
+     * @param {String} pointer
+     * @returns {Object}
+     * @protected
+     */
+    validatePointer(pointer) {
+        if (typeof pointer !== 'string') {
+            return {ok: false, reason: 'JSON Pointer must be a string'}
+        }
+
+        if (pointer === '') {
+            return {ok: true, tokens: []}
+        }
+
+        if (!pointer.startsWith('/')) {
+            return {ok: false, reason: `Invalid RFC 6901 pointer '${pointer}' (must be '' or start with '/')`}
+        }
+
+        const tokens = pointer.slice(1).split('/').map(token => this.unescapePointerToken(token));
+
+        for (const token of tokens) {
+            if (PROTO_CHAIN_KEYS.has(token)) {
+                return {ok: false, reason: `Forbidden prototype-chain token '${token}' in pointer '${pointer}'`}
+            }
+        }
+
+        return {ok: true, tokens}
     }
 }
 

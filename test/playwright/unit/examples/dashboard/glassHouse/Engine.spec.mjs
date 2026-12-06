@@ -15,11 +15,13 @@ setup({
 });
 
 import {execFileSync}     from 'node:child_process';
+import * as acorn         from 'acorn';
 import {test, expect}     from '@playwright/test';
 import Neo                from '../../../../../../src/Neo.mjs';
 import * as core          from '../../../../../../src/core/_export.mjs';
 import AiClient           from '../../../../../../src/ai/Client.mjs';
 import Container          from '../../../../../../src/container/Base.mjs';
+import GridRow            from '../../../../../../src/grid/Row.mjs';
 import A2uiProtocol       from '../../../../../../examples/dashboard/glassHouse/engine/A2uiProtocol.mjs';
 import ArtifactCodec      from '../../../../../../examples/dashboard/glassHouse/engine/ArtifactCodec.mjs';
 import PossessionKernel   from '../../../../../../examples/dashboard/glassHouse/engine/PossessionKernel.mjs';
@@ -80,10 +82,7 @@ test.describe('Glass House Engine (#23508)', () => {
     });
 
     test.afterEach(() => {
-        kernel?.releaseAllLocks();
-        Object.values(PossessionScenario.WRITERS).forEach(({agentId, sessionId}) => {
-            AiClient.transactionService?.clear?.({id: {agentId, sessionId}})
-        });
+        kernel?.destroy();
         projector?.destroy();
         hostContainer?.destroy(true)
     });
@@ -360,7 +359,7 @@ test.describe('Glass House Engine (#23508)', () => {
         });
 
         expect(source).toContain('export default Neo.setupClass(OpsSurface);');
-        expect(source).toContain("className: 'DemoApp.view.OpsSurface'");
+        expect(source).toContain('className: "DemoApp.view.OpsSurface"');
         expect(source).toContain("import Grid from 'neo.mjs/src/grid/Container.mjs';");
         expect(source).toContain("import StatusBadge from 'neo.mjs/src/component/StatusBadge.mjs';");
 
@@ -369,5 +368,260 @@ test.describe('Glass House Engine (#23508)', () => {
             input: source,
             stdio: ['pipe', 'pipe', 'pipe']
         })
+    });
+
+    test('enforces RFC 6901 §4 ("", "/", "-", strict array indices) and blocks prototype-chain pollution + unbounded v0.8 nesting', () => {
+        // RFC 6901 §4: "" addresses whole document; "/" addresses the "" key
+        const doc = {'': 'empty-key-value', items: ['a', 'b'], nested: {count: 1}};
+        expect(protocol.getPointer(doc, '')).toBe(doc);
+        expect(protocol.getPointer(doc, '/')).toBe('empty-key-value');
+
+        const setEmptyKey = protocol.mutatePointer(doc, '/', 'replaced-empty');
+        expect(setEmptyKey.ok).toBe(true);
+        expect(setEmptyKey.data['']).toBe('replaced-empty');
+        expect(setEmptyKey.data.nested.count).toBe(1);
+
+        // "-" appends on set and refuses on delete without splicing index 0
+        const appended = protocol.mutatePointer(doc, '/items/-', 'c');
+        expect(appended.ok).toBe(true);
+        expect(appended.data.items).toEqual(['a', 'b', 'c']);
+        expect(Object.hasOwn(appended.data.items, '-')).toBe(false);
+
+        const badDashDelete = protocol.mutatePointer(doc, '/items/-', undefined);
+        expect(badDashDelete.ok).toBe(false);
+        expect(badDashDelete.diagnostic).toBeTruthy();
+        expect(badDashDelete.data.items).toEqual(['a', 'b']);
+
+        // Invalid array index tokens ("01", "foo", "-1") fail cleanly
+        for (const bad of ['/items/01', '/items/foo', '/items/-1']) {
+            expect(protocol.getPointer(doc, bad)).toBeUndefined();
+            const badSet = protocol.mutatePointer(doc, bad, 'x');
+            expect(badSet.ok).toBe(false);
+            expect(badSet.diagnostic).toBeTruthy();
+            expect(badSet.data.items).toEqual(['a', 'b'])
+        }
+
+        // Valid index deletion splices exact slot
+        const delZero = protocol.mutatePointer(doc, '/items/0', undefined);
+        expect(delZero.ok).toBe(true);
+        expect(delZero.data.items).toEqual(['b']);
+
+        // Prototype-chain set and delete through parseJsonl + direct mutatePointer leave Object.prototype untouched
+        expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false);
+        const setProto = protocol.mutatePointer({}, '/__proto__/polluted', 'pwn');
+        expect(setProto.ok).toBe(false);
+        expect(setProto.diagnostic).toBeTruthy();
+        expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false);
+
+        const delProto = protocol.mutatePointer({}, '/__proto__/toString', undefined);
+        expect(delProto.ok).toBe(false);
+        expect(delProto.diagnostic).toBeTruthy();
+        expect(typeof ({}).toString).toBe('function');
+
+        expect(protocol.getPointer({}, '/toString')).toBeUndefined();
+        expect(protocol.getPointer({}, '/constructor/prototype')).toBeUndefined();
+        expect(protocol.resolveValue({'@path': '/toString'}, {})).toBeUndefined();
+
+        const protoStream = projector.applyJsonl([
+            {version: '1.0', createSurface: {root: 'root', surfaceId: 'sec'}},
+            {version: '1.0', updateDataModel: {path: '/__proto__/polluted', surfaceId: 'sec', value: 'yes'}}
+        ]);
+        expect(protoStream.diagnostics.length).toBeGreaterThanOrEqual(1);
+        expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false);
+
+        // Deeply nested v0.8 contents emits a diagnostic instead of throwing RangeError
+        let deep = [{key: 'leaf', valueString: 'end'}];
+        for (let i = 0; i < 80; i++) {
+            deep = [{key: `lvl${i}`, valueMap: deep}]
+        }
+        const deepParsed = protocol.parseJsonl({
+            dataModelUpdate: {contents: deep, path: '/deep', surfaceId: 'sec'}
+        });
+        expect(deepParsed.diagnostics.length).toBeGreaterThanOrEqual(1);
+        expect(deepParsed.diagnostics[0].message).toContain('max depth')
+    });
+
+    test('prevents ESM comment/literal injection in ArtifactCodec and escapes markup in projected Grid cells', () => {
+        // Adversarial surfaceId with "*/" and className with "'" still parse to 1 class + 1 default export
+        const adversarialSource = ArtifactCodec.exportNeoModule({
+            components: [{id: 'root', props: {text: 'safe */ literal'}, type: 'Text'}],
+            rootId    : 'root',
+            surfaceId : 'evil */ globalThis.__injected = true; /*'
+        }, {
+            className : "Bad'; globalThis.__injected = true; //",
+            symbolName: 'SafeExport'
+        });
+
+        const ast            = acorn.parse(adversarialSource, {ecmaVersion: 'latest', sourceType: 'module'});
+        const nonImportNodes = ast.body.filter(node => node.type !== 'ImportDeclaration');
+
+        expect(nonImportNodes.map(node => node.type)).toEqual(['ClassDeclaration', 'ExportDefaultDeclaration']);
+        expect(adversarialSource).not.toContain("className: 'Bad'");
+        execFileSync(process.execPath, ['--input-type=module', '--check'], {
+            input: adversarialSource,
+            stdio: ['pipe', 'pipe', 'pipe']
+        });
+
+        // Markup-bearing Grid row values reach the rendered GridRow cell VDOM escaped,
+        // and untrusted stream-supplied column `renderer` configs are stripped.
+        const unclosedXss = '<img src=x onerror=alert(1)';
+        const fullXss     = '<img src=x onerror=alert(1)>';
+        const entityText  = 'a > b & c < d';
+        projector.applyJsonl([
+            {version: '1.0', createSurface: {root: 'root', surfaceId: 'xss'}},
+            {version: '1.0', updateDataModel: {path: '', surfaceId: 'xss', value: {rows: [{id: 'r1', latencyMs: 10, region: 'eu', service: unclosedXss, status: entityText}]}}},
+            {
+                version         : '1.0',
+                updateComponents: {
+                    surfaceId : 'xss',
+                    components: [{
+                        '@catalogId': 'neo',
+                        columns     : [
+                            {dataField: 'service', renderer: 'rawBypass', text: 'Service'},
+                            {dataField: 'status',  renderer: 'rawBypass', text: 'Status'}
+                        ],
+                        component: 'Grid',
+                        id       : 'root',
+                        rows     : {'@path': '/rows'}
+                    }]
+                }
+            }
+        ]);
+
+        const grid   = projector.getComponent('xss', 'root');
+        const record = grid.store.getAt(0);
+        expect(record.get('service')).toBe(unclosedXss);
+        expect(grid.columns.get('service').renderer({value: fullXss})).toBe('&lt;img src=x onerror=alert(1)&gt;');
+        grid.body.columnPositions.add([
+            {dataField: 'service', width: 160, x: 0},
+            {dataField: 'status',  width: 160, x: 160}
+        ]);
+        grid.body.cellPoolSize   = 4;
+        grid.body.mountedColumns = [0, 1];
+
+        const row = Neo.create(GridRow, {
+            appName,
+            parentId: grid.body.id,
+            record,
+            rowIndex: 0
+        });
+
+        row.createVdom(true, true);
+
+        const serviceCell = row.vdom.cn.find(node => node?.data?.field === 'service');
+        const statusCell  = row.vdom.cn.find(node => node?.data?.field === 'status');
+        expect(serviceCell).toBeTruthy();
+        expect(serviceCell.html).toBe('&lt;img src=x onerror=alert(1)');
+        expect(serviceCell.html).not.toContain('<img');
+        expect(statusCell).toBeTruthy();
+        expect(statusCell.html).toBe('a &gt; b &amp; c &lt; d');
+        row.destroy()
+    });
+
+    test('PossessionKernel halts on refused begin_transaction and destroy() releases leases and sweeps transactions', async () => {
+        projector.applyJsonl(PossessionScenario.createInitialEnvelopes({
+            rows     : PossessionScenario.createTelemetryRows(4),
+            surfaceId: 'tx'
+        }));
+
+        const headlineId = `${projector.idPrefix}-tx-headline`;
+        const headline   = projector.getComponent('tx', 'headline');
+
+        // Pre-open a transaction for 'gpt' so a second begin_transaction is refused with {opened: false}
+        const firstBegin = await kernel.executeRpc('gpt', 'begin_transaction', {name: 'already-open'});
+        expect(firstBegin.ok).toBe(true);
+        expect(firstBegin.result.opened).toBe(true);
+
+        const refused = await kernel.runTransaction('gpt', 'nested-second', [{
+            method: 'set_instance_properties',
+            params: {id: headlineId, properties: {text: 'MUST NOT EXECUTE'}}
+        }]);
+
+        expect(refused.committed).toBe(false);
+        expect(refused.opEntries).toHaveLength(0);
+        expect(headline.text).toBe('Live Telemetry Control Surface');
+
+        // Abort open tx, run a committed tx + hold lock, then verify kernel.destroy() releases leases & sweeps stacks
+        await kernel.executeRpc('gpt', 'abort_transaction', {});
+        const committed = await kernel.runTransaction('gpt', 'real-tx', [{
+            method: 'set_instance_properties',
+            params: {id: headlineId, properties: {text: 'Committed text'}}
+        }], {releaseAfter: false});
+
+        expect(committed.committed).toBe(true);
+        expect(kernel.getHeldLocks().some(lock => lock.agentId === 'gpt')).toBe(true);
+        expect((await kernel.listTransactions('gpt')).committed).toHaveLength(1);
+
+        kernel.destroy();
+
+        expect(kernel.getHeldLocks().some(lock => lock.agentId === 'gpt')).toBe(false);
+        const gptWriter  = PossessionScenario.WRITERS.gpt;
+        const afterStack = AiClient.transactionService.stackOf({id: {agentId: gptWriter.agentId, sessionId: gptWriter.sessionId}});
+        expect(afterStack.open).toBeNull();
+        expect(afterStack.committed).toHaveLength(0)
+    });
+
+    test('projector removes dropped children, forgets destroyed descendants on type change, destroys detached instances, and unwraps v0.8 children', () => {
+        // v0.8 explicitList projects real children; template emits diagnostic
+        const v08 = projector.applyJsonl([
+            {beginRendering: {root: 'v08-root', surfaceId: 'v08'}},
+            {
+                surfaceUpdate: {
+                    surfaceId : 'v08',
+                    components: [
+                        {id: 'v08-root',  component: {Column: {children: {explicitList: ['v08-child', 'v08-tpl']}}}},
+                        {id: 'v08-child', component: {Text: {text: {literalString: 'Inside v0.8 column'}}}},
+                        {id: 'v08-tpl',   component: {Column: {children: {template: {componentId: 'item', dataBinding: '/items'}}}}}
+                    ]
+                }
+            }
+        ]);
+
+        expect(v08.diagnostics.some(d => d.message.includes('children.template'))).toBe(true);
+        const v08Root  = projector.getComponent('v08', 'v08-root');
+        const v08Child = projector.getComponent('v08', 'v08-child');
+        expect(v08Root.items).toContain(v08Child);
+        expect(v08Child.text).toBe('Inside v0.8 column');
+
+        // Dropping a child removes it from parent container items
+        projector.applyJsonl({
+            version         : '1.0',
+            updateComponents: {
+                surfaceId : 'v08',
+                components: [{children: ['v08-child'], component: 'Column', id: 'v08-root'}]
+            }
+        });
+        const v08Tpl = projector.getComponent('v08', 'v08-tpl');
+        expect(v08Root.items).toEqual([v08Child]);
+        expect(v08Root.items).not.toContain(v08Tpl);
+
+        // Type change destroys old subtree and forgets former descendants so later updates never touch destroyed instances
+        projector.applyJsonl({
+            version         : '1.0',
+            updateComponents: {
+                surfaceId : 'v08',
+                components: [{component: 'Text', id: 'v08-root', text: 'Replaced root'}]
+            }
+        });
+        expect(v08Root.isDestroyed).toBe(true);
+        expect(v08Child.isDestroyed).toBe(true);
+        expect(projector.getComponent('v08', 'v08-child')).toBeNull();
+
+        // Updating data model / former descendant does not throw or touch destroyed v08Child
+        expect(() => projector.applyJsonl({
+            version         : '1.0',
+            updateComponents: {
+                surfaceId : 'v08',
+                components: [{component: 'Text', id: 'v08-child', text: 'Fresh instance'}]
+            }
+        })).not.toThrow();
+        const freshChild = projector.getComponent('v08', 'v08-child');
+        expect(freshChild).not.toBe(v08Child);
+        expect(freshChild.isDestroyed).toBeFalsy();
+
+        // deleteSurface destroys even unattached/detached instances (v08Tpl and freshChild)
+        projector.applyEnvelope({kind: 'deleteSurface', surfaceId: 'v08'});
+        expect(v08Tpl.isDestroyed).toBe(true);
+        expect(freshChild.isDestroyed).toBe(true)
     })
 });

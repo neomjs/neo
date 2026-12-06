@@ -11,13 +11,15 @@ import Sparkline     from '../../../../src/component/Sparkline.mjs';
 import StateProvider from '../../../../src/state/Provider.mjs';
 import StatusBadge   from '../../../../src/component/StatusBadge.mjs';
 import Store         from '../../../../src/data/Store.mjs';
+import StringUtil    from '../../../../src/util/String.mjs';
 import SurfaceRecord from './SurfaceRecord.mjs';
 import TabContainer  from '../../../../src/tab/Container.mjs';
 import TextField     from '../../../../src/form/field/Text.mjs';
 
 const
-    CONTAINER_TYPES = new Set(['Card', 'Column', 'Row', 'Tabs']),
-    STATUS_STATES   = new Set(['alert', 'error', 'info', 'neutral', 'success']);
+    CONTAINER_TYPES  = new Set(['Card', 'Column', 'Row', 'Tabs']),
+    SAFE_COLUMN_KEYS = new Set(['cellAlign', 'dataField', 'flex', 'maxWidth', 'minWidth', 'sortable', 'text', 'width']),
+    STATUS_STATES    = new Set(['alert', 'error', 'info', 'neutral', 'success']);
 
 /**
  * @summary Projects A2UI 1.0 Basic Catalog and Neo Enterprise Catalog (`@catalogId: 'neo'`) envelopes
@@ -61,6 +63,16 @@ class SurfaceProjector extends Base {
          * @member {Neo.examples.dashboard.glassHouse.engine.A2uiProtocol|null} protocol=null
          */
         protocol: null
+    }
+
+    /**
+     * @summary Escapes grid cell values to plain HTML-safe text so untrusted stream rows never inject markup.
+     * @param {Object} data
+     * @param {*} data.value
+     * @returns {String}
+     */
+    static escapeCellRenderer({value}) {
+        return value === null || value === undefined ? '' : StringUtil.escapeHtml(String(value))
     }
 
     /**
@@ -117,6 +129,12 @@ class SurfaceProjector extends Base {
         let me                       = this,
             {diagnostics, envelopes} = me.protocol.parseJsonl(input),
             results                  = envelopes.map(envelope => me.applyEnvelope(envelope));
+
+        results.forEach(item => {
+            if (item?.diagnostic) {
+                diagnostics.push(item.diagnostic)
+            }
+        });
 
         return {
             appliedCount: results.filter(item => item.applied).length,
@@ -338,7 +356,7 @@ class SurfaceProjector extends Base {
                 if (props.stepSize !== undefined) numCfg.stepSize = props.stepSize;
 
                 // Opt into localized NumberField formatting only when supported by the loaded Engine build.
-                if (props.useLocalizedFormat && Object.hasOwn(NumberField.config, 'useLocalizedFormat_')) {
+                if (props.useLocalizedFormat && Object.hasOwn(NumberField.config, 'useLocalizedFormat')) {
                     numCfg.useLocalizedFormat = true;
                     if (props.locale) {
                         numCfg.locale = props.locale
@@ -378,13 +396,27 @@ class SurfaceProjector extends Base {
                     store.data = rowData
                 }
 
+                const sanitizeColumn = col => {
+                    const clean = {renderer: SurfaceProjector.escapeCellRenderer};
+
+                    if (col && typeof col === 'object') {
+                        Object.entries(col).forEach(([key, val]) => {
+                            if (SAFE_COLUMN_KEYS.has(key)) {
+                                clean[key] = val
+                            }
+                        })
+                    }
+
+                    return clean
+                };
+
                 const columns = Array.isArray(props.columns) && props.columns.length > 0
-                    ? props.columns.map(col => ({...col}))
+                    ? props.columns.map(sanitizeColumn)
                     : [
-                        {dataField: 'service',   text: 'Service'},
-                        {dataField: 'region',    text: 'Region'},
-                        {dataField: 'latencyMs', text: 'Latency (ms)'},
-                        {dataField: 'status',    text: 'Status'}
+                        {dataField: 'service',   renderer: SurfaceProjector.escapeCellRenderer, text: 'Service'},
+                        {dataField: 'region',    renderer: SurfaceProjector.escapeCellRenderer, text: 'Region'},
+                        {dataField: 'latencyMs', renderer: SurfaceProjector.escapeCellRenderer, text: 'Latency (ms)'},
+                        {dataField: 'status',    renderer: SurfaceProjector.escapeCellRenderer, text: 'Status'}
                     ];
 
                 const gridCfg = {
@@ -523,7 +555,46 @@ class SurfaceProjector extends Base {
     }
 
     /**
-     * @summary Handles `deleteSurface`, destroying all child components, stores, and the state provider.
+     * @summary Forgets `instance` and all live descendant instances from `surface` tracking maps before destruction.
+     * @param {Object} surface
+     * @param {Neo.component.Base} instance
+     * @protected
+     */
+    forgetSubtreeInstances(surface, instance) {
+        const doomedNeoIds = new Set();
+
+        const walk = node => {
+            if (!node) {
+                return
+            }
+
+            if (node.id) {
+                doomedNeoIds.add(node.id)
+            }
+
+            if (Array.isArray(node.items)) {
+                node.items.forEach(walk)
+            }
+        };
+
+        walk(instance);
+
+        [...surface.instances.entries()].forEach(([a2uiId, tracked]) => {
+            if (tracked === instance || doomedNeoIds.has(tracked?.id)) {
+                surface.instances.delete(a2uiId);
+                surface.types.delete(a2uiId);
+
+                const store = surface.stores.get(a2uiId);
+                if (store) {
+                    !store.isDestroyed && store.destroy();
+                    surface.stores.delete(a2uiId)
+                }
+            }
+        })
+    }
+
+    /**
+     * @summary Handles `deleteSurface`, destroying all tracked components (attached or detached), stores, and the state provider.
      * @param {Object} envelope
      * @returns {Object}
      * @protected
@@ -538,16 +609,26 @@ class SurfaceProjector extends Base {
 
         me.surfaces.delete(envelope.surfaceId);
 
-        surface.stores.forEach(store => store.destroy());
+        surface.stores.forEach(store => !store.isDestroyed && store.destroy());
         surface.stores.clear();
 
         if (me.hostContainer && surface.surfaceContainer && me.hostContainer.items?.includes(surface.surfaceContainer)) {
             me.hostContainer.remove(surface.surfaceContainer, true)
-        } else {
-            surface.surfaceContainer?.destroy(true)
+        } else if (surface.surfaceContainer && !surface.surfaceContainer.isDestroyed) {
+            surface.surfaceContainer.destroy(true)
         }
 
-        surface.stateProvider?.destroy?.();
+        surface.instances.forEach(inst => {
+            if (inst && !inst.isDestroyed) {
+                inst.destroy(true)
+            }
+        });
+        surface.instances.clear();
+        surface.types.clear();
+        surface.definitions.clear();
+        surface.bindings.clear();
+
+        surface.stateProvider && !surface.stateProvider.isDestroyed && surface.stateProvider.destroy();
 
         return {applied: true, deleted: true, surfaceId: envelope.surfaceId}
     }
@@ -585,7 +666,7 @@ class SurfaceProjector extends Base {
             surface.bindings.set(def.id, me.protocol.collectBindingPaths(merged.props));
 
             const existing = surface.instances.get(def.id);
-            const sameType = existing && surface.types.get(def.id) === merged.type;
+            const sameType = existing && !existing.isDestroyed && surface.types.get(def.id) === merged.type;
 
             if (sameType) {
                 const {config} = me.buildComponentSpec(surface, merged, true);
@@ -599,7 +680,13 @@ class SurfaceProjector extends Base {
                 updated.push(def.id)
             } else {
                 if (existing) {
-                    existing.destroy(true)
+                    const parentContainer = existing.parentId ? Neo.getComponent(existing.parentId) : null;
+                    if (parentContainer && !parentContainer.isDestroyed && typeof parentContainer.remove === 'function') {
+                        parentContainer.remove(existing, false)
+                    }
+
+                    me.forgetSubtreeInstances(surface, existing);
+                    !existing.isDestroyed && existing.destroy(true)
                 }
 
                 const {config, module} = me.buildComponentSpec(surface, merged, false);
@@ -639,9 +726,19 @@ class SurfaceProjector extends Base {
             })
         }
 
-        const surface = me.surfaces.get(envelope.surfaceId);
+        const surface  = me.surfaces.get(envelope.surfaceId);
+        const mutation = me.protocol.mutatePointer(surface.dataModel, envelope.path, envelope.value);
 
-        surface.dataModel = me.protocol.setPointer(surface.dataModel, envelope.path, envelope.value);
+        if (!mutation.ok) {
+            return {
+                applied   : false,
+                diagnostic: mutation.diagnostic,
+                path      : envelope.path,
+                surfaceId : envelope.surfaceId
+            }
+        }
+
+        surface.dataModel = mutation.data;
         surface.stateProvider.setData(structuredClone(surface.dataModel));
 
         const refreshed = [];
@@ -655,7 +752,7 @@ class SurfaceProjector extends Base {
 
             const existing = surface.instances.get(a2uiId);
 
-            if (!existing) {
+            if (!existing || existing.isDestroyed) {
                 return
             }
 
@@ -686,14 +783,28 @@ class SurfaceProjector extends Base {
             const parent   = surface.instances.get(a2uiId);
             const children = Array.isArray(def.props.children) ? def.props.children : [];
 
-            if (!parent || typeof parent.add !== 'function') {
+            if (!parent || parent.isDestroyed || typeof parent.add !== 'function') {
                 return
+            }
+
+            const desiredInstances = new Set(
+                children
+                    .map(childId => surface.instances.get(childId))
+                    .filter(child => child && !child.isDestroyed)
+            );
+
+            if (Array.isArray(parent.items) && typeof parent.remove === 'function') {
+                [...parent.items].forEach(existingChild => {
+                    if (!desiredInstances.has(existingChild)) {
+                        parent.remove(existingChild, false)
+                    }
+                })
             }
 
             children.forEach(childId => {
                 const child = surface.instances.get(childId);
 
-                if (child && child.parentId !== parent.id) {
+                if (child && !child.isDestroyed && child.parentId !== parent.id) {
                     parent.add(child)
                 }
             })
@@ -701,7 +812,15 @@ class SurfaceProjector extends Base {
 
         const rootInstance = surface.instances.get(surface.rootId);
 
-        if (rootInstance && rootInstance.parentId !== surface.surfaceContainer.id) {
+        if (Array.isArray(surface.surfaceContainer?.items) && typeof surface.surfaceContainer.remove === 'function') {
+            [...surface.surfaceContainer.items].forEach(existingRoot => {
+                if (existingRoot !== rootInstance) {
+                    surface.surfaceContainer.remove(existingRoot, false)
+                }
+            })
+        }
+
+        if (rootInstance && !rootInstance.isDestroyed && rootInstance.parentId !== surface.surfaceContainer.id) {
             surface.surfaceContainer.add(rootInstance)
         }
     }

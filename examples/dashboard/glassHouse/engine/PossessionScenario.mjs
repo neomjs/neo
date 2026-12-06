@@ -211,7 +211,7 @@ class PossessionScenario extends Base {
             {
                 version        : '1.0',
                 updateDataModel: {
-                    path : '/',
+                    path : '',
                     surfaceId,
                     value: {
                         controls: {

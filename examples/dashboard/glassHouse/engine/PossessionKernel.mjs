@@ -70,6 +70,25 @@ class PossessionKernel extends Base {
     }
 
     /**
+     * @summary Releases all writer `WriteGuard` leases and sweeps every configured writer's
+     * `TransactionService` undo stack on the borrowed `Neo.ai.Client` singleton.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        me.releaseAllLocks();
+
+        Object.values(me.writers || {}).forEach(writer => {
+            me.aiClient?.transactionService?.sweep?.({
+                id: {agentId: writer.agentId, sessionId: writer.sessionId}
+            })
+        });
+
+        super.destroy(...args)
+    }
+
+    /**
      * @summary Executes one real Neural Link JSON-RPC request under `writerKey`'s `{agentId, sessionId}` context.
      *
      * Never swallows unexpected shapes silently; when `WriteGuard` denies an overlapping write, returns
@@ -296,8 +315,15 @@ class PossessionKernel extends Base {
             opEntries  = [],
             failed     = false;
 
-        if (!beginEntry.ok) {
-            return {committed: false, error: beginEntry.error, name, opEntries, writerKey}
+        if (!beginEntry.ok || beginEntry.result?.opened !== true) {
+            return {
+                committed: false,
+                error    : beginEntry.error || beginEntry.result?.reason || 'begin-refused',
+                name,
+                opEntries,
+                reason   : beginEntry.result?.reason || null,
+                writerKey
+            }
         }
 
         for (const op of ops) {
