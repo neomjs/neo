@@ -1,122 +1,98 @@
 import {expect, test} from '../../fixtures.mjs';
 
-/**
- * @summary Pins the Gantt bar tooltip: hovering a bar shows the task's title, start and end; a milestone shows
- * its single date; focus shows the same content; leaving hides it; `barTooltip: false` suppresses it entirely.
- */
 const
-    URL    = '/examples/gantt/basic/index.html',
-    THEMES = ['neo-theme-neo-light', 'neo-theme-neo-dark'];
+    url    = '/examples/gantt/basic/index.html',
+    themes = ['neo-theme-neo-light', 'neo-theme-neo-dark'];
 
 /**
- * Waits for the Neo App Worker to be ready, sets the theme, and returns the first visible bar's eventId.
- * @param {import('@playwright/test').Page} page
- * @param {String} theme
- * @returns {Promise<String>} eventId of the first bar
+ * @summary Opens the editable Gantt example and returns its live chart.
  */
-async function arrange(page, theme) {
-    await expect.poll(() => page.workers().some(w => w.url().includes('worker/App'))).toBe(true);
+async function arrange({page, neuralLink}, theme=themes[0]) {
+    await page.goto(url);
+    await expect(page.getByText('Edits stay on this device')).toBeVisible();
 
-    return page.workers().find(w => w.url().includes('worker/App')).evaluate(theme => {
-        const items = [...globalThis.Neo.manager.Instance.items.values()];
-        items.filter(i => /Viewport$/.test(i.className)).forEach(v => { v.theme = theme });
-        return null
-    }, theme)
+    const
+        app        = await neuralLink.connectToApp('GanttBasic'),
+        [viewport] = await app.findInstances({className: 'Neo.examples.gantt.basic.Viewport'}, ['id']),
+        [chart]    = await app.findInstances({className: 'Neo.gantt.Container'}, ['id']);
+
+    await app.setProperties(viewport.id, {theme});
+
+    return {app, chart}
 }
 
-// ── AC-1: real-pointer hover shows title and dates ────────────────────────────
-for (const theme of THEMES) {
-    test(`AC-1 hover shows task title and dates [${theme}]`, async ({page}) => {
-        await page.goto(URL);
-        await arrange(page, theme);
+for (const theme of themes) {
+    test(`hover shows the task details and leaving hides them [${theme}]`, async ({page, neuralLink}) => {
+        await arrange({page, neuralLink}, theme);
 
-        const bar = page.locator('.neo-timeline-bar').first();
-        await expect(bar).toBeVisible();
+        const bar     = page.locator('.neo-timeline-bar[data-event-id="survey"]'),
+              tooltip = page.locator('.neo-tooltip');
 
-        // Read the task data the bar carries
-        const eventId = await bar.getAttribute('data-event-id');
-        expect(eventId).toBeTruthy();
-
-        // Hover the bar
         await bar.hover();
+        await expect(tooltip).toBeVisible();
+        await expect(tooltip).toHaveClass(new RegExp(theme));
+        await expect(tooltip).toContainText('Survey the site');
+        await expect(tooltip).toContainText('Start: Nov 9, 2026');
+        await expect(tooltip).toContainText('End: Nov 10, 2026');
+        await expect(tooltip).toContainText('Duration:');
+        await expect(tooltip).toContainText('Progress: 100%');
+        await expect.poll(() => tooltip.evaluate(node => node.scrollHeight <= node.clientHeight)).toBe(true);
 
-        // Tooltip should appear
-        const tooltip = page.locator('.neo-tooltip');
-        await expect(tooltip).toBeVisible({timeout: 2000});
-
-        const html = await tooltip.innerHTML();
-        // Must contain at least a date-like string (month name or separator)
-        expect(html.length).toBeGreaterThan(4);
+        await page.getByText('Community garden plan').hover();
+        await expect(tooltip).not.toBeVisible()
     });
 }
 
-// ── AC-2: keyboard focus shows same tooltip ───────────────────────────────────
-test('AC-2 keyboard focus shows tooltip', async ({page}) => {
-    await page.goto(URL);
-    await arrange(page, THEMES[0]);
-
-    const bar = page.locator('.neo-timeline-bar').first();
-    await expect(bar).toBeVisible();
-
-    await bar.focus();
+test('keyboard focus shows the same task details', async ({page, neuralLink}) => {
+    await arrange({page, neuralLink});
+    await page.locator('.neo-timeline-bar[data-event-id="survey"]').focus();
 
     const tooltip = page.locator('.neo-tooltip');
-    await expect(tooltip).toBeVisible({timeout: 2000});
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toContainText('Survey the site');
+    await expect(tooltip).toContainText('Start: Nov 9, 2026')
 });
 
-// ── AC-3: milestone shows single date, not start/end pair ────────────────────
-test('AC-3 milestone tooltip shows one date', async ({page}) => {
-    await page.goto(URL);
-    await arrange(page, THEMES[0]);
+test('a milestone shows one date and a summary shows its own span', async ({page, neuralLink}) => {
+    await arrange({page, neuralLink});
 
-    // Find a milestone bar (has neo-milestone-bar class or data-milestone attribute)
-    const milestone = page.locator('.neo-timeline-bar.neo-milestone-bar, .neo-timeline-bar[data-milestone]').first();
-
-    // Skip gracefully if the basic example has no milestones
-    const count = await milestone.count();
-    test.skip(count === 0, 'No milestone bars in the basic example');
-
-    await milestone.hover();
     const tooltip = page.locator('.neo-tooltip');
-    await expect(tooltip).toBeVisible({timeout: 2000});
 
-    // Milestone tooltip must NOT contain the "End:" label (single-date format)
-    const html = await tooltip.innerHTML();
-    expect(html).not.toContain('End:');
+    await page.locator('.neo-timeline-bar[data-event-id="water-ready"]').hover();
+    await expect(tooltip).toContainText('Water & beds ready');
+    await expect(tooltip).toContainText('Nov 13, 2026');
+    await expect(tooltip).not.toContainText('End:');
+
+    await page.locator('.neo-timeline-bar[data-event-id="phase"]').hover();
+    await expect(tooltip).toContainText('Site & raised beds');
+    await expect(tooltip).toContainText('Start: Nov 9, 2026');
+    await expect(tooltip).toContainText('End: Nov 12, 2026')
 });
 
-// ── AC-4 (unit-level): content renderer and off switch ───────────────────────
-test('AC-4 barTooltip: false suppresses the tooltip', async ({page}) => {
-    await page.goto(URL);
+test('runtime toggle switches between the delegated tooltip and link titles', async ({page, neuralLink}) => {
+    const {app, chart} = await arrange({page, neuralLink}),
+          bar          = page.locator('.neo-timeline-bar[data-event-id="survey"]'),
+          terminal     = bar.locator('.neo-gantt-link-terminal'),
+          tooltip      = page.locator('.neo-tooltip');
 
-    await expect.poll(() => page.workers().some(w => w.url().includes('worker/App'))).toBe(true);
-
-    // Disable the bar tooltip at runtime
-    await page.workers().find(w => w.url().includes('worker/App')).evaluate(() => {
-        const gantt = [...globalThis.Neo.manager.Instance.items.values()].find(i => i.ntype === 'gantt');
-        if (gantt) gantt.barTooltip = false
-    });
-
-    const bar = page.locator('.neo-timeline-bar').first();
-    await expect(bar).toBeVisible();
+    await expect(bar).not.toHaveAttribute('title', /.+/);
+    await expect(terminal).not.toHaveAttribute('title', /.+/);
     await bar.hover();
+    await expect(tooltip).toContainText('Survey the site');
 
-    // No tooltip must appear after a generous wait
-    await page.waitForTimeout(600);
-    const tooltip = page.locator('.neo-tooltip');
+    await app.setProperties(chart.id, {barTooltip: false});
+    await expect(bar).toHaveAttribute('title', /Press L/);
+    await expect(terminal).toHaveAttribute('title', /Drag to another task/);
     await expect(tooltip).not.toBeVisible();
-});
 
-// ── AC-5: no native title attribute alongside the tooltip ────────────────────
-test('AC-5 bar has no native title alongside the tooltip', async ({page}) => {
-    await page.goto(URL);
-    await arrange(page, THEMES[0]);
+    await page.getByText('Community garden plan').hover();
+    await bar.hover();
+    await expect(tooltip).not.toBeVisible();
 
-    // The dependency-creation title must not be present on a plain bar (no dep-creation mode)
-    const bar = page.locator('.neo-timeline-bar').first();
-    await expect(bar).toBeVisible();
-
-    const nativeTitle = await bar.getAttribute('title');
-    // Either absent or empty — must not duplicate with the tooltip
-    expect(nativeTitle ?? '').toBe('');
+    await app.setProperties(chart.id, {barTooltip: {showDelay: 0}});
+    await expect(bar).not.toHaveAttribute('title', /.+/);
+    await expect(terminal).not.toHaveAttribute('title', /.+/);
+    await page.getByText('Community garden plan').hover();
+    await bar.hover();
+    await expect(tooltip).toContainText('Survey the site')
 });
