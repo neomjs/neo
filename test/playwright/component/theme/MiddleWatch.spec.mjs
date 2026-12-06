@@ -1507,3 +1507,76 @@ test('at the foot of the lamp\'s paper every text keeps a contrast of 4.5', asyn
         expect.soft(ratio, `${selector} against rgb(${paper.slice(0, 3)}), the paper at its foot`).toBeGreaterThanOrEqual(4.5)
     }
 });
+
+test('the lamp has a switch: put out, no pane is under it and entering a pane sets none; lit again, it is in the pane you are in', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await openHeld(page, 'neo-theme-mnemosyne-dark');
+
+    const lamp = page.locator('.mw-lamp-switch');
+
+    await expectLamp(page, 'record', 'dark', 'as it lands');
+    await expect(lamp).toHaveText('Lamp');
+    await expect(lamp).toHaveAttribute('aria-pressed', 'true');
+
+    // Put out, the night is the wall alone and the pane you are in is lit still
+    await lamp.click();
+    await expect(lamp).toHaveAttribute('aria-pressed', 'false');
+    await expectLamp(page, null, 'dark', 'the lamp put out');
+    await expect(page.locator('.mw-pane.mw-lit')).toHaveClass(/mw-record/);
+
+    for (const name of ['threads', 'watch', 'kept']) {
+        await enterPane[name](page);
+        await expect(page.locator(paneSelectors[name]), `the ${name} pane entered`).toHaveClass(/mw-lit/);
+        await expectLamp(page, null, 'dark', `the lamp out, the ${name} pane entered`);
+        await expect(page.locator('.mw-lamp')).toHaveCount(0)
+    }
+
+    await lamp.click();
+    await expect(lamp).toHaveAttribute('aria-pressed', 'true');
+    await expectLamp(page, 'kept', 'dark', 'the lamp lit again');
+
+    await enterPane.record(page);
+    await expectLamp(page, 'record', 'dark', 'lit again, the record pane entered')
+});
+
+test('the lamp\'s switch answers Enter and Space', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await openHeld(page, 'neo-theme-mnemosyne-dark');
+
+    const lamp = page.locator('.mw-lamp-switch');
+
+    await expectLamp(page, 'record', 'dark', 'as it lands');
+    await lamp.focus();
+
+    for (const [key, on] of [['Enter', false], ['Space', true], ['Space', false], ['Enter', true]]) {
+        await page.keyboard.press(key);
+        await expect(lamp, `${key} pressed`).toHaveAttribute('aria-pressed', String(on));
+        await expectLamp(page, on ? 'record' : null, 'dark', `${key} pressed, the lamp ${on ? 'lit' : 'out'}`);
+        await expect(lamp, `${key} pressed, the focus stays`).toBeFocused()
+    }
+});
+
+test('by day and under a theme with one scheme the lamp has no switch', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await openHeld(page, 'neo-theme-mnemosyne-dark');
+
+    const desk = page.locator('.middle-watch'),
+          lamp = page.locator('.mw-lamp-switch');
+
+    await expect(lamp).toBeVisible();
+
+    await page.getByRole('button', {name: 'Hand over the watch'}).click();
+    await expect(desk).toHaveClass(/neo-theme-mnemosyne-light/);
+    await expect(page.locator('.mw-clock')).toHaveText('04:00');
+    await expect(lamp).toBeHidden();
+
+    await page.getByRole('button', {name: 'Accept the handover'}).click();
+    await expect(desk).toHaveClass(/neo-theme-mnemosyne-dark/);
+    await expect(lamp).toBeVisible();
+
+    await openHeld(page, 'neo-theme-cyberpunk');
+    await expect(desk).toHaveClass(/neo-theme-cyberpunk/);
+    // The header is open: the Run button stands beside where the switch would
+    await expect(page.locator('.mw-run')).toBeVisible();
+    await expect(lamp).toBeHidden()
+});

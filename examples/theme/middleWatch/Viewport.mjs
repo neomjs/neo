@@ -81,6 +81,13 @@ class Viewport extends BaseViewport {
                 handler: 'onRunToggle',
                 ui     : 'ghost'
             }, {
+                module : Button,
+                bind   : {hidden: data => !data.lampSibling, pressed: 'lampOn'},
+                cls    : ['mw-lamp-switch'],
+                handler: 'onLampToggle',
+                text   : 'Lamp',
+                ui     : 'ghost'
+            }, {
                 module  : ThemeSwitcher,
                 showText: false
             }, {
@@ -226,7 +233,8 @@ class Viewport extends BaseViewport {
                 hint       : '',
                 keptCount  : '',
                 kicker     : '',
-                lamp       : null,
+                lampOn     : true,
+                lampSibling: null,
                 lastReading: '',
                 limit      : null,
                 limitText  : '',
@@ -238,6 +246,11 @@ class Viewport extends BaseViewport {
                 trendLabel : '',
                 unit       : '',
                 watchNote  : ''
+            },
+
+            formulas: {
+                // The lamp the panes take: the sibling the theme offers, while the lamp is on
+                lamp: data => data.lampOn && data.lampSibling || null
             },
 
             stores: {

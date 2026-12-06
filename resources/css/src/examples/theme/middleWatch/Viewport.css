@@ -94,6 +94,12 @@
         .mw-handover {
             filter: var(--neo-watch-action-filter);
         }
+
+        /* A lamp that is on is no second bright point: its switch is pressed as a selected row is */
+        .mw-lamp-switch {
+            --neo-button-ghost-background-color-pressed: var(--neo-color-background-selected);
+            --neo-button-ghost-color-pressed           : var(--neo-color-text-strong);
+        }
     }
 
     .mw-desk {

@@ -365,6 +365,15 @@ class ViewportController extends ComponentController {
     }
 
     /**
+     * @summary Puts the lamp out, or lights it again. Out, the night is the wall alone, as it was without a lamp.
+     */
+    onLampToggle() {
+        let provider = this.getStateProvider();
+
+        provider.setData('lampOn', !provider.getData('lampOn'))
+    }
+
+    /**
      * @summary Lights the pane the watchkeeper entered.
      * @param {Object}                              data
      * @param {Neo.examples.theme.middleWatch.Pane} data.pane
@@ -385,7 +394,8 @@ class ViewportController extends ComponentController {
     /**
      * @summary Follows the theme. The theme the desk opens in, and every step from one scheme to the other, moves
      * the watch: a light theme is the relief reading the record at 04:00. Another look in the same scheme does not.
-     * Every theme names the lamp anew: a dark theme's light sibling, which the lit pane takes at night.
+     * Every theme names the lamp's sibling anew: a dark theme's light one, which the lit pane takes at night while
+     * the lamp is on.
      * @param {String}      theme
      * @param {String|null} [oldTheme]
      */
@@ -393,8 +403,8 @@ class ViewportController extends ComponentController {
         let me  = this,
             day = me.isDayTheme(theme);
 
-        // The lamp is a dark theme's light sibling: by day, and under a theme with one scheme, no pane takes one
-        me.getStateProvider().setData('lamp', me.getSchemeSibling(theme, true));
+        // A lamp needs a dark theme's light sibling: by day, and under a theme with one scheme, there is none
+        me.getStateProvider().setData('lampSibling', me.getSchemeSibling(theme, true));
 
         if (!oldTheme || me.isDayTheme(oldTheme) !== day) {
             me.setWatch(day)
