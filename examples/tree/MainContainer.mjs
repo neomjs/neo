@@ -72,8 +72,7 @@ class MainContainer extends ConfigurationViewport {
                 duration: track.duration,
                 id      : track.id,
                 name    : track.name
-            })));
-            me.refreshPlaylistTitle()
+            })))
         }
     }
 
@@ -158,8 +157,6 @@ class MainContainer extends ConfigurationViewport {
      * @returns {Object[]}
      */
     createStageItems() {
-        let me = this;
-
         return [{
             module         : Panel,
             cls            : ['tree-playlist'],
@@ -175,13 +172,13 @@ class MainContainer extends ConfigurationViewport {
                     reference: 'playlist-title',
                     text     : 'Playlist'
                 }, {
-                    module      : Button,
-                    cls         : ['tree-playlist-remove'],
-                    disabled    : true,
-                    handler     : me.onRemovePlaylistTrack,
-                    handlerScope: me,
-                    reference   : 'remove-playlist-track',
-                    text        : 'Remove selected track'
+                    module   : Button,
+                    ariaLabel: 'Remove selected track',
+                    cls      : ['tree-playlist-remove'],
+                    disabled : true,
+                    handler  : 'up.onRemovePlaylistTrack',
+                    reference: 'remove-playlist-track',
+                    text     : 'Remove'
                 }]
             }],
 
@@ -268,8 +265,7 @@ class MainContainer extends ConfigurationViewport {
      * @summary Removes the selected playlist record and restores the empty-selection state.
      */
     onRemovePlaylistTrack() {
-        let me           = this,
-            playlistList = me.getReference('playlist-list'),
+        let playlistList = this.getReference('playlist-list'),
             {selectionModel, store} = playlistList,
             record       = selectionModel.items.length > 0 && selectionModel.getSelectionRecord(selectionModel.items[0]);
 
@@ -278,8 +274,7 @@ class MainContainer extends ConfigurationViewport {
         }
 
         selectionModel.deselectAll();
-        store.remove(record);
-        me.refreshPlaylistTitle()
+        store.remove(record)
     }
 
     /**
