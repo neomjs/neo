@@ -1220,26 +1220,39 @@ class Container extends GridContainer {
             }
         }
 
-        const zone    = me.ensureEventDragZone();
-        // #23399: cancel must clear provisional dates and leave the task unscheduled
+        const zone = me.ensureEventDragZone();
+
+        // #23399: empty-track cancel/end hooks — force unscheduled after prevCancel, restore useProxy,
+        // and clear the cancel flag on successful end so a later cancel cannot null the wrong record.
         if (!barNode) {
-            zone._clearDatesOnCancel = {startField: me.startDateField, endField: me.endDateField};
             if (!zone._neo23399ClearHook) {
                 zone._neo23399ClearHook = true;
                 const prevCancel = zone.onDragCancel.bind(zone);
-                zone.onDragCancel = function(data={}) {
-                    const clear = this._clearDatesOnCancel;
-                    const record = this.eventRecord;
-                    this._clearDatesOnCancel = null;
-                    if (clear && record) {
+                const prevEnd    = zone.onDragEnd.bind(zone);
+
+                const restoreEmptyTrackZone = (zoneRef, {clearDates=false}={}) => {
+                    const clear  = zoneRef._clearDatesOnCancel;
+                    const rec    = zoneRef.eventRecord;
+                    if (clearDates && clear && rec) {
                         const updates = {[clear.startField]: null, [clear.endField]: null};
-                        if (typeof record.set === 'function') {
-                            record.set(updates)
+                        if (typeof rec.set === 'function') {
+                            rec.set(updates)
                         } else {
-                            Object.assign(record, updates)
+                            Object.assign(rec, updates)
                         }
                     }
-                    return prevCancel(data)
+                    zoneRef._clearDatesOnCancel = null;
+                    if (zoneRef._neo23399PrevUseProxy !== undefined) {
+                        zoneRef.useProxy = zoneRef._neo23399PrevUseProxy;
+                        delete zoneRef._neo23399PrevUseProxy
+                    }
+                };
+
+                zone.onDragCancel = function(data={}) {
+                    const result = prevCancel(data);
+                    // Force unscheduled AFTER prevCancel (which may restore a seeded baseline).
+                    restoreEmptyTrackZone(this, {clearDates: true});
+                    return result
                 }
             }
         }
