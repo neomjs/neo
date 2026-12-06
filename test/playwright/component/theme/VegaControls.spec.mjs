@@ -5,7 +5,7 @@ let rootIds = [];
 /**
  * @summary Mounts a themed host holding a primary button and an empty field showing an error, and waits for the host
  * to wear the theme: a theme the window has not painted yet loads at runtime, and until it lands the host wears the
- * inherited one (#23535).
+ * inherited one.
  * @param {import('@playwright/test').Page} page
  * @param {String} theme The theme class
  * @returns {Promise<{button: String, host: String, plain: String}>} Component ids
@@ -98,7 +98,7 @@ test.afterEach(async ({page}) => {
 });
 
 // Lightness of the primary fill. It rests one grade inside the scale's end, so hover and press step away from the
-// page: darker by day, lighter by night. A step toward the page read as disabled (#23525)
+// page: darker by day, lighter by night. A step toward the page reads as disabled
 const primaryFill = {
     'neo-theme-vega-light': {rest: 0.39,  hover: 0.28, active: 0.168},
     'neo-theme-vega-dark' : {rest: 0.875, hover: 0.96, active: 0.985}

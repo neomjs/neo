@@ -1,5 +1,5 @@
 /* The primary press shows no ripple. Without a hue, a veil can only move the fill along the one axis that also reads
-   as disabled; the press has its own grade (#23525). */
+   as disabled; the press has its own grade. */
 :where(.neo-theme-vega-light, .neo-theme-vega-dark) {
     --neo-button-primary-ripple-background-color: transparent;
 }

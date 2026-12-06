@@ -1,7 +1,7 @@
 /* A focused field is ringed in full ink outside its edge. With no hue at rest, focus has to carry by weight alone,
    so the ring reads at 17:1 and in grayscale, where a darker hairline would not.
    A field's box is as tall as the button beside it (its two borders sit outside the input), its value as large as
-   its label, its error a caption (#23525). */
+   its label, its error a caption. */
 :where(.neo-theme-vega-light, .neo-theme-vega-dark) {
     --neo-textfield-border-color-repaired: var(--neo-color-border-repaired); /* gold: broken, then mended */
     --neo-textfield-error-font-size      : var(--neo-font-size-caption);

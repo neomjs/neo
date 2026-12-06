@@ -465,7 +465,7 @@ test.describe('at the cover camera\'s 960 × 540', () => {
     }
 });
 
-// A slip with every error showing outgrows the desk: it runs past it and the page scrolls to it (#23525)
+// A slip with every error showing outgrows the desk: it runs past it and the page scrolls to it
 for (const [width, height] of [[1440, 900], [960, 540]]) {
     test(`at ${width} × ${height} a slip showing all six errors is never cut off`, async ({page}) => {
         await page.setViewportSize({width, height});
