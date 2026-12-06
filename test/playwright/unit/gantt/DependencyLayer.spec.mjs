@@ -596,3 +596,106 @@ test('a task title reading like a placeholder stays as written in the link name'
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }
 });
+
+
+test('consecutive aligned finish-to-start successors share a visual fork stem with separate hit targets', () => {
+    const date = x => new Date(epoch + x * 60_000);
+    const task = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    // Zero-gap aligned successors (a finishes at 20, b and c start at 20 on consecutive rows 1 and 2)
+    const store = Neo.create(TaskStore, {data: [task('a', 10, 20), task('b', 20, 50), task('c', 20, 40)]});
+    const links = Neo.create(DependencyStore, {data: [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'},
+        {id: 'ac', fromId: 'a', toId: 'c', type: 'FS'}
+    ]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis, viewportWidth: 400});
+
+    try {
+        let [ab, ac] = layer.project();
+        // Both share outX = 32, jogY = 48, stemX = 8, and enter each successor's left edge (x = 20)
+        expect(ab.d).toBe('M 20 24 L 32 24 L 32 48 L 8 48 L 8 72 L 20 72');
+        expect(ac.d).toBe('M 20 24 L 32 24 L 32 48 L 8 48 L 8 120 L 20 120');
+        // Hit targets remain completely separate per dependency
+        expect(ab.hit.key).not.toBe(ac.hit.key);
+        expect(ab.hit.name).toBe('Link from a to b');
+        expect(ac.hit.name).toBe('Link from a to c');
+
+        // Removing the second branch deletes only ac and restores single-link adjacent top-edge routing on ab
+        links.removeAt(1);
+        let [remaining] = layer.project();
+        expect(remaining.data.dependencyId).toBe('ab');
+        expect(remaining.d).toContain('Q 32 24')
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('wide-gap consecutive aligned successors fork down the midpoint stem', () => {
+    const date = x => new Date(epoch + x * 60_000);
+    const task = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    const store = Neo.create(TaskStore, {data: [task('a', 10, 20), task('b', 60, 90), task('c', 60, 80)]});
+    const links = Neo.create(DependencyStore, {data: [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'},
+        {id: 'ac', fromId: 'a', toId: 'c', type: 'FS'}
+    ]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis, viewportWidth: 400});
+
+    try {
+        let [ab, ac] = layer.project();
+        // Midpoint stem at x = (20 + 60) / 2 = 40
+        expect(ab.d).toBe('M 20 24 L 40 24 L 40 72 L 60 72');
+        expect(ac.d).toBe('M 20 24 L 40 24 L 40 120 L 60 120')
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('fork falls back to individual routes when successors are staggered, non-consecutive, or blocked by a bar', () => {
+    const date = x => new Date(epoch + x * 60_000);
+    const task = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    // Staggered start dates (b starts at 60, c starts at 80) -> no fork
+    const store = Neo.create(TaskStore, {data: [task('a', 10, 20), task('b', 60, 90), task('c', 80, 100)]});
+    const links = Neo.create(DependencyStore, {data: [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'},
+        {id: 'ac', fromId: 'a', toId: 'c', type: 'FS'}
+    ]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis, viewportWidth: 400});
+
+    try {
+        let [ab, ac] = layer.project();
+        expect(ab.d).toBe('M 20 24 L 40 24 L 40 72 L 60 72');
+        expect(ac.d).toBe('M 20 24 L 50 24 L 50 120 L 80 120');
+
+        // Align start dates to 60 on non-consecutive rows (inserting a bar at row 1) -> falls back to individual routes
+        store.getAt(2).set({startDate: date(60), endDate: date(90)});
+        store.insert(1, task('blocker', 30, 50));
+        [ab, ac] = layer.project();
+        expect(ab.d).toBe('M 20 24 L 40 24 L 40 120 L 60 120');
+        expect(ac.d).toBe('M 20 24 L 40 24 L 40 168 L 60 168')
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('fork routing remains invariant under horizontal scrolling', () => {
+    const date = x => new Date(epoch + x * 60_000);
+    const task = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    const store = Neo.create(TaskStore, {data: [task('a', 10, 20), task('b', 60, 90), task('c', 60, 80)]});
+    const links = Neo.create(DependencyStore, {data: [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'},
+        {id: 'ac', fromId: 'a', toId: 'c', type: 'FS'}
+    ]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis, viewportWidth: 100});
+
+    try {
+        const before = layer.project().map(r => r.d);
+        layer.scrollLeft = 25;
+        const after  = layer.project().map(r => r.d);
+        expect(after).toEqual(before)
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});

@@ -532,13 +532,23 @@ class DependencyLayer extends Component {
      * @param {Object}  [entry=null]          Optional top/bottom entry, with axis x and signed offset from target row center
      * @returns {String}
      */
-    buildPathD(x1, y1, x2, y2, type='FS', fromMilestone=false, startOffsetY=0, entry=null) {
+    buildPathD(x1, y1, x2, y2, type='FS', fromMilestone=false, startOffsetY=0, entry=null, fork=null) {
         let normType  = String(type || 'FS').toUpperCase(),
             direction = normType === 'SF' ? -1 : 1,
             r1        = Math.round(x1 * 100) / 100,
             ry1       = Math.round(y1 * 100) / 100,
             r2        = Math.round(x2 * 100) / 100,
             ry2       = Math.round(y2 * 100) / 100;
+
+        if (fork) {
+            let stemX = Math.round(fork.stemX * 100) / 100;
+            if (fork.outX !== undefined) {
+                let outX = Math.round(fork.outX * 100) / 100,
+                    jogY = Math.round((ry1 + Math.sign(ry2 - ry1) * (Math.max(1, this.rowHeight) / 2)) * 100) / 100;
+                return `M ${r1} ${ry1} L ${outX} ${ry1} L ${outX} ${jogY} L ${stemX} ${jogY} L ${stemX} ${ry2} L ${r2} ${ry2}`
+            }
+            return `M ${r1} ${ry1} L ${stemX} ${ry1} L ${stemX} ${ry2} L ${r2} ${ry2}`
+        }
 
         if (entry) {
             let turnX  = Math.round(entry.x * 100) / 100,
@@ -571,7 +581,6 @@ class DependencyLayer extends Component {
 
         return `M ${r1} ${startY} L ${outX} ${startY} L ${outX} ${turnY} L ${inX} ${turnY} L ${inX} ${ry2} L ${r2} ${ry2}`
     }
-
     /**
      * @summary Releases only inputs constructed by this layer.
      * @param {...*} args Passed on to the component
@@ -703,6 +712,7 @@ class DependencyLayer extends Component {
             maxPx      = Math.min(totalWidth, axisScroll + Math.max(1, me.viewportWidth || 1200) + (me.bufferPx || 0)),
             indexById  = new Map(),
             idByIndex  = [],
+            candidates = [],
             paths      = [];
 
         const startArrivals = new Set();
@@ -764,18 +774,10 @@ class DependencyLayer extends Component {
                     : axis.dateToOffset(fromSpan?.[1] ?? fromEnd)   + (fromMilestone ? half : 0),
                 x2            = (type === 'FF' || type === 'SF')
                     ? axis.dateToOffset(toSpan?.[1] ?? toEnd)       + (toMilestone   ? half : 0)
-                    : axis.dateToOffset(toSpan?.[0] ?? toStart)     - (toMilestone   ? half : 0),
-                // A left or right turn can lie one stub beyond both anchors. Include the same
-                // rounded coordinates the SVG path uses at the edge of the buffered window.
-                spanMin = Math.round(Math.min(x1, x2) * 100) / 100 - ARROW_STUB_PX,
-                spanMax = Math.round(Math.max(x1, x2) * 100) / 100 + ARROW_STUB_PX;
+                    : axis.dateToOffset(toSpan?.[0] ?? toStart)     - (toMilestone   ? half : 0);
 
             // Count arrivals before horizontal culling so a departure does not jump as the window scrolls.
             if (type !== 'FF' && type !== 'SF') startArrivals.add(toId);
-
-            if (spanMax < minPx || spanMin > maxPx) {
-                continue
-            }
 
             let entry = null;
             if (type === 'FS' && Math.abs(fromIndex - toIndex) === 1 && x2 >= x1 && x2 - x1 < 2 * ARROW_STUB_PX &&
@@ -793,12 +795,113 @@ class DependencyLayer extends Component {
                 // One pass, so a title reading `{to}` stays as written
                 name   = String(me.labels?.dependencyLink ?? '').replace(/\{(from|to)\}/g, (match, end) => String(titles[end]));
 
-            paths.push({
-                entry, fromMilestone, hitKey, key: String(id), fromId, toId,
+            candidates.push({
+                entry, fork: null, fromIndex, fromMilestone, hitKey, key: String(id), fromId, toId, toIndex,
+                isLeafPair: fromTask.isLeaf !== false && toTask.isLeaf !== false && !fromMilestone && !toMilestone,
                 lag: me.formatLag(edge.lag, edge.lagUnit), name, type, x1, x2,
                 y1 : fromIndex * rowHeight + rowHeight / 2,
                 y2 : toIndex   * rowHeight + rowHeight / 2
             })
+        }
+
+        // Group consecutive, aligned finish-to-start successors into a shared visual stem fork
+        let byFrom = new Map();
+        for (let route of candidates) {
+            if (route.type === 'FS' && route.isLeafPair && route.x2 >= route.x1) {
+                let list = byFrom.get(route.fromId);
+                if (!list) {
+                    list = [];
+                    byFrom.set(route.fromId, list)
+                }
+                list.push(route)
+            }
+        }
+
+        for (let group of byFrom.values()) {
+            if (group.length < 2) {
+                continue
+            }
+
+            for (let dir of [1, -1]) {
+                let run = group
+                    .filter(r => Math.sign(r.toIndex - r.fromIndex) === dir)
+                    .sort((a, b) => dir * (a.toIndex - b.toIndex));
+
+                if (run.length < 2) {
+                    continue
+                }
+
+                let aligned = [],
+                    baseX2  = run[0].x2;
+
+                for (let k = 0; k < run.length; k++) {
+                    let expectedRow = run[0].fromIndex + dir * (k + 1);
+                    if (run[k].toIndex !== expectedRow || Math.abs(run[k].x2 - baseX2) > 0.5) {
+                        break
+                    }
+                    aligned.push(run[k])
+                }
+
+                if (aligned.length < 2) {
+                    continue
+                }
+
+                let x1       = aligned[0].x1,
+                    x2       = baseX2,
+                    gap      = x2 - x1,
+                    wideGap  = gap >= ARROW_STUB_PX * 2,
+                    stemX    = wideGap ? (x1 + x2) / 2 : x2 - ARROW_STUB_PX,
+                    forkSpec = wideGap ? {stemX} : {stemX, outX: x1 + ARROW_STUB_PX};
+
+                let minRow  = Math.min(aligned[0].fromIndex, aligned[aligned.length - 1].toIndex),
+                    maxRow  = Math.max(aligned[0].fromIndex, aligned[aligned.length - 1].toIndex),
+                    blocked = false;
+
+                for (let rowIdx = minRow + 1; rowIdx <= maxRow; rowIdx++) {
+                    let rowTask = taskStore.getAt(rowIdx);
+                    if (!rowTask) {
+                        continue
+                    }
+                    let rowId    = idByIndex[rowIdx],
+                        rowSpan  = me.drawnSpans?.get(rowId),
+                        rStart   = rowTask[me.startDateField],
+                        rEnd     = rowTask[me.endDateField],
+                        isMile   = Boolean(rowTask.milestone),
+                        barLeft  = rStart ? axis.dateToOffset(rowSpan?.[0] ?? rStart) - (isMile ? half + 4 : 0) : Infinity,
+                        barRight = rEnd   ? axis.dateToOffset(rowSpan?.[1] ?? rEnd)   + (isMile ? half + 4 : 0) : -Infinity;
+
+                    if (isMile) {
+                        barRight += 80
+                    }
+
+                    if (stemX > barLeft - 1 && stemX < barRight + 1) {
+                        blocked = true;
+                        break
+                    }
+                }
+
+                if (!blocked) {
+                    for (let route of aligned) {
+                        route.entry = null;
+                        route.fork  = forkSpec
+                    }
+                }
+            }
+        }
+
+        for (let route of candidates) {
+            let minX    = route.fork
+                    ? Math.min(route.x1, route.x2, route.fork.stemX, route.fork.outX ?? route.x1)
+                    : Math.min(route.x1, route.x2),
+                maxX    = route.fork
+                    ? Math.max(route.x1, route.x2, route.fork.stemX, route.fork.outX ?? route.x1)
+                    : Math.max(route.x1, route.x2),
+                spanMin = Math.round(minX * 100) / 100 - ARROW_STUB_PX,
+                spanMax = Math.round(maxX * 100) / 100 + ARROW_STUB_PX;
+
+            if (spanMax >= minPx && spanMin <= maxPx) {
+                paths.push(route)
+            }
         }
 
         // At most a quarter of the bar's height, with enough room for the center arrowhead on ordinary rows.
@@ -1056,11 +1159,11 @@ class DependencyLayer extends Component {
             round             = value => Math.round(value * 100) / 100,
             // Labels of links arriving at the same point, counted to stack them instead of drawing one over another
             lagAnchors        = new Map(),
-            paths             = me.#routes.map(({entry, fromMilestone, hitKey, key, fromId, lag, name, toId, type, x1, y1, x2, y2, startOffsetY}) => {
+            paths             = me.#routes.map(({entry, fork, fromMilestone, hitKey, key, fromId, lag, name, toId, type, x1, y1, x2, y2, startOffsetY}) => {
                 let highlighted = me.#highlightedDependencySet.has(key),
                     selected    = me.#selectedDependencySet.has(hitKey),
                     cls         = ['neo-gantt-dependency-arrow', `neo-type-${type.toLowerCase()}`],
-                    d           = me.buildPathD(x1, y1 - me.#pageOffset, x2, y2 - me.#pageOffset, type, fromMilestone, startOffsetY, entry),
+                    d           = me.buildPathD(x1, y1 - me.#pageOffset, x2, y2 - me.#pageOffset, type, fromMilestone, startOffsetY, entry, fork),
                     hitD,
                     lagLabel    = null;
 
