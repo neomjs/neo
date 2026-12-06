@@ -81,6 +81,13 @@ class Viewport extends BaseViewport {
                 handler: 'onRunToggle',
                 ui     : 'ghost'
             }, {
+                module : Button,
+                bind   : {hidden: data => !data.lampSibling, pressed: 'lampOn'},
+                cls    : ['mw-lamp-switch'],
+                handler: 'onLampToggle',
+                text   : 'Lamp',
+                ui     : 'ghost'
+            }, {
                 module  : ThemeSwitcher,
                 showText: false
             }, {
@@ -98,7 +105,7 @@ class Viewport extends BaseViewport {
 
             items: [{
                 module   : Pane,
-                bind     : {lit: data => data.lit === 'threads'},
+                bind     : {lamp: 'lamp', lit: data => data.lit === 'threads'},
                 listeners: {paneEnter: 'onPaneEnter'},
                 reference: 'threads',
 
@@ -123,7 +130,7 @@ class Viewport extends BaseViewport {
                 }]
             }, {
                 module   : RecordPane,
-                bind     : {lit: data => data.lit === 'record'},
+                bind     : {lamp: 'lamp', lit: data => data.lit === 'record'},
                 listeners: {paneEnter: 'onPaneEnter'},
                 reference: 'record'
             }, {
@@ -133,7 +140,7 @@ class Viewport extends BaseViewport {
 
                 items: [{
                     module   : Pane,
-                    bind     : {lit: data => data.lit === 'watch'},
+                    bind     : {lamp: 'lamp', lit: data => data.lit === 'watch'},
                     listeners: {paneEnter: 'onPaneEnter'},
                     reference: 'watch',
 
@@ -158,7 +165,7 @@ class Viewport extends BaseViewport {
                     }]
                 }, {
                     module   : Pane,
-                    bind     : {lit: data => data.lit === 'kept'},
+                    bind     : {lamp: 'lamp', lit: data => data.lit === 'kept'},
                     listeners: {paneEnter: 'onPaneEnter'},
                     reference: 'kept',
 
@@ -226,6 +233,8 @@ class Viewport extends BaseViewport {
                 hint       : '',
                 keptCount  : '',
                 kicker     : '',
+                lampOn     : true,
+                lampSibling: null,
                 lastReading: '',
                 limit      : null,
                 limitText  : '',
@@ -237,6 +246,11 @@ class Viewport extends BaseViewport {
                 trendLabel : '',
                 unit       : '',
                 watchNote  : ''
+            },
+
+            formulas: {
+                // The lamp the panes take: the sibling the theme offers, while the lamp is on
+                lamp: data => data.lampOn && data.lampSibling || null
             },
 
             stores: {

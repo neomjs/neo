@@ -471,11 +471,12 @@ test('at night the pane you are in is lit', async ({page}) => {
     await expect(lit).toBeVisible();
     await expect(rest).toBeVisible();
 
+    // The lit pane is under the lamp: its paper is one radial gradient, where the wall's lit pane had a linear one too
     await expect.poll(async () => {
         const {backgroundImage, boxShadow} = await lit.evaluate(paint);
 
         return [backgroundImage.includes('linear-gradient'), backgroundImage.includes('radial-gradient'), visibleShadowLayers(boxShadow) >= 2]
-    }, 'the lit pane: a linear and a radial gradient, two visible shadows').toEqual([true, true, true]);
+    }, 'the lit pane under the lamp: a radial gradient and no linear one, two visible shadows').toEqual([false, true, true]);
 
     await expect.poll(async () => (await rest.evaluate(paint)).backgroundImage, 'a pane at rest').toBe('none')
 });
@@ -1224,4 +1225,358 @@ test('the day rises from the bottom edge, and the next night falls from the top'
         // The old state is the ground the band crosses
         old.keyframes.forEach(frame => expect(frame, `${name}: the old layer carries no mask`).not.toHaveProperty('maskImage'))
     }
+});
+
+/*
+ * The lamp.
+ *
+ * At night the pane the visitor is in takes the light sibling of the desk's theme: it carries `mw-lamp` and that
+ * theme's class, computes the light scheme and is paper with ink inside the dark wall. The other three panes stay the
+ * wall. By day, and under a theme without a light sibling, no pane takes a theme.
+ */
+
+/** @summary The four panes by the name the desk's `lit` state gives them. */
+const paneSelectors = {
+    kept   : '.mw-pane:has(.mw-kept)',
+    record : '.mw-pane.mw-record',
+    threads: '.mw-pane:has(.mw-threads)',
+    watch  : '.mw-pane:has(.mw-watch)'
+};
+
+/** @summary How a visitor enters each pane: a click on something only that pane holds. */
+const enterPane = {
+    kept   : page => page.locator('.mw-kept-foot').click(),
+    record : page => page.locator('.mw-record-title').click(),
+    threads: page => row(page, 'Fog bank ahead').click(),
+    watch  : page => page.getByRole('heading', {exact: true, name: 'The watch'}).click()
+};
+
+/**
+ * @summary What each pane is under, as one snapshot of the page: its lamp and lit classes, the theme classes it
+ * carries itself, the scheme it computes, and the OKLCH lightness of its first heading. A canvas resolves the
+ * heading's computed colour, whichever notation the theme wrote it in, to sRGB. Runs in the page.
+ * @param {Object} selectors The panes' selectors by name
+ * @returns {Object}
+ */
+function snapshotPanes(selectors) {
+    const context   = Object.assign(document.createElement('canvas'), {height: 1, width: 1}).getContext('2d', {willReadFrequently: true}),
+          linear    = value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+          lightness = colour => {
+              context.clearRect(0, 0, 1, 1);
+              context.fillStyle = colour;
+              context.fillRect(0, 0, 1, 1);
+
+              const [red, green, blue] = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).map(value => linear(value / 255)),
+                    l                  = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue),
+                    m                  = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue),
+                    s                  = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
+
+              return 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s
+          };
+
+    return Object.fromEntries(Object.entries(selectors).map(([name, selector]) => {
+        const pane = document.querySelector(selector);
+
+        return [name, {
+            ink   : lightness(getComputedStyle(pane.querySelector('h2, h3')).color),
+            lamp  : pane.classList.contains('mw-lamp'),
+            lit   : pane.classList.contains('mw-lit'),
+            scheme: getComputedStyle(pane).colorScheme,
+            themes: [...pane.classList].filter(cls => cls.startsWith('neo-theme-'))
+        }]
+    }))
+}
+
+/**
+ * @summary Reads the panes once the desk has all four: a desk still opening has none to read.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<Object>}
+ */
+async function readPanes(page) {
+    await expect(page.locator('.mw-pane')).toHaveCount(4);
+
+    return page.evaluate(snapshotPanes, paneSelectors)
+}
+
+/**
+ * @summary Waits until the lamp is in one pane, or in none, and every pane is under the scheme it belongs to. A pane
+ * under the lamp carries `mw-lamp` and the light sibling's theme class and computes the light scheme; any other pane
+ * carries neither and computes the scheme of the desk.
+ * @param {import('@playwright/test').Page} page
+ * @param {String|null} lamp   The pane under the lamp, or null for none
+ * @param {String}      scheme The scheme every other pane computes
+ * @param {String}      [when] What the desk is doing, for the message
+ * @returns {Promise<void>}
+ */
+async function expectLamp(page, lamp, scheme, when = 'the lamp') {
+    await expect.poll(async () => Object.fromEntries(Object.entries(await readPanes(page)).map(([name, pane]) => [name, {
+        lamp  : pane.lamp,
+        scheme: pane.scheme,
+        themes: pane.themes
+    }])), when).toEqual(Object.fromEntries(Object.keys(paneSelectors).map(name => [name, name === lamp ?
+        {lamp: true,  scheme: 'light', themes: ['neo-theme-mnemosyne-light']} :
+        {lamp: false, scheme,          themes: []}])))
+}
+
+/**
+ * @summary The pane the desk's state says is lit, as the App Worker holds it.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<String>}
+ */
+const litPane = async page => appWorker(page).evaluate(id => Neo.getComponent(id).getStateProvider().getData('lit'),
+    await page.locator('.middle-watch').getAttribute('id'));
+
+/**
+ * @summary Waits until the lamp is in the pane the state says is lit, and returns that pane. A new watch lights the
+ * pane its state names, which need not be the one the visitor was in.
+ * @param {import('@playwright/test').Page} page
+ * @param {String} scheme The scheme every other pane computes
+ * @param {String} when   What the desk is doing, for the message
+ * @returns {Promise<String>}
+ */
+async function expectLampInTheLitPane(page, scheme, when) {
+    await expect.poll(async () => {
+        const lit    = await litPane(page),
+              panes  = await readPanes(page),
+              lamped = Object.keys(panes).filter(name => panes[name].lamp);
+
+        return lamped.length === 1 && lamped[0] === lit ? 'in the lit pane' : `the state lights ${lit}; the lamp is in ${lamped.join(', ') || 'none'}`
+    }, when).toBe('in the lit pane');
+
+    const lit = await litPane(page);
+
+    await expectLamp(page, lit, scheme, when);
+
+    return lit
+}
+
+test('at night the lamp is in the pane you are in and follows you from pane to pane', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await openHeld(page, 'neo-theme-mnemosyne-dark');
+    await expect(page.locator('.middle-watch')).toHaveClass(/neo-theme-mnemosyne-dark/);
+
+    // The desk opens in the record
+    await expectLamp(page, 'record', 'dark', 'as it lands');
+
+    for (const [name, enter] of [
+        ['threads', enterPane.threads],
+        ['record',  enterPane.record],
+        ['watch',   enterPane.watch],
+        ['kept',    enterPane.kept],
+
+        // Keyboard focus enters a pane as a pointer does
+        ['watch',   page => page.locator('.mw-watch .neo-timeline-bar[data-event-id="deck-2"]').focus()],
+        ['record',  page => field(page, 'heldBy').focus()]
+    ]) {
+        await enter(page);
+        await expectLamp(page, name, 'dark', `the ${name} pane entered`);
+
+        // The ink under the lamp is dark, and the wall's heading is light
+        for (const pane of Object.keys(paneSelectors)) {
+            const ink = expect.poll(async () => (await readPanes(page))[pane].ink, `the ${name} pane entered: the lightness of the ${pane} heading`);
+
+            await (pane === name ? ink.toBeLessThan(0.5) : ink.toBeGreaterThan(0.5))
+        }
+    }
+});
+
+for (const name of Object.keys(paneSelectors)) {
+    test(`night to day to night by the button, with the ${name} pane lit, leaves no pane in the other scheme`, async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await openHeld(page, 'neo-theme-mnemosyne-dark');
+
+        const desk = page.locator('.middle-watch');
+
+        await expect(desk).toHaveClass(/neo-theme-mnemosyne-dark/);
+        await enterPane[name](page);
+        await expectLamp(page, name, 'dark', `night, the ${name} pane entered`);
+
+        await page.getByRole('button', {name: 'Hand over the watch'}).click();
+        await expect(desk).toHaveClass(/neo-theme-mnemosyne-light/);
+        await expect(page.locator('.mw-clock')).toHaveText('04:00');
+        await expectLamp(page, null, 'light', 'day');
+
+        await page.getByRole('button', {name: 'Accept the handover'}).click();
+        await expect(desk).toHaveClass(/neo-theme-mnemosyne-dark/);
+        await expect(page.locator('.mw-clock')).toHaveText('03:12');
+        await expectLampInTheLitPane(page, 'dark', 'night again')
+    })
+}
+
+for (const name of Object.keys(paneSelectors)) {
+    test(`night to day to night by the clock, with the ${name} pane lit, leaves no pane in the other scheme`, async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+
+        // `runDesk()` with the visitor's entry between its two steps: the run takes a quarter of a second
+        await openDesk(page, {held: true, minuteMs: 5});
+
+        const desk = page.locator('.middle-watch');
+
+        await expect(desk).toHaveClass(/neo-theme-mnemosyne-dark/);
+        await enterPane[name](page);
+        await expectLamp(page, name, 'dark', `night, the ${name} pane entered`);
+
+        await page.locator('.mw-run').click();
+        await expect(page.locator('.mw-run')).toHaveText('Hold');
+        await expect(page.locator('.mw-clock')).toHaveText('04:00', {timeout: 15000});
+        await expect(desk).toHaveClass(/neo-theme-mnemosyne-light/);
+        await expectLamp(page, null, 'light', 'day');
+
+        await page.getByRole('button', {name: 'Accept the handover'}).click();
+        await expect(desk).toHaveClass(/neo-theme-mnemosyne-dark/);
+        await expect(page.locator('.mw-clock')).toHaveText('03:12');
+        await expectLampInTheLitPane(page, 'dark', 'night again')
+    })
+}
+
+test('a theme with one scheme has no lamp, and entering a pane sets none', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await openHeld(page, 'neo-theme-cyberpunk');
+
+    const desk = page.locator('.middle-watch');
+
+    await expect(desk).toHaveClass(/neo-theme-cyberpunk/);
+
+    const scheme = await desk.evaluate(node => getComputedStyle(node).colorScheme);
+
+    await expectLamp(page, null, scheme, 'as it lands');
+    await expect(page.locator('.mw-lamp')).toHaveCount(0);
+
+    for (const name of Object.keys(paneSelectors)) {
+        await enterPane[name](page);
+        await expect(page.locator(paneSelectors[name]), `the ${name} pane entered`).toHaveClass(/mw-lit/);
+        await expectLamp(page, null, scheme, `the ${name} pane entered`);
+        await expect(page.locator('.mw-lamp')).toHaveCount(0)
+    }
+});
+
+test('at the foot of the lamp\'s paper every text keeps a contrast of 4.5', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await openHeld(page, 'neo-theme-mnemosyne-dark');
+    await expectLamp(page, 'record', 'dark');
+    await expect(page.locator('.mw-record .mw-log .neo-list-item').first()).toBeVisible();
+
+    // The next check's line is there while a check is still to come, as it is on the held record
+    const always = ['.mw-record-title', '.mw-record-meta', '.mw-log-time', '.mw-log-text', '.mw-hint'],
+          texts  = [...always, '.mw-log .mw-next'];
+
+    // The paper is darkest at its foot: the theme's last colour stop. A probe in the pane reads it as the pane's text does
+    const {paper, ratios} = await page.evaluate(([paneSelector, selectors]) => {
+        const context = Object.assign(document.createElement('canvas'), {height: 1, width: 1}).getContext('2d', {willReadFrequently: true}),
+              srgb    = colour => {
+                  context.clearRect(0, 0, 1, 1);
+                  context.fillStyle = colour;
+                  context.fillRect(0, 0, 1, 1);
+
+                  return [...context.getImageData(0, 0, 1, 1).data]
+              },
+              channel   = value => (value /= 255) <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+              luminance = ([red, green, blue]) => 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue),
+              pane      = document.querySelector(paneSelector),
+              probe     = document.createElement('div');
+
+        probe.style.backgroundColor = 'color-mix(in oklch, var(--neo-color-background-surface-raised) 76%, var(--neo-color-border-accent))';
+        pane.append(probe);
+
+        const paper = srgb(getComputedStyle(probe).backgroundColor);
+
+        // Removed in the same task: the desk never renders with it
+        probe.remove();
+
+        return {
+            paper,
+            ratios: Object.fromEntries(selectors.map(selector => [selector, [...pane.querySelectorAll(selector)].map(node => {
+                const [red, green, blue, alpha] = srgb(getComputedStyle(node).color),
+                      ink                       = [red, green, blue].map((value, index) => (value * alpha + paper[index] * (255 - alpha)) / 255),
+                      [light, dark]             = [luminance(ink), luminance(paper)].sort((a, b) => b - a);
+
+                return (light + 0.05) / (dark + 0.05)
+            })]))
+        }
+    }, [paneSelectors.record, texts]);
+
+    const lowest = Object.fromEntries(texts.filter(selector => ratios[selector].length).map(selector => [selector, Math.round(Math.min(...ratios[selector]) * 100) / 100]));
+
+    test.info().annotations.push({type: 'contrast at the foot of the paper', description: `paper rgb(${paper.slice(0, 3)}): ${JSON.stringify(lowest)}`});
+
+    for (const selector of always) {
+        expect.soft(ratios[selector].length, `${selector} is in the pane`).toBeGreaterThan(0)
+    }
+
+    for (const [selector, ratio] of Object.entries(lowest)) {
+        expect.soft(ratio, `${selector} against rgb(${paper.slice(0, 3)}), the paper at its foot`).toBeGreaterThanOrEqual(4.5)
+    }
+});
+
+test('the lamp has a switch: put out, no pane is under it and entering a pane sets none; lit again, it is in the pane you are in', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await openHeld(page, 'neo-theme-mnemosyne-dark');
+
+    const lamp = page.locator('.mw-lamp-switch');
+
+    await expectLamp(page, 'record', 'dark', 'as it lands');
+    await expect(lamp).toHaveText('Lamp');
+    await expect(lamp).toHaveAttribute('aria-pressed', 'true');
+
+    // Put out, the night is the wall alone and the pane you are in is lit still
+    await lamp.click();
+    await expect(lamp).toHaveAttribute('aria-pressed', 'false');
+    await expectLamp(page, null, 'dark', 'the lamp put out');
+    await expect(page.locator('.mw-pane.mw-lit')).toHaveClass(/mw-record/);
+
+    for (const name of ['threads', 'watch', 'kept']) {
+        await enterPane[name](page);
+        await expect(page.locator(paneSelectors[name]), `the ${name} pane entered`).toHaveClass(/mw-lit/);
+        await expectLamp(page, null, 'dark', `the lamp out, the ${name} pane entered`);
+        await expect(page.locator('.mw-lamp')).toHaveCount(0)
+    }
+
+    await lamp.click();
+    await expect(lamp).toHaveAttribute('aria-pressed', 'true');
+    await expectLamp(page, 'kept', 'dark', 'the lamp lit again');
+
+    await enterPane.record(page);
+    await expectLamp(page, 'record', 'dark', 'lit again, the record pane entered')
+});
+
+test('the lamp\'s switch answers Enter and Space', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await openHeld(page, 'neo-theme-mnemosyne-dark');
+
+    const lamp = page.locator('.mw-lamp-switch');
+
+    await expectLamp(page, 'record', 'dark', 'as it lands');
+    await lamp.focus();
+
+    for (const [key, on] of [['Enter', false], ['Space', true], ['Space', false], ['Enter', true]]) {
+        await page.keyboard.press(key);
+        await expect(lamp, `${key} pressed`).toHaveAttribute('aria-pressed', String(on));
+        await expectLamp(page, on ? 'record' : null, 'dark', `${key} pressed, the lamp ${on ? 'lit' : 'out'}`);
+        await expect(lamp, `${key} pressed, the focus stays`).toBeFocused()
+    }
+});
+
+test('by day and under a theme with one scheme the lamp has no switch', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await openHeld(page, 'neo-theme-mnemosyne-dark');
+
+    const desk = page.locator('.middle-watch'),
+          lamp = page.locator('.mw-lamp-switch');
+
+    await expect(lamp).toBeVisible();
+
+    await page.getByRole('button', {name: 'Hand over the watch'}).click();
+    await expect(desk).toHaveClass(/neo-theme-mnemosyne-light/);
+    await expect(page.locator('.mw-clock')).toHaveText('04:00');
+    await expect(lamp).toBeHidden();
+
+    await page.getByRole('button', {name: 'Accept the handover'}).click();
+    await expect(desk).toHaveClass(/neo-theme-mnemosyne-dark/);
+    await expect(lamp).toBeVisible();
+
+    await openHeld(page, 'neo-theme-cyberpunk');
+    await expect(desk).toHaveClass(/neo-theme-cyberpunk/);
+    // The header is open: the Run button stands beside where the switch would
+    await expect(page.locator('.mw-run')).toBeVisible();
+    await expect(lamp).toBeHidden()
 });
