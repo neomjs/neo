@@ -18,8 +18,10 @@ import {now, position, relief, vessel} from './logbook.mjs';
  *
  * The desk shows one record four ways: the open threads as an editable tree grid, the selected thread as a form
  * with its readings and log, the watch's four hours as a timeline, and what was tied as a quiet list. The night
- * scheme is the watch being stood; the day scheme is the relieving officer reading the same record as paper. One
- * primary action, "Hand over the watch", keeps what is open and turns night into day.
+ * scheme is the watch being stood; the day scheme is the relieving officer reading the same record as paper. With
+ * `running`, the ship's clock stands the last 48 minutes by itself: checks fall due, readings are written, a limit
+ * trips, and at 04:00 the day rises over the desk. One primary action, "Hand over the watch", does the same at once:
+ * it keeps what is open and turns night into day.
  *
  * @class Neo.examples.theme.middleWatch.Viewport
  * @extends Neo.container.Viewport
@@ -62,11 +64,22 @@ class Viewport extends BaseViewport {
                 bind: {text: data => `${vessel} · 00:00 to ${relief} · ${data.day ? 'handover to the morning watch' : position}`},
                 cls : ['mw-caps', 'mw-where']
             }, {
-                bind: {text: data => data.day ? relief : now},
+                bind: {text: 'clock'},
                 cls : ['mw-clock']
             }, {
-                bind: {text: data => data.day ? 'read before you take her' : `relief at ${relief}, in 48 min`},
+                bind: {text: data => data.day ? 'read before you take her' :
+                    `relief at ${relief}, in ${(WatchTimeline.at(relief) - WatchTimeline.at(data.clock)) / 60000} min`},
                 cls : ['mw-relief']
+            }, {
+                module: Button,
+                bind  : {
+                    hidden : data => data.day,
+                    iconCls: data => data.running ? 'fa fa-pause' : 'fa fa-play',
+                    text   : data => data.running ? 'Hold' : 'Run'
+                },
+                cls    : ['mw-run'],
+                handler: 'onRunToggle',
+                ui     : 'ghost'
             }, {
                 module  : ThemeSwitcher,
                 showText: false
@@ -179,6 +192,17 @@ class Viewport extends BaseViewport {
          */
         layout: 'base',
         /**
+         * How long one minute on the ship's clock takes, in milliseconds. The watch's last 48 minutes take a minute.
+         * @member {Number} minuteMs=1250
+         */
+        minuteMs: 1250,
+        /**
+         * True lets the ship's clock run from 03:12 to the relief once the watch opens, and again with each new
+         * watch. The desk stays the still at 03:12 without it.
+         * @member {Boolean} running=false
+         */
+        running: false,
+        /**
          * @member {Object} stateProvider
          */
         stateProvider: {
@@ -188,6 +212,7 @@ class Viewport extends BaseViewport {
                 breached   : false,
                 canCarry   : false,
                 canTie     : false,
+                clock      : now,
                 counts     : '',
                 day        : false,
                 hasReadings: false,
@@ -202,6 +227,7 @@ class Viewport extends BaseViewport {
                 opened     : '',
                 readingAt  : [],
                 readings   : [],
+                running    : false,
                 trendLabel : '',
                 unit       : '',
                 watchNote  : ''

@@ -210,6 +210,50 @@ class ThreadStore extends TreeStore {
             area.reset({openCount})
         }
     }
+
+    /**
+     * @summary Writes one line of the watch's script into its thread: a log line, with a reading when the line
+     * carries a value, the check planned next, and the tie when the line closes the thread. What it writes stays an
+     * open edit, as a watchkeeper's does, until the thread is tied or the watch is handed over.
+     * @param {Object}  entry
+     * @param {String}  entry.at          `HH:MM` on the ship's clock
+     * @param {String}  entry.id          The thread's id
+     * @param {String}  [entry.keptAs]    The thread's line in the kept list, with `tie`
+     * @param {String}  [entry.nextCheck] `HH:MM`
+     * @param {String}  entry.text        The log line
+     * @param {Boolean} [entry.tie]       True closes the thread at `at`
+     * @param {Number}  [entry.value]     A reading
+     * @returns {Neo.data.Record|null} The thread, or null when the store holds none under that id or it is tied
+     */
+    write({at, id, keptAs, nextCheck, text, tie, value}) {
+        let me     = this,
+            record = me.get(id),
+            fields;
+
+        if (!record || record.state === 'tied') {
+            return null
+        }
+
+        fields = {log: [...record.log, value == null ? {text, time: at} : {text, time: at, value}]};
+
+        if (value != null) {
+            fields.reading = value
+        }
+
+        if (nextCheck != null) {
+            fields.nextCheck = nextCheck
+        }
+
+        if (tie && keptAs) {
+            fields.keptAs = keptAs
+        }
+
+        record.set(fields);
+
+        tie && me.tie(record, at);
+
+        return record
+    }
 }
 
 export default Neo.setupClass(ThreadStore);
