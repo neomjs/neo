@@ -390,6 +390,7 @@
  "Neo.functional.component.Base": "Neo.component.Abstract",
  "Neo.functional.util.HtmlTemplateProcessor": "Neo.core.Base",
  "Neo.functional.util.html": null,
+ "Neo.gantt.BarTooltip": "Neo.core.Base",
  "Neo.gantt.Body": "Neo.grid.Body",
  "Neo.gantt.Cascade": "Neo.core.Base",
  "Neo.gantt.CascadeMotion": "Neo.core.Base",
