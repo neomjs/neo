@@ -13,6 +13,7 @@ import Neo            from '../../../../../../../src/Neo.mjs';
 import * as core      from '../../../../../../../src/core/_export.mjs';
 import Component      from '../../../../../../../src/component/Base.mjs';
 import SortZone       from '../../../../../../../src/draggable/grid/header/toolbar/SortZone.mjs';
+import GridContainer  from '../../../../../../../src/grid/Container.mjs';
 
 /**
  * @summary Regression coverage for Neo.draggable.grid.header.toolbar.SortZone multi-body resolution.
@@ -261,19 +262,31 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
         expect(SortZone.prototype.getSwitchExtent.call(zone, 1, 2)).toBe(100)  // over the neighbour's own width
     });
 
-    test('columnIndexOffset offsets the toolbar-local index into the global columns by preceding-region counts (#9491)', () => {
-        const columnIndexOffset = SortZone.prototype.columnIndexOffset,
-              gridContainer     = {lockedStartColumns: {length: 2}, centerColumns: {length: 5}, lockedEndColumns: {length: 1}},
-              resolve           = layoutLock => columnIndexOffset.call({owner: {gridContainer, layoutLock}});
+    test('columnIndexOffset counts configured fields before each region, including hidden fields', () => {
+        const grid = Neo.create(GridContainer, {
+            appName,
+            columns: [
+                {dataField: 'id', locked: 'start'}, {dataField: 'title', locked: 'start'},
+                ...['owner', 'area', 'type', 'start', 'finish'].map(dataField => ({dataField})),
+                {dataField: 'status', locked: 'end'}
+            ]
+        });
+        const offsets = () => grid.headerWrapper.getToolbars().map(owner => SortZone.prototype.columnIndexOffset.call({owner}));
 
-        expect(resolve('start')).toBe(0);   // start region → no preceding columns
-        expect(resolve(null)).toBe(2);      // center → after the 2 locked-start columns
-        expect(resolve('end')).toBe(7);     // end → after start(2) + center(5)
+        try {
+            expect(offsets()).toEqual([0, 2, 7]);
+            grid.columns.get('id').hidden = true;
+            grid.columns.get('area').hidden = true;
+            expect(grid.lockedStartColumns).toHaveLength(1);
+            expect(grid.centerColumns).toHaveLength(4);
+            expect(offsets()).toEqual([0, 2, 7]);
 
-        // no-locked common case: a single center toolbar → offset 0 (unchanged from pre-fix behavior)
-        const noLocked = {lockedStartColumns: {length: 0}, centerColumns: {length: 4}, lockedEndColumns: {length: 0}};
-        expect(columnIndexOffset.call({owner: {gridContainer: noLocked, layoutLock: null}})).toBe(0)
-    })
+            grid.columns = [{dataField: 'title'}];
+            expect(offsets()).toEqual([0])
+        } finally {
+            grid.destroy()
+        }
+    });
 
     test('a cancelled end skips grid lock-region inference after base cleanup', async () => {
         const

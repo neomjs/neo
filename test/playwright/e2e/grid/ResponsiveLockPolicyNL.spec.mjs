@@ -2,6 +2,35 @@ import {expect, test} from '../../fixtures.mjs';
 
 const asArray = value => Array.isArray(value) ? value : [value];
 
+test('a group shrinks around a hidden leaf, reorders across it, and returns after its last leaf is restored', async ({page, neuralLink}) => {
+    await page.setViewportSize({width: 1600, height: 800});
+    await page.goto('/examples/grid/headerGroups/index.html');
+    await expect(page.locator('.neo-grid-header-group-cell')).toHaveCount(5);
+    const app             = await neuralLink.connectToApp('Neo.examples.grid.headerGroups'),
+          [grid]          = await app.findInstances({className: 'Neo.grid.Container'}, ['columns.id']),
+          get             = field => app.callMethod(grid.properties['columns.id'], 'get', [field]),
+          [jan, feb, mar] = await Promise.all(['jan', 'feb', 'mar'].map(get)),
+          q1              = page.getByRole('columnheader', {name: 'Q1', exact: true}),
+          leaf            = name => page.getByRole('columnheader', {name, exact: true}),
+          visibleOrder    = () => page.locator('.neo-grid-header-toolbar .neo-grid-header-button').allTextContents();
+    await app.setProperties(feb.id, {hidden: true});
+    await expect(leaf('Feb')).toHaveCount(0);
+    await expect(q1).toHaveAttribute('aria-colspan', '3');
+    const a = await leaf('Jan').boundingBox(), c = await leaf('Mar').boundingBox();
+    await expect.poll(async () => Math.abs((await q1.boundingBox()).width - a.width - c.width)).toBeLessThan(2);
+    await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 8, a.y + a.height / 2, {steps: 60});
+    await page.mouse.up();
+    await expect.poll(async () => (await visibleOrder()).filter(name => ['Mar', 'Jan'].includes(name))).toEqual(['Mar', 'Jan']);
+    await app.setProperties(mar.id, {hidden: true});
+    await app.setProperties(jan.id, {hidden: true});
+    await expect(q1).toHaveCount(0);
+    for (const column of [feb, mar, jan]) await app.setProperties(column.id, {hidden: false});
+    await expect(q1).toHaveAttribute('aria-colspan', '3');
+    await expect.poll(async () => (await visibleOrder()).filter(name => ['Mar', 'Jan', 'Feb'].includes(name))).toEqual(['Mar', 'Jan', 'Feb'])
+});
+
 /**
  * @summary Whitebox browser e2e for multi-column + header-group `responsiveLockPolicy` viewport resizes.
  */

@@ -68,6 +68,8 @@ class Column extends BaseColumn {
          * @member {Boolean} columnMenu=false
          */
         columnMenu: false,
+        /** @member {Boolean} hideable=false */
+        hideable: false,
         /**
          * Array of record keys highlighted on the timeline bars.
          * @member {Array<String|Number>} highlightedRecordIds_=[]

@@ -360,6 +360,14 @@ class ScrollManager extends Base {
     }
 
     /**
+     * @summary Registers the current body IDs for row pinning and reconciles hover across the installed regions.
+     */
+    syncRowRegionAddons() {
+        if (this.usesRowScrollAddon) this.updateRowScrollPinningAddon(true);
+        if (this.rowHoverSync) this.updateGridRowHoverSyncAddon(this.usesRowHoverSyncAddon)
+    }
+
+    /**
      * @param {Boolean} active
      * @param {String|null} [windowId=this.windowId]
      * @returns {Promise<void>}

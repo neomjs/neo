@@ -68,7 +68,8 @@ function shortlistStart(page) {
         .locator('[data-field="startDate"]')
 }
 
-test.beforeEach(async ({page}) => {
+test.beforeEach(async ({page, neuralLink}) => {
+    await neuralLink.routeConfig(page, config => ({...config, useAiClient: true}));
     await page.setViewportSize({width: 1440, height: 900});
     await page.goto(EXAMPLE_URL);
     await expect(page.locator('.neo-timeline-bar[data-event-id="survey"]')).toBeVisible();
@@ -102,6 +103,68 @@ test('the toolbar Add column menu adds Start with zero dummy header or blank bod
     // Every addable column is shown now: the menu says so
     await page.locator(ADD_BUTTON).click();
     await expect(page.locator(MENU_ITEMS)).toHaveText(['All columns shown'])
+});
+
+test('Owner keeps its resized width and order while hidden across a breakpoint and an added task field', async ({page, neuralLink}, testInfo) => {
+    const app       = await neuralLink.connectToApp('GanttTaskColumns'),
+          [gantt]   = await app.findInstances({ntype: 'gantt'}, ['columns.id']),
+          columnsId = gantt.properties['columns.id'],
+          getOwner  = () => app.callMethod(columnsId, 'get', ['owner']),
+          owner     = await getOwner(),
+          header    = page.locator('.neo-grid-header-wrapper .neo-grid-header-button').filter({
+              has: page.locator('.neo-button-text', {hasText: /^Owner$/})
+          }),
+          box       = await header.boundingBox(),
+          y         = box.y + box.height / 2;
+
+    const handle = header.locator('.neo-resizable-right');
+    await expect(async () => {
+        await header.hover();
+        await header.hover({position: {x: box.width - 3, y: box.height / 2}});
+        await expect(handle).toBeVisible({timeout: 1000})
+    }).toPass({timeout: 5000});
+    await handle.hover();
+    const grip = await handle.boundingBox();
+    await page.mouse.down();
+    await page.mouse.move(grip.x + grip.width / 2 + 35, y, {steps: 35});
+    await page.mouse.up();
+    await expect.poll(async () => (await header.boundingBox()).width).toBeGreaterThan(box.width + 20);
+    const resized = (await header.boundingBox()).width;
+
+    const finish = await page.locator('.neo-grid-header-wrapper .neo-grid-header-button').filter({hasText: /^Finish$/}).boundingBox(),
+          start  = await header.boundingBox();
+    await page.mouse.move(start.x + start.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(finish.x + finish.width - 8, y, {steps: 60});
+    await page.mouse.up();
+    await expect.poll(async () => (await headerLabels(page)).indexOf('Owner')).toBeGreaterThan(2);
+    await expect(page.locator('.neo-is-dragging, .neo-dragproxy')).toHaveCount(0);
+    await expect(page.locator('.neo-grid-body .tc-owner-name').first()).toBeVisible();
+    const reordered = await firstRowFields(page, 0);
+    expect(reordered.indexOf('owner')).toBeGreaterThan(reordered.indexOf('endDate'));
+    const compactOrder = [...reordered.filter(field => field !== 'title'), 'timeline'];
+    await page.screenshot({path: testInfo.outputPath('owner-shown.png')});
+    await app.setProperties(owner.id, {hidden: true});
+    await expect(header).toHaveCount(0);
+    await expect(page.locator('.neo-grid-cell[data-field="owner"]')).toHaveCount(0);
+    await expect.poll(() => ariaColCount(page)).toBe(7);
+    await page.screenshot({path: testInfo.outputPath('owner-hidden.png')});
+    await page.setViewportSize({width: 900, height: 900});
+    await expect.poll(() => firstRowFields(page, 0)).toEqual(['title']);
+    await app.setProperties(owner.id, {hidden: false});
+    await expect.poll(() => firstRowFields(page, 1)).toEqual(compactOrder);
+    await expect.poll(async () => (await header.boundingBox())?.width).toBe(resized);
+    expect((await getOwner()).id).toBe(owner.id);
+
+    await app.setProperties(owner.id, {hidden: true});
+    await page.locator(ADD_BUTTON).click();
+    await page.locator(MENU_ITEMS).filter({hasText: 'Start'}).click();
+    await expect.poll(() => firstRowFields(page, 1)).toEqual(['outline', 'endDate', 'days', 'percentDone', 'startDate', 'timeline']);
+    const retained = await getOwner();
+    expect(retained.hidden).toBe(true);
+    await app.setProperties(retained.id, {hidden: false});
+    await expect.poll(async () => (await header.boundingBox())?.width).toBe(resized);
+    await expect.poll(() => ariaColCount(page)).toBe(8)
 });
 
 test('the Add column menu opens, dismisses on Escape, and picks from the keyboard returning focus to the same button (AC-3)', async ({page}) => {

@@ -172,6 +172,20 @@ test.describe('Neo.gantt.Container add-column control', () => {
         expect(gantt.columns.lockedStartColumns.map(col => col.dataField)).toEqual(['owner', 'title', 'startDate'])
     });
 
+    test('adding a task field preserves a grouped hidden leaf and its resized width', () => {
+        create({taskColumns: [columns()[0], {text: 'Details', columns: [
+            columns()[1], {dataField: 'days', text: 'Days', width: 70}
+        ]}]});
+        gantt.getButton('owner').set({width: 219, flex: 'none'});
+        gantt.columns.get('owner').hidden = true;
+        gantt.addTaskColumn('startDate');
+        const owner = gantt.columns.get('owner');
+        expect(owner.hidden).toBe(true);
+        expect(owner.headerGroup.text).toBe('Details');
+        owner.hidden = false;
+        expect(gantt.getButton('owner').width).toBe(219)
+    });
+
     test('explicit gantt binding isolates two sibling Gantt charts and refuses missing targets (AC-2)', () => {
         const makeGantt = ref => ({
             module   : GanttContainer,

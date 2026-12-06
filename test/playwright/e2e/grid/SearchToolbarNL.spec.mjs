@@ -95,6 +95,34 @@ test('showcase searches Title and Summary, scopes, and clears only grid-owned pr
     await testInfo.attach('search-showcase.png', {body: await page.screenshot(), contentType: 'image/png'})
 });
 
+test('two Issues grids share filtered records while only one hides Type', async ({page, neuralLink}) => {
+    const state  = await open(page, neuralLink), {app, gridId, storeId, toolbarId} = state,
+          worker = page.workers().find(item => item.url().includes('/worker/App'));
+    const otherId = await worker.evaluate(id => {
+        const grid = Neo.get(id);
+        return grid.parent.add({module: grid.constructor, columns: grid.originalConfig.columns, store: grid.store,
+            columnMenu: true, flex: 1}).id
+    }, gridId);
+    const {['columns.id']: columnsId} = await app.getComponent(gridId, ['columns.id']),
+          type                        = await app.callMethod(columnsId, 'get', ['type']),
+          typeCells                   = id => page.locator(`#${id} .neo-grid-cell[data-field="type"]:visible`);
+    await app.setProperties(storeId, {data: rows.map(row => ({...row, type: row.id === 101 ? 'Bug' : 'Feature'})),
+        filters: [{property: 'type', ownerRole: 'header-picker', operator: 'typedIncluded', value: ['Bug']}]});
+    await app.callMethod(toolbarId, 'writeSearch', [{fields: ['title'], value: 'Falcon'}]);
+    await expect.poll(() => ids(state)).toEqual([101]);
+    expect((await app.getComponent(otherId, ['store.id']))['store.id']).toBe(storeId);
+    await app.setProperties(type.id, {hidden: true});
+    await expect(page.locator(`#${gridId}`).getByRole('columnheader', {name: 'Type', exact: true})).toHaveCount(0);
+    await expect(typeCells(gridId)).toHaveCount(0);
+    await expect(typeCells(otherId).first()).toHaveText('Bug');
+    expect(await app.callMethod(toolbarId, 'getSearchFields')).toEqual(['title']);
+    await expect.poll(() => ids(state)).toEqual([101]);
+    await app.setProperties(type.id, {hidden: false});
+    await expect(typeCells(gridId).first()).toHaveText('Bug');
+    await page.locator(`#${toolbarId}`).getByRole('button', {name: 'Clear filters', exact: true}).click();
+    await expect.poll(() => ids(state)).toEqual(rows.map(row => row.id))
+});
+
 test('narrow toolbar keeps every summary and reset reachable', async ({page, neuralLink}, testInfo) => {
     const {app, gridId, toolbarId, storeId} = await open(page, neuralLink);
     await app.setProperties(storeId, {

@@ -296,16 +296,10 @@ class Toolbar extends BaseToolbar {
         let me          = this,
             { mounted } = me;
 
-        me.itemDefaults.showHeaderFilter = me.showHeaderFilters;
-
-        me.items.forEach(item => {
-            if (!Object.hasOwn(item, 'sortable')) {
-                item.sortable = me.sortable
-            }
-
-            if (!Object.hasOwn(item, 'useTriStateSorting')) {
-                item.useTriStateSorting = me.useTriStateSorting
-            }
+        Object.assign(me.itemDefaults, {
+            showHeaderFilter  : me.showHeaderFilters,
+            sortable          : me.sortable,
+            useTriStateSorting: me.useTriStateSorting
         });
 
         super.createItems();
@@ -661,8 +655,10 @@ class Toolbar extends BaseToolbar {
             dirty  = false;
 
         me.items.forEach((item, index) => {
-            if (item.vdom['aria-colindex'] !== index + offset) {
-                item.vdom['aria-colindex'] = index + offset;
+            let logical = this.gridContainer?.columns?.get(item.dataField)?.ariaColumnIndex ?? index + offset;
+
+            if (item.vdom['aria-colindex'] !== logical) {
+                item.vdom['aria-colindex'] = logical;
                 dirty = true
             }
         });

@@ -1439,7 +1439,7 @@ class View extends Base {
      * @protected
      */
     getWrapTextFields() {
-        return new Set((this.gridContainer?.columns?.items || []).filter(column => column.wrapText).map(column => column.dataField))
+        return new Set((this.gridContainer?.columns?.items || []).filter(column => column.wrapText && !column.hidden).map(column => column.dataField))
     }
 
     /**
