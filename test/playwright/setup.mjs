@@ -108,6 +108,8 @@ Neo.currentWorker ??= {
     isSharedWorker  : false,
     loadThemeFiles  : async () => {},
     on              : () => {},
+    // An Application announces itself to its worker; a spec may create a real one
+    registerApp     : () => {},
     un              : () => {},
     promiseMessage  : async (dest, msg) => {
         if (msg?.action === 'readDom') {
@@ -179,10 +181,12 @@ export function setup(options = {}) {
         vnodeInitialising: false
     };
 
-    const finalAppConfig = { ...defaultAppConfig, ...appConfig };
+    // The facade names the window it is registered under, as `Application#construct` does
+    const windowId       = appConfig.windowId || 1,
+          finalAppConfig = {...defaultAppConfig, windowId, ...appConfig};
 
     Neo.apps ??= {};
-    Neo.apps[appConfig.windowId || 1] = finalAppConfig;
+    Neo.apps[windowId] = finalAppConfig;
     Neo.appsByName = {[finalAppConfig.name]: [finalAppConfig]};
 
     // Standardized Global Mocks to prevent cross-contamination in Playwright worker reuse

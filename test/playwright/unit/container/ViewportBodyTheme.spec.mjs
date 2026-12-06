@@ -9,6 +9,7 @@ setup({
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
+import Application    from '../../../../src/controller/Application.mjs';
 import Component      from '../../../../src/component/Base.mjs';
 import Container      from '../../../../src/container/Base.mjs';
 import Viewport       from '../../../../src/container/Viewport.mjs';
@@ -302,6 +303,32 @@ test.describe('Neo.container.Viewport — body-theme publication', () => {
             expect(toast.getTheme()).toBe(Neo.config.themes[0]);
             app.mainView.destroy()
         } finally {
+            app.mainView = mainView;
+            toast.destroy()
+        }
+    });
+
+    test('a second app starting in the window takes its app slot, not its body', () => {
+        const app      = Neo.apps[1],
+              mainView = app.mainView,
+              toast    = Neo.create(Component, {appName, parentId: 'document.body', windowId: 1});
+
+        viewport = Neo.create(Viewport, {appName, autoMount: false, theme: 'neo-theme-neo-light', windowId: 1});
+        app.mainView = viewport;
+
+        // A sibling app in the same window whose root is a container that never publishes
+        const sibling = Neo.create(Application, {name: 'ViewportBodyThemeSibling', windowId: 1});
+
+        sibling.mainView = Neo.create(Container, {appName: 'ViewportBodyThemeSibling', autoMount: false, windowId: 1});
+
+        try {
+            expect(Neo.apps[1], 'the sibling holds the app slot').toBe(sibling);
+            expect(toast.getTheme(), 'the body still paints the viewport\'s publication').toBe('neo-theme-neo-light');
+
+            viewport.theme = 'neo-theme-neo-dark';
+            expect(toast.getTheme(), 'and follows its next one').toBe('neo-theme-neo-dark')
+        } finally {
+            sibling.destroy();
             app.mainView = mainView;
             toast.destroy()
         }
