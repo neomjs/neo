@@ -10,7 +10,12 @@ test('Working Light pairs each chapter with two real launches in the pictured sc
     const url                      = new URL('resources/gallery-books/working-light/edition.json', root),
           {cover, chapters, pages} = JSON.parse(await readFile(url, 'utf8'));
 
-    expect(chapters.length).toBeGreaterThanOrEqual(5);
+    const chapterIds = chapters.map(chapter => chapter.id);
+    expect(chapterIds).toEqual(expect.arrayContaining([
+        'shoreline', 'north-jetty', 'campanile', 'floor-sheet', 'note-g', 'first-actual-case',
+        'seed-library', 'daybook', 'last-connection', 'middle-watch'
+    ]));
+    expect(chapterIds.slice(-2)).toEqual(['last-connection', 'middle-watch']);
     expect(pages).toHaveLength(chapters.length * 2);
     expect(new Set(pages.map(page => page.id)).size).toBe(pages.length);
     expect(chapters.map(chapter => chapter.pageId)).toEqual(pages.filter((_, i) => i % 2 === 0).map(page => page.id));
