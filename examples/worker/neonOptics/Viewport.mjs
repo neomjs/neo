@@ -47,6 +47,12 @@ class OpticsViewport extends Viewport {
      */
     autoSweep = true
     /**
+     * Count of 10 Hz clock updates emitted by the App Worker (used to verify worker liveness during main-thread blocks).
+     * @member {Number} clockWrites=0
+     * @protected
+     */
+    clockWrites = 0
+    /**
      * @member {Boolean} compactViewport=false
      * @protected
      */
@@ -215,20 +221,24 @@ class OpticsViewport extends Viewport {
 
             await me.timeout(80);
 
-            const before = await bench.getStats();
+            const writesBefore = me.clockWrites;
             await bench.announceBlock(duration);
 
             const
                 {duration: blocked} = await Neo.main.addon.MainThreadBlocker.block({duration, windowId: me.windowId}),
+                clockWrites         = me.clockWrites - writesBefore,
                 after               = await bench.getStats(),
-                frames              = after.frames - before.frames;
+                frames              = after.blockFrames,
+                clockGap            = after.clockGap;
 
             status.vdom['data-freeze-result'] = JSON.stringify({
                 blockedMs: Math.round(blocked),
+                clockGap,
+                clockWrites,
                 fps      : after.fps,
                 frames
             });
-            status.text = `Main thread frozen for ${(blocked / 1000).toFixed(1)} s — WebGL2 Canvas Worker painted ${frames} live caustic frames uninterrupted (${after.fps} fps).`;
+            status.text = `Main thread frozen for ${(blocked / 1000).toFixed(1)} s — WebGL2 Canvas Worker painted ${frames} live caustic frames uninterrupted (${after.fps} fps, worker clock max gap ${clockGap} ms).`;
             button.disabled = false
         } finally {
             updates.watchdogThreshold = threshold
@@ -303,6 +313,9 @@ class OpticsViewport extends Viewport {
                 if (clock && !clock.isDestroyed) {
                     clock.text = `${me.compactViewport ? 'Main' : 'Main Thread'} ${time}`
                 }
+
+                me.getReference('workspace')?.getOpticsPane('bench')?.setClock(time);
+                me.clockWrites++;
 
                 await me.timeout(100)
             }

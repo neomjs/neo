@@ -298,6 +298,17 @@ class BenchCanvas extends SharedCanvas {
     }
 
     /**
+     * @summary Sends the App Worker's clock string straight to the Canvas Worker renderer to measure arrival gaps during a main-thread block.
+     * @param {String} text
+     * @returns {Promise<void>|undefined}
+     */
+    setClock(text) {
+        if (this.isCanvasReady) {
+            return this.renderer.setClock({canvasId: this.getCanvasId(), text, windowId: this.windowId})
+        }
+    }
+
+    /**
      * @summary Enables or pauses continuous Canvas-Worker prism/well oscillation.
      * @param {Boolean} enabled
      * @returns {Promise<void>|undefined}

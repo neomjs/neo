@@ -211,6 +211,7 @@ class BenchRenderer extends Base {
                 'pause',
                 'resume',
                 'setAutoSweep',
+                'setClock',
                 'setScene',
                 'setTheme',
                 'updateMouseState',
@@ -240,6 +241,12 @@ class BenchRenderer extends Base {
      */
     blockWindow = null
     /**
+     * Worker-to-worker clock arrival tracker used to verify zero stalls during a main-thread block.
+     * @member {Object} clock={end:0,gap:0,last:0,text:null}
+     * @protected
+     */
+    clock = {end: 0, gap: 0, last: 0, text: null}
+    /**
      * @member {Boolean} drawn=false
      * @protected
      */
@@ -265,6 +272,12 @@ class BenchRenderer extends Base {
      */
     glPrograms = null
     /**
+     * Worker rAF frames painted strictly during the most recent announced main-thread block.
+     * @member {Number} lastBlockFrames=0
+     * @protected
+     */
+    lastBlockFrames = 0
+    /**
      * @member {Object|null} lastTrace=null
      * @protected
      */
@@ -289,6 +302,12 @@ class BenchRenderer extends Base {
      * @protected
      */
     selectedId = null
+    /**
+     * Reusable typed vertex buffer for optical element geometry to avoid per-frame Float32Array churn.
+     * @member {Float32Array|null} shapeVertsBuf=null
+     * @protected
+     */
+    shapeVertsBuf = null
     /**
      * @member {Number} sweepPhase=0
      * @protected
@@ -326,8 +345,13 @@ class BenchRenderer extends Base {
      * @param {Number} data.duration Duration in ms
      */
     announceBlock({duration}) {
-        const now = performance.now();
-        this.blockWindow = {start: now, duration: Math.max(200, duration || 3000)};
+        const
+            now = performance.now(),
+            dur = Math.max(200, duration || 3000);
+
+        this.blockWindow     = {duration: dur, end: now + dur, frames: 0, start: now};
+        this.lastBlockFrames = 0;
+        Object.assign(this.clock, {end: now + dur, gap: 0});
         this.startLoop()
     }
 
@@ -339,9 +363,12 @@ class BenchRenderer extends Base {
         const me = this;
 
         me.stopLoop();
-        me.glPrograms  = null;
-        me.drawn       = false;
-        me.blockWindow = null;
+        me.glPrograms      = null;
+        me.drawn           = false;
+        me.blockWindow     = null;
+        me.lastBlockFrames = 0;
+        me.shapeVertsBuf   = null;
+        Object.assign(me.clock, {end: 0, gap: 0, last: 0, text: null});
         me.resolveWaiters(false);
         super.clearGraph(data)
     }
@@ -403,18 +430,30 @@ class BenchRenderer extends Base {
     }
 
     /**
-     * @summary Returns live worker frame counter, FPS, sweep state, and optical ray stats.
+     * @summary Returns the longest gap (ms) between App-Worker clock arrivals during the last announced block.
+     * @returns {Number}
+     * @protected
+     */
+    getClockGap() {
+        const {end, gap, last} = this.clock;
+        return Math.round(last && last < end ? Math.max(gap, performance.now() - last) : gap)
+    }
+
+    /**
+     * @summary Returns live worker frame counter, block-only worker rAF frames, clock arrival gap, FPS, and ray stats.
      * @returns {Object}
      */
     getStats() {
         const me = this;
 
         return {
-            autoSweep: me.autoSweep,
-            drawn    : me.drawn,
-            fps      : Math.round(me.fps),
-            frames   : me.frames,
-            stats    : me.lastTrace?.stats || null
+            autoSweep  : me.autoSweep,
+            blockFrames: me.blockWindow ? me.blockWindow.frames : me.lastBlockFrames,
+            clockGap   : me.getClockGap(),
+            drawn      : me.drawn,
+            fps        : Math.round(me.fps),
+            frames     : me.frames,
+            stats      : me.lastTrace?.stats || null
         }
     }
 
@@ -704,7 +743,11 @@ class BenchRenderer extends Base {
             }
         }
 
-        return new Float32Array(verts)
+        if (!me.shapeVertsBuf || me.shapeVertsBuf.length < verts.length) {
+            me.shapeVertsBuf = new Float32Array(Math.max(verts.length, 2048))
+        }
+        me.shapeVertsBuf.set(verts);
+        return me.shapeVertsBuf.subarray(0, verts.length)
     }
 
     /**
@@ -745,9 +788,10 @@ class BenchRenderer extends Base {
     /**
      * @summary Paints one complete WebGL2 frame: breadboard grid, optical glass bodies, and additive spectral caustics.
      * @param {Number} now High-resolution timestamp
+     * @param {Boolean} [isLoopTick=false] True only when called from the worker rAF loop (isolates block frame counts from resize/scene/theme repaints)
      * @protected
      */
-    renderFrame(now) {
+    renderFrame(now, isLoopTick = false) {
         const
             me     = this,
             gl     = me.context,
@@ -769,9 +813,13 @@ class BenchRenderer extends Base {
         if (me.blockWindow) {
             const elapsed = now - me.blockWindow.start;
             if (elapsed >= me.blockWindow.duration) {
-                me.blockWindow = null
+                me.lastBlockFrames = me.blockWindow.frames;
+                me.blockWindow     = null
             } else {
-                blockRatio = Math.max(0.02, Math.min(1, elapsed / me.blockWindow.duration))
+                blockRatio = Math.max(0.02, Math.min(1, elapsed / me.blockWindow.duration));
+                if (isLoopTick) {
+                    me.blockWindow.frames++
+                }
             }
         }
 
@@ -883,6 +931,23 @@ class BenchRenderer extends Base {
     }
 
     /**
+     * @summary Records App-Worker clock arrivals directly over the worker channel to measure arrival gaps during a main-thread block.
+     * @param {Object} data
+     * @param {String} data.text
+     */
+    setClock({text}) {
+        const
+            {clock} = this,
+            now     = performance.now();
+
+        if (clock.last && clock.last < clock.end) {
+            clock.gap = Math.max(clock.gap, now - clock.last)
+        }
+
+        Object.assign(clock, {last: now, text})
+    }
+
+    /**
      * @summary Receives the latest bench elements and selection from the App Worker and repaints immediately.
      * @param {Object} data
      * @param {Object[]} data.elements
@@ -918,7 +983,7 @@ class BenchRenderer extends Base {
                 return
             }
 
-            me.renderFrame(now);
+            me.renderFrame(now, true);
 
             if (me.autoSweep || me.blockWindow) {
                 me.rafId = hasRaf ? requestAnimationFrame(tick) : setTimeout(() => tick(performance.now()), 16)

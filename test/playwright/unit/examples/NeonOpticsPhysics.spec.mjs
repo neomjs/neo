@@ -11,6 +11,51 @@ import {PRESETS, createElementTemplate, getPreset} from '../../../../examples/wo
 import {decodeBenchHash, encodeBenchHash}          from '../../../../examples/worker/neonOptics/urlCodec.mjs';
 
 test.describe('Neon Optics deterministic optical physics and URL codec', () => {
+    test('Snell\'s law refracts a monochromatic ray to exact theoretical interior and exit angles', () => {
+        const
+            nGlass = 1.50,
+            res    = traceBench([
+                {id: 'b', kind: 'emitter', x: 100, y: 310, angle: 0, size: 0, rays: 1, spread: 0, mode: 'laser', wavelength: 550, active: true},
+                {id: 'p', kind: 'prism',   x: 360, y: 310, angle: 0, size: 180, apexAngle: 60, n0: nGlass, dispersion: 0, active: true}
+            ]);
+
+        // Horizontal ray meets left face of an upright 60° prism at exact θ1 = 30° (π/6)
+        const
+            theta1         = Math.PI / 6,
+            theta2         = Math.asin(Math.sin(theta1) / nGlass),
+            expectedInside = theta1 - theta2,
+            theta3         = Math.PI / 3 - theta2,
+            theta4         = Math.asin(nGlass * Math.sin(theta3)),
+            expectedExit   = -Math.PI / 6 + theta4;
+
+        expect(res.stats.refractions).toBeGreaterThanOrEqual(2);
+
+        // Segment 0: air to left face (horizontal); Segment 1: refracted interior; brightest forward boundary segment: exit
+        const
+            inAng   = Math.atan2(res.segments[8 + 3] - res.segments[8 + 1], res.segments[8 + 2] - res.segments[8]);
+
+        let exitBest = null;
+        for (let i = 2; i < res.segmentCount; i++) {
+            const
+                off   = i * 8,
+                x1    = res.segments[off],
+                y1    = res.segments[off + 1],
+                x2    = res.segments[off + 2],
+                y2    = res.segments[off + 3],
+                inten = res.segments[off + 7];
+
+            if (x2 > x1 && (x2 >= 999 || y2 >= 619 || y2 <= 1)) {
+                if (!exitBest || inten > exitBest.inten) {
+                    exitBest = {ang: Math.atan2(y2 - y1, x2 - x1), inten}
+                }
+            }
+        }
+
+        expect(inAng).toBeCloseTo(expectedInside, 4);
+        expect(exitBest).not.toBeNull();
+        expect(exitBest.ang).toBeCloseTo(expectedExit, 4)
+    });
+
     test('Cauchy dispersion bends violet strictly more than red whenever dispersion > 0', () => {
         const
             violet = cauchyIndex(1.66, 0.036, 0.410),

@@ -2,6 +2,7 @@ import Button        from '../../../src/button/Base.mjs';
 import Component     from '../../../src/component/Base.mjs';
 import Container     from '../../../src/container/Base.mjs';
 import GridContainer from '../../../src/grid/Container.mjs';
+import RowModel      from '../../../src/selection/grid/RowModel.mjs';
 import {MATERIALS}   from './physics.mjs';
 
 /**
@@ -93,14 +94,14 @@ class ElementsPane extends Container {
                 text   : '+ Beam'
             }]
         }, {
-            module    : GridContainer,
-            cls       : ['neon-optics-grid'],
-            flex      : 1,
-            reference : 'elements-grid',
-            rowHeight : 34,
-            store     : me.store,
-            bodyConfig: {
-                selectionModel: {ntype: 'selection-grid-rowmodel', singleSelect: true}
+            module   : GridContainer,
+            cls      : ['neon-optics-grid'],
+            flex     : 1,
+            reference: 'elements-grid',
+            rowHeight: 34,
+            store    : me.store,
+            view     : {
+                selectionModel: {module: RowModel, singleSelect: true}
             },
             columns: [{
                 dataField : 'label',
@@ -242,26 +243,11 @@ class ElementsPane extends Container {
         super.onConstructed();
 
         const grid = me.getReference('elements-grid');
-        grid?.body?.on('select', ({record}) => {
+        grid?.view?.on('select', ({record}) => {
             if (record?.id && record.id !== me.selectedId) {
                 me.selectedId = record.id;
                 me.updateSummary(record);
                 me.fire('elementSelect', {id: record.id})
-            }
-        });
-
-        grid?.body?.addDomListeners({
-            click: data => {
-                const rowNode = data.path?.find(node => node.data?.recordId);
-                const id      = rowNode?.data?.recordId;
-                if (id && id !== me.selectedId) {
-                    const rec = me.store?.get(id);
-                    if (rec) {
-                        me.selectedId = id;
-                        me.updateSummary(rec);
-                        me.fire('elementSelect', {id})
-                    }
-                }
             }
         })
     }
@@ -378,13 +364,22 @@ class ElementsPane extends Container {
         const
             me   = this,
             rec  = id ? me.store?.get(id) : null,
-            grid = me.getReference('elements-grid');
+            grid = me.getReference('elements-grid'),
+            view = grid?.view,
+            sm   = view?.selectionModel;
 
         me.selectedId = id;
         me.updateSummary(rec);
 
-        if (grid?.body?.selectionModel && rec) {
-            grid.body.selectionModel.selectRow?.(rec)
+        if (sm) {
+            if (rec) {
+                const recordId = view.getRecordId(rec);
+                if (recordId != null && !sm.isSelectedRow(recordId)) {
+                    sm.selectRow(recordId)
+                }
+            } else if (sm.selectedRows?.length) {
+                sm.deselectAllRows?.()
+            }
         }
     }
 

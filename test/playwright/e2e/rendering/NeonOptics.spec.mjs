@@ -44,14 +44,51 @@ test.describe('examples/worker/neonOptics — multi-window WebGL2 caustic bench 
         const worker = await attachPageSharedAppWorker({browser, page});
         expect(worker).toBeTruthy();
 
-        // 1. Switch to Geodesic Well preset and verify shared store updates
+        // 1. Bidirectional Grid <-> Bench selection and collision-free element addition on default Chromatic Prism
+        const historyBefore = await page.evaluate(() => history.length);
+
+        await page.locator('.neon-optics-grid .neo-grid-row', {hasText: 'Concave Collector Mirror'}).click();
+        await expect(page.locator('.neon-optics-grid .neo-grid-row.neo-selected')).toContainText('Concave Collector Mirror');
+        await expect.poll(async () => worker.evaluate(() => {
+            const ws = Neo.manager.Instance.find({className: 'Neo.examples.worker.neonOptics.Workspace'})[0];
+            return ws?.getStateProvider().getData('selectedId')
+        })).toBe('mirror-1');
+
+        // Bench -> Grid selection sync via Workspace#selectElement (same path as BenchCanvas pointer hit)
+        await worker.evaluate(() => {
+            const ws = Neo.manager.Instance.find({className: 'Neo.examples.worker.neonOptics.Workspace'})[0];
+            ws.selectElement('prism-2')
+        });
+        await expect(page.locator('.neon-optics-grid .neo-grid-row.neo-selected')).toContainText('Crown Analyzer Prism');
+
+        // Adding + Prism and + Mirror on Chromatic Prism must not collide with preset ids prism-1/prism-2/mirror-1
+        const defaultCount = await worker.evaluate(() => {
+            const ws = Neo.manager.Instance.find({className: 'Neo.examples.worker.neonOptics.Workspace'})[0];
+            return ws.getElementsStore().getCount()
+        });
+        await page.getByRole('button', {name: '+ Prism'}).click();
+        await expect.poll(async () => worker.evaluate(() => {
+            const ws = Neo.manager.Instance.find({className: 'Neo.examples.worker.neonOptics.Workspace'})[0];
+            return {count: ws.getElementsStore().getCount(), selectedId: ws.getStateProvider().getData('selectedId')}
+        })).toEqual({count: defaultCount + 1, selectedId: 'prism-3'});
+
+        await page.getByRole('button', {name: '+ Mirror'}).click();
+        await expect.poll(async () => worker.evaluate(() => {
+            const ws = Neo.manager.Instance.find({className: 'Neo.examples.worker.neonOptics.Workspace'})[0];
+            return {count: ws.getElementsStore().getCount(), selectedId: ws.getStateProvider().getData('selectedId')}
+        })).toEqual({count: defaultCount + 2, selectedId: 'mirror-2'});
+
+        // Edits use history.replaceState (replace: true) so Back history never grows
+        expect(await page.evaluate(() => history.length), 'hash edits use replaceState rather than pushing history').toBe(historyBefore);
+
+        // 2. Switch to Geodesic Well preset and verify shared store updates
         await page.getByRole('button', {name: 'Geodesic Well'}).click();
         await expect.poll(async () => worker.evaluate(() => {
             const ws = Neo.manager.Instance.find({className: 'Neo.examples.worker.neonOptics.Workspace'})[0];
             return ws?.getStateProvider().getData('presetId')
         })).toBe('geodesic-well');
 
-        // 2. Pop out Optical Elements into a separate OS browser window sharing the exact same SharedWorker
+        // 3. Pop out Optical Elements into a separate OS browser window sharing the exact same SharedWorker
         const popup = await popOut(page, context, 'Elements', 'elements', '.neon-optics-elements-pane');
         try {
             const popupWorker = await attachPageSharedAppWorker({browser, page: popup});
@@ -109,7 +146,13 @@ test.describe('examples/worker/neonOptics — multi-window WebGL2 caustic bench 
             }
         })).toEqual({count: expectedCount, presetId: 'geodesic-well'});
 
-        // 4. Main-thread 3s freeze proof: page rAF stalls while Canvas Worker keeps painting WebGL2 caustics
+        // 4. Main-thread 3s freeze proof on Chromatic Prism: page rAF stalls while Canvas Worker & App Worker keep running
+        await page.getByRole('button', {name: 'Chromatic Prism'}).click();
+        await expect.poll(async () => reloadedWorker.evaluate(() => {
+            const ws = Neo.manager.Instance.find({className: 'Neo.examples.worker.neonOptics.Workspace'})[0];
+            return ws?.getStateProvider().getData('presetId')
+        })).toBe('chromatic-prism');
+
         await page.evaluate(() => {
             window.__opticsGap = {last: performance.now(), max: 0};
             const tick = now => {
@@ -121,15 +164,17 @@ test.describe('examples/worker/neonOptics — multi-window WebGL2 caustic bench 
         });
 
         await page.getByRole('button', {name: 'Freeze Main Thread (3s)'}).click();
-        await expect(page.locator('.neon-optics-status')).toHaveAttribute('data-freeze-result', /frames/, {timeout: 20000});
+        await expect(page.locator('.neon-optics-status')).toHaveAttribute('data-freeze-result', /clockGap/, {timeout: 20000});
 
         const
             freezeResult = JSON.parse(await page.locator('.neon-optics-status').getAttribute('data-freeze-result')),
             pageGap      = await page.evaluate(() => window.__opticsGap.max);
 
-        expect(freezeResult.blockedMs).toBeGreaterThanOrEqual(2900);
-        expect(pageGap).toBeGreaterThanOrEqual(2400);
-        expect(freezeResult.frames, 'Canvas Worker kept painting WebGL2 frames under CI SwiftShader while main-thread rAF painted 0').toBeGreaterThanOrEqual(3);
+        expect(freezeResult.blockedMs,   'main thread blocked for the full 3 s window').toBeGreaterThanOrEqual(2900);
+        expect(pageGap,                  'page requestAnimationFrame painted 0 frames during the block').toBeGreaterThanOrEqual(2400);
+        expect(freezeResult.clockWrites, 'App Worker kept emitting 10 Hz clock ticks throughout the 3 s block').toBeGreaterThanOrEqual(20);
+        expect(freezeResult.clockGap,    'Canvas Worker received App Worker clock continuously with < 500 ms max gap').toBeLessThan(500);
+        expect(freezeResult.frames,      'Canvas Worker rAF loop painted live WebGL2 frames strictly inside the block window').toBeGreaterThanOrEqual(15);
 
         // 5. Light theme switch works cleanly
         await page.locator('.neo-themeswitcher').first().click();

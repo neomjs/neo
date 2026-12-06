@@ -69,22 +69,21 @@ class OpticsWorkspace extends DockWorkspace {
     }
 
     /**
-     * Sequence counter for newly added optical elements.
-     * @member {Number} nextElementSeq=1
-     * @protected
-     */
-    nextElementSeq = 1
-
-    /**
-     * @summary Adds a new optical element to the shared store, selects it, and broadcasts the updated scene.
+     * @summary Adds a new optical element with a collision-free id to the shared store, selects it, and updates the bench.
      * @param {String} kind
      * @returns {Object}
      */
     addElement(kind) {
         const
             me    = this,
-            store = me.getElementsStore(),
-            item  = createElementTemplate(kind, me.nextElementSeq++);
+            store = me.getElementsStore();
+
+        let seq  = 1,
+            item = createElementTemplate(kind, seq);
+
+        while (store.get(item.id)) {
+            item = createElementTemplate(kind, ++seq)
+        }
 
         store.add(item);
         me.selectElement(item.id);
@@ -369,7 +368,7 @@ class OpticsWorkspace extends DockWorkspace {
                 elements: me.getElementsStore().toPlainElements()
             });
 
-        Neo.Main.setRoute({value: hash, windowId: me.windowId});
+        Neo.Main.setRoute({replace: true, value: hash, windowId: me.windowId});
         return hash
     }
 }

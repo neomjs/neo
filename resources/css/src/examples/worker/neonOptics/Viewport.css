@@ -116,7 +116,8 @@
         }
 
         &:focus-visible {
-            box-shadow: 0 0 0 2px var(--optics-accent) inset;
+            outline       : 2px solid var(--optics-accent);
+            outline-offset: -2px;
         }
     }
 }
