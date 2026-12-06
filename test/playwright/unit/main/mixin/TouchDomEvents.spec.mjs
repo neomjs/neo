@@ -31,6 +31,7 @@ function createTouchHost() {
         sent,
         findTouch        : TouchDomEvents.prototype.findTouch,
         getEventData     : event => ({type: event.type}),
+        onPointerCancel  : TouchDomEvents.prototype.onPointerCancel,
         onTouchCancel    : TouchDomEvents.prototype.onTouchCancel,
         onTouchEnd       : TouchDomEvents.prototype.onTouchEnd,
         onTouchMove      : TouchDomEvents.prototype.onTouchMove,
@@ -150,5 +151,53 @@ test.describe('Neo.main.mixin.TouchDomEvents', () => {
 
         expect(host.sent.at(-1)).toEqual({type: 'touchmove', deltaX: 2, deltaY: 15});
         expect(event.defaultPrevented).toBe(false)
+    });
+
+    test('a browser-owned pinch stays in the main thread until its contacts lift, at any page scale', () => {
+        const host     = createTouchHost(),
+              viewport = globalThis.visualViewport,
+              moves    = () => host.sent.filter(data => data.type === 'touchmove'),
+              pair     = (a, b, x) => [{identifier: a, clientX: x, clientY: 100}, {identifier: b, clientX: 300, clientY: 300}];
+
+        try {
+            host.onTouchStart({type: 'touchstart', touches: pair(13, 27, 100)});
+            host.onPointerCancel({isTrusted: true, pointerType: 'touch'});
+
+            // Both contacts held: nothing reaches the App worker, also once the scale is back at 1
+            globalThis.visualViewport = {scale: 2};
+            host.onTouchMove({type: 'touchmove', touches: pair(13, 27, 110)});
+            globalThis.visualViewport = {scale: 1};
+            host.onTouchMove({type: 'touchmove', touches: pair(13, 27, 120)});
+            host.onTouchMove({type: 'touchmove', touches: pair(13, 27, 123)});
+            expect(moves()).toHaveLength(0);
+
+            // A lift re-anchors: the survivor's next move sends its own 3 px, not 26 from the pinch's start
+            host.onTouchEnd({type: 'touchend', touches: [{identifier: 13, clientX: 123, clientY: 100}]});
+            host.onTouchMove({type: 'touchmove', touches: [{identifier: 13, clientX: 126, clientY: 100}]});
+            expect(moves()).toEqual([{type: 'touchmove', deltaX: 3, deltaY: 0}]);
+
+            // The last lift ends the browser's sequence: a new pair on the zoomed page is the app's
+            host.onTouchEnd({type: 'touchend', touches: []});
+            globalThis.visualViewport = {scale: 2};
+            host.onTouchStart({type: 'touchstart', touches: pair(31, 32, 100)});
+            host.onTouchMove({type: 'touchmove', touches: pair(31, 32, 109)});
+            expect(moves().at(-1)).toEqual({type: 'touchmove', deltaX: 9, deltaY: 0})
+        } finally {
+            globalThis.visualViewport = viewport
+        }
+    });
+
+    test('only a trusted touch pointercancel inside an open sequence hands it to the browser', () => {
+        const host = createTouchHost(),
+              pair = [{identifier: 13, clientX: 100, clientY: 100}, {identifier: 27, clientX: 300, clientY: 300}];
+
+        // A stray cancel before any contact cannot leak into the next sequence
+        host.onPointerCancel({isTrusted: true, pointerType: 'touch'});
+        host.onTouchStart({type: 'touchstart', touches: pair});
+        host.onPointerCancel({isTrusted: false, pointerType: 'touch'});
+        host.onPointerCancel({isTrusted: true, pointerType: 'mouse'});
+        host.onTouchMove({type: 'touchmove', touches: pair});
+
+        expect(host.sent.filter(data => data.type === 'touchmove')).toHaveLength(1)
     });
 });
