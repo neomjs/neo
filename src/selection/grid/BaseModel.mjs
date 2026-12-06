@@ -355,6 +355,8 @@ class BaseModel extends Model {
     }
 
     /**
+     * @summary Clears the row selection and repaints the rows it clears, in every body, in one View batch: a single
+     * {@link #updateRows} pass, since the row writer reports only a change and a silent pass would consume it.
      * @param {Boolean} [silent=false] true to prevent a vdom update
      */
     deselectAllRows(silent=false) {
@@ -362,14 +364,8 @@ class BaseModel extends Model {
             items = [...me.selectedRows];
 
         if (items.length) {
-            items.forEach(item => {
-                me.deselectRow(item, true)
-            });
-
-            if (!silent) {
-                me.updateRows(items)
-            }
-
+            me.selectedRows.length = 0;
+            me.updateRows(items, silent);
             me.fireRowSelectionChange()
         } else if (!silent) {
             me.fire('noChange')

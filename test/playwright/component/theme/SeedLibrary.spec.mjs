@@ -304,6 +304,19 @@ test('choosing a deposited line is an act, so the latest landing returns to ink'
     await expect(page.locator('.seed-library-slip-title')).toHaveText('A new slip')
 });
 
+test('"New slip" lets go of a chosen line in all three of its region rows', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(app('light'));
+
+    const chosen = page.locator('.seed-library-ledger .neo-grid-row.neo-selected');
+
+    await page.getByRole('gridcell', {name: 'Black Krim'}).click();
+    await expect(chosen).toHaveCount(3);
+
+    await page.getByRole('button', {name: 'New slip'}).click();
+    await expect(chosen).toHaveCount(0)
+});
+
 test('every mend keeps its seam in the ledger, and the last returned slip lands the tally', async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await page.goto(app('dark'));

@@ -2,11 +2,11 @@
     {
         "id": "dock-choreography",
         "family": "dashboard",
-        "order": 120,
+        "order": 124,
         "component": "Dock Workspace",
         "feature": "A scripted layout tour splits, groups and auto-hides live panes",
         "lookFor": "Press Tour and watch the editor clock keep ticking as the panes rearrange.",
-        "featured": true,
+        "featured": false,
         "environments": [
             "Desktop"
         ],

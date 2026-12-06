@@ -2,7 +2,8 @@
     {
         "id": "devindex",
         "family": "apps",
-        "order": 40,
+        "alsoIn": ["grid-table"],
+        "order": 30,
         "featured": true,
         "environments": [
             "Desktop",
@@ -11,7 +12,7 @@
         "image": "devmode/devindex-14.jpg",
         "hasLightCover": true,
         "launchThemes": ["neo-theme-neo-light", "neo-theme-neo-dark"],
-        "name": "GitHub Meritocracy Index",
+        "name": "DevIndex",
         "sourceUrl": "https://github.com/neomjs/devindex",
         "urls": {
             "devmode": "https://neomjs.com/devindex/",
@@ -20,7 +21,7 @@
             "dist_prod": "https://neomjs.com/devindex/dist/production/apps/devindex/"
         },
         "hiddenIn": [],
-        "feature": "GitHub contributor rankings in a buffered grid",
+        "feature": "Explore GitHub contributor rankings in a buffered grid",
         "lookFor": "Open Search, filter the contributor grid by username, and compare ranks and contribution totals.",
         "scope": "Loads a published GitHub contributor dataset rather than querying GitHub live."
     },
@@ -59,6 +60,29 @@
             "dist_dev": "dist/development/apps/webdesktop/index.html",
             "dist_esm": "dist/esm/apps/webdesktop/index.html",
             "dist_prod": "dist/production/apps/webdesktop/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "seed-library",
+        "family": "apps",
+        "order": 120,
+        "featured": true,
+        "component": "Theme",
+        "name": "Seed Library",
+        "environments": ["Desktop", "Mobile"],
+        "image": "devmode/seed-library-14.jpg",
+        "hasLightCover": true,
+        "feature": "Deposit a seed packet and check its provenance",
+        "lookFor": "The slips that came back show their cracks in red. Open one and mend it: each crack becomes a gold seam, and its status lands in leaf green until your next act.",
+        "keywords": ["seed library", "returned slips", "form validation", "grid", "theme", "Seam and Sprig"],
+        "launchThemes": ["neo-theme-vega-light", "neo-theme-vega-dark"],
+        "sourceUrl": "examples/theme/seedLibrary",
+        "urls": {
+            "devmode": "examples/theme/seedLibrary/index.html",
+            "dist_dev": "dist/development/examples/theme/seedLibrary/index.html",
+            "dist_esm": "dist/esm/examples/theme/seedLibrary/index.html",
+            "dist_prod": "dist/production/examples/theme/seedLibrary/index.html"
         },
         "hiddenIn": []
     },
@@ -287,28 +311,6 @@
         "hiddenIn": []
     },
     {
-        "id": "seed-library",
-        "family": "apps",
-        "order": 1349,
-        "component": "Theme",
-        "name": "Seed Library",
-        "environments": ["Desktop", "Mobile"],
-        "image": "devmode/seed-library-14.jpg",
-        "hasLightCover": true,
-        "feature": "Returned seed slips as a grid and a form, in a theme that keeps colour for what happens.",
-        "lookFor": "The slips that came back show their cracks in red. Open one and mend it: each crack becomes a gold seam, and its status lands in leaf green until your next act.",
-        "keywords": ["seed library", "returned slips", "form validation", "grid", "theme", "Seam and Sprig"],
-        "launchThemes": ["neo-theme-vega-light", "neo-theme-vega-dark"],
-        "sourceUrl": "examples/theme/seedLibrary",
-        "urls": {
-            "devmode": "examples/theme/seedLibrary/index.html",
-            "dist_dev": "dist/development/examples/theme/seedLibrary/index.html",
-            "dist_esm": "dist/esm/examples/theme/seedLibrary/index.html",
-            "dist_prod": "dist/production/examples/theme/seedLibrary/index.html"
-        },
-        "hiddenIn": []
-    },
-    {
         "id": "note-g",
         "family": "apps",
         "order": 1350,
@@ -349,6 +351,49 @@
             "dist_dev": "dist/development/examples/theme/daybook/index.html",
             "dist_esm": "dist/esm/examples/theme/daybook/index.html",
             "dist_prod": "dist/production/examples/theme/daybook/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "campanile-studio",
+        "family": "apps",
+        "order": 1352,
+        "alsoIn": ["components"],
+        "name": "Campanile Studio",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Design a bell tower one tier at a time",
+        "lookFor": "Select a tier, adjust its arch rise, and turn on dimensions to read the new elevation.",
+        "launchThemes": ["neo-theme-julia-light", "neo-theme-julia-dark"],
+        "image": "devmode/campanile-studio-14.jpg",
+        "hasLightCover": true,
+        "sourceUrl": "examples/theme/campanileStudio",
+        "urls": {
+            "devmode": "examples/theme/campanileStudio/index.html",
+            "dist_dev": "dist/development/examples/theme/campanileStudio/index.html",
+            "dist_esm": "dist/esm/examples/theme/campanileStudio/index.html",
+            "dist_prod": "dist/production/examples/theme/campanileStudio/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "proof-desk",
+        "family": "apps",
+        "order": 1353,
+        "alsoIn": ["multi-window"],
+        "name": "Proof Desk",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Edit a weaving draft and carry the pattern to the loom",
+        "lookFor": "Change a square in the tie-up, open a paper proof, then advance a pick in the loom view.",
+        "launchThemes": ["neo-theme-emmy-light", "neo-theme-emmy-dark"],
+        "sharedWorkers": true,
+        "image": "devmode/proof-desk-14.jpg",
+        "hasLightCover": true,
+        "sourceUrl": "examples/theme/proofDesk",
+        "urls": {
+            "devmode": "examples/theme/proofDesk/index.html",
+            "dist_dev": "dist/development/examples/theme/proofDesk/index.html",
+            "dist_esm": "dist/esm/examples/theme/proofDesk/index.html",
+            "dist_prod": "dist/production/examples/theme/proofDesk/index.html"
         },
         "hiddenIn": []
     }

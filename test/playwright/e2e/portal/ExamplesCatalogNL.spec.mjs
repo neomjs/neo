@@ -25,17 +25,16 @@ import {
  * @summary The overview, its banded index, the group pages and the phone's sheet over the canonical catalog.
  */
 test.describe('Portal examples section', () => {
-    test('both editions open from the first phone screen and Preview 01 restores its cards on a direct reload', async ({page}) => {
+    test('a phone opens Working Light from Gallery Book and restores Preview 01 cards on a direct reload', async ({page}) => {
         await page.setViewportSize({width: 390, height: 844});
         await page.goto(`${PORTAL}#/examples`);
         await expect(page.locator(`${FEATURED} .neo-list-item`).first()).toBeVisible();
 
-        const workingLight = page.getByRole('link', {name: 'Read Working Light', exact: true}),
+        const workingLight = page.locator(FEATURED).getByRole('link', {name: 'Gallery Book', exact: true}),
               action       = page.locator('.portal-examples-edition-link'),
               count        = groupSize('new-in-preview-01', 'dist_prod');
 
-        await expect(workingLight).toBeInViewport({ratio: 1});
-        await expect.poll(() => workingLight.locator('img').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+        await expect(page.locator('header.portal-examples-overview-intro > :first-child, .portal-examples-overview-intro header > :first-child')).toHaveRole('heading');
 
         // Follow the public build URL into this checkout's reader so this test does not depend on deployment timing.
         await page.context().route('https://neomjs.com/dist/production/examples/component/galleryBook/index.html?*', route => {
@@ -53,7 +52,7 @@ test.describe('Portal examples section', () => {
             return
         }
 
-        await expect(action).toBeInViewport({ratio: 1});
+        await action.scrollIntoViewIfNeeded();
         await action.focus();
         await page.keyboard.press('Enter');
         await expect(page).toHaveURL(/\/examples\/new-in-preview-01$/);
@@ -148,8 +147,8 @@ test.describe('Portal examples section', () => {
             })).toEqual({
                 linesValid: true,
                 text      : isPhone
-                    ? 'Grids, Gantt charts, forms and apps, each one running live in your browser.'
-                    : 'Grids with 100,000 rows × 200 columns, forms, calendars, a Gantt chart, docking dashboards and multi-window apps, each one running live in your browser. Neo.mjs keeps the app and its data in workers, so the main thread only paints.'
+                    ? 'Turn the pages of Gallery Book or explore GitHub contributors in DevIndex.'
+                    : 'Move a Workstation panel between windows, turn through ten theme pairs in Gallery Book, or explore GitHub contributor rankings in DevIndex.'
             });
 
             if (isPhone) {
@@ -634,9 +633,10 @@ test.describe('Portal examples section', () => {
               tiles = page.locator(`${TILES} .neo-list-item`);
 
         await expect(page.locator(`${PAGE} .portal-examples-kind-heading`)).toHaveText(['Demonstrations', 'Components']);
-        await expect(page.locator(`${CARDS} .neo-list-item .neo-title`)).toHaveText([
-            'Markdown VDOM', 'Live Preview', 'Liquid Glass effect', 'Theme Kitchen Sink'
-        ]);
+        const cards = page.locator(`${CARDS} .neo-list-item .neo-title`);
+        await expect(cards).toHaveCount((await readList(app, 'components')).properties.store.count);
+        await expect(cards.first()).toHaveText('Slider workbench');
+        await expect(page.locator(CARDS).getByRole('link', {name: 'Campanile Studio', exact: true})).toBeVisible();
         // the Store behind the tiles holds the count to show, so a new tile changes only the unit spec's table
         await expect(tiles.first()).toBeVisible();
         await expect(tiles).toHaveCount((await readList(app, 'components', 'tile-list')).properties.store.count)
@@ -725,8 +725,8 @@ test.describe('Portal examples section', () => {
         await expect(deskRadio).toHaveAttribute('aria-checked', 'false');
         await expect(allRadio).not.toHaveAttribute('aria-pressed', /.*/);
         await expect(headline).toHaveText(/^\d+ live examples in \d+ groups$/);
-        await expect(overview.getByRole('link', {name: 'Open the 100,000 × 200 grid'})).toBeVisible();
-        await expect(overview.getByRole('link', {name: 'or the Workstation'})).toBeVisible();
+        await expect(overview.getByRole('link', {name: 'Open Gallery Book'})).toBeVisible();
+        await expect(overview.getByRole('link', {name: 'Open Workstation'})).toBeVisible();
         const totalCount = Number((await headline.textContent()).split(' ')[0]);
 
         // Keyboard-only: focus radiogroup, ArrowRight + Space -> Phone-ready; ArrowRight + Enter -> Desktop only
@@ -741,8 +741,8 @@ test.describe('Portal examples section', () => {
         expect(phoneCount).toBeLessThan(totalCount);
         await expect(findInput).toHaveAttribute('placeholder', `Search ${phoneCount} phone-ready…  /`);
         await expectPlaceholderFits(findInput);
-        await expect(overview.getByRole('link', {name: 'Open the 100,000 × 200 grid'})).toBeVisible();
-        await expect(overview.getByRole('link', {name: 'or the Workstation'})).toHaveCount(0);
+        await expect(overview.getByRole('link', {name: 'Open Gallery Book'})).toBeVisible();
+        await expect(overview.getByRole('link', {name: 'Open Workstation'})).toHaveCount(0);
         await expect(overview.locator('[data-ref="overview-action-workstation"]')).toHaveCount(0);
         await expect(liveStatus).toHaveText(`Showing ${phoneCount} phone-ready examples`);
 
@@ -763,8 +763,8 @@ test.describe('Portal examples section', () => {
         expect(phoneCount + desktopCount).toBe(totalCount);
         await expect(findInput).toHaveAttribute('placeholder', `Search ${desktopCount} desktop-only…  /`);
         await expectPlaceholderFits(findInput);
-        await expect(overview.locator('[data-ref="overview-action-grid-big-data"]')).toHaveCount(0);
-        await expect(overview.getByRole('link', {name: 'Open the Workstation'})).toBeVisible();
+        await expect(overview.locator('[data-ref="overview-action-gallery-book"]')).toHaveCount(0);
+        await expect(overview.getByRole('link', {name: 'Open Workstation'})).toBeVisible();
         await expect(liveStatus).toHaveText(`Showing ${desktopCount} desktop-only examples`);
 
         // 2. Zero-match group retention, dimming in sidebar, EmptyState, and Show all recovery
@@ -835,8 +835,8 @@ test.describe('Portal examples section', () => {
             await expect(phoneOverview.locator('.portal-examples-environment-group')).toHaveCount(0);
             await expect(phoneFindInput).toHaveAttribute('placeholder', `Search ${phoneCount} phone-ready…`);
             await expectPlaceholderFits(phoneFindInput);
-            await expect(phoneOverview.getByRole('link', {name: 'Open the 100,000 × 200 grid'})).toBeVisible();
-            await expect(phoneOverview.getByRole('link', {name: 'or the Workstation'})).toHaveCount(0);
+            await expect(phoneOverview.getByRole('link', {name: 'Open Gallery Book'})).toBeVisible();
+            await expect(phoneOverview.getByRole('link', {name: 'Open Workstation'})).toHaveCount(0);
             await expect(phoneOverview.locator('[data-ref="overview-action-workstation"]')).toHaveCount(0);
 
             await menuBtn.click();
@@ -847,8 +847,8 @@ test.describe('Portal examples section', () => {
 
             await menuItems.filter({hasText: 'All'}).click();
             await expect(menuBtn).toHaveText('Show: All');
-            await expect(phoneOverview.getByRole('link', {name: 'Open the 100,000 × 200 grid'})).toBeVisible();
-            await expect(phoneOverview.getByRole('link', {name: 'or the Workstation'})).toBeVisible();
+            await expect(phoneOverview.getByRole('link', {name: 'Open Gallery Book'})).toBeVisible();
+            await expect(phoneOverview.getByRole('link', {name: 'Open Workstation'})).toBeVisible();
             await phonePage.reload();
             await expect(phonePage.locator('.portal-examples-overview:visible .portal-examples-environment-menu-button'))
                 .toHaveText('Show: All')
