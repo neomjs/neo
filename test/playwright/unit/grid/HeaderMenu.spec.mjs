@@ -77,6 +77,26 @@ test.describe('Grid header value menu', () => {
         expect(header.getPlugin('plugin-grid-header-menu')).toBeNull()
     });
 
+    test('rapid headerMenu toggles install one recovery control and disabling retires it', async () => {
+        const grid = gridFor(storeFor()), toolbarCount = grid.items.length;
+        grid.headerMenu = true;
+        const first = grid.headerMenuReady;
+        grid.headerMenu = false;
+        grid.headerMenu = true;
+        const [, current] = await Promise.all([first, grid.headerMenuReady]);
+        expect(grid.items.filter(item => item.cls.includes('neo-grid-columns-control'))).toEqual([current.control]);
+        for (const column of grid.columns.items) column.hidden = true;
+        expect(grid.centerColumns).toHaveLength(0);
+        const control = current.control;
+        grid.headerMenu = false;
+        await grid.headerMenuReady;
+        expect(current.isDestroyed).toBe(true);
+        expect(control.isDestroyed).toBe(true);
+        expect(grid.headerMenuInstance).toBeNull();
+        expect(grid.items).toHaveLength(toolbarCount);
+        expect(grid.centerColumns.map(column => column.dataField)).toEqual(['status'])
+    });
+
     test('disabling rendered menus retires trigger references before the next flight, and re-enabling creates live triggers', async () => {
         const grid       = gridFor(storeFor(), {columnMenu: true, showHeaderFilters: true}),
               headers    = ['status', 'other'].map(field => grid.getButton(field)),

@@ -500,6 +500,9 @@ class Toolbar extends BaseToolbar {
             // drag had just replaced — while the header, whose config was set directly, kept the
             // new one. Measure only what we do not own, and the race has nothing to bite on.
             width = item.hidden ? 0 : (me.isMeasuredWidth(item) ? rects[i].width : parseFloat(item.width));
+            if (me.gridContainer.headerMenuInstance && item.columnMenu && item.cls.includes('neo-grid-command-entry')) {
+                item.setCompactCommandEntry(width < 80)
+            }
 
             columnPositions.push({
                 dataField: item.dataField,

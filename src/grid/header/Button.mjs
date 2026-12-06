@@ -419,6 +419,26 @@ class Button extends BaseButton {
     }
 
     /**
+     * @summary Marks a routable header, including the keyboard shortcut for its menu.
+     * @param {Boolean} enabled
+     */
+    syncCommandEntry(enabled) {
+        const root = this.getVdomRoot(), width = this.parent?.body?.columnPositions.get(this.dataField)?.width ?? this.width;
+        if (enabled) root['aria-keyshortcuts'] = 'Shift+F10 ContextMenu';
+        else delete root['aria-keyshortcuts'];
+        this.toggleCls('neo-grid-command-entry', enabled);
+        this.setCompactCommandEntry(enabled && typeof width === 'number' && width < 80)
+    }
+
+    /**
+     * @summary Reclaims the filter caret and its padding together at the measured column width.
+     * @param {Boolean} compact
+     */
+    setCompactCommandEntry(compact) {
+        if (this.cls.includes('neo-grid-command-compact') !== compact) this.toggleCls('neo-grid-command-compact', compact)
+    }
+
+    /**
      * @summary Returns the grid this header belongs to: the one that set itself on this header's toolbar, which finds
      * a grid subclass with an ntype of its own (`scheduler`, `gantt`) too. A header placed under a bare
      * `grid-container` without a header toolbar is found by that ntype.

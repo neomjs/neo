@@ -240,6 +240,7 @@
         "grid/RowSlotRemapDuplication.spec.mjs",
         "grid/ScrollPagesNL.spec.mjs",
         "grid/CellEditingTab.spec.mjs",
+        "grid/HeaderCommandMenuNL.spec.mjs",
         "grid/SearchToolbarNL.spec.mjs",
         "grid/SelectionModesExample.spec.mjs",
         "grid/SelectionMultiBody.spec.mjs",

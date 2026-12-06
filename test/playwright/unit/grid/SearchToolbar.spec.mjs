@@ -656,7 +656,7 @@ test.describe('Grid record search toolbar', () => {
     test('the German bundle covers each English toolbar message and keeps its named arguments', () => {
         const messages = SearchToolbar.i18n;
 
-        expect(Object.keys(de).sort()).toEqual(Object.keys(messages).sort());
+        expect(Object.keys(de).filter(key => key.startsWith('neo.grid.searchToolbar.')).sort()).toEqual(Object.keys(messages).sort());
         for (const [id, entry] of Object.entries(messages)) {
             const params = Catalog.extractParamNames(entry.default).sort();
 

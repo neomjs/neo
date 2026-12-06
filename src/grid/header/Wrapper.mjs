@@ -91,9 +91,9 @@ class Wrapper extends BaseContainer {
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
 
-        if (value && this.hasColumnMenus()) {
+        if (value && (this.hasColumnMenus() || this.gridContainer?.headerMenuInstance)) {
             Neo.main.DomEvents.registerPreventDefaultTargets({
-                cls: 'neo-grid-menu-hint', name: 'contextmenu', windowId: value
+                cls: ['neo-grid-menu-hint', 'neo-grid-command-entry'], name: 'contextmenu', windowId: value
             })
         }
     }
@@ -431,17 +431,20 @@ class Wrapper extends BaseContainer {
      */
     syncColumnMenuState() {
         if (this.syncingColumnMenuState) return;
-        const active = this.hasColumnMenus();
+        const active = this.hasColumnMenus(), commands = this.gridContainer?.headerMenuInstance;
 
         for (const toolbar of this.getToolbars()) {
             for (const item of toolbar.items || []) {
-                item.toggleCls('neo-grid-menu-hint', active && !item.columnMenu)
+                const enabled = !!commands && item.hasNtype('grid-header-button') &&
+                    this.gridContainer.columns.get(item.dataField)?.headerMenu !== false;
+                item.toggleCls('neo-grid-menu-hint', active && !item.columnMenu && !enabled);
+                if (enabled || item.cls.includes('neo-grid-command-entry')) item.syncCommandEntry(enabled)
             }
         }
 
-        if (active && this.windowId) {
+        if ((active || commands) && this.windowId) {
             Neo.main.DomEvents.registerPreventDefaultTargets({
-                cls: 'neo-grid-menu-hint', name: 'contextmenu', windowId: this.windowId
+                cls: ['neo-grid-menu-hint', 'neo-grid-command-entry'], name: 'contextmenu', windowId: this.windowId
             })
         }
 
@@ -459,7 +462,7 @@ class Wrapper extends BaseContainer {
     resolveHeaderButton(data) {
         for (const node of data?.path || []) {
             const component = Neo.getComponent(node.id);
-            if (component?.ntype === 'grid-header-button') return component
+            if (component?.hasNtype('grid-header-button')) return component
         }
         return null
     }
@@ -469,8 +472,9 @@ class Wrapper extends BaseContainer {
      * @param {Object} data
      */
     onHeaderContextMenu(data) {
-        const button = this.resolveHeaderButton(data),
-              menu   = this.getMenuPlugin();
+        const button = this.resolveHeaderButton(data);
+        if (this.openHeaderCommands(button, data)) return;
+        const menu = this.getMenuPlugin();
         if (!menu || !button || button.columnMenu || !this.hasColumnMenus()) {
             menu?.closeHint();
             return
@@ -486,7 +490,9 @@ class Wrapper extends BaseContainer {
      */
     onHeaderKeyDown(data) {
         const button = this.resolveHeaderButton(data),
-              menu   = this.getMenuPlugin();
+              invoke = data.key === 'ContextMenu' || data.key === 'F10' && data.shiftKey;
+        if (invoke && this.openHeaderCommands(button, data)) return;
+        const menu = this.getMenuPlugin();
         if (!menu) return;
         if (data.key === 'Escape') {
             menu.closeHint(true);
@@ -495,10 +501,23 @@ class Wrapper extends BaseContainer {
         if (menu.hintTarget && button && button !== menu.hintTarget) {
             menu.closeHint()
         }
-        if ((data.key === 'ContextMenu' || data.key === 'F10' && data.shiftKey) &&
+        if (invoke &&
             button && !button.columnMenu && this.hasColumnMenus() && !menu.isFilterFieldEvent(data, button)) {
             menu.openHint(button)
         }
+    }
+
+    /**
+     * @summary Routes a header gesture to the opted-in Grid, leaving inline editors to their native controls.
+     * @param {Neo.grid.header.Button|null} button
+     * @param {Object} data
+     * @returns {Boolean}
+     */
+    openHeaderCommands(button, data) {
+        if (!button?.cls?.includes('neo-grid-command-entry') || data.path?.some(node =>
+            node.cls?.includes('neo-grid-menu-trigger') || button.filterField && node.id === button.filterField.id)) return false;
+        this.gridContainer.headerMenuInstance.openFor(button);
+        return true
     }
 }
 
