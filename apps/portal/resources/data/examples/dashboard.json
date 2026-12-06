@@ -94,6 +94,30 @@
         }
     },
     {
+        "id": "glass-house",
+        "name": "The Glass House",
+        "family": "dashboard",
+        "order": 1295,
+        "alsoIn": [
+            "multi-window"
+        ],
+        "component": "Dock Workspace",
+        "environments": ["Desktop"],
+        "feature": "Live A2UI 1.0 streams meet multi-agent Neural Link locks and Undo across windows",
+        "lookFor": "Type an Operator Note, press Play Choreography to watch Claude, GPT, and Gemini possess the live surface with zero remounts, then pop Live Surface out or export the surface.",
+        "scope": "Runs locally with zero API keys. Allow popups to drag panes into separate browser windows.",
+        "image": "devmode/glass-house-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/dashboard/glassHouse",
+        "urls": {
+            "devmode": "examples/dashboard/glassHouse/index.html",
+            "dist_dev": "dist/development/examples/dashboard/glassHouse/index.html",
+            "dist_esm": "dist/esm/examples/dashboard/glassHouse/index.html",
+            "dist_prod": "dist/production/examples/dashboard/glassHouse/index.html"
+        }
+    },
+    {
         "id": "dashboard-sortable",
         "name": "Sortable Dashboard",
         "family": "dashboard",

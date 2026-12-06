@@ -1690,6 +1690,12 @@
         "schemaType": "WebPage",
         "lastmod": "2026-11-29"
     },
+    "/examples/dashboard/glassHouse/index.html": {
+        "title": "The Glass House — A2UI 1.0 × Neural Link Studio | Neo.mjs",
+        "description": "Live A2UI 1.0 JSONL projection meets multi-agent Neural Link possession, WriteGuard locks, and atomic Undo/Redo across pop-out windows with zero remounts.",
+        "schemaType": "WebPage",
+        "lastmod": "2026-12-06"
+    },
     "/examples/dashboard/planning/index.html": {
         "title": "One plan, three windows · Gallery opening — Live Demo | Neo.mjs",
         "description": "Move a gallery booking in the Scheduler and follow its task, dependency and board card across three browser windows.",

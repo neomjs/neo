@@ -162,6 +162,36 @@ test.describe('Examples catalog: an example opens on the catalog\'s theme', () =
             }
         });
 
+        test(`The Glass House catalog card opens on ${theme} with zero errors`, async ({page, neuralLink, context}) => {
+            await page.setViewportSize({width: 1440, height: 900});
+            await bootCatalog(page, neuralLink, theme);
+            await openGroup(page, 'Dashboard & Docking');
+
+            const card = page.locator(`${CARDS} [data-record-id="glass-house"]`),
+                  link = card.getByRole('link', {name: 'The Glass House', exact: true});
+
+            await expect(card).toBeVisible();
+            await expect(link).toHaveAttribute('href', new RegExp(`/examples/dashboard/glassHouse/index\\.html\\?theme=${theme}$`));
+
+            const {hash, pathname, search} = new URL(await link.getAttribute('href')),
+                  errors                   = [],
+                  example                  = await context.newPage();
+
+            example.on('pageerror', err => errors.push(`pageerror: ${err.message}`));
+            example.on('console', msg => {
+                if (msg.type() === 'error') {
+                    errors.push(`console.error: ${msg.text()}`)
+                }
+            });
+
+            const response = await example.goto(pathname + search + hash);
+            expect(response?.status()).toBe(200);
+            await expect(example.locator('.neo-viewport').first()).toHaveClass(new RegExp(`\\b${theme}\\b`));
+            await expect(example.locator('.gh-text-h2')).toHaveText('Live Telemetry Control Surface', {timeout: 15000});
+            expect(errors).toEqual([]);
+            await example.close()
+        });
+
         test(`Grid & Table cards open their examples on ${theme}`, async ({page, neuralLink, context}) => {
             await bootCatalog(page, neuralLink, theme);
             await openGroup(page, 'Grid & Table');
@@ -275,6 +305,7 @@ test.describe('Dual-theme examples that list Neo Dark first', () => {
         'apps/form',
         'examples/dashboard/crossWindow',
         'examples/dashboard/tearOut',
+        'examples/dashboard/glassHouse',
         'examples/worker/neonOptics'
     ];
 
