@@ -125,7 +125,9 @@ class ArtifactCodec extends Base {
             nextVisited.add(def.id);
 
             const
-                imp    = MODULE_IMPORTS[def.type] || {alias: 'Label', path: 'neo.mjs/src/component/Label.mjs'},
+                imp    = Object.hasOwn(MODULE_IMPORTS, def.type)
+                    ? MODULE_IMPORTS[def.type]
+                    : {alias: 'Label', path: 'neo.mjs/src/component/Label.mjs'},
                 indent = '    '.repeat(depth),
                 inner  = '    '.repeat(depth + 1),
                 lines  = [`${inner}module: ${imp.alias}`];

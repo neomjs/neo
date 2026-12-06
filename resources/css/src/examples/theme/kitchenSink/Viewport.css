@@ -1,6 +1,7 @@
 .neo-kitchen-sink {
     background: var(--neo-kitchen-sink-background-color);
     color     : var(--neo-kitchen-sink-text-color);
+    overflow  : clip;
     position  : relative;
 
     .neo-kitchen-sink-chrome {

@@ -27,6 +27,7 @@ import ArtifactCodec      from '../../../../../../examples/dashboard/glassHouse/
 import PossessionKernel   from '../../../../../../examples/dashboard/glassHouse/engine/PossessionKernel.mjs';
 import PossessionScenario from '../../../../../../examples/dashboard/glassHouse/engine/PossessionScenario.mjs';
 import SurfaceProjector   from '../../../../../../examples/dashboard/glassHouse/engine/SurfaceProjector.mjs';
+import ViewportController from '../../../../../../examples/dashboard/glassHouse/ViewportController.mjs';
 
 test.describe('Glass House Engine (#23508)', () => {
     let addedCanvasStub    = false,
@@ -623,5 +624,163 @@ test.describe('Glass House Engine (#23508)', () => {
         projector.applyEnvelope({kind: 'deleteSurface', surfaceId: 'v08'});
         expect(v08Tpl.isDestroyed).toBe(true);
         expect(freshChild.isDestroyed).toBe(true)
+    });
+
+    test('covers ArtifactCodec prototype-key safety, SurfaceProjector status renderer / headerAlign / Card header guard, PossessionScenario stabilized /rows, and ViewportController guards', async () => {
+        // 1. ArtifactCodec: inherited Object.prototype keys ("constructor", "toString", "__proto__") fall back safely to Label.
+        const protoExport = ArtifactCodec.exportNeoModule({
+            components: [
+                {id: 'root', props: {children: ['c1', 'c2', 'c3']}, type: 'Column'},
+                {id: 'c1',   props: {text: 'ctor-safe'},            type: 'constructor'},
+                {id: 'c2',   props: {text: 'toString-safe'},        type: 'toString'},
+                {id: 'c3',   props: {text: 'proto-safe'},           type: '__proto__'}
+            ],
+            rootId   : 'root',
+            surfaceId: 'proto-check'
+        });
+
+        expect(protoExport).toContain("import Label from 'neo.mjs/src/component/Label.mjs';");
+        execFileSync(process.execPath, ['--input-type=module', '--check'], {
+            input: protoExport,
+            stdio: ['pipe', 'pipe', 'pipe']
+        });
+
+        // 2. SurfaceProjector.statusCellRenderer: allowlisted states get styled object; unknown/markup values escape as plain strings.
+        expect(SurfaceProjector.statusCellRenderer({value: 'success'})).toEqual({
+            cls : ['gh-grid-state-cell', 'gh-grid-state-success'],
+            html: 'success'
+        });
+        expect(SurfaceProjector.statusCellRenderer({value: 'alert'})).toEqual({
+            cls : ['gh-grid-state-cell', 'gh-grid-state-alert'],
+            html: 'alert'
+        });
+        expect(SurfaceProjector.statusCellRenderer({value: '<img src=x onerror=1>'})).toBe('&lt;img src=x onerror=1&gt;');
+
+        // 3. SurfaceProjector: SAFE_COLUMN_KEYS keeps headerAlign, strips untrusted keys, and reconcileTree preserves Card headers.
+        projector.applyJsonl(PossessionScenario.createInitialEnvelopes({
+            rows     : PossessionScenario.createTelemetryRows(10),
+            surfaceId: 'leaf2'
+        }));
+
+        const grid    = projector.getComponent('leaf2', 'telemetry-grid');
+        const card    = projector.getComponent('leaf2', 'controls-card');
+        const latCol  = grid.columns.get('latencyMs');
+        const statCol = grid.columns.get('status');
+
+        expect(latCol.headerAlign).toBe('auto');
+        expect(statCol.renderer).toBe(SurfaceProjector.statusCellRenderer);
+
+        const headerBefore = card.items.find(item => item?.cls?.includes('neo-panel-header-toolbar'));
+        expect(headerBefore).toBeTruthy();
+
+        // Update Card children without removing its Panel header toolbar.
+        projector.applyJsonl({
+            version         : '1.0',
+            updateComponents: {
+                surfaceId : 'leaf2',
+                components: [{children: ['summary-text'], component: 'Card', id: 'controls-card'}]
+            }
+        });
+        expect(card.items).toContain(headerBefore);
+
+        // 4. PossessionScenario: Step 2/5 extra ops + Step 6 stabilized /rows heal grid telemetry rows in place.
+        const steps   = PossessionScenario.createDefaultSteps({idPrefix: projector.idPrefix, rowCount: 16, surfaceId: 'leaf2'});
+        const spark   = projector.getComponent('leaf2', 'latency-spark');
+        const summary = projector.getComponent('leaf2', 'summary-text');
+
+        await kernel.runStep(steps[1]); // Step 2: GPT triage (5 ops)
+        expect(summary.text).toContain('GPT holding WriteGuard lock');
+        expect(spark.values).toEqual([14, 18, 26, 39, 48, 54, 49, 52]);
+
+        await kernel.runStep(steps[3]); // Step 4: release lock
+        await kernel.runStep(steps[4]); // Step 5: Gemini remediation (4 ops)
+        expect(spark.values).toEqual([38, 42, 31, 22, 16, 14, 13, 14]);
+
+        await kernel.runStep(steps[5]); // Step 6: stabilized /rows updateDataModel
+        expect(grid.store.count).toBe(16);
+        for (let i = 0; i < grid.store.count; i++) {
+            const rec = grid.store.getAt(i);
+            expect(rec.get('latencyMs')).toBeLessThanOrEqual(17);
+            expect(rec.get('status')).toBe('success')
+        }
+
+        // 5. ViewportController: tear-out controller delegation & step concurrency guard.
+        const primaryHost = Neo.create(Container, {appName, controller: ViewportController});
+        const tearoutHost = Neo.create(Container, {appName, controller: ViewportController});
+        const primaryCtrl = primaryHost.controller;
+        const tearoutCtrl = tearoutHost.controller;
+        let   exported    = 0;
+
+        primaryCtrl.onExportModule = () => { exported++ };
+        tearoutCtrl.delegateTo     = primaryCtrl;
+
+        expect(tearoutCtrl.resolveStudioController()).toBe(primaryCtrl);
+        tearoutCtrl.onExportModule();
+        expect(exported).toBe(1);
+
+        primaryCtrl.kernel    = kernel;
+        primaryCtrl.projector = projector;
+        primaryCtrl.steps     = steps;
+        primaryCtrl.stepping  = true;
+        expect(await primaryCtrl.executeNextStep()).toBeNull();
+
+        // 6. ViewportController#onResetSession flushes hostContainer VDOM teardown before recreating same-ID nodes and guards re-entrancy.
+        let order = [];
+        let releaseFlush;
+        const fakeHost = {
+            mounted      : true,
+            promiseUpdate: () => new Promise(resolve => {
+                order.push('flush-start');
+                releaseFlush = () => { order.push('flush-end'); resolve() }
+            })
+        };
+        const resetHost = Neo.create(Container, {appName, controller: ViewportController});
+        const resetCtrl = resetHost.controller;
+        resetCtrl.kernel    = {releaseAllLocks: () => 0};
+        resetCtrl.projector = {
+            applyEnvelope: env => { order.push(`envelope:${env.kind}`) },
+            hostContainer: fakeHost
+        };
+        resetCtrl.executeNextStep = async () => { order.push('reproject') };
+        resetCtrl.syncCockpit     = async () => { order.push('sync') };
+
+        const firstReset  = resetCtrl.onResetSession();
+        const secondReset = resetCtrl.onResetSession(); // ignored while resetting
+        await secondReset;
+        await resetCtrl.onStepNext();         // ignored while resetting
+        await resetCtrl.onPlayChoreography(); // ignored while resetting
+        expect(order).toEqual(['envelope:deleteSurface', 'flush-start']);
+        releaseFlush();
+        await firstReset;
+        expect(order).toEqual(['envelope:deleteSurface', 'flush-start', 'flush-end', 'reproject', 'sync']);
+        expect(resetCtrl.resetting).toBe(false);
+
+        // 7. executeNextStep's finally clears `stepping` only for its own sessionEpoch (stale step never clears a reset's step flag).
+        let resolveStaleStep;
+        const epochHost = Neo.create(Container, {appName, controller: ViewportController});
+        const epochCtrl = epochHost.controller;
+        epochCtrl.kernel = {runStep: () => new Promise(resolve => { resolveStaleStep = resolve })};
+        epochCtrl.steps  = [{kind: 'a2ui', summary: 'stale', writerKey: 'claude'}];
+
+        const staleRun = epochCtrl.executeNextStep();
+        expect(epochCtrl.stepping).toBe(true);
+        // Simulate Reset advancing sessionEpoch and starting its own step while the stale step is still suspended.
+        epochCtrl.sessionEpoch++;
+        epochCtrl.stepping = true;
+        resolveStaleStep({outcome: {ok: true}});
+        expect(await staleRun).toBeNull();
+        expect(epochCtrl.stepping).toBe(true);
+        epochCtrl.kernel = null;
+        epochHost.destroy();
+
+        resetCtrl.kernel    = null;
+        resetCtrl.projector = null;
+        resetHost.destroy();
+
+        tearoutHost.destroy();
+        expect(primaryCtrl.isDestroyed).toBeFalsy();
+        primaryCtrl.kernel    = null;
+        primaryCtrl.projector = null;
+        primaryHost.destroy()
     })
 });

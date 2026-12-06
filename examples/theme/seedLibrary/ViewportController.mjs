@@ -113,7 +113,6 @@ class ViewportController extends ComponentController {
             maxWidth: 400,
             msg     : `${data.variety}, ${data.packets} ${data.packets === 1 ? 'packet' : 'packets'}, is in drawer ${data.drawer}.`,
             position: 'bottom-end',
-            theme   : me.component.getTheme(),
             windowId: me.component.windowId
         })
     }

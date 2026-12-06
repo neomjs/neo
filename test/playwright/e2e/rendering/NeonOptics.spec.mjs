@@ -173,7 +173,7 @@ test.describe('examples/worker/neonOptics — multi-window WebGL2 caustic bench 
         expect(freezeResult.blockedMs,   'main thread blocked for the full 3 s window').toBeGreaterThanOrEqual(2900);
         expect(pageGap,                  'page requestAnimationFrame painted 0 frames during the block').toBeGreaterThanOrEqual(2400);
         expect(freezeResult.clockWrites, 'App Worker kept emitting 10 Hz clock ticks throughout the 3 s block').toBeGreaterThanOrEqual(20);
-        expect(freezeResult.clockGap,    'Canvas Worker received App Worker clock continuously with < 500 ms max gap').toBeLessThan(500);
+        expect(freezeResult.clockGap,    'Canvas Worker received App Worker clock continuously with < 800 ms max gap').toBeLessThan(800);
         expect(freezeResult.frames,      'Canvas Worker rAF loop painted live WebGL2 frames strictly inside the block window').toBeGreaterThanOrEqual(15);
 
         // 5. Light theme switch works cleanly

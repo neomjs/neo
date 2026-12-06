@@ -79,6 +79,14 @@ class App extends Base {
      */
     runtimeThemes = new Map()
     /**
+     * The theme each window's body last received (`windowId → theme`), written by
+     * `container.Viewport#syncBodyTheme`. It is the window's, not an app's: any of the window's apps may publish,
+     * and a component whose chain ends under the body paints the latest (`component.Base#getTheme`).
+     * @member {Map.<String, String|null>} bodyThemes
+     * @protected
+     */
+    bodyThemes = new Map()
+    /**
      * We are storing the params of insertThemeFiles() calls here, in case the method does get triggered
      * before the json theme structure got loaded.
      * @member {Array[]} themeFilesCache=[]
@@ -1320,6 +1328,7 @@ class App extends Base {
             delete Neo.cssMap?.[windowId];
             delete Neo.windowConfigs?.[windowId];
             delete me.windowAddons[windowId];
+            me.bodyThemes.delete(windowId);
             me.initializedThemeWindows.delete(windowId);
             me.runtimeThemes.delete(windowId);
             me.themedWindows.delete(windowId);
