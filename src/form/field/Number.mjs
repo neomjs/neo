@@ -1,10 +1,24 @@
+import Catalog           from '../../localization/Catalog.mjs';
+import NeoArray          from '../../util/Array.mjs';
 import SpinDownTrigger   from './trigger/SpinDown.mjs';
 import SpinUpTrigger     from './trigger/SpinUp.mjs';
 import SpinUpDownTrigger from './trigger/SpinUpDown.mjs';
 import Text              from './Text.mjs';
 
+const
+    bidiFormatRE     = /[\u061c\u200e\u200f]/g,
+    completeNumberRE = /^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/,
+    partialNumberRE  = /^(?:[+-]|[+-]?[.,]|[+-]?\d+[.,])$/;
+
 /**
- * Uses an input type number and optionally provides custom spin buttons for up and down
+ * @summary Numeric form field with optional spin buttons and opt-in locale-aware text formatting.
+ *
+ * Uses `<input type="number">` by default and optionally provides custom spin buttons for up and down.
+ * When `useLocalizedFormat` is enabled, renders `<input type="text" inputmode="decimal">` formatted through
+ * `Intl.NumberFormat` in the field's effective locale (explicit `locale`, owning `localeProvider`, or
+ * `Neo.config.locale`), parses either `.` or `,` decimal separators, preserves partial spellings while focused,
+ * and never lets `NaN` reach `value`.
+ *
  * @class Neo.form.field.Number
  * @extends Neo.form.field.Text
  */
@@ -39,6 +53,12 @@ class Number extends Text {
          */
         disabledChars: ['e', 'E'],
         /**
+         * Error text shown when `useLocalizedFormat` receives text that does not parse as a finite number.
+         * @member {String} errorTextInvalidNumber
+         * @default 'Invalid number'
+         */
+        errorTextInvalidNumber: 'Invalid number',
+        /**
          * data passes maxLength, minLength & valueLength properties
          * @member {Function} errorTextMaxValue=data=>`Max value violation: ${data.value} / ${data.maxValue}`
          */
@@ -69,6 +89,13 @@ class Number extends Text {
          */
         inputType: 'number',
         /**
+         * Explicit BCP 47 locale tag for `useLocalizedFormat` formatting. Null follows the owning
+         * `localeProvider`, then `Neo.config.locale` (`'default'` resolves to the runtime `Intl` locale).
+         * @member {String|null} locale_=null
+         * @reactive
+         */
+        locale_: null,
+        /**
          * @member {Number} maxValue_=100
          * @reactive
          */
@@ -89,12 +116,53 @@ class Number extends Text {
          */
         triggerPosition_: 'right',
         /**
+         * True switches the input to `type="text"` with `inputmode="decimal"`, formats values through
+         * `Intl.NumberFormat` in the field's effective locale (no grouping, Latin digits), accepts either `.`
+         * or `,` decimal separators, and preserves partial spellings while focused. False keeps the native
+         * `<input type="number">` unchanged.
+         * @member {Boolean} useLocalizedFormat_=false
+         * @reactive
+         */
+        useLocalizedFormat_: false,
+        /**
          * @member {Boolean} useSpinButtons_=true
          * @reactive
          */
         useSpinButtons_: true
     }
 
+    /**
+     * Guards programmatic value writes from user-typing sync inside `onInputValueChange()`.
+     * @member {Boolean} #isSyncingFromInput=false
+     * @private
+     */
+    #isSyncingFromInput = false
+    /**
+     * Cached `Intl.NumberFormat` instance for the current locale and fraction-digit ceiling.
+     * @member {Intl.NumberFormat|null} #numberFormatter=null
+     * @private
+     */
+    #numberFormatter = null
+    /**
+     * Cache key (`"<locale>|<maxFractionDigits>"`) for `#numberFormatter`.
+     * @member {String|null} #numberFormatterKey=null
+     * @private
+     */
+    #numberFormatterKey = null
+    /**
+     * Classification of the current user-typed text when `useLocalizedFormat` is active:
+     * `'empty'`, `'valid'`, `'partial'`, or `'invalid'`.
+     * @member {String} localizedInputState='empty'
+     * @protected
+     */
+    localizedInputState = 'empty'
+    /**
+     * Raw text most recently typed by the user while `useLocalizedFormat` is active; preserved while focused
+     * (or while invalid) so partial and unparseable spellings are never overwritten mid-keystroke.
+     * @member {String|null} rawInputValue=null
+     * @protected
+     */
+    rawInputValue = null
     /**
      * @member {Number|null} stepSizeDigits=null
      */
@@ -121,14 +189,28 @@ class Number extends Text {
     }
 
     /**
+     * Triggered after the locale config got changed.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetLocale(value, oldValue) {
+        if (oldValue !== undefined && this.useLocalizedFormat) {
+            this.syncLocalizedInputValue()
+        }
+    }
+
+    /**
      * Triggered after the maxValue config got changed
      * @param {Number} value
      * @param {Number} oldValue
      * @protected
      */
     afterSetMaxValue(value, oldValue) {
-        this.validate(); // silent
-        this.changeInputElKey('max', value)
+        let me = this;
+
+        me.validate(); // silent
+        !me.useLocalizedFormat && me.changeInputElKey('max', value)
     }
 
     /**
@@ -138,8 +220,10 @@ class Number extends Text {
      * @protected
      */
     afterSetMinValue(value, oldValue) {
-        this.validate(); // silent
-        this.changeInputElKey('min', value)
+        let me = this;
+
+        me.validate(); // silent
+        !me.useLocalizedFormat && me.changeInputElKey('min', value)
     }
 
     /**
@@ -153,7 +237,7 @@ class Number extends Text {
             val = me.value,
             modulo, stepSizeString;
 
-        me.changeInputElKey('step', value);
+        !me.useLocalizedFormat && me.changeInputElKey('step', value);
 
         stepSizeString = String(value);
 
@@ -178,6 +262,10 @@ class Number extends Text {
                 }
             }
         }
+
+        if (oldValue !== undefined && me.useLocalizedFormat) {
+            me.syncLocalizedInputValue()
+        }
     }
 
     /**
@@ -191,6 +279,43 @@ class Number extends Text {
     }
 
     /**
+     * Triggered after the useLocalizedFormat config got changed.
+     * Switches between native `<input type="number">` and `<input type="text" inputmode="decimal">`
+     * and opts into `localeProvider` updates when enabled.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetUseLocalizedFormat(value, oldValue) {
+        let me = this;
+
+        if (value) {
+            me.inputType = 'text';
+            me.changeInputElKey('inputmode', 'decimal');
+            me.changeInputElKey('min',       null);
+            me.changeInputElKey('max',       null);
+            me.changeInputElKey('step',      null);
+
+            if (!me.localized) {
+                me.localized = true
+            }
+
+            if (oldValue !== undefined) {
+                me.syncLocalizedInputValue()
+            }
+        } else if (oldValue === true) {
+            me.rawInputValue       = null;
+            me.localizedInputState = 'empty';
+            me.inputType           = 'number';
+            me.changeInputElKey('inputmode', null);
+            me.changeInputElKey('min',       me.minValue);
+            me.changeInputElKey('max',       me.maxValue);
+            me.changeInputElKey('step',      me.stepSize);
+            me.syncLocalizedInputValue()
+        }
+    }
+
+    /**
      * Triggered after the useSpinButtons config got changed
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -200,6 +325,38 @@ class Number extends Text {
         if (Neo.isBoolean(oldValue)) {
             this.updateTriggers()
         }
+    }
+
+    /**
+     * Clears any raw user spelling on programmatic `value` updates before synchronizing the input.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
+    afterSetValue(value, oldValue) {
+        let me = this;
+
+        if (me.useLocalizedFormat && !me.#isSyncingFromInput) {
+            me.rawInputValue       = null;
+            me.localizedInputState = 'empty'
+        }
+
+        super.afterSetValue(value, oldValue)
+    }
+
+    /**
+     * Normalizes incoming BCP 47 locale tags before committing `locale_`.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @returns {String|null}
+     * @protected
+     */
+    beforeSetLocale(value, oldValue) {
+        if (value === null || value === undefined || value === '') {
+            return null
+        }
+
+        return Catalog.normalizeLocale(value)
     }
 
     /**
@@ -242,21 +399,47 @@ class Number extends Text {
 
     /**
      * Triggered before the value config gets changed
-     * @param {Number|String} value
-     * @param {Number} oldValue
+     * @param {Number|String|null} value
+     * @param {Number|null}        oldValue
+     * @returns {Number|null}
      * @protected
      */
     beforeSetValue(value, oldValue) {
+        let me = this;
+
         if (value === null || value === '') {
+            if (me.useLocalizedFormat && !me.#isSyncingFromInput && me.rawInputValue !== null && oldValue === null) {
+                me.rawInputValue       = null;
+                me.localizedInputState = 'empty';
+                me.syncLocalizedInputValue();
+                me.validate()
+            }
+
             return null
         }
 
-        if (!Neo.isNumber(value)) {
+        if (me.useLocalizedFormat) {
+            if (Neo.isNumber(value)) {
+                if (!globalThis.Number.isFinite(value)) {
+                    return null
+                }
+
+                value = value === 0 ? 0 : value
+            } else {
+                let parsed = me.parseLocalizedInput(value);
+
+                if (parsed.state !== 'valid') {
+                    return null
+                }
+
+                value = parsed.value
+            }
+        } else if (!Neo.isNumber(value)) {
             value = +value
         }
 
-        if (this.stepSizeDigits > 0) {
-            value = +value.toFixed(this.stepSizeDigits)
+        if (me.stepSizeDigits > 0) {
+            value = +value.toFixed(me.stepSizeDigits)
         }
 
         return value
@@ -325,12 +508,139 @@ class Number extends Text {
     }
 
     /**
+     * Preserves active raw typing (partial or invalid spellings) while focused in `useLocalizedFormat` mode,
+     * and formats programmatic or blurred values through `inputValueRenderer()`.
+     * @param {*} value
+     * @returns {*}
+     * @protected
+     */
+    getInputElValue(value) {
+        let me = this;
+
+        if (!me.useLocalizedFormat) {
+            return super.getInputElValue(value)
+        }
+
+        if (me.rawInputValue !== null && (me.containsFocus || me.localizedInputState === 'invalid')) {
+            return me.rawInputValue
+        }
+
+        const renderedValue = me.inputValueRenderer(value);
+
+        return value === null && renderedValue === null && me.reportedInputValue === '' ? '' : renderedValue
+    }
+
+    /**
+     * Returns a cached `Intl.NumberFormat` instance for the effective locale with no grouping and Latin digits.
+     * @returns {Intl.NumberFormat}
+     * @protected
+     */
+    getNumberFormatter() {
+        let me        = this,
+            locale    = me.resolveFormatLocale(),
+            maxDigits = me.stepSizeDigits > 0 ? Math.min(20, me.stepSizeDigits) : 20,
+            key       = `${locale ?? ''}|${maxDigits}`;
+
+        if (!me.#numberFormatter || me.#numberFormatterKey !== key) {
+            me.#numberFormatterKey = key;
+            me.#numberFormatter    = new Intl.NumberFormat(locale, {
+                maximumFractionDigits: maxDigits,
+                numberingSystem      : 'latn',
+                useGrouping          : false
+            })
+        }
+
+        return me.#numberFormatter
+    }
+
+    /**
+     * Keeps `neo-has-content` active while unparsed partial or invalid text occupies the input.
+     * @returns {Boolean}
+     */
+    hasContent() {
+        let me = this;
+
+        if (me.useLocalizedFormat && me.rawInputValue?.length > 0) {
+            return true
+        }
+
+        return super.hasContent()
+    }
+
+    /**
+     * Parses localized decimal strings without ever returning `NaN` when `useLocalizedFormat` is active.
+     * @param {*} value
+     * @returns {*}
+     */
+    inputValueAdjustor(value) {
+        let me = this;
+
+        if (!me.useLocalizedFormat) {
+            return super.inputValueAdjustor(value)
+        }
+
+        if (Neo.isNumber(value)) {
+            return globalThis.Number.isFinite(value) ? (value === 0 ? 0 : value) : null
+        }
+
+        return me.parseLocalizedInput(value).value
+    }
+
+    /**
+     * Renders finite numeric values through `Intl.NumberFormat` when `useLocalizedFormat` is active.
+     * @param {*} value
+     * @returns {*}
+     */
+    inputValueRenderer(value) {
+        let me = this;
+
+        if (!me.useLocalizedFormat) {
+            return super.inputValueRenderer(value)
+        }
+
+        if (value === null || value === undefined || value === '') {
+            return null
+        }
+
+        if (!Neo.isNumber(value)) {
+            let parsed = me.parseLocalizedInput(value);
+
+            if (parsed.state !== 'valid') {
+                return null
+            }
+
+            value = parsed.value
+        }
+
+        if (!globalThis.Number.isFinite(value)) {
+            return null
+        }
+
+        return me.getNumberFormatter().format(value === 0 ? 0 : value)
+    }
+
+    /**
+     * Returns true when `useLocalizedFormat` holds text that is invalid in the current focus state.
+     * @returns {Boolean}
+     * @protected
+     */
+    isInvalidLocalizedInput() {
+        let me = this;
+
+        return me.localizedInputState === 'invalid' || (me.localizedInputState === 'partial' && !me.containsFocus)
+    }
+
+    /**
      * @returns {Boolean}
      */
     isValid() {
         let me                          = this,
             {maxValue, minValue, value} = me,
             isNumber                    = Neo.isNumber(value);
+
+        if (me.useLocalizedFormat && (me.localizedInputState === 'invalid' || me.localizedInputState === 'partial')) {
+            return false
+        }
 
         if (Neo.isNumber(maxValue) && isNumber && value > maxValue) {
             return false
@@ -364,10 +674,33 @@ class Number extends Text {
         let me      = this,
             {value} = me;
 
+        if (me.useLocalizedFormat && (me.localizedInputState === 'invalid' || me.localizedInputState === 'partial')) {
+            me.localizedInputState = 'invalid';
+
+            if (Neo.isString(me.rawInputValue)) {
+                me.rawInputValue      = me.rawInputValue.trim();
+                me.getInputEl().value = me.rawInputValue
+            }
+
+            super.onFocusLeave(data);
+            return
+        }
+
+        if (me.useLocalizedFormat) {
+            me.rawInputValue       = null;
+            me.localizedInputState = 'empty'
+        }
+
         if (value !== null) {
             value = me.stepSizeDigits > 0 ? parseFloat(value) : parseInt(value);
-            value = Math.max(me.minValue, value);
-            value = Math.min(me.maxValue, value);
+
+            if (Neo.isNumber(me.minValue)) {
+                value = Math.max(me.minValue, value)
+            }
+
+            if (Neo.isNumber(me.maxValue)) {
+                value = Math.min(me.maxValue, value)
+            }
 
             if (me.value !== value) {
                 me.value = value
@@ -377,6 +710,56 @@ class Number extends Text {
         }
 
         super.onFocusLeave(data)
+    }
+
+    /**
+     * Captures raw typing and partial/invalid classifications while `useLocalizedFormat` is active so
+     * partial spellings survive focus and invalid text marks the field invalid without storing `NaN`.
+     * @param {Object} data
+     * @protected
+     */
+    onInputValueChange(data) {
+        let me = this;
+
+        if (!me.useLocalizedFormat) {
+            return super.onInputValueChange(data)
+        }
+
+        let rawInput = Neo.isString(data.value) ? data.value : (data.value == null ? '' : String(data.value)),
+            parsed   = me.parseLocalizedInput(rawInput),
+            cls;
+
+        me.#isSyncingFromInput = true;
+        me.rawInputValue       = parsed.state === 'empty' ? null : rawInput;
+        me.localizedInputState = parsed.state;
+
+        try {
+            super.onInputValueChange(data)
+        } finally {
+            me.#isSyncingFromInput = false
+        }
+
+        cls = me.cls;
+        NeoArray.toggle(cls, 'neo-has-content', me.hasContent());
+        me.cls = cls;
+
+        me.validate(parsed.state === 'partial' && me.containsFocus);
+        me.update()
+    }
+
+    /**
+     * Re-renders the formatted display value when the owning `localeProvider` changes locale.
+     * @param {Object} payload Locale-provider notification
+     * @protected
+     */
+    onLocaleChange(payload) {
+        super.onLocaleChange(payload);
+
+        let me = this;
+
+        if (me.useLocalizedFormat && me.locale == null && ['locale', 'owner', 'parent'].includes(payload.reason)) {
+            me.syncLocalizedInputValue()
+        }
     }
 
     /**
@@ -438,6 +821,89 @@ class Number extends Text {
     }
 
     /**
+     * Classifies and parses user-entered decimal text accepting either `.` or `,` decimal separators
+     * and ASCII `-` or Unicode `−` signs without grouping separators.
+     * @param {*} rawValue
+     * @returns {{state: 'empty'|'valid'|'partial'|'invalid', value: Number|null}}
+     */
+    parseLocalizedInput(rawValue) {
+        if (rawValue === null || rawValue === undefined || rawValue === '') {
+            return {state: 'empty', value: null}
+        }
+
+        let cleaned = String(rawValue).replace(bidiFormatRE, '').trim();
+
+        if (!cleaned) {
+            return {state: 'empty', value: null}
+        }
+
+        let normalized = cleaned.replace(/\u2212/g, '-');
+
+        if (completeNumberRE.test(normalized)) {
+            let parsed = globalThis.Number(normalized.replace(',', '.'));
+
+            if (globalThis.Number.isFinite(parsed)) {
+                return {state: 'valid', value: parsed === 0 ? 0 : parsed}
+            }
+
+            return {state: 'invalid', value: null}
+        }
+
+        if (partialNumberRE.test(normalized)) {
+            return {state: 'partial', value: null}
+        }
+
+        return {state: 'invalid', value: null}
+    }
+
+    /**
+     * Clears any raw or invalid localized input spelling before delegating to `Text#reset()`.
+     * @param {Number|null} [value=null]
+     */
+    reset(value = null) {
+        let me = this;
+
+        if (me.useLocalizedFormat) {
+            me.rawInputValue       = null;
+            me.localizedInputState = 'empty';
+            me.getInputEl().value  = me.getInputElValue(value)
+        }
+
+        super.reset(value)
+    }
+
+    /**
+     * Resolves the effective BCP 47 locale tag for `Intl.NumberFormat`: explicit `locale`, then owning
+     * `localeProvider?.getLocale()`, then `Neo.config.locale` (`'default'` yields `undefined` so `Intl`
+     * tracks the runtime environment locale).
+     * @returns {String|undefined}
+     * @protected
+     */
+    resolveFormatLocale() {
+        let me     = this,
+            locale = me.locale ?? me.getLocaleProvider()?.getLocale() ?? Neo.config.locale;
+
+        return Catalog.normalizeLocale(locale) || undefined
+    }
+
+    /**
+     * Invalidates the cached formatter and refreshes the rendered input spelling when no active raw typing
+     * or invalid input owns the input element.
+     * @protected
+     */
+    syncLocalizedInputValue() {
+        let me = this;
+
+        me.#numberFormatter    = null;
+        me.#numberFormatterKey = null;
+
+        if (!(me.rawInputValue !== null && (me.containsFocus || me.localizedInputState === 'invalid'))) {
+            me.getInputEl().value = me.getInputElValue(me.inputValue);
+            me.update()
+        }
+    }
+
+    /**
      *
      */
     updateTriggers() {
@@ -478,11 +944,30 @@ class Number extends Text {
      * @returns {Boolean} Returns true in case there are no client-side errors
      */
     validate(silent=true) {
-        let me          = this,
-            {maxValue, minValue, stepSize, value} = me,
-            isNumber    = Neo.isNumber(value),
-            returnValue = super.validate(silent),
-            errorParam  = {maxValue, minValue, stepSize, value};
+        let me = this;
+
+        if (me.useLocalizedFormat) {
+            if (me.isInvalidLocalizedInput()) {
+                if (!silent) {
+                    me.clean = false
+                }
+
+                me._error = me.errorTextInvalidNumber;
+                !me.clean && me.updateError(me._error, silent);
+                return false
+            }
+
+            if (me.localizedInputState === 'partial' && me.containsFocus) {
+                me._error = null;
+                !me.clean && me.updateError(null, silent);
+                return true
+            }
+        }
+
+        let {maxValue, minValue, stepSize, value} = me,
+            isNumber                              = Neo.isNumber(value),
+            returnValue                           = super.validate(silent),
+            errorParam                            = {maxValue, minValue, stepSize, value};
 
         if (returnValue) {
             if (Neo.isNumber(maxValue) && isNumber && value > maxValue) {
@@ -501,6 +986,7 @@ class Number extends Text {
 
         return returnValue
     }
+
     /**
      * Serializes the field into a JSON-compatible object.
      * @returns {Object}
@@ -510,10 +996,12 @@ class Number extends Text {
 
         return {
             ...super.toJSON(),
-            maxValue      : me.maxValue,
-            minValue      : me.minValue,
-            stepSize      : me.stepSize,
-            useSpinButtons: me.useSpinButtons
+            locale            : me.locale,
+            maxValue          : me.maxValue,
+            minValue          : me.minValue,
+            stepSize          : me.stepSize,
+            useLocalizedFormat: me.useLocalizedFormat,
+            useSpinButtons    : me.useSpinButtons
         }
     }
 }
