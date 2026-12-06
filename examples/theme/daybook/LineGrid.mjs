@@ -1,4 +1,4 @@
-import CellModel     from '../../../src/selection/grid/CellModel.mjs';
+import CellRowModel  from '../../../src/selection/grid/CellRowModel.mjs';
 import GridContainer from '../../../src/grid/Container.mjs';
 
 /**
@@ -89,7 +89,7 @@ class LineGrid extends GridContainer {
         /**
          * @member {Object} view
          */
-        view: {selectionModel: CellModel, stripedRows: false}
+        view: {selectionModel: CellRowModel, stripedRows: false}
     }
 
     /**
@@ -155,7 +155,8 @@ class LineGrid extends GridContainer {
             // A grid without a size yet scrolls nowhere, and the page still has to open on its last line
             if (availableHeight > 0 && rowHeight > 0) {
                 me.opened = true;
-                me.view.scrollToOffset(Math.max(0, (me.store.count - Math.floor(availableHeight / rowHeight)) * rowHeight))
+                me.view.scrollToOffset(Math.max(0, (me.store.count - Math.floor(availableHeight / rowHeight)) * rowHeight));
+                me.selectFirstUnsourced()
             }
         }
     }
@@ -184,6 +185,25 @@ class LineGrid extends GridContainer {
      */
     renderText({value}) {
         return value ? {text: value} : ''
+    }
+
+    /**
+     * @summary Selects the first line that names no source and its empty source cell, as the page opens: the line that
+     * waits for its source is lit and its cell framed. No focus moves and no editor opens. A page whose lines all name
+     * a source selects nothing. The row is selected by itself and not as a silent part of the cell's update: a narrow
+     * window does not render the source column, and the line would stay unlit.
+     * @protected
+     */
+    selectFirstUnsourced() {
+        let me            = this,
+            {store, view} = me,
+            model         = view.selectionModel,
+            record        = store.findBy(line => !store.hasSource(line))[0];
+
+        if (record) {
+            model.selectRow(view.getRecordId(record));
+            model.select(view.getLogicalCellId(record, 'source'))
+        }
     }
 }
 
