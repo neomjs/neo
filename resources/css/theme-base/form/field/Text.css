@@ -17,6 +17,7 @@
     --neo-textfield-border-top-width                 : initial;
     --neo-textfield-border-width                     : var(--neo-control-border-width);
     --neo-textfield-error-color                      : var(--neo-color-text-danger);
+    --neo-textfield-error-font-size                  : 11px;
     --neo-textfield-focus-indicator-color            : initial;
     --neo-textfield-focus-indicator-duration         : 0s;
     --neo-textfield-focus-indicator-stops            : initial;

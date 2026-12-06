@@ -54,13 +54,17 @@
         }
     }
 
+    /* A slip with every error showing can outgrow the desk: it runs past it and the page scrolls, never clipped. The
+       row keeps the desk's height, so the ledger still ends with the desk */
     .seed-library-desk {
         align-items: stretch;
         display: grid;
         flex: 1 1 0;
         gap: 20px;
         grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+        grid-template-rows: minmax(0, 1fr);
         min-height: 420px;
+        overflow: visible;
     }
 
     .seed-library-ledger {
@@ -177,8 +181,8 @@
 /* A short window keeps the slip's actions above the fold: the rule takes one line and the rhythm tightens */
 @media (min-width: 760px) and (max-height: 640px) {
     .seed-library {
-        gap: 12px;
-        padding-block: 16px;
+        gap: 8px;
+        padding-block: 12px;
 
         .seed-library-head {
             padding-bottom: 10px;
@@ -198,8 +202,8 @@
         }
 
         .seed-library-slip {
-            gap: 8px;
-            padding: 14px 20px;
+            gap: 6px;
+            padding: 12px 20px;
         }
     }
 }
