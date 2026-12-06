@@ -56,9 +56,9 @@ test.describe('Standalone GalleryBook example', () => {
     test.describe('Working Light chapter targets', () => {
         test.use({hasTouch: true});
 
-        for (const width of [390, 1440]) {
-            test(`the final chapter is reachable at ${width}px`, async ({page}) => {
-                await page.setViewportSize({width, height: width === 390 ? 844 : 900});
+        for (const [width, height] of [[390, 844], [1440, 900], [960, 540]]) {
+            test(`the final chapter is reachable at ${width} × ${height}`, async ({page}) => {
+                await page.setViewportSize({width, height});
                 await page.emulateMedia({reducedMotion: 'reduce'});
                 await page.goto(route + '?edition=working-light&page=contents');
 
@@ -70,9 +70,16 @@ test.describe('Standalone GalleryBook example', () => {
                 const heights = await links.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height));
                 expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
 
-                if (width === 390) {
-                    await list.evaluate(node => node.scrollTo(0, node.scrollHeight));
+                const overflow = await list.evaluate(node => node.scrollHeight - node.clientHeight);
+                if (height === 540) {
+                    expect(overflow).toBeGreaterThan(0)
+                } else {
+                    expect(overflow).toBeLessThanOrEqual(1);
                     await expect(last).toBeInViewport({ratio: 0.99});
+                    await expect(page.getByRole('navigation', {name: 'Book navigation'})).toBeInViewport({ratio: 0.99})
+                }
+
+                if (width === 390) {
                     await last.tap()
                 } else {
                     await links.first().focus();
