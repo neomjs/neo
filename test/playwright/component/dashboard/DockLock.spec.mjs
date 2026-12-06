@@ -410,12 +410,14 @@ test.describe('dock lock — the commit takes an item-only refresh (#18152)', ()
         const main = tabsNodeWith(page, 'Alpha'),
               lock = actionButton(main, 'fa-lock');
 
-        // Measure the lock commit alone. Hovering the lock can mount a tooltip directly on document.body.
+        // Select the tab without hovering Lock. Focusing Lock also arms its delayed body-level tooltip.
         await tabButton(main, 'Alpha').press('Enter');
         await awaitRefresh(page);
-        await lock.focus();
+        await expect(lock).toBeVisible();
 
-        const churn = await mutationsDuring(page, () => lock.press('Enter'), '#dock-lock-pane-alpha');
+        // DOM click dispatches the same header command without a pointer entry or focus change. The
+        // other cases exercise physical input; this case measures just the resulting projection.
+        const churn = await mutationsDuring(page, () => lock.evaluate(button => button.click()), '#dock-lock-pane-alpha');
 
         // Non-vacuity: a commit that produced NO mutations at all would satisfy the assertion below
         // while proving the lock never landed.
