@@ -148,7 +148,7 @@ class ViewportController extends ComponentController {
             }
         } catch (error) {
             if (!view.isDestroyed) {
-                Neo.toast({appName: view.appName, msg: 'Could not download the Floor Sheet SVG.', theme: view.getTheme(), windowId});
+                Neo.toast({appName: view.appName, msg: 'Could not download the Floor Sheet SVG.', windowId});
                 console.error('Floor Sheet SVG export failed', error)
             }
         }

@@ -5,9 +5,10 @@ import Tooltip             from '../../../src/tooltip/Base.mjs';
 /**
  * @summary Tends the slips: opens a returned one, deposits a mended one, refuses one that still fails, starts a new one.
  *
- * Nothing here paints. Opening a slip runs the form's own validation, so a failing field shows the danger role, and
- * the fields it fails are the slip's cracks. Depositing changes its record's `status` under the grid's change mark,
- * marks it `landed` and keeps the cracks it mended in `mended`: its Status reads in the success role until the
+ * Nothing here paints. A returned record knows its cracks, so the ledger shows them at rest. Opening a slip runs the
+ * form's own validation, so its cracks show again as failing fields, in the danger role. Depositing changes its
+ * record's `status` under the grid's change mark, marks it `landed` and keeps its cracks in `mended`: its Status
+ * reads in the success role until the
  * visitor's next act returns it to ink, a toast confirms it and leaves by itself, and the ledger keeps a seam under
  * each mended value, which says on hover what came back. A new slip lands without one: what a visitor fixes before
  * a deposit never reached the ledger.
@@ -32,12 +33,6 @@ class ViewportController extends ComponentController {
         className: 'Neo.examples.theme.seedLibrary.ViewportController'
     }
 
-    /**
-     * The fields the open returned slip came back failing, each with the value it came back with: a deposit mends
-     * exactly these
-     * @member {Object} cracked={}
-     */
-    cracked = {}
     /**
      * The latest landing, whose Status stays green until the visitor's next act
      * @member {Neo.examples.theme.seedLibrary.Deposit|null} landedRecord=null
@@ -93,7 +88,7 @@ class ViewportController extends ComponentController {
                 germination: +values.germination,
                 harvested  : +values.harvested,
                 landed     : true,
-                mended     : record ? me.cracked : null,
+                mended     : record ? record.cracks : null,
                 packets    : +values.packets,
                 source     : values.source || '',
                 status     : 'Deposited'
@@ -117,7 +112,6 @@ class ViewportController extends ComponentController {
             maxWidth: 400,
             msg     : `${data.variety}, ${data.packets} ${data.packets === 1 ? 'packet' : 'packets'}, is in drawer ${data.drawer}.`,
             position: 'bottom-end',
-            theme   : me.component.getTheme(),
             windowId: me.component.windowId
         })
     }
@@ -312,8 +306,7 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Shows a returned slip as it was written, lets the form say what fails and keeps those fields as the
-     * slip's cracks.
+     * @summary Shows a returned slip as it was written and lets the form say what fails: its cracks, as errors.
      * @param {Neo.examples.theme.seedLibrary.Deposit} record
      * @returns {Promise<void>}
      */
@@ -329,21 +322,8 @@ class ViewportController extends ComponentController {
             slipTitle: `Returned: ${record.variety || 'a slip without a variety'}`
         });
 
-        await slip.reset({
-            drawer     : record.drawer,
-            germination: record.germination,
-            harvested  : record.harvested,
-            kind       : record.kind,
-            packets    : record.packets,
-            source     : record.source,
-            variety    : record.variety
-        });
-
-        await slip.validate();
-
-        me.cracked = Object.fromEntries((await slip.getFields())
-            .filter(field => !field.isValid())
-            .map(field => [field.name, record[field.name]]))
+        await slip.showRecord(record);
+        await slip.validate()
     }
 
     /**
@@ -369,8 +349,7 @@ class ViewportController extends ComponentController {
     async startNewSlip() {
         let me = this;
 
-        me.cracked = {};
-        me.record  = null;
+        me.record = null;
 
         me.getStateProvider().setData({note: '', slipTitle: 'A new slip'});
         me.getReference('ledger').view.selectionModel.deselectAllRows();

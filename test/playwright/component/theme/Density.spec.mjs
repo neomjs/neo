@@ -19,7 +19,7 @@ async function openKitchenSink(page, theme) {
 
     const view = page.locator('.neo-kitchen-sink');
 
-    await expect(view.locator('.neo-kitchen-sink-card')).toHaveCount(23);
+    await expect(view.locator('.neo-kitchen-sink-card')).toHaveCount(48);
 
     // Ensure lazy Grid card is hydrated so flush gridHeaderGap is measurable
     const gridCard = view.locator('.neo-kitchen-sink-card', {has: page.locator('h2', {hasText: /^Grid$/})});
@@ -40,7 +40,7 @@ async function measureControls(view) {
         const cards      = [...root.querySelectorAll('.neo-kitchen-sink-card')],
               cardByName = name => cards.find(el => el.querySelector('h2')?.innerText.trim() === name),
               buttonCard = cardByName('Button'),
-              formCard   = cardByName('Form'),
+              formCard   = cardByName('Text & Email'),
               barCard    = cardByName('Toolbar'),
               gridCard   = cardByName('Grid'),
               tabCard    = cardByName('Tab'),

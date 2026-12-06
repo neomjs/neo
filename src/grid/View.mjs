@@ -129,6 +129,13 @@ class View extends Base {
          */
         layout: {ntype: 'hbox', align: 'stretch'},
         /**
+         * Participates in its owning locale provider's `Set<Component>` registry so live locale
+         * changes re-render mounted rows across all bodies and flush once through the View.
+         * @member {Boolean} localized=true
+         * @reactive
+         */
+        localized: true,
+        /**
          * The largest scroll extent in px the bodies and the vertical scrollbar take. A mounted view sets it to the
          * browser's cap ({@link Neo.main.DomAccess#getMaxScrollHeight}) less 1%, because Gecko corrupts the layout
          * values it reports close to its cap. Fixed rows past it scroll in pages, see {@link #pageOffset}.
@@ -697,6 +704,42 @@ class View extends Base {
     }
 
     /**
+     * @summary Applies filtered live `body` config keys to every mounted body owned by this View.
+     * @param {Object} config Filtered body config properties (excluding grid/View-owned keys)
+     * @protected
+     */
+    applyBodyConfig(config) {
+        this.bodies.forEach(body => body.set(config))
+    }
+
+    /**
+     * @summary Applies measured container width and available viewport height across this View and every body in one batch.
+     *
+     * Brackets reactive writes with {@link #sizingBodies} so `containerWidth`, `availableHeight`, and `availableRows`
+     * observers stay coherent while coalescing all body repaints into one View flush when `silent` is false.
+     * @param {Number}  containerWidth Measured width of the owning grid container in px
+     * @param {Number}  availableHeight Measured height of this View in px
+     * @param {Boolean} [silent=false] True applies dimensions silently without syncing column windows or repainting
+     */
+    applyContainerSize(containerWidth, availableHeight, silent=false) {
+        let me     = this,
+            setter = silent ? 'setSilent' : 'set';
+
+        me.sizingBodies = true;
+
+        try {
+            me.bodies.forEach(body => body[setter]({containerWidth}));
+            me[setter]({availableHeight})
+        } finally {
+            me.sizingBodies = false
+        }
+
+        if (!silent) {
+            me.syncColumnWindows(true)
+        }
+    }
+
+    /**
      * @summary Moves the logical scroll offset by a queued scroll correction through {@link #rowScroll}.
      * Narrow protected scroll-correction seam consumed by {@link Neo.grid.plugin.ContentSizedRows} so the plugin
      * never mutates scroll-correction state directly.
@@ -707,6 +750,15 @@ class View extends Base {
         let me = this;
 
         me.scrollTop = me.rowScroll.applyCorrection(me.scrollTop, correction)
+    }
+
+    /**
+     * @summary Propagates `useInternalId` changes to every mounted body owned by this View.
+     * @param {Boolean} value
+     * @protected
+     */
+    applyUseInternalId(value) {
+        this.bodies.forEach(body => {body.useInternalId = value})
     }
 
     /**
@@ -722,6 +774,35 @@ class View extends Base {
         me.selectionModel?.destroy?.();
         me.rowScroll?.destroy();
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Re-renders mounted rows owned by the changing locale provider silently and flushes them in one View batch.
+     * @param {Object}             payload           Locale change payload from the owning `Neo.localization.Provider`
+     * @param {Neo.grid.Body|null} [targetBody=null] Optional single body when triggered by a body-scoped locale provider
+     * @protected
+     */
+    onLocaleChange(payload, targetBody=null) {
+        let me          = this,
+            bodies      = targetBody ? [targetBody] : me.bodies,
+            hasProvider = Boolean(payload && 'provider' in payload),
+            provider    = payload?.provider ?? null,
+            rows        = [];
+
+        bodies.forEach(body => {
+            body.items.forEach(row => {
+                if (row.record && !row.isDestroyed && (!hasProvider || row.getLocaleProvider() === provider)) {
+                    row.refreshLocaleVdom(payload);
+                    rows.push(row)
+                }
+            })
+        });
+
+        if (me.vnodeInitialized && rows.length) {
+            me.flushRowUpdates(rows, true)
+        } else if (!targetBody) {
+            super.onLocaleChange(payload)
+        }
     }
 
     /**
@@ -1058,32 +1139,40 @@ class View extends Base {
      * feed tick), collapsing to one dense View flight avoids fragmenting the batch into `1 + N` separate roots.
      * @param {Neo.grid.Row[]} rows
      * @param {Boolean}        [includeComponents=false] True when row cell components may have been mutated silently.
+     * @param {Object}         [options]
+     * @param {Boolean}        [options.forceFullDepth=false] True to force `updateDepth = -1` on every flushed row.
+     * @param {Boolean}        [options.returnPromise=false] True to return a promise settling once the View flush lands.
+     * @returns {Promise<void>|undefined}
      */
-    flushRowUpdates(rows, includeComponents=false) {
+    flushRowUpdates(rows, includeComponents=false, {forceFullDepth=false, returnPromise=false}={}) {
         let me = this;
 
         if (!rows?.length) {
-            return
+            return returnPromise ? Promise.resolve() : undefined
         }
 
         let editSession     = includeComponents ? me.gridContainer?.editSession : null,
             editRecordId    = editSession && !editSession.held ? editSession.recordId : null,
             componentRows   = null,
-            hasActiveEditor = false;
+            hasActiveEditor = forceFullDepth;
 
-        if (includeComponents) {
+        if (includeComponents || forceFullDepth) {
             componentRows = new Set();
 
             for (const row of rows) {
-                let isEdited = editRecordId != null && row.record != null && row.parent?.getRecordId(row.record) === editRecordId;
-
-                if (isEdited) {
-                    hasActiveEditor = true;
+                if (forceFullDepth) {
                     componentRows.add(row)
-                } else if (row.components) {
-                    for (const _ in row.components) {
-                        componentRows.add(row);
-                        break
+                } else {
+                    let isEdited = editRecordId != null && row.record != null && row.parent?.getRecordId(row.record) === editRecordId;
+
+                    if (isEdited) {
+                        hasActiveEditor = true;
+                        componentRows.add(row)
+                    } else if (row.components) {
+                        for (const _ in row.components) {
+                            componentRows.add(row);
+                            break
+                        }
                     }
                 }
             }
@@ -1097,19 +1186,25 @@ class View extends Base {
             if (hasActiveEditor) {
                 me.updateDepth = -1;
                 me.denseUpdate = true;
-                me.update()
+                return returnPromise ? me.promiseUpdate().then(() => {}) : me.update()
             } else {
-                me.flushWindow()
+                let result = me.flushWindow(returnPromise);
+                return returnPromise ? result.then(() => {}) : undefined
             }
-            return
         }
+
+        let promises = returnPromise ? [] : null;
 
         if (me.vnodeInitialized) {
             if (me.updateDepth !== -1 && me.updateDepth < 2) {
                 me.updateDepth = 2
             }
 
-            me.update()
+            if (returnPromise) {
+                promises.push(me.promiseUpdate())
+            } else {
+                me.update()
+            }
         }
 
         rows.forEach(row => {
@@ -1117,8 +1212,14 @@ class View extends Base {
                 row.updateDepth = -1
             }
 
-            row.update()
-        })
+            if (returnPromise) {
+                promises.push(row.promiseUpdate())
+            } else {
+                row.update()
+            }
+        });
+
+        return returnPromise ? Promise.all(promises).then(() => {}) : undefined
     }
 
     /**
@@ -1715,6 +1816,17 @@ class View extends Base {
         });
 
         return dirty
+    }
+
+    /**
+     * @summary Re-derives each mounted body's mounted and visible column window and optionally flushes view data once.
+     * @param {Boolean} [createViewData=false] True to repaint and flush all bodies via {@link #createViewData} after syncing column windows
+     */
+    syncColumnWindows(createViewData=false) {
+        let me = this;
+
+        me.bodies.forEach(body => body.updateMountedAndVisibleColumns(false, true));
+        createViewData && me.createViewData()
     }
 
     /**
