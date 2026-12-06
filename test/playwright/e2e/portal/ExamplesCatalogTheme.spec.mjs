@@ -78,7 +78,9 @@ test.describe('Examples catalog: an example opens on the catalog\'s theme', () =
         ['Seed Library',       'seed-library',       'seedLibrary',      DARK,                        390,  844, 'neo-theme-vega-dark'],
         ['Seed Library',       'seed-library',       'seedLibrary',      LIGHT,                       1440, 900, 'neo-theme-vega-light'],
         ['Note G',             'note-g',             'noteG',            DARK,                        390,  844, 'neo-theme-ada-dark'],
-        ['Note G',             'note-g',             'noteG',            LIGHT,                       1440, 900, 'neo-theme-ada-light']
+        ['Note G',             'note-g',             'noteG',            LIGHT,                       1440, 900, 'neo-theme-ada-light'],
+        ['Daybook',            'daybook',            'daybook',          DARK,                        390,  844, 'neo-theme-clio-dark'],
+        ['Daybook',            'daybook',            'daybook',          LIGHT,                       1440, 900, 'neo-theme-clio-light']
     ]) {
         test(`${name} opens in ${opens} at ${width}px`, async ({page, neuralLink, context}) => {
             await page.setViewportSize({width, height});
