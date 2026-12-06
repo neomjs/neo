@@ -1,0 +1,720 @@
+import A2uiProtocol  from './A2uiProtocol.mjs';
+import Base          from '../../../../src/core/Base.mjs';
+import Button        from '../../../../src/button/Base.mjs';
+import CheckBox      from '../../../../src/form/field/CheckBox.mjs';
+import Container     from '../../../../src/container/Base.mjs';
+import GridContainer from '../../../../src/grid/Container.mjs';
+import Label         from '../../../../src/component/Label.mjs';
+import NumberField   from '../../../../src/form/field/Number.mjs';
+import Panel         from '../../../../src/container/Panel.mjs';
+import Sparkline     from '../../../../src/component/Sparkline.mjs';
+import StateProvider from '../../../../src/state/Provider.mjs';
+import StatusBadge   from '../../../../src/component/StatusBadge.mjs';
+import Store         from '../../../../src/data/Store.mjs';
+import SurfaceRecord from './SurfaceRecord.mjs';
+import TabContainer  from '../../../../src/tab/Container.mjs';
+import TextField     from '../../../../src/form/field/Text.mjs';
+
+const
+    CONTAINER_TYPES = new Set(['Card', 'Column', 'Row', 'Tabs']),
+    STATUS_STATES   = new Set(['alert', 'error', 'info', 'neutral', 'success']);
+
+/**
+ * @summary Projects A2UI 1.0 Basic Catalog and Neo Enterprise Catalog (`@catalogId: 'neo'`) envelopes
+ * onto live, object-permanent Neo.mjs components, reactive `Neo.state.Provider`s, and `Neo.data.Store`s.
+ *
+ * Updates existing component IDs in place via `set()` without remounting untouched siblings or dropping
+ * unrelated input field values.
+ *
+ * @class Neo.examples.dashboard.glassHouse.engine.SurfaceProjector
+ * @extends Neo.core.Base
+ */
+class SurfaceProjector extends Base {
+    static config = {
+        /**
+         * @member {String} className='Neo.examples.dashboard.glassHouse.engine.SurfaceProjector'
+         * @protected
+         */
+        className: 'Neo.examples.dashboard.glassHouse.engine.SurfaceProjector',
+        /**
+         * Owning Neo app name forwarded to projected components.
+         * @member {String|null} appName=null
+         */
+        appName: null,
+        /**
+         * Live host container into which projected A2UI surface roots mount.
+         * @member {Neo.container.Base|null} hostContainer=null
+         */
+        hostContainer: null,
+        /**
+         * Deterministic Neo component ID prefix for projected surfaces and nodes.
+         * @member {String} idPrefix='gh-surface'
+         */
+        idPrefix: 'gh-surface',
+        /**
+         * Optional callback invoked when a projected `Button` triggers an A2UI `action`.
+         * @member {Function|null} onAction=null
+         */
+        onAction: null,
+        /**
+         * Optional protocol instance; defaults to a fresh `A2uiProtocol`.
+         * @member {Neo.examples.dashboard.glassHouse.engine.A2uiProtocol|null} protocol=null
+         */
+        protocol: null
+    }
+
+    /**
+     * Active projected surfaces keyed by `surfaceId`.
+     * @member {Map<String, Object>} surfaces
+     * @default new Map()
+     * @protected
+     */
+    surfaces = new Map()
+
+    /**
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+
+        if (!this.protocol) {
+            this.protocol = Neo.create(A2uiProtocol)
+        }
+    }
+
+    /**
+     * @summary Applies one normalized A2UI envelope onto the live surface graph.
+     * @param {Object} envelope
+     * @returns {Object} Summary of applied mutation
+     */
+    applyEnvelope(envelope) {
+        let me = this;
+
+        if (!envelope || !envelope.kind) {
+            return {applied: false, reason: 'invalid-envelope'}
+        }
+
+        switch (envelope.kind) {
+            case 'createSurface':
+                return me.handleCreateSurface(envelope);
+            case 'updateComponents':
+                return me.handleUpdateComponents(envelope);
+            case 'updateDataModel':
+                return me.handleUpdateDataModel(envelope);
+            case 'deleteSurface':
+                return me.handleDeleteSurface(envelope);
+            default:
+                return {applied: false, reason: `unsupported-envelope:${envelope.kind}`}
+        }
+    }
+
+    /**
+     * @summary Parses and applies a raw A2UI JSONL string, single envelope, or envelope array.
+     * @param {String|Object|Object[]} input
+     * @returns {{appliedCount: Number, diagnostics: Object[], results: Object[]}}
+     */
+    applyJsonl(input) {
+        let me                       = this,
+            {diagnostics, envelopes} = me.protocol.parseJsonl(input),
+            results                  = envelopes.map(envelope => me.applyEnvelope(envelope));
+
+        return {
+            appliedCount: results.filter(item => item.applied).length,
+            diagnostics,
+            results
+        }
+    }
+
+    /**
+     * @summary Translates one normalized A2UI component definition into a Neo config patch (and optional Store).
+     * @param {Object} surface
+     * @param {Object} def
+     * @param {Boolean} isUpdate
+     * @returns {Object}
+     * @protected
+     */
+    buildComponentSpec(surface, def, isUpdate) {
+        let me    = this,
+            props = def.props || {},
+            data  = surface.dataModel,
+            neoId = me.toNeoId(surface.surfaceId, def.id),
+            base  = isUpdate ? {} : {appName: me.appName, id: neoId},
+            cfg   = {...base};
+
+        if (props.cls) {
+            cfg.cls = Array.isArray(props.cls) ? [...props.cls] : [props.cls]
+        }
+
+        if (props.flex !== undefined) {
+            cfg.flex = props.flex
+        }
+
+        if (props.height !== undefined) {
+            cfg.height = props.height
+        }
+
+        if (props.width !== undefined) {
+            cfg.width = props.width
+        }
+
+        if (props.style && typeof props.style === 'object') {
+            cfg.style = {...props.style}
+        }
+
+        switch (def.type) {
+            case 'Column':
+                return {
+                    config: {
+                        ...cfg,
+                        cls   : ['gh-a2ui-column', ...(cfg.cls || [])],
+                        layout: {align: props.align || 'stretch', ntype: 'vbox'}
+                    },
+                    module: Container
+                };
+
+            case 'Row':
+                return {
+                    config: {
+                        ...cfg,
+                        cls   : ['gh-a2ui-row', ...(cfg.cls || [])],
+                        layout: {align: props.align || 'center', ntype: 'hbox'}
+                    },
+                    module: Container
+                };
+
+            case 'Card': {
+                const title   = props.title !== undefined ? me.protocol.resolveValue(props.title, data) : undefined;
+                const cardCfg = {
+                    ...cfg,
+                    cls   : ['gh-a2ui-card', ...(cfg.cls || [])],
+                    layout: {align: 'stretch', ntype: 'vbox'}
+                };
+
+                if (!isUpdate && title) {
+                    cardCfg.headers = [{
+                        dock : 'top',
+                        items: [{ntype: 'label', text: String(title)}]
+                    }]
+                }
+
+                return {config: cardCfg, module: Panel}
+            }
+
+            case 'Tabs':
+                return {
+                    config: {
+                        ...cfg,
+                        activeIndex: props.activeIndex ?? 0,
+                        cls        : ['gh-a2ui-tabs', ...(cfg.cls || [])]
+                    },
+                    module: TabContainer
+                };
+
+            case 'Text': {
+                const text    = me.protocol.resolveValue(props.text, data);
+                const variant = props.variant || 'body';
+
+                return {
+                    config: {
+                        ...cfg,
+                        cls : ['gh-a2ui-text', `gh-text-${variant}`, ...(cfg.cls || [])],
+                        text: text === undefined ? '' : String(text)
+                    },
+                    module: Label
+                }
+            }
+
+            case 'Button': {
+                const label  = me.protocol.resolveValue(props.label ?? props.text, data);
+                const btnCfg = {
+                    ...cfg,
+                    cls : ['gh-a2ui-button', ...(cfg.cls || [])],
+                    text: label === undefined ? '' : String(label)
+                };
+
+                if (props.iconCls) {
+                    btnCfg.iconCls = props.iconCls
+                }
+
+                if (props.ui) {
+                    btnCfg.ui = props.ui
+                }
+
+                if (!isUpdate && props.action && typeof me.onAction === 'function') {
+                    btnCfg.handler = () => me.onAction({
+                        action   : me.protocol.resolveValue(props.action, surface.dataModel),
+                        component: surface.instances.get(def.id),
+                        surfaceId: surface.surfaceId
+                    })
+                }
+
+                return {config: btnCfg, module: Button}
+            }
+
+            case 'TextField': {
+                const label       = props.label !== undefined ? me.protocol.resolveValue(props.label, data) : undefined;
+                const placeholder = props.placeholder !== undefined ? me.protocol.resolveValue(props.placeholder, data) : undefined;
+                const fieldCfg    = {
+                    ...cfg,
+                    cls: ['gh-a2ui-textfield', ...(cfg.cls || [])]
+                };
+
+                if (label !== undefined) {
+                    fieldCfg.labelText = String(label)
+                }
+
+                if (placeholder !== undefined) {
+                    fieldCfg.placeholderText = String(placeholder)
+                }
+
+                if (Object.hasOwn(props, 'value')) {
+                    const resolved = me.protocol.resolveValue(props.value, data);
+                    if (resolved !== undefined) {
+                        fieldCfg.value = String(resolved)
+                    }
+                }
+
+                return {config: fieldCfg, module: TextField}
+            }
+
+            case 'CheckBox': {
+                const label  = props.label !== undefined ? me.protocol.resolveValue(props.label, data) : undefined;
+                const boxCfg = {
+                    ...cfg,
+                    cls: ['gh-a2ui-checkbox', ...(cfg.cls || [])]
+                };
+
+                if (label !== undefined) {
+                    boxCfg.valueLabelText = String(label)
+                }
+
+                if (Object.hasOwn(props, 'value') || Object.hasOwn(props, 'checked')) {
+                    const raw = Object.hasOwn(props, 'checked') ? props.checked : props.value;
+                    boxCfg.checked = Boolean(me.protocol.resolveValue(raw, data))
+                }
+
+                return {config: boxCfg, module: CheckBox}
+            }
+
+            case 'Badge':
+            case 'StatusBadge': {
+                const rawState = String(me.protocol.resolveValue(props.state, data) || 'neutral');
+                const state    = STATUS_STATES.has(rawState) ? rawState : 'neutral';
+                const label    = me.protocol.resolveValue(props.label ?? props.text, data);
+                const badgeCfg = {
+                    ...cfg,
+                    cls  : ['gh-a2ui-badge', ...(cfg.cls || [])],
+                    state
+                };
+
+                if (label !== undefined) {
+                    const key = `label${state[0].toUpperCase()}${state.slice(1)}`;
+                    badgeCfg[key] = String(label)
+                }
+
+                return {config: badgeCfg, module: StatusBadge}
+            }
+
+            case 'NumberField': {
+                const label  = props.label !== undefined ? me.protocol.resolveValue(props.label, data) : undefined;
+                const numCfg = {
+                    ...cfg,
+                    cls: ['gh-a2ui-numberfield', ...(cfg.cls || [])]
+                };
+
+                if (label !== undefined) {
+                    numCfg.labelText = String(label)
+                }
+
+                if (Object.hasOwn(props, 'value')) {
+                    const num = me.protocol.resolveValue(props.value, data);
+                    if (num !== undefined && num !== null) {
+                        numCfg.value = Number(num)
+                    }
+                }
+
+                if (props.minValue !== undefined) numCfg.minValue = props.minValue;
+                if (props.maxValue !== undefined) numCfg.maxValue = props.maxValue;
+                if (props.stepSize !== undefined) numCfg.stepSize = props.stepSize;
+
+                // Opt into localized NumberField formatting only when supported by the loaded Engine build.
+                if (props.useLocalizedFormat && Object.hasOwn(NumberField.config, 'useLocalizedFormat_')) {
+                    numCfg.useLocalizedFormat = true;
+                    if (props.locale) {
+                        numCfg.locale = props.locale
+                    }
+                }
+
+                return {config: numCfg, module: NumberField}
+            }
+
+            case 'Sparkline': {
+                const values = me.protocol.resolveValue(props.values, data);
+                return {
+                    config: {
+                        ...cfg,
+                        cls          : ['gh-a2ui-sparkline', ...(cfg.cls || [])],
+                        usePulse     : props.usePulse ?? false,
+                        useTransition: props.useTransition ?? false,
+                        values       : Array.isArray(values) ? values.map(Number) : []
+                    },
+                    module: Sparkline
+                }
+            }
+
+            case 'Grid': {
+                const rows    = me.protocol.resolveValue(props.rows ?? props.data, data);
+                const rowData = Array.isArray(rows) ? rows : [];
+                let   store   = surface.stores.get(def.id);
+
+                if (!store) {
+                    store = Neo.create(Store, {
+                        data : rowData,
+                        id   : `${neoId}-store`,
+                        model: SurfaceRecord
+                    });
+                    surface.stores.set(def.id, store)
+                } else {
+                    store.data = rowData
+                }
+
+                const columns = Array.isArray(props.columns) && props.columns.length > 0
+                    ? props.columns.map(col => ({...col}))
+                    : [
+                        {dataField: 'service',   text: 'Service'},
+                        {dataField: 'region',    text: 'Region'},
+                        {dataField: 'latencyMs', text: 'Latency (ms)'},
+                        {dataField: 'status',    text: 'Status'}
+                    ];
+
+                const gridCfg = {
+                    ...cfg,
+                    cls      : ['gh-a2ui-grid', ...(cfg.cls || [])],
+                    columns,
+                    rowHeight: props.rowHeight ?? 32
+                };
+
+                if (!isUpdate) {
+                    gridCfg.store = store
+                }
+
+                return {config: gridCfg, module: GridContainer, store}
+            }
+
+            default:
+                return {
+                    config: {
+                        ...cfg,
+                        cls : ['gh-a2ui-fallback', ...(cfg.cls || [])],
+                        text: `[${def.catalogId}:${def.type}]`
+                    },
+                    module: Label
+                }
+        }
+    }
+
+    /**
+     * @summary Destroys all projected surfaces, state providers, stores, and components cleanly.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        [...me.surfaces.keys()].forEach(surfaceId => me.handleDeleteSurface({surfaceId}));
+        me.protocol?.destroy?.();
+
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Returns the live Neo component instance for `(surfaceId, a2uiId)` if projected.
+     * @param {String} surfaceId
+     * @param {String} a2uiId
+     * @returns {Neo.component.Base|null}
+     */
+    getComponent(surfaceId, a2uiId) {
+        return this.surfaces.get(surfaceId)?.instances.get(a2uiId) ?? null
+    }
+
+    /**
+     * @summary Returns the live surface record for `surfaceId`.
+     * @param {String} surfaceId
+     * @returns {Object|null}
+     */
+    getSurface(surfaceId) {
+        return this.surfaces.get(surfaceId) ?? null
+    }
+
+    /**
+     * @summary Returns a serializable snapshot of a surface's normalized definitions, data model, and live IDs.
+     * @param {String} surfaceId
+     * @returns {Object|null}
+     */
+    getSurfaceSnapshot(surfaceId) {
+        const surface = this.surfaces.get(surfaceId);
+
+        if (!surface) {
+            return null
+        }
+
+        return {
+            catalogId      : surface.catalogId,
+            components     : [...surface.definitions.values()].map(def => structuredClone(def)),
+            dataModel      : structuredClone(surface.dataModel),
+            neoIds         : Object.fromEntries([...surface.instances.entries()].map(([a2uiId, inst]) => [a2uiId, inst.id])),
+            rootId         : surface.rootId,
+            stateProviderId: surface.stateProvider.id,
+            surfaceId      : surface.surfaceId
+        }
+    }
+
+    /**
+     * @summary Handles `createSurface`, initializing a surface container + `Neo.state.Provider`.
+     * @param {Object} envelope
+     * @returns {Object}
+     * @protected
+     */
+    handleCreateSurface(envelope) {
+        let me = this;
+
+        if (me.surfaces.has(envelope.surfaceId)) {
+            const existing = me.surfaces.get(envelope.surfaceId);
+            existing.catalogId = envelope.catalogId || existing.catalogId;
+            existing.rootId    = envelope.rootId || existing.rootId;
+            return {applied: true, created: false, surfaceId: envelope.surfaceId}
+        }
+
+        const stateProvider = Neo.create(StateProvider, {
+            data: {},
+            id  : `${me.idPrefix}-${envelope.surfaceId}-state`
+        });
+
+        const surfaceContainer = Neo.create(Container, {
+            appName: me.appName,
+            cls    : ['gh-a2ui-surface'],
+            id     : `${me.idPrefix}-${envelope.surfaceId}`,
+            layout : {align: 'stretch', ntype: 'vbox'},
+            stateProvider
+        });
+
+        me.hostContainer?.add(surfaceContainer);
+
+        me.surfaces.set(envelope.surfaceId, {
+            bindings   : new Map(),
+            catalogId  : envelope.catalogId || A2uiProtocol.CATALOG_BASIC,
+            dataModel  : {},
+            definitions: new Map(),
+            instances  : new Map(),
+            rootId     : envelope.rootId || 'root',
+            stateProvider,
+            stores     : new Map(),
+            surfaceContainer,
+            surfaceId  : envelope.surfaceId,
+            types      : new Map()
+        });
+
+        return {
+            applied         : true,
+            created         : true,
+            stateProviderId : stateProvider.id,
+            surfaceContainer: surfaceContainer.id,
+            surfaceId       : envelope.surfaceId
+        }
+    }
+
+    /**
+     * @summary Handles `deleteSurface`, destroying all child components, stores, and the state provider.
+     * @param {Object} envelope
+     * @returns {Object}
+     * @protected
+     */
+    handleDeleteSurface(envelope) {
+        let me      = this,
+            surface = me.surfaces.get(envelope.surfaceId);
+
+        if (!surface) {
+            return {applied: false, reason: 'unknown-surface', surfaceId: envelope.surfaceId}
+        }
+
+        me.surfaces.delete(envelope.surfaceId);
+
+        surface.stores.forEach(store => store.destroy());
+        surface.stores.clear();
+
+        if (me.hostContainer && surface.surfaceContainer && me.hostContainer.items?.includes(surface.surfaceContainer)) {
+            me.hostContainer.remove(surface.surfaceContainer, true)
+        } else {
+            surface.surfaceContainer?.destroy(true)
+        }
+
+        surface.stateProvider?.destroy?.();
+
+        return {applied: true, deleted: true, surfaceId: envelope.surfaceId}
+    }
+
+    /**
+     * @summary Handles `updateComponents`, creating new Neo instances and patching existing ones in place.
+     * @param {Object} envelope
+     * @returns {Object}
+     * @protected
+     */
+    handleUpdateComponents(envelope) {
+        let me = this;
+
+        if (!me.surfaces.has(envelope.surfaceId)) {
+            me.handleCreateSurface({
+                catalogId: A2uiProtocol.CATALOG_BASIC,
+                kind     : 'createSurface',
+                rootId   : 'root',
+                surfaceId: envelope.surfaceId
+            })
+        }
+
+        const
+            surface = me.surfaces.get(envelope.surfaceId),
+            created = [],
+            updated = [];
+
+        envelope.components.forEach(def => {
+            const prevDef = surface.definitions.get(def.id);
+            const merged  = prevDef && prevDef.type === def.type
+                ? {...def, props: {...prevDef.props, ...def.props}}
+                : def;
+
+            surface.definitions.set(def.id, merged);
+            surface.bindings.set(def.id, me.protocol.collectBindingPaths(merged.props));
+
+            const existing = surface.instances.get(def.id);
+            const sameType = existing && surface.types.get(def.id) === merged.type;
+
+            if (sameType) {
+                const {config} = me.buildComponentSpec(surface, merged, true);
+
+                // Never overwrite a user's live input draft if this update did not supply a new value.
+                if ((merged.type === 'TextField' || merged.type === 'NumberField') && !Object.hasOwn(def.props, 'value')) {
+                    delete config.value
+                }
+
+                existing.set(config);
+                updated.push(def.id)
+            } else {
+                if (existing) {
+                    existing.destroy(true)
+                }
+
+                const {config, module} = me.buildComponentSpec(surface, merged, false);
+                const instance         = Neo.create(module, config);
+
+                surface.instances.set(def.id, instance);
+                surface.types.set(def.id, merged.type);
+                created.push(def.id)
+            }
+        });
+
+        me.reconcileTree(surface);
+
+        return {
+            applied  : true,
+            created,
+            surfaceId: envelope.surfaceId,
+            updated
+        }
+    }
+
+    /**
+     * @summary Handles `updateDataModel`, updating the surface data model, `Neo.state.Provider`, and bound components in place.
+     * @param {Object} envelope
+     * @returns {Object}
+     * @protected
+     */
+    handleUpdateDataModel(envelope) {
+        let me = this;
+
+        if (!me.surfaces.has(envelope.surfaceId)) {
+            me.handleCreateSurface({
+                catalogId: A2uiProtocol.CATALOG_BASIC,
+                kind     : 'createSurface',
+                rootId   : 'root',
+                surfaceId: envelope.surfaceId
+            })
+        }
+
+        const surface = me.surfaces.get(envelope.surfaceId);
+
+        surface.dataModel = me.protocol.setPointer(surface.dataModel, envelope.path, envelope.value);
+        surface.stateProvider.setData(structuredClone(surface.dataModel));
+
+        const refreshed = [];
+
+        surface.definitions.forEach((def, a2uiId) => {
+            const paths = surface.bindings.get(a2uiId) || [];
+
+            if (!paths.some(path => me.protocol.pointerIntersects(envelope.path, path))) {
+                return
+            }
+
+            const existing = surface.instances.get(a2uiId);
+
+            if (!existing) {
+                return
+            }
+
+            const {config} = me.buildComponentSpec(surface, def, true);
+            existing.set(config);
+            refreshed.push(a2uiId)
+        });
+
+        return {
+            applied  : true,
+            path     : envelope.path,
+            refreshed,
+            surfaceId: envelope.surfaceId
+        }
+    }
+
+    /**
+     * @summary Wires parent/child container relationships without destroying or remounting unchanged children.
+     * @param {Object} surface
+     * @protected
+     */
+    reconcileTree(surface) {
+        surface.definitions.forEach((def, a2uiId) => {
+            if (!CONTAINER_TYPES.has(def.type)) {
+                return
+            }
+
+            const parent   = surface.instances.get(a2uiId);
+            const children = Array.isArray(def.props.children) ? def.props.children : [];
+
+            if (!parent || typeof parent.add !== 'function') {
+                return
+            }
+
+            children.forEach(childId => {
+                const child = surface.instances.get(childId);
+
+                if (child && child.parentId !== parent.id) {
+                    parent.add(child)
+                }
+            })
+        });
+
+        const rootInstance = surface.instances.get(surface.rootId);
+
+        if (rootInstance && rootInstance.parentId !== surface.surfaceContainer.id) {
+            surface.surfaceContainer.add(rootInstance)
+        }
+    }
+
+    /**
+     * @summary Builds the deterministic Neo component ID for `(surfaceId, a2uiId)`.
+     * @param {String} surfaceId
+     * @param {String} a2uiId
+     * @returns {String}
+     */
+    toNeoId(surfaceId, a2uiId) {
+        return `${this.idPrefix}-${surfaceId}-${a2uiId}`
+    }
+}
+
+export default Neo.setupClass(SurfaceProjector);
