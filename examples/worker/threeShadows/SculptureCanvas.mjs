@@ -33,7 +33,9 @@ class SculptureCanvas extends SharedCanvas {
         super.afterSetIsCanvasReady(value, oldValue)
         if (value) {
             if (this.masks) this.showMasks(this.masks)
-            this.showPose(this.pose || 'orbit', true)
+            if (this.huntPose) {
+                this.renderer.setHuntPose({...this.huntPose, canvasId: this.getCanvasId(), windowId: this.windowId})
+            } else this.showPose(this.pose || 'orbit', true)
         }
     }
 
@@ -53,16 +55,18 @@ class SculptureCanvas extends SharedCanvas {
         if (!this.isCanvasReady) return
         if (phase === 'start') {
             this.drag = {gestureId, x: 0, y: 0}
-            this.fire('orbitDrag')
+            if (!this.huntPose) this.fire('orbitDrag')
         }
         if (this.drag?.gestureId !== gestureId) return
         if (phase !== 'cancel') {
-            this.renderer.orbitBy({
+            const motion = {
                 canvasId: this.getCanvasId(),
                 dx      : deltaX - this.drag.x,
                 dy      : deltaY - this.drag.y,
                 windowId: this.windowId
-            })
+            }
+            if (this.huntPose) this.fire('huntTurn', motion)
+            else this.renderer.orbitBy(motion)
             this.drag.x = deltaX
             this.drag.y = deltaY
         }

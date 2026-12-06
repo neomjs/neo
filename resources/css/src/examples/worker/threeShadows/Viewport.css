@@ -110,6 +110,16 @@
 .ts-actions {flex-wrap: wrap; gap: 6px;}
 .ts-files {border-top: 1px solid var(--ts-line); flex-wrap: wrap; gap: 12px; margin-top: 16px; padding-top: 10px;}
 .three-shadows .ts-files a {border: none; padding-inline: 0; text-decoration: underline; text-underline-offset: .25em;}
+.ts-target-head {align-items:baseline;display:flex;justify-content:space-between;margin-block:16px 8px;}
+.ts-target-head span {color:var(--ts-copper);font:500 14px var(--neo-font-family-mono);}
+.ts-target {aspect-ratio:1;border:1px solid var(--ts-line);display:block;max-height:32vh;max-width:100%;width:auto;}
+.ts-hunt-turns {display:flex;gap:6px;margin-block:10px;}
+.ts-hunt-turns button {background:var(--ts-plate);border:1px solid var(--ts-line);color:inherit;cursor:pointer;font-size:19px;height:44px;width:44px;}
+.ts-sound {color:inherit;background:transparent;border:1px solid var(--ts-line);cursor:pointer;min-height:40px;padding:5px 12px;}
+.ts-sound::after {content:' off';}
+.ts-sound[data-audible=true]::after {content:' on';}
+.ts-sound[data-audible=unavailable]::after {content:' unavailable';}
+.three-shadows .ts-hunt .ts-actions button:first-child {background:var(--ts-ink);color:var(--neo-color-background-canvas);}
 @media (max-width: 760px) {
     .ts-head {align-items: center; flex-wrap: wrap; gap: 8px; padding-block: 16px;}
     .ts-head p {flex-basis: 100%; max-width: none; order: 2;}
@@ -127,4 +137,6 @@
     .ts-edit-head span {display: none;}
     .ts-stencil {grid-column: 2; grid-row: 3 / span 4; width: 100%;}
     .ts-files {grid-column: 1 / -1; margin-top: 12px;}
+    .ts-hunt {display:block;}
+    .ts-hunt .ts-target {max-height:220px;}
 }

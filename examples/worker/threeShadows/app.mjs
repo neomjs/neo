@@ -10,6 +10,7 @@ export const onStart = () => {
             module     : Viewport,
             theme      : resolveStartTheme(config),
             openingCode: params.get('shape'),
+            openingHunt: params.get('play') === '1',
             shareBase  : config.url.href || config.url.base
         },
         name: 'Neo.examples.worker.threeShadows'

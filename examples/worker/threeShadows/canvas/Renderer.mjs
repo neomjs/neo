@@ -25,6 +25,7 @@ class Renderer extends Base {
                 'orbitBy',
                 'pause',
                 'resume',
+                'setHuntPose',
                 'setMasks',
                 'setPalette',
                 'setPose',
@@ -80,7 +81,7 @@ class Renderer extends Base {
             ...me.canvasSize,
             axis       : me.axis,
             faces      : me.faces,
-            projections: me.projections,
+            projections: me.hunting ? null : me.projections,
             pitch      : me.pitch,
             theme      : me.theme,
             yaw        : me.yaw
@@ -110,6 +111,7 @@ class Renderer extends Base {
     setPose({pose, axis, immediate}) {
         const target = poses[pose]
         if (!target) return
+        this.hunting = false
         this.axis = axis
         const delta = Math.atan2(Math.sin(target[0] - this.yaw), Math.cos(target[0] - this.yaw))
         if (immediate) {
@@ -124,6 +126,15 @@ class Renderer extends Base {
                 dpitch: target[1] - this.pitch
             }
         }
+        this.render()
+    }
+
+    /** @summary Uses the player's continuous orientation, shared with the geometry-based overlap measurement. */
+    setHuntPose({yaw, pitch}) {
+        this.hunting = true
+        this.motion = null
+        this.yaw = yaw
+        this.pitch = pitch
         this.render()
     }
 

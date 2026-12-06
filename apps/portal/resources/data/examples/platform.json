@@ -29,7 +29,7 @@
         "environments": ["Desktop", "Mobile"],
         "alsoIn": ["charts"],
         "feature": "Carve one bronze sculpture from three silhouettes and inspect its actual orthographic shadows in a Canvas Worker.",
-        "lookFor": "Turn through N, E and O, change a stencil square, then save the study print or download the mesh you made.",
+        "lookFor": "Play the three-shadow hunt, carve a new challenge for a friend, or save the sculpture and its seven construction layers.",
         "image": "devmode/three-shadows-14.jpg",
         "hasLightCover": true,
         "name": "Three Shadows",

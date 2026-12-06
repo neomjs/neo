@@ -1,4 +1,5 @@
-import {size} from '../sculpture.mjs'
+import {size}         from '../sculpture.mjs'
+import {paintFoundry} from './foundry.mjs'
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
@@ -179,6 +180,8 @@ export function paintStudio(ctx, {width: w, height: h, yaw, pitch, axis, theme, 
     field.addColorStop(1, dark ? '#101b23' : '#b5b39f')
     ctx.fillStyle = field
     ctx.fillRect(0, 0, w, h)
+
+    paintFoundry(ctx, point, eye, scale, w, h, dark)
 
     // A faint ruled floor fixes the work in space; it disappears when the camera sights along the floor.
     ctx.save()

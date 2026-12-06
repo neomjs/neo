@@ -6,9 +6,9 @@
 export const size = 7
 
 const opening = [
-    ['1110001', '1100001', '1010001', '1001001', '1000101', '1000011', '1000111'],
-    ['1111111', '1000000', '1000000', '1111111', '1000000', '1000000', '1111111'],
-    ['1111111', '1000001', '1000001', '1000001', '1000001', '1000001', '1111111']
+    ['1100001', '1110001', '1111001', '1011101', '1001111', '1000111', '1000011'],
+    ['1111111', '1100000', '1100000', '1111111', '1111111', '1100000', '1111111'],
+    ['0111110', '1111111', '1000001', '1000001', '1000001', '1111111', '0111110']
 ]
 
 /** @summary Returns independent row bitmasks, leftmost pixel in the low bit, for the opening N/E/O sculpture. */
@@ -60,7 +60,30 @@ export function carve(masks) {
             }
         })
     )
-    return {cells, missing, projections}
+    return {cells, missing, pieces: countPieces(cells), projections}
+}
+
+/** @summary Counts physically distinct parts. A shared edge or corner does not weld two blocks together. */
+export function countPieces(cells) {
+    const remaining = new Map(cells.map((cell) => [cell.join(','), cell]))
+    let   pieces    = 0
+    while (remaining.size) {
+        const queue = [remaining.values().next().value]
+        remaining.delete(queue[0].join(','))
+        pieces++
+        while (queue.length) {
+            const cell = queue.pop()
+            for (const [step] of sides) {
+                const key    = cell.map((value, i) => value + step[i]).join(','),
+                    neighbor = remaining.get(key)
+                if (neighbor) {
+                    remaining.delete(key)
+                    queue.push(neighbor)
+                }
+            }
+        }
+    }
+    return pieces
 }
 
 // Each outer quad winds counterclockwise when seen from outside its voxel.

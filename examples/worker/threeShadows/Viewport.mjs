@@ -2,6 +2,7 @@ import Component                                                             fro
 import Container                                                             from '../../../src/container/Base.mjs'
 import BaseViewport                                                          from '../../../src/container/Viewport.mjs'
 import ThemeSwitcher                                                         from '../../../src/button/ThemeSwitcher.mjs'
+import HuntDesk                                                              from './HuntDesk.mjs'
 import CarvingDesk, {directions}                                             from './CarvingDesk.mjs'
 import SculptureCanvas                                                       from './SculptureCanvas.mjs'
 import {carve, decodeMasks, encodeMasks, openingMasks, size, surface, toObj} from './sculpture.mjs'
@@ -59,7 +60,8 @@ class Viewport extends BaseViewport {
                             {module: Component, reference: 'camera', cls: ['ts-camera']}
                         ]
                     },
-                    {module: CarvingDesk, reference: 'desk'}
+                    {module: CarvingDesk, reference: 'desk'},
+                    {module: HuntDesk, reference: 'hunt', hidden: true}
                 ]
             }
         ],
@@ -67,6 +69,8 @@ class Viewport extends BaseViewport {
         layout: 'base',
         /** @member {String|null} openingCode=null Optional portable edition from the URL. */
         openingCode: null,
+        /** @member {Boolean} openingHunt=false Open a shared edition as a playable challenge. */
+        openingHunt: false,
         /** @member {String} shareBase='' This document's URL, including its selected deployment path. */
         shareBase: ''
     }
@@ -81,6 +85,17 @@ class Viewport extends BaseViewport {
         this.masks = decodeMasks(this.openingCode)
         const canvas = this.getReference('canvas')
         canvas.on('orbitDrag', this.onOrbitDrag, this)
+        const hunt = this.getReference('hunt')
+        hunt.on(
+            'sightChange',
+            ({yaw, pitch}) => {
+                canvas.huntPose = {yaw, pitch}
+                if (canvas.isCanvasReady)
+                    canvas.renderer.setHuntPose({canvasId: canvas.getCanvasId(), windowId: canvas.windowId, yaw, pitch})
+            },
+            this
+        )
+        canvas.on('huntTurn', ({dx, dy}) => hunt.turn(-dx * 0.52, dy * 0.52), this)
         canvas.on(
             'canvasReady',
             () => {
@@ -90,6 +105,7 @@ class Viewport extends BaseViewport {
         )
         this.addDomListeners({click: this.onStudioClick, scope: this})
         this.refreshEdition()
+        if (this.openingHunt && this.model.cells.length) this.setHunt(true)
     }
 
     /** @summary Recarves the solid and publishes the geometry, proof plates and portable artifacts together. */
@@ -99,10 +115,14 @@ class Viewport extends BaseViewport {
             model   = carve(masks),
             url     = new URL(me.shareBase)
         url.searchParams.set('shape', encodeMasks(masks))
-        const objHref = 'data:text/plain;charset=utf-8,' + encodeURIComponent(toObj(surface(model.cells)))
+        url.searchParams.delete('play')
+        me.skin = surface(model.cells)
+        const objHref = 'data:text/plain;charset=utf-8,' + encodeURIComponent(toObj(me.skin))
         me.getReference('canvas').showMasks(masks)
         me.model = model
         me.deskState = {masks, model, shareHref: url.href, objHref, canUndo: me.history.length > 0}
+        url.searchParams.set('play', '1')
+        me.challengeHref = url.href
         me.refreshControls()
     }
 
@@ -113,8 +133,20 @@ class Viewport extends BaseViewport {
             caption = me.getReference('caption')
         const name = me.pose === 'orbit' ? 'Studio view' : directions[me.axis] + ' elevation'
         caption.getVdomRoot().cn = [
-            {tag: 'span', text: name + ' · ' + directions[me.axis].toLowerCase() + ' light'},
-            {tag: 'span', text: me.model.cells.length + ' bronze blocks'}
+            {
+                tag : 'span',
+                text: me.hunting
+                    ? 'Shadow hunt · optical bench'
+                    : name + ' · ' + directions[me.axis].toLowerCase() + ' light'
+            },
+            {
+                tag: 'span',
+                text:
+                    me.model.cells.length +
+                    ' bronze blocks · ' +
+                    me.model.pieces +
+                    (me.model.pieces === 1 ? ' piece' : ' pieces')
+            }
         ]
         caption.update()
         const control = (label, action, pressed) => ({
@@ -124,17 +156,40 @@ class Viewport extends BaseViewport {
             data: {shadowAction: action},
             ...(pressed !== undefined && {'aria-pressed': String(pressed)})
         })
-        camera.getVdomRoot().cn = [
-            control(me.playing ? 'Stop rotation' : 'Play rotation', 'play'),
-            control('Orbit', 'orbit', me.pose === 'orbit'),
-            {tag: 'span', cls: ['ts-drag-note'], text: 'Drag the sculpture to turn it.'}
-        ]
+        camera.getVdomRoot().cn = me.hunting
+            ? [{tag: 'span', text: 'Turn the casting to reproduce the target shadow.'}]
+            : [
+                  {...control('Play shadow hunt', 'hunt'), disabled: !me.model.cells.length},
+                  control(me.playing ? 'Stop rotation' : 'Play rotation', 'play'),
+                  control('Orbit', 'orbit', me.pose === 'orbit'),
+                  {tag: 'span', cls: ['ts-drag-note'], text: 'Drag the sculpture to turn it.'}
+              ]
         camera.update()
         me.getReference('desk').display({
             ...me.deskState,
             axis      : me.axis,
             printReady: me.getReference('canvas').isCanvasReady
         })
+    }
+
+    /** @summary Hands camera ownership to the player. The studio stays intact when the visitor comes back. */
+    setHunt(active) {
+        const me   = this,
+            canvas = me.getReference('canvas'),
+            hunt   = me.getReference('hunt')
+        me.playSerial++
+        me.playing = false
+        me.hunting = active
+        me.getReference('desk').hidden = active
+        hunt.hidden = !active
+        if (active) {
+            hunt.start(me.skin, me.model.projections, me.challengeHref)
+        } else {
+            hunt.silence()
+            canvas.huntPose = null
+            me.sight('orbit')
+        }
+        me.refreshControls()
     }
 
     /** @summary Switches between an orthographic direction and the oblique exhibition view. */
@@ -220,6 +275,15 @@ class Viewport extends BaseViewport {
         if (!data) return
         const action = data.shadowAction,
             previous = me.playing
+        if (action === 'hunt' || action === 'restart') return me.setHunt(true)
+        if (action === 'studio') return me.setHunt(false)
+        if (me.hunting) {
+            const hunt = me.getReference('hunt'),
+                turns  = {left: [-15, 0], right: [15, 0], up: [0, 15], down: [0, -15]}
+            if (action === 'lock') return hunt.expose()
+            if (turns[action]) return hunt.turn(...turns[action], true)
+            return
+        }
         if (action === 'print') return me.saveStudy()
         me.playSerial = (me.playSerial || 0) + 1
         me.playing = false

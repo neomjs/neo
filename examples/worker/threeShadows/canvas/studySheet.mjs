@@ -25,12 +25,12 @@ function printMask(ctx, rows, left, top, cell) {
  * @returns {Promise<ArrayBuffer>} Encoded PNG bytes, released to the file-download bridge by the App Worker
  */
 export async function studySheet(masks) {
-    const sheet                       = new OffscreenCanvas(1600, 1200),
-        ctx                           = sheet.getContext('2d'),
-        frame                         = new OffscreenCanvas(984, 642),
-        {cells, missing, projections} = carve(masks),
-        faces                         = surface(cells),
-        layers                        = Array.from({length: size}, () => Array(size).fill(0))
+    const sheet                               = new OffscreenCanvas(1600, 1200),
+        ctx                                   = sheet.getContext('2d'),
+        frame                                 = new OffscreenCanvas(984, 642),
+        {cells, missing, pieces, projections} = carve(masks),
+        faces                                 = surface(cells),
+        layers                                = Array.from({length: size}, () => Array(size).fill(0))
     for (const [x, y, z] of cells) layers[y][z] |= 1 << x
     paintStudio(frame.getContext('2d'), {
         axis  : 0,
@@ -50,7 +50,11 @@ export async function studySheet(masks) {
     ctx.fillText('Three Shadows', 76, 110)
     ctx.font = '23px monospace'
     ctx.textAlign = 'right'
-    ctx.fillText(cells.length + ' voxels  /  ' + faces.length + ' exterior quads', 1524, 101)
+    ctx.fillText(
+        cells.length + ' bronze blocks  /  ' + pieces + (pieces === 1 ? ' connected piece' : ' separate pieces'),
+        1524,
+        101
+    )
     ctx.textAlign = 'left'
     ctx.fillStyle = '#9b6039'
     ctx.fillRect(76, 142, 1448, 3)
@@ -75,7 +79,7 @@ export async function studySheet(masks) {
     ctx.fillRect(76, 1130, 1448, 2)
     ctx.font = '18px monospace'
     ctx.fillStyle = '#41544e'
-    ctx.fillText('Neo.mjs  /  ' + encodeMasks(masks), 76, 1167)
+    ctx.fillText('Neo.mjs  /  Edition ' + encodeMasks(masks), 76, 1167)
     ctx.textAlign = 'right'
     ctx.fillText(
         missing ? missing + ' requested shadow squares missing' : 'All requested shadows reproduced',
