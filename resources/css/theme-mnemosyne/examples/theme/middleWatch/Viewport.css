@@ -29,7 +29,7 @@
     /* The lamp: at night the pane you are in takes the day's scheme, so these read the day's roles. Its paper is
        brightest under the lintel and warmer towards its foot; a hairline of thread edges it, and the same light
        spills on the wall around it */
-    --neo-watch-pane-background-lamp         : radial-gradient(130% 72% at 50% 0%, var(--neo-color-background-surface-raised) 40%, color-mix(in oklch, var(--neo-color-background-surface-raised) 90%, var(--neo-color-border-accent)) 100%);
+    --neo-watch-pane-background-lamp         : radial-gradient(128% 70% at 50% 0%, color-mix(in oklch, var(--neo-color-background-surface-raised) 92%, var(--neo-color-border-accent)) 28%, color-mix(in oklch, var(--neo-color-background-surface-raised) 76%, var(--neo-color-border-accent)) 100%);
     --neo-watch-pane-border-color-lamp       : transparent;
     --neo-watch-pane-box-shadow-lamp         :
         0 0 0 1px color-mix(in srgb, var(--neo-color-border-accent) 55%, transparent),

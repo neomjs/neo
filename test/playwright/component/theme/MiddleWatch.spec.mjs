@@ -1475,7 +1475,7 @@ test('at the foot of the lamp\'s paper every text keeps a contrast of 4.5', asyn
               pane      = document.querySelector(paneSelector),
               probe     = document.createElement('div');
 
-        probe.style.backgroundColor = 'color-mix(in oklch, var(--neo-color-background-surface-raised) 90%, var(--neo-color-border-accent))';
+        probe.style.backgroundColor = 'color-mix(in oklch, var(--neo-color-background-surface-raised) 76%, var(--neo-color-border-accent))';
         pane.append(probe);
 
         const paper = srgb(getComputedStyle(probe).backgroundColor);
