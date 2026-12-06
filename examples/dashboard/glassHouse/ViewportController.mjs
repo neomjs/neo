@@ -125,6 +125,12 @@ class ViewportController extends Component {
      */
     remountCount = 0
     /**
+     * Guard preventing overlapping session resets while flushing surface teardown.
+     * @member {Boolean} resetting=false
+     * @protected
+     */
+    resetting = false
+    /**
      * Monotonic session epoch incremented on reset so stale in-flight step awaits discard safely.
      * @member {Number} sessionEpoch=0
      * @protected
@@ -535,29 +541,43 @@ class ViewportController extends Component {
 
         let tape = me.getPaneControl('inspector', 'event-tape');
 
-        if (!me.kernel || !me.projector) {
+        if (me.resetting || !me.kernel || !me.projector) {
             return
         }
 
+        me.resetting = true;
         me.playToken++;
-        me.sessionEpoch++;
+        const epoch = ++me.sessionEpoch;
         me.playing  = false;
         me.stepping = false;
 
-        me.kernel.releaseAllLocks();
-        Object.values(PossessionScenario.WRITERS).forEach(({agentId, sessionId}) => {
-            AiClient.transactionService?.sweep?.({id: {agentId, sessionId}})
-        });
+        try {
+            me.kernel.releaseAllLocks();
+            Object.values(PossessionScenario.WRITERS).forEach(({agentId, sessionId}) => {
+                AiClient.transactionService?.sweep?.({id: {agentId, sessionId}})
+            });
 
-        me.projector.applyEnvelope({kind: 'deleteSurface', surfaceId: 'ops'});
-        tape?.store?.clear();
+            me.projector.applyEnvelope({kind: 'deleteSurface', surfaceId: 'ops'});
+            tape?.store?.clear();
 
-        me.steps        = PossessionScenario.createDefaultSteps({idPrefix: 'gh-studio', rowCount: 2000, surfaceId: 'ops'});
-        me.stepIndex    = 0;
-        me.remountCount = 0;
+            // Flush the removed surface's VDOM/DOM teardown before recreating fresh instances with identical deterministic IDs.
+            if (me.projector.hostContainer?.mounted) {
+                await me.projector.hostContainer.promiseUpdate()
+            }
 
-        await me.executeNextStep();
-        await me.syncCockpit('Session reset — 2,000-row live surface ready for possession.')
+            if (me.isDestroyed || me.sessionEpoch !== epoch) {
+                return
+            }
+
+            me.steps        = PossessionScenario.createDefaultSteps({idPrefix: 'gh-studio', rowCount: 2000, surfaceId: 'ops'});
+            me.stepIndex    = 0;
+            me.remountCount = 0;
+
+            await me.executeNextStep();
+            await me.syncCockpit('Session reset — 2,000-row live surface ready for possession.')
+        } finally {
+            me.resetting = false
+        }
     }
 
     /**

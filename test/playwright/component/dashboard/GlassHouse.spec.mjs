@@ -88,10 +88,12 @@ test.describe('The Glass House — A2UI 1.0 x Neural Link Studio', () => {
         await page.getByRole('button', {name: 'Export .mjs'}).click();
         await expect(page.locator('.neo-example-glasshouse-export-field textarea')).toHaveValue(/Neo\.setupClass\(OpsSurface\)/);
 
-        // Reset sweeps TransactionService stacks back to 0 committed entries.
+        // Reset sweeps TransactionService stacks back to 0 committed entries and cleanly re-projects the initial surface.
         await page.getByRole('tab', {name: 'Possession & Locks'}).click();
         await page.getByRole('button', {name: 'Reset'}).click();
         await expect(page.getByRole('button', {name: 'Undo Gemini (0)'})).toBeDisabled();
+        await expect(page.locator('.gh-text-h2')).toHaveText('Live Telemetry Control Surface');
+        await expect(page.locator('.gh-a2ui-grid .neo-grid-row').first()).toBeVisible();
 
         // Theme switch neo-theme-neo-dark -> neo-theme-neo-light.
         await page.getByRole('button', {name: /Switch to Neo Light/}).click();

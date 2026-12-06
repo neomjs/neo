@@ -724,6 +724,38 @@ test.describe('Glass House Engine (#23508)', () => {
         primaryCtrl.stepping  = true;
         expect(await primaryCtrl.executeNextStep()).toBeNull();
 
+        // 6. ViewportController#onResetSession flushes hostContainer VDOM teardown before recreating same-ID nodes and guards re-entrancy.
+        let order = [];
+        let releaseFlush;
+        const fakeHost = {
+            mounted      : true,
+            promiseUpdate: () => new Promise(resolve => {
+                order.push('flush-start');
+                releaseFlush = () => { order.push('flush-end'); resolve() }
+            })
+        };
+        const resetHost = Neo.create(Container, {appName, controller: ViewportController});
+        const resetCtrl = resetHost.controller;
+        resetCtrl.kernel    = {releaseAllLocks: () => 0};
+        resetCtrl.projector = {
+            applyEnvelope: env => { order.push(`envelope:${env.kind}`) },
+            hostContainer: fakeHost
+        };
+        resetCtrl.executeNextStep = async () => { order.push('reproject') };
+        resetCtrl.syncCockpit     = async () => { order.push('sync') };
+
+        const firstReset  = resetCtrl.onResetSession();
+        const secondReset = resetCtrl.onResetSession(); // ignored while resetting
+        await secondReset;
+        expect(order).toEqual(['envelope:deleteSurface', 'flush-start']);
+        releaseFlush();
+        await firstReset;
+        expect(order).toEqual(['envelope:deleteSurface', 'flush-start', 'flush-end', 'reproject', 'sync']);
+        expect(resetCtrl.resetting).toBe(false);
+        resetCtrl.kernel    = null;
+        resetCtrl.projector = null;
+        resetHost.destroy();
+
         tearoutHost.destroy();
         expect(primaryCtrl.isDestroyed).toBeFalsy();
         primaryCtrl.kernel    = null;
