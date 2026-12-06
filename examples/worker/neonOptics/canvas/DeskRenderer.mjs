@@ -733,7 +733,12 @@ class DeskRenderer extends Base {
 
         me.lastTrace = traced;
 
-        for (let surface of me.surfaces.values()) {
+        for (let [id, surface] of [...me.surfaces.entries()]) {
+            if (surface.canvas && !Neo.currentWorker?.canvasWindowMap?.[id]?.[surface.windowId]) {
+                me.clearGraph({canvasId: id});
+                continue
+            }
+
             if (surface.paused || !surface.gl || !surface.programs || !surface.canvas) {
                 continue
             }
@@ -965,12 +970,15 @@ class DeskRenderer extends Base {
      * @summary Polls `Neo.worker.Canvas.canvasWindowMap` until a surface's `OffscreenCanvas` transfer completes.
      * @param {Object} surface
      * @param {Number} gen
+     * @param {Number} [attempts=0]
      * @protected
      */
-    waitForSurface(surface, gen) {
+    waitForSurface(surface, gen, attempts = 0) {
         let me = this;
 
-        if (me.isDestroyed || surface.waitGen !== gen) return;
+        if (me.isDestroyed || surface.waitGen !== gen || me.surfaces.get(surface.canvasId) !== surface || attempts >= 500) {
+            return
+        }
 
         let canvas = Neo.currentWorker?.canvasWindowMap?.[surface.canvasId]?.[surface.windowId];
 
@@ -999,7 +1007,7 @@ class DeskRenderer extends Base {
 
             me.renderAll()
         } else {
-            me.timeout(40).then(() => me.waitForSurface(surface, gen))
+            me.timeout(40).then(() => me.waitForSurface(surface, gen, attempts + 1))
         }
     }
 

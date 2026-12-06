@@ -185,7 +185,49 @@ class DeskWindow extends Container {
                 layout   : {ntype: 'hbox', align: 'center'},
                 reference: 'desk-controls',
                 items    : controls
-            }]
+            }, ...(isLamp ? [] : [{
+                module   : Container,
+                cls      : ['neon-optics-desk-row', 'neon-optics-desk-controls-row', 'neon-optics-desk-offset-row'],
+                flex     : 'none',
+                hidden   : true,
+                layout   : {ntype: 'hbox', align: 'center'},
+                reference: 'offset-row',
+                items    : [{
+                    module   : Component,
+                    cls      : ['neon-optics-desk-status'],
+                    flex     : 1,
+                    reference: 'offset-label',
+                    text     : 'Virtual offset: 0, 0'
+                }, {
+                    module   : Button,
+                    ariaLabel: 'Move virtual window left',
+                    cls      : ['neon-optics-mini-btn'],
+                    flex     : 'none',
+                    handler  : 'up.onOffsetLeftClick',
+                    text     : '←'
+                }, {
+                    module   : Button,
+                    ariaLabel: 'Move virtual window up',
+                    cls      : ['neon-optics-mini-btn'],
+                    flex     : 'none',
+                    handler  : 'up.onOffsetUpClick',
+                    text     : '↑'
+                }, {
+                    module   : Button,
+                    ariaLabel: 'Move virtual window down',
+                    cls      : ['neon-optics-mini-btn'],
+                    flex     : 'none',
+                    handler  : 'up.onOffsetDownClick',
+                    text     : '↓'
+                }, {
+                    module   : Button,
+                    ariaLabel: 'Move virtual window right',
+                    cls      : ['neon-optics-mini-btn'],
+                    flex     : 'none',
+                    handler  : 'up.onOffsetRightClick',
+                    text     : '→'
+                }]
+            }])]
         }, {
             module   : DeskCanvas,
             flex     : 1,
@@ -234,9 +276,11 @@ class DeskWindow extends Container {
 
         if (me.isDestroyed) return;
 
-        let status    = me.getReference('capture-status'),
-            bandStrip = me.getReference('band-strip'),
-            lit       = false,
+        let status      = me.getReference('capture-status'),
+            bandStrip   = me.getReference('band-strip'),
+            offsetRow   = me.getReference('offset-row'),
+            offsetLabel = me.getReference('offset-label'),
+            lit         = false,
             text;
 
         if (role === 'receiver' && capture?.receiver) {
@@ -284,6 +328,17 @@ class DeskWindow extends Container {
             status.text = text
         }
 
+        if (offsetRow) {
+            let entry = DeskCoordinator.windows.get(me.windowId),
+                vo    = entry?.virtualOffset;
+
+            offsetRow.hidden = !sameOriginDetected;
+
+            if (offsetLabel && vo) {
+                offsetLabel.text = `Virtual offset: ${vo.x}, ${vo.y}`
+            }
+        }
+
         me.vdom['data-desk-role']    = role;
         me.vdom['data-desk-lit']     = String(lit);
         me.vdom['data-desk-capture'] = JSON.stringify({
@@ -326,6 +381,34 @@ class DeskWindow extends Container {
     onExitDeskClick() {
         DeskCoordinator.closeAllPopups(this.windowId);
         this.fire('exitDesk')
+    }
+
+    /**
+     * @summary Nudges this window's virtual desktop offset downward (same-origin fallback such as Wayland).
+     */
+    onOffsetDownClick() {
+        DeskCoordinator.nudgeVirtualOffset(this.windowId, 0, 40)
+    }
+
+    /**
+     * @summary Nudges this window's virtual desktop offset left (same-origin fallback such as Wayland).
+     */
+    onOffsetLeftClick() {
+        DeskCoordinator.nudgeVirtualOffset(this.windowId, -40, 0)
+    }
+
+    /**
+     * @summary Nudges this window's virtual desktop offset right (same-origin fallback such as Wayland).
+     */
+    onOffsetRightClick() {
+        DeskCoordinator.nudgeVirtualOffset(this.windowId, 40, 0)
+    }
+
+    /**
+     * @summary Nudges this window's virtual desktop offset upward (same-origin fallback such as Wayland).
+     */
+    onOffsetUpClick() {
+        DeskCoordinator.nudgeVirtualOffset(this.windowId, 0, -40)
     }
 
     /**

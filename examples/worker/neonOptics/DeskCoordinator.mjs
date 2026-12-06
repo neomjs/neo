@@ -607,15 +607,20 @@ class DeskCoordinator extends Base {
 
         me.windows.delete(windowId);
 
-        if (entry.canvas?.renderer) {
-            entry.canvas.renderer.clearGraph({
-                canvasId: entry.canvasId,
-                windowId
-            }).catch(() => null)
-        }
-
         if (me.ownerWindowId === windowId) {
             me.ownerWindowId = null
+        }
+
+        // Route clearGraph through a surviving window so a closed popup's dead port cannot swallow eviction
+        let carrier = (me.ownerWindowId && me.windows.get(me.ownerWindowId))
+            || [...me.windows.values()].find(e => e.canvas?.renderer)
+            || entry;
+
+        if (carrier?.canvas?.renderer) {
+            carrier.canvas.renderer.clearGraph({
+                canvasId: entry.canvasId,
+                windowId: carrier.windowId
+            }).catch(() => null)
         }
 
         me.sync()

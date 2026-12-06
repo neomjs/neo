@@ -802,10 +802,6 @@ export function traceBench(elements = [], options = {}) {
     };
 
     const handleSurfaceHit = (ray, hit, lambdaUm, rgb) => {
-        if (ray.depth >= maxBounces) {
-            return
-        }
-
         const {surf} = hit;
 
         if (surf.kind === 'receiver') {
@@ -827,6 +823,10 @@ export function traceBench(elements = [], options = {}) {
             }
 
             recordExit(ray.dx, ray.dy, ray.bandIndex, ray.intensity, ray.initDx, ray.initDy);
+            return
+        }
+
+        if (ray.depth >= maxBounces) {
             return
         }
 

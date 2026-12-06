@@ -102,10 +102,37 @@ test.describe('examples/worker/neonOptics — Across the Desk (Catch the Light) 
             expect(ids.prism?.winId).toBeTruthy();
             expect(ids.receiver?.winId).toBeTruthy();
 
-            // 2. Position Lamp at (60, 200) and start Prism ABOVE the beam; verify Prism is dark
+            // 1b. Same-origin fallback (e.g. Wayland reporting 0,0 for every window): manual virtual offset controls unhide and shift viewRect
+            await moveDeskWindow(worker, ids.lamp.winId,  {innerHeight: 360, innerWidth: 400, screenLeft: 0, screenTop: 0});
+            await moveDeskWindow(worker, ids.prism.winId, {innerHeight: 360, innerWidth: 360, screenLeft: 0, screenTop: 0});
+            await expect(prismPage.locator('.neon-optics-desk-offset-row')).toBeVisible({timeout: 5000});
+            await prismPage.getByRole('button', {name: 'Move virtual window right'}).click();
+            await expect.poll(async () => worker.evaluate(winId => {
+                const e = Neo.examples.worker.neonOptics.DeskCoordinator.windows.get(winId);
+                return {
+                    applied: e && e.viewRect.x === Math.round(e.innerRect.x + (e.canvasRect?.left || 0) + e.virtualOffset.x),
+                    vx     : e?.virtualOffset?.x ?? null
+                }
+            }, ids.prism.winId)).toEqual({applied: true, vx: 40});
+            // Re-pin simulated 0,0 in case first pointer click triggered WindowPosition's one-shot armViewportProbe
+            await moveDeskWindow(worker, ids.prism.winId, {innerHeight: 360, innerWidth: 360, screenLeft: 0, screenTop: 0});
+            await expect(prismPage.locator('.neon-optics-desk-offset-row')).toBeVisible({timeout: 5000});
+            await prismPage.getByRole('button', {name: 'Move virtual window left'}).click();
+            await expect.poll(async () => worker.evaluate(winId => {
+                const e = Neo.examples.worker.neonOptics.DeskCoordinator.windows.get(winId);
+                return e?.virtualOffset?.x ?? null
+            }, ids.prism.winId)).toBe(0);
+
+            // 2. Position Lamp at (60, 200) and start Prism ABOVE the beam; verify offset row hides & Prism is dark
             await moveDeskWindow(worker, ids.lamp.winId,     {innerHeight: 360, innerWidth: 400, screenLeft: 60,  screenTop: 156});
             await moveDeskWindow(worker, ids.prism.winId,    {innerHeight: 360, innerWidth: 360, screenLeft: 540, screenTop: -240});
             await moveDeskWindow(worker, ids.receiver.winId, {innerHeight: 360, innerWidth: 360, screenLeft: 980, screenTop: 346});
+
+            await expect(prismPage.locator('.neon-optics-desk-offset-row')).toBeHidden({timeout: 5000});
+            await expect.poll(async () => worker.evaluate(() => {
+                const prism = [...Neo.examples.worker.neonOptics.DeskCoordinator.windows.values()].find(e => e.role === 'prism');
+                return prism?.canvasRect?.top || 0
+            }), {timeout: 5000}).toBeLessThan(85);
 
             await expect.poll(async () => {
                 const raw = await prismPage.locator('.neon-optics-desk-window').getAttribute('data-desk-capture');
@@ -142,17 +169,16 @@ test.describe('examples/worker/neonOptics — Across the Desk (Catch the Light) 
             // Verify pixel-exact beam entry at Prism's left window edge AND full spectral capture on Receiver
             await expect.poll(async () => {
                 const raw = await prismPage.locator('.neon-optics-desk-window').getAttribute('data-desk-capture');
-                return raw ? JSON.parse(raw) : null
-            }).toMatchObject({
-                beamsInWindow: expect.any(Number)
-            });
-
-            const prismCapture = JSON.parse(await prismPage.locator('.neon-optics-desk-window').getAttribute('data-desk-capture'));
-            const leftEntries  = prismCapture.entryPoints.filter(p => p.edge === 'left');
-            expect(leftEntries.length, 'white beam enters Prism window through its left edge across the 80 px desktop gap').toBeGreaterThan(0);
-            for (const pt of leftEntries) {
-                expect(Math.abs(pt.y - lampGeom.lampBeamY), 'beam enters at the exact Lamp desktop Y coordinate (±15 px beam width)').toBeLessThanOrEqual(15)
-            }
+                if (!raw) return {aligned: false, count: 0};
+                const leftEntries = (JSON.parse(raw).entryPoints || []).filter(p => p.edge === 'left');
+                return {
+                    aligned: leftEntries.length > 0 && leftEntries.every(pt => Math.abs(pt.y - lampGeom.lampBeamY) <= 15),
+                    count  : leftEntries.length
+                }
+            }, {
+                message: 'white beam enters Prism window through its left edge at exact Lamp desktop Y (±15 px)',
+                timeout: 10000
+            }).toMatchObject({aligned: true});
 
             await expect(recPage.locator('.neon-optics-desk-window')).toHaveAttribute('data-desk-lit', 'true');
             const recCapture = JSON.parse(await recPage.locator('.neon-optics-desk-window').getAttribute('data-desk-capture'));
@@ -196,8 +222,13 @@ test.describe('examples/worker/neonOptics — Across the Desk (Catch the Light) 
             }
         }
 
-        // 6. Departed popups are evicted cleanly and clicking Bench restores single-window Neon Optics
+        // 6. Departed popups are evicted cleanly from both DeskCoordinator and Canvas-Worker DeskRenderer, and Bench restores
         await expect.poll(async () => worker.evaluate(() => Neo.examples.worker.neonOptics.DeskCoordinator.windows.size), {timeout: 10000}).toBe(1);
+        await expect.poll(async () => worker.evaluate(async () => {
+            const lamp  = [...Neo.examples.worker.neonOptics.DeskCoordinator.windows.values()].find(e => e.role === 'lamp');
+            const stats = lamp && await lamp.canvas.renderer.getDeskStats({windowId: lamp.windowId});
+            return stats?.surfaceCount ?? -1
+        }), {timeout: 10000}).toBe(1);
 
         await page.getByRole('button', {name: 'Bench'}).click();
         await expect(page.locator('.neon-optics-workspace')).toBeVisible({timeout: 10000});
