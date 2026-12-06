@@ -333,7 +333,7 @@ test('a parent rollup with a task with null dates stays valid', () => {
         expect(parent.startDate.toISOString()).toBe('2026-01-01T00:00:00.000Z');
         expect(parent.endDate.toISOString()).toBe('2026-01-01T04:00:00.000Z');
         expect(parent.percentDone).toBe(50);
-        expect(Number.isFinite(new Date(store.get('b').startDate).getTime())).toBe(false);
-        expect(Number.isFinite(new Date(store.get('b').endDate).getTime())).toBe(false)
+        expect(store.get('b').startDate).toBeNull();
+        expect(store.get('b').endDate).toBeNull()
     } finally { store.destroy() }
 });
