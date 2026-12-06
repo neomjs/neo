@@ -12,12 +12,12 @@ import ViewportController from './ViewportController.mjs';
  * @summary The Seed Library: a ledger of deposits, the slips that came back, and one rule, colour is kept for what
  * happens.
  *
- * At rest the page is ink on paper by day and paper on ink at night; a returned slip is found by its weight. Opening
- * one shows its failing fields in the danger role. A deposit lands under the grid's change mark: its Status reads
- * Deposited in the success role until the visitor's next act, and a toast confirms it. Each value it mended keeps a
- * seam in the repaired role, for good: the ledger is the record of what was mended. Every colour is a theme role,
- * read by the Engine's form fields, grid and toast and by the landed and mended classes. Below 760px the slip
- * stacks above the ledger.
+ * At rest the page is ink on paper by day and paper on ink at night; a returned slip is found by its weight, and each
+ * value it carries broken shows a crack in the danger role. Opening one shows the same values as failing fields. A
+ * deposit lands under the grid's change mark: its Status reads Deposited in the success role until the visitor's
+ * next act, and a toast confirms it. Each crack it mended becomes a seam in the repaired role, for good: the ledger is
+ * the record of what was mended. Every colour is a theme role, read by the Engine's form fields, grid and toast and
+ * by the cracked, landed and mended classes. Below 760px the slip stacks above the ledger.
  * @class Neo.examples.theme.seedLibrary.Viewport
  * @extends Neo.container.Viewport
  */
@@ -59,7 +59,7 @@ class Viewport extends BaseViewport {
                     bind  : {cls: data => data.returned ? ['seed-library-rule'] : ['seed-library-rule', 'seed-library-rule-done']},
                     // The key, then the instruction, which a short window drops to keep the slip's actions in view
                     vdom  : {cn: [
-                        {tag: 'span', text: 'Colour is kept for what happens: a mend stays gold, and a deposit lands in green.'},
+                        {tag: 'span', text: 'Colour is kept for what happens: a crack is red, its mend stays gold, and a deposit lands in green.'},
                         {tag: 'span', cls: ['seed-library-rule-act'], text: ' Mend the slips that came back, then deposit them.'}
                     ]}
                 }]
@@ -78,7 +78,12 @@ class Viewport extends BaseViewport {
             items: [{
                 module        : GridContainer,
                 cls           : ['seed-library-ledger'],
-                columnDefaults: {cellCls: ({dataField, record}) => record.mended && Object.hasOwn(record.mended, dataField) ? ['seed-library-mended'] : null},
+                // A returned slip's broken value shows its crack, a mended one its seam: the deposit turns the one into
+                // the other
+                columnDefaults: {cellCls: ({dataField, record}) =>
+                    record.status === 'Returned' && Object.hasOwn(record.cracks ?? {}, dataField) ? ['seed-library-cracked'] :
+                    Object.hasOwn(record.mended ?? {}, dataField) ? ['seed-library-mended'] : null
+                },
                 reference     : 'ledger',
                 store         : Deposits,
 

@@ -87,6 +87,20 @@
     }
 
     .seed-library-ledger {
+        /* A value a returned slip carries broken shows its crack where its seam will be, wavy until the mend. A blank
+           value names itself, or the crack would run under nothing */
+        .seed-library-cracked {
+            text-decoration: underline wavy 2px var(--seed-library-crack);
+            text-decoration-skip-ink: none;
+            text-underline-offset: 5px;
+
+            &:empty::after {
+                color: var(--seed-library-muted);
+                content: 'blank';
+                font-style: italic;
+            }
+        }
+
         .seed-library-landed {
             color: var(--seed-library-landed);
         }

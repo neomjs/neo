@@ -5,9 +5,10 @@ import Tooltip             from '../../../src/tooltip/Base.mjs';
 /**
  * @summary Tends the slips: opens a returned one, deposits a mended one, refuses one that still fails, starts a new one.
  *
- * Nothing here paints. Opening a slip runs the form's own validation, so a failing field shows the danger role, and
- * the fields it fails are the slip's cracks. Depositing changes its record's `status` under the grid's change mark,
- * marks it `landed` and keeps the cracks it mended in `mended`: its Status reads in the success role until the
+ * Nothing here paints. The slip names each returned slip's cracks once, and the ledger shows them at rest. Opening a
+ * slip runs the form's own validation, so its cracks show again as failing fields, in the danger role. Depositing
+ * changes its record's `status` under the grid's change mark, marks it `landed` and turns its `cracks` into
+ * `mended`: its Status reads in the success role until the
  * visitor's next act returns it to ink, a toast confirms it and leaves by itself, and the ledger keeps a seam under
  * each mended value, which says on hover what came back. A new slip lands without one: what a visitor fixes before
  * a deposit never reached the ledger.
@@ -32,12 +33,6 @@ class ViewportController extends ComponentController {
         className: 'Neo.examples.theme.seedLibrary.ViewportController'
     }
 
-    /**
-     * The fields the open returned slip came back failing, each with the value it came back with: a deposit mends
-     * exactly these
-     * @member {Object} cracked={}
-     */
-    cracked = {}
     /**
      * The latest landing, whose Status stays green until the visitor's next act
      * @member {Neo.examples.theme.seedLibrary.Deposit|null} landedRecord=null
@@ -90,10 +85,11 @@ class ViewportController extends ComponentController {
             record = me.record,
             data   = {
                 ...values,
+                cracks     : null,
                 germination: +values.germination,
                 harvested  : +values.harvested,
                 landed     : true,
-                mended     : record ? me.cracked : null,
+                mended     : record ? record.cracks : null,
                 packets    : +values.packets,
                 source     : values.source || '',
                 status     : 'Deposited'
@@ -158,8 +154,25 @@ class ViewportController extends ComponentController {
     }
 
     /**
+     * @summary Lets the slip name the cracks of every slip that came back to the shelves, then starts it as a new one.
+     * A slip that returns later, by any path, learns its cracks when it opens.
+     * @returns {Promise<void>}
+     */
+    async markCracks() {
+        let me    = this,
+            slip  = me.getReference('slip'),
+            store = me.getReference('ledger').store;
+
+        for (const record of store.getReturned()) {
+            record.set({cracks: await slip.getCracks(record)})
+        }
+
+        await slip.reset()
+    }
+
+    /**
      * Wires the ledger's selection, the visitor's edits of the slip and the width that decides the ledger's locks,
-     * and writes the first tally.
+     * writes the first tally and marks the returned slips' cracks.
      */
     onComponentConstructed() {
         let me     = this,
@@ -181,7 +194,8 @@ class ViewportController extends ComponentController {
         ledger.view.selectionModel.on('selectionChange', me.onLedgerSelectionChange, me);
         me.getReference('slip').on('fieldUserChange', me.onSlipFieldUserChange, me);
         me.component.addDomListeners({resize: me.onViewportResize, scope: me});
-        me.publishTally()
+        me.publishTally();
+        me.markCracks()
     }
 
     /**
@@ -312,8 +326,8 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Shows a returned slip as it was written, lets the form say what fails and keeps those fields as the
-     * slip's cracks.
+     * @summary Shows a returned slip as it was written, keeps what its fields refuse as its cracks, and lets the form
+     * say so as errors.
      * @param {Neo.examples.theme.seedLibrary.Deposit} record
      * @returns {Promise<void>}
      */
@@ -329,21 +343,8 @@ class ViewportController extends ComponentController {
             slipTitle: `Returned: ${record.variety || 'a slip without a variety'}`
         });
 
-        await slip.reset({
-            drawer     : record.drawer,
-            germination: record.germination,
-            harvested  : record.harvested,
-            kind       : record.kind,
-            packets    : record.packets,
-            source     : record.source,
-            variety    : record.variety
-        });
-
-        await slip.validate();
-
-        me.cracked = Object.fromEntries((await slip.getFields())
-            .filter(field => !field.isValid())
-            .map(field => [field.name, record[field.name]]))
+        record.set({cracks: await slip.getCracks(record)});
+        await slip.validate()
     }
 
     /**
@@ -369,8 +370,7 @@ class ViewportController extends ComponentController {
     async startNewSlip() {
         let me = this;
 
-        me.cracked = {};
-        me.record  = null;
+        me.record = null;
 
         me.getStateProvider().setData({note: '', slipTitle: 'A new slip'});
         me.getReference('ledger').view.selectionModel.deselectAllRows();

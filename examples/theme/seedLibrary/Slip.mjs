@@ -8,7 +8,9 @@ import TextField     from '../../../src/form/field/Text.mjs';
  * @summary The deposit slip: seven fields, each with the sentence that says how to mend it.
  *
  * The slip owns its rules. A returned slip arrives with the values it was written with, and the form's `validate()`
- * shows every failing field at once. The number fields are text fields with validators, not `form.field.Number`:
+ * shows every failing field at once; the ledger learns a returned slip's cracks from the same fields
+ * ({@link Neo.examples.theme.seedLibrary.Slip#getCracks getCracks}). Every field but From is required, and From says
+ * so. The number fields are text fields with validators, not `form.field.Number`:
  * a Number field clamps its value into range when it loses focus, and a value the page corrects by itself is a repair
  * nobody made. What the visitor does with the slip belongs to {@link Neo.examples.theme.seedLibrary.ViewportController}.
  * @class Neo.examples.theme.seedLibrary.Slip
@@ -106,12 +108,13 @@ class Slip extends FormContainer {
                 name                 : 'drawer',
                 required             : true
             }, {
-                module       : TextField,
-                clearable    : false,
-                cls          : ['seed-library-from'],
-                labelPosition: 'top',
-                labelText    : 'From',
-                name         : 'source'
+                module          : TextField,
+                clearable       : false,
+                cls             : ['seed-library-from'],
+                labelPosition   : 'top',
+                labelText       : 'From',
+                name            : 'source',
+                showOptionalText: true
             }]
         }, {
             module   : Component,
@@ -151,6 +154,22 @@ class Slip extends FormContainer {
     }
 
     /**
+     * @summary A record's cracks: each field whose rules refuse the record's value, mapped to that value.
+     *
+     * The slip's own fields answer, so a crack and an error are one rule. Asking shows the record: a caller that
+     * keeps the slip on screen resets it afterwards.
+     * @param {Neo.examples.theme.seedLibrary.Deposit} record
+     * @returns {Promise<Object>} The cracks, empty for a record that breaks no rule
+     */
+    async getCracks(record) {
+        await this.showRecord(record);
+
+        return Object.fromEntries((await this.getFields())
+            .filter(field => !field.isValid())
+            .map(field => [field.name, record[field.name]]))
+    }
+
+    /**
      * @summary Whether a field's value is a whole number inside a range: the number fields' one rule.
      * @param {Number|String|null} value The field's value, a number from a record or the text the visitor typed
      * @param {Number}             min   The smallest whole number allowed
@@ -161,6 +180,15 @@ class Slip extends FormContainer {
         let text = String(value ?? '').trim();
 
         return /^-?\d+$/.test(text) && +text >= min && +text <= max
+    }
+
+    /**
+     * @summary Shows a record as the slip it was written on: each field takes the record's value of its name.
+     * @param {Neo.examples.theme.seedLibrary.Deposit} record
+     * @returns {Promise<void>}
+     */
+    async showRecord(record) {
+        await this.reset(Object.fromEntries((await this.getFields()).map(field => [field.name, record[field.name]])))
     }
 
     /**

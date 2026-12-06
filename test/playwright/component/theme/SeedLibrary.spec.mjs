@@ -90,6 +90,15 @@ async function failingFields(page) {
 }
 
 /**
+ * @summary The ledger's cracks, in DOM order: the locked Variety column's region first, then the scrolling columns.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<String[]>} One line per crack: its field and the value it shows
+ */
+async function cracks(page) {
+    return page.locator('.seed-library-ledger .seed-library-cracked').evaluateAll(cells => cells.map(cell => `${cell.dataset.field} ${cell.textContent}`))
+}
+
+/**
  * @summary Every row element one ledger record renders. Variety and Status are locked columns, so a record is a row
  * per region; the lead row (the ARIA row that owns the others) is found by its text.
  * @param {import('@playwright/test').Page} page
@@ -103,7 +112,7 @@ async function ledgerRecord(page, lead) {
 }
 
 for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
-    test(`${scheme}: at rest nothing has hue, a returned slip is mended and lands as the only green`, async ({page}) => {
+    test(`${scheme}: at rest only the cracks have hue, a mend turns them into seams and the deposit lands as the only green`, async ({page}) => {
         const pageErrors = [];
         page.on('pageerror', error => pageErrors.push(error.message));
         await page.setViewportSize({width: 1440, height: 900});
@@ -124,10 +133,14 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
         await expect(page.locator('.seed-library-rule-act')).toBeVisible();
         await expect(page.getByRole('gridcell', {name: 'Lazy Housewife'})).toBeVisible();
 
-        // Rule 1: at rest, nothing on the page carries hue. A returned slip is found by its weight, not a colour.
-        // The theme's sheets load after the first paint: read the page once they all have
+        // Rule 1: at rest, only the cracks carry hue. A returned slip is found by its weight, and each value it carries
+        // broken shows a crack in the danger role; a blank one names itself. The theme's sheets load after the first
+        // paint: read the page once they all have
         await page.waitForLoadState('networkidle');
-        expect(await huedElements(page)).toEqual([]);
+        await expect.poll(() => cracks(page)).toEqual(['variety ', 'drawer B-4', 'germination 112', 'harvested 2205', 'packets 0', 'germination -5']);
+        expect(await huedElements(page, '.seed-library-cracked')).toEqual([]);
+        await expect(page.locator('.seed-library-cracked').first()).toHaveCSS('text-decoration-color', await roleColour(page, '--neo-color-border-danger'));
+        expect(await page.locator('.seed-library-cracked').first().evaluate(cell => getComputedStyle(cell, '::after').content)).toBe('"blank"');
         await expect(page.locator('.seed-library-returned')).toHaveText(['Returned', 'Returned', 'Returned']);
         await expect(page.locator('.seed-library-returned').first()).toHaveCSS('font-weight', '600');
 
@@ -172,13 +185,14 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
         await expect(toast).toHaveClass(/neo-toast-success/);
         await expect(toast).toHaveCSS('color', success);
 
-        // Rule 2 stays in the record: each value the slip mended keeps a seam in the repaired role, and nothing else
-        // gains hue
+        // Rule 2 stays in the record: each crack the slip mended becomes a seam in the repaired role, the other slips
+        // keep their cracks, and nothing else gains hue
         const seams = housewife.locator('.seed-library-mended');
 
         await expect(seams).toHaveText(['B-04', '92']);
         await expect(seams.first()).toHaveCSS('text-decoration-color', await roleColour(page, '--neo-color-border-repaired'));
-        expect(await huedElements(page, '.neo-toast, .seed-library-landed, .seed-library-mended')).toEqual([]);
+        expect(await cracks(page)).toEqual(['variety ', 'harvested 2205', 'packets 0', 'germination -5']);
+        expect(await huedElements(page, '.neo-toast, .seed-library-cracked, .seed-library-landed, .seed-library-mended')).toEqual([]);
         await expect(housewife.filter({hasText: 'B-04'})).toHaveCount(1);
         await expect(tally).toHaveText('37 deposits on the shelves. Two slips came back to be mended.');
         await expect(title).toHaveText('A new slip');
@@ -214,6 +228,8 @@ test('a new slip validates as it is filled and lands at the top of the ledger', 
 
     await expect(page.locator('.seed-library-slip-title')).toHaveText('A new slip');
     expect(await failingFields(page)).toEqual([]);
+    // Every field but From is required, and From says so
+    await expect(field('From (Optional)')).toBeVisible();
 
     await field('Variety').fill('Sungold');
     await field('Kind').fill('Tomato');
@@ -289,8 +305,9 @@ test('every mend keeps its seam in the ledger, and the last returned slip lands 
         await expect(title).toHaveText('A new slip')
     }
 
-    // Six values came back wrong in three records; each keeps its seam, and no other cell has one
+    // Six values came back wrong in three records; each crack became a seam, and no other cell has one
     await expect.poll(mended).toEqual(['2025', '4', '74', '92', 'B-04', 'Green Zebra']);
+    await expect(page.locator('.seed-library-cracked')).toHaveCount(0);
 
     // A seam says what it mended; a cell without one says nothing
     const label = page.locator('.neo-tooltip:visible');
@@ -365,23 +382,30 @@ test('the tally, the instruction and the button follow the ledger, whoever chang
     await expect.poll(() => page.workers().some(worker => worker.url().includes('/worker/App'))).toBe(true);
 
     // The ledger changes in the App Worker, outside every act of the page's controller
-    const appWorker = page.workers().find(worker => worker.url().includes('/worker/App')),
-          ledgerId  = await page.locator('.seed-library-ledger').getAttribute('id'),
-          setStatus = (ids, status) => appWorker.evaluate(([ledgerId, ids, status]) => {
+    const appWorker  = page.workers().find(worker => worker.url().includes('/worker/App')),
+          ledgerId   = await page.locator('.seed-library-ledger').getAttribute('id'),
+          setRecords = (ids, data) => appWorker.evaluate(([ledgerId, ids, data]) => {
               const {store} = Neo.getComponent(ledgerId);
 
-              ids.forEach(id => store.get(id).set({status}))
-          }, [ledgerId, ids, status]);
+              ids.forEach(id => store.get(id).set(data))
+          }, [ledgerId, ids, data]);
 
-    await setStatus([1, 2, 3], 'Deposited');
+    await expect.poll(() => cracks(page)).toHaveLength(6);
+    await setRecords([1, 2, 3], {status: 'Deposited'});
     await expect(tally).toHaveText('Every slip is mended and on the shelves: 39 deposits.');
     await expect(next).toBeHidden();
     await expect(act).toBeHidden();
+    // A crack belongs to a slip that waits for its mend
+    expect(await cracks(page)).toEqual([]);
 
-    await setStatus([4], 'Returned');
+    // A slip that returns by another path learns its cracks when it opens
+    await setRecords([4], {germination: 140, status: 'Returned'});
     await expect(tally).toHaveText('38 deposits on the shelves. One slip came back to be mended.');
     await expect(next).toBeVisible();
-    await expect(act).toBeVisible()
+    await expect(act).toBeVisible();
+    await next.click();
+    await expect(page.locator('.seed-library-slip-title')).toHaveText('Returned: Brandywine');
+    await expect.poll(() => cracks(page)).toEqual(['germination 140'])
 });
 
 test.describe('at the cover camera\'s 960 × 540', () => {
