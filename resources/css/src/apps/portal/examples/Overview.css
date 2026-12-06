@@ -14,25 +14,6 @@
         min-width: min(100%, 480px);
     }
 
-    .portal-examples-book-link {
-        align-items          : center;
-        color                : var(--neo-portal-examples-accent-color);
-        display              : flex;
-        font-size            : 15px;
-        font-weight          : 600;
-        gap                  : 6px;
-        inline-size          : fit-content;
-        margin-block-end     : 2px;
-        min-block-size       : 24px;
-        text-decoration      : underline;
-        text-underline-offset: .2em;
-
-        img {
-            border-radius: 2px;
-            object-fit   : cover;
-        }
-    }
-
     .portal-examples-overview-headline {
         font-size  : 38px;
         font-weight: 700;

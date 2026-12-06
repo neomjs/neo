@@ -36,9 +36,48 @@
         "hiddenIn": []
     },
     {
+        "id": "neon-optics",
+        "family": "multi-window",
+        "order": 40,
+        "alsoIn": [
+            "platform",
+            "charts"
+        ],
+        "component": "Canvas Worker & Dock Workspace",
+        "keywords": [
+            "webgl2",
+            "offscreencanvas",
+            "canvas-worker",
+            "optics",
+            "caustics",
+            "prism",
+            "geodesic",
+            "multi-window",
+            "tear-out",
+            "main-thread-blocker"
+        ],
+        "name": "Neon Optics",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Bend a beam of light through prisms on an optical bench",
+        "lookFor": "Drag a prism or geodesic well, pop out Elements or Spectrum into a second window, and press Freeze Main Thread (3s) to watch the Canvas Worker keep painting at 60 fps.",
+        "scope": "Allow popups for separate desktop windows. On a phone, switch between the three tabs.",
+        "featured": true,
+        "image": "devmode/neon-optics-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/worker/neonOptics",
+        "urls": {
+            "devmode": "examples/worker/neonOptics/index.html",
+            "dist_dev": "dist/development/examples/worker/neonOptics/index.html",
+            "dist_esm": "dist/esm/examples/worker/neonOptics/index.html",
+            "dist_prod": "dist/production/examples/worker/neonOptics/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "shared-covid",
         "family": "multi-window",
-        "order": 50,
+        "order": 123,
         "alsoIn": [
             "apps"
         ],
@@ -47,7 +86,7 @@
         "feature": "A historical country-data chart can move into its own window",
         "lookFor": "Maximise Historical Data, inspect its chart in the popup, then close the popup to return it beside the table.",
         "scope": "Allow popups. Country data depends on the example's external data source.",
-        "featured": true,
+        "featured": false,
         "image": "devmode/shared-covid-14.jpg",
         "hasLightCover": true,
         "name": "Multi Window Covid App",
@@ -87,45 +126,6 @@
             "dist_esm": "dist/esm/examples/dashboard/planning/index.html",
             "dist_prod": "dist/production/examples/dashboard/planning/index.html"
         }
-    },
-    {
-        "id": "neon-optics",
-        "family": "multi-window",
-        "order": 148,
-        "alsoIn": [
-            "platform",
-            "charts"
-        ],
-        "component": "Canvas Worker & Dock Workspace",
-        "keywords": [
-            "webgl2",
-            "offscreencanvas",
-            "canvas-worker",
-            "optics",
-            "caustics",
-            "prism",
-            "geodesic",
-            "multi-window",
-            "tear-out",
-            "main-thread-blocker"
-        ],
-        "name": "Neon Optics",
-        "environments": ["Desktop", "Mobile"],
-        "feature": "Real-time WebGL2 spectral dispersion, caustics, and GRIN geodesics in the Canvas Worker with multi-window tear-out and main-thread freeze proof.",
-        "lookFor": "Drag a prism or geodesic well, pop out Elements or Spectrum into a second window, and press Freeze Main Thread (3s) to watch the Canvas Worker keep painting at 60 fps.",
-        "scope": "Allow popups for separate desktop windows. On a phone, switch between the three tabs.",
-        "featured": false,
-        "image": "devmode/neon-optics-14.jpg",
-        "hasLightCover": true,
-        "sharedWorkers": true,
-        "sourceUrl": "examples/worker/neonOptics",
-        "urls": {
-            "devmode": "examples/worker/neonOptics/index.html",
-            "dist_dev": "dist/development/examples/worker/neonOptics/index.html",
-            "dist_esm": "dist/esm/examples/worker/neonOptics/index.html",
-            "dist_prod": "dist/production/examples/worker/neonOptics/index.html"
-        },
-        "hiddenIn": []
     },
     {
         "id": "multi-window-covid-gallery",

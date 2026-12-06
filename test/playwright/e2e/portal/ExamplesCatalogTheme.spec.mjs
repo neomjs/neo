@@ -218,10 +218,10 @@ test.describe('Examples catalog: an example opens on the catalog\'s theme', () =
     test('the overview\'s actions and cards follow a theme switch without a reload', async ({page, neuralLink}) => {
         const app      = await bootCatalog(page, neuralLink, DARK),
               action   = page.locator('.portal-examples-overview-actions a').first(),
-              card     = page.locator(`${FEATURED} [data-record-id="grid-big-data"] a.neo-title`),
+              card     = page.locator(`${FEATURED} [data-record-id="gallery-book"] a.neo-title`),
               [toggle] = await app.queryComponent({reference: 'theme-switch-button'}, ['id']);
 
-        await page.goto(`${PORTAL}#/examples`);
+        await expect(card).toHaveAttribute('href', /[?&]edition=working-light(?:&|$)/);
         await expect(action).toHaveAttribute('href', new RegExp(`[?&]theme=${DARK}$`));
         await expect(card).toHaveAttribute('href', new RegExp(`[?&]theme=${DARK}$`));
 

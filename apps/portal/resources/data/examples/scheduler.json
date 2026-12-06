@@ -230,5 +230,27 @@
             "dist_esm": "dist/esm/examples/scheduler/meridian/index.html",
             "dist_prod": "dist/production/examples/scheduler/meridian/index.html"
         }
+    },
+    {
+        "id": "last-connection",
+        "family": "scheduler",
+        "order": 1251,
+        "alsoIn": ["multi-window"],
+        "name": "Last Connection",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Dispatch trains and watch the passenger board change",
+        "lookFor": "Change a train’s platform, detach the board, then undo the change and watch both windows.",
+        "launchThemes": ["neo-theme-emmy-light", "neo-theme-emmy-dark"],
+        "sharedWorkers": true,
+        "image": "devmode/last-connection-14.jpg",
+        "hasLightCover": true,
+        "sourceUrl": "examples/theme/lastConnection",
+        "urls": {
+            "devmode": "examples/theme/lastConnection/index.html",
+            "dist_dev": "dist/development/examples/theme/lastConnection/index.html",
+            "dist_esm": "dist/esm/examples/theme/lastConnection/index.html",
+            "dist_prod": "dist/production/examples/theme/lastConnection/index.html"
+        },
+        "hiddenIn": []
     }
 ]
