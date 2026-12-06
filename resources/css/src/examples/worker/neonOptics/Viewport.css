@@ -120,6 +120,121 @@
             outline-offset: -2px;
         }
     }
+
+    .neon-optics-desk-window {
+        background: var(--optics-bg);
+        min-height: 0;
+        position  : relative;
+    }
+
+    .neon-optics-desk-bar {
+        background   : var(--optics-panel);
+        border-bottom: 1px solid var(--optics-border);
+        gap          : 5px;
+        padding      : 6px 8px;
+    }
+
+    .neon-optics-desk-row {
+        gap      : 6px;
+        min-width: 0;
+
+        .neo-button {
+            font-size  : 11px;
+            min-height : 22px;
+            min-width  : 0;
+            padding    : 2px 7px;
+            white-space: nowrap;
+
+            &.neon-optics-preset-active {
+                border-color: var(--optics-accent);
+                box-shadow  : 0 0 0 1px var(--optics-accent) inset;
+                color       : var(--optics-accent);
+            }
+        }
+    }
+
+    .neon-optics-desk-controls-row {
+        flex-wrap: nowrap;
+        gap      : 4px;
+        overflow : hidden;
+    }
+
+    .neon-optics-desk-badge {
+        background    : var(--optics-elevated);
+        border        : 1px solid var(--optics-border);
+        border-radius : 4px;
+        color         : var(--optics-accent);
+        font-family   : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size     : 10.5px;
+        font-weight   : 700;
+        letter-spacing: 0.03em;
+        padding       : 1px 6px;
+        text-transform: uppercase;
+        white-space   : nowrap;
+    }
+
+    .neon-optics-desk-status {
+        color        : var(--optics-muted);
+        font-family  : ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size    : 11px;
+        min-width    : 60px;
+        overflow     : hidden;
+        text-overflow: ellipsis;
+        white-space  : nowrap;
+    }
+
+    .neon-optics-desk-lit .neon-optics-desk-status {
+        color      : var(--optics-fg);
+        font-weight: 600;
+    }
+
+    .neon-optics-desk-status-row .neo-button {
+        height    : 20px;
+        min-height: 20px;
+        padding   : 0 6px;
+    }
+
+    .neon-optics-band-strip {
+        align-items: center;
+        display    : flex;
+        gap        : 2px;
+    }
+
+    .neon-optics-band-pip {
+        border       : 1px solid rgba(140, 175, 220, 0.30);
+        border-radius: 2px;
+        box-sizing   : border-box;
+        height       : 11px;
+        opacity      : 0.30;
+        transition   : opacity 120ms ease, transform 120ms ease, box-shadow 120ms ease;
+        width        : 5px;
+
+        &.neon-optics-band-lit {
+            border-color: transparent;
+            box-shadow  : 0 0 8px currentColor;
+            opacity     : 1;
+            transform   : scaleY(1.18);
+        }
+    }
+
+    .neon-optics-desk-canvas {
+        cursor    : grab;
+        display   : block;
+        height    : 100%;
+        min-height: 0;
+        min-width : 0;
+        outline   : none;
+        width     : 100%;
+
+        &:active {
+            cursor: grabbing;
+        }
+
+        &:focus-visible {
+            outline       : 2px solid var(--optics-accent);
+            outline-offset: -2px;
+        }
+    }
 }
 
 .neon-optics-elements-pane {

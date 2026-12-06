@@ -286,26 +286,27 @@ function intersectSegment(ox, oy, dx, dy, a, b) {
 }
 
 /**
- * @summary Computes exact distance from ray origin to the nearest bench wall `[0, BENCH_WIDTH] × [0, BENCH_HEIGHT]`.
+ * @summary Computes exact distance from ray origin to the nearest axis-aligned bounds box.
  * @param {Number} ox
  * @param {Number} oy
  * @param {Number} dx
  * @param {Number} dy
+ * @param {{minX: Number, minY: Number, maxX: Number, maxY: Number}} bounds
  * @returns {{t: Number, x: Number, y: Number}}
  */
-function intersectBenchBounds(ox, oy, dx, dy) {
+function intersectBenchBounds(ox, oy, dx, dy, bounds) {
     let tMin = Infinity;
 
     if (dx > 1e-9) {
-        tMin = Math.min(tMin, (BENCH_WIDTH - ox) / dx)
+        tMin = Math.min(tMin, (bounds.maxX - ox) / dx)
     } else if (dx < -1e-9) {
-        tMin = Math.min(tMin, (0 - ox) / dx)
+        tMin = Math.min(tMin, (bounds.minX - ox) / dx)
     }
 
     if (dy > 1e-9) {
-        tMin = Math.min(tMin, (BENCH_HEIGHT - oy) / dy)
+        tMin = Math.min(tMin, (bounds.maxY - oy) / dy)
     } else if (dy < -1e-9) {
-        tMin = Math.min(tMin, (0 - oy) / dy)
+        tMin = Math.min(tMin, (bounds.minY - oy) / dy)
     }
 
     if (!Number.isFinite(tMin) || tMin < 0) {
@@ -410,7 +411,7 @@ export function compileSceneGeometry(elements = []) {
             compiled.push({el, kind: 'prism', poly: getPrismVertices(el)})
         } else if (el.kind === 'lens') {
             compiled.push({el, kind: 'lens', poly: getLensPolygon(el)})
-        } else if (el.kind === 'mirror' || el.kind === 'splitter') {
+        } else if (el.kind === 'mirror' || el.kind === 'splitter' || el.kind === 'receiver') {
             compiled.push({el, kind: el.kind, geom: getMirrorGeometry(el)})
         } else if (el.kind === 'well') {
             compiled.push({el, kind: 'well', R: el.size || 135})
@@ -424,15 +425,17 @@ export function compileSceneGeometry(elements = []) {
 
 /**
  * @summary Traces all spectral rays across active optical elements and returns flat WebGL2 segment buffers,
- * spectral detector power bins, angular exit bins, and physics telemetry.
+ * spectral detector power bins, per-receiver capture metrics, angular exit bins, and physics telemetry.
  * @param {Object[]} elements
  * @param {Object} [options]
  * @param {Number} [options.maxBounces=10]
  * @param {Number} [options.bandStride=1] Set `2` for ultra-fast preview or `1` for full 11-band spectrum
+ * @param {{minX: Number, minY: Number, maxX: Number, maxY: Number}} [options.bounds] World bounds (defaults to `1000 × 620` bench)
  * @returns {{
  *     segments: Float32Array,
  *     segmentCount: Number,
  *     spectrum: Array<{wavelength: Number, rgb: Number[], power: Number, rays: Number}>,
+ *     receivers: Object.<String, Object>,
  *     angularBins: Float32Array,
  *     stats: {rayCount: Number, segmentCount: Number, reflections: Number, refractions: Number, tirEvents: Number, geodesicSteps: Number, exitRays: Number},
  *     compiled: Object[]
@@ -442,10 +445,12 @@ export function traceBench(elements = [], options = {}) {
     const
         maxBounces  = options.maxBounces ?? MAX_BOUNCES,
         bandStride  = options.bandStride ?? 1,
+        bounds      = options.bounds || {minX: 0, minY: 0, maxX: BENCH_WIDTH, maxY: BENCH_HEIGHT},
         compiled    = compileSceneGeometry(elements),
         wells       = compiled.filter(c => c.kind === 'well'),
         emitters    = compiled.filter(c => c.kind === 'emitter'),
-        surfaces    = compiled.filter(c => c.kind === 'prism' || c.kind === 'lens' || c.kind === 'mirror' || c.kind === 'splitter'),
+        surfaces    = compiled.filter(c => c.kind === 'prism' || c.kind === 'lens' || c.kind === 'mirror' || c.kind === 'splitter' || c.kind === 'receiver'),
+        receivers   = {},
         segFloats   = [],
         angularBins = new Float32Array(36),
         spectrum    = SPECTRAL_BANDS.map(b => ({wavelength: b.wavelength, rgb: b.rgb, power: 0, rays: 0, deflectionSum: 0, meanDeflection: 0})),
@@ -458,6 +463,19 @@ export function traceBench(elements = [], options = {}) {
             geodesicSteps: 0,
             exitRays     : 0
         };
+
+    for (const surf of surfaces) {
+        if (surf.kind === 'receiver') {
+            receivers[surf.el.id] = {
+                bands        : new Array(SPECTRAL_BANDS.length).fill(0),
+                capturedBands: 0,
+                hitCount     : 0,
+                hits         : [],
+                totalPower   : 0,
+                wavelengths  : []
+            }
+        }
+    }
 
     const pushSegment = (x1, y1, x2, y2, rgb, intensity) => {
         if (Math.hypot(x2 - x1, y2 - y1) < 0.25) {
@@ -741,8 +759,8 @@ export function traceBench(elements = [], options = {}) {
             }
 
             // Check bench bounds
-            if (nxPos <= 0 || nxPos >= BENCH_WIDTH || nyPos <= 0 || nyPos >= BENCH_HEIGHT) {
-                const wall = intersectBenchBounds(x, y, udx, udy);
+            if (nxPos <= bounds.minX || nxPos >= bounds.maxX || nyPos <= bounds.minY || nyPos >= bounds.maxY) {
+                const wall = intersectBenchBounds(x, y, udx, udy, bounds);
                 pushSegment(x, y, wall.x, wall.y, rgb, ray.intensity);
                 recordExit(udx, udy, ray.bandIndex, ray.intensity, ray.initDx, ray.initDy);
                 return {exited: true}
@@ -784,11 +802,33 @@ export function traceBench(elements = [], options = {}) {
     };
 
     const handleSurfaceHit = (ray, hit, lambdaUm, rgb) => {
-        if (ray.depth >= maxBounces) {
+        const {surf} = hit;
+
+        if (surf.kind === 'receiver') {
+            const
+                rec = receivers[surf.el.id],
+                pts = surf.geom.points,
+                p0  = pts[0],
+                p1  = pts[pts.length - 1],
+                vx  = p1.x - p0.x,
+                vy  = p1.y - p0.y,
+                l2  = vx * vx + vy * vy || 1,
+                u   = Math.max(0, Math.min(1, ((hit.x - p0.x) * vx + (hit.y - p0.y) * vy) / l2));
+
+            if (rec) {
+                rec.bands[ray.bandIndex] += ray.intensity;
+                rec.totalPower           += ray.intensity;
+                rec.hitCount++;
+                rec.hits.push({bandIndex: ray.bandIndex, intensity: ray.intensity, u, x: hit.x, y: hit.y})
+            }
+
+            recordExit(ray.dx, ray.dy, ray.bandIndex, ray.intensity, ray.initDx, ray.initDy);
             return
         }
 
-        const {surf} = hit;
+        if (ray.depth >= maxBounces) {
+            return
+        }
 
         if (surf.kind === 'mirror') {
             let nx = hit.nx,
@@ -880,7 +920,7 @@ export function traceBench(elements = [], options = {}) {
         }
 
         const
-            wall    = intersectBenchBounds(ray.ox, ray.oy, ray.dx, ray.dy),
+            wall    = intersectBenchBounds(ray.ox, ray.oy, ray.dx, ray.dy, bounds),
             surfHit = findNearestSurfaceHit(ray.ox, ray.oy, ray.dx, ray.dy, wall.t);
 
         let wellT = Infinity;
@@ -916,13 +956,140 @@ export function traceBench(elements = [], options = {}) {
         bin.meanDeflection = bin.power > 0 ? Math.round((bin.deflectionSum / bin.power) * 10) / 10 : 0
     }
 
+    for (const rec of Object.values(receivers)) {
+        const wavelengths = [];
+        for (let i = 0; i < rec.bands.length; i++) {
+            if (rec.bands[i] > 0.01) {
+                wavelengths.push(SPECTRAL_BANDS[i].wavelength)
+            }
+        }
+        rec.capturedBands = wavelengths.length;
+        rec.wavelengths   = wavelengths
+    }
+
     return {
         segments    : new Float32Array(segFloats),
         segmentCount: stats.segmentCount,
         spectrum,
+        receivers,
         angularBins,
         stats,
         compiled
+    }
+}
+
+/**
+ * @summary Clips segment `(x1, y1) -> (x2, y2)` against an axis-aligned window rectangle using Liang-Barsky.
+ * @param {Number} x1
+ * @param {Number} y1
+ * @param {Number} x2
+ * @param {Number} y2
+ * @param {{x: Number, y: Number, width: Number, height: Number}} rect
+ * @returns {{t0: Number, t1: Number, ix1: Number, iy1: Number, ix2: Number, iy2: Number}|null}
+ */
+export function clipSegmentToRect(x1, y1, x2, y2, rect) {
+    const
+        dx   = x2 - x1,
+        dy   = y2 - y1,
+        minX = rect.x,
+        maxX = rect.x + rect.width,
+        minY = rect.y,
+        maxY = rect.y + rect.height,
+        p    = [-dx, dx, -dy, dy],
+        q    = [x1 - minX, maxX - x1, y1 - minY, maxY - y1];
+
+    let t0 = 0,
+        t1 = 1;
+
+    for (let i = 0; i < 4; i++) {
+        if (Math.abs(p[i]) < 1e-9) {
+            if (q[i] < 0) return null
+        } else {
+            const t = q[i] / p[i];
+            if (p[i] < 0) {
+                if (t > t1) return null;
+                if (t > t0) t0 = t
+            } else {
+                if (t < t0) return null;
+                if (t < t1) t1 = t
+            }
+        }
+    }
+
+    return {
+        t0,
+        t1,
+        ix1: x1 + t0 * dx,
+        iy1: y1 + t0 * dy,
+        ix2: x1 + t1 * dx,
+        iy2: y1 + t1 * dy
+    }
+}
+
+/**
+ * @summary Computes exact beam entry, back-reflection, and receiver capture telemetry for one desktop window slice.
+ * @param {Object} traced Output of `traceBench`
+ * @param {{x: Number, y: Number, width: Number, height: Number}} viewRect Window canvas rectangle in desktop CSS pixels
+ * @param {String|null} [receiverId=null] Optional receiver element id hosted inside this window
+ * @returns {{beamsInWindow: Number, entryPoints: Array<{edge: String, x: Number, y: Number}>, leftwardBeams: Number, receiver: Object|null}}
+ */
+export function measureWindowCapture(traced, viewRect, receiverId = null) {
+    const
+        {segmentCount, segments} = traced,
+        entryPoints              = [],
+        eps                      = 0.75;
+
+    let beamsInWindow = 0,
+        leftwardBeams = 0;
+
+    for (let i = 0; i < segmentCount; i++) {
+        const
+            off  = i * 8,
+            x1   = segments[off],
+            y1   = segments[off + 1],
+            x2   = segments[off + 2],
+            y2   = segments[off + 3],
+            clip = clipSegmentToRect(x1, y1, x2, y2, viewRect);
+
+        if (!clip) continue;
+
+        beamsInWindow++;
+        if (x2 < x1 - 0.5) {
+            leftwardBeams++
+        }
+
+        if (clip.t0 > 1e-4) {
+            let edge = 'interior';
+            if (Math.abs(clip.ix1 - viewRect.x) <= eps) {
+                edge = 'left'
+            } else if (Math.abs(clip.ix1 - (viewRect.x + viewRect.width)) <= eps) {
+                edge = 'right'
+            } else if (Math.abs(clip.iy1 - viewRect.y) <= eps) {
+                edge = 'top'
+            } else if (Math.abs(clip.iy1 - (viewRect.y + viewRect.height)) <= eps) {
+                edge = 'bottom'
+            }
+            entryPoints.push({
+                edge,
+                x: Math.round(clip.ix1 * 10) / 10,
+                y: Math.round(clip.iy1 * 10) / 10
+            })
+        }
+    }
+
+    const rawRec = receiverId ? traced.receivers?.[receiverId] : null;
+
+    return {
+        beamsInWindow,
+        entryPoints,
+        leftwardBeams,
+        receiver: rawRec ? {
+            bands        : rawRec.bands.map(v => Math.round(v * 1000) / 1000),
+            capturedBands: rawRec.capturedBands,
+            hitCount     : rawRec.hitCount,
+            totalPower   : Math.round(rawRec.totalPower * 1000) / 1000,
+            wavelengths  : rawRec.wavelengths
+        } : null
     }
 }
 
@@ -982,7 +1149,7 @@ export function hitTestElement(elements = [], x, y, selectedId = null) {
             if (Math.hypot(x - el.x, y - el.y) <= 28) {
                 return {id: el.id, part: 'body'}
             }
-        } else if (el.kind === 'mirror' || el.kind === 'splitter') {
+        } else if (el.kind === 'mirror' || el.kind === 'splitter' || el.kind === 'receiver') {
             const pts = getMirrorGeometry(el).points;
             for (let j = 0; j < pts.length - 1; j++) {
                 const

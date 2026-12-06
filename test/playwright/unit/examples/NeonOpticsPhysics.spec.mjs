@@ -5,6 +5,7 @@ import {
     evalGrinField,
     getRotateHandle,
     hitTestElement,
+    measureWindowCapture,
     traceBench
 } from '../../../../examples/worker/neonOptics/physics.mjs';
 import {PRESETS, createElementTemplate, getPreset} from '../../../../examples/worker/neonOptics/presets.mjs';
@@ -223,5 +224,102 @@ test.describe('Neon Optics deterministic optical physics and URL codec', () => {
         expect(decodeBenchHash('')).toBeNull();
         expect(decodeBenchHash('#other=123')).toBeNull();
         expect(decodeBenchHash('#bench=!!!not-valid-base64!!!')).toBeNull()
+    });
+
+    test('Across the Desk custom bounds and receiver detect full 11-band capture and go dark when prism moves away', () => {
+        const
+            bounds = {minX: -200, minY: -200, maxX: 2000, maxY: 1400},
+            lamp   = {id: 'lamp', kind: 'emitter', x: 160, y: 400, angle: 0, size: 28, rays: 7, spread: 0, mode: 'white', active: true},
+            prism  = {id: 'prism', kind: 'prism', x: 600, y: 400, angle: 8, apexAngle: 34, size: 152, n0: 1.62, dispersion: 0.052, active: true},
+            rec    = {id: 'rec', kind: 'receiver', x: 1060, y: 605, angle: 0, size: 220, active: true};
+
+        // Aligned 3-window chain across wide desktop gaps catches all 11 bands on Receiver
+        const aligned = traceBench([lamp, prism, rec], {bounds});
+        expect(aligned.receivers.rec.capturedBands).toBe(11);
+        expect(aligned.receivers.rec.totalPower).toBeGreaterThan(1);
+
+        // Exact pixel entry at Prism window's left bezel matches horizontal Lamp height (y = 400)
+        const prismCap = measureWindowCapture(aligned, {x: 440, y: 220, width: 360, height: 360});
+        expect(prismCap.beamsInWindow).toBeGreaterThan(0);
+        const leftEntries = prismCap.entryPoints.filter(p => p.edge === 'left');
+        expect(leftEntries.length).toBeGreaterThanOrEqual(7);
+        for (const pt of leftEntries) {
+            expect(Math.abs(pt.y - 400)).toBeLessThanOrEqual(15)
+        }
+
+        // Pull Prism up out of the white beam: Receiver (placed in the dispersed fan) goes completely dark
+        const missed = traceBench([lamp, {...prism, y: 80}, rec], {bounds});
+        expect(missed.receivers.rec.capturedBands).toBe(0);
+        expect(missed.receivers.rec.totalPower).toBe(0)
+    });
+
+    test('unified desktop-space trace reflects beams back from a remote Mirror window into the Lamp window', () => {
+        const
+            bounds  = {minX: -200, minY: -200, maxX: 2000, maxY: 1400},
+            lampWin = {x: 60, y: 220, width: 380, height: 360},
+            lamp    = {id: 'lamp', kind: 'emitter', x: 166, y: 400, angle: 0, size: 24, rays: 5, spread: 0, mode: 'white', active: true},
+            mirror  = {id: 'mir', kind: 'mirror', x: 640, y: 400, angle: 180, size: 200, curvature: 0.0012, active: true},
+            traced  = traceBench([lamp, mirror], {bounds}),
+            lampCap = measureWindowCapture(traced, lampWin);
+
+        expect(traced.stats.reflections).toBeGreaterThanOrEqual(5);
+        expect(lampCap.leftwardBeams, 'reflected rays re-enter Window 1 across the desktop gap').toBeGreaterThan(0)
+    });
+
+    test('traceBench preserves exact default 1000x620 bounds, clips custom minX/minY walls, and pins exact receiver telemetry through maxBounces', () => {
+        // 1. Default traceBench(els) deep-equals explicit {bounds: {0, 0, 1000, 620}}
+        const
+            preset    = getPreset('chromatic-prism').elements,
+            implicitB = traceBench(preset),
+            explicitB = traceBench(preset, {bounds: {minX: 0, minY: 0, maxX: 1000, maxY: 620}});
+
+        expect(implicitB.segmentCount).toBe(explicitB.segmentCount);
+        expect([...implicitB.segments]).toEqual([...explicitB.segments]);
+        expect(implicitB.stats).toEqual(explicitB.stats);
+        expect(implicitB.spectrum).toEqual(explicitB.spectrum);
+
+        // 2. Left-going and upward lasers terminate cleanly at custom minX and minY boundaries
+        const
+            customBounds = {minX: -350, minY: -250, maxX: 900, maxY: 800},
+            leftTrace    = traceBench([{id: 'l', kind: 'emitter', x: 100, y: 200, angle: 180, size: 0, rays: 1, spread: 0, mode: 'laser', wavelength: 550, active: true}], {bounds: customBounds}),
+            upTrace      = traceBench([{id: 'u', kind: 'emitter', x: 100, y: 200, angle: -90, size: 0, rays: 1, spread: 0, mode: 'laser', wavelength: 550, active: true}], {bounds: customBounds});
+
+        expect(leftTrace.segmentCount).toBe(1);
+        expect(leftTrace.segments[2]).toBeCloseTo(-350, 4);
+        expect(leftTrace.segments[3]).toBeCloseTo(200, 4);
+
+        expect(upTrace.segmentCount).toBe(1);
+        expect(upTrace.segments[2]).toBeCloseTo(100, 4);
+        expect(upTrace.segments[3]).toBeCloseTo(-250, 4);
+
+        // 3. Single monochromatic laser into a perpendicular receiver reports exact power, hitCount, band, and impact position
+        const
+            bandIdx       = SPECTRAL_BANDS.findIndex(b => b.wavelength === 535),
+            expectedPower = 0.92 * (6 / 4),
+            direct        = traceBench([
+                {id: 'l', kind: 'emitter',  x: 100, y: 310, angle: 0, size: 0,   rays: 1, spread: 0, mode: 'laser', wavelength: 535, active: true},
+                {id: 'r', kind: 'receiver', x: 500, y: 310, angle: 0, size: 200, active: true}
+            ]);
+
+        expect(bandIdx).toBe(5);
+        expect(direct.receivers.r.hitCount).toBe(1);
+        expect(direct.receivers.r.capturedBands).toBe(1);
+        expect(direct.receivers.r.totalPower).toBeCloseTo(expectedPower, 6);
+        expect(direct.receivers.r.bands[bandIdx]).toBeCloseTo(expectedPower, 6);
+        expect(direct.receivers.r.hits[0].x).toBeCloseTo(500, 3);
+        expect(direct.receivers.r.hits[0].y).toBeCloseTo(310, 3);
+        expect(direct.receivers.r.hits[0].u).toBeCloseTo(0.5, 3);
+
+        // 4. Receiver absorbs and counts a ray arriving on its final allowed bounce (depth === maxBounces)
+        const finalBounce = traceBench([
+            {id: 'l', kind: 'emitter',  x: 100, y: 310, angle: 0,   size: 0,   rays: 1, spread: 0, mode: 'laser', wavelength: 535, active: true},
+            {id: 'm', kind: 'mirror',   x: 400, y: 310, angle: 135, size: 160, curvature: 0, active: true},
+            {id: 'r', kind: 'receiver', x: 400, y: 500, angle: 90,  size: 200, active: true}
+        ], {maxBounces: 1});
+
+        expect(finalBounce.receivers.r.hitCount).toBe(1);
+        expect(finalBounce.receivers.r.totalPower).toBeCloseTo(expectedPower * 0.94, 6);
+        expect(finalBounce.receivers.r.hits[0].x).toBeCloseTo(400, 3);
+        expect(finalBounce.receivers.r.hits[0].y).toBeCloseTo(500, 3)
     })
 });
