@@ -58,16 +58,17 @@ class MainContainer extends Viewport {
             module: Component,
             flex  : 'none',
             tag   : 'p',
-            text  : 'Run the same prime count in each worker. Watch the heartbeat and try typing during each run.'
+            text  : 'Run the same prime count in each worker. Watch the heartbeat and try typing during each run. ' +
+                    'A Task Worker run can be stopped between its batches.'
         }, {
             module: Container,
             cls   : ['neo-task-worker-lanes'],
             flex  : 1,
             layout: null,
             items : [
-                {name: 'Task Worker', prefix: 'task', handler: 'onRunTaskButtonClick'},
+                {name: 'Task Worker', prefix: 'task', handler: 'onRunTaskButtonClick', stoppable: true},
                 {name: 'App Worker', prefix: 'app', handler: 'onRunAppButtonClick'}
-            ].map(({name, prefix, handler}) => ({
+            ].map(({name, prefix, handler, stoppable}) => ({
                 module: Container,
                 cls   : ['neo-task-worker-card', 'neo-task-worker-lane'],
                 layout: {ntype: 'vbox', align: 'stretch'},
@@ -76,11 +77,22 @@ class MainContainer extends Viewport {
                     tag   : 'h2',
                     text  : name
                 }, {
-                    module   : Button,
-                    flex     : 'none',
-                    handler,
-                    reference: `${prefix}-run`,
-                    text     : `Run in ${name}`
+                    module: Container,
+                    cls   : ['neo-task-worker-actions'],
+                    flex  : 'none',
+                    layout: {ntype: 'hbox', wrap: 'wrap'},
+                    items : [{
+                        module   : Button,
+                        handler,
+                        reference: `${prefix}-run`,
+                        text     : `Run in ${name}`
+                    }, stoppable && {
+                        module   : Button,
+                        disabled : true,
+                        handler  : 'onStopTaskButtonClick',
+                        reference: `${prefix}-stop`,
+                        text     : `Stop ${name} run`
+                    }].filter(Boolean)
                 }, {
                     module   : Progress,
                     labelText: 'Numbers checked',

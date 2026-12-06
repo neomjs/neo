@@ -32,6 +32,12 @@ class MainContainerController extends Controller {
     started = false;
 
     /**
+     * @member {Boolean} stopRequested=false
+     * @protected
+     */
+    stopRequested = false;
+
+    /**
      * @summary Stops App Worker updates when the example goes away during a job.
      */
     destroy() {
@@ -82,6 +88,23 @@ class MainContainerController extends Controller {
     }
 
     /**
+     * @summary Asks the running Task Worker job to stop once its in-flight batch has settled.
+     */
+    onStopTaskButtonClick() {
+        const me         = this,
+              stopButton = me.getReference('task-stop');
+
+        if (stopButton.disabled) return;
+
+        // Move focus while the Stop button still exists in the tab order.
+        me.getReference('input').focus();
+
+        me.stopRequested    = true;
+        stopButton.disabled = true;
+        me.getReference('task-result').text = 'Stopping the Task Worker after its current batch…'
+    }
+
+    /**
      * @summary Runs the same prime count on either worker and retains the other lane's result.
      * @param {String} lane Worker lane, `app` or `task`
      * @param {Boolean} [focus=true] Focus the text field for a manually started run
@@ -91,6 +114,7 @@ class MainContainerController extends Controller {
         const me         = this,
               taskButton = me.getReference('task-run'),
               appButton  = me.getReference('app-run'),
+              stopButton = me.getReference('task-stop'),
               progress   = me.getReference(`${lane}-progress`),
               result     = me.getReference(`${lane}-result`),
               clock      = me.getReference(`${lane}-clock`),
@@ -105,6 +129,8 @@ class MainContainerController extends Controller {
 
         taskButton.disabled = true;
         appButton.disabled  = true;
+        stopButton.disabled = runLocally;
+        me.stopRequested    = false;
         progress.set({labelText: 'Numbers checked: 0%', value: 0});
         clock.text      = 'App Worker updates during job: 0';
         heartbeat.value = 0;
@@ -118,7 +144,8 @@ class MainContainerController extends Controller {
             result.text = `Counting primes in the ${worker}…`;
             await result.promiseUpdate();
 
-            let count    = 0,
+            let checked  = 0,
+                count    = 0,
                 ticks    = 0,
                 longest  = 0,
                 previous = performance.now();
@@ -137,32 +164,44 @@ class MainContainerController extends Controller {
             } else {
                 const task = Neo.examples.worker.task.MyTasks;
 
-                for (let last = batchSize; last <= limit; last += batchSize) {
+                for (let last = batchSize; last <= limit && !me.stopRequested; last += batchSize) {
                     const batch = await task.compute({first: Math.max(2, last - batchSize + 1), last}),
                           value = last * 100 / limit;
 
-                    if (me.isDestroyed) return;
+                    // A stop requested while this batch was in flight discards its reply.
+                    if (me.isDestroyed || me.stopRequested) break;
 
-                    count += batch;
-                    progress.set({labelText: `Numbers checked: ${Math.round(value)}%`, value})
+                    checked = Math.round(value);
+                    count  += batch;
+                    progress.set({labelText: `Numbers checked: ${checked}%`, value})
                 }
+
+                if (me.isDestroyed) return
             }
 
             longest = Math.max(longest, performance.now() - previous);
-            progress.set({labelText: 'Numbers checked: 100%', value: 100});
-            result.text = `${format.format(count)} primes found in the ${worker}.`;
-            clock.text  = `App Worker updates during job: ${ticks} · Longest gap: ${Math.round(longest)} ms`
+
+            if (me.stopRequested) {
+                result.text = `Task Worker run stopped after checking ${checked}% of the numbers.`
+            } else {
+                progress.set({labelText: 'Numbers checked: 100%', value: 100});
+                result.text = `${format.format(count)} primes found in the ${worker}.`
+            }
+
+            clock.text = `App Worker updates during job: ${ticks} · Longest gap: ${Math.round(longest)} ms`
         } catch (error) {
             if (error !== Neo.isDestroyed && !me.isDestroyed) {
                 result.text = `The ${worker} could not finish the calculation.`
             }
         } finally {
             clearInterval(me.clockTimer);
-            me.clockTimer = null;
+            me.clockTimer    = null;
+            me.stopRequested = false;
 
             if (!me.isDestroyed) {
                 taskButton.disabled = false;
-                appButton.disabled  = false
+                appButton.disabled  = false;
+                stopButton.disabled = true
             }
         }
     }
