@@ -42,6 +42,11 @@
                 text-transform   : uppercase;
             }
 
+            /* A centred message that wraps keeps its lines even, so no sentence ends on a one-word tail */
+            .neo-toast-msg {
+                text-wrap: balance;
+            }
+
             /* Under a title the message is the second line; a toast's only line keeps the toast's size */
             .neo-toast-title + .neo-toast-msg {
                 font-size: 0.8em;
