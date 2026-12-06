@@ -111,13 +111,18 @@ test('Owner keeps its resized width and order while hidden across a breakpoint a
           columnsId = gantt.properties['columns.id'],
           getOwner  = () => app.callMethod(columnsId, 'get', ['owner']),
           owner     = await getOwner(),
-          header    = page.locator('.neo-grid-header-wrapper .neo-grid-header-button').filter({hasText: /^Owner$/}),
+          header    = page.locator('.neo-grid-header-wrapper .neo-grid-header-button').filter({
+              has: page.locator('.neo-button-text', {hasText: /^Owner$/})
+          }),
           box       = await header.boundingBox(),
-          x         = box.x + box.width - 3, y = box.y + box.height / 2;
+          y         = box.y + box.height / 2;
 
-    await page.mouse.move(x, y);
     const handle = header.locator('.neo-resizable-right');
-    await expect(handle).toBeVisible();
+    await expect(async () => {
+        await header.hover();
+        await header.hover({position: {x: box.width - 3, y: box.height / 2}});
+        await expect(handle).toBeVisible({timeout: 1000})
+    }).toPass({timeout: 5000});
     await handle.hover();
     const grip = await handle.boundingBox();
     await page.mouse.down();
