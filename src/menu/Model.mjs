@@ -20,6 +20,10 @@ class Model extends BaseModel {
          * @member {Object[]} fields
          */
         fields: [{
+            /** A boolean opts a leaf into independent checked-command behavior. Unset means ordinary command. */
+            name: 'checked',
+            type: 'Boolean'
+        }, {
             name: 'cls',
             type: 'Array'
         }, {
