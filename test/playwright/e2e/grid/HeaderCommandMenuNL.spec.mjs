@@ -191,10 +191,13 @@ test.describe('touch and compact headers', () => {
         const edge = page.locator(`[id="${widths[0]}"]`);
         await edge.focus();
         await page.keyboard.press('ContextMenu');
-        await expect(popup).toBeVisible();
-        const rect = await popup.boundingBox();
-        expect(rect.x).toBeGreaterThanOrEqual(0);
-        expect(rect.x + rect.width).toBeLessThanOrEqual(901)
+        const headerMenu = page.getByRole('menu', {name: 'Field 0', exact: true});
+        await expect(headerMenu.getByRole('menuitem', {name: 'Filter values…'})).toBeVisible();
+        await expect.poll(() => headerMenu.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            return el.matches('.neo-aligned-top, .neo-aligned-bottom') && rect.width > 0 &&
+                rect.left >= 0 && rect.right <= document.documentElement.clientWidth + 1
+        })).toBe(true)
     });
 });
 
