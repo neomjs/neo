@@ -397,7 +397,7 @@ class ViewportController extends ComponentController {
     onShowToast() {
         let {appName, windowId} = this.component;
 
-        Neo.toast({appName, closable: true, msg: 'Changes saved', theme: this.component.getTheme(), title: 'Toast', windowId})
+        Neo.toast({appName, closable: true, msg: 'Changes saved', title: 'Toast', windowId})
     }
 
     /**

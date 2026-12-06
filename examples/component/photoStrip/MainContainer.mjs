@@ -180,7 +180,6 @@ class MainContainer extends Viewport {
             cls        : ['neo-photo-upload-toast'],
             msg        : 'Photo added',
             removeDelay: null,
-            theme      : me.getTheme(),
             windowId   : me.windowId
         })
     }

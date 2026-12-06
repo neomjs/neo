@@ -72,10 +72,24 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
 
         expect(theme, 'the viewport config stays on Light').toBe(LIGHT);
 
-        for (const surface of [body, viewport, toast]) {
+        for (const surface of [body, viewport]) {
             await expect(surface).toHaveClass(new RegExp(`\\b${LIGHT}\\b`));
             await expect(surface).not.toHaveClass(new RegExp(`\\b${DARK}\\b`))
         }
+
+        // The toast carries no theme of its own: it paints the body's, so the body's Light is its Light
+        await expect(toast).not.toHaveClass(/\bneo-theme-/);
+        await expect(toast).toHaveCSS('background-color', await page.evaluate(() => {
+            const probe = document.createElement('div');
+
+            probe.style.backgroundColor = 'var(--neo-toast-background-color)';
+            document.body.appendChild(probe);
+
+            const colour = getComputedStyle(probe).backgroundColor;
+
+            probe.remove();
+            return colour
+        }));
 
         await expect(lightBtn).toHaveAttribute('aria-pressed', 'true');
         await expect(darkBtn).toHaveAttribute('aria-pressed', 'false');

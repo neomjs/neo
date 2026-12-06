@@ -32,7 +32,7 @@ class ViewportController extends ComponentController {
     showToast() {
         const {appName, windowId} = this.component;
 
-        Neo.toast({appName, windowId, theme: this.component.getTheme(), msg: 'Specimen notification', closable: true})
+        Neo.toast({appName, windowId, msg: 'Specimen notification', closable: true})
     }
 }
 

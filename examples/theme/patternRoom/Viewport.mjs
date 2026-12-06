@@ -213,7 +213,7 @@ class PatternRoom extends Viewport {
             }
         } catch (error) {
             if (!me.isDestroyed) {
-                Neo.toast({appName: me.appName, msg: 'Could not download the weaving draft.', theme: me.getTheme(), windowId});
+                Neo.toast({appName: me.appName, msg: 'Could not download the weaving draft.', windowId});
                 console.error('Pattern Room WIF export failed', error)
             }
         }

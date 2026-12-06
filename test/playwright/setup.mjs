@@ -99,6 +99,8 @@ Neo.currentWorker ??= {
     }),
     // Every window is visible until a spec says otherwise
     hiddenTick      : {isHidden: () => false},
+    // What each window's body last received from a viewport (`worker.App#bodyThemes`)
+    bodyThemes      : new Map(),
     // Every window paints every theme until a spec holds its loads (`util/heldThemeLoads.mjs`)
     canPaintTheme   : () => true,
     // A window admits its listed themes: nothing loads one at runtime
@@ -108,6 +110,8 @@ Neo.currentWorker ??= {
     isSharedWorker  : false,
     loadThemeFiles  : async () => {},
     on              : () => {},
+    // An Application announces itself to its worker; a spec may create a real one
+    registerApp     : () => {},
     un              : () => {},
     promiseMessage  : async (dest, msg) => {
         if (msg?.action === 'readDom') {
@@ -162,6 +166,10 @@ export function setup(options = {}) {
         })
     }
 
+    // A window's last body publication outlives the viewport that made it, as the body's class does
+    // (`worker.App#bodyThemes`): each file starts on a body nothing has published to
+    Neo.currentWorker.bodyThemes?.clear();
+
     priorNeoConfigOverrides = {};
     Object.keys(neoConfig).forEach(key => {
         priorNeoConfigOverrides[key] = Neo.config[key]
@@ -179,10 +187,12 @@ export function setup(options = {}) {
         vnodeInitialising: false
     };
 
-    const finalAppConfig = { ...defaultAppConfig, ...appConfig };
+    // The facade names the window it is registered under, as `Application#construct` does
+    const windowId       = appConfig.windowId || 1,
+          finalAppConfig = {...defaultAppConfig, windowId, ...appConfig};
 
     Neo.apps ??= {};
-    Neo.apps[appConfig.windowId || 1] = finalAppConfig;
+    Neo.apps[windowId] = finalAppConfig;
     Neo.appsByName = {[finalAppConfig.name]: [finalAppConfig]};
 
     // Standardized Global Mocks to prevent cross-contamination in Playwright worker reuse
