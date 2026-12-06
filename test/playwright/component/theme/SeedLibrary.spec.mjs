@@ -353,6 +353,37 @@ test('every mend keeps its seam in the ledger, and the last returned slip lands 
     expect(await mended()).toEqual(['2025', '4', '74', '92', 'B-04', 'Green Zebra'])
 });
 
+test('the tally, the instruction and the button follow the ledger, whoever changes it', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(app('light'));
+
+    const next  = page.getByRole('button', {name: 'Next returned slip'}),
+          act   = page.locator('.seed-library-rule-act'),
+          tally = page.locator('.seed-library-tally');
+
+    await expect(next).toBeVisible();
+    await expect.poll(() => page.workers().some(worker => worker.url().includes('/worker/App'))).toBe(true);
+
+    // The ledger changes in the App Worker, outside every act of the page's controller
+    const appWorker = page.workers().find(worker => worker.url().includes('/worker/App')),
+          ledgerId  = await page.locator('.seed-library-ledger').getAttribute('id'),
+          setStatus = (ids, status) => appWorker.evaluate(([ledgerId, ids, status]) => {
+              const {store} = Neo.getComponent(ledgerId);
+
+              ids.forEach(id => store.get(id).set({status}))
+          }, [ledgerId, ids, status]);
+
+    await setStatus([1, 2, 3], 'Deposited');
+    await expect(tally).toHaveText('Every slip is mended and on the shelves: 39 deposits.');
+    await expect(next).toBeHidden();
+    await expect(act).toBeHidden();
+
+    await setStatus([4], 'Returned');
+    await expect(tally).toHaveText('38 deposits on the shelves. One slip came back to be mended.');
+    await expect(next).toBeVisible();
+    await expect(act).toBeVisible()
+});
+
 test.describe('at the cover camera\'s 960 × 540', () => {
     test.use({viewport: {width: 960, height: 540}});
 

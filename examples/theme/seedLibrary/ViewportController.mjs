@@ -176,6 +176,8 @@ class ViewportController extends ComponentController {
 
         me.seamTooltip.on({scope: me, targetOver: me.onSeamOver});
 
+        // The tally follows the ledger, whoever changes it, and with it the instruction and "Next returned slip"
+        ledger.store.on({mutate: me.publishTally, recordChange: me.publishTally, scope: me});
         ledger.view.selectionModel.on('selectionChange', me.onLedgerSelectionChange, me);
         me.getReference('slip').on('fieldUserChange', me.onSlipFieldUserChange, me);
         me.component.addDomListeners({resize: me.onViewportResize, scope: me});
@@ -225,8 +227,7 @@ class ViewportController extends ComponentController {
         }
 
         me.deposit(await slip.getValues());
-        await me.startNewSlip();
-        me.publishTally()
+        await me.startNewSlip()
     }
 
     /**
@@ -346,7 +347,8 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Writes the tally: the lines on the shelves and the slips still out.
+     * @summary Writes the tally: the lines on the shelves and the slips still out. It runs once at construction and
+     * then on every change of the ledger's store, so a slip that returns by any path brings its count back.
      */
     publishTally() {
         let me                    = this,
