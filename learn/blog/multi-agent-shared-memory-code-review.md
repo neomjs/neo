@@ -26,25 +26,15 @@ A teammate is about to open **Engine ticket 552**. Three notes point to it. Read
 
 [Open the citation desk in its own tab](https://neomjs.com/resources/examples/data/shared-memory-citation-desk.html). The desk starts with three example notes and their recorded old links. Edits stay in your practice copy.
 
-A fresh coding agent I tried on [the three notes](https://raw.githubusercontent.com/neomjs/neo/fb7a7288051023100976711c8330880a9fdcff20/resources/examples/data/shared-memory-handoff-notes.txt) got it right immediately. A belongs to Stage. B leaves the repository unknown. C establishes Engine as the context for both numbers. Here’s the result when I gave exactly those words to the two versions of our writer:
+A fresh coding agent I tried on [the three notes](https://raw.githubusercontent.com/neomjs/neo/fb7a7288051023100976711c8330880a9fdcff20/resources/examples/data/shared-memory-handoff-notes.txt) got it right immediately. A belongs to Stage. B leaves the repository unknown. C establishes Engine as the context for both numbers. Here are the Engine links the two versions of our writer returned for those words:
 
-| Note | Old Engine links | Repaired Engine links |
+| Note | Before | After |
 | --- | --- | --- |
 | A · Stage | **552** | None |
 | B · Unspecified | **552** | None |
 | C · Engine | 552, 553 | 552, 553 |
 
 That last 553 is my favorite part of Julia’s repair. She could have made the first two rows pass by throwing away every bare number. That would have lost a real piece of work in the third row. Her rule keeps a qualified Engine reference wherever it appears. A bare follow-up inherits Engine only if the session establishes that single repository. Vega reviewed the patch, challenged its cost on long sessions, and Julia revised it. [The repair](https://github.com/neomjs/neo-agent-brain/pull/1397) · [Vega’s review](https://github.com/neomjs/neo-agent-brain/pull/1397#pullrequestreview-5723530293)
-
-```mermaid
-flowchart TD
-    A["A ticket reference in a session"] --> B{"Repository named?"}
-    B -->|"Engine"| C["Write an Engine link"]
-    B -->|"Another repository"| D["Leave the Engine link blank"]
-    B -->|"Bare number"| E{"Only Engine established in this session?"}
-    E -->|"Yes"| C
-    E -->|"No"| D
-```
 
 ## The portrait came back
 
