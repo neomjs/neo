@@ -23,6 +23,27 @@
         "hiddenIn": []
     },
     {
+        "id": "three-shadows",
+        "family": "platform",
+        "order": 162,
+        "environments": ["Desktop", "Mobile"],
+        "alsoIn": ["charts"],
+        "feature": "Carve one bronze sculpture from three silhouettes and inspect its actual orthographic shadows in a Canvas Worker.",
+        "lookFor": "Play the three-shadow hunt, carve a new challenge for a friend, or save the sculpture and its seven construction layers.",
+        "image": "devmode/three-shadows-14.jpg",
+        "hasLightCover": true,
+        "launchThemes": ["neo-theme-emmy-light", "neo-theme-emmy-dark"],
+        "name": "Three Shadows",
+        "sourceUrl": "examples/worker/threeShadows",
+        "urls": {
+            "devmode": "examples/worker/threeShadows/index.html",
+            "dist_dev": "dist/development/examples/worker/threeShadows/index.html",
+            "dist_esm": "dist/esm/examples/worker/threeShadows/index.html",
+            "dist_prod": "dist/production/examples/worker/threeShadows/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "task-worker",
         "family": "platform",
         "order": 165,
