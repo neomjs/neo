@@ -385,12 +385,16 @@ class ViewportController extends ComponentController {
     /**
      * @summary Follows the theme. The theme the desk opens in, and every step from one scheme to the other, moves
      * the watch: a light theme is the relief reading the record at 04:00. Another look in the same scheme does not.
+     * Every theme names the lamp anew: a dark theme's light sibling, which the lit pane takes at night.
      * @param {String}      theme
      * @param {String|null} [oldTheme]
      */
     onThemeChange(theme, oldTheme) {
         let me  = this,
             day = me.isDayTheme(theme);
+
+        // The lamp is a dark theme's light sibling: by day, and under a theme with one scheme, no pane takes one
+        me.getStateProvider().setData('lamp', me.getSchemeSibling(theme, true));
 
         if (!oldTheme || me.isDayTheme(oldTheme) !== day) {
             me.setWatch(day)

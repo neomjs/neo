@@ -98,7 +98,7 @@ class Viewport extends BaseViewport {
 
             items: [{
                 module   : Pane,
-                bind     : {lit: data => data.lit === 'threads'},
+                bind     : {lamp: 'lamp', lit: data => data.lit === 'threads'},
                 listeners: {paneEnter: 'onPaneEnter'},
                 reference: 'threads',
 
@@ -123,7 +123,7 @@ class Viewport extends BaseViewport {
                 }]
             }, {
                 module   : RecordPane,
-                bind     : {lit: data => data.lit === 'record'},
+                bind     : {lamp: 'lamp', lit: data => data.lit === 'record'},
                 listeners: {paneEnter: 'onPaneEnter'},
                 reference: 'record'
             }, {
@@ -133,7 +133,7 @@ class Viewport extends BaseViewport {
 
                 items: [{
                     module   : Pane,
-                    bind     : {lit: data => data.lit === 'watch'},
+                    bind     : {lamp: 'lamp', lit: data => data.lit === 'watch'},
                     listeners: {paneEnter: 'onPaneEnter'},
                     reference: 'watch',
 
@@ -158,7 +158,7 @@ class Viewport extends BaseViewport {
                     }]
                 }, {
                     module   : Pane,
-                    bind     : {lit: data => data.lit === 'kept'},
+                    bind     : {lamp: 'lamp', lit: data => data.lit === 'kept'},
                     listeners: {paneEnter: 'onPaneEnter'},
                     reference: 'kept',
 
@@ -226,6 +226,7 @@ class Viewport extends BaseViewport {
                 hint       : '',
                 keptCount  : '',
                 kicker     : '',
+                lamp       : null,
                 lastReading: '',
                 limit      : null,
                 limitText  : '',

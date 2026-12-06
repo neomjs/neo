@@ -1,12 +1,7 @@
-.middle-watch {
-    background           : var(--neo-watch-background);
-    color                : var(--neo-watch-color);
-    display              : grid;
-    font-variant-numeric : tabular-nums;
-    grid-template-rows   : auto minmax(0, 1fr);
-    overflow             : auto;
-
-    /* A grid, a list and a time axis sit on the desk's panes and bring no surface of their own */
+/* A grid, a list and a time axis sit on the desk's panes and bring no surface of their own. A pane under the lamp
+   takes a theme of its own, which declares these again, so the pane says it too */
+.middle-watch,
+.middle-watch .mw-pane {
     --neo-grid-container-cell-background-color     : transparent;
     --neo-grid-container-cell-background-color-even: transparent;
     --neo-grid-header-button-background-color      : transparent;
@@ -17,6 +12,15 @@
     --neo-list-item-background-color               : transparent;
     --neo-list-item-background-color-hover         : transparent;
     --neo-timeline-header-background               : transparent;
+}
+
+.middle-watch {
+    background           : var(--neo-watch-background);
+    color                : var(--neo-watch-color);
+    display              : grid;
+    font-variant-numeric : tabular-nums;
+    grid-template-rows   : auto minmax(0, 1fr);
+    overflow             : auto;
 
     h1,
     h2,
@@ -128,6 +132,14 @@
             border-color: var(--neo-watch-pane-border-color-lit);
             box-shadow  : var(--neo-watch-pane-box-shadow-lit);
             z-index     : 1;
+        }
+
+        /* At night the lit pane is under the lamp: it takes the day's scheme, and the theme paints its paper */
+        &.mw-lamp {
+            background  : var(--neo-watch-pane-background-lamp);
+            border-color: var(--neo-watch-pane-border-color-lamp);
+            box-shadow  : var(--neo-watch-pane-box-shadow-lamp);
+            color       : var(--neo-watch-color);
         }
     }
 
