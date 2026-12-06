@@ -531,7 +531,7 @@
 
     .neo-textfield-error {
         color      : var(--neo-textfield-error-color);
-        font-size  : 11px;
+        font-size  : var(--neo-textfield-error-font-size);
         margin-top : .3em;
         white-space: break-spaces;
         word-break : break-word;

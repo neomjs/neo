@@ -152,10 +152,11 @@
     --neo-color-background-track-hover      : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
     /* the handle is the opposite of the accent fill it rides on: paper on ink by day, ink on paper at night */
     --neo-color-background-handle           : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-950));
-    /* background: accent. The primary action is ink by day and paper at night; hover and active step one grade */
-    --neo-color-background-accent           : light-dark(var(--neo-palette-accent-900),  var(--neo-palette-accent-100));
-    --neo-color-background-accent-hover     : light-dark(var(--neo-palette-accent-800),  var(--neo-palette-accent-200));
-    --neo-color-background-accent-active    : light-dark(var(--neo-palette-accent-950),  var(--neo-palette-accent-300));
+    /* background: accent. The primary action is ink by day and paper at night. It rests one grade inside the scale's
+       end, so hover and active step away from the page: a step toward it reads as disabled (#23525) */
+    --neo-color-background-accent           : light-dark(var(--neo-palette-accent-800),  var(--neo-palette-accent-200));
+    --neo-color-background-accent-hover     : light-dark(var(--neo-palette-accent-900),  var(--neo-palette-accent-100));
+    --neo-color-background-accent-active    : light-dark(var(--neo-palette-accent-950),  var(--neo-palette-accent-50));
     --neo-color-background-accent-subtle    : light-dark(var(--neo-palette-accent-100),  var(--neo-palette-accent-900));
     /* background: the selected row, the pressed button; selected-strong marks the active cell inside a selected row or column. Default text stays on both */
     --neo-color-background-selected         : light-dark(var(--neo-palette-accent-200),  var(--neo-palette-accent-800));

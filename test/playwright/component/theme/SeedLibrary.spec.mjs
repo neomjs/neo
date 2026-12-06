@@ -111,6 +111,33 @@ async function ledgerRecord(page, lead) {
     return page.locator(`.seed-library-ledger .neo-grid-row[data-record-id="${id}"]`)
 }
 
+/**
+ * @summary The ancestor that cuts an element off below: one that clips its overflow, or the first scroll container
+ * whose range cannot reach the element's bottom.
+ * @param {import('@playwright/test').Locator} locator
+ * @returns {Promise<String|null>} The cutting ancestor's class name, `null` when the element can be shown whole
+ */
+async function cutOffBy(locator) {
+    return locator.evaluate(el => {
+        const {bottom} = el.getBoundingClientRect();
+
+        for (let node = el.parentElement; node; node = node.parentElement) {
+            const overflow = getComputedStyle(node).overflowY,
+                  box      = node.getBoundingClientRect();
+
+            if (overflow === 'auto' || overflow === 'scroll') {
+                return node.scrollHeight - node.scrollTop - node.clientHeight >= bottom - box.bottom - 1 ? null : node.className
+            }
+
+            if (overflow !== 'visible' && bottom > box.bottom + .5) {
+                return node.className
+            }
+        }
+
+        return null
+    })
+}
+
 for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
     test(`${scheme}: at rest only the cracks have hue, a mend turns them into seams and the deposit lands as the only green`, async ({page}) => {
         const pageErrors = [];
@@ -437,6 +464,19 @@ test.describe('at the cover camera\'s 960 × 540', () => {
         })
     }
 });
+
+// A slip with every error showing outgrows the desk: it runs past it and the page scrolls to it (#23525)
+for (const [width, height] of [[1440, 900], [960, 540]]) {
+    test(`at ${width} × ${height} a slip showing all six errors is never cut off`, async ({page}) => {
+        await page.setViewportSize({width, height});
+        await page.goto(app('light'));
+
+        await page.getByRole('button', {name: 'Deposit', exact: true}).click();
+        await expect.poll(() => failingFields(page)).toHaveLength(6);
+
+        expect(await cutOffBy(page.locator('.seed-library-slip'))).toBeNull()
+    })
+}
 
 for (const width of [390, 320]) {
     test(`at ${width}px the ledger drops its locks and scrolls whole, so a middle column reads in view`, async ({page}) => {
