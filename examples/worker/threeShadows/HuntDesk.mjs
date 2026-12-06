@@ -76,6 +76,7 @@ class HuntDesk extends Component {
         me.fit = overlap(actual, target)
         const percent = Math.floor(me.fit * 100),
             control   = (text, action, attrs = {}) => ({
+                id  : me.id + '-action-' + action,
                 tag : 'button',
                 type: 'button',
                 text,
@@ -105,6 +106,7 @@ class HuntDesk extends Component {
                 alt: 'Live shadow over the target, ' + percent + ' percent aligned'
             },
             {
+                id          : me.id + '-turns',
                 cls         : ['ts-hunt-turns'],
                 role        : 'group',
                 'aria-label': 'Turn the sculpture',
@@ -116,6 +118,7 @@ class HuntDesk extends Component {
                 ]
             },
             {
+                id : me.id + '-actions',
                 cls: ['ts-actions'],
                 cn : [
                     control(complete ? 'Play again' : 'Lock shadow', complete ? 'restart' : 'lock'),
@@ -128,7 +131,7 @@ class HuntDesk extends Component {
                 role: 'status',
                 text:
                     me.message ||
-                    (me.fit >= 0.96 ? 'In register. Lock this shadow.' : 'Drag or use the four turn controls.')
+                    (me.fit >= 0.96 ? 'Matched! Lock this shadow.' : 'Drag or use the four turn controls.')
             },
             {
                 tag                : 'button',

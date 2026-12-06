@@ -150,6 +150,7 @@ class Viewport extends BaseViewport {
         ]
         caption.update()
         const control = (label, action, pressed) => ({
+            id  : me.id+'-camera-'+action,
             tag : 'button',
             type: 'button',
             text: label,

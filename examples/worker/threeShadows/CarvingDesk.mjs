@@ -22,7 +22,8 @@ class CarvingDesk extends Component {
 
     /** @summary A native button keeps click, tap and keyboard activation on one path. */
     button(text, action, attrs = {}) {
-        return {tag: 'button', type: 'button', text, data: {shadowAction: action}, ...attrs}
+        const key = attrs.data?.index ?? action
+        return {id: this.id+'-control-'+key, tag: 'button', type: 'button', text, data: {shadowAction: action}, ...attrs}
     }
 
     /** @summary Renders a projected mask from occupied cells, always in reading order. */
@@ -53,6 +54,7 @@ class CarvingDesk extends Component {
         const proofs = directions.map((name, index) => {
             const incomplete = masks[index].some((row, y) => row !== model.projections[index][y])
             return {
+                id            : this.id+'-proof-'+index,
                 tag           : 'button',
                 type          : 'button',
                 cls           : ['ts-proof'],
@@ -68,7 +70,7 @@ class CarvingDesk extends Component {
         const desk = this.getVdomRoot()
         desk.cn = [
             {tag: 'h2', text: 'Shadow plates'},
-            {cls: ['ts-proofs'], cn: proofs},
+            {id:this.id+'-proofs', cls: ['ts-proofs'], cn: proofs},
             {
                 cls: ['ts-edit-head'],
                 cn : [
@@ -77,7 +79,7 @@ class CarvingDesk extends Component {
                 ]
             },
             {tag: 'p', cls: ['ts-help'], text: 'Toggle a square to recarve all three shadows.'},
-            {cls: ['ts-stencil'], role: 'group', 'aria-label': directions[axis] + ' stencil', cn: cells},
+            {id:this.id+'-stencil', cls: ['ts-stencil'], role: 'group', 'aria-label': directions[axis] + ' stencil', cn: cells},
             {
                 tag        : 'p',
                 cls        : ['ts-result'],
@@ -93,8 +95,8 @@ class CarvingDesk extends Component {
                       : 'The masks leave no solid.'
             },
             {
-                cls: ['ts-actions'],
-                cn : [
+                id: this.id+'-actions', cls: ['ts-actions'],
+                cn: [
                     this.button('Undo', 'undo', {disabled: !canUndo}),
                     this.button('Clear stencil', 'clear', {disabled: !masks[axis].some(Boolean)}),
                     this.button('Reset', 'reset')
