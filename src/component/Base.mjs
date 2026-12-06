@@ -1936,9 +1936,7 @@ class Component extends Abstract {
      */
     getTheme() {
         let me        = this,
-            component = me,
-            last      = me,
-            root;
+            component = me;
 
         while (component) {
             if (component.theme && component.ownsTheme !== false) {
@@ -1951,17 +1949,12 @@ class Component extends Abstract {
                 }
             }
 
-            last      = component;
             component = component.parent
         }
 
-        root = Neo.apps?.[me.windowId]?.mainView;
+        const root = Neo.apps?.[me.windowId]?.mainView;
 
-        if (root && root !== last && root.ownsBodySurface) {
-            return root.getTheme()
-        }
-
-        return getStartTheme(Neo.windowConfigs?.[me.windowId] || Neo.config)
+        return root !== me && root?.ownsBodySurface ? root.getTheme() : getStartTheme(Neo.windowConfigs?.[me.windowId] || Neo.config)
     }
 
     /**
