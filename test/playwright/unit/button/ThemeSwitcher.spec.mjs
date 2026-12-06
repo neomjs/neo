@@ -38,6 +38,16 @@ test.describe('ThemeSwitcher transition ownership', () => {
         Neo.config.prefersReducedMotion = reducedMotion
     });
 
+    test('a toggle shows its action as its text, and keeps it as its name when the text is off', () => {
+        expect(switcher.text).toBe('Switch to Neo Dark');
+        expect(switcher.ariaLabel).toBe('Switch to Neo Dark');
+
+        switcher.showText = false;
+
+        expect(switcher.text).toBeNull();
+        expect(switcher.ariaLabel).toBe('Switch to Neo Dark')
+    });
+
     test('applies the selected theme if the reveal cannot reach the window', async () => {
         const reveal = [];
         Neo.main.DomAccess = {
