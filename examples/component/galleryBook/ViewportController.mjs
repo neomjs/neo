@@ -727,7 +727,8 @@ class ViewportController extends ComponentController {
                     chapters  : configs.chapters || [],
                     cover     : configs.cover,
                     coverStyle: configs.coverStyle || 'cloth',
-                    pages     : configs.pages
+                    pages     : configs.pages,
+                    style     : {...book.style, '--neo-gallery-book-chapter-count': String(configs.chapters?.length ?? 0)}
                 });
 
                 book.pageId = configs.pageId ?? null

@@ -6,9 +6,7 @@
         border-style: solid;
     }
     .route_meta_center {
-        display: inline-block;
-        margin-left: auto;
-        margin-right: auto;
+        margin-inline: auto;
         width: 50%;
     }
 
@@ -21,9 +19,8 @@
         min-width: 150px;
         margin: 0px;
         border: 0px;
-        float: left;
         background-color: lightgreen;
-        margin-left: 5px;
+        margin-inline-start: 5px;
 
     }
 
@@ -36,9 +33,8 @@
         min-width: 150px;
         margin: 0px;
         border: 0px;
-        float: left;
         background-color: lightcoral;
-        margin-left: 50px;
+        margin-inline-start: 50px;
     }
 
 }

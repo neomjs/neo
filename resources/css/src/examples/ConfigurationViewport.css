@@ -223,7 +223,6 @@
             flex      : 1 1 auto !important;
             min-height: 110px !important;
             overflow-y: auto !important;
-            -webkit-overflow-scrolling: touch;
         }
 
         .neo-workbench-code-panel {

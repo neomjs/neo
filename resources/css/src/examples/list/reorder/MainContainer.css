@@ -36,7 +36,6 @@
 
     /* Read by screen readers, kept off screen */
     .neo-reorder-status {
-        clip       : rect(0 0 0 0);
         clip-path  : inset(50%);
         height     : 1px;
         overflow   : hidden;
@@ -134,8 +133,8 @@
     }
 
     .neo-reorder-place {
-        left    : 6px;
-        position: absolute;
-        top     : 6px;
+        inset-inline-start: 6px;
+        position          : absolute;
+        top               : 6px;
     }
 }
