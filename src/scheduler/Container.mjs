@@ -1357,6 +1357,7 @@ class Container extends GridContainer {
             if (barNode) {
                 me.configureEventDragPreview(zone, barNode, record)
             } else {
+                zone._neo23399PrevUseProxy = zone.useProxy;
                 zone.useProxy = false
             }
         }
