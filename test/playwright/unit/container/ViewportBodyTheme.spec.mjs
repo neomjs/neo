@@ -35,7 +35,6 @@ test.describe('Neo.container.Viewport — body-theme publication', () => {
         departed             = false,
         original             = null,
         originalDeparted     = undefined,
-        originalBodyThemes   = undefined,
         originalDeparture    = undefined,
         originalWindowThemes = undefined,
         rejectWith           = null,
@@ -51,9 +50,6 @@ test.describe('Neo.container.Viewport — body-theme publication', () => {
         originalDeparted     = Neo.currentWorker.isWindowDeparted;
         originalDeparture    = Neo.currentWorker.isDeparture;
         originalWindowThemes = Neo.currentWorker.getWindowThemes;
-        originalBodyThemes   = Neo.currentWorker.bodyThemes;
-        // Each test starts on a body nothing has published to
-        Neo.currentWorker.bodyThemes       = new Map();
         Neo.currentWorker.isWindowDeparted = () => departed;
         // The real predicate over the stubbed evidence: the site asks `isDeparture`, which reads both halves.
         Neo.currentWorker.isDeparture = WorkerBase.prototype.isDeparture;
@@ -86,8 +82,7 @@ test.describe('Neo.container.Viewport — body-theme publication', () => {
         Neo.main.DomAccess.setBodyCls      = original.setBodyCls;
         Neo.currentWorker.isWindowDeparted = originalDeparted;
         Neo.currentWorker.isDeparture      = originalDeparture;
-        Neo.currentWorker.getWindowThemes  = originalWindowThemes;
-        Neo.currentWorker.bodyThemes       = originalBodyThemes
+        Neo.currentWorker.getWindowThemes  = originalWindowThemes
     });
 
     /** @returns {String|null} the theme the last publication put on the body */
