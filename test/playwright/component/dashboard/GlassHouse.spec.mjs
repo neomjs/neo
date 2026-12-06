@@ -100,6 +100,57 @@ test.describe('The Glass House — A2UI 1.0 x Neural Link Studio', () => {
         expect(errors).toEqual([])
     });
 
+    test('escapes untrusted #session= A2UI action markup in the event tape as plain text', async ({page}) => {
+        const errors = [];
+
+        page.on('pageerror', err => errors.push(`pageerror: ${err.message}`));
+        page.on('console', msg => {
+            if (msg.type() === 'error') {
+                errors.push(`console.error: ${msg.text()}`)
+            }
+        });
+
+        const payload = JSON.stringify({
+            jsonl: [
+                JSON.stringify({version: '1.0', createSurface: {catalogId: 'https://a2ui.org/specification/v0_10/basic_catalog.json', root: 'root', surfaceId: 'ops'}}),
+                JSON.stringify({
+                    version         : '1.0',
+                    updateComponents: {
+                        surfaceId : 'ops',
+                        components: [
+                            {children: ['xss-btn'], component: 'Column', id: 'root'},
+                            {
+                                action   : {name: '<img class="tape-xss-probe" src=x onerror="window.__ghTapeXss=1">', target: '<b>ops</b>'},
+                                component: 'Button',
+                                id       : 'xss-btn',
+                                label    : 'Trigger Adversarial Action'
+                            }
+                        ]
+                    }
+                })
+            ].join('\n'),
+            meta   : null,
+            title  : 'XSS Escape Proof',
+            version: 1
+        });
+        const encoded = Buffer.from(payload, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+
+        await page.setViewportSize({height: 900, width: 1440});
+        await page.goto(`${APP_URL}?theme=neo-theme-neo-light#session=${encoded}`);
+
+        const triggerBtn = page.getByRole('button', {name: 'Trigger Adversarial Action'});
+        await expect(triggerBtn).toBeVisible({timeout: 15000});
+        await triggerBtn.click();
+
+        const tape = page.locator('.neo-example-glasshouse-tape');
+        await expect(tape).toContainText('<img class="tape-xss-probe" src=x onerror="window.__ghTapeXss=1">');
+        await expect(tape).toContainText('<b>ops</b>');
+        await expect(tape.locator('img.tape-xss-probe')).toHaveCount(0);
+        await expect(tape.locator('b')).toHaveCount(0);
+        expect(await page.evaluate(() => window.__ghTapeXss)).toBeUndefined();
+        expect(errors).toEqual([])
+    });
+
     test('tear-out route (?tearout=surface) boots cleanly as an empty render target', async ({page}) => {
         const errors = [];
 

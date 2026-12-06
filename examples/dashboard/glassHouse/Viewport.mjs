@@ -47,6 +47,13 @@ class Viewport extends BaseViewport {
     }
 
     /**
+     * Marks `?tearout=` render-target viewports so secondary tear-outs still bind to the primary studio window.
+     * @member {Boolean} isTearOutTarget=false
+     * @protected
+     */
+    isTearOutTarget = false
+
+    /**
      * @summary Propagates theme changes across all open tear-out windows of The Glass House.
      * @param {String} value
      * @param {String} oldValue
@@ -71,7 +78,8 @@ class Viewport extends BaseViewport {
         super.onConstructed();
 
         let me      = this,
-            sibling = ComponentManager.find({appName: me.appName, ntype: 'viewport'}).find(vp => vp !== me && !vp.isDestroyed),
+            sibling = ComponentManager.find({appName: me.appName, ntype: 'viewport'})
+                .find(vp => vp !== me && !vp.isDestroyed && !vp.isTearOutTarget),
             url     = await Neo.Main.getByPath({path: 'document.URL', windowId: me.windowId});
 
         if (me.isDestroyed) {
@@ -85,7 +93,13 @@ class Viewport extends BaseViewport {
         const parsedUrl = new URL(url);
 
         if (parsedUrl.searchParams.has('tearout')) {
+            me.isTearOutTarget = true;
             me.addCls('tear-out-target');
+
+            if (sibling?.controller && me.controller) {
+                me.controller.delegateTo = sibling.controller
+            }
+
             return
         }
 

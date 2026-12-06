@@ -77,6 +77,12 @@ class ViewportController extends Component {
     }
 
     /**
+     * Primary studio controller referenced by `?tearout=` windows so torn-out pane buttons still drive the live session.
+     * @member {Neo.examples.dashboard.glassHouse.ViewportController|null} delegateTo=null
+     * @protected
+     */
+    delegateTo = null
+    /**
      * Reference to the initial projected root component used to verify zero remounts (`===`).
      * @member {Neo.component.Base|null} initialRootRef=null
      * @protected
@@ -101,6 +107,12 @@ class ViewportController extends Component {
      */
     playing = false
     /**
+     * Monotonic playback token incremented on start/reset to cancel in-flight choreography loops cleanly.
+     * @member {Number} playToken=0
+     * @protected
+     */
+    playToken = 0
+    /**
      * Surface projector instance mounting into the `surface` dock pane.
      * @member {Neo.examples.dashboard.glassHouse.engine.SurfaceProjector|null} projector=null
      * @protected
@@ -113,11 +125,23 @@ class ViewportController extends Component {
      */
     remountCount = 0
     /**
+     * Monotonic session epoch incremented on reset so stale in-flight step awaits discard safely.
+     * @member {Number} sessionEpoch=0
+     * @protected
+     */
+    sessionEpoch = 0
+    /**
      * Index of the next choreography step to run.
      * @member {Number} stepIndex=0
      * @protected
      */
     stepIndex = 0
+    /**
+     * Guard preventing overlapping step execution on rapid button clicks.
+     * @member {Boolean} stepping=false
+     * @protected
+     */
+    stepping = false
     /**
      * Ordered multi-agent choreography steps.
      * @member {Object[]} steps=[]
@@ -126,7 +150,7 @@ class ViewportController extends Component {
     steps = []
 
     /**
-     * @summary Appends one formatted row to the live Possession & Locks event tape store.
+     * @summary Appends one HTML-escaped row to the live Possession & Locks event tape store.
      * @param {Object} entry
      * @param {String} entry.kind
      * @param {String} entry.text
@@ -140,15 +164,26 @@ class ViewportController extends Component {
             return
         }
 
-        const seq = ++this.logCounter;
+        const seq     = ++this.logCounter;
+        const rawLine = `#${String(seq).padStart(2, '0')} [${String(writer).toUpperCase()} · ${String(kind).toUpperCase()}] ${String(text ?? '')}`;
 
         tape.store.add({
             cls : [`neo-example-glasshouse-tape-${kind}`, `neo-example-glasshouse-writer-${writer}`],
             id  : `ev-${seq}`,
             kind,
-            text: `#${String(seq).padStart(2, '0')} [${writer.toUpperCase()} · ${kind.toUpperCase()}] ${text}`,
+            text: StringUtil.escapeHtml(rawLine),
             writer
         })
+    }
+
+    /**
+     * @summary Resolves the primary studio controller when a handler fires inside a torn-out pane window.
+     * @returns {Neo.examples.dashboard.glassHouse.ViewportController}
+     * @protected
+     */
+    resolveStudioController() {
+        let host = this.delegateTo;
+        return host && !host.isDestroyed ? host : this
     }
 
     /**
@@ -241,64 +276,84 @@ class ViewportController extends Component {
     async executeNextStep() {
         let me = this;
 
-        if (!me.kernel || me.stepIndex >= me.steps.length) {
+        if (me.stepping || !me.kernel || me.stepIndex >= me.steps.length) {
             return null
         }
 
-        const step   = me.steps[me.stepIndex++];
-        const result = await me.kernel.runStep(step);
+        const epoch = me.sessionEpoch;
+        const idx   = me.stepIndex;
+        const step  = me.steps[idx];
 
-        if (me.stepIndex === 1) {
-            me.initialRootRef = me.projector.getComponent('ops', 'root')
-        } else {
-            const currentRoot = me.projector.getComponent('ops', 'root');
-            if (me.initialRootRef && currentRoot && currentRoot !== me.initialRootRef) {
-                me.remountCount++
+        me.stepping = true;
+
+        try {
+            const result = await me.kernel.runStep(step);
+
+            if (me.isDestroyed || me.sessionEpoch !== epoch) {
+                return null
             }
+
+            me.stepIndex = idx + 1;
+
+            if (me.stepIndex === 1) {
+                me.initialRootRef = me.projector.getComponent('ops', 'root')
+            } else {
+                const currentRoot = me.projector.getComponent('ops', 'root');
+                if (me.initialRootRef && currentRoot && currentRoot !== me.initialRootRef) {
+                    me.remountCount++
+                }
+            }
+
+            let banner = StringUtil.escapeHtml(String(step.summary || ''));
+
+            if (step.kind === 'collision') {
+                banner = result.outcome.blocked
+                    ? `⛔ WriteGuard refused Gemini: <code>${StringUtil.escapeHtml(String(result.outcome.error || ''))}</code>`
+                    : 'Unexpected: overlapping write was not blocked';
+
+                me.appendTapeEntry({
+                    kind  : result.outcome.blocked ? 'denied' : 'rpc',
+                    text  : result.outcome.blocked ? result.outcome.error : 'Write admitted',
+                    writer: step.writerKey
+                })
+            } else if (step.kind === 'release-lock') {
+                me.appendTapeEntry({
+                    kind  : 'release',
+                    text  : `Released ${result.outcome.released} WriteGuard lease(s)`,
+                    writer: step.writerKey
+                })
+            } else if (step.kind === 'neural-link') {
+                me.appendTapeEntry({
+                    kind  : 'rpc',
+                    text  : `Committed tx '${step.txName}' (${step.ops.length} ops, lock ${step.releaseAfter ? 'released' : 'held'})`,
+                    writer: step.writerKey
+                })
+            } else {
+                me.appendTapeEntry({
+                    kind  : 'a2ui',
+                    text  : step.summary,
+                    writer: step.writerKey
+                })
+            }
+
+            await me.syncCockpit(banner, step.kind === 'collision' && result.outcome.blocked);
+            return result
+        } finally {
+            me.stepping = false
         }
-
-        let banner = step.summary;
-
-        if (step.kind === 'collision') {
-            banner = result.outcome.blocked
-                ? `⛔ WriteGuard refused Gemini: <code>${StringUtil.escapeHtml(String(result.outcome.error || ''))}</code>`
-                : 'Unexpected: overlapping write was not blocked';
-
-            me.appendTapeEntry({
-                kind  : result.outcome.blocked ? 'denied' : 'rpc',
-                text  : result.outcome.blocked ? result.outcome.error : 'Write admitted',
-                writer: step.writerKey
-            })
-        } else if (step.kind === 'release-lock') {
-            me.appendTapeEntry({
-                kind  : 'release',
-                text  : `Released ${result.outcome.released} WriteGuard lease(s)`,
-                writer: step.writerKey
-            })
-        } else if (step.kind === 'neural-link') {
-            me.appendTapeEntry({
-                kind  : 'rpc',
-                text  : `Committed tx '${step.txName}' (${step.ops.length} ops, lock ${step.releaseAfter ? 'released' : 'held'})`,
-                writer: step.writerKey
-            })
-        } else {
-            me.appendTapeEntry({
-                kind  : 'a2ui',
-                text  : step.summary,
-                writer: step.writerKey
-            })
-        }
-
-        await me.syncCockpit(banner, step.kind === 'collision' && result.outcome.blocked);
-        return result
     }
 
     /**
      * @summary Applies the JSONL stream currently in the Stream & Export editor in place.
      */
     async onApplyJsonl() {
-        let me     = this,
-            editor = me.getPaneControl('stream', 'jsonl-editor'),
+        let me = this.resolveStudioController();
+
+        if (me !== this) {
+            return me.onApplyJsonl()
+        }
+
+        let editor = me.getPaneControl('stream', 'jsonl-editor'),
             status = me.getPaneControl('stream', 'stream-status'),
             raw    = editor?.value || '';
 
@@ -331,8 +386,13 @@ class ViewportController extends Component {
      * @summary Compiles the live projected surface into standalone `Neo.setupClass` ESM source.
      */
     onExportModule() {
-        let me       = this,
-            output   = me.getPaneControl('stream', 'export-output'),
+        let me = this.resolveStudioController();
+
+        if (me !== this) {
+            return me.onExportModule()
+        }
+
+        let output   = me.getPaneControl('stream', 'export-output'),
             status   = me.getPaneControl('stream', 'stream-status'),
             snapshot = me.projector?.getSurfaceSnapshot('ops');
 
@@ -353,7 +413,8 @@ class ViewportController extends Component {
      * @summary Loads the malformed JSONL diagnostic test preset into the Stream editor.
      */
     onLoadMalformedPreset() {
-        const editor = this.getPaneControl('stream', 'jsonl-editor');
+        const me     = this.resolveStudioController();
+        const editor = me.getPaneControl('stream', 'jsonl-editor');
         editor && (editor.value = MALFORMED_JSONL)
     }
 
@@ -361,7 +422,8 @@ class ViewportController extends Component {
      * @summary Loads the default incremental A2UI 1.0 patch preset into the Stream editor.
      */
     onLoadTelemetryPreset() {
-        const editor = this.getPaneControl('stream', 'jsonl-editor');
+        const me     = this.resolveStudioController();
+        const editor = me.getPaneControl('stream', 'jsonl-editor');
         editor && (editor.value = DEFAULT_PATCH_JSONL)
     }
 
@@ -369,7 +431,8 @@ class ViewportController extends Component {
      * @summary Loads the A2UI v0.8 compatibility envelope preset into the Stream editor.
      */
     onLoadV08Preset() {
-        const editor = this.getPaneControl('stream', 'jsonl-editor');
+        const me     = this.resolveStudioController();
+        const editor = me.getPaneControl('stream', 'jsonl-editor');
         editor && (editor.value = V08_COMPAT_JSONL)
     }
 
@@ -377,9 +440,13 @@ class ViewportController extends Component {
      * @summary Plays all remaining multi-agent choreography steps sequentially with visible pacing.
      */
     async onPlayChoreography() {
-        let me = this;
+        let me = this.resolveStudioController();
 
-        if (me.playing || !me.kernel) {
+        if (me !== this) {
+            return me.onPlayChoreography()
+        }
+
+        if (me.playing || me.stepping || !me.kernel) {
             return
         }
 
@@ -387,17 +454,26 @@ class ViewportController extends Component {
             await me.onResetSession()
         }
 
+        const token = ++me.playToken;
+
         me.playing = true;
 
         try {
-            while (me.stepIndex < me.steps.length && !me.isDestroyed) {
+            while (me.playToken === token && me.stepIndex < me.steps.length && !me.isDestroyed) {
                 await me.executeNextStep();
+
+                if (me.playToken !== token || me.isDestroyed) {
+                    break
+                }
+
                 if (me.stepIndex < me.steps.length) {
                     await me.timeout(380)
                 }
             }
         } finally {
-            me.playing = false
+            if (me.playToken === token) {
+                me.playing = false
+            }
         }
     }
 
@@ -405,7 +481,11 @@ class ViewportController extends Component {
      * @summary Redoes Gemini's latest undone Neural Link transaction via `TransactionService`.
      */
     async onRedoGemini() {
-        let me = this;
+        let me = this.resolveStudioController();
+
+        if (me !== this) {
+            return me.onRedoGemini()
+        }
 
         if (!me.kernel) {
             return
@@ -426,8 +506,13 @@ class ViewportController extends Component {
      * @summary Releases all active `WriteGuard` leases across writers.
      */
     async onReleaseLocks() {
-        let me       = this,
-            released = me.kernel?.releaseAllLocks() || 0;
+        let me = this.resolveStudioController();
+
+        if (me !== this) {
+            return me.onReleaseLocks()
+        }
+
+        const released = me.kernel?.releaseAllLocks() || 0;
 
         me.appendTapeEntry({
             kind  : 'release',
@@ -439,15 +524,25 @@ class ViewportController extends Component {
     }
 
     /**
-     * @summary Resets locks, transaction stacks, event tape, and re-projects the initial surface.
+     * @summary Cancels any running playback, resets locks, transaction stacks, event tape, and re-projects the initial surface.
      */
     async onResetSession() {
-        let me   = this,
-            tape = me.getPaneControl('inspector', 'event-tape');
+        let me = this.resolveStudioController();
+
+        if (me !== this) {
+            return me.onResetSession()
+        }
+
+        let tape = me.getPaneControl('inspector', 'event-tape');
 
         if (!me.kernel || !me.projector) {
             return
         }
+
+        me.playToken++;
+        me.sessionEpoch++;
+        me.playing  = false;
+        me.stepping = false;
 
         me.kernel.releaseAllLocks();
         Object.values(PossessionScenario.WRITERS).forEach(({agentId, sessionId}) => {
@@ -469,8 +564,13 @@ class ViewportController extends Component {
      * @summary Encodes the active JSONL stream into a portable `#session=...` URL hash.
      */
     onShareUrl() {
-        let me     = this,
-            editor = me.getPaneControl('stream', 'jsonl-editor'),
+        let me = this.resolveStudioController();
+
+        if (me !== this) {
+            return me.onShareUrl()
+        }
+
+        let editor = me.getPaneControl('stream', 'jsonl-editor'),
             output = me.getPaneControl('stream', 'export-output'),
             status = me.getPaneControl('stream', 'stream-status'),
             jsonl  = editor?.value || DEFAULT_PATCH_JSONL;
@@ -486,11 +586,17 @@ class ViewportController extends Component {
      * @summary Advances the multi-agent possession choreography by exactly one deterministic step.
      */
     async onStepNext() {
-        if (this.playing) {
+        let me = this.resolveStudioController();
+
+        if (me !== this) {
+            return me.onStepNext()
+        }
+
+        if (me.playing || me.stepping) {
             return
         }
 
-        await this.executeNextStep()
+        await me.executeNextStep()
     }
 
     /**
@@ -504,7 +610,11 @@ class ViewportController extends Component {
      * @summary Undoes Gemini's latest committed Neural Link transaction via `TransactionService`.
      */
     async onUndoGemini() {
-        let me = this;
+        let me = this.resolveStudioController();
+
+        if (me !== this) {
+            return me.onUndoGemini()
+        }
 
         if (!me.kernel) {
             return
@@ -525,7 +635,11 @@ class ViewportController extends Component {
      * @summary Undoes GPT's latest committed Neural Link transaction via `TransactionService`.
      */
     async onUndoGpt() {
-        let me = this;
+        let me = this.resolveStudioController();
+
+        if (me !== this) {
+            return me.onUndoGpt()
+        }
 
         if (!me.kernel) {
             return

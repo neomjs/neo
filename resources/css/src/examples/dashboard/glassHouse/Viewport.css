@@ -67,8 +67,9 @@
 }
 
 .neo-example-glasshouse-pill-alert {
-    border-color: #d97706;
-    color       : #f59e0b;
+    background  : var(--neo-color-background-warning-subtle);
+    border-color: var(--neo-color-border-warning);
+    color       : var(--neo-color-text-warning);
 }
 
 .neo-example-glasshouse-surface-host {
@@ -184,16 +185,19 @@
         }
 
         .gh-grid-state-success {
-            color: #10a37f;
+            color: var(--neo-color-text-success);
         }
 
         .gh-grid-state-info {
-            color: #3b82f6;
+            color: var(--neo-color-text-info);
         }
 
-        .gh-grid-state-alert,
+        .gh-grid-state-alert {
+            color: var(--neo-color-text-warning);
+        }
+
         .gh-grid-state-error {
-            color: #e5484d;
+            color: var(--neo-color-text-danger);
         }
     }
 }
@@ -240,14 +244,14 @@
     }
 
     &.is-locked {
-        border-color: #d97706;
-        box-shadow  : 0 0 0 1px #d97706;
+        border-color: var(--neo-color-border-warning);
+        box-shadow  : 0 0 0 1px var(--neo-color-border-warning);
     }
 }
 
-.neo-example-glasshouse-card-claude {border-top: 3px solid #f07040;}
-.neo-example-glasshouse-card-gpt    {border-top: 3px solid #10a37f;}
-.neo-example-glasshouse-card-gemini {border-top: 3px solid #4285f4;}
+.neo-example-glasshouse-card-claude {border-top: 3px solid var(--neo-color-border-warning);}
+.neo-example-glasshouse-card-gpt    {border-top: 3px solid var(--neo-color-border-success);}
+.neo-example-glasshouse-card-gemini {border-top: 3px solid var(--neo-color-border-accent);}
 
 .neo-example-glasshouse-lock-banner,
 .neo-example-glasshouse-stream-status {
@@ -270,8 +274,8 @@
 }
 
 .neo-example-glasshouse-lock-denied {
-    background  : rgba(229, 72, 77, 0.14);
-    border-color: #e5484d;
+    background  : var(--neo-color-background-danger-subtle);
+    border-color: var(--neo-color-border-danger);
 }
 
 .neo-example-glasshouse-tx-bar,
@@ -302,8 +306,8 @@
 }
 
 .neo-example-glasshouse-tape-denied {
-    background : rgba(229, 72, 77, 0.2);
-    color      : var(--neo-dashboard-example-color);
+    background : var(--neo-color-background-danger-subtle);
+    color      : var(--neo-color-text-danger);
     font-weight: 600;
 }
 
