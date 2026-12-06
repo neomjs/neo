@@ -24,14 +24,40 @@ const
 export function generateExample(className, targetCwd=cwd) {
     let ns = className.split('.');
     ns.splice(0, 1); //remove Neo namespace
+
     let componentPath = ns.join('/'),
         folderPath    = componentPath.toLowerCase();
+
     const
         componentChunk = ns.join('.'),
         examplesPrefix = '../'.repeat(ns.length),
         rootPrefix     = '../'.repeat(ns.length + 1),
         name           = ns.pop();
+
     let classFolder = path.join(targetCwd, 'examples', `/${folderPath}`);
+
+    const files = [
+        'app.mjs',
+        'index.html',
+        'neo-config.json',
+        'MainContainer.mjs'
+    ];
+
+    const collisions = [];
+
+    for (const file of files) {
+        const filePath = path.join(classFolder, file);
+
+        if (fs.existsSync(filePath)) {
+            collisions.push(filePath);
+        }
+    }
+
+    if (collisions.length > 0) {
+        throw new Error(
+            `Cannot generate example. Existing files:\n${collisions.join('\n')}`
+        );
+    }
 
     if (!fs.existsSync(classFolder)) {
         fs.mkdirpSync(classFolder, {recursive: true});
@@ -44,7 +70,6 @@ export function generateExample(className, targetCwd=cwd) {
 
     return classFolder
 }
-
 if (isEntryModule(import.meta.url)) {
     program
         .version(packageJson.version)
