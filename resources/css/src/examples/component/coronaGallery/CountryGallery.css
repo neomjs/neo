@@ -1,5 +1,5 @@
 .neo-align-right {
-    text-align: right;
+    text-align: end;
 }
 
 .neo-content-down {
@@ -30,16 +30,16 @@
 
 .neo-country-gallery {
     color     : #000;
-    text-align: left;
+    text-align: start;
 
     .neo-content-table {
         white-space: nowrap;
     }
 
     .neo-flag {
-        height      : 40px;
-        margin-right: 10px;
-        width       : 40px;
+        height           : 40px;
+        margin-inline-end: 10px;
+        width            : 40px;
     }
 
     .neo-selected {
@@ -59,12 +59,12 @@
     }
 
     .neo-country-gallery-item {
-        background-color       : #fff;
-        border-top             : 1px solid rgba(0,0,0,.1);
-        border-top-left-radius : 10px;
-        border-top-right-radius: 10px;
-        padding                : 20px;
-        user-select            : none;
+        background-color         : #fff;
+        border-start-end-radius  : 10px;
+        border-start-start-radius: 10px;
+        border-top               : 1px solid rgba(0,0,0,.1);
+        padding                  : 20px;
+        user-select              : none;
 
         .neo-item-header {
             align-items  : center;
@@ -77,7 +77,7 @@
     .neo-gallery-item {
         &.neo-reflection {
             .neo-item-wrapper {
-                -webkit-box-reflect: below 6px -webkit-gradient(linear, left top, left bottom, from(transparent), color-stop(0.1, transparent), to(rgba(0, 0, 0, 0.5)));
+                -webkit-box-reflect: below 6px linear-gradient(to bottom, transparent 0%, transparent 10%, rgba(0, 0, 0, 0.5) 100%);
                 transform-style    : flat;
             }
 

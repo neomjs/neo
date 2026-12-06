@@ -7,8 +7,15 @@
         margin: 0 0 1rem;
     }
 
+    .preview-link {
+        align-items: center;
+        display    : flex;
+        flex-wrap  : wrap;
+    }
+
     .preview-link h1 {
         color        : #000;
+        flex         : 0 0 100%;
         font-size    : 1.5rem!important;
         font-weight  : 600!important;
         margin-bottom: 3px;
@@ -16,6 +23,7 @@
 
     .preview-link p {
         color        : #666;
+        flex         : 0 0 100%;
         font-size    : 1rem;
         font-weight  : 300;
         line-height  : 1.3rem;
@@ -31,9 +39,9 @@
     }
 
     .preview-link ul {
-        float         : right;
-        max-width     : 50%;
-        vertical-align: top;
+        margin-inline-start: auto;
+        max-width          : 50%;
+        vertical-align     : top;
 
         li {
             font-size     : .8rem!important;
