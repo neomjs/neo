@@ -97,6 +97,93 @@ test.describe('Standalone GalleryBook example', () => {
         }
     });
 
+    test.describe('Short-window book navigation', () => {
+        for (const [width, height] of [[960, 540], [844, 390]]) {
+            test(`Previous, Next and Contents are reachable by mouse wheel at ${width} × ${height}`, async ({page}) => {
+                await page.setViewportSize({width, height});
+                await page.emulateMedia({reducedMotion: 'reduce'});
+                await page.goto(route + '?edition=working-light&page=contents');
+
+                const nav      = page.getByRole('navigation', {name: 'Book navigation'}),
+                      previous = nav.getByRole('button', {name: 'Previous'}),
+                      next     = nav.getByRole('button', {name: 'Next'}),
+                      contents = nav.getByRole('button', {name: 'Contents'});
+
+                await expect(page.locator('.neo-book-contents-page')).toBeVisible();
+                await expect(nav).toBeVisible();
+
+                // Roll a mouse wheel over the non-scrolling left half of the spread to bring the bar into view.
+                const stageBox = await page.locator('.neo-book-stage').boundingBox();
+                await page.mouse.move(stageBox.x + stageBox.width * 0.25, Math.min(height - 24, stageBox.y + stageBox.height * 0.5));
+                await page.mouse.wheel(0, 600);
+
+                for (const button of [previous, next, contents]) {
+                    await expect(button).toBeInViewport({ratio: 0.99})
+                }
+
+                await next.click();
+                await expect(page).toHaveURL(/[?&]page=shoreline-light(?:&|$)/)
+            })
+        }
+    });
+
+    test.describe('Short-window book navigation (touch)', () => {
+        test.use({hasTouch: true, isMobile: true});
+
+        for (const [width, height] of [[960, 540], [844, 390]]) {
+            test(`Previous, Next and Contents are reachable by touch drag at ${width} × ${height}`, async ({page}) => {
+                await page.setViewportSize({width, height});
+                await page.emulateMedia({reducedMotion: 'reduce'});
+                await page.goto(route + '?edition=working-light&page=contents');
+
+                const nav      = page.getByRole('navigation', {name: 'Book navigation'}),
+                      previous = nav.getByRole('button', {name: 'Previous'}),
+                      next     = nav.getByRole('button', {name: 'Next'}),
+                      contents = nav.getByRole('button', {name: 'Contents'}),
+                      stage    = page.locator('.neo-book-stage');
+
+                await expect(page.locator('.neo-book-contents-page')).toBeVisible();
+                await expect(nav).toBeVisible();
+                await expect.poll(() => stage.evaluate(node => {
+                    const gesture = Neo.main.addon.Gesture;
+                    if (!gesture || node.clientHeight < 100) return false;
+                    const sequence = gesture.createSequence({
+                        composedPath: () => [node], isTrusted: false, target: node, timeStamp: performance.now(), type: 'touchstart'
+                    }, 'touch');
+                    return sequence.claims.get('pan')?.node === node
+                })).toBe(true);
+
+                const cdp   = await page.context().newCDPSession(page),
+                      rect  = await stage.boundingBox(),
+                      x     = Math.round(rect.x + rect.width * 0.25),
+                      y0    = Math.round(Math.min(height - 24, rect.y + rect.height - 24)),
+                      span  = Math.max(120, y0 - 24),
+                      touch = (type, px, py) => cdp.send('Input.dispatchTouchEvent', {
+                          type, touchPoints: type === 'touchEnd' ? [] : [{x: px, y: py}]
+                      });
+
+                try {
+                    for (let pass = 0; pass < 2; pass++) {
+                        await touch('touchStart', x, y0);
+                        for (let step = 1; step <= 12; step++) {
+                            await touch('touchMove', x, Math.round(y0 - (span * step) / 12))
+                        }
+                        await touch('touchEnd')
+                    }
+                } finally {
+                    await cdp.detach()
+                }
+
+                for (const button of [previous, next, contents]) {
+                    await expect(button).toBeInViewport({ratio: 0.99})
+                }
+
+                await next.tap();
+                await expect(page).toHaveURL(/[?&]page=shoreline-light(?:&|$)/)
+            })
+        }
+    });
+
     test('opens Preview 01 cover by default, navigates via controls and Contents, and keeps history duplicate-free', async ({page}) => {
         await page.emulateMedia({reducedMotion: 'reduce'});
         await page.setViewportSize({width: 1280, height: 860});
