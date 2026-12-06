@@ -5,14 +5,12 @@
 
     .center {
         display: inline-block;
-        margin-left: auto;
-        margin-right: auto;
+        margin-inline: auto;
         width: 50%;
     }
 
     .centerPanel {
-        margin-left: auto;
-        margin-right: auto;
+        margin-inline: auto;
         width: auto;
         min-height: 50px;
     }
@@ -35,8 +33,7 @@
         height: 50px;
         min-width: 150px;
         border: none;
-        margin-left: 10px;
-        float: left;
+        margin-inline-start: 10px;
 
         .neo-button-text {
             color: #535353;
@@ -52,8 +49,8 @@
     .route_button_selected {
         border-bottom: 1px;
         border-bottom-style: solid;
-        border-bottom-left-radius: 0;
-        border-bottom-right-radius: 0;
+        border-end-start-radius: 0;
+        border-end-end-radius: 0;
     }
 
 

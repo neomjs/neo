@@ -297,7 +297,7 @@ class SortZone extends BaseSortZone {
             mounted() {
                 Neo.main.DomAccess.scrollTo({
                     id      : viewId,
-                    value   : grid.view.scrollTop,
+                    value   : grid.view.scrollTop - grid.view.pageOffset,
                     windowId: me.windowId
                 });
 

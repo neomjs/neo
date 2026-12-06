@@ -51,12 +51,6 @@ class ScrollManager extends Base {
          */
         scrollLeft_: 0,
         /**
-         * @member {Number} scrollTop_=0
-         * @protected
-         * @reactive
-         */
-        scrollTop_: 0,
-        /**
          * @member {String|null} windowId_=null
          * @protected
          * @reactive
@@ -210,11 +204,11 @@ class ScrollManager extends Base {
                 container.headerToolbar && (container.headerToolbar.scrollLeft = gridScrollLeft);
             }
 
-            me.scrollTop = container.view.reconcileScrollTop(target.scrollTop ?? scrollTop, target.data?.scrollEpoch);
+            container.view.scrollTop = container.view.reconcileScrollTop(target.scrollTop ?? scrollTop, target.data?.scrollEpoch);
 
             let startedScrolling = !container.body.isScrolling;
 
-            me.#setBodyScrolling(true);
+            me.setBodyScrolling(true);
 
             if (startedScrolling && me.rowHoverSync) {
                 me.suspendGridRowHoverSyncAddon();
@@ -234,7 +228,7 @@ class ScrollManager extends Base {
 
             let startedScrolling = !container.body.isScrolling;
 
-            me.#setBodyScrolling(true);
+            me.setBodyScrolling(true);
 
             if (startedScrolling && me.rowHoverSync) {
                 me.suspendGridRowHoverSyncAddon();
@@ -251,7 +245,7 @@ class ScrollManager extends Base {
     onScrollEnd() {
         let me = this;
 
-        me.#setBodyScrolling(false);
+        me.setBodyScrolling(false);
 
         me.syncGridBody();
 
@@ -264,9 +258,9 @@ class ScrollManager extends Base {
      * Updates `isScrolling` on every grid body silently via {@link Neo.grid.View#setBodiesScrolling}
      * so `neo-is-scrolling` ships inside the immediately following `View#syncBodies` transaction.
      * @param {Boolean} isScrolling
-     * @private
+     * @protected
      */
-    #setBodyScrolling(isScrolling) {
+    setBodyScrolling(isScrolling) {
         this.gridContainer.view?.setBodiesScrolling(isScrolling)
     }
 
@@ -310,7 +304,9 @@ class ScrollManager extends Base {
      * @protected
      */
     syncGridBody() {
-        this.gridContainer.syncBodies(this.scrollTop)
+        let {view} = this.gridContainer;
+
+        view?.syncBodies(view.scrollTop)
     }
 
     /**
@@ -507,8 +503,7 @@ class ScrollManager extends Base {
     toJSON() {
         return {
             ...super.toJSON(),
-            scrollLeft: this.scrollLeft,
-            scrollTop: this.scrollTop
+            scrollLeft: this.scrollLeft
         }
     }
 }

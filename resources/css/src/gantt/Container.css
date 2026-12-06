@@ -139,6 +139,47 @@
         }
     }
 
+    /* The pointer target of a link: wider than its arrow and transparent until the link is hovered or selected */
+    .neo-gantt-dependency-hit {
+        cursor        : pointer;
+        fill          : none;
+        pointer-events: stroke;
+        stroke        : transparent;
+        stroke-width  : 8px;
+
+        &:hover {
+            stroke: color-mix(in srgb, var(--neo-gantt-arrow-color) 20%, transparent);
+        }
+
+        &.neo-selected {
+            stroke: color-mix(in srgb, var(--neo-gantt-arrow-color) 35%, transparent);
+        }
+    }
+
+    /* A hovered bar keeps its finish dot, and a drawn or dragged link its targets: the links stand aside. Without
+       hover, a hit path already leaves out the stretch of its route at a finish, where the dot stands */
+    &:has(.neo-timeline-bar:hover),
+    &.neo-gantt-link-drawing,
+    &.neo-is-dragging {
+        .neo-gantt-dependency-hit { pointer-events: none; }
+    }
+
+    /* A route crossing the label passes behind it. The text takes its direction from its own first letter, so
+       `+2d` keeps its sign in front on a right-to-left page */
+    .neo-gantt-dependency-lag {
+        background  : color-mix(in srgb, var(--neo-grid-cell-background-color, Canvas) 90%, transparent);
+        color       : var(--neo-gantt-label-color, CanvasText);
+        font-size   : 11px;
+        line-height : 1;
+        position    : absolute;
+        transform   : translateY(calc(-100% - 3px));
+        unicode-bidi: plaintext;
+        white-space : nowrap;
+
+        /* Beside a link that rises to the bottom of its target */
+        &.neo-below { transform: translateY(3px); }
+    }
+
     .neo-gantt-dependency-arrowhead {
         fill: var(--neo-gantt-arrow-color);
 

@@ -407,6 +407,7 @@
  "Neo.grid.HorizontalScrollbar": "Neo.component.Base",
  "Neo.grid.Row": "Neo.component.Base",
  "Neo.grid.RowGeometry": "Neo.core.Base",
+ "Neo.grid.RowScroll": "Neo.grid.ScrollPages",
  "Neo.grid.ScrollManager": "Neo.core.Base",
  "Neo.grid.ScrollPages": "Neo.core.Base",
  "Neo.grid.SearchToolbar": "Neo.toolbar.Base",
