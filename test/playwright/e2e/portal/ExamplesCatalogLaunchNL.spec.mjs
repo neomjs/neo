@@ -216,8 +216,7 @@ test.describe('Portal examples builds, card layout and live launch', () => {
                     expect(state.moreInCover).toBe(true);
                     expect(state.moreRatio).toBeLessThanOrEqual(0.4 + 0.01);
                     expect(state.scope && state.source && state.title).toBe(true);
-                    await expect(issues.locator('.portal-example-scope')).toContainText('public issue snapshot');
-                    await issues.screenshot({path: testInfo.outputPath(`issues-card-open-${viewport.width}.png`)})
+                    await expect(issues.locator('.portal-example-scope')).toContainText('public issue snapshot')
                 } else {
                     // Single-column (< 704 px list width, including 844 px sidebar 1-col and phones): selected details open in-flow below the footer.
                     await issues.locator('.preview-image-wrap').click({position: {x: 24, y: 20}});
@@ -225,14 +224,16 @@ test.describe('Portal examples builds, card layout and live launch', () => {
                     await expect.poll(async () => {
                         const s = await opened();
                         return s.moreBelow && s.action && s.scope && s.source && s.title && s.height > restHeight
-                    }).toBe(true);
-                    await issues.screenshot({path: testInfo.outputPath(`issues-card-open-${viewport.width}.png`)})
+                    }).toBe(true)
                 }
 
                 // A stable string identity also survives the lazy-cover path when scrolled into view.
                 const tableLink = overview.getByRole('link', {name: 'When to Use a Table', exact: true});
                 await tableLink.scrollIntoViewIfNeeded();
-                await expect(tableLink).toBeVisible()
+                await expect(tableLink).toBeVisible();
+
+                // Last on purpose: on CI the capture can resize an 844 px viewport for a moment, and the default device filter then re-renders this list.
+                await issues.screenshot({path: testInfo.outputPath(`issues-card-open-${viewport.width}.png`)})
             })
         }
     }
