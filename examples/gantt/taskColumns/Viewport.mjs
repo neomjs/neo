@@ -1,3 +1,4 @@
+import AddColumnButton from '../../../src/gantt/AddColumnButton.mjs';
 import DependencyStore from '../../../src/gantt/DependencyStore.mjs';
 import Gantt           from '../../../src/gantt/Container.mjs';
 import Label           from '../../../src/component/Label.mjs';
@@ -97,6 +98,7 @@ class TaskColumnsViewport extends Viewport {
                 {module: Label, cls: ['tc-title'],    text: 'Festival production plan'},
                 {module: Label, cls: ['tc-subtitle'], text: 'Ten weeks · five phases · progress on 17 May · UTC'},
                 '->',
+                {module: AddColumnButton, gantt: 'gantt', reference: 'add-column-button'},
                 {module: ThemeSwitcher}
             ]
         }, {
@@ -106,8 +108,7 @@ class TaskColumnsViewport extends Viewport {
             rowHeight      : 36,
             store          : {module: TaskStore,       model: TaskModel, data: this.buildTasks()},
             dependencyStore: {module: DependencyStore, data: this.buildDependencies()},
-            // The last header's + adds the start column, in the table's own format
-            addColumnControl: true,
+            // The toolbar's Add column menu adds the start column, in the table's own format
             addableColumns  : {
                 endDate    : null,
                 percentDone: null,

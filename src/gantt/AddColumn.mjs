@@ -1,23 +1,19 @@
+import AddColumnButton from './AddColumnButton.mjs';
 import Base            from '../core/Base.mjs';
 import TimeAxisHeader  from '../timeline/TimeAxisHeader.mjs';
-import AddColumnButton from './AddColumnButton.mjs';
+import Toolbar         from '../toolbar/Base.mjs';
 
 /**
- * @summary Gives a Gantt container an opt-in header cell that adds task columns while the chart runs.
+ * @summary Gives a Gantt container an opt-in chrome toolbar and API to add task columns while the chart runs.
  *
- * With {@link #addColumnControl} on, a last task header ({@link Neo.gantt.AddColumnButton}) lists the
- * {@link #addableColumns} the chart does not show. A pick appends that column to `taskColumns` through
- * {@link #addTaskColumn}, keeping the displayed order and the widths the user dragged.
+ * With {@link #addColumnControl} on, a compact toolbar outside `ariaWrapper` hosts a labelled
+ * {@link Neo.gantt.AddColumnButton} listing the {@link #addableColumns} the chart does not show yet, without
+ * adding any synthetic body column. Applications that already have a toolbar can leave {@link #addColumnControl}
+ * off and place {@link Neo.gantt.AddColumnButton} directly in their own toolbar bound via `gantt`.
  * @class Neo.gantt.AddColumn
  * @extends Neo.core.Base
  */
 class AddColumn extends Base {
-    /**
-     * The `dataField` of the add-column cell, which no task record carries.
-     * @member {String} addColumnField='neoAddColumn'
-     * @static
-     */
-    static addColumnField = 'neoAddColumn'
     /**
      * The columns the control offers unless {@link #addableColumns} rewords or drops them.
      * @member {Object} defaultColumns
@@ -30,6 +26,7 @@ class AddColumn extends Base {
     }
     /**
      * @member {Object} defaultLabels
+     * @static
      */
     static defaultLabels = {
         addColumn      : 'Add column',
@@ -51,26 +48,31 @@ class AddColumn extends Base {
          */
         addableColumns_: null,
         /**
-         * Adds a last header cell after the task columns. Its menu lists the {@link #addableColumns} the chart
-         * does not show yet.
+         * Mounts an opt-in chrome toolbar outside `ariaWrapper` with a labelled {@link Neo.gantt.AddColumnButton}.
+         * Toggling it adds or removes only that toolbar without touching `columns`, `aria-colcount`, or body cells.
          * @member {Boolean} addColumnControl_=false
          * @reactive
          */
-        addColumnControl_: false
+        addColumnControl_: false,
+        /**
+         * Standalone chrome toolbar managed by {@link #addColumnControl}, mounted outside `ariaWrapper`.
+         * @member {Neo.toolbar.Base|null} addColumnToolbar=null
+         * @protected
+         */
+        addColumnToolbar: null
     }
 
     /**
      * @summary Appends one of the {@link #addableColumns} to `taskColumns`, keeping what the user changed.
      * @description The new array lists the task columns in their displayed order, so a header drag survives, and
-     * carries the width a header resize left on its button, which the descriptor does not hold. The add-column
-     * header takes focus again once the columns are rebuilt.
+     * carries the width a header resize left on its button, which the descriptor does not hold.
      * @param {String} key A key of {@link #addableColumns}
      * @returns {Boolean} false for an unknown key or a column already shown
      */
     addTaskColumn(key) {
-        const
-            me              = this,
-            column          = me.getAddableColumns()[key],
+        let me              = this,
+            addable         = me.getAddableColumns(),
+            column          = Object.hasOwn(addable, key) ? addable[key] : null,
             {headerWrapper} = me,
             taskColumns     = me.taskColumns || [],
             byField         = new Map(taskColumns.map(col => [col.dataField, col])),
@@ -80,29 +82,35 @@ class AddColumn extends Base {
         if (!column) return false;
 
         me.taskColumns = [...ordered.map(col => {
-            const button = col.dataField && headerWrapper?.getButton(col.dataField);
+            let button = col.dataField && headerWrapper?.getButton(col.dataField);
 
             if (button?.flex === 'none' && Neo.isNumber(button.width)) {
-                const {flex, ...rest} = col;
+                let {flex, ...rest} = col;
                 return {...rest, width: button.width}
             }
 
             return col
         }), {...column}];
 
-        me.timeout(50).then(() => headerWrapper?.getButton(AddColumn.addColumnField)?.focus());
+        let lockPolicy = me.getPlugin?.('grid-responsive-lock-policy');
+
+        if (Number.isFinite(lockPolicy?.activeMaxWidth)) {
+            lockPolicy.apply(lockPolicy.activeMaxWidth)
+        }
 
         return true
     }
 
     /**
-     * @summary Rebuilds the columns to add or drop the add-column cell.
+     * @summary Mounts or removes the standalone add-column chrome toolbar without rebuilding columns.
      * @param {Boolean} value
      * @param {Boolean} oldValue
      * @protected
      */
     afterSetAddColumnControl(value, oldValue) {
-        if (oldValue !== undefined && this.configsApplied && this._columns) this.createColumns(null, this._columns)
+        if (oldValue !== undefined && this.isConstructed) {
+            this.syncAddColumnControl()
+        }
     }
 
     /**
@@ -111,30 +119,10 @@ class AddColumn extends Base {
      * @returns {Object} The descriptors by key
      */
     getAddableColumns() {
-        const shown = new Set((this.columns?.items || []).map(col => col.dataField));
+        let shown = new Set((this.columns?.items || []).map(col => col.dataField));
 
         return Object.fromEntries(Object.entries({...AddColumn.defaultColumns, ...this.addableColumns})
             .filter(([, column]) => column && !shown.has(column.dataField)))
-    }
-
-    /**
-     * @summary Appends the add-column cell to the given task columns while {@link #addColumnControl} is on.
-     * @param {Object[]} columns
-     * @returns {Object[]}
-     */
-    withAddColumn(columns) {
-        if (!this.addColumnControl) return columns;
-
-        return [...columns || [], {
-            ariaLabel : this.labels.addColumn,
-            columnMenu: false,
-            dataField : AddColumn.addColumnField,
-            ntype     : AddColumnButton.prototype.ntype,
-            renderer  : () => '',
-            resizable : false,
-            sortable  : false,
-            width     : 40
-        }]
     }
 
     /**
@@ -145,11 +133,54 @@ class AddColumn extends Base {
      * @returns {String} e.g. `17 May 2027`, or an empty string without a date
      */
     renderTaskDate({value}) {
-        const date = value == null || value === '' ? null : new Date(value);
+        let date = value == null || value === '' ? null : new Date(value);
 
         return date && !isNaN(date) && this.timeAxis
             ? TimeAxisHeader.formatWall(this.locale, {day: 'numeric', month: 'short', year: 'numeric'}, this.timeAxis.wallTime(date))
             : ''
+    }
+
+    /**
+     * @summary Syncs the standalone add-column chrome toolbar outside `ariaWrapper` without altering grid columns.
+     * @protected
+     */
+    syncAddColumnControl() {
+        let me      = this,
+            toolbar = me.addColumnToolbar;
+
+        if (me.addColumnControl) {
+            if (!toolbar || toolbar.isDestroyed) {
+                toolbar = me.addColumnToolbar = Neo.create(Toolbar, {
+                    appName: me.appName,
+                    cls    : ['neo-gantt-add-column-toolbar'],
+                    flex   : 'none',
+                    items  : ['->', {
+                        module   : AddColumnButton,
+                        gantt    : me,
+                        reference: 'add-column-button'
+                    }],
+                    parentId: me.id,
+                    theme   : me.theme,
+                    windowId: me.windowId
+                });
+
+                let index = me.searchToolbar && me.items?.includes(me.searchToolbar) ? 1 : 0;
+
+                if (me.isConstructed) {
+                    me.insert(index, toolbar)
+                } else {
+                    me.items.splice(index, 0, toolbar)
+                }
+            }
+        } else if (toolbar) {
+            me.addColumnToolbar = null;
+
+            if (me.items?.includes(toolbar)) {
+                me.remove(toolbar, true)
+            } else if (!toolbar.isDestroyed) {
+                toolbar.destroy()
+            }
+        }
     }
 }
 
