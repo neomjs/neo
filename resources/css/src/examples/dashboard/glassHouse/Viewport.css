@@ -4,6 +4,11 @@
     background : var(--neo-dashboard-example-background-color);
     color      : var(--neo-dashboard-example-color);
     font-family: var(--neo-dashboard-example-font-family);
+
+    > .neo-dock-workspace {
+        min-height: 0;
+        min-width : 0;
+    }
 }
 
 .neo-example-glasshouse-header {
@@ -77,22 +82,24 @@
     background: var(--neo-dashboard-example-pane-background-color);
     min-width : 0;
     overflow  : hidden;
-    padding   : 12px 14px;
+    padding   : 14px 16px;
 
     .gh-a2ui-surface,
     .gh-a2ui-column {
+        background: transparent;
         flex      : 1 1 0;
-        gap       : 10px;
+        gap       : 12px;
         min-height: 0;
         min-width : 0;
     }
 
     .gh-a2ui-row {
-        flex     : 0 0 auto;
-        flex-wrap: wrap;
-        gap      : 10px 14px;
-        min-width: 0;
-        overflow : visible;
+        background: transparent;
+        flex      : 0 0 auto;
+        flex-wrap : wrap;
+        gap       : 10px 14px;
+        min-width : 0;
+        overflow  : visible;
     }
 
     .gh-a2ui-textfield,
@@ -142,13 +149,13 @@
         border       : 1px solid var(--neo-dashboard-example-pane-border-color);
         border-radius: 8px;
         flex         : 0 0 auto;
-        gap          : 8px;
+        gap          : 10px;
         min-width    : 0;
         overflow     : hidden;
-        padding      : 10px 12px;
+        padding      : 12px 14px;
 
         > .neo-container {
-            gap      : 8px;
+            gap      : 10px;
             min-width: 0;
         }
 
@@ -240,14 +247,14 @@
 .neo-example-glasshouse-inspector,
 .neo-example-glasshouse-stream {
     background: var(--neo-dashboard-example-pane-background-color);
-    gap       : 10px;
+    gap       : 12px;
     overflow  : hidden;
-    padding   : 12px;
+    padding   : 14px 16px;
 }
 
 .neo-example-glasshouse-writers {
     display              : grid;
-    gap                  : 8px;
+    gap                  : 10px;
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
@@ -258,7 +265,7 @@
     display      : flex;
     flex-direction: column;
     gap          : 2px;
-    padding      : 8px 10px;
+    padding      : 10px 12px;
 
     strong {
         font-size: 13px;
@@ -296,7 +303,7 @@
     color        : var(--neo-dashboard-example-color);
     font-size    : 12px;
     line-height  : 1.45;
-    padding      : 8px 10px;
+    padding      : 10px 12px;
 
     code {
         background : transparent;
@@ -315,7 +322,8 @@
 
 .neo-example-glasshouse-tx-bar,
 .neo-example-glasshouse-stream-bar {
-    gap: 6px;
+    background: transparent;
+    gap       : 8px;
 }
 
 .neo-example-glasshouse-bar-divider {
@@ -364,6 +372,7 @@
         font-size  : 11.5px;
         height     : 100%;
         line-height: 1.45;
+        overflow-y : auto;
         resize     : none;
     }
 }
