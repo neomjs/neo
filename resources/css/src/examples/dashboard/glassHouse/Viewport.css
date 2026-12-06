@@ -30,7 +30,8 @@
 }
 
 .neo-example-glasshouse-play-btn,
-.neo-example-glasshouse-apply-btn {
+.neo-example-glasshouse-apply-btn,
+.neo-example-glasshouse-spawn-btn {
     background  : var(--neo-dashboard-example-tour-play-background-color);
     border-color: transparent;
     color       : var(--neo-dashboard-example-tour-play-color);
@@ -74,6 +75,7 @@
 
 .neo-example-glasshouse-surface-host {
     background: var(--neo-dashboard-example-pane-background-color);
+    min-width : 0;
     overflow  : hidden;
     padding   : 12px 14px;
 
@@ -82,35 +84,58 @@
         flex      : 1 1 0;
         gap       : 10px;
         min-height: 0;
+        min-width : 0;
     }
 
     .gh-a2ui-row {
         flex     : 0 0 auto;
         flex-wrap: wrap;
         gap      : 10px 14px;
+        min-width: 0;
         overflow : visible;
+    }
+
+    .gh-a2ui-textfield,
+    .gh-a2ui-numberfield {
+        flex     : 0 1 auto;
+        max-width: 100%;
+        min-width: 0;
+
+        .neo-textfield-input-container,
+        .neo-textfield-input {
+            min-width: 0;
+        }
+
+        .neo-textfield-input {
+            padding-right: 4px;
+        }
     }
 
     .gh-a2ui-text,
     .gh-a2ui-badge,
     .neo-sparkline-wrapper,
-    .gh-a2ui-textfield,
-    .gh-a2ui-numberfield,
     .gh-a2ui-checkbox,
     .gh-a2ui-button {
         flex: 0 0 auto;
     }
 
+    .gh-text-h2.neo-label,
     .gh-text-h2 {
         font-size  : 18px;
         font-weight: 600;
         line-height: 1.3;
+        min-width  : 0;
+        white-space: normal;
     }
 
+    .gh-text-caption.neo-label,
     .gh-text-caption {
         color      : var(--neo-dashboard-example-caption-color);
         font-family: var(--neo-dashboard-example-terminal-font-family);
         font-size  : 12px;
+        line-height: 1.4;
+        min-width  : 0;
+        white-space: normal;
     }
 
     .gh-a2ui-card {
@@ -118,8 +143,14 @@
         border-radius: 8px;
         flex         : 0 0 auto;
         gap          : 8px;
-        overflow     : visible;
+        min-width    : 0;
+        overflow     : hidden;
         padding      : 10px 12px;
+
+        > .neo-container {
+            gap      : 8px;
+            min-width: 0;
+        }
 
         > .neo-panel-header-toolbar {
             background   : transparent;
@@ -200,6 +231,10 @@
             color: var(--neo-color-text-danger);
         }
     }
+}
+
+.neo-example-glasshouse-live-copy-host {
+    box-shadow: inset 0 2px 0 var(--neo-color-border-accent);
 }
 
 .neo-example-glasshouse-inspector,

@@ -1,31 +1,37 @@
-import Base from '../../../../src/core/Base.mjs';
+import Base          from '../../../../src/core/Base.mjs';
+import SurfaceRecord from './SurfaceRecord.mjs';
 
 const
-    DOTTED_IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*$/,
-    FORBIDDEN_KEYS  = new Set(['__proto__', 'constructor', 'prototype']),
-    MODULE_IMPORTS  = Object.freeze({
-        Badge      : {alias: 'StatusBadge', path: 'neo.mjs/src/component/StatusBadge.mjs'},
-        Button     : {alias: 'Button',      path: 'neo.mjs/src/button/Base.mjs'},
-        Card       : {alias: 'Panel',       path: 'neo.mjs/src/container/Panel.mjs'},
-        CheckBox   : {alias: 'CheckBox',    path: 'neo.mjs/src/form/field/CheckBox.mjs'},
-        Column     : {alias: 'Container',   path: 'neo.mjs/src/container/Base.mjs'},
-        Grid       : {alias: 'Grid',        path: 'neo.mjs/src/grid/Container.mjs'},
-        NumberField: {alias: 'NumberField', path: 'neo.mjs/src/form/field/Number.mjs'},
-        Row        : {alias: 'Container',   path: 'neo.mjs/src/container/Base.mjs'},
-        Sparkline  : {alias: 'Sparkline',   path: 'neo.mjs/src/component/Sparkline.mjs'},
-        StatusBadge: {alias: 'StatusBadge', path: 'neo.mjs/src/component/StatusBadge.mjs'},
-        Tabs       : {alias: 'TabContainer',path: 'neo.mjs/src/tab/Container.mjs'},
-        Text       : {alias: 'Label',       path: 'neo.mjs/src/component/Label.mjs'},
-        TextField  : {alias: 'TextField',   path: 'neo.mjs/src/form/field/Text.mjs'}
-    });
+    DOTTED_IDENT_RE  = /^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*$/,
+    FORBIDDEN_KEYS   = new Set(['__proto__', 'constructor', 'prototype']),
+    SAFE_COLUMN_KEYS = new Set(['cellAlign', 'dataField', 'flex', 'headerAlign', 'maxWidth', 'minWidth', 'sortable', 'text', 'width']),
+    STATUS_STATES    = new Set(['alert', 'error', 'info', 'neutral', 'success']),
+    MODULE_IMPORTS   = Object.freeze({
+        Badge      : {alias: 'StatusBadge',  className: 'Neo.component.StatusBadge', modulePath: 'src/component/StatusBadge.mjs', path: 'neo.mjs/src/component/StatusBadge.mjs'},
+        Button     : {alias: 'Button',       className: 'Neo.button.Base',           modulePath: 'src/button/Base.mjs',           path: 'neo.mjs/src/button/Base.mjs'},
+        Card       : {alias: 'Panel',        className: 'Neo.container.Panel',       modulePath: 'src/container/Panel.mjs',       path: 'neo.mjs/src/container/Panel.mjs'},
+        CheckBox   : {alias: 'CheckBox',     className: 'Neo.form.field.CheckBox',   modulePath: 'src/form/field/CheckBox.mjs',   path: 'neo.mjs/src/form/field/CheckBox.mjs'},
+        Column     : {alias: 'Container',    className: 'Neo.container.Base',        modulePath: 'src/container/Base.mjs',        path: 'neo.mjs/src/container/Base.mjs'},
+        Grid       : {alias: 'Grid',         className: 'Neo.grid.Container',        modulePath: 'src/grid/Container.mjs',        path: 'neo.mjs/src/grid/Container.mjs'},
+        NumberField: {alias: 'NumberField',  className: 'Neo.form.field.Number',     modulePath: 'src/form/field/Number.mjs',     path: 'neo.mjs/src/form/field/Number.mjs'},
+        Row        : {alias: 'Container',    className: 'Neo.container.Base',        modulePath: 'src/container/Base.mjs',        path: 'neo.mjs/src/container/Base.mjs'},
+        Sparkline  : {alias: 'Sparkline',    className: 'Neo.component.Sparkline',   modulePath: 'src/component/Sparkline.mjs',   path: 'neo.mjs/src/component/Sparkline.mjs'},
+        StatusBadge: {alias: 'StatusBadge',  className: 'Neo.component.StatusBadge', modulePath: 'src/component/StatusBadge.mjs', path: 'neo.mjs/src/component/StatusBadge.mjs'},
+        Tabs       : {alias: 'TabContainer', className: 'Neo.tab.Container',         modulePath: 'src/tab/Container.mjs',         path: 'neo.mjs/src/tab/Container.mjs'},
+        Text       : {alias: 'Label',        className: 'Neo.component.Label',       modulePath: 'src/component/Label.mjs',       path: 'neo.mjs/src/component/Label.mjs'},
+        TextField  : {alias: 'TextField',    className: 'Neo.form.field.Text',       modulePath: 'src/form/field/Text.mjs',       path: 'neo.mjs/src/form/field/Text.mjs'}
+    }),
+    BLUEPRINT_CLASS_ALLOWLIST = new Set(Object.values(MODULE_IMPORTS).map(entry => entry.className));
 
 /**
- * @summary Portable URL-safe session codec and standalone `Neo.setupClass` ESM module exporter
+ * @summary Portable URL-safe session codec, live Neural Link `toJSON()` / `vdom`+`vnode` exporter,
+ * native `{modules, items}` JSON Blueprint compiler, and standalone `Neo.setupClass` ESM module exporter
  * for The Glass House.
  *
  * Encodes/decodes A2UI JSONL sessions into browser-worker-safe URL-safe base64 (zero Node-only
- * globals) and compiles any projected surface snapshot into clean, syntactically valid ESM source
- * ready for `npx neo-app`.
+ * globals), exports live mutated component state into Neo JSON Blueprints (`Container#loadItems`),
+ * live `ComponentService` `toJSON()` instance graphs, live `vdom`/`vnode` JSON trees, and runnable
+ * `Neo.setupClass` ESM source without mutating live component references.
  *
  * @class Neo.examples.dashboard.glassHouse.engine.ArtifactCodec
  * @extends Neo.core.Base
@@ -37,6 +43,60 @@ class ArtifactCodec extends Base {
          * @protected
          */
         className: 'Neo.examples.dashboard.glassHouse.engine.ArtifactCodec'
+    }
+
+    /**
+     * @summary Deep-clones a value into plain JSON-safe structures, stripping forbidden prototype keys,
+     * functions, symbols, and cyclic references without mutating the source object.
+     * @param {*} value
+     * @param {WeakSet} [seen=new WeakSet()]
+     * @returns {*}
+     * @protected
+     */
+    static sanitizeJsonValue(value, seen=new WeakSet()) {
+        if (value === null || typeof value === 'boolean' || typeof value === 'string') {
+            return value
+        }
+
+        if (typeof value === 'number') {
+            return Number.isFinite(value) ? value : null
+        }
+
+        if (typeof value !== 'object') {
+            return undefined
+        }
+
+        if (seen.has(value)) {
+            return '[Circular]'
+        }
+
+        seen.add(value);
+
+        try {
+            if (Array.isArray(value)) {
+                return value.map(item => {
+                    const clean = ArtifactCodec.sanitizeJsonValue(item, seen);
+                    return clean === undefined ? null : clean
+                })
+            }
+
+            const out = {};
+
+            Object.entries(value).forEach(([key, val]) => {
+                if (FORBIDDEN_KEYS.has(key)) {
+                    return
+                }
+
+                const clean = ArtifactCodec.sanitizeJsonValue(val, seen);
+                if (clean !== undefined) {
+                    out[key] = clean
+                }
+            });
+
+            return out
+        } finally {
+            seen.delete(value)
+        }
     }
 
     /**
@@ -99,7 +159,294 @@ class ArtifactCodec extends Base {
     }
 
     /**
-     * @summary Compiles a projected surface snapshot into a standalone ESM `Neo.setupClass` component module.
+     * @summary Exports the live Neural Link `toJSON()` component tree from `ComponentService#getComponentTree({lean: false})`
+     * paired with `stateProvider.toJSON()` as a formatted JSON string without mutating any live component references.
+     * @param {Neo.component.Base} rootComponent
+     * @param {Object} [options={}]
+     * @param {Object} [options.aiClient] Live `Neo.ai.Client` singleton exposing `services.component`
+     * @param {Number} [options.depth=-1] Optional max traversal depth (`-1` for full subtree)
+     * @param {Neo.state.Provider|null} [options.stateProvider=null]
+     * @returns {String}
+     */
+    static exportLiveInstanceTree(rootComponent, {aiClient=null, depth=-1, stateProvider=null}={}) {
+        if (!rootComponent || rootComponent.isDestroyed) {
+            throw new Error('exportLiveInstanceTree requires a live rootComponent')
+        }
+
+        const componentService = aiClient?.services?.component;
+
+        if (!componentService || typeof componentService.getComponentTree !== 'function') {
+            throw new Error('exportLiveInstanceTree requires an initialized aiClient.services.component')
+        }
+
+        const params = {lean: false, rootId: rootComponent.id};
+
+        if (Number.isInteger(depth) && depth > 0) {
+            params.depth = depth
+        }
+
+        const {tree}       = componentService.getComponentTree(params);
+        const providerJson = stateProvider && !stateProvider.isDestroyed && typeof stateProvider.toJSON === 'function'
+            ? stateProvider.toJSON()
+            : null;
+
+        const payload = {
+            capturedAt   : new Date().toISOString(),
+            format       : 'neo.live.toJSON.v1',
+            rootId       : rootComponent.id,
+            stateProvider: ArtifactCodec.sanitizeJsonValue(providerJson),
+            tree         : ArtifactCodec.sanitizeJsonValue(tree)
+        };
+
+        return JSON.stringify(payload, null, 2)
+    }
+
+    /**
+     * @summary Compiles a live-state surface snapshot into Neo's native `{modules, items}` JSON Blueprint format
+     * consumable by `Neo.container.Base#loadItems` / `container.add(blueprint.items)` with zero build step.
+     *
+     * Strips runtime `id`/`parentId` and internal composite parts so a fresh live copy can mount right beside
+     * the original surface without ID collisions, while preserving every live mutated field, badge, sparkline,
+     * label, checkbox, and bounded grid store state.
+     *
+     * @param {Object} snapshot Output from `SurfaceProjector#getSurfaceSnapshot(surfaceId, {includeLiveState: true})`
+     * @param {Object} [options={}]
+     * @param {Number} [options.maxGridRows=25] Maximum grid rows serialized per Grid store
+     * @returns {String} Pretty-printed JSON Blueprint string
+     */
+    static exportNeoBlueprint(snapshot, {maxGridRows=25}={}) {
+        const
+            components = Array.isArray(snapshot?.components) ? snapshot.components : [],
+            byId       = new Map(components.map(def => [def.id, def])),
+            modulesSet = new Set(),
+            rootDef    = byId.get(snapshot?.rootId || 'root') || components[0] || null;
+        let totalGridRows = 0;
+
+        const isUnresolvedBinding = val => Boolean(val && typeof val === 'object' && (val['@path'] || val.path));
+
+        const buildItem = (def, visited=new Set()) => {
+            if (!def || visited.has(def.id)) {
+                return null
+            }
+
+            const nextVisited = new Set(visited);
+            nextVisited.add(def.id);
+
+            const
+                entry = Object.hasOwn(MODULE_IMPORTS, def.type)
+                    ? MODULE_IMPORTS[def.type]
+                    : MODULE_IMPORTS.Text,
+                props = def.props || {},
+                item  = {className: entry.className};
+
+            modulesSet.add(entry.modulePath);
+
+            const extraCls = props.cls ? (Array.isArray(props.cls) ? props.cls.map(String) : [String(props.cls)]) : [];
+
+            if (props.flex !== undefined)   item.flex   = ArtifactCodec.sanitizeJsonValue(props.flex);
+            if (props.height !== undefined) item.height = ArtifactCodec.sanitizeJsonValue(props.height);
+            if (props.width !== undefined)  item.width  = ArtifactCodec.sanitizeJsonValue(props.width);
+            if (props.disabled === true)    item.disabled = true;
+
+            if (props.style && typeof props.style === 'object' && !isUnresolvedBinding(props.style)) {
+                item.style = ArtifactCodec.sanitizeJsonValue(props.style)
+            }
+
+            switch (def.type) {
+                case 'Column':
+                    item.cls    = ['gh-a2ui-column', ...extraCls];
+                    item.layout = {align: typeof props.align === 'string' ? props.align : 'stretch', ntype: 'vbox'};
+                    break;
+
+                case 'Row':
+                    item.cls    = ['gh-a2ui-row', ...extraCls];
+                    item.flex   = item.flex ?? 'none';
+                    item.layout = {align: typeof props.align === 'string' ? props.align : 'center', ntype: 'hbox', wrap: 'wrap'};
+                    break;
+
+                case 'Card':
+                    item.cls    = ['gh-a2ui-card', ...extraCls];
+                    item.flex   = item.flex ?? 'none';
+                    item.layout = {align: 'stretch', ntype: 'vbox'};
+
+                    if (props.title && !isUnresolvedBinding(props.title)) {
+                        item.headers = [{
+                            dock : 'top',
+                            items: [{ntype: 'label', text: String(props.title)}]
+                        }]
+                    }
+                    break;
+
+                case 'Tabs':
+                    item.cls         = ['gh-a2ui-tabs', ...extraCls];
+                    item.activeIndex = Number.isInteger(props.activeIndex) ? props.activeIndex : 0;
+                    break;
+
+                case 'Text': {
+                    const variant = typeof props.variant === 'string' ? props.variant : 'body';
+                    item.cls  = ['gh-a2ui-text', `gh-text-${variant}`, ...extraCls];
+                    item.flex = item.flex ?? 'none';
+                    item.text = !isUnresolvedBinding(props.text) && props.text != null ? String(props.text) : '';
+                    break
+                }
+
+                case 'Button':
+                    item.cls  = ['gh-a2ui-button', ...extraCls];
+                    item.flex = item.flex ?? 'none';
+                    item.text = !isUnresolvedBinding(props.label ?? props.text) && (props.label ?? props.text) != null
+                        ? String(props.label ?? props.text)
+                        : '';
+                    if (typeof props.iconCls === 'string' && props.iconCls) item.iconCls = props.iconCls;
+                    if (typeof props.ui === 'string' && props.ui)           item.ui      = props.ui;
+                    break;
+
+                case 'TextField':
+                    item.cls  = ['gh-a2ui-textfield', ...extraCls];
+                    item.flex = item.flex ?? 'none';
+                    if (props.labelWidth !== undefined) item.labelWidth = ArtifactCodec.sanitizeJsonValue(props.labelWidth);
+                    if (typeof props.clearable === 'boolean') item.clearable = props.clearable;
+                    if (props.label !== undefined && !isUnresolvedBinding(props.label)) item.labelText = String(props.label);
+                    if (props.placeholder !== undefined && !isUnresolvedBinding(props.placeholder)) item.placeholderText = String(props.placeholder);
+                    if (Object.hasOwn(props, 'value') && !isUnresolvedBinding(props.value) && props.value !== undefined) {
+                        item.value = String(props.value)
+                    }
+                    break;
+
+                case 'NumberField':
+                    item.cls  = ['gh-a2ui-numberfield', ...extraCls];
+                    item.flex = item.flex ?? 'none';
+                    if (props.labelWidth !== undefined) item.labelWidth = ArtifactCodec.sanitizeJsonValue(props.labelWidth);
+                    if (props.label !== undefined && !isUnresolvedBinding(props.label)) item.labelText = String(props.label);
+                    if (Number.isFinite(props.minValue)) item.minValue = props.minValue;
+                    if (Number.isFinite(props.maxValue)) item.maxValue = props.maxValue;
+                    if (Number.isFinite(props.stepSize)) item.stepSize = props.stepSize;
+                    if (Object.hasOwn(props, 'value') && !isUnresolvedBinding(props.value) && props.value !== undefined && props.value !== null) {
+                        const num = Number(props.value);
+                        if (Number.isFinite(num)) item.value = num
+                    }
+                    break;
+
+                case 'CheckBox':
+                    item.cls        = ['gh-a2ui-checkbox', ...extraCls];
+                    item.flex       = item.flex ?? 'none';
+                    item.labelWidth = props.labelWidth ?? 'auto';
+                    if (props.label !== undefined && !isUnresolvedBinding(props.label)) item.labelText = String(props.label);
+                    if (Object.hasOwn(props, 'checked') && !isUnresolvedBinding(props.checked)) {
+                        item.checked = Boolean(props.checked)
+                    } else if (Object.hasOwn(props, 'value') && !isUnresolvedBinding(props.value)) {
+                        item.checked = Boolean(props.value)
+                    }
+                    break;
+
+                case 'Badge':
+                case 'StatusBadge': {
+                    const rawState = !isUnresolvedBinding(props.state) ? String(props.state || 'neutral') : 'neutral';
+                    const state    = STATUS_STATES.has(rawState) ? rawState : 'neutral';
+                    const labelKey = `label${state[0].toUpperCase()}${state.slice(1)}`;
+
+                    item.cls   = ['gh-a2ui-badge', ...extraCls];
+                    item.flex  = item.flex ?? 'none';
+                    item.state = state;
+
+                    ['labelAlert', 'labelError', 'labelInfo', 'labelNeutral', 'labelSuccess'].forEach(key => {
+                        if (typeof props[key] === 'string' && props[key].length > 0) {
+                            item[key] = props[key]
+                        }
+                    });
+
+                    if (!item[labelKey] && !isUnresolvedBinding(props.label ?? props.text) && (props.label ?? props.text) != null) {
+                        item[labelKey] = String(props.label ?? props.text)
+                    }
+                    break
+                }
+
+                case 'Sparkline': {
+                    const vals = Array.isArray(props.values) ? props.values.map(Number).filter(Number.isFinite) : [];
+                    item.cls           = ['gh-a2ui-sparkline', ...extraCls];
+                    item.flex          = item.flex ?? 'none';
+                    item.usePulse      = Boolean(props.usePulse);
+                    item.useTransition = Boolean(props.useTransition);
+                    item.values        = vals;
+                    break
+                }
+
+                case 'Grid': {
+                    const limit   = Number.isInteger(maxGridRows) && maxGridRows >= 0 ? maxGridRows : 25;
+                    const rawRows = Array.isArray(props.rows) ? props.rows : [];
+                    const rows    = rawRows.slice(0, limit).map(row => ArtifactCodec.sanitizeJsonValue(row));
+
+                    totalGridRows = Number.isInteger(props.totalRows) ? props.totalRows : rawRows.length;
+
+                    const columns = Array.isArray(props.columns) && props.columns.length > 0
+                        ? props.columns.map(col => {
+                            const clean = {};
+                            if (col && typeof col === 'object') {
+                                Object.entries(col).forEach(([key, val]) => {
+                                    if (SAFE_COLUMN_KEYS.has(key)) {
+                                        clean[key] = ArtifactCodec.sanitizeJsonValue(val)
+                                    }
+                                })
+                            }
+                            return clean
+                        })
+                        : [
+                            {dataField: 'service',   text: 'Service'},
+                            {dataField: 'region',    text: 'Region'},
+                            {dataField: 'latencyMs', text: 'Latency (ms)'},
+                            {dataField: 'status',    text: 'Status'}
+                        ];
+
+                    item.cls       = ['gh-a2ui-grid', ...extraCls];
+                    item.columns   = columns;
+                    item.rowHeight = Number.isFinite(props.rowHeight) ? props.rowHeight : 32;
+                    item.store     = {
+                        data       : rows,
+                        keyProperty: 'id',
+                        model      : {fields: ArtifactCodec.sanitizeJsonValue(SurfaceRecord.config.fields)}
+                    };
+                    break
+                }
+
+                default:
+                    item.cls  = ['gh-a2ui-fallback', ...extraCls];
+                    item.text = `[${def.catalogId || 'custom'}:${def.type}]`;
+                    break
+            }
+
+            if (Array.isArray(props.children) && props.children.length > 0) {
+                const childItems = props.children
+                    .map(childId => byId.get(childId))
+                    .filter(childDef => childDef && !nextVisited.has(childDef.id))
+                    .map(childDef => buildItem(childDef, nextVisited))
+                    .filter(Boolean);
+
+                if (childItems.length > 0) {
+                    item.items = childItems
+                }
+            }
+
+            return ArtifactCodec.sanitizeJsonValue(item)
+        };
+
+        const rootItem  = rootDef ? buildItem(rootDef) : null;
+        const blueprint = {
+            modules: [...modulesSet].sort((a, b) => a.localeCompare(b)),
+            items  : rootItem ? [rootItem] : [],
+            meta   : {
+                capturedAt      : snapshot?.capturedAt || new Date().toISOString(),
+                format          : 'neo.json-blueprint.v1',
+                includeLiveState: Boolean(snapshot?.includeLiveState),
+                surfaceId       : String(snapshot?.surfaceId || 'surface'),
+                totalGridRows
+            }
+        };
+
+        return JSON.stringify(blueprint, null, 2)
+    }
+
+    /**
+     * @summary Compiles a projected surface snapshot (including live mutated state when present) into a
+     * standalone ESM `Neo.setupClass` component module.
      * @param {Object} snapshot Output from `SurfaceProjector#getSurfaceSnapshot`
      * @param {Object} [options={}]
      * @param {String} [options.className='MyApp.view.ExportedSurface']
@@ -141,7 +488,7 @@ class ArtifactCodec extends Base {
             }
 
             Object.entries(def.props || {}).forEach(([key, val]) => {
-                if (key === 'children' || key === 'rows' || key === 'action' || FORBIDDEN_KEYS.has(key)) {
+                if (key === 'children' || key === 'rows' || key === 'totalRows' || key === 'action' || FORBIDDEN_KEYS.has(key)) {
                     return
                 }
 
@@ -149,13 +496,20 @@ class ArtifactCodec extends Base {
                     return
                 }
 
-                const mappedKey = key === 'label' && (def.type === 'TextField' || def.type === 'NumberField')
-                    ? 'labelText'
-                    : key === 'label' && def.type === 'Button'
-                        ? 'text'
-                        : key;
+                if (typeof val === 'function' || val === undefined) {
+                    return
+                }
 
-                lines.push(`${inner}${JSON.stringify(mappedKey)}: ${JSON.stringify(val)}`)
+                const mappedKey = key === 'label' && (def.type === 'TextField' || def.type === 'NumberField' || def.type === 'CheckBox')
+                    ? 'labelText'
+                    : key === 'placeholder' && def.type === 'TextField'
+                        ? 'placeholderText'
+                        : key === 'label' && def.type === 'Button'
+                            ? 'text'
+                            : key;
+
+                const safeVal = ArtifactCodec.sanitizeJsonValue(val);
+                lines.push(`${inner}${JSON.stringify(mappedKey)}: ${JSON.stringify(safeVal)}`)
             });
 
             if (Array.isArray(def.props?.children) && def.props.children.length > 0) {
@@ -210,6 +564,99 @@ class ArtifactCodec extends Base {
             `export default Neo.setupClass(${safeSymbol});`,
             ''
         ].join('\n')
+    }
+
+    /**
+     * @summary Exports the live persistent `vdom` and `vnode` JSON trees from `ComponentService#getVdomVnode({rootId})`.
+     * @param {Neo.component.Base} rootComponent
+     * @param {Object} [options={}]
+     * @param {Object} [options.aiClient] Live `Neo.ai.Client` singleton exposing `services.component`
+     * @param {Number} [options.depth] Optional max VDOM/VNode tree depth
+     * @returns {String}
+     */
+    static exportVdomVnode(rootComponent, {aiClient=null, depth}={}) {
+        if (!rootComponent || rootComponent.isDestroyed) {
+            throw new Error('exportVdomVnode requires a live rootComponent')
+        }
+
+        const componentService = aiClient?.services?.component;
+
+        if (!componentService || typeof componentService.getVdomVnode !== 'function') {
+            throw new Error('exportVdomVnode requires an initialized aiClient.services.component')
+        }
+
+        const {vdom, vnode} = componentService.getVdomVnode({depth, rootId: rootComponent.id});
+
+        const payload = {
+            capturedAt: new Date().toISOString(),
+            format    : 'neo.live.vdom-vnode.v1',
+            rootId    : rootComponent.id,
+            vdom      : ArtifactCodec.sanitizeJsonValue(vdom),
+            vnode     : ArtifactCodec.sanitizeJsonValue(vnode)
+        };
+
+        return JSON.stringify(payload, null, 2)
+    }
+
+    /**
+     * @summary Parses and validates a JSON Blueprint (`{modules, items}`) for safe mounting into a live container.
+     *
+     * Strips forbidden keys, enforces the allowlisted Neo component `className` set, forwards `appName` onto
+     * root items, and optionally attaches safe HTML-escaping cell renderers onto `Neo.grid.Container` columns.
+     *
+     * @param {String|Object} blueprintInput
+     * @param {Object} [options={}]
+     * @param {String|null} [options.appName=null]
+     * @param {Function|null} [options.gridCellRenderer=null]
+     * @param {Function|null} [options.gridStatusRenderer=null]
+     * @returns {{items: Object[], meta: Object|null, modules: String[]}}
+     */
+    static prepareBlueprintForMount(blueprintInput, {appName=null, gridCellRenderer=null, gridStatusRenderer=null}={}) {
+        const parsed = typeof blueprintInput === 'string' ? JSON.parse(blueprintInput) : blueprintInput;
+
+        if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.items)) {
+            throw new Error('Invalid Neo JSON Blueprint: expected an object with an items array')
+        }
+
+        const sanitizeItem = (raw, isRoot=false) => {
+            if (!raw || typeof raw !== 'object') {
+                return null
+            }
+
+            if (!BLUEPRINT_CLASS_ALLOWLIST.has(raw.className)) {
+                throw new Error(`Disallowed blueprint className: ${String(raw.className)}`)
+            }
+
+            const item = ArtifactCodec.sanitizeJsonValue(raw);
+
+            if (isRoot && appName) {
+                item.appName = appName
+            }
+
+            if (item.className === 'Neo.grid.Container' && Array.isArray(item.columns)) {
+                item.columns = item.columns.map(col => {
+                    const next = {...col};
+                    if (next.dataField === 'status' && typeof gridStatusRenderer === 'function') {
+                        next.renderer = gridStatusRenderer
+                    } else if (typeof gridCellRenderer === 'function') {
+                        next.renderer = gridCellRenderer
+                    }
+                    return next
+                })
+            }
+
+            if (Array.isArray(item.items)) {
+                item.items = item.items.map(child => sanitizeItem(child, false)).filter(Boolean)
+            }
+
+            return item
+        };
+
+        return {
+            items  : parsed.items.map(raw => sanitizeItem(raw, true)).filter(Boolean),
+            meta   : ArtifactCodec.sanitizeJsonValue(parsed.meta || null),
+            modules: Array.isArray(parsed.modules) ? parsed.modules.map(String) : []
+        }
     }
 }
 

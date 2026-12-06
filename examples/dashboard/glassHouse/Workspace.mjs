@@ -34,6 +34,13 @@ class Workspace extends DockWorkspace {
                 header  : {text: 'Possession & Locks'},
                 module  : InspectorPane
             },
+            liveCopy: {
+                closable: true,
+                cls     : ['neo-example-glasshouse-surface-host', 'neo-example-glasshouse-live-copy-host'],
+                header  : {text: 'Live Copy (Rehydrated Blueprint)'},
+                layout  : {align: 'stretch', ntype: 'vbox'},
+                module  : Container
+            },
             stream: {
                 closable: false,
                 header  : {text: 'A2UI Stream & Export'},

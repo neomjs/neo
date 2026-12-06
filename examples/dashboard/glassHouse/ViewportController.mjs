@@ -5,6 +5,7 @@ import PossessionKernel   from './engine/PossessionKernel.mjs';
 import PossessionScenario from './engine/PossessionScenario.mjs';
 import StringUtil         from '../../../src/util/String.mjs';
 import SurfaceProjector   from './engine/SurfaceProjector.mjs';
+import WorkspaceDocument  from '../../../src/dashboard/dock/model/WorkspaceDocument.mjs';
 
 const
     DEFAULT_PATCH_JSONL = [
@@ -136,6 +137,12 @@ class ViewportController extends Component {
      * @protected
      */
     sessionEpoch = 0
+    /**
+     * Guard preventing overlapping Live Copy blueprint spawns while dock layout or VDOM flushes.
+     * @member {Boolean} spawning=false
+     * @protected
+     */
+    spawning = false
     /**
      * Index of the next choreography step to run.
      * @member {Number} stepIndex=0
@@ -391,7 +398,90 @@ class ViewportController extends Component {
     }
 
     /**
-     * @summary Compiles the live projected surface into standalone `Neo.setupClass` ESM source.
+     * @summary Updates the Stream pane's export output label, textarea payload, and status banner in one step.
+     * @param {String} label
+     * @param {String} content
+     * @param {String} statusHtml
+     * @protected
+     */
+    setExportOutput(label, content, statusHtml) {
+        let output = this.getPaneControl('stream', 'export-output'),
+            status = this.getPaneControl('stream', 'stream-status');
+
+        if (output) {
+            output.set({
+                labelText: label,
+                value    : content
+            })
+        }
+
+        status && (status.html = statusHtml)
+    }
+
+    /**
+     * @summary Exports the live mutated surface state as Neo's native `{modules, items}` JSON Blueprint.
+     */
+    onExportBlueprint() {
+        let me = this.resolveStudioController();
+
+        if (me !== this) {
+            return me.onExportBlueprint()
+        }
+
+        if (me.resetting || !me.projector) {
+            return
+        }
+
+        const snapshot = me.projector.getSurfaceSnapshot('ops', {includeLiveState: true});
+
+        if (!snapshot) {
+            return
+        }
+
+        const json   = ArtifactCodec.exportNeoBlueprint(snapshot);
+        const parsed = JSON.parse(json);
+
+        me.setExportOutput(
+            'Exported Neo JSON Blueprint ({modules, items})',
+            json,
+            `Exported live Neo JSON Blueprint (<b>${json.length.toLocaleString('en-US')}</b> chars · <b>${parsed.modules.length}</b> modules · captured <code>${StringUtil.escapeHtml(parsed.meta.capturedAt.slice(11, 19))}Z</code>).`
+        )
+    }
+
+    /**
+     * @summary Exports the live recursive Neural Link `toJSON()` instance tree + `stateProvider.toJSON()`.
+     */
+    onExportLiveTree() {
+        let me = this.resolveStudioController();
+
+        if (me !== this) {
+            return me.onExportLiveTree()
+        }
+
+        if (me.resetting || !me.projector) {
+            return
+        }
+
+        const surface = me.projector.getSurface('ops');
+
+        if (!surface?.surfaceContainer) {
+            return
+        }
+
+        const json = ArtifactCodec.exportLiveInstanceTree(surface.surfaceContainer, {
+            aiClient     : AiClient,
+            stateProvider: surface.stateProvider
+        });
+
+        me.setExportOutput(
+            'Live Neural Link toJSON() Instance Tree',
+            json,
+            `Exported live <code>ComponentService#getComponentTree({lean: false})</code> + <code>stateProvider.toJSON()</code> (<b>${json.length.toLocaleString('en-US')}</b> chars).`
+        )
+    }
+
+    /**
+     * @summary Compiles the live projected surface (including live mutated state) into standalone `Neo.setupClass` ESM source.
      */
     onExportModule() {
         let me = this.resolveStudioController();
@@ -400,9 +490,11 @@ class ViewportController extends Component {
             return me.onExportModule()
         }
 
-        let output   = me.getPaneControl('stream', 'export-output'),
-            status   = me.getPaneControl('stream', 'stream-status'),
-            snapshot = me.projector?.getSurfaceSnapshot('ops');
+        if (me.resetting || !me.projector) {
+            return
+        }
+
+        const snapshot = me.projector.getSurfaceSnapshot('ops', {includeLiveState: true});
 
         if (!snapshot) {
             return
@@ -413,8 +505,150 @@ class ViewportController extends Component {
             symbolName: 'OpsSurface'
         });
 
-        output && (output.value = source);
-        status && (status.html = `Exported runnable ESM module (<b>${source.split('\n').length}</b> lines, <code>Neo.setupClass(OpsSurface)</code>).`)
+        me.setExportOutput(
+            'Exported Neo.setupClass ESM Module (Live State)',
+            source,
+            `Exported runnable live-state ESM module (<b>${source.split('\n').length}</b> lines, <code>Neo.setupClass(OpsSurface)</code>).`
+        )
+    }
+
+    /**
+     * @summary Exports the live persistent `vdom` and `vnode` JSON trees via `ComponentService#getVdomVnode()`.
+     */
+    onExportVdomVnode() {
+        let me = this.resolveStudioController();
+
+        if (me !== this) {
+            return me.onExportVdomVnode()
+        }
+
+        if (me.resetting || !me.projector) {
+            return
+        }
+
+        const surface = me.projector.getSurface('ops');
+
+        if (!surface?.surfaceContainer) {
+            return
+        }
+
+        const json = ArtifactCodec.exportVdomVnode(surface.surfaceContainer, {
+            aiClient: AiClient
+        });
+
+        me.setExportOutput(
+            'Live Persistent VDOM / VNode JSON Trees',
+            json,
+            `Exported live <code>ComponentService#getVdomVnode()</code> JSON trees (<b>${json.length.toLocaleString('en-US')}</b> chars).`
+        )
+    }
+
+    /**
+     * @summary Exports the latest live JSON Blueprint and rehydrates a fresh live copy side by side
+     * in a dockable, tear-out-capable pane right beside the original surface.
+     */
+    async onSpawnLiveCopy() {
+        let me = this.resolveStudioController();
+
+        if (me !== this) {
+            return me.onSpawnLiveCopy()
+        }
+
+        if (me.resetting || me.spawning || !me.projector) {
+            return
+        }
+
+        const workspace = me.getReference('workspace');
+        const snapshot  = me.projector.getSurfaceSnapshot('ops', {includeLiveState: true});
+
+        if (!workspace || !snapshot) {
+            return
+        }
+
+        const epoch = me.sessionEpoch;
+        me.spawning = true;
+
+        try {
+            const blueprintJson = ArtifactCodec.exportNeoBlueprint(snapshot);
+
+            me.setExportOutput(
+                'Exported Neo JSON Blueprint ({modules, items})',
+                blueprintJson,
+                'Rehydrating fresh Live Copy beside the original surface…'
+            );
+
+            const surfaceTabsId = WorkspaceDocument.findContainingTabsId(workspace.dockModel, 'surface');
+            const splitTarget   = surfaceTabsId ? {
+                edge        : 'right',
+                operation   : 'splitNode',
+                orientation : 'horizontal',
+                sizes       : [0.5, 0.5],
+                targetNodeId: surfaceTabsId
+            } : undefined;
+
+            if (!workspace.dockModel?.items?.liveCopy) {
+                const openResult = await workspace.openPane('liveCopy', splitTarget);
+
+                if (openResult?.errors?.length > 0 || me.isDestroyed || me.sessionEpoch !== epoch) {
+                    return
+                }
+            } else if (!WorkspaceDocument.findContainingTabsId(workspace.dockModel, 'liveCopy') && splitTarget) {
+                const descriptor  = {...splitTarget, itemId: 'liveCopy'};
+                const splitResult = workspace.applyDockZoneOperation(descriptor);
+
+                if (splitResult.errors.length > 0) {
+                    return
+                }
+
+                await workspace.onDockZoneDocumentChange(splitResult.document, descriptor, workspace);
+
+                if (me.isDestroyed || me.sessionEpoch !== epoch) {
+                    return
+                }
+            }
+
+            const liveCopyPane = workspace.getStudioPane('liveCopy');
+
+            if (!liveCopyPane || liveCopyPane.isDestroyed) {
+                return
+            }
+
+            if (liveCopyPane.items?.length > 0) {
+                liveCopyPane.removeAll(true);
+
+                if (liveCopyPane.mounted) {
+                    await liveCopyPane.promiseUpdate()
+                }
+            }
+
+            if (me.isDestroyed || me.sessionEpoch !== epoch || liveCopyPane.isDestroyed) {
+                return
+            }
+
+            const prepared = ArtifactCodec.prepareBlueprintForMount(blueprintJson, {
+                appName           : liveCopyPane.appName || me.component.appName,
+                gridCellRenderer  : SurfaceProjector.escapeCellRenderer,
+                gridStatusRenderer: SurfaceProjector.statusCellRenderer
+            });
+
+            liveCopyPane.add(prepared.items);
+
+            me.appendTapeEntry({
+                kind  : 'a2ui',
+                text  : `Spawned side-by-side Live Copy from JSON Blueprint (${prepared.modules.length} modules, ${blueprintJson.length} chars)`,
+                writer: 'user'
+            });
+
+            me.setExportOutput(
+                'Exported Neo JSON Blueprint ({modules, items})',
+                blueprintJson,
+                `Spawned fresh <b>Live Copy</b> beside the original from exported JSON Blueprint (<b>${blueprintJson.length.toLocaleString('en-US')}</b> chars · tear it out to compare across windows).`
+            )
+        } finally {
+            if (me.sessionEpoch === epoch) {
+                me.spawning = false
+            }
+        }
     }
 
     /**
@@ -555,9 +789,25 @@ class ViewportController extends Component {
         me.playToken++;
         const epoch = ++me.sessionEpoch;
         me.playing  = false;
+        me.spawning = false;
         me.stepping = false;
 
         try {
+            const workspace = me.getReference('workspace');
+
+            if (workspace?.dockModel?.items?.liveCopy) {
+                const closeDescriptor = {itemId: 'liveCopy', operation: 'closeItem'};
+                const closeResult     = workspace.applyDockZoneOperation(closeDescriptor);
+
+                if (!closeResult.errors.length) {
+                    await workspace.onDockZoneDocumentChange(closeResult.document, closeDescriptor, workspace)
+                }
+            }
+
+            if (me.isDestroyed || me.sessionEpoch !== epoch) {
+                return
+            }
+
             me.kernel.releaseAllLocks();
             Object.values(PossessionScenario.WRITERS).forEach(({agentId, sessionId}) => {
                 AiClient.transactionService?.sweep?.({id: {agentId, sessionId}})
@@ -597,15 +847,16 @@ class ViewportController extends Component {
         }
 
         let editor = me.getPaneControl('stream', 'jsonl-editor'),
-            output = me.getPaneControl('stream', 'export-output'),
-            status = me.getPaneControl('stream', 'stream-status'),
             jsonl  = editor?.value || DEFAULT_PATCH_JSONL;
 
         const encoded = ArtifactCodec.encodeSession({jsonl, title: 'The Glass House Session'});
         const hash    = `#session=${encoded}`;
 
-        output && (output.value = hash);
-        status && (status.html = `Encoded portable share hash (<b>${hash.length}</b> chars) — append to page URL to restore.`)
+        me.setExportOutput(
+            'Portable #session= Share Hash',
+            hash,
+            `Encoded portable share hash (<b>${hash.length}</b> chars) — append to page URL to restore.`
+        )
     }
 
     /**
