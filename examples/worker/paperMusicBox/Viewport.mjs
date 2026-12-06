@@ -21,6 +21,8 @@ class Viewport extends BaseViewport {
          * @member {String[]} cls=['paper-music-box']
          */
         cls: ['paper-music-box'],
+        /** @member {Object[]} domListeners */
+        domListeners: [{click:'onAction'}],
         /** @member {Object[]} items Instrument, transport and paper editor. */
         items: [
             {
@@ -89,7 +91,6 @@ class Viewport extends BaseViewport {
         mechanism = me.getReference('mechanism');
         mechanism.on('turnPaper', ({delta}) => (me.position += delta), me);
         mechanism.on('stopTransport', me.stop, me);
-        me.addDomListeners({click: me.onAction, scope: me});
         me.ready = true;
         me.roll = me.openingRoll || openingRoll();
         me.showTransport();

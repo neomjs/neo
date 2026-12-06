@@ -15,6 +15,13 @@ class Mechanism extends SharedCanvas {
          * @member {String[]} cls=['pm-canvas']
          */
         cls: ['pm-canvas'],
+        /** @member {Object[]} domListeners */
+        domListeners: [{
+            'pan:start' : {fn: 'onPan', local: true, bubble: false},
+            'pan:move'  : {fn: 'onPan', local: true, bubble: false},
+            'pan:end'   : {fn: 'onPan', local: true, bubble: false},
+            'pan:cancel': {fn: 'onPan', local: true, bubble: false}
+        }],
         /**
          * Snapshot replayed when a canvas becomes available.
          * @member {Object|null} frame_=null
@@ -28,20 +35,6 @@ class Mechanism extends SharedCanvas {
         /** @member {Object} themeVariables Bench finishes resolved on this canvas. */
         themeVariables: {colors: ['--pm-bench', '--pm-bench-edge', '--pm-guide']}
     };
-
-    /** @param {Object} config Canvas host configuration. */
-    construct(config) {
-        let me  = this,
-            pan = {fn: me.onPan, local: true, bubble: false};
-        super.construct(config);
-        me.addDomListeners({
-            'pan:start' : {...pan},
-            'pan:move'  : {...pan},
-            'pan:end'   : {...pan},
-            'pan:cancel': {...pan},
-            scope       : me
-        });
-    }
 
     /** @param {Object} resolved Computed custom properties of this canvas. */
     buildThemePalette({colors}) {

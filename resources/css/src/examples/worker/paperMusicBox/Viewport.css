@@ -315,6 +315,9 @@
         padding: 8px;
     }
 }
+.paper-music-box :is(button, a) {
+    touch-action: manipulation;
+}
 .pm-bar-nav {
     display: none;
 }
