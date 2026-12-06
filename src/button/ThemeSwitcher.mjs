@@ -36,7 +36,8 @@ class ThemeSwitcher extends Button {
          */
         loadingTheme_: null,
         /**
-         * Shows the action or current theme beside the icon when space allows.
+         * Shows text beside the icon: for two themes the action, which is also the accessible name
+         * (`Switch to Neo Light`), for more the current theme's label.
          * @member {Boolean} showText_=true
          * @reactive
          */
@@ -349,6 +350,7 @@ class ThemeSwitcher extends Button {
               active    = me.activeTheme,
               next      = choices.length === 2 ? choices.find(theme => theme !== active) : null,
               label     = (next || active) ? me.getThemeLabel(next || active) : 'Theme',
+              action    = next ? 'Switch to ' + label : null,
               icon      = next?.endsWith('-dark') ? 'moon' : next?.endsWith('-light') ? 'sun' : 'palette',
               menuItems = choices.length > 2 ? choices.map(id => ({id, text: me.getThemeLabel(id)})) : null;
 
@@ -378,9 +380,9 @@ class ThemeSwitcher extends Button {
         }
 
         me.set({
-            ariaLabel: next ? 'Switch to ' + label : 'Theme: ' + label,
+            ariaLabel: action || 'Theme: ' + label,
             iconCls  : 'neo-themeswitcher-icon-' + icon,
-            text     : me.showText ? label : null
+            text     : me.showText ? action || label : null
         });
         me.syncMenuAria()
     }

@@ -52,7 +52,8 @@ test.describe('ThemeSwitcher transition ownership', () => {
 
         expect(reveal).toEqual([{delay: 100, reveal: {x: 42, y: 84}, windowId: host.windowId}]);
         expect(host.getTheme()).toBe(dark);
-        expect(switcher.ariaLabel).toBe('Switch to Neo Light')
+        expect(switcher.ariaLabel).toBe('Switch to Neo Light');
+        expect(switcher.text).toBe('Switch to Neo Light')
     });
 
     test('keeps the newer host theme when a decorative reveal is still pending', async () => {
@@ -106,12 +107,14 @@ test('refreshes workspace theme labels in the trigger and menu while retaining b
         await switcher.menuListReady;
 
         expect(switcher.ariaLabel).toBe('Theme: Atlas Preview');
+        expect(switcher.text).toBe('Atlas Preview');
         expect(choices()).toEqual([[light, 'Neo Light'], [dark, 'Neo Dark'], [classic, 'Classic Dark'], [studio, 'Atlas Preview']]);
 
         switcher.themeLabels = {[light]: 'Day shift', [studio]: 'Atlas Night'};
         await switcher.menuListReady;
 
         expect(switcher.ariaLabel).toBe('Theme: Atlas Night');
+        expect(switcher.text).toBe('Atlas Night');
         expect(choices()).toEqual([[light, 'Day shift'], [dark, 'Neo Dark'], [classic, 'Classic Dark'], [studio, 'Atlas Night']]);
         expect(host.getTheme()).toBe(studio)
     } finally {
