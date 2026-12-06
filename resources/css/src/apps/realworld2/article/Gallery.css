@@ -1,5 +1,5 @@
 .rw2-article-gallery.neo-gallery {
-    text-align: left;
+    text-align: start;
 
     .neo-gallery-item {
         .item-wrapper {
@@ -12,13 +12,13 @@
         }
 
         .rw2-preview-component {
-            border-top-left-radius : 10px;
-            border-top-right-radius: 10px;
+            border-start-end-radius  : 10px;
+            border-start-start-radius: 10px;
         }
 
         &.neo-reflection {
             .item-wrapper {
-                -webkit-box-reflect: below 6px -webkit-gradient(linear, left top, left bottom, from(transparent), color-stop(0.1, transparent), to(rgba(0, 0, 0, 0.5)));
+                -webkit-box-reflect: below 6px linear-gradient(to bottom, transparent 0%, transparent 10%, rgba(0, 0, 0, 0.5) 100%);
                 transform-style    : flat;
             }
 

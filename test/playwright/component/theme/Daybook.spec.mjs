@@ -707,6 +707,31 @@ test('a narrow window opens where the writing is: the voice is a bar, and the sh
     }
 });
 
+test('the page opens on the line that waits for a source: its row and its empty source cell are the selection, and no focus moves', async ({page}) => {
+    // The page's own width, the catalog's cover camera, and a phone that scrolls to the line and one tall enough not to:
+    // a phone renders the columns in sight, and so not the source
+    for (const [width, height, rendersSource] of [[1440, 900, true], [960, 540, true], [390, 844, false], [390, 1400, false]]) {
+        await page.setViewportSize({height, width});
+        await page.goto(route);
+
+        // The hearsay line names no source: its row is the one selected row
+        await expect(page.locator('.daybook-page .neo-grid-row.neo-selected:visible')).toHaveCount(1);
+        await expect(line(page, '017')).toHaveClass(/neo-selected/);
+
+        // Its empty source cell is the one selected cell
+        if (rendersSource) {
+            await expect(cell(page, '017', 'source')).toHaveClass(/daybook-unsourced/);
+            await expect(page.locator('.daybook-page .neo-grid-row:visible .neo-grid-cell.neo-selected:visible')).toHaveCount(1);
+            await expect(cell(page, '017', 'source')).toHaveClass(/neo-selected/)
+        }
+
+        // Nothing took the focus, no editor opened, and the line is in sight
+        await expect(page.locator('.daybook-page:focus-within')).toHaveCount(0);
+        await expect(editor(page)).toHaveCount(0);
+        await expect(line(page, '017')).toBeInViewport({ratio: 1})
+    }
+});
+
 test('what a visitor types is shown as text and never as markup', async ({page}) => {
     await page.goto(route);
 

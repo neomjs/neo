@@ -74,14 +74,15 @@ class RecordPane extends Pane {
                     ]
                 }
             }, {
-                module        : NumberField,
-                bind          : {labelText: data => data.unit ? `Reading (${data.unit})` : 'Reading'},
-                maxValue      : 1000,
-                minValue      : -100,
-                name          : 'reading',
-                reference     : 'field-reading',
-                stepSize      : 0.1,
-                useSpinButtons: false
+                module            : NumberField,
+                bind              : {labelText: data => data.unit ? `Reading (${data.unit})` : 'Reading'},
+                maxValue          : 1000,
+                minValue          : -100,
+                name              : 'reading',
+                reference         : 'field-reading',
+                stepSize          : 0.1,
+                useLocalizedFormat: true,
+                useSpinButtons    : false
             }, {
                 inputPattern   : /^([01]\d|2[0-3]):[0-5]\d$/,
                 labelText      : 'Next check',
@@ -93,14 +94,15 @@ class RecordPane extends Pane {
                 name     : 'heldBy',
                 reference: 'field-heldBy'
             }, {
-                module        : NumberField,
-                bind          : {labelText: data => data.unit ? `Limit (${data.unit})` : 'Limit'},
-                maxValue      : 1000,
-                minValue      : -100,
-                name          : 'limit',
-                reference     : 'field-limit',
-                stepSize      : 0.1,
-                useSpinButtons: false
+                module            : NumberField,
+                bind              : {labelText: data => data.unit ? `Limit (${data.unit})` : 'Limit'},
+                maxValue          : 1000,
+                minValue          : -100,
+                name              : 'limit',
+                reference         : 'field-limit',
+                stepSize          : 0.1,
+                useLocalizedFormat: true,
+                useSpinButtons    : false
             }, {
                 labelText: 'Planned',
                 name     : 'planned',

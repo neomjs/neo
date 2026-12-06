@@ -96,7 +96,7 @@ class MainContainer extends Viewport {
                     name     : 'minHeight'
                 }, {
                     module   : NumberField,
-                    labelText: 'maxWidth = 250',
+                    labelText: 'maxWidth = 320',
                     name     : 'maxWidth'
                 }, {
                     module   : NumberField,

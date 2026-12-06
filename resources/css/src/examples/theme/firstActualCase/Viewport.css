@@ -19,9 +19,12 @@
         background: transparent;
     }
 
+    /* A definite size: centred by auto margins in the viewport's flex column, the shell would shrink to its content,
+       and a logged line would widen the whole page. */
     .fac-shell {
-        margin-inline: auto;
-        max-width    : 1280px;
+        inline-size    : 100%;
+        margin-inline  : auto;
+        max-inline-size: 1040px;
     }
 
     .fac-header {
@@ -108,6 +111,7 @@
     .fac-entry:has(.fac-moth) .fac-text {
         color      : var(--fac-find);
         font-weight: 600;
+        text-wrap  : balance;
     }
 
     .fac-moth {

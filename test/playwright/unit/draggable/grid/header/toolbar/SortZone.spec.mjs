@@ -425,5 +425,69 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
             Neo.main.DomAccess = DomAccess;
             zone.destroy()
         }
+    });
+
+    test('createDragProxy reads grid.view.scrollTop and subtracts view.pageOffset without touching scrollManager', async () => {
+        const
+            parent     = Object.getPrototypeOf(SortZone.prototype),
+            descriptor = Object.getOwnPropertyDescriptor(parent, 'createDragProxy'),
+            DomAccess  = Neo.main?.DomAccess,
+            domScrolls = [],
+            button     = {dataField: 'alpha', vdom: {cls: ['neo-grid-header-button']}},
+            body       = {
+                getColumnCells: () => [],
+                getDomRect    : async () => ({top: 40}),
+                items         : [],
+                vdom          : {height: '200000px'}
+            },
+            grid       = {
+                body,
+                cls       : ['neo-grid-container'],
+                getDomRect: async () => ({bottom: 600}),
+                view      : {
+                    getContentHeight: () => 400000,
+                    pageOffset      : 200000,
+                    scrollTop       : 201500
+                }
+            },
+            owner      = {
+                addDomListeners: () => {},
+                getTheme       : () => 'neo-theme-neo-light',
+                gridContainer  : grid,
+                items          : [button],
+                layoutLock     : null,
+                on             : () => {}
+            },
+            zone       = Neo.create(SortZone, {owner, windowId: 1});
+
+        Neo.ns('Neo.main', true).DomAccess = {...DomAccess, scrollTo: payload => {domScrolls.push(payload)}};
+        Object.defineProperty(parent, 'createDragProxy', {
+            configurable: true,
+            value       : async () => ({style: {}, vdom: {cls: ['neo-grid-header-button'], cn: []}})
+        });
+
+        Object.assign(zone, {
+            dragElementRect: {y: 0},
+            itemRects      : [{height: 40, width: 120, x: 0}],
+            startIndex     : 0
+        });
+
+        try {
+            const config = await zone.createDragProxy({}, false),
+                  viewId = config.vdom.cn[0].cn[1].id;
+
+            expect(config.style.height).toBe('599px');
+            config.listeners.mounted();
+
+            expect(domScrolls).toEqual([{
+                id      : viewId,
+                value   : 1500,
+                windowId: 1
+            }])
+        } finally {
+            descriptor ? Object.defineProperty(parent, 'createDragProxy', descriptor) : delete parent.createDragProxy;
+            Neo.main.DomAccess = DomAccess;
+            zone.destroy()
+        }
     })
 });
