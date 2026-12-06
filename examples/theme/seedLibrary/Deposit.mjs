@@ -5,13 +5,36 @@ import Model from '../../../src/data/Model.mjs';
  *
  * `status` reads Returned while a slip waits for a mend and Deposited once it has landed. `landed` marks the latest
  * landing until the visitor's next act. A returned slip keeps the values it was written with, even where they break
- * the slip's rules: the slip says what is wrong, the record does not correct it. While it waits, `cracks` maps each
- * field whose value breaks those rules to that value, and the ledger shows a crack under each. The deposit turns
- * `cracks` into `mended`: the ledger keeps a seam where each crack was, and the seam says what it mended.
+ * the slip's rules: the slip says what is wrong, the record does not correct it. The record holds those rules
+ * ({@link Neo.examples.theme.seedLibrary.Deposit.rules rules}), so `cracks` is calculated from its own values: while
+ * the slip waits, each field whose value breaks a rule, mapped to that value. It stays true whatever writes the
+ * record, and the ledger shows a crack under each. The deposit keeps them in `mended`: the ledger keeps a seam where
+ * each crack was, and the seam says what it mended.
  * @class Neo.examples.theme.seedLibrary.Deposit
  * @extends Neo.data.Model
  */
 class Deposit extends Model {
+    /**
+     * The earliest harvest year the library takes
+     * @member {Number} firstHarvest=2000
+     * @static
+     */
+    static firstHarvest = 2000
+    /**
+     * The slip's rules, one per field a slip requires: a value that is empty or fails its test breaks the slip. The
+     * record's `cracks` and the slip's fields read this one table
+     * @member {Object} rules
+     * @static
+     */
+    static rules = {
+        drawer     : value => /^[A-F]-\d{2}$/.test(value),
+        germination: value => Deposit.isWholeNumberWithin(value, 0, 100),
+        harvested  : value => Deposit.isWholeNumberWithin(value, Deposit.firstHarvest, new Date().getFullYear()),
+        kind       : () => true,
+        packets    : value => Deposit.isWholeNumberWithin(value, 1, Number.MAX_SAFE_INTEGER),
+        variety    : () => true
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.examples.theme.seedLibrary.Deposit'
@@ -22,9 +45,9 @@ class Deposit extends Model {
          * @member {Object[]} fields
          */
         fields: [{
-            name        : 'cracks',
-            type        : 'Object',
-            defaultValue: null
+            name     : 'cracks',
+            type     : 'Object',
+            calculate: data => data.status === 'Returned' ? Deposit.getCracks(data) : null
         }, {
             name: 'drawer',
             type: 'String'
@@ -61,6 +84,40 @@ class Deposit extends Model {
             name: 'variety',
             type: 'String'
         }]
+    }
+
+    /**
+     * @summary Whether a value breaks a field's rule: empty, as a required field reads it, or failing its test.
+     * @param {String} field A key of {@link #rules}
+     * @param {*}      value
+     * @returns {Boolean}
+     */
+    static breaks(field, value) {
+        return (value !== 0 && !value) || !Deposit.rules[field](value)
+    }
+
+    /**
+     * @summary A slip's cracks: each field whose value breaks its rule, mapped to that value.
+     * @param {Object} data A record's values
+     * @returns {Object} Empty for a slip that breaks no rule
+     */
+    static getCracks(data) {
+        return Object.fromEntries(Object.keys(Deposit.rules)
+            .filter(field => Deposit.breaks(field, data[field]))
+            .map(field => [field, data[field]]))
+    }
+
+    /**
+     * @summary Whether a value is a whole number inside a range: the number fields' one rule.
+     * @param {Number|String|null} value A number from a record or the text the visitor typed
+     * @param {Number}             min   The smallest whole number allowed
+     * @param {Number}             max   The largest whole number allowed
+     * @returns {Boolean}
+     */
+    static isWholeNumberWithin(value, min, max) {
+        let text = String(value ?? '').trim();
+
+        return /^-?\d+$/.test(text) && +text >= min && +text <= max
     }
 }
 

@@ -81,8 +81,8 @@ class Viewport extends BaseViewport {
                 // A returned slip's broken value shows its crack, a mended one its seam: the deposit turns the one into
                 // the other
                 columnDefaults: {cellCls: ({dataField, record}) =>
-                    record.status === 'Returned' && Object.hasOwn(record.cracks ?? {}, dataField) ? ['seed-library-cracked'] :
-                    Object.hasOwn(record.mended ?? {}, dataField) ? ['seed-library-mended'] : null
+                    Object.hasOwn(record.cracks ?? {}, dataField) ? ['seed-library-cracked'] :
+                    Object.hasOwn(record.mended ?? {}, dataField) ? ['seed-library-mended']  : null
                 },
                 reference     : 'ledger',
                 store         : Deposits,

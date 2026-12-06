@@ -391,6 +391,11 @@ test('the tally, the instruction and the button follow the ledger, whoever chang
           }, [ledgerId, ids, data]);
 
     await expect.poll(() => cracks(page)).toHaveLength(6);
+
+    // A crack follows its record, whoever writes it: a corrected value loses its crack at rest
+    await setRecords([1], {germination: 72});
+    await expect.poll(() => cracks(page)).toEqual(['variety ', 'drawer B-4', 'harvested 2205', 'packets 0', 'germination -5']);
+
     await setRecords([1, 2, 3], {status: 'Deposited'});
     await expect(tally).toHaveText('Every slip is mended and on the shelves: 39 deposits.');
     await expect(next).toBeHidden();
@@ -398,13 +403,11 @@ test('the tally, the instruction and the button follow the ledger, whoever chang
     // A crack belongs to a slip that waits for its mend
     expect(await cracks(page)).toEqual([]);
 
-    // A slip that returns by another path learns its cracks when it opens
+    // A slip that returns by any path shows its cracks at rest, before anyone opens it
     await setRecords([4], {germination: 140, status: 'Returned'});
     await expect(tally).toHaveText('38 deposits on the shelves. One slip came back to be mended.');
     await expect(next).toBeVisible();
     await expect(act).toBeVisible();
-    await next.click();
-    await expect(page.locator('.seed-library-slip-title')).toHaveText('Returned: Brandywine');
     await expect.poll(() => cracks(page)).toEqual(['germination 140'])
 });
 
