@@ -42,6 +42,7 @@
         "test/playwright/e2e/rendering/ShallowUpdateFlags.spec.mjs",
         "test/playwright/e2e/rendering/SparseUpdatesNL.spec.mjs",
         "test/playwright/e2e/rendering/StoreLoadingNL.spec.mjs",
+        "test/playwright/e2e/rendering/ThreeShadows.spec.mjs",
         "test/playwright/e2e/rendering/TooltipExampleMultiWindow.spec.mjs",
         "test/playwright/e2e/rendering/TooltipMountFlightNL.spec.mjs",
         "test/playwright/e2e/rendering/TooltipWindowSequenceNL.spec.mjs",
