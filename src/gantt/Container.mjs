@@ -658,7 +658,7 @@ class Container extends SchedulerContainer {
                 },
                 // A sort moves rows, never dates: it lands a running move, and the links follow without a schedule pass
                 mutate       = data => {
-                    if (data?.removedItems?.length && this.assignmentStore) this.pruneTaskAssignments();
+                    if (data?.removedItems?.length) this.assignmentStore?.pruneMissingTasks(value);
                     changed(data)
                 },
                 listeners    = {load: land, mutate, recordChange, rowsChange: recordChange, filter: changed, sort: data => { land(); settle(false, data) }};
@@ -1100,48 +1100,19 @@ class Container extends SchedulerContainer {
      * @returns {Object|Boolean} Applied changes or a service receipt; false when the gesture did not commit.
      */
     commitTimelineEdit(record, changes, meta={}) {
-        if (!changes || typeof changes !== 'object' || Array.isArray(changes)) {
-            return false
+        if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return false;
+
+        let me = this;
+
+        if (Object.hasOwn(changes, 'assignments') && me.assignmentStore) {
+            return me.assignmentStore.commitTaskEdit(me, record, changes, meta)
         }
 
-        let me             = this,
-            hasAssignments = Object.hasOwn(changes, 'assignments') && me.assignmentStore,
-            nextAssigns    = changes.assignments,
-            taskChanges    = {...changes},
-            taskFields     = changes.fields && typeof changes.fields === 'object' && !Array.isArray(changes.fields)
-                ? {...changes.fields}
-                : {};
-
-        delete taskChanges.assignments;
-        delete taskChanges.fields;
-        delete taskFields.assignments;
-
-        for (let [key, value] of Object.entries(taskChanges)) {
-            if (!Object.hasOwn(taskFields, key)) {
-                taskFields[key] = value
-            }
-        }
-
-        let hasTaskEdits = Object.keys(taskChanges).length > 0 || Object.keys(taskFields).length > 0,
-            result       = hasTaskEdits ? me.moveTask(record, {...taskChanges, fields: taskFields}, meta) : null;
-
+        let result = me.moveTask(record, {...changes, fields: {...changes, ...changes.fields}}, meta);
         if (meta.source !== 'editor' && result?.status && result.status !== 'committed') {
             me.fire('scheduleResult', {record, result});
             return false
         }
-
-        if (result?.status === 'refused') {
-            return result
-        }
-
-        if (hasAssignments) {
-            if (!hasTaskEdits && me.schedule && !me.usesService(me.schedule)) {
-                return {status: 'refused', message: me.labels.refusedStoreMismatch}
-            }
-            let applied = me.setTaskAssignments(record, nextAssigns);
-            return result ? {...result, assignments: applied} : {assignments: applied}
-        }
-
         return result ?? false
     }
 
@@ -1409,31 +1380,7 @@ class Container extends SchedulerContainer {
      * @returns {Array<Neo.gantt.AssignmentModel|Object>}
      */
     getResourceAssignments(resourceIdOrRecord) {
-        let me          = this,
-            resStore    = me.resourceStore,
-            resourceKey = resourceIdOrRecord !== null && typeof resourceIdOrRecord === 'object'
-                ? (resStore?.getKey(resourceIdOrRecord) ?? resourceIdOrRecord.id)
-                : resourceIdOrRecord;
-
-        if (resourceKey === null || resourceKey === undefined) {
-            return []
-        }
-
-        let explicit = me.assignmentStore?.getResourceAssignments(resourceKey) || [],
-            implicit = [],
-            store    = me.store;
-
-        if (store) {
-            for (let task of me.collectAllTasks()) {
-                let taskKey = store.getKey(task);
-                if (task?.resourceId != null && Events.sameResourceId(task.resourceId, resourceKey) &&
-                    !(me.assignmentStore?.getTaskAssignments(taskKey).length)) {
-                    implicit.push({taskId: taskKey, resourceId: task.resourceId, units: 100})
-                }
-            }
-        }
-
-        return [...explicit, ...implicit]
+        return AssignmentStore.resolveResourceAssignments(this.assignmentStore, this.store, this.resourceStore, resourceIdOrRecord, this.collectAllTasks())
     }
 
     /**
@@ -1443,30 +1390,7 @@ class Container extends SchedulerContainer {
      * @returns {Array<Neo.gantt.AssignmentModel|Object>}
      */
     getTaskAssignments(taskIdOrRecord) {
-        let me      = this,
-            store   = me.store,
-            record  = me.resolveTaskRecord(taskIdOrRecord),
-            taskKey = record
-                ? store.getKey(record)
-                : (taskIdOrRecord !== null && typeof taskIdOrRecord === 'object'
-                    ? (store?.getKey(taskIdOrRecord) ?? taskIdOrRecord.id)
-                    : taskIdOrRecord);
-
-        if (taskKey === null || taskKey === undefined) {
-            return []
-        }
-
-        let explicit = me.assignmentStore?.getTaskAssignments(taskKey) || [];
-
-        if (explicit.length) {
-            return explicit
-        }
-
-        if (record?.resourceId != null) {
-            return [{taskId: taskKey, resourceId: record.resourceId, units: 100}]
-        }
-
-        return []
+        return AssignmentStore.resolveTaskAssignments(this.assignmentStore, this.store, taskIdOrRecord, this.resolveTaskRecord(taskIdOrRecord))
     }
 
     /**
@@ -1680,33 +1604,6 @@ class Container extends SchedulerContainer {
             });
 
         if (kept.length !== selected.length) me.selectedDependencyIds = kept
-    }
-
-    /**
-     * @summary Removes assignment records whose `taskId` no longer exists in {@link #store}.
-     * @protected
-     */
-    pruneTaskAssignments() {
-        let taskStore       = this.store,
-            assignmentStore = this.assignmentStore;
-
-        if (!taskStore || !assignmentStore) {
-            return
-        }
-
-        let source = assignmentStore.allItems || assignmentStore,
-            stale  = [];
-
-        for (let i = 0; i < source.getCount(); i++) {
-            let assignment = source.getAt(i);
-            if (assignment?.taskId != null && !taskStore.get(assignment.taskId)) {
-                stale.push(assignment.taskId)
-            }
-        }
-
-        if (stale.length) {
-            assignmentStore.removeTaskAssignments(stale)
-        }
     }
 
     /**
@@ -2108,55 +2005,10 @@ class Container extends SchedulerContainer {
      * @returns {Neo.gantt.AssignmentModel[]} Resulting explicit assignments for the task
      */
     setTaskAssignments(taskIdOrRecord, resourceIds=[]) {
-        let me              = this,
-            store           = me.store,
-            assignmentStore = me.assignmentStore,
-            record          = me.resolveTaskRecord(taskIdOrRecord),
-            taskKey         = record ? store.getKey(record) : taskIdOrRecord;
+        let record  = this.resolveTaskRecord(taskIdOrRecord),
+            taskKey = record ? this.store.getKey(record) : taskIdOrRecord;
 
-        if (!assignmentStore || taskKey === null || taskKey === undefined) {
-            return []
-        }
-
-        let seen      = new Set(),
-            targetIds = [];
-
-        (Array.isArray(resourceIds) ? resourceIds : []).forEach(id => {
-            if (id != null && !seen.has(String(id))) {
-                seen.add(String(id));
-                targetIds.push(id)
-            }
-        });
-
-        let existing = assignmentStore.getTaskAssignments(taskKey),
-            keep     = new Set(),
-            toAdd    = [];
-
-        targetIds.forEach(resId => {
-            let match = existing.find(item => Events.sameResourceId(item.resourceId, resId));
-            if (match) {
-                keep.add(match)
-            } else {
-                let nextId;
-                do { nextId = Neo.getId('gantt-assignment') } while (assignmentStore.get(nextId));
-                toAdd.push({id: nextId, taskId: taskKey, resourceId: resId, units: 100})
-            }
-        });
-
-        let toRemove = existing.filter(item => !keep.has(item));
-
-        if (toRemove.length || toAdd.length) {
-            assignmentStore.splice(null, toRemove.length ? toRemove : null, toAdd.length ? toAdd : null)
-        }
-
-        if (record) {
-            let nextPrimary = targetIds[0] ?? null;
-            if (!Events.sameResourceId(record.resourceId, nextPrimary)) {
-                record.resourceId = nextPrimary
-            }
-        }
-
-        return assignmentStore.getTaskAssignments(taskKey)
+        return this.assignmentStore?.setTaskAssignments(taskKey, resourceIds, record) || []
     }
 
     /**
