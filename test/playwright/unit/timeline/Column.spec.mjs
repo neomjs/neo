@@ -637,7 +637,7 @@ test.describe('Neo.timeline.Column bar accessible name', () => {
         }
     });
 
-    // #23399: unscheduled rows expose a neo-draggable empty track; scheduled rows do not
+    // Unscheduled rows expose a neo-draggable empty track; scheduled rows do not
     test('marks an unscheduled row track as neo-draggable', () => {
         const axis = Neo.create(TimeAxis, {
             start      : new Date(2026, 10, 9, 0, 0, 0, 0),

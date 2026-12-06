@@ -677,7 +677,7 @@ test.describe('Neo.timeline.draggable.EventDragZone', () => {
         }
     });
 
-    // #23399: empty-track drag-create sets useProxy false so Gantt dragStart does not require a rendered bar
+    // Empty-track drag-create sets useProxy false so Gantt dragStart does not require a rendered bar
     test('allows Gantt dragStart without a rendered bar when useProxy is false', async () => {
         const axis = Neo.create(TimeAxis, {
             start: '2026-11-09T00:00Z', end: '2026-11-10T00:00Z', pxPerMinute: 1

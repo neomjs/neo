@@ -1,7 +1,7 @@
 import {test, expect} from '../../fixtures.mjs';
 
 /**
- * #23399 AC-2: real-pointer drag on an unscheduled Gantt row schedules the task; Neural Link reads the dates.
+ * Real-pointer drag on an unscheduled Gantt row schedules the task; Neural Link reads the dates.
  */
 test('dragging an unscheduled Gantt row schedules the task via Neural Link', async ({page, neuralLink}) => {
     await page.setViewportSize({width: 1440, height: 900});

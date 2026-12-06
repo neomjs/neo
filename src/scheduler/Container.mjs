@@ -1197,7 +1197,7 @@ class Container extends GridContainer {
             eventId                          = barNode?.data?.eventId;
         let record = me.resolveEventRecord(eventId);
 
-        // #23399: empty neo-draggable track may continue (seed+resize-create follows in later edits)
+        // Empty neo-draggable track may continue (seed+resize-create follows in later edits)
         if (!barNode) {
             const trackCls = Array.isArray(trackNode?.cls) ? trackNode.cls : String(trackNode?.cls || '').split(/\s+/);
             if (!trackNode || !trackCls.includes('neo-draggable')) {
@@ -1207,7 +1207,7 @@ class Container extends GridContainer {
             return
         }
 
-        // #23399: resolve the unscheduled task from the empty neo-draggable track
+        // Resolve the unscheduled task from the empty neo-draggable track
         // Seed only after the gesture is confirmed (below), so a missing gesture cannot leave dates.
         if (!barNode && !record) {
             const rowId = typeof trackNode.id === 'string' && trackNode.id.endsWith('__track')
@@ -1222,7 +1222,7 @@ class Container extends GridContainer {
 
         const zone = me.ensureEventDragZone();
 
-        // #23399: empty-track cancel/end hooks — force unscheduled after prevCancel, restore useProxy,
+        // Empty-track cancel/end hooks — force unscheduled after prevCancel, restore useProxy,
         // and clear the cancel flag on successful end so a later cancel cannot null the wrong record.
         if (!barNode) {
             if (!zone._neo23399ClearHook) {
@@ -1276,7 +1276,7 @@ class Container extends GridContainer {
             return
         }
 
-        // #23399: seed min-duration provisional dates only after the gesture is confirmed
+        // Seed min-duration provisional dates only after the gesture is confirmed
         if (!barNode) {
             const
                 startField = me.startDateField,
@@ -1342,10 +1342,10 @@ class Container extends GridContainer {
 
         zone.set({
             axis       : me.timeAxis,
-            // #23399: empty-track drag uses the track node as the drag element
+            // Empty-track drag uses the track node as the drag element
             dragElement: barNode || trackNode,
             eventRecord: record,
-            // #23399: empty-track drag-create resizes from the end edge (createEdge)
+            // Empty-track drag-create resizes from the end edge (createEdge)
             resizeEdge: barNode ? resizeEdge : 'end',
             rtl        : initialRtl,
             store      : me.getTimelineRecordStore(),
@@ -1353,7 +1353,7 @@ class Container extends GridContainer {
         });
 
         if (zone.useProxy) {
-            // #23399: empty-track drag-create has no bar yet; drop still commits via commitTimelineEdit → moveTask
+            // Empty-track drag-create has no bar yet; drop still commits via commitTimelineEdit → moveTask
             if (barNode) {
                 me.configureEventDragPreview(zone, barNode, record)
             } else {
