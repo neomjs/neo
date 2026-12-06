@@ -46,6 +46,51 @@ class ArtifactCodec extends Base {
     }
 
     /**
+     * @summary Builds the canonical sanitized `{columns, rowHeight, store, totalRows}` spec for a projected Grid
+     * so `exportNeoBlueprint()` and `exportNeoModule()` emit identical bounded row and column contracts.
+     * @param {Object} [props={}]
+     * @param {Number} [maxGridRows=25]
+     * @returns {{columns: Object[], rowHeight: Number, store: Object, totalRows: Number}}
+     * @protected
+     */
+    static buildGridSpec(props={}, maxGridRows=25) {
+        const limit     = Number.isInteger(maxGridRows) && maxGridRows >= 0 ? maxGridRows : 25;
+        const rawRows   = Array.isArray(props.rows) ? props.rows : (Array.isArray(props.data) ? props.data : []);
+        const rows      = rawRows.slice(0, limit).map(row => ArtifactCodec.sanitizeJsonValue(row));
+        const totalRows = Number.isInteger(props.totalRows) ? props.totalRows : rawRows.length;
+
+        const columns = Array.isArray(props.columns) && props.columns.length > 0
+            ? props.columns.map(col => {
+                const clean = {};
+                if (col && typeof col === 'object') {
+                    Object.entries(col).forEach(([key, val]) => {
+                        if (SAFE_COLUMN_KEYS.has(key)) {
+                            clean[key] = ArtifactCodec.sanitizeJsonValue(val)
+                        }
+                    })
+                }
+                return clean
+            })
+            : [
+                {dataField: 'service',   text: 'Service'},
+                {dataField: 'region',    text: 'Region'},
+                {dataField: 'latencyMs', text: 'Latency (ms)'},
+                {dataField: 'status',    text: 'Status'}
+            ];
+
+        return {
+            columns,
+            rowHeight: Number.isFinite(props.rowHeight) ? props.rowHeight : 32,
+            store    : {
+                data       : rows,
+                keyProperty: 'id',
+                model      : {fields: ArtifactCodec.sanitizeJsonValue(SurfaceRecord.config.fields)}
+            },
+            totalRows
+        }
+    }
+
+    /**
      * @summary Deep-clones a value into plain JSON-safe structures, stripping forbidden prototype keys,
      * functions, symbols, and cyclic references without mutating the source object.
      * @param {*} value
@@ -320,9 +365,13 @@ class ArtifactCodec extends Base {
                     if (Number.isFinite(props.minValue)) item.minValue = props.minValue;
                     if (Number.isFinite(props.maxValue)) item.maxValue = props.maxValue;
                     if (Number.isFinite(props.stepSize)) item.stepSize = props.stepSize;
-                    if (Object.hasOwn(props, 'value') && !isUnresolvedBinding(props.value) && props.value !== undefined && props.value !== null) {
-                        const num = Number(props.value);
-                        if (Number.isFinite(num)) item.value = num
+                    if (Object.hasOwn(props, 'value') && !isUnresolvedBinding(props.value) && props.value !== undefined) {
+                        if (props.value === null || props.value === '') {
+                            item.value = null
+                        } else {
+                            const num = Number(props.value);
+                            if (Number.isFinite(num)) item.value = num
+                        }
                     }
                     break;
 
@@ -371,39 +420,13 @@ class ArtifactCodec extends Base {
                 }
 
                 case 'Grid': {
-                    const limit   = Number.isInteger(maxGridRows) && maxGridRows >= 0 ? maxGridRows : 25;
-                    const rawRows = Array.isArray(props.rows) ? props.rows : [];
-                    const rows    = rawRows.slice(0, limit).map(row => ArtifactCodec.sanitizeJsonValue(row));
+                    const {columns, rowHeight, store, totalRows} = ArtifactCodec.buildGridSpec(props, maxGridRows);
 
-                    totalGridRows = Number.isInteger(props.totalRows) ? props.totalRows : rawRows.length;
-
-                    const columns = Array.isArray(props.columns) && props.columns.length > 0
-                        ? props.columns.map(col => {
-                            const clean = {};
-                            if (col && typeof col === 'object') {
-                                Object.entries(col).forEach(([key, val]) => {
-                                    if (SAFE_COLUMN_KEYS.has(key)) {
-                                        clean[key] = ArtifactCodec.sanitizeJsonValue(val)
-                                    }
-                                })
-                            }
-                            return clean
-                        })
-                        : [
-                            {dataField: 'service',   text: 'Service'},
-                            {dataField: 'region',    text: 'Region'},
-                            {dataField: 'latencyMs', text: 'Latency (ms)'},
-                            {dataField: 'status',    text: 'Status'}
-                        ];
-
+                    totalGridRows  = totalRows;
                     item.cls       = ['gh-a2ui-grid', ...extraCls];
                     item.columns   = columns;
-                    item.rowHeight = Number.isFinite(props.rowHeight) ? props.rowHeight : 32;
-                    item.store     = {
-                        data       : rows,
-                        keyProperty: 'id',
-                        model      : {fields: ArtifactCodec.sanitizeJsonValue(SurfaceRecord.config.fields)}
-                    };
+                    item.rowHeight = rowHeight;
+                    item.store     = store;
                     break
                 }
 
@@ -450,10 +473,11 @@ class ArtifactCodec extends Base {
      * @param {Object} snapshot Output from `SurfaceProjector#getSurfaceSnapshot`
      * @param {Object} [options={}]
      * @param {String} [options.className='MyApp.view.ExportedSurface']
+     * @param {Number} [options.maxGridRows=25] Maximum grid rows serialized per Grid store
      * @param {String} [options.symbolName='ExportedSurface']
      * @returns {String}
      */
-    static exportNeoModule(snapshot, {className='MyApp.view.ExportedSurface', symbolName='ExportedSurface'}={}) {
+    static exportNeoModule(snapshot, {className='MyApp.view.ExportedSurface', maxGridRows=25, symbolName='ExportedSurface'}={}) {
         const
             safeClass  = typeof className === 'string' && DOTTED_IDENT_RE.test(className) ? className : 'MyApp.view.ExportedSurface',
             safeSymbol = typeof symbolName === 'string' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(symbolName) ? symbolName : 'ExportedSurface',
@@ -488,7 +512,15 @@ class ArtifactCodec extends Base {
             }
 
             Object.entries(def.props || {}).forEach(([key, val]) => {
-                if (key === 'children' || key === 'rows' || key === 'totalRows' || key === 'action' || FORBIDDEN_KEYS.has(key)) {
+                if (key === 'children' || key === 'rows' || key === 'data' || key === 'totalRows' || key === 'action' || FORBIDDEN_KEYS.has(key)) {
+                    return
+                }
+
+                if (def.type === 'Grid' && (key === 'columns' || key === 'rowHeight')) {
+                    return
+                }
+
+                if (key === 'disabled' && val === false) {
                     return
                 }
 
@@ -511,6 +543,13 @@ class ArtifactCodec extends Base {
                 const safeVal = ArtifactCodec.sanitizeJsonValue(val);
                 lines.push(`${inner}${JSON.stringify(mappedKey)}: ${JSON.stringify(safeVal)}`)
             });
+
+            if (def.type === 'Grid') {
+                const {columns, rowHeight, store} = ArtifactCodec.buildGridSpec(def.props, maxGridRows);
+                lines.push(`${inner}"columns": ${JSON.stringify(columns)}`);
+                lines.push(`${inner}"rowHeight": ${JSON.stringify(rowHeight)}`);
+                lines.push(`${inner}"store": ${JSON.stringify(store)}`)
+            }
 
             if (Array.isArray(def.props?.children) && def.props.children.length > 0) {
                 const childBlocks = def.props.children

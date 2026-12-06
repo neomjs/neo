@@ -195,6 +195,13 @@ class SurfaceProjector extends Base {
             cfg.width = props.width
         }
 
+        if (Object.hasOwn(props, 'disabled')) {
+            const resolvedDisabled = me.protocol.resolveValue(props.disabled, data);
+            if (typeof resolvedDisabled === 'boolean') {
+                cfg.disabled = resolvedDisabled
+            }
+        }
+
         if (props.style && typeof props.style === 'object') {
             cfg.style = {...props.style}
         }
@@ -387,8 +394,13 @@ class SurfaceProjector extends Base {
 
                 if (Object.hasOwn(props, 'value')) {
                     const num = me.protocol.resolveValue(props.value, data);
-                    if (num !== undefined && num !== null) {
-                        numCfg.value = Number(num)
+                    if (num === null || num === '') {
+                        numCfg.value = null
+                    } else if (num !== undefined) {
+                        const parsed = Number(num);
+                        if (Number.isFinite(parsed)) {
+                            numCfg.value = parsed
+                        }
                     }
                 }
 
@@ -541,8 +553,8 @@ class SurfaceProjector extends Base {
             return live
         }
 
-        if (inst.disabled === true) {
-            live.disabled = true
+        if (typeof inst.disabled === 'boolean') {
+            live.disabled = inst.disabled
         }
 
         switch (def.type) {
@@ -565,9 +577,11 @@ class SurfaceProjector extends Base {
                 break;
 
             case 'NumberField':
-                if (inst.value !== undefined && inst.value !== null && inst.value !== '') {
+                if (inst.value === undefined || inst.value === null || inst.value === '') {
+                    live.value = null
+                } else {
                     const num = Number(inst.value);
-                    if (Number.isFinite(num)) live.value = num
+                    live.value = Number.isFinite(num) ? num : null
                 }
                 if (inst.labelText != null) live.label = String(inst.labelText);
                 if (inst.labelWidth !== undefined && inst.labelWidth !== null) live.labelWidth = inst.labelWidth;
@@ -683,9 +697,13 @@ class SurfaceProjector extends Base {
 
                 cloned.props = {...(cloned.props || {}), ...live};
 
-                // Remove stale alias key when CheckBox live state uses `checked`.
+                // Remove stale alias keys when live state uses canonical keys.
                 if (cloned.type === 'CheckBox' && Object.hasOwn(live, 'checked')) {
                     delete cloned.props.value
+                } else if ((cloned.type === 'Button' || cloned.type === 'Badge' || cloned.type === 'StatusBadge') && Object.hasOwn(live, 'label')) {
+                    delete cloned.props.text
+                } else if (cloned.type === 'Grid' && Object.hasOwn(live, 'rows')) {
+                    delete cloned.props.data
                 }
             }
 

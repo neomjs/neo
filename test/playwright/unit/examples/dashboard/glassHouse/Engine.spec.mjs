@@ -955,5 +955,136 @@ test.describe('Glass House Engine (#23508)', () => {
             items  : [{className: 'Neo.main.DomAccess'}],
             modules: []
         })).toThrow(/Disallowed blueprint className/)
+    });
+
+    test('AC-1 & AC-4 parity (#23536): Blueprint and ESM Module agree on mutated Grid rows, disabled true->false, and cleared NumberField values', async () => {
+        // 1. Mount a surface where a NumberField starts disabled with a non-empty value alongside a live Grid.
+        projector.applyJsonl([
+            {version: '1.0', createSurface: {catalogId: A2uiProtocol.CATALOG_BASIC, root: 'root', surfaceId: 'parity'}},
+            {
+                version        : '1.0',
+                updateDataModel: {
+                    path     : '',
+                    surfaceId: 'parity',
+                    value    : {
+                        rows: [
+                            {id: 'row-0', latencyMs: 18, region: 'eu-central', service: 'edge-gw', status: 'success'},
+                            {id: 'row-1', latencyMs: 24, region: 'us-east',    service: 'auth',    status: 'info'}
+                        ]
+                    }
+                }
+            },
+            {
+                version         : '1.0',
+                updateComponents: {
+                    surfaceId : 'parity',
+                    components: [
+                        {children: ['locked-num', 'live-grid'], component: 'Column', id: 'root'},
+                        {component: 'NumberField', disabled: true, id: 'locked-num', label: 'Budget', value: 40},
+                        {
+                            '@catalogId': 'neo',
+                            columns     : [
+                                {dataField: 'service',   text: 'Service'},
+                                {dataField: 'latencyMs', text: 'Latency (ms)'},
+                                {dataField: 'status',    text: 'Status'}
+                            ],
+                            component: 'Grid',
+                            id       : 'live-grid',
+                            rows     : {'@path': '/rows'}
+                        }
+                    ]
+                }
+            }
+        ]);
+
+        const numField = projector.getComponent('parity', 'locked-num');
+        const grid     = projector.getComponent('parity', 'live-grid');
+
+        expect(numField.disabled).toBe(true);
+        expect(numField.value).toBe(40);
+
+        // 2. Enable the mounted NumberField via Neural Link, clear its value, and mutate the live Grid row.
+        await kernel.runStep({
+            id          : 'parity-nl-edit',
+            kind        : 'neural-link',
+            releaseAfter: true,
+            summary     : 'Enable disabled NumberField and clear its value',
+            txName      : 'parity-nl-edit',
+            writerKey   : 'gpt',
+            ops         : [
+                {method: 'set_instance_properties', params: {id: numField.id, properties: {disabled: false, value: null}}}
+            ]
+        });
+
+        grid.store.getAt(0).set({latencyMs: 45678});
+
+        expect(numField.disabled).toBe(false);
+        expect(numField.value).toBeNull();
+        expect(grid.store.getAt(0).get('latencyMs')).toBe(45678);
+
+        // 3. Export both JSON Blueprint and standalone ESM module from the same live snapshot.
+        const snapshot      = projector.getSurfaceSnapshot('parity', {includeLiveState: true});
+        const blueprintJson = ArtifactCodec.exportNeoBlueprint(snapshot);
+        const blueprint     = JSON.parse(blueprintJson);
+        const moduleSrc     = ArtifactCodec.exportNeoModule(snapshot, {
+            className : 'ParityApp.view.LiveSurface',
+            symbolName: 'LiveSurface'
+        });
+
+        // Verify live snapshot itself records the cleared value and enabled flag (not stale base props).
+        const snapNum = snapshot.components.find(c => c.id === 'locked-num');
+        expect(snapNum.props.disabled).toBe(false);
+        expect(snapNum.props.value).toBeNull();
+
+        // 4. Mount the exported Blueprint into a fresh host and verify exact live values survive.
+        const copyHost = Neo.create(Container, {
+            appName,
+            id: `gh-parity-copy-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+        });
+
+        try {
+            const prepared = ArtifactCodec.prepareBlueprintForMount(blueprintJson, {
+                appName,
+                gridCellRenderer  : SurfaceProjector.escapeCellRenderer,
+                gridStatusRenderer: SurfaceProjector.statusCellRenderer
+            });
+
+            copyHost.add(prepared.items);
+
+            const copyNum  = copyHost.down({className: 'Neo.form.field.Number'});
+            const copyGrid = copyHost.down({className: 'Neo.grid.Container'});
+
+            expect(copyNum.disabled).toBe(false);
+            expect(copyNum.value).toBeNull();
+            expect(copyGrid.store.count).toBe(2);
+            expect(copyGrid.store.getAt(0).get('latencyMs')).toBe(45678)
+        } finally {
+            copyHost.destroy(true)
+        }
+
+        // 5. Parse the exported ESM module AST and extract its static config.items tree to verify exact parity with Blueprint.
+        execFileSync(process.execPath, ['--input-type=module', '--check'], {
+            input: moduleSrc,
+            stdio: ['pipe', 'pipe', 'pipe']
+        });
+
+        const ast          = acorn.parse(moduleSrc, {ecmaVersion: 'latest', sourceType: 'module'});
+        const classDecl    = ast.body.find(node => node.type === 'ClassDeclaration');
+        const staticConfig = classDecl.body.body.find(node => node.type === 'PropertyDefinition' && node.static && node.key.name === 'config');
+        const itemsProp    = staticConfig.value.properties.find(prop => prop.key.name === 'items');
+        const itemsCode    = moduleSrc.slice(itemsProp.value.start, itemsProp.value.end);
+        const evalItems    = new Function('Container', 'NumberField', 'Grid', `return ${itemsCode}`)('Neo.container.Base', 'Neo.form.field.Number', 'Neo.grid.Container');
+
+        const bpChildren  = blueprint.items[0].items;
+        const modChildren = evalItems[0].items;
+
+        expect(modChildren).toHaveLength(2);
+        expect(modChildren[0].disabled).not.toBe(true);
+        expect(bpChildren[0].disabled).not.toBe(true);
+        expect(modChildren[0].value).toBeNull();
+        expect(bpChildren[0].value).toBeNull();
+        expect(modChildren[1].store.data).toEqual(bpChildren[1].store.data);
+        expect(modChildren[1].store.data[0].latencyMs).toBe(45678);
+        expect(modChildren[1].columns).toEqual(bpChildren[1].columns)
     })
 });
