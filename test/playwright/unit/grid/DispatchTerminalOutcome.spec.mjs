@@ -2,14 +2,15 @@
  * @file test/playwright/unit/grid/DispatchTerminalOutcome.spec.mjs
  * @summary The post-load scroll dispatch owns its terminal outcome in both body classes.
  *
- * `onStoreLoad()` nudges the view back to the top through a detached dispatch: a 50ms timeout,
- * then `Neo.main.DomAccess.scrollTo`. Nothing awaits the result, so every way that dispatch can
- * fail has to be disposed of at the call site or it surfaces as `Uncaught (in promise)` — once
- * per store mutation, which on a ticking feed is once per tick.
+ * `onStoreLoad()` nudges the view back to the top through an unawaited `Neo.main.DomAccess.scrollTo`
+ * dispatch (synchronously in `grid.View`, and behind a 50ms timeout in `table.Body`). Nothing awaits
+ * the result, so every way that dispatch can fail has to be disposed of at the call site or it surfaces
+ * as `Uncaught (in promise)` — once per store mutation, which on a ticking feed is once per tick.
  *
  * Two failures are expected rather than exceptional, and each is silent:
- * - the body is destroyed inside the 50ms window (`core.Base#destroy` rejects pending timeouts
- *   with the `Neo.isDestroyed` sentinel), so the dispatch never fires;
+ * - the view/body is destroyed before the dispatch settles (in `table.Body`, `core.Base#destroy` rejects
+ *   pending timeouts with the `Neo.isDestroyed` sentinel so the dispatch never fires; in `grid.View`, a
+ *   destroyed view silences any late rejection from the synchronous dispatch);
  * - the destination window has closed (`worker.Base` rejects with `code: 'NEO_DEAD_PORT'`).
  *
  * Everything else is a live failure and MUST still reach the console — a blanket catch would fix
@@ -190,8 +191,22 @@ test.describe('post-load scroll dispatch — terminal outcome is owned, never dr
         expect(consoleErrors[0][1].reason, 'and the reason survives to the reader').toBe(reason)
     });
 
-    test('a view destroyed inside the dispatch window settles silently', async () => {
+    test('a grid view destroyed while its synchronous scroll-to-top dispatch is in flight settles silently', async () => {
         body = makeBody(GridView);
+
+        const {unhandled, consoleErrors, dispatchCount} = await driveLoad({
+            body,
+            reason   : DEAD_PORT(),
+            midFlight: () => body.destroy()
+        });
+
+        expect(dispatchCount, 'grid.View dispatches synchronously on store load with no detached timer').toBe(1);
+        expect(unhandled,     'a rejection after destroy is an expected outcome').toEqual([]);
+        expect(consoleErrors, 'teardown is not an error to report').toEqual([])
+    });
+
+    test('a table body destroyed inside its 50ms dispatch window settles silently', async () => {
+        body = makeBody(TableBody);
 
         const {unhandled, consoleErrors, dispatchCount} = await driveLoad({
             body,

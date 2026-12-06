@@ -158,7 +158,8 @@ test.describe('Grid content-sized rows: anchor correction', () => {
         // Rows above the anchor grow by 80px: the first correction
         view.setRowHeights(heightsOf(grid, {10: 100, 20: 60}));
         await view.promiseUpdate();
-        expect(scrollManager.scrollTop, 'the scroll manager follows the correction').toBe(2090);
+        expect(view.scrollTop, 'the view owns the corrected scroll offset').toBe(2090);
+        expect('scrollTop' in scrollManager, 'ScrollManager holds no scrollTop config').toBe(false);
 
         // Dispatched before the main thread applied the correction
         report(2010, 0);

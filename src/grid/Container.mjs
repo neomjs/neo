@@ -1658,7 +1658,7 @@ class GridContainer extends BaseContainer {
         let me                                                   = this,
             {horizontalScrollbar, scrollManager, view, windowId} = me;
 
-        if (!view || !(scrollManager.scrollLeft !== 0 || scrollManager.scrollTop > 0)) {
+        if (!view || !(scrollManager.scrollLeft !== 0 || view.scrollTop > 0)) {
             return
         }
 
@@ -1675,7 +1675,7 @@ class GridContainer extends BaseContainer {
 
         let {scrollLeft} = scrollManager,
             // The main thread's offset: the logical one less the page offset
-            scrollTop    = scrollManager.scrollTop - view.pageOffset;
+            scrollTop    = view.scrollTop - view.pageOffset;
 
         scrollLeft !== 0 && bar?.scrollLeft === 0 && Neo.main.DomAccess.scrollTo({
             direction: 'left', id: horizontalScrollbar.id, value: scrollLeft, windowId
