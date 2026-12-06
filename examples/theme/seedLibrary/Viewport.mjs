@@ -55,8 +55,13 @@ class Viewport extends BaseViewport {
                     text  : 'Seed Library'
                 }, {
                     module: Component,
-                    cls   : ['seed-library-rule'],
-                    text  : 'Colour is kept for what happens: a mend stays gold, and a deposit lands in green.'
+                    // The instruction leaves once no slip waits for a mend, as the button that opens one does
+                    bind  : {cls: data => data.returned ? ['seed-library-rule'] : ['seed-library-rule', 'seed-library-rule-done']},
+                    // The key, then the instruction, which a short window drops to keep the slip's actions in view
+                    vdom  : {cn: [
+                        {tag: 'span', text: 'Colour is kept for what happens: a mend stays gold, and a deposit lands in green.'},
+                        {tag: 'span', cls: ['seed-library-rule-act'], text: ' Mend the slips that came back, then deposit them.'}
+                    ]}
                 }]
             }, {
                 module     : ThemeSwitcher,
@@ -73,7 +78,7 @@ class Viewport extends BaseViewport {
             items: [{
                 module        : GridContainer,
                 cls           : ['seed-library-ledger'],
-                columnDefaults: {cellCls: ({dataField, record}) => record.mended?.includes(dataField) ? ['seed-library-mended'] : null},
+                columnDefaults: {cellCls: ({dataField, record}) => record.mended && Object.hasOwn(record.mended, dataField) ? ['seed-library-mended'] : null},
                 reference     : 'ledger',
                 store         : Deposits,
 
