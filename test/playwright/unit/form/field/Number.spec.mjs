@@ -20,6 +20,7 @@ import {test, expect} from '@playwright/test';
 import Neo            from '../../../../../src/Neo.mjs';
 import * as core      from '../../../../../src/core/_export.mjs';
 import Container      from '../../../../../src/container/Base.mjs';
+import FormContainer  from '../../../../../src/form/Container.mjs';
 import LocaleProvider from '../../../../../src/localization/Provider.mjs';
 import NumberField    from '../../../../../src/form/field/Number.mjs';
 
@@ -563,6 +564,127 @@ test.describe('Neo.form.field.Number', () => {
             field.set({excludedValues: [0.8], value: 0.6});
             field.onSpinButtonUpClick();
             expect(field.value).toBe(1);
+        });
+
+        test('explicit validate(false) and Form.Container#validate() reject focused partial localized input while keeping edit spelling', async () => {
+            const form = Neo.create(FormContainer, {
+                appName,
+                items: [{
+                    module            : NumberField,
+                    locale            : 'de',
+                    maxValue          : 10,
+                    minValue          : 0,
+                    reference         : 'pressure',
+                    required          : true,
+                    stepSize          : 0.1,
+                    useLocalizedFormat: true,
+                    value             : null
+                }]
+            });
+
+            const field = form.getReference('pressure');
+
+            await form.initVnode();
+            form.mounted        = true;
+            field.containsFocus = true;
+
+            // Partial spelling keeps edit text and stays visually quiet mid-keystroke,
+            // yet silent validate(), explicit validate(false), and form.validate() all reject it
+            field.onInputValueChange({value: '2,'});
+            expect(field.value).toBeNull();
+            expect(field.isValid()).toBe(false);
+            expect(field.error).toBeNull();
+            expect(field.validate()).toBe(false);
+            expect(field.error).toBeNull();
+            expect(field.getInputEl().value).toBe('2,');
+            expect(field.validate(false)).toBe(false);
+            expect(await form.validate()).toBe(false);
+            expect(field.getInputEl().value).toBe('2,');
+            expect(field.error).toBe(field.errorTextInvalidNumber);
+
+            // Green control: completing '2,9' passes explicit validation and form.validate()
+            field.onInputValueChange({value: '2,9'});
+            expect(field.value).toBe(2.9);
+            expect(field.isValid()).toBe(true);
+            expect(field.validate(false)).toBe(true);
+            expect(await form.validate()).toBe(true);
+
+            // Red control: invalid text 'abc' fails explicit validation and form.validate()
+            field.onInputValueChange({value: 'abc'});
+            expect(field.value).toBeNull();
+            expect(field.isValid()).toBe(false);
+            expect(field.validate(false)).toBe(false);
+            expect(await form.validate()).toBe(false);
+
+            form.destroy();
+        });
+
+        test('preserves numeric magnitude in localized render and parse for sub-1e-20 stepSize values', async () => {
+            const deField = createField({
+                locale            : 'de',
+                maxValue          : 1,
+                minValue          : 0,
+                stepSize          : 1e-21,
+                useLocalizedFormat: true,
+                value             : 1e-21
+            });
+
+            await deField.initVnode();
+            deField.mounted = true;
+
+            expect(deField.stepSizeDigits).toBe(21);
+            expect(deField.fitsStepSize(1e-21)).toBe(true);
+            expect(deField.isValid()).toBe(true);
+
+            const rendered = deField.getInputEl().value;
+            expect(rendered).toBe('1E-21');
+            expect(deField.parseLocalizedInput(rendered)).toEqual({state: 'valid', value: 1e-21});
+
+            // Localized decimal separator preserved in scientific notation and round-trips cleanly
+            const renderedFrac = deField.inputValueRenderer(2.5e-21);
+            expect(renderedFrac).toBe('2,5E-21');
+            expect(deField.parseLocalizedInput(renderedFrac)).toEqual({state: 'valid', value: 2.5e-21});
+
+            // Blur preserves tiny non-zero value without parseInt mangling
+            deField.onFocusLeave({oldPath: []});
+            expect(deField.value).toBe(1e-21);
+            expect(deField.getInputEl().value).toBe('1E-21');
+
+            // Normal-scale values under tiny stepSize still render as clean decimal
+            deField.value = 0.5;
+            expect(deField.getInputEl().value).toBe('0,5');
+            expect(deField.parseLocalizedInput('0,5')).toEqual({state: 'valid', value: 0.5});
+
+            // Partial scientific typing stays visually calm mid-keystroke and resolves cleanly for a step-aligned value
+            deField.containsFocus = true;
+            deField.onInputValueChange({value: '2,5E-'});
+            expect(deField.localizedInputState).toBe('partial');
+            expect(deField.getInputEl().value).toBe('2,5E-');
+            deField.onInputValueChange({value: '2,5E-20'});
+            expect(deField.localizedInputState).toBe('valid');
+            expect(deField.value).toBe(2.5e-20);
+            expect(deField.fitsStepSize(deField.value)).toBe(true);
+            expect(deField.isValid()).toBe(true);
+            deField.containsFocus = false;
+            deField.onFocusLeave({oldPath: []});
+            expect(deField.getInputEl().value).toBe('2,5E-20');
+
+            // Sub-1e-100 stepSize bypasses toFixed's 100-digit RangeError ceiling and preserves round-trip
+            const ultraTiny = createField({
+                locale            : 'ar-EG',
+                maxValue          : 1,
+                minValue          : 0,
+                stepSize          : 1e-105,
+                useLocalizedFormat: true,
+                value             : 1e-105
+            });
+
+            await ultraTiny.initVnode();
+            ultraTiny.mounted = true;
+
+            expect(ultraTiny.stepSizeDigits).toBe(105);
+            expect(ultraTiny.value).toBe(1e-105);
+            expect(ultraTiny.parseLocalizedInput(ultraTiny.getInputEl().value)).toEqual({state: 'valid', value: 1e-105});
         });
     });
 });

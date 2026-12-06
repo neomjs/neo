@@ -7,8 +7,8 @@ import Text              from './Text.mjs';
 
 const
     bidiFormatRE     = /[\u061c\u200e\u200f]/g,
-    completeNumberRE = /^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/,
-    partialNumberRE  = /^(?:[+-]|[+-]?[.,]|[+-]?\d+[.,])$/;
+    completeNumberRE = /^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+-]?\d+)?$/,
+    partialNumberRE  = /^(?:[+-]|[+-]?[.,]|[+-]?\d+[.,]|[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)[eE][+-]?)$/;
 
 /**
  * @summary Numeric form field with optional spin buttons and opt-in locale-aware text formatting.
@@ -150,6 +150,19 @@ class Number extends Text {
      */
     #numberFormatterKey = null
     /**
+     * Cached scientific-notation `Intl.NumberFormat` instance used when standard decimal formatting
+     * would lose non-zero magnitude past ECMA-402's 20-fraction-digit ceiling (e.g. `1e-21`).
+     * @member {Intl.NumberFormat|null} #scientificFormatter=null
+     * @private
+     */
+    #scientificFormatter = null
+    /**
+     * Cache key (`"<locale>"`) for `#scientificFormatter`.
+     * @member {String|null} #scientificFormatterKey=null
+     * @private
+     */
+    #scientificFormatterKey = null
+    /**
      * Classification of the current user-typed text when `useLocalizedFormat` is active:
      * `'empty'`, `'valid'`, `'partial'`, or `'invalid'`.
      * @member {String} localizedInputState='empty'
@@ -235,13 +248,11 @@ class Number extends Text {
     afterSetStepSize(value, oldValue) {
         let me  = this,
             val = me.value,
-            modulo, stepSizeString;
+            modulo;
 
         !me.useLocalizedFormat && me.changeInputElKey('step', value);
 
-        stepSizeString = String(value);
-
-        me.stepSizeDigits = stepSizeString.includes('.') ? stepSizeString.split('.')[1].length : 0;
+        me.stepSizeDigits = Math.max(0, -me.parseDecimal(value).exponent);
 
         if (val !== null) {
             modulo = (val - me.minValue) % value;
@@ -438,7 +449,7 @@ class Number extends Text {
             value = +value
         }
 
-        if (me.stepSizeDigits > 0) {
+        if (me.stepSizeDigits > 0 && me.stepSizeDigits <= 100) {
             value = +value.toFixed(me.stepSizeDigits)
         }
 
@@ -532,13 +543,32 @@ class Number extends Text {
 
     /**
      * Returns a cached `Intl.NumberFormat` instance for the effective locale with no grouping and Latin digits.
+     * Pass `notation='scientific'` when standard decimal formatting cannot preserve non-zero magnitude.
+     * @param {'standard'|'scientific'} [notation='standard']
      * @returns {Intl.NumberFormat}
      * @protected
      */
-    getNumberFormatter() {
-        let me        = this,
-            locale    = me.resolveFormatLocale(),
-            maxDigits = me.stepSizeDigits > 0 ? Math.min(20, me.stepSizeDigits) : 20,
+    getNumberFormatter(notation='standard') {
+        let me     = this,
+            locale = me.resolveFormatLocale();
+
+        if (notation === 'scientific') {
+            let key = locale ?? '';
+
+            if (!me.#scientificFormatter || me.#scientificFormatterKey !== key) {
+                me.#scientificFormatterKey = key;
+                me.#scientificFormatter    = new Intl.NumberFormat(locale, {
+                    maximumFractionDigits: 20,
+                    notation             : 'scientific',
+                    numberingSystem      : 'latn',
+                    useGrouping          : false
+                })
+            }
+
+            return me.#scientificFormatter
+        }
+
+        let maxDigits = me.stepSizeDigits > 0 ? Math.min(20, me.stepSizeDigits) : 20,
             key       = `${locale ?? ''}|${maxDigits}`;
 
         if (!me.#numberFormatter || me.#numberFormatterKey !== key) {
@@ -616,7 +646,18 @@ class Number extends Text {
             return null
         }
 
-        return me.getNumberFormatter().format(value === 0 ? 0 : value)
+        let normalized = value === 0 ? 0 : value,
+            formatted  = me.getNumberFormatter().format(normalized);
+
+        if (normalized !== 0) {
+            let parsed = me.parseLocalizedInput(formatted);
+
+            if (parsed.state !== 'valid' || parsed.value === 0 || (me.stepSizeDigits > 20 && parsed.value !== normalized)) {
+                return me.getNumberFormatter('scientific').format(normalized)
+            }
+        }
+
+        return formatted
     }
 
     /**
@@ -894,8 +935,10 @@ class Number extends Text {
     syncLocalizedInputValue() {
         let me = this;
 
-        me.#numberFormatter    = null;
-        me.#numberFormatterKey = null;
+        me.#numberFormatter        = null;
+        me.#numberFormatterKey     = null;
+        me.#scientificFormatter    = null;
+        me.#scientificFormatterKey = null;
 
         if (!(me.rawInputValue !== null && (me.containsFocus || me.localizedInputState === 'invalid'))) {
             me.getInputEl().value = me.getInputElValue(me.inputValue);
@@ -958,9 +1001,16 @@ class Number extends Text {
             }
 
             if (me.localizedInputState === 'partial' && me.containsFocus) {
-                me._error = null;
-                !me.clean && me.updateError(null, silent);
-                return true
+                if (silent) {
+                    me._error = null;
+                    !me.clean && me.updateError(null, silent);
+                    return false
+                }
+
+                me.clean  = false;
+                me._error = me.errorTextInvalidNumber;
+                me.updateError(me._error, false);
+                return false
             }
         }
 
