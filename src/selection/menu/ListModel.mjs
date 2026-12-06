@@ -21,6 +21,17 @@ class ListModel extends BaseListModel {
     }
 
     /**
+     * @summary Keeps the visual selection cue while exposing checked state independently of selection.
+     * @param {Object|null} node
+     * @param {String} [selectedCls]
+     * @protected
+     */
+    annotateItem(node, selectedCls) {
+        super.annotateItem(node, selectedCls);
+        if (node?.role?.startsWith('menuitem')) delete node['aria-selected']
+    }
+
+    /**
      * @summary Returns the item a key event was pressed on.
      * @param {Object}   data
      * @param {Object[]} data.path

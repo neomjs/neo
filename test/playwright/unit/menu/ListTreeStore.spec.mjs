@@ -40,6 +40,7 @@ class MenuTreeModel extends TreeModel {
     static config = {
         className: 'Test.Unit.Menu.ListTreeStore.MenuTreeModel',
         fields   : [
+            {name: 'checked'},
             {name: 'id',      type: 'String'},
             {name: 'iconCls', type: 'String'},
             {name: 'text',    type: 'String'}
@@ -353,6 +354,22 @@ test.describe('Neo.menu.List driven by a TreeStore', () => {
 
         // Levels share record instances with the tree, so the data was already current.
         expect(menu.store.get('edit').text).toBe('Edit (modified)')
+    });
+
+    test('a submenu edits the same checked value as its tree source', () => {
+        const root = createMenu({store: treeStore}),
+              sub  = createMenu(root.getSubMenuData(root.store.get('file'))),
+              leaf = treeStore.get('file-open'),
+              id   = sub.getItemId(leaf);
+
+        menus.push(root, sub);
+        leaf.checked = false;
+        expect(sub.getVdomChild(id)['aria-checked']).toBe('false');
+        sub.onKeyDownEnter(id);
+        expect(leaf.checked).toBe(true);
+        expect(sub.getVdomChild(id)['aria-checked']).toBe('true');
+        leaf.checked = false;
+        expect(sub.getVdomChild(id)['aria-checked']).toBe('false')
     });
 
     test('a record contributed after mount appears, and only its own level re-renders', () => {

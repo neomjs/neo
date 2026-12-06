@@ -68,8 +68,8 @@ test('showcase searches Title and Summary, scopes, and clears only grid-owned pr
     await toolbar.getByRole('button', {name: 'Match case', exact: true}).click();
     await expect.poll(() => ids(state)).toEqual([101, 104]);
     await toolbar.getByRole('button', {name: 'Grid columns', exact: true}).click();
-    const scopeMenu = page.locator('.neo-grid-search-scope-menu').filter({visible: true});
-    await expect(scopeMenu.locator('.neo-list-item').filter({hasText: /^Grid columns$/})).toHaveAttribute('aria-selected', 'true');
+    const scopeMenu = page.getByRole('listbox', {name: 'Grid columns', exact: true});
+    await expect(scopeMenu.getByRole('option', {name: 'Grid columns', exact: true})).toHaveAttribute('aria-selected', 'true');
     await expect(scopeMenu).toContainText('All record fields includes values outside this grid');
     await expect(scopeMenu.locator('.neo-list-item').filter({hasText: /^Opened \(not searchable\)$/})).toHaveClass(/neo-disabled/);
     const scopeState = await app.getComponent(await scopeMenu.getAttribute('id'), ['items']);

@@ -7,9 +7,9 @@ import TreeStore       from '../data/TreeStore.mjs';
 
 /**
  * A floating root menu forms one interaction island with its exact align target and every mounted
- * descendant submenu. While mounted, it listens on its own app main view so outside pointer input
- * can dismiss it even when a non-focusable target produces no focus transition. Focus movement uses
- * the same structural island; timing is never the ownership signal.
+ * descendant submenu. A leaf with a boolean `checked` field toggles that field before its handler runs
+ * and keeps the cascade open for further choices. The mounted root listens on its app main view for outside
+ * presses, including on non-focusable targets. Focus movement uses the same interaction island.
  *
  * @class Neo.menu.List
  * @extends Neo.list.Base
@@ -56,7 +56,8 @@ class List extends BaseList {
          */
         hideOnLeafItemClick: true,
         /**
-         * Optionally pass menu.Store data directly
+         * Optionally pass menu.Store data directly. A leaf with `checked: true` or `checked: false`
+         * passes its updated record to the handler. Writing `record.checked` also updates an open menu.
          * @member {Object[]|null} items_=null
          * @reactive
          */
@@ -117,6 +118,8 @@ class List extends BaseList {
          * @member {String|Number} parentRecordId='root'
          */
         parentRecordId: 'root',
+        /** @member {String} role='menu' */
+        role: 'menu',
         /**
          * @member {Neo.selection.menu.ListModel} selectionModel=ListModel
          */
@@ -172,6 +175,8 @@ class List extends BaseList {
         {tag: 'ul', cn: []}
     }
 
+    /** @member {String} itemRole='menuitem' */
+    itemRole = 'menuitem'
     /**
      * The exact listener config attached to the owning app's main view while this floating root is mounted.
      * @member {Object|null} outsidePointerListener=null
@@ -480,7 +485,7 @@ class List extends BaseList {
     }
 
     /**
-     * Renders a `separator` record as a rule rather than a command.
+     * Renders ordinary, checkable, and submenu commands with their accessible roles and separators as rules.
      *
      * The class is what the stylesheet paints and what `nonInteractiveItemCls` excludes, so this and
      * that config are two halves of one contract — see the config's own note.
@@ -501,19 +506,24 @@ class List extends BaseList {
         let me   = this,
             item = super.createItem(record, index, poolIndex);
 
-        if (item && me.hasChildren(record)) {
-            item['aria-expanded'] = !!me.getSubMenu(record)?.mounted
-        }
+        if (!item) return item;
 
-        if (item && record.separator) {
+        if (record.separator) {
             item.cls.push('neo-menu-separator');
 
             item.removeDom = false;
             item.role      = 'separator';
 
-            delete item['aria-selected'];
             delete item.tabIndex
+        } else if (me.hasChildren(record)) {
+            item['aria-expanded'] = !!me.getSubMenu(record)?.mounted;
+            item['aria-haspopup'] = 'menu'
+        } else if (me.isCheckableCommand(record)) {
+            item.role            = 'menuitemcheckbox';
+            item['aria-checked'] = String(record.checked)
         }
+
+        if (item.role === 'separator' || item.role?.startsWith('menuitem')) delete item['aria-selected'];
 
         return item
     }
@@ -545,6 +555,8 @@ class List extends BaseList {
 
         if (me.hasChildren(record)) {
             vdomCn.push({tag: 'i', cls: ['neo-arrow-icon', 'neo-icon', 'fas fa-chevron-right'], id: me.getArrowIconId(id)})
+        } else if (me.isCheckableCommand(record)) {
+            vdomCn.push({tag: 'span', cls: ['neo-menu-check'], 'aria-hidden': true, text: record.checked ? '✓' : ''})
         }
 
         return vdomCn
@@ -714,6 +726,15 @@ class List extends BaseList {
     }
 
     /**
+     * @summary A boolean on a command leaf is its checked state. Explicit list checkboxes retain their selection model.
+     * @param {Object} record
+     * @returns {Boolean}
+     */
+    isCheckableCommand(record) {
+        return this.role === 'menu' && !this.useCheckBoxes && typeof record.checked === 'boolean' && !record.separator && !this.hasChildren(record)
+    }
+
+    /**
      * @summary Hides the submenu showing for one of this menu's items, with every level below it.
      *
      * Focus inside that branch moves to the item that opened it first, while the branch is still mounted, so it
@@ -781,7 +802,7 @@ class List extends BaseList {
     }
 
     /**
-     * Adds or removes one retained `mousedown` config on the owning app main view.
+     * Adds or removes the outside-press listeners on the owning app main view.
      * @param {Boolean} attach
      * @protected
      */
@@ -793,7 +814,7 @@ class List extends BaseList {
             owner = me.app?.mainView;
 
             if (owner) {
-                me.outsidePointerListener ||= {mousedown: me.onAppMouseDown, scope: me};
+                me.outsidePointerListener ||= {mousedown: me.onAppMouseDown, touchstart: me.onAppMouseDown, scope: me};
                 owner.addDomListeners(me.outsidePointerListener);
                 me.outsidePointerListenerOwner = owner
             }
@@ -836,6 +857,8 @@ class List extends BaseList {
      * @param {Object} data
      */
     onItemClick(node, data) {
+        if (node.cls?.some(cls => this.nonInteractiveItemCls.includes(cls))) return;
+
         super.onItemClick(node, data);
 
         this.onKeyDownEnter(node.id)
@@ -854,10 +877,15 @@ class List extends BaseList {
      */
     onKeyDownEnter(nodeId) {
         if (nodeId) {
-            let me          = this,
-                recordId    = me.getItemRecordId(nodeId),
-                record      = me.store.get(recordId),
-                hasChildren = me.hasChildren(record);
+            let me     = this,
+                record = me.store.get(me.getItemRecordId(nodeId));
+
+            if (!record || record.separator || record[me.disabledField]) return;
+
+            let hasChildren = me.hasChildren(record),
+                checkable   = me.isCheckableCommand(record);
+
+            if (checkable) record.checked = !record.checked;
 
             me.callback(record.handler, me, [record]);
 
@@ -868,7 +896,7 @@ class List extends BaseList {
 
             // hasChildren() is the single branch predicate: it is store-shape aware, and it does not
             // treat an empty `items: []` array as a parent the way a raw truthiness test would.
-            if (me.hideOnLeafItemClick && !hasChildren) {
+            if (me.hideOnLeafItemClick && !hasChildren && !checkable) {
                 // The root closes the cascade and this level with it. An embedded root only collapses its submenus,
                 // so its own leaf still unmounts it here
                 me.getRootMenu().menuFocus = false;
