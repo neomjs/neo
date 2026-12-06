@@ -47,6 +47,10 @@ class StreamPane extends Container {
                 handler: 'onLoadMalformedPreset',
                 text   : 'Malformed'
             }, {
+                module: Component,
+                cls   : ['neo-example-glasshouse-bar-divider'],
+                flex  : 'none'
+            }, {
                 module : Button,
                 handler: 'onShareUrl',
                 text   : 'Share URL'
@@ -64,11 +68,11 @@ class StreamPane extends Container {
         }, {
             module       : TextArea,
             cls          : ['neo-example-glasshouse-code-field', 'neo-example-glasshouse-jsonl-field'],
-            flex         : '0 0 180px',
+            flex         : '0 0 132px',
             labelPosition: 'top',
             labelText    : 'A2UI 1.0 / v0.8 JSONL Stream',
             reference    : 'jsonl-editor',
-            rows         : 7
+            rows         : 5
         }, {
             module       : TextArea,
             cls          : ['neo-example-glasshouse-code-field', 'neo-example-glasshouse-export-field'],

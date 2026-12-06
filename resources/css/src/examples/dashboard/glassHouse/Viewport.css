@@ -43,8 +43,14 @@
 
 .neo-example-glasshouse {
     .neo-button.neo-disabled {
-        border : 1px solid var(--neo-dashboard-example-border-color);
-        opacity: 0.62;
+        background: var(--neo-dashboard-example-metric-background-color);
+        border    : 1px solid var(--neo-dashboard-example-border-color);
+        color     : var(--neo-dashboard-example-caption-color);
+        opacity   : 0.82;
+
+        .neo-button-text {
+            color: var(--neo-dashboard-example-caption-color);
+        }
     }
 }
 
@@ -125,8 +131,8 @@
     }
 
     .neo-sparkline-wrapper {
-        height: 44px;
-        width : 260px;
+        height: 48px;
+        width : 100%;
     }
 
     .gh-a2ui-checkbox {
@@ -138,6 +144,17 @@
             min-width   : 0;
             width       : auto;
         }
+
+        .neo-checkbox-icon {
+            align-items    : center;
+            border         : 1px solid var(--neo-dashboard-example-border-color);
+            border-radius  : 4px;
+            display        : inline-flex;
+            font-size      : 12px;
+            height         : 18px;
+            justify-content: center;
+            width          : 18px;
+        }
     }
 
     .gh-a2ui-grid {
@@ -148,6 +165,35 @@
 
         .neo-grid-cell {
             white-space: nowrap;
+        }
+
+        .gh-grid-state-cell {
+            align-items: center;
+            display    : flex;
+            font-weight: 600;
+            gap        : 6px;
+
+            &::before {
+                background   : currentColor;
+                border-radius: 50%;
+                content      : '';
+                flex         : 0 0 auto;
+                height       : 7px;
+                width        : 7px;
+            }
+        }
+
+        .gh-grid-state-success {
+            color: #10a37f;
+        }
+
+        .gh-grid-state-info {
+            color: #3b82f6;
+        }
+
+        .gh-grid-state-alert,
+        .gh-grid-state-error {
+            color: #e5484d;
         }
     }
 }
@@ -231,6 +277,13 @@
 .neo-example-glasshouse-tx-bar,
 .neo-example-glasshouse-stream-bar {
     gap: 6px;
+}
+
+.neo-example-glasshouse-bar-divider {
+    background: var(--neo-dashboard-example-border-color);
+    height    : 20px;
+    margin    : 0 2px;
+    width     : 1px;
 }
 
 .neo-example-glasshouse-tape {

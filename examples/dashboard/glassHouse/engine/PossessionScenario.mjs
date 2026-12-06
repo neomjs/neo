@@ -75,6 +75,7 @@ class PossessionScenario extends Base {
     static createDefaultSteps({idPrefix='gh-surface', rowCount=2000, surfaceId='ops'}={}) {
         const
             headlineId = `${idPrefix}-${surfaceId}-headline`,
+            summaryId  = `${idPrefix}-${surfaceId}-summary-text`,
             badgeId    = `${idPrefix}-${surfaceId}-status-badge`,
             sparkId    = `${idPrefix}-${surfaceId}-latency-spark`,
             threshId   = `${idPrefix}-${surfaceId}-threshold-field`,
@@ -113,6 +114,20 @@ class PossessionScenario extends Base {
                         params: {
                             id        : badgeId,
                             properties: {labelAlert: 'Degraded (p99 42ms)', state: 'alert'}
+                        }
+                    },
+                    {
+                        method: 'set_instance_properties',
+                        params: {
+                            id        : summaryId,
+                            properties: {text: '2,000 live telemetry rows · eu-central p99 42ms · GPT holding WriteGuard lock'}
+                        }
+                    },
+                    {
+                        method: 'set_instance_properties',
+                        params: {
+                            id        : sparkId,
+                            properties: {values: [14, 18, 26, 39, 48, 54, 49, 52]}
                         }
                     }
                 ]
@@ -282,7 +297,7 @@ class PossessionScenario extends Base {
                             height      : 48,
                             id          : 'latency-spark',
                             values      : {'@path': '/metrics/latencyHistory'},
-                            width       : 240
+                            width       : '100%'
                         },
                         {
                             children : ['note-field', 'threshold-field', 'autobalance-check', 'rebalance-btn'],
@@ -296,19 +311,19 @@ class PossessionScenario extends Base {
                             labelWidth : 112,
                             placeholder: 'Survives live agent mutations…',
                             value      : {'@path': '/controls/note'},
-                            width      : 385
+                            width      : 410
                         },
                         {
                             '@catalogId': A2uiProtocol.CATALOG_NEO,
                             component   : 'NumberField',
                             id          : 'threshold-field',
                             label       : 'SLA Threshold (ms)',
-                            labelWidth  : 154,
+                            labelWidth  : 148,
                             maxValue    : 500,
                             minValue    : 5,
                             stepSize    : 5,
                             value       : {'@path': '/controls/thresholdMs'},
-                            width       : 268
+                            width       : 248
                         },
                         {
                             checked  : {'@path': '/controls/autoBalance'},
@@ -327,10 +342,10 @@ class PossessionScenario extends Base {
                             columns     : [
                                 {dataField: 'service',    flex: 1.5, minWidth: 145, text: 'Worker Service'},
                                 {dataField: 'region',     flex: 1,   minWidth: 105, text: 'Region'},
-                                {cellAlign: 'right', dataField: 'latencyMs',  flex: 0.9, minWidth: 95, text: 'Latency (ms)'},
-                                {cellAlign: 'right', dataField: 'errorRate',  flex: 0.7, minWidth: 75, text: 'Error %'},
-                                {cellAlign: 'right', dataField: 'throughput', flex: 0.8, minWidth: 80, text: 'Req/s'},
-                                {dataField: 'status',     flex: 0.8, minWidth: 80, text: 'State'}
+                                {cellAlign: 'right', dataField: 'latencyMs',  flex: 0.9, headerAlign: 'auto', minWidth: 95, text: 'Latency (ms)'},
+                                {cellAlign: 'right', dataField: 'errorRate',  flex: 0.7, headerAlign: 'auto', minWidth: 75, text: 'Error %'},
+                                {cellAlign: 'right', dataField: 'throughput', flex: 0.8, headerAlign: 'auto', minWidth: 80, text: 'Req/s'},
+                                {dataField: 'status',     flex: 0.8, minWidth: 86, text: 'State'}
                             ],
                             component: 'Grid',
                             flex     : 1,
