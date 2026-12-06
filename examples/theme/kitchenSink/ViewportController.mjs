@@ -2,6 +2,7 @@ import '../../../src/component/Toast.mjs';
 import Component           from '../../../src/component/Base.mjs';
 import ComponentController from '../../../src/controller/Component.mjs';
 import Dialog              from '../../../src/dialog/Base.mjs';
+import {declaredScheme}    from '../../../src/util/Theme.mjs';
 import TextField           from '../../../src/form/field/Text.mjs';
 
 /**
@@ -27,6 +28,12 @@ class ViewportController extends ComponentController {
      * @member {String} activeCategory='All'
      */
     activeCategory = 'All'
+    /**
+     * The open command palette.
+     * @member {Neo.dialog.CommandPalette|null} commandPalette=null
+     * @protected
+     */
+    commandPalette = null
     /**
      * The dialog card's open dialog.
      * @member {Neo.dialog.Base|null} dialog=null
@@ -113,6 +120,8 @@ class ViewportController extends ComponentController {
             })
         }
 
+        me.commandPalette?.destroy(me.commandPalette.mounted);
+        me.commandPalette = null;
         super.destroy(...args)
     }
 
@@ -162,30 +171,22 @@ class ViewportController extends ComponentController {
             viewport = me.component;
 
         me.observeConfig(viewport, 'theme', value => {
-            if (me.dialog) {
-                me.dialog.theme = value
-            }
+            if (me.dialog) me.dialog.theme = value;
+            if (me.commandPalette) me.commandPalette.theme = value;
+            me.syncNestedThemeScope(value);
             me.syncSchemeToggle()
         });
 
         me.observeConfig(viewport, 'density', (value, oldValue) => {
-            if (me.dialog) {
-                me.dialog.removeAddCls(
-                    oldValue && oldValue !== 'default' ? `neo-density-${oldValue}` : null,
-                    value    && value    !== 'default' ? `neo-density-${value}`    : null
-                )
-            }
+            const remove = oldValue && oldValue !== 'default' ? `neo-density-${oldValue}` : null,
+                  add    = value && value !== 'default' ? `neo-density-${value}` : null;
+            me.dialog?.removeAddCls(remove, add);
+            me.commandPalette?.removeAddCls(remove, add)
         });
 
         me.observeConfig(viewport, 'rtl', value => {
-            if (me.dialog) {
-                if (value) {
-                    me.dialog.vdom.dir = 'rtl'
-                } else {
-                    delete me.dialog.vdom.dir
-                }
-                me.dialog.update()
-            }
+            me.dialog?.changeVdomRootKey('dir', value ? 'rtl' : null);
+            me.commandPalette?.changeVdomRootKey('dir', value ? 'rtl' : null)
         });
 
         if (cards) {
@@ -239,6 +240,8 @@ class ViewportController extends ComponentController {
         });
 
         me.syncSchemeToggle();
+        me.syncNestedThemeScope();
+        me.getReference('invalid-email')?.validate(false);
         me.applyFilters()
     }
 
@@ -398,6 +401,79 @@ class ViewportController extends ComponentController {
         let {appName, windowId} = this.component;
 
         Neo.toast({appName, closable: true, msg: 'Changes saved', title: 'Toast', windowId})
+    }
+
+    /** @summary Shows the informational toast demo. */
+    onShowInfoToast() {
+        this.showToast('Info', 'Information saved', 'fa fa-circle-info')
+    }
+
+    /** @summary Shows the success toast demo. */
+    onShowSuccessToast() {
+        this.showToast('Success', 'Changes saved', 'fa fa-circle-check')
+    }
+
+    /** @summary Shows the warning toast demo. */
+    onShowWarningToast() {
+        this.showToast('Warning', 'Review this update', 'fa fa-triangle-exclamation')
+    }
+
+    /** @summary Shows the error toast demo. */
+    onShowErrorToast() {
+        this.showToast('Error', 'The action could not be completed', 'fa fa-circle-xmark')
+    }
+
+    /**
+     * @summary Shows a closable notification in the current theme.
+     * @param {String} title
+     * @param {String} msg
+     * @param {String} iconCls
+     */
+    showToast(title, msg, iconCls) {
+        let {appName, windowId} = this.component;
+        Neo.toast({appName, closable: true, iconCls, msg, theme: this.component.getTheme(), title, windowId})
+    }
+
+    /**
+     * @summary Opens the demonstration command palette in the viewport's theme and direction.
+     */
+    async onOpenCommandPalette() {
+        let me = this;
+        const {default: CommandPalette} = await import('../../../src/dialog/CommandPalette.mjs');
+        if (me.isDestroyed) return;
+
+        me.commandPalette?.destroy(me.commandPalette.mounted);
+
+        const viewport = me.component,
+              palette  = Neo.create({
+                  module         : CommandPalette,
+                  appName        : viewport.appName,
+                  parentComponent: viewport,
+                  theme          : viewport.getTheme(),
+                  title          : 'Kitchen sink commands',
+                  vdom           : viewport.rtl ? {dir: 'rtl'} : {},
+                  windowId       : viewport.windowId,
+                  commands       : [
+                      {id: 'saved', name: 'Show saved notification', handler: 'onShowSuccessToast'},
+                      {id: 'clear', name: 'Clear filters', handler: 'onClearFilters'}
+                  ]
+              });
+
+        me.commandPalette = palette;
+        if (viewport.density !== 'default') palette.addCls('neo-density-' + viewport.density);
+        palette.on('close', () => {
+            if (me.commandPalette === palette) me.commandPalette = null
+        })
+    }
+
+    /**
+     * @summary Applies the loaded Neo theme opposite the viewport scheme to the preview island.
+     * @param {String} [theme]
+     */
+    syncNestedThemeScope(theme=this.component.getTheme()) {
+        let preview = this.getReference('nested-theme-preview');
+
+        if (preview) preview.theme = declaredScheme(theme) === 'dark' ? 'neo-theme-neo-light' : 'neo-theme-neo-dark'
     }
 
     /**
