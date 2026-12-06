@@ -20,6 +20,15 @@ const SMALL  = '#grid-cell-editing',
 
 let pageErrors;
 
+test.beforeEach(({page}) => {
+    pageErrors = [];
+    page.on('pageerror', error => pageErrors.push(error.message))
+});
+
+test.afterEach(() => {
+    expect(pageErrors, 'no page error in the arm').toEqual([])
+});
+
 test('hiding the edited field cancels its draft and the next Tab skips it', async ({page, neuralLink}) => {
     await neuralLink.routeConfig(page, config => ({...config, useAiClient: true}));
     await page.goto('/test/playwright/component/apps/grid-cell-editing/index.html');
@@ -53,7 +62,19 @@ test('a horizontally virtualized field keeps its logical index across a hidden f
           first     = await get('c0'), middle = await get('c18'),
           cells     = field => page.locator(`#${grid} .neo-grid-cell[data-field="${field}"]`);
     await expect(cells('c0').first()).toBeVisible();
+    const record   = await cells('c0').first().getAttribute('data-record-id'),
+          lead     = page.locator(`#${grid} .neo-grid-row[role="row"][data-record-id="${record}"]`),
+          rowIndex = await lead.getAttribute('aria-rowindex');
+    await expect(lead.locator('[data-field="c0"]')).toHaveCount(1);
     await expect(cells('c30')).toHaveCount(0);
+    await app.setProperties(first.id, {hidden: true});
+    await expect(lead).toHaveCount(1);
+    await expect(lead).toHaveAttribute('aria-rowindex', rowIndex);
+    await expect(lead.locator('[data-field="c1"]')).toHaveCount(1);
+    await app.setProperties(first.id, {hidden: false});
+    await expect(lead.locator('[data-field="c0"]')).toHaveCount(1);
+    await expect(lead).toHaveCount(1);
+    await expect(lead).toHaveAttribute('aria-rowindex', rowIndex);
     await app.setProperties(first.id, {hidden: true});
     await app.setProperties(middle.id, {hidden: true});
     await app.callMethod(grid, 'scrollByColumns', [30, 0]);
@@ -82,15 +103,8 @@ test.describe('Grid cell editing: Tab and Shift+Tab', () => {
     test.use({viewport: {width: 1400, height: 900}});
 
     test.beforeEach(async ({page}) => {
-        pageErrors = [];
-        page.on('pageerror', error => pageErrors.push(error.message));
-
         await page.goto('/test/playwright/component/apps/grid-cell-editing/index.html');
         await page.waitForSelector(`${POOLED} .neo-grid-cell[data-field="c39"]`, {state: 'visible', timeout: 30000})
-    });
-
-    test.afterEach(() => {
-        expect(pageErrors, 'no page error in the arm').toEqual([])
     });
 
     test('Tab commits and edits the next editable cell: across the locked bodies, past non-editable columns, into the next record', async ({page}) => {

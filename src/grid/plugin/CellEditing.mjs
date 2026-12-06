@@ -94,7 +94,7 @@ class CellEditing extends Plugin {
      *
      * No cancel is silent: the grid fires `cellEditCancel` with `{dataField, reason, record}` once the session is
      * over, so a listener may start the next edit. `reason` is `'escape'`, `'notEditable'` (the column stopped being
-     * editable), `'disabled'`, `'destroy'` (the plugin went, its grid lives on), `'projectionLoss'`
+     * editable), `'columnHidden'` (the field was hidden), `'disabled'`, `'destroy'` (the plugin went, its grid lives on), `'projectionLoss'`
      * ({@link #onBodyRender}) or `'api'` for a caller that names none; `record` is null once the store no longer
      * holds it. A grid destroyed with its plugin fires nothing: nobody is left to hear it.
      * @param {String} [reason='api']

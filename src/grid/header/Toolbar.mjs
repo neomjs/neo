@@ -296,16 +296,10 @@ class Toolbar extends BaseToolbar {
         let me          = this,
             { mounted } = me;
 
-        me.itemDefaults.showHeaderFilter = me.showHeaderFilters;
-
-        me.items.forEach(item => {
-            if (!Object.hasOwn(item, 'sortable')) {
-                item.sortable = me.sortable
-            }
-
-            if (!Object.hasOwn(item, 'useTriStateSorting')) {
-                item.useTriStateSorting = me.useTriStateSorting
-            }
+        Object.assign(me.itemDefaults, {
+            showHeaderFilter  : me.showHeaderFilters,
+            sortable          : me.sortable,
+            useTriStateSorting: me.useTriStateSorting
         });
 
         super.createItems();

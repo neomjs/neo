@@ -165,6 +165,20 @@ test.describe.serial('Grid Columns & ResponsiveLockPolicy ownership', () => {
         expect(grid.getButton('b').vdom['aria-colindex']).toBe(3)
     });
 
+    test('retained header buttons keep their own sorting settings when a sibling hides and returns', async () => {
+        await createGrid({columns: [
+            {dataField: 'a', width: 100}, {dataField: 'b', width: 100, sortable: false},
+            {dataField: 'c', width: 100, useTriStateSorting: true}
+        ]});
+        const b = grid.getButton('b'), c = grid.getButton('c');
+        for (const hidden of [false, true, false]) {
+            grid.columns.get('a').hidden = hidden;
+            expect(grid.getButton('b')).toBe(b);
+            expect(grid.getButton('c')).toBe(c);
+            expect([b.sortable, c.useTriStateSorting]).toEqual([false, true])
+        }
+    });
+
     test('dragging a group carries its hidden siblings and a leaf dropped past another group clears its hidden edge', async () => {
         await createGrid({columns: [
             {id: 'pair', text: 'Pair', columns: [{dataField: 'a', hidden: true}, {dataField: 'b'}]},

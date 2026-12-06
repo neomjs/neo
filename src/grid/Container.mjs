@@ -1171,11 +1171,18 @@ class GridContainer extends BaseContainer {
      * @param {Object[]} [lockedStartButtons]
      * @param {Object[]} [centerButtons]
      * @param {Object[]} [lockedEndButtons]
+     * @returns {Boolean} Whether a locked region was added or removed.
      * @protected
      */
     createOrUpdateSubGrids(lockedStartButtons, centerButtons, lockedEndButtons) {
+        const {view}       = this,
+              startChanged = Boolean(view.bodyStart) !== (this.lockedStartColumns.length > 0),
+              endChanged   = Boolean(view.bodyEnd) !== (this.lockedEndColumns.length > 0);
+
+        if (startChanged) view.body?.invalidateRowProjection();
         this.headerWrapper.updateHeaders(lockedStartButtons, centerButtons, lockedEndButtons);
-        this.view.updateBodies()
+        view.updateBodies();
+        return startChanged || endChanged
     }
 
     /**
@@ -1241,7 +1248,8 @@ class GridContainer extends BaseContainer {
         }
 
         columns.refreshRegions();
-        me.createOrUpdateSubGrids(...columns.getRegionHeaderButtons(true));
+        const regionsChanged = me.createOrUpdateSubGrids(...columns.getRegionHeaderButtons(true));
+        if (regionsChanged && me.scrollManager?.mounted) me.scrollManager.syncRowRegionAddons();
         if (column.wrapText) view.resetRowHeights();
         me.syncFilteredHeaders();
         me.measureColumnRegions()
@@ -1925,10 +1933,7 @@ class GridContainer extends BaseContainer {
 
         me.getAriaRoot()['aria-colcount'] = me.columns.count;
 
-        if (me.scrollManager) {
-            me.scrollManager.usesRowScrollAddon && me.scrollManager.updateRowScrollPinningAddon(true);
-            me.scrollManager.rowHoverSync       && me.scrollManager.updateGridRowHoverSyncAddon(me.hasLockedColumns)
-        }
+        me.scrollManager?.syncRowRegionAddons();
 
         !silent && me.ariaWrapper.update()
     }
