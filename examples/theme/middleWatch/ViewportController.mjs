@@ -543,9 +543,10 @@ class ViewportController extends ComponentController {
     /**
      * @summary Lets the ship's clock run from where it stands: a minute per `minuteMs`, each minute stood as it
      * comes, and at 04:00 the handover. Holding the clock, a handover or the end of the desk ends the run.
+     * @param {Number} [rest=0] Milliseconds the clock stands still before its first minute, for a new watch
      * @returns {Promise<void>}
      */
-    async runWatch() {
+    async runWatch(rest=0) {
         let me       = this,
             provider = me.getStateProvider(),
             signal, time, written;
@@ -562,6 +563,8 @@ class ViewportController extends ComponentController {
         provider.setData('running', true);
 
         try {
+            rest > 0 && await me.timeout(rest, {signal});
+
             while (me.getClock() !== relief) {
                 await me.timeout(me.component.minuteMs, {signal});
 
@@ -640,7 +643,7 @@ class ViewportController extends ComponentController {
         me.publishThread();
         me.syncFields(true);
 
-        !day && me.component.running && me.runWatch()
+        !day && me.component.running && me.runWatch(me.component.restMs)
     }
 
     /**

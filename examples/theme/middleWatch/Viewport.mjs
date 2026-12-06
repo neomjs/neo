@@ -197,6 +197,12 @@ class Viewport extends BaseViewport {
          */
         minuteMs: 1250,
         /**
+         * How long a new watch stands still at 03:12 before its first minute, in milliseconds. The visitor reads the
+         * desk before it moves, and the frame a visitor lands on, which a cover photographs, is the still.
+         * @member {Number} restMs=4000
+         */
+        restMs: 4000,
+        /**
          * True lets the ship's clock run from 03:12 to the relief once the watch opens, and again with each new
          * watch. The desk stays the still at 03:12 without it.
          * @member {Boolean} running=false

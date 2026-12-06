@@ -95,6 +95,37 @@ test('a synchronous native start failure warns and settles false', async () => {
     })
 });
 
+test('startViewTransition hands an edge reveal to both snapshot layers unchanged, the old layer first', async () => {
+    await withTransitionDocument(async doc => {
+        const animated = [],
+              expected = DomUtils.createRevealAnimation({duration: 2400, edge: 'bottom'});
+
+        doc.documentElement = {
+            animate(keyframes, options) {
+                animated.push({keyframes, options});
+                return {cancel() {}}
+            }
+        };
+        doc.startViewTransition = update => {
+            update();
+            return {ready: Promise.resolve(), finished: new Promise(() => {})}
+        };
+
+        expect(await DomAccess.startViewTransition.call({timeout: () => Promise.resolve()}, {
+            delay : 0,
+            reveal: {duration: 2400, edge: 'bottom'}
+        })).toBe(true);
+
+        // The effects register once the browser reports the pseudo tree ready
+        await new Promise(resolve => setTimeout(resolve));
+
+        expect(animated).toEqual([
+            {keyframes: expected.oldLayer.keyframes, options: expected.oldLayer.options},
+            {keyframes: expected.keyframes,          options: expected.options}
+        ])
+    })
+});
+
 /**
  * The reference length a `circle()` percentage radius resolves against, per CSS Shapes:
  * `sqrt(width² + height²) / sqrt(2)`.
@@ -117,6 +148,63 @@ function parseCircle(clipPath) {
     expect(match, `not a percentage circle: ${clipPath}`).not.toBe(null);
 
     return {r: Number(match[1]), x: Number(match[2]), y: Number(match[3])}
+}
+
+/**
+ * The four edges of an edge reveal, written out per edge: the axis the new state crosses, where its gradient points,
+ * and the mask box's position in the first and the last frame. `DomUtils.revealEdges` is not read for these on
+ * purpose: a table that is wrong would pin itself.
+ * @type {Object}
+ */
+const edgeRows = {
+    bottom: {axis: 'y', direction: 'to top',    first: '0% 0%',   last: '0% 100%'},
+    left  : {axis: 'x', direction: 'to right',  first: '100% 0%', last: '0% 0%'},
+    right : {axis: 'x', direction: 'to left',   first: '0% 0%',   last: '100% 0%'},
+    top   : {axis: 'y', direction: 'to bottom', first: '0% 100%', last: '0% 0%'}
+};
+
+/**
+ * @summary The mask box of an edge reveal: the viewport on the other axis, `length` percent of it on the crossing.
+ * @param {String} edge
+ * @param {Number} length
+ * @returns {String}
+ */
+function maskSizeOf(edge, length) {
+    return edgeRows[edge].axis === 'y' ? `100% ${length}%` : `${length}% 100%`
+}
+
+/**
+ * @summary Resolves an edge reveal at a point of its progress the way CSS Masking does, and reports how much of the
+ * viewport the new state covers, measured from the edge it enters from, and how much the band between the two states
+ * covers after that.
+ *
+ * The mask box is `size` long on the crossing (1 is the viewport), a percentage position puts that share of the box
+ * on the same line as that share of the viewport, and a gradient starts, opaque, on the side opposite to where it
+ * points. The browser interpolates the position between the two keyframes; the model does the same, linearly.
+ * @param {Object[]} keyframes The two frames of the reveal's new layer
+ * @param {Number}   progress  0 is the first frame, 1 the last
+ * @returns {{band: Number, entersFrom: String, filled: Number}} Shares of the viewport
+ */
+function resolveEdgeReveal(keyframes, progress) {
+    const [first, last]             = keyframes,
+          [, towards, solid, clear] = first.maskImage.match(/^linear-gradient\(to (top|bottom|left|right), #000 ([\d.]+)%, transparent ([\d.]+)%\)$/),
+          crossing                  = towards === 'top' || towards === 'bottom' ? 1 : 0,
+          share                     = value => Number(value.split(' ')[crossing].replace('%', '')) / 100,
+          size                      = share(first.maskSize),
+          position                  = share(first.maskPosition) + (share(last.maskPosition) - share(first.maskPosition)) * progress,
+          offset                    = (1 - size) * position,
+          // `to top` and `to left` start at the bottom and at the right: the new state enters from there, and a
+          // distance from that edge runs against the axis
+          fromAxisEnd               = towards === 'top' || towards === 'left',
+          start                     = fromAxisEnd ? 1 - offset - size : offset,
+          clamp                     = value => Math.min(1, Math.max(0, value)),
+          filled                    = clamp(start + size * solid / 100);
+
+    return {
+        band      : clamp(start + size * clear / 100) - filled,
+        entersFrom: {bottom: 'top', left: 'right', right: 'left', top: 'bottom'}[towards],
+        filled
+    }
 }
 
 test.describe('Neo.main.DomUtils - view transition reveal', () => {
@@ -227,6 +315,149 @@ test.describe('Neo.main.DomUtils - view transition reveal', () => {
         // one object over, and it needs its own arm because the 800 control above passes either way.
         expect(DomUtils.createRevealAnimation({duration: 0, x: 1, y: 1}, 100, 100).options.duration).toBe(0);
         expect(DomUtils.createRevealAnimation({duration: 800, x: 1, y: 1}, 100, 100).options.duration).toBe(800)
+    });
+
+    test('each edge masks the new state with its own gradient direction, stretch axis and first and last position', () => {
+        expect(Object.keys(DomUtils.revealEdges).sort(), 'an edge without a row here has no contract').toEqual(['bottom', 'left', 'right', 'top']);
+
+        for (const [edge, {direction, first, last}] of Object.entries(edgeRows)) {
+            const {keyframes} = DomUtils.createRevealAnimation({edge}),
+                  mask        = {
+                      maskImage : `linear-gradient(${direction}, #000 43.478%, transparent 56.522%)`,
+                      maskRepeat: 'no-repeat',
+                      maskSize  : maskSizeOf(edge, 230)
+                  };
+
+            expect(keyframes, `${edge}: two frames`).toHaveLength(2);
+            expect(keyframes[0], `${edge}: the first frame`).toMatchObject({...mask, maskPosition: first});
+            expect(keyframes[1], `${edge}: the last frame`).toMatchObject({...mask, maskPosition: last})
+        }
+    });
+
+    test('the new state enters from the named edge: none of it in the first frame, all of it in the last, a feather-long band between', () => {
+        // The rows above pin the strings; this arm resolves them as CSS Masking does, so a table that is wrong in
+        // the same way as its pin (a gradient that points the other way, a position that runs backwards) still fails.
+        for (const edge of Object.keys(edgeRows)) {
+            for (const feather of [0, 0.3, 0.5, 1]) {
+                const {keyframes} = DomUtils.createRevealAnimation({edge, feather}),
+                      label       = `${edge}, feather ${feather}`,
+                      first       = resolveEdgeReveal(keyframes, 0),
+                      middle      = resolveEdgeReveal(keyframes, 0.5),
+                      last        = resolveEdgeReveal(keyframes, 1);
+
+                expect(first.entersFrom, `${label}: the edge it enters from`).toBe(edge);
+                expect(first.filled,     `${label}: the first frame shows none of the new state`).toBeCloseTo(0, 3);
+                expect(first.band,       `${label}: the first frame shows no band`).toBeCloseTo(0, 3);
+                expect(last.filled,      `${label}: the last frame shows all of the new state`).toBeCloseTo(1, 3);
+                expect(last.band,        `${label}: the last frame shows no band`).toBeCloseTo(0, 3);
+
+                // Half-way the band lies across the middle of the viewport and is as long as the feather
+                expect(middle.filled, `${label}: the new state half-way`).toBeCloseTo((1 - feather) / 2, 3);
+                expect(middle.band,   `${label}: the band half-way`).toBeCloseTo(feather, 3)
+            }
+        }
+    });
+
+    test('the feather is the band between the two stops as a share of the viewport: 0.3 by default, never below 0', () => {
+        // [feather, opaque stop, clear stop, the mask box as a percentage of the viewport on the crossing]
+        for (const [feather, opaque, clear, length] of [
+            [undefined, '43.478', '56.522', 230],
+            [0,         '50',     '50',     200],
+            [0.5,       '40',     '60',     250],
+            [-0.4,      '50',     '50',     200]
+        ]) {
+            for (const [edge, {direction}] of Object.entries(edgeRows)) {
+                const label = `${edge}, feather ${feather}`;
+
+                DomUtils.createRevealAnimation({edge, feather}).keyframes.forEach(frame => {
+                    expect(frame.maskImage, label).toBe(`linear-gradient(${direction}, #000 ${opaque}%, transparent ${clear}%)`);
+                    expect(frame.maskSize,  label).toBe(maskSizeOf(edge, length))
+                })
+            }
+        }
+
+        // Not a band that runs backwards: a negative feather is the same reveal as none
+        expect(DomUtils.createRevealAnimation({edge: 'bottom', feather: -3})).toEqual(DomUtils.createRevealAnimation({edge: 'bottom', feather: 0}))
+    });
+
+    test('an edge reveal has its own duration and easing defaults, both overridable, and an explicit zero duration survives', () => {
+        expect(DomUtils.createRevealAnimation({edge: 'bottom'}).options).toEqual({
+            duration     : 1200,
+            easing       : 'ease-in-out',
+            fill         : 'both',
+            pseudoElement: '::view-transition-new(root)'
+        });
+
+        const custom = DomUtils.createRevealAnimation({duration: 800, easing: 'linear', edge: 'top'});
+
+        expect(custom.options).toMatchObject({duration: 800, easing: 'linear'});
+
+        // The old snapshot keeps the time of the new one, or it would fall back to the browser's own fade
+        expect(custom.oldLayer.options).toEqual({
+            duration     : 800,
+            easing       : 'linear',
+            fill         : 'both',
+            pseudoElement: '::view-transition-old(root)'
+        });
+
+        // The reduced-motion answer, for an edge as for a point
+        const instant = DomUtils.createRevealAnimation({duration: 0, edge: 'left'});
+
+        expect(instant.options.duration).toBe(0);
+        expect(instant.oldLayer.options.duration).toBe(0);
+        expect(DomUtils.createRevealAnimation({duration: 800, edge: 'left'}).options.duration).toBe(800)
+    });
+
+    test('an edge reveal owns both snapshot layers: opaque, normally blended, the old one unmasked, in the payload shape of the circle', () => {
+        const circle = DomUtils.createRevealAnimation({x: 20, y: 30}, 100, 100);
+
+        for (const edge of Object.keys(edgeRows)) {
+            const animation = DomUtils.createRevealAnimation({edge});
+
+            expect(Object.keys(animation).sort(), `${edge}: the circle's payload shape`).toEqual(Object.keys(circle).sort());
+            expect(Object.keys(animation.oldLayer).sort(), `${edge}: the circle's old layer shape`).toEqual(Object.keys(circle.oldLayer).sort());
+            expect(animation.oldLayer.options.pseudoElement, edge).toBe('::view-transition-old(root)');
+
+            for (const layer of [animation, animation.oldLayer]) {
+                expect(layer.keyframes, `${edge}: two frames`).toHaveLength(2);
+                layer.keyframes.forEach(frame => expect(frame, edge).toMatchObject({opacity: 1, mixBlendMode: 'normal'}))
+            }
+
+            // The old state is the ground the band crosses: a mask on it would show the page behind through
+            animation.oldLayer.keyframes.forEach(frame => expect(frame, `${edge}: the old layer carries no mask`).not.toHaveProperty('maskImage'))
+        }
+    });
+
+    test('an unknown edge yields no animation, and an edge wins over an origin', () => {
+        expect(DomUtils.createRevealAnimation({edge: 'diagonal'})).toBe(null);
+        expect(DomUtils.createRevealAnimation({edge: 'Bottom'})).toBe(null);
+
+        // The edge decides, even when it is the unknown one: the origin is not a fallback
+        expect(DomUtils.createRevealAnimation({edge: 'diagonal', x: 10, y: 10}, 1000, 800)).toBe(null);
+
+        const animation = DomUtils.createRevealAnimation({edge: 'bottom', x: 250, y: 100}, 1000, 400);
+
+        expect(animation).toEqual(DomUtils.createRevealAnimation({edge: 'bottom'}));
+        animation.keyframes.forEach(frame => {
+            expect(frame).not.toHaveProperty('clipPath');
+            expect(frame).toHaveProperty('maskImage')
+        })
+    });
+
+    test('an edge reveal never emits a pixel length, on either layer', () => {
+        // The same regression contract as for the circle: only a percentage resolves against the pseudo-element's box
+        for (const edge of Object.keys(edgeRows)) {
+            for (const feather of [undefined, 0, 0.5]) {
+                const animation = DomUtils.createRevealAnimation({edge, feather});
+
+                expect(JSON.stringify([animation.keyframes, animation.oldLayer.keyframes]), `${edge}, feather ${feather}`).not.toMatch(/px/);
+
+                animation.keyframes.forEach(frame => {
+                    expect(frame.maskSize,     `${edge}: size`).toMatch(/%/);
+                    expect(frame.maskPosition, `${edge}: position`).toMatch(/%/)
+                })
+            }
+        }
     });
 });
 

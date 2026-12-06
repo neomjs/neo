@@ -275,7 +275,7 @@
         "image": "devmode/middle-watch-14.jpg",
         "hasLightCover": true,
         "feature": "A ship's watch as a tree grid, a form and a timeline, handed over from night to day.",
-        "lookFor": "Edit a thread's next check and tie it, then hand over the watch: night turns into day and what is still open carries over.",
+        "lookFor": "Let the clock run: checks fall due, a limit trips, and at 04:00 the day rises over the desk. Or hold it, edit a next check, tie a thread and hand the watch over yourself.",
         "keywords": ["handover", "night watch", "tree grid", "timeline", "logbook", "theme", "Kept Knot"],
         "sourceUrl": "examples/theme/middleWatch",
         "urls": {
