@@ -9,6 +9,7 @@ setup({
 import {test, expect} from '@playwright/test';
 import Neo            from '../../../../src/Neo.mjs';
 import * as core      from '../../../../src/core/_export.mjs';
+import Component      from '../../../../src/component/Base.mjs';
 import Container      from '../../../../src/container/Base.mjs';
 import Viewport       from '../../../../src/container/Viewport.mjs';
 import WorkerBase     from '../../../../src/worker/Base.mjs';
@@ -263,6 +264,32 @@ test.describe('Neo.container.Viewport — body-theme publication', () => {
             expect(calls).toHaveLength(0)
         } finally {
             host.destroy()
+        }
+    });
+
+    test('a parentless component answers what the body paints: its window root\'s theme, across a switch', () => {
+        const app      = Neo.apps[1],
+              mainView = app.mainView,
+              toast    = Neo.create(Component, {appName, parentId: 'document.body', windowId: 1});
+
+        viewport = Neo.create(Viewport, {appName, autoMount: false, theme: 'neo-theme-neo-light', windowId: 1});
+        // What an app names its root once it has rendered one
+        app.mainView = viewport;
+
+        try {
+            expect(toast.getTheme()).toBe('neo-theme-neo-light');
+
+            viewport.theme = 'neo-theme-neo-dark';
+            expect(published(), 'the body takes the switch').toBe('neo-theme-neo-dark');
+            expect(toast.getTheme(), 'and so does the answer of what it paints').toBe('neo-theme-neo-dark');
+
+            // A root that does not own the body leaves it on the theme the window paints first
+            app.mainView = Neo.create(Container, {appName, theme: 'neo-theme-neo-dark', windowId: 1});
+            expect(toast.getTheme()).toBe(Neo.config.themes[0]);
+            app.mainView.destroy()
+        } finally {
+            app.mainView = mainView;
+            toast.destroy()
         }
     })
 });

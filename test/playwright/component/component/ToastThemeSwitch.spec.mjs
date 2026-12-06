@@ -46,8 +46,10 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
         await page.goto(app(scheme));
         await expect.poll(() => page.workers().some(worker => worker.url().includes('/worker/App'))).toBe(true);
 
+        const appWorker = page.workers().find(worker => worker.url().includes('/worker/App'));
+
         // The toasts stay until the spec has read them: the theme the switch loads can take longer than removeDelay
-        await page.workers().find(worker => worker.url().includes('/worker/App')).evaluate(() => {
+        await appWorker.evaluate(() => {
             const create = Neo.toast;
 
             Neo.toast = config => create({...config, removeDelay: null})
@@ -72,6 +74,8 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
 
         await expect(toasts.first()).toHaveCSS('background-color', after);
         await expect(toasts.first()).not.toHaveClass(/neo-theme-/);
+        expect(await appWorker.evaluate(id => Neo.getComponent(id).getTheme(), await toasts.first().getAttribute('id')),
+            'its getTheme() names what it paints').toBe(`neo-theme-vega-${other}`);
 
         // A toast created after the switch paints it too
         await deposit(page, 'Boston Marrow', {Harvested: '2025', Packets: '4'});
