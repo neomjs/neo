@@ -1,7 +1,7 @@
-import Component from '../../../src/component/Base.mjs'
-import {size}    from './sculpture.mjs'
+import Component from '../../../src/component/Base.mjs';
+import {size}    from './sculpture.mjs';
 
-export const directions = ['Front', 'Right', 'Top']
+export const directions = ['Front', 'Right', 'Top'];
 
 /**
  * @class Neo.examples.worker.threeShadows.CarvingDesk
@@ -18,43 +18,61 @@ class CarvingDesk extends Component {
         cls: ['ts-desk'],
         /** @member {String} tag='section' */
         tag: 'section'
-    }
+    };
 
-    /** @summary A native button keeps click, tap and keyboard activation on one path. */
+    /**
+     * @summary A native button keeps click, tap and keyboard activation on one path.
+     * @param {String} text       Visible button label.
+     * @param {String} action     Studio action to delegate.
+     * @param {Object} [attrs={}] Additional native button attributes.
+     */
     button(text, action, attrs = {}) {
-        const key = attrs.data?.index ?? action
-        return {id: this.id+'-control-'+key, tag: 'button', type: 'button', text, data: {shadowAction: action}, ...attrs}
+        let key = attrs.data?.index ?? action;
+        return {id: this.id+'-control-'+key, tag: 'button', type: 'button', text, data: {shadowAction: action}, ...attrs};
     }
 
-    /** @summary Renders a projected mask from occupied cells, always in reading order. */
+    /** @summary Announces that the requested print could not be saved. */
+    showPrintError() {
+        this.getVdomRoot().cn.push({role: 'status', text: 'The print could not be saved. Try again.'});
+        this.update();
+    }
+
+    /**
+     * @summary Renders a projected mask from occupied cells, always in reading order.
+     * @param {Number[]} rows Seven row bitmasks of the cast.
+     */
     proofPixels(rows) {
         return rows.flatMap((row) =>
             Array.from({length: size}, (_, x) => ({
                 tag: 'i',
                 cls: [row & (1 << x) ? 'ts-ink' : 'ts-paper']
             }))
-        )
+        );
     }
 
-    /** @summary Updates the mask without changing the order or identity of its native editing controls. */
+    /**
+     * @summary Updates the mask without changing the order or identity of its native editing controls.
+     * @param {Object} state Stencils, chosen axis, cast model, history and available exports.
+     */
     display({axis, masks, model, shareHref, objHref, canUndo, printReady}) {
-        const cells = masks[axis].flatMap((row, y) =>
+        let me    = this,
+            cells = masks[axis].flatMap((row, y) =>
             Array.from({length: size}, (_, x) => {
-                const requested = Boolean(row & (1 << x)),
-                    cast        = Boolean(model.projections[axis][y] & (1 << x))
-                const name = directions[axis] + ', row ' + (y + 1) + ', column ' + (x + 1)
-                return this.button('', 'cell', {
+                let requested = Boolean(row & (1 << x)),
+                    cast      = Boolean(model.projections[axis][y] & (1 << x)),
+                    name      = directions[axis] + ', row ' + (y + 1) + ', column ' + (x + 1);
+                return me.button('', 'cell', {
                     cls           : ['ts-cell', cast ? 'ts-ink' : requested ? 'ts-missing' : 'ts-paper'],
                     data          : {shadowAction: 'cell', index: y * size + x},
                     'aria-label'  : name + (requested && !cast ? ', missing from cast' : ''),
                     'aria-pressed': String(requested)
-                })
+                });
             })
-        )
-        const proofs = directions.map((name, index) => {
-            const incomplete = masks[index].some((row, y) => row !== model.projections[index][y])
+        ),
+            proofs = directions.map((name, index) => {
+            let incomplete = masks[index].some((row, y) => row !== model.projections[index][y]);
             return {
-                id            : this.id+'-proof-'+index,
+                id            : me.id+'-proof-'+index,
                 tag           : 'button',
                 type          : 'button',
                 cls           : ['ts-proof'],
@@ -62,15 +80,15 @@ class CarvingDesk extends Component {
                 'aria-pressed': String(axis === index),
                 data          : {shadowAction: 'axis', index},
                 cn            : [
-                    {cls: ['ts-mini'], 'aria-hidden': 'true', cn: this.proofPixels(model.projections[index])},
+                    {cls: ['ts-mini'], 'aria-hidden': 'true', cn: me.proofPixels(model.projections[index])},
                     {tag: 'span', text: incomplete ? name + ' · gap' : name}
                 ]
-            }
-        })
-        const desk = this.getVdomRoot()
+            };
+        }),
+            desk = me.getVdomRoot();
         desk.cn = [
             {tag: 'h2', text: 'Shadow plates'},
-            {id:this.id+'-proofs', cls: ['ts-proofs'], cn: proofs},
+            {id:me.id+'-proofs', cls: ['ts-proofs'], cn: proofs},
             {
                 cls: ['ts-edit-head'],
                 cn : [
@@ -79,7 +97,11 @@ class CarvingDesk extends Component {
                 ]
             },
             {tag: 'p', cls: ['ts-help'], text: 'Toggle a square to recarve all three shadows.'},
-            {id:this.id+'-stencil', cls: ['ts-stencil'], role: 'group', 'aria-label': directions[axis] + ' stencil', cn: cells},
+            {id:me.id+'-stencil', cls: ['ts-stencil'], role: 'group', 'aria-label': directions[axis] + ' stencil', cn: cells},
+            {cls: ['ts-legend'], cn: [
+                {tag: 'i', cls: ['ts-ink'], 'aria-hidden': 'true'}, {tag: 'span', text: 'Shadow'},
+                {tag: 'i', cls: ['ts-paper'], 'aria-hidden': 'true'}, {tag: 'span', text: 'Light'}
+            ]},
             {
                 tag        : 'p',
                 cls        : ['ts-result'],
@@ -95,17 +117,17 @@ class CarvingDesk extends Component {
                       : 'The masks leave no solid.'
             },
             {
-                id: this.id+'-actions', cls: ['ts-actions'],
+                id: me.id+'-actions', cls: ['ts-actions'],
                 cn: [
-                    this.button('Undo', 'undo', {disabled: !canUndo}),
-                    this.button('Clear stencil', 'clear', {disabled: !masks[axis].some(Boolean)}),
-                    this.button('Reset', 'reset')
+                    me.button('Undo', 'undo', {disabled: !canUndo}),
+                    me.button('Clear stencil', 'clear', {disabled: !masks[axis].some(Boolean)}),
+                    me.button('Reset', 'reset')
                 ]
             },
             {
                 cls: ['ts-files'],
                 cn : [
-                    this.button('Save study print', 'print', {
+                    me.button('Save study print', 'print', {
                         disabled: !printReady,
                         title   : 'Download the sculpture, its three shadows and seven build layers as a PNG'
                     }),
@@ -126,9 +148,9 @@ class CarvingDesk extends Component {
                     }
                 ]
             }
-        ]
-        this.update()
+        ];
+        me.update();
     }
 }
 
-export default Neo.setupClass(CarvingDesk)
+export default Neo.setupClass(CarvingDesk);

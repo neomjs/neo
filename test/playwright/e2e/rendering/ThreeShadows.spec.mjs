@@ -134,3 +134,42 @@ test('a shared shadow hunt can be missed, solved from the keyboard, sounded and 
     await expect(page.getByRole('button', {name: 'Play shadow hunt'})).toBeVisible()
     await expect(page.locator('[data-shadow-audio]')).toHaveCount(0)
 })
+
+test('a live canvas edit updates the sight, the stencil, and the same inks as the optical bench', async ({page}) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.goto(route + '?theme=neo-theme-emmy-dark');
+
+    let canvas = page.locator('.ts-canvas'),
+        proof  = page.locator('.ts-target'),
+        hunt   = page.getByRole('button', {name: 'Play shadow hunt', exact: true}),
+        id, worker, before, previousInks, colors;
+
+    await expect(canvas).toHaveAttribute('data-drawn', 'true');
+    id = await canvas.getAttribute('id');
+    worker = page.workers().find(entry => entry.url().includes('/worker/App'));
+    before = await canvas.screenshot();
+    // Use the same public config setter as a Neural Link property write.
+    await worker.evaluate(key => Neo.getComponent(key).set({axis: 2}), id);
+    await expect(page.locator('.ts-caption')).toContainText('Top elevation');
+    await expect(page.getByRole('heading', {name: 'Top stencil'})).toBeVisible();
+    await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(false);
+
+    for (let scheme of ['dark', 'light']) {
+        if (scheme === 'light') {
+            await page.getByRole('button', {name: 'Return to studio'}).click();
+            await page.locator('.ts-head .neo-button').click();
+        }
+        await expect.poll(async () => {
+            colors = await page.locator('.ts-stencil').evaluate(el =>
+                ['.ts-ink', '.ts-paper'].map(selector => getComputedStyle(el.querySelector(selector)).backgroundColor)
+            );
+            return colors.join();
+        }).not.toBe(previousInks);
+        previousInks = colors.join();
+        await hunt.click();
+        await expect.poll(async () => {
+            let src = await proof.getAttribute('src');
+            return src && colors.every(color => decodeURIComponent(src).includes('fill="' + color + '"'));
+        }).toBe(true);
+    }
+});
