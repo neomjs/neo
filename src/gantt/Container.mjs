@@ -3,6 +3,7 @@ import Component          from '../component/Base.mjs';
 import SchedulerContainer from '../scheduler/Container.mjs';
 import TimeAxis           from '../timeline/TimeAxis.mjs';
 import {isDescriptor}     from '../core/ConfigSymbols.mjs';
+import AddColumn          from './AddColumn.mjs';
 import BarTooltip         from './BarTooltip.mjs';
 import Body               from './Body.mjs';
 import Cascade            from './Cascade.mjs';
@@ -160,6 +161,7 @@ class Container extends SchedulerContainer {
                 linkTerminal        : 'Drag to another task to link finish to start',
                 refusedDerivedPhase : 'This phase takes its dates and progress from its tasks.',
                 refusedStoreMismatch: 'The service does not match the current stores.',
+                ...AddColumn.defaultLabels,
                 ...BarTooltip.defaultLabels
             }
         },
@@ -172,7 +174,7 @@ class Container extends SchedulerContainer {
         /**
          * @member {Neo.core.Base[]} mixins
          */
-        mixins: [BarTooltip],
+        mixins: [AddColumn, BarTooltip],
         /**
          * Optional service borrowed from the application. It writes accepted edits into the same task and
          * dependency stores the chart displays. If supplied, its `store` and `dependencyStore` must be the
@@ -1239,11 +1241,11 @@ class Container extends SchedulerContainer {
     getTimelineColumnStore() { return null }
 
     /**
-     * @summary Returns the task-tree column descriptors.
+     * @summary Returns the task-tree column descriptors, then the add-column cell while it is on.
      * @returns {Object[]}
      * @protected
      */
-    getTimelineLockedColumns() { return this.taskColumns }
+    getTimelineLockedColumns() { return this.withAddColumn(this.taskColumns) }
 
     /**
      * @summary Returns the task store edited by timeline gestures.
