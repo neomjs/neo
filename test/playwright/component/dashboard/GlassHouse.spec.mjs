@@ -2,7 +2,7 @@ import {test, expect} from '@playwright/test';
 
 const APP_URL = '/examples/dashboard/glassHouse/index.html';
 
-test.describe('The Glass House — A2UI 1.0 x Neural Link Studio (#23513)', () => {
+test.describe('The Glass House — A2UI 1.0 x Neural Link Studio', () => {
     test('boots with 2,000-row live surface, survives WriteGuard collision + TransactionService undo/redo with zero remounts, and exports ESM', async ({page}) => {
         const errors = [];
 
@@ -72,14 +72,26 @@ test.describe('The Glass House — A2UI 1.0 x Neural Link Studio (#23513)', () =
         await expect(page.locator('.neo-example-glasshouse-stream-status')).toContainText('0 diagnostics');
         await expect(noteInput).toHaveValue('Keep my draft across possession');
 
-        // Malformed JSONL diagnostic test.
+        // Malformed JSONL diagnostic test + HTML-escaping on untrusted diagnostic text.
         await page.getByRole('button', {name: 'Malformed'}).click();
         await page.getByRole('button', {name: 'Apply JSONL'}).click();
         await expect(page.locator('.neo-example-glasshouse-stream-status')).toContainText('2 diagnostic(s)');
 
+        await page.locator('.neo-example-glasshouse-jsonl-field textarea').fill(
+            '{"version":"1.0","updateDataModel":{"path":"/__proto__/<img class=xss-probe src=x>","surfaceId":"ops","value":1}}'
+        );
+        await page.getByRole('button', {name: 'Apply JSONL'}).click();
+        await expect(page.locator('.neo-example-glasshouse-stream-status')).toContainText('1 diagnostic(s)');
+        await expect(page.locator('.neo-example-glasshouse-stream-status img.xss-probe')).toHaveCount(0);
+
         // Standalone ESM export.
         await page.getByRole('button', {name: 'Export .mjs'}).click();
         await expect(page.locator('.neo-example-glasshouse-export-field textarea')).toHaveValue(/Neo\.setupClass\(OpsSurface\)/);
+
+        // Reset sweeps TransactionService stacks back to 0 committed entries.
+        await page.getByRole('tab', {name: 'Possession & Locks'}).click();
+        await page.getByRole('button', {name: 'Reset'}).click();
+        await expect(page.getByRole('button', {name: 'Undo Gemini (0)'})).toBeDisabled();
 
         // Theme switch neo-theme-neo-dark -> neo-theme-neo-light.
         await page.getByRole('button', {name: /Switch to Neo Light/}).click();

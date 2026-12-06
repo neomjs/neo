@@ -3,6 +3,7 @@ import ArtifactCodec      from './engine/ArtifactCodec.mjs';
 import Component          from '../../../src/controller/Component.mjs';
 import PossessionKernel   from './engine/PossessionKernel.mjs';
 import PossessionScenario from './engine/PossessionScenario.mjs';
+import StringUtil         from '../../../src/util/String.mjs';
 import SurfaceProjector   from './engine/SurfaceProjector.mjs';
 
 const
@@ -157,7 +158,7 @@ class ViewportController extends Component {
     destroy(...args) {
         let me = this;
 
-        me.kernel?.releaseAllLocks();
+        me.kernel?.destroy();
         me.projector?.destroy();
 
         super.destroy(...args)
@@ -260,7 +261,7 @@ class ViewportController extends Component {
 
         if (step.kind === 'collision') {
             banner = result.outcome.blocked
-                ? `⛔ WriteGuard refused Gemini: <code>${result.outcome.error}</code>`
+                ? `⛔ WriteGuard refused Gemini: <code>${StringUtil.escapeHtml(String(result.outcome.error || ''))}</code>`
                 : 'Unexpected: overlapping write was not blocked';
 
             me.appendTapeEntry({
@@ -312,7 +313,7 @@ class ViewportController extends Component {
         }
 
         const diagText = entry.diagnostics.length > 0
-            ? ` · ${entry.diagnostics.length} diagnostic(s): line ${entry.diagnostics[0].line} — ${entry.diagnostics[0].message}`
+            ? ` · ${entry.diagnostics.length} diagnostic(s): line ${entry.diagnostics[0].line} — ${StringUtil.escapeHtml(String(entry.diagnostics[0].message || ''))}`
             : ' · 0 diagnostics · 0 remounts';
 
         status && (status.html = `Applied <b>${entry.appliedCount}</b> envelope(s)${diagText}`);
@@ -418,7 +419,7 @@ class ViewportController extends Component {
             writer: 'gemini'
         });
 
-        await me.syncCockpit(entry.ok ? 'Redid Gemini transaction via <code>TransactionService</code>.' : entry.error)
+        await me.syncCockpit(entry.ok ? 'Redid Gemini transaction via <code>TransactionService</code>.' : StringUtil.escapeHtml(String(entry.error || '')))
     }
 
     /**
@@ -450,7 +451,7 @@ class ViewportController extends Component {
 
         me.kernel.releaseAllLocks();
         Object.values(PossessionScenario.WRITERS).forEach(({agentId, sessionId}) => {
-            AiClient.transactionService?.clear?.({id: {agentId, sessionId}})
+            AiClient.transactionService?.sweep?.({id: {agentId, sessionId}})
         });
 
         me.projector.applyEnvelope({kind: 'deleteSurface', surfaceId: 'ops'});
@@ -517,7 +518,7 @@ class ViewportController extends Component {
             writer: 'gemini'
         });
 
-        await me.syncCockpit(entry.ok ? 'Undid Gemini transaction via <code>TransactionService</code>.' : entry.error)
+        await me.syncCockpit(entry.ok ? 'Undid Gemini transaction via <code>TransactionService</code>.' : StringUtil.escapeHtml(String(entry.error || '')))
     }
 
     /**
@@ -538,7 +539,7 @@ class ViewportController extends Component {
             writer: 'gpt'
         });
 
-        await me.syncCockpit(entry.ok ? 'Undid GPT transaction via <code>TransactionService</code>.' : entry.error)
+        await me.syncCockpit(entry.ok ? 'Undid GPT transaction via <code>TransactionService</code>.' : StringUtil.escapeHtml(String(entry.error || '')))
     }
 
     /**
