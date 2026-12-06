@@ -97,6 +97,62 @@ test.describe('Standalone GalleryBook example', () => {
         }
     });
 
+    test.describe('Short-window book navigation', () => {
+        test.use({hasTouch: true});
+
+        for (const [width, height] of [[960, 540], [844, 390]]) {
+            test(`Previous, Next and Contents are reachable by mouse wheel and touch drag at ${width} × ${height}`, async ({page}) => {
+                await page.setViewportSize({width, height});
+                await page.emulateMedia({reducedMotion: 'reduce'});
+                await page.goto(route + '?edition=working-light&page=contents');
+
+                const nav      = page.getByRole('navigation', {name: 'Book navigation'}),
+                      previous = nav.getByRole('button', {name: 'Previous'}),
+                      next     = nav.getByRole('button', {name: 'Next'}),
+                      contents = nav.getByRole('button', {name: 'Contents'});
+
+                await expect(page.locator('.neo-book-contents-page')).toBeVisible();
+                await expect(nav).toBeVisible();
+
+                // Roll a mouse wheel over the non-scrolling left half of the spread to bring the bar into view.
+                const stageBox = await page.locator('.neo-book-stage').boundingBox();
+                await page.mouse.move(stageBox.x + stageBox.width * 0.25, Math.min(height - 24, stageBox.y + stageBox.height * 0.5));
+                await page.mouse.wheel(0, 600);
+
+                for (const button of [previous, next, contents]) {
+                    await expect(button).toBeInViewport({ratio: 0.99})
+                }
+
+                await next.click();
+                await expect(page).toHaveURL(/[?&]page=shoreline-light(?:&|$)/);
+
+                // Repeat on a fresh load using a real touch scroll gesture.
+                await page.goto(route + '?edition=working-light&page=contents');
+                await expect(page.locator('.neo-book-contents-page')).toBeVisible();
+                await expect(nav).toBeVisible();
+
+                const client   = await page.context().newCDPSession(page),
+                      freshBox = await page.locator('.neo-book-stage').boundingBox();
+
+                await client.send('Input.synthesizeScrollGesture', {
+                    gestureSourceType: 'touch',
+                    preventFling     : true,
+                    speed            : 1200,
+                    x                : Math.round(freshBox.x + freshBox.width * 0.25),
+                    y                : Math.round(Math.min(height - 24, freshBox.y + freshBox.height * 0.5)),
+                    yDistance        : -600
+                });
+
+                for (const button of [previous, next, contents]) {
+                    await expect(button).toBeInViewport({ratio: 0.99})
+                }
+
+                await next.tap();
+                await expect(page).toHaveURL(/[?&]page=shoreline-light(?:&|$)/)
+            })
+        }
+    });
+
     test('opens Preview 01 cover by default, navigates via controls and Contents, and keeps history duplicate-free', async ({page}) => {
         await page.emulateMedia({reducedMotion: 'reduce'});
         await page.setViewportSize({width: 1280, height: 860});

@@ -3,7 +3,7 @@
     box-sizing        : border-box;
     color             : var(--neo-color-text-default);
     display           : grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: max-content 1fr;
     min-block-size    : 100dvh;
     overflow-x        : clip;
     overflow-y        : auto;
@@ -20,6 +20,7 @@
         justify-content  : space-between;
         margin-inline    : auto;
         max-inline-size  : 1080px;
+        overflow         : visible;
         padding-block-end: clamp(8px, 1.2vw, 12px);
     }
 
@@ -79,9 +80,11 @@
         inline-size    : 100%;
         margin-inline  : auto;
         max-inline-size: 1080px;
+        min-inline-size: 0;
+        overflow       : visible;
 
         > .neo-gallery-book {
-            padding-block : clamp(8px, 1.8vw, 18px);
+            padding-block : clamp(8px, 1.8vw, 18px) 0;
             padding-inline: 0;
 
             /* Size the whole edition for its index so the covers and plates keep their height on a page turn. */
