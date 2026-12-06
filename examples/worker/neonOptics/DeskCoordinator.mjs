@@ -1,0 +1,644 @@
+import Base                               from '../../../src/core/Base.mjs';
+import WindowManager                      from '../../../src/manager/Window.mjs';
+import {measureWindowCapture, traceBench} from './physics.mjs';
+
+const DESK_ROLES = Object.freeze({
+    lamp: {
+        label   : 'Lamp',
+        subtitle: 'White Collimator',
+        localFx : 0.28,
+        localFy : 0.50,
+        template: {
+            active    : true,
+            angle     : 0,
+            curvature : 0,
+            dispersion: 0,
+            kind      : 'emitter',
+            label     : 'Desk White Lamp',
+            mode      : 'white',
+            n0        : 1.0,
+            rays      : 7,
+            size      : 28,
+            spread    : 0,
+            strength  : 1,
+            wavelength: 550
+        }
+    },
+    prism: {
+        label   : 'Prism',
+        subtitle: 'Flint Dispersion Prism',
+        localFx : 0.48,
+        localFy : 0.50,
+        template: {
+            active    : true,
+            angle     : 8,
+            apexAngle : 34,
+            curvature : 0,
+            dispersion: 0.052,
+            kind      : 'prism',
+            label     : 'Desk Flint Prism',
+            n0        : 1.62,
+            rays      : 0,
+            size      : 152,
+            spread    : 0,
+            strength  : 1
+        }
+    },
+    receiver: {
+        label   : 'Receiver',
+        subtitle: 'Spectral Detector',
+        localFx : 0.64,
+        localFy : 0.50,
+        template: {
+            active    : true,
+            angle     : 0,
+            curvature : 0,
+            dispersion: 0,
+            kind      : 'receiver',
+            label     : 'Spectral Receiver',
+            n0        : 1.0,
+            rays      : 0,
+            size      : 220,
+            spread    : 0,
+            strength  : 1
+        }
+    },
+    mirror: {
+        label   : 'Mirror',
+        subtitle: 'Return Mirror',
+        localFx : 0.52,
+        localFy : 0.50,
+        template: {
+            active    : true,
+            angle     : 180,
+            curvature : 0.0012,
+            dispersion: 0,
+            kind      : 'mirror',
+            label     : 'Desk Mirror',
+            n0        : 1.0,
+            rays      : 0,
+            size      : 200,
+            spread    : 0,
+            strength  : 1
+        }
+    },
+    well: {
+        label   : 'Geodesic Well',
+        subtitle: 'GRIN Manifold',
+        localFx : 0.50,
+        localFy : 0.50,
+        template: {
+            active    : true,
+            angle     : 0,
+            curvature : 0,
+            dispersion: 0.024,
+            kind      : 'well',
+            label     : 'Desk Geodesic Well',
+            n0        : 1.98,
+            rays      : 0,
+            size      : 112,
+            spread    : 0,
+            strength  : 1.05
+        }
+    }
+});
+
+/**
+ * @summary Shared App Worker coordinator for Neon Optics "Across the Desk" (`Catch the Light`).
+ *
+ * Tracks every participating OS window's live screen-space viewport (`Neo.manager.Window#innerRect`) plus
+ * its canvas DOM offset (`canvasRect.left`, `canvasRect.top`), transforms each window's local optical
+ * element into one unified desktop CSS pixel coordinate system, pushes the combined scene to the shared
+ * `DeskRenderer` inside `Neo.worker.Canvas`, and feeds live spectral capture telemetry back to each window HUD.
+ *
+ * @class Neo.examples.worker.neonOptics.DeskCoordinator
+ * @extends Neo.core.Base
+ * @singleton
+ */
+class DeskCoordinator extends Base {
+    static config = {
+        /**
+         * @member {String} className='Neo.examples.worker.neonOptics.DeskCoordinator'
+         * @protected
+         */
+        className: 'Neo.examples.worker.neonOptics.DeskCoordinator',
+        /**
+         * @member {Boolean} singleton=true
+         * @protected
+         */
+        singleton: true
+    }
+
+    /**
+     * Latest unified desktop-space ray trace (App Worker mirror for instant HUD & E2E inspection).
+     * @member {Object|null} lastTrace=null
+     * @protected
+     */
+    lastTrace = null
+    /**
+     * Window id of the primary Lamp owner window.
+     * @member {String|null} ownerWindowId=null
+     */
+    ownerWindowId = null
+    /**
+     * True when two or more windows report identical screen origins (e.g. Wayland `(0, 0)`), enabling virtual offsets.
+     * @member {Boolean} sameOriginDetected=false
+     */
+    sameOriginDetected = false
+    /**
+     * Monotonic sequence counter for unique desk element and popup names.
+     * @member {Number} seq=0
+     * @protected
+     */
+    seq = 0
+    /**
+     * Popup window names opened by this coordinator so exiting Desk mode closes them cleanly.
+     * @member {Set.<String>} spawnedWindowNames
+     * @protected
+     */
+    spawnedWindowNames = new Set()
+    /**
+     * Active desk window entries keyed by `windowId`.
+     * @member {Map.<String, Object>} windows
+     */
+    windows = new Map()
+
+    /**
+     * @summary Returns the role metadata map (`lamp`, `prism`, `receiver`, `mirror`, `well`).
+     * @returns {Object}
+     */
+    getRoles() {
+        return DESK_ROLES
+    }
+
+    /**
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+
+        let me = this;
+
+        WindowManager.on('positionchange', me.onWindowPositionChange, me);
+        Neo.currentWorker?.on('disconnect', me.onWindowDisconnect, me)
+    }
+
+    /**
+     * @summary Closes all popups spawned by the owning Lamp window when exiting Desk mode.
+     * @param {String} [windowId=this.ownerWindowId]
+     */
+    closeAllPopups(windowId = this.ownerWindowId) {
+        let me    = this,
+            names = [...me.spawnedWindowNames];
+
+        me.spawnedWindowNames.clear();
+
+        if (names.length && windowId) {
+            Neo.Main.windowClose({names, windowId}).catch(() => null)
+        }
+    }
+
+    /**
+     * @summary Computes the desktop-space bounding box covering all active desk windows with ray-travel padding.
+     * @param {Object[]} surfaces
+     * @param {Object[]} elements
+     * @returns {{minX: Number, minY: Number, maxX: Number, maxY: Number}}
+     * @protected
+     */
+    computeWorldBounds(surfaces, elements) {
+        let minX = Infinity,
+            minY = Infinity,
+            maxX = -Infinity,
+            maxY = -Infinity,
+            pad  = 1400;
+
+        for (let s of surfaces) {
+            let r = s.viewRect;
+
+            minX = Math.min(minX, r.x);
+            minY = Math.min(minY, r.y);
+            maxX = Math.max(maxX, r.x + r.width);
+            maxY = Math.max(maxY, r.y + r.height)
+        }
+
+        for (let el of elements) {
+            minX = Math.min(minX, el.x);
+            minY = Math.min(minY, el.y);
+            maxX = Math.max(maxX, el.x);
+            maxY = Math.max(maxY, el.y)
+        }
+
+        if (!Number.isFinite(minX)) {
+            return {minX: -400, minY: -400, maxX: 2800, maxY: 1800}
+        }
+
+        return {
+            minX: minX - pad,
+            minY: minY - pad,
+            maxX: maxX + pad,
+            maxY: maxY + pad
+        }
+    }
+
+    /**
+     * @summary Builds the desktop-space canvas rectangle `{x, y, width, height}` for one desk window entry.
+     * @param {Object} entry
+     * @returns {{x: Number, y: Number, width: Number, height: Number}}
+     */
+    computeViewRect(entry) {
+        let inner = entry.innerRect || {height: 360, width: 380, x: 0, y: 0},
+            rect  = entry.canvasRect || {height: inner.height, left: 0, top: 0, width: inner.width},
+            vOff  = entry.virtualOffset || {x: 0, y: 0};
+
+        return {
+            height: Math.max(1, rect.height || inner.height),
+            width : Math.max(1, rect.width  || inner.width),
+            x     : inner.x + (rect.left || 0) + vOff.x,
+            y     : inner.y + (rect.top  || 0) + vOff.y
+        }
+    }
+
+    /**
+     * @summary Returns a snapshot of every connected desk window, its desktop `viewRect`, and live beam capture.
+     * @returns {Object}
+     */
+    getSnapshot() {
+        let me   = this,
+            list = [];
+
+        for (let entry of me.windows.values()) {
+            list.push({
+                canvasId     : entry.canvasId,
+                capture      : entry.capture,
+                element      : entry.worldElement,
+                role         : entry.role,
+                viewRect     : entry.viewRect,
+                virtualOffset: entry.virtualOffset,
+                windowId     : entry.windowId
+            })
+        }
+
+        return {
+            sameOriginDetected: me.sameOriginDetected,
+            stats             : me.lastTrace?.stats || null,
+            windows           : list
+        }
+    }
+
+    /**
+     * @summary Opens a single desk popup window (`prism`, `receiver`, `mirror`, or `well`) cleanly beside existing windows.
+     * @param {Object} opts
+     * @param {'prism'|'receiver'|'mirror'|'well'} opts.role
+     * @param {String} opts.ownerWindowId
+     * @param {String} [opts.theme='neo-theme-neo-dark']
+     * @param {Number} [opts.slotIndex=1] Horizontal desk slot offset (1 = Prism, 2 = Receiver, ...)
+     * @param {Object|null} [opts.winData=null] Optional cached opener `getWindowData` snapshot
+     * @returns {Promise<{opened: Boolean, windowName: String}>}
+     */
+    async openDeskWindow({ownerWindowId, role = 'prism', slotIndex = 1, theme = 'neo-theme-neo-dark', winData = null}) {
+        let me      = this,
+            wd      = winData || await Neo.Main.getWindowData({windowId: ownerWindowId}),
+            screen  = wd?.screen || {availHeight: 900, availLeft: 0, availTop: 0, availWidth: 1440},
+            w       = 360,
+            h       = 360,
+            gap     = 76,
+            baseX   = Number.isFinite(wd?.screenLeft) ? wd.screenLeft : (screen.availLeft + 40),
+            baseY   = Number.isFinite(wd?.screenTop)  ? wd.screenTop  : (screen.availTop  + 140),
+            ownerW  = Math.min(wd?.outerWidth || 420, 440),
+            rawLeft = baseX + ownerW + gap + (slotIndex - 1) * (w + gap),
+            rawTop  = baseY + (role === 'receiver' ? 190 : 0),
+            maxLeft = screen.availLeft + Math.max(0, screen.availWidth  - w - 16),
+            maxTop  = screen.availTop  + Math.max(0, screen.availHeight - h - 24),
+            left    = Math.round(Math.max(screen.availLeft + 16, Math.min(maxLeft, rawLeft))),
+            top     = Math.round(Math.max(screen.availTop  + 24, Math.min(maxTop,  rawTop))),
+            name    = `neon-optics-desk-${role}-${++me.seq}`,
+            url     = `./index.html?desk=${encodeURIComponent(role)}&owner=${encodeURIComponent(ownerWindowId)}&theme=${encodeURIComponent(theme)}`,
+            opened  = await Neo.Main.windowOpen({
+                url,
+                windowFeatures: `height=${h},left=${left},popup=yes,top=${top},width=${w}`,
+                windowId      : ownerWindowId,
+                windowName    : name
+            });
+
+        if (opened) {
+            me.spawnedWindowNames.add(name)
+        }
+
+        return {opened: Boolean(opened), windowName: name}
+    }
+
+    /**
+     * @summary Mutates a desk window's element (angle, properties, or local position) and resyncs all windows.
+     * @param {String} windowId
+     * @param {Object} change
+     */
+    mutateWindowElement(windowId, {localX, localY, patch}) {
+        let entry = this.windows.get(windowId);
+
+        if (!entry) return;
+
+        if (Number.isFinite(localX)) {
+            entry.localX    = localX;
+            entry.userMoved = true
+        }
+        if (Number.isFinite(localY)) {
+            entry.localY    = localY;
+            entry.userMoved = true
+        }
+        if (patch) {
+            Object.assign(entry.element, patch)
+        }
+
+        this.sync()
+    }
+
+    /**
+     * @summary Adjusts a window's virtual screen offset (fallback when OS reports identical window origins, e.g. Wayland).
+     * @param {String} windowId
+     * @param {Number} dx
+     * @param {Number} dy
+     */
+    nudgeVirtualOffset(windowId, dx, dy) {
+        let entry = this.windows.get(windowId);
+
+        if (!entry) return;
+
+        entry.virtualOffset.x += dx;
+        entry.virtualOffset.y += dy;
+        this.sync()
+    }
+
+    /**
+     * @summary Removes a departed OS window from the unified desktop bench immediately.
+     * @param {Object} data
+     * @param {String} data.windowId
+     * @protected
+     */
+    onWindowDisconnect({windowId}) {
+        if (this.windows.has(windowId)) {
+            this.unregisterWindow(windowId)
+        }
+    }
+
+    /**
+     * @summary Reacts to 60 Hz `Neo.manager.Window` `positionchange` updates when any desk window moves or resizes.
+     * @param {Object} data
+     * @param {String} data.windowId
+     * @protected
+     */
+    onWindowPositionChange({windowId}) {
+        let me    = this,
+            entry = me.windows.get(windowId);
+
+        if (!entry) return;
+
+        let wmItem = WindowManager.get(windowId);
+
+        if (wmItem?.innerRect) {
+            entry.innerRect = wmItem.innerRect;
+            me.sync()
+        }
+    }
+
+    /**
+     * @summary Registers a desk window (`lamp`, `prism`, `receiver`, `mirror`, or `well`), arms `WindowPosition`, and syncs.
+     * @param {Object} opts
+     * @param {Neo.examples.worker.neonOptics.DeskCanvas} opts.canvas
+     * @param {Function} [opts.onCapture]
+     * @param {String} opts.role
+     * @param {String} opts.windowId
+     * @returns {Promise<Object>}
+     */
+    async registerWindow({canvas, onCapture = null, role = 'prism', windowId}) {
+        let me      = this,
+            spec    = DESK_ROLES[role] || DESK_ROLES.prism,
+            elId    = `desk-${role}-${++me.seq}`,
+            wmItem  = WindowManager.get(windowId),
+            winData = null,
+            dpr     = Neo.config.devicePixelRatio || 1;
+
+        if (role === 'lamp') {
+            me.ownerWindowId = windowId
+        }
+
+        // Arm live 60 Hz movement & resize geometry observation + one-shot viewport chrome probe
+        try {
+            let addon = Neo.main?.addon?.WindowPosition || await Neo.currentWorker?.getAddon?.('WindowPosition', windowId);
+
+            await addon?.setConfigs({
+                intervalTime   : 16,
+                observeMovement: true,
+                observeResize  : true,
+                windowId
+            })
+        } catch {/* Degrade cleanly to initial getWindowData snapshot */}
+
+        try {
+            let [wd, windowDpr] = await Promise.all([
+                Neo.Main.getWindowData({windowId}),
+                Neo.Main.getByPath({path: 'devicePixelRatio', windowId}).catch(() => dpr)
+            ]);
+
+            winData = wd;
+            if (Number.isFinite(windowDpr) && windowDpr > 0) {
+                dpr = windowDpr
+            }
+        } catch {/* Keep fallback geometry */}
+
+        let innerRect = wmItem?.innerRect || (winData ? WindowManager.calculateGeometry(winData).innerRect : null) || {
+            height: 360,
+            width : 380,
+            x     : 0,
+            y     : 0
+        };
+
+        let canvasRect = canvas.canvasRect || {height: innerRect.height, left: 0, top: 0, width: innerRect.width},
+            entry      = {
+                canvas,
+                canvasId     : canvas.getCanvasId(),
+                canvasRect,
+                capture      : null,
+                dpr,
+                element      : {id: elId, ...spec.template},
+                innerRect,
+                localX       : Math.round((canvasRect.width  || 360) * spec.localFx),
+                localY       : Math.round((canvasRect.height || 320) * spec.localFy),
+                onCapture,
+                role,
+                userMoved    : false,
+                viewRect     : null,
+                virtualOffset: {x: 0, y: 0},
+                windowId,
+                worldElement : null
+            };
+
+        me.windows.set(windowId, entry);
+        me.sync();
+        return entry
+    }
+
+    /**
+     * @summary Rotates one window's optical element by `deltaDeg` degrees.
+     * @param {String} windowId
+     * @param {Number} deltaDeg
+     */
+    rotateWindowElement(windowId, deltaDeg) {
+        let entry = this.windows.get(windowId);
+
+        if (!entry) return;
+
+        entry.element.angle = Math.round(((entry.element.angle || 0) + deltaDeg) * 10) / 10;
+        this.sync()
+    }
+
+    /**
+     * @summary Switches a popup desk window's optical role (`prism`, `receiver`, `mirror`, `well`) live.
+     * @param {String} windowId
+     * @param {String} role
+     */
+    setWindowRole(windowId, role) {
+        let entry = this.windows.get(windowId),
+            spec  = DESK_ROLES[role];
+
+        if (!entry || !spec) return;
+
+        let rect = entry.canvasRect || {height: 320, width: 360};
+
+        entry.role      = role;
+        entry.element   = {id: `desk-${role}-${++this.seq}`, ...spec.template};
+        entry.localX    = Math.round(rect.width  * spec.localFx);
+        entry.localY    = Math.round(rect.height * spec.localFy);
+        entry.userMoved = false;
+        this.sync()
+    }
+
+    /**
+     * @summary Recomputes desktop world coordinates across all active desk windows, updates `DeskRenderer`, and pushes HUD captures.
+     */
+    sync() {
+        let me            = this,
+            elements      = [],
+            surfaces      = [],
+            originKeys    = new Set(),
+            duplicateOrig = false,
+            firstCanvas   = null;
+
+        for (let entry of me.windows.values()) {
+            let viewRect = me.computeViewRect(entry),
+                spec     = DESK_ROLES[entry.role] || DESK_ROLES.prism;
+
+            if (!entry.userMoved) {
+                entry.localX = Math.round(viewRect.width  * spec.localFx);
+                entry.localY = Math.round(viewRect.height * spec.localFy)
+            }
+
+            let worldEl = {
+                ...entry.element,
+                x: viewRect.x + entry.localX,
+                y: viewRect.y + entry.localY
+            };
+
+            entry.viewRect           = viewRect;
+            entry.worldElement       = worldEl;
+            entry.canvas.localElement = {...entry.element, x: entry.localX, y: entry.localY};
+
+            elements.push(worldEl);
+            surfaces.push({
+                canvasId  : entry.canvasId,
+                dpr       : entry.dpr,
+                receiverId: entry.element.kind === 'receiver' ? entry.element.id : null,
+                selectedId: entry.element.id,
+                viewRect
+            });
+
+            if (entry.innerRect) {
+                let key = `${Math.round(entry.innerRect.x)},${Math.round(entry.innerRect.y)}`;
+
+                if (originKeys.has(key)) {
+                    duplicateOrig = true
+                }
+                originKeys.add(key)
+            }
+
+            if (!firstCanvas && entry.canvas?.isCanvasReady && entry.canvas?.renderer) {
+                firstCanvas = entry.canvas
+            }
+        }
+
+        me.sameOriginDetected = me.windows.size >= 2 && duplicateOrig;
+
+        let bounds = me.computeWorldBounds(surfaces, elements),
+            traced = traceBench(elements, {bounds});
+
+        me.lastTrace = traced;
+
+        for (let entry of me.windows.values()) {
+            let recId   = entry.element.kind === 'receiver' ? entry.element.id : null,
+                capture = measureWindowCapture(traced, entry.viewRect, recId);
+
+            entry.capture = capture;
+            entry.onCapture?.({
+                capture,
+                role              : entry.role,
+                sameOriginDetected: me.sameOriginDetected,
+                viewRect          : entry.viewRect,
+                windowCount       : me.windows.size
+            })
+        }
+
+        if (firstCanvas) {
+            firstCanvas.renderer.setDeskState({
+                elements,
+                surfaces,
+                windowId: firstCanvas.windowId
+            }).catch(() => null)
+        }
+    }
+
+    /**
+     * @summary Unregisters a desk window cleanly, drops its surface in `DeskRenderer`, and resyncs remaining windows.
+     * @param {String} windowId
+     */
+    unregisterWindow(windowId) {
+        let me    = this,
+            entry = me.windows.get(windowId);
+
+        if (!entry) return;
+
+        me.windows.delete(windowId);
+
+        if (me.ownerWindowId === windowId) {
+            me.ownerWindowId = null
+        }
+
+        // Route clearGraph through a surviving window so a closed popup's dead port cannot swallow eviction
+        let carrier = (me.ownerWindowId && me.windows.get(me.ownerWindowId))
+            || [...me.windows.values()].find(e => e.canvas?.renderer)
+            || entry;
+
+        if (carrier?.canvas?.renderer) {
+            carrier.canvas.renderer.clearGraph({
+                canvasId: entry.canvasId,
+                windowId: carrier.windowId
+            }).catch(() => null)
+        }
+
+        me.sync()
+    }
+
+    /**
+     * @summary Updates a desk window's cached viewport-relative `<canvas>` rect after layout or resize.
+     * @param {String} windowId
+     * @param {Object} canvasRect
+     */
+    updateCanvasRect(windowId, canvasRect) {
+        let entry = this.windows.get(windowId);
+
+        if (!entry || !canvasRect) return;
+
+        entry.canvasRect = canvasRect;
+        this.sync()
+    }
+}
+
+export default Neo.setupClass(DeskCoordinator);

@@ -38,6 +38,7 @@
         "test/playwright/e2e/rendering/MountHookIsolation.spec.mjs",
         "test/playwright/e2e/rendering/NativeSelectNL.spec.mjs",
         "test/playwright/e2e/rendering/NeonOptics.spec.mjs",
+        "test/playwright/e2e/rendering/NeonOpticsDesk.spec.mjs",
         "test/playwright/e2e/rendering/NestedComponentsNL.spec.mjs",
         "test/playwright/e2e/rendering/PaperMusicBox.spec.mjs",
         "test/playwright/e2e/rendering/RangeSelectorBooking.spec.mjs",

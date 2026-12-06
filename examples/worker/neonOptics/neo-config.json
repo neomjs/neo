@@ -3,7 +3,7 @@
     "basePath"        : "../../../",
     "environment"     : "development",
     "mainPath"        : "./Main.mjs",
-    "mainThreadAddons": ["DockFlip", "DragDrop", "MainThreadBlocker", "Navigator", "ResizeObserver", "Stylesheet"],
+    "mainThreadAddons": ["DockFlip", "DragDrop", "MainThreadBlocker", "Navigator", "ResizeObserver", "Stylesheet", "WindowPosition"],
     "themes"          : ["neo-theme-neo-dark", "neo-theme-neo-light"],
     "useAiClient"     : "development",
     "useCanvasWorker" : true,
