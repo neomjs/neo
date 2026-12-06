@@ -365,13 +365,15 @@ test.describe('dock lock — the commit takes an item-only refresh (#18152)', ()
      * target sits inside a tab header.
      * @param {Object} page
      * @param {Function} action
-     * @returns {Promise<Object>} {total, outsideHeaders, targets}
+     * @returns {Promise<Object>} {total, outsideHeaders, targets}: each target with its mutation type and what moved
      */
     async function mutationsDuring(page, action, ownPaneSelector) {
         await page.evaluate(selector => {
             globalThis.__ownPane = selector;
             globalThis.__mutations = [];
             globalThis.__observer  = new MutationObserver(records => {
+                const name = node => node.className?.toString?.() || node.nodeName;
+
                 for (const record of records) {
                     const el = record.target instanceof Element ? record.target : record.target.parentElement;
 
@@ -381,12 +383,17 @@ test.describe('dock lock — the commit takes an item-only refresh (#18152)', ()
                     // rebuilt around them, which re-parents every retained header in the app.
                     globalThis.__mutations.push({
                         own   : !!el?.closest('.neo-tab-header-toolbar') || !!el?.closest(globalThis.__ownPane),
-                        target: el ? (el.className?.toString?.() || el.tagName) : 'unknown',
-                        type  : record.type
+                        target: el ? name(el) : 'unknown',
+                        type  : record.type,
+                        // What moved, so a red run names its cause: an attribute's old and new value, or the
+                        // nodes a child list gained and lost
+                        what  : record.type === 'attributes'
+                            ? `${record.attributeName}: ${record.oldValue} -> ${el?.getAttribute(record.attributeName)}`
+                            : [...[...record.addedNodes].map(node => `+${name(node)}`), ...[...record.removedNodes].map(node => `-${name(node)}`)].join(' ')
                     })
                 }
             });
-            globalThis.__observer.observe(document.body, {attributes: true, childList: true, subtree: true})
+            globalThis.__observer.observe(document.body, {attributeOldValue: true, attributes: true, childList: true, subtree: true})
         }, ownPaneSelector);
 
         await action();
@@ -400,7 +407,7 @@ test.describe('dock lock — the commit takes an item-only refresh (#18152)', ()
 
             return {
                 outsideHeaders: outside.length,
-                targets       : [...new Set(outside.map(entry => entry.target))].slice(0, 8),
+                targets       : [...new Set(outside.map(entry => `${entry.target} [${entry.type}: ${entry.what}]`))].slice(0, 8),
                 total         : all.length
             }
         })
