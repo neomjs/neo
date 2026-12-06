@@ -828,19 +828,19 @@ class Row extends Component {
             return
         }
 
-        // Shared provider notifications (on/above View) flush once across all matching bodies in View#onLocaleChange
-        if (!provider || (reason !== 'overrides' && reason !== 'owner' && view?.localized && view.getLocaleProvider() === provider)) {
+        // Direct silent call (no payload) or shared provider on/above View: View#onLocaleChange owns the single batch
+        if (!payload || (provider && reason !== 'overrides' && reason !== 'owner' && view?.localized && view.getLocaleProvider() === provider)) {
             me.refreshLocaleVdom(payload);
             return
         }
 
         // Body-scoped provider notifications (below View) flush that whole body once through View
-        if (view && reason !== 'overrides' && reason !== 'owner' && gridBody?.getLocaleProvider() === provider) {
+        if (view && provider && reason !== 'overrides' && reason !== 'owner' && gridBody?.getLocaleProvider() === provider) {
             view.onLocaleChange(payload, gridBody);
             return
         }
 
-        // Row-scoped provider, direct i18nOverrides, or owner switch: rebuild and flush through View
+        // Row-scoped provider, direct i18nOverrides, or owner switch (including detach to null): flush through View
         if (me.refreshLocaleVdom(payload) && view?.vnodeInitialized) {
             view.flushRowUpdates([me], true)
         } else if (!view) {

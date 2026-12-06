@@ -509,6 +509,73 @@ test.describe('grid.View single entry point for Container, locale updates, and C
         }
     });
 
+    test('detaching the last scoped localeProvider flushes rows back to the Catalog fallback through View', async () => {
+        const {grid, store} = track(await createLockedGrid({
+            columns: [
+                {dataField: 'code', locked: 'start', text: 'Code', width: 120},
+                {
+                    dataField: 'name',
+                    renderer : ({value}) => ({
+                        cn: [
+                            {i18n: {fallback: 'Fallback', text: 'grid.badge'}, tag: 'span'},
+                            {text: ` ${value}`, tag: 'span'}
+                        ]
+                    }),
+                    text : 'Name',
+                    width: 200
+                },
+                {dataField: 'tail', locked: 'end', text: 'Tail', width: 120}
+            ]
+        }));
+
+        const {body, view}        = grid,
+              firstRecord         = store.get(0),
+              centerRow           = body.getRow(firstRecord),
+              origFlushRowUpdates = view.flushRowUpdates,
+              flushCalls          = [];
+
+        expect(view.getLocaleProvider()).toBeNull();
+        expect(centerRow.getLocaleProvider()).toBeNull();
+        expect(JSON.stringify(centerRow.vnode)).toContain('Fallback');
+
+        // Attach a body-scoped provider with no ancestor provider above View
+        body.localeProvider = {
+            catalogs: {de: {'grid.badge': 'Scoped'}},
+            locale  : 'de'
+        };
+        await settleGrid(grid);
+
+        expect(centerRow.getLocaleProvider()).toBe(body.localeProvider);
+        expect(JSON.stringify(centerRow.vnode)).toContain('Scoped');
+
+        view.flushRowUpdates = function(rows, includeComponents, options) {
+            flushCalls.push({includeComponents, rows});
+            return origFlushRowUpdates.call(this, rows, includeComponents, options)
+        };
+
+        try {
+            // Detach the last locale provider (reason: 'owner', provider: null) -> must flush back to Fallback
+            body.localeProvider = null;
+            await settleGrid(grid);
+
+            expect(centerRow.getLocaleProvider()).toBeNull();
+            expect(flushCalls.some(call => call.rows.includes(centerRow))).toBe(true);
+            expect(JSON.stringify(centerRow.vnode)).toContain('Fallback');
+            expect(JSON.stringify(centerRow.vnode)).not.toContain('Scoped');
+
+            // Direct row i18nOverrides with no localeProvider (reason: 'overrides', provider: null) also flushes
+            flushCalls.length = 0;
+            centerRow.i18nOverrides = {'grid.badge': 'LocalOnly'};
+            await settleGrid(grid);
+
+            expect(flushCalls).toHaveLength(1);
+            expect(flushCalls[0].rows).toEqual([centerRow]);
+            expect(JSON.stringify(centerRow.vnode)).toContain('LocalOnly')
+        } finally {
+            view.flushRowUpdates = origFlushRowUpdates
+        }
+    });
+
     test('CellEditing#repaintRow routes through View#flushRowUpdates in a locked grid', async () => {
         const domAccess = Neo.main?.DomAccess,
               domEvents = Neo.main?.DomEvents;

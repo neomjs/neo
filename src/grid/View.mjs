@@ -783,14 +783,15 @@ class View extends Base {
      * @protected
      */
     onLocaleChange(payload, targetBody=null) {
-        let me       = this,
-            bodies   = targetBody ? [targetBody] : me.bodies,
-            provider = payload?.provider,
-            rows     = [];
+        let me          = this,
+            bodies      = targetBody ? [targetBody] : me.bodies,
+            hasProvider = Boolean(payload && 'provider' in payload),
+            provider    = payload?.provider ?? null,
+            rows        = [];
 
         bodies.forEach(body => {
             body.items.forEach(row => {
-                if (row.record && !row.isDestroyed && (!provider || row.getLocaleProvider() === provider)) {
+                if (row.record && !row.isDestroyed && (!hasProvider || row.getLocaleProvider() === provider)) {
                     row.refreshLocaleVdom(payload);
                     rows.push(row)
                 }
