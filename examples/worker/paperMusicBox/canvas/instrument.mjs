@@ -429,8 +429,15 @@ export function paintInstrument(c, {width, height, roll, position, struck, now, 
         c.fill();
         c.restore();
     }
-    c.font = '600 10px monospace';
     c.textAlign = 'center';
-    c.fillText('CRANK', wheelX + radius * 0.42, wheelY + radius + 26);
+    if (span < 700) {
+        rect(c, wheelX - 72, wheelY + radius + 28, 144, 25, 4, '#30483b', '#a69d76');
+        c.fillStyle = '#fff2d6';
+        c.font = '600 15px monospace';
+        c.fillText('TURN EITHER WAY', wheelX, wheelY + radius + 45);
+    } else {
+        c.font = '600 10px monospace';
+        c.fillText('CRANK', wheelX + radius * 0.42, wheelY + radius + 26);
+    }
     c.restore();
 }
