@@ -6,15 +6,10 @@
 }
 
 .neo-gantt {
-    /* The add-column header: one glyph, centred, without the sort arrow's space. */
-    .neo-gantt-add-column {
-        justify-content: center;
-        padding-inline : 0;
-
-        .neo-button-text {
-            font-size  : 1.25rem;
-            font-weight: 600;
-        }
+    /* Standalone add-column chrome bar outside ariaWrapper: zero impact on column or body geometry. */
+    .neo-gantt-add-column-toolbar {
+        border-bottom: 1px solid var(--neo-grid-container-border-color);
+        padding      : 4px 8px;
     }
 
     .neo-gantt-link-status {

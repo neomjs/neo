@@ -342,6 +342,7 @@ class Container extends SchedulerContainer {
         me.bindTimelineSubscriptions();
         me.syncDependencyLayer();
         me.syncBarTooltip();
+        me.syncAddColumnControl();
 
         // An endpoint armed by config arms again now that its row and the live region exist
         if (source) {
@@ -1241,11 +1242,11 @@ class Container extends SchedulerContainer {
     getTimelineColumnStore() { return null }
 
     /**
-     * @summary Returns the task-tree column descriptors, then the add-column cell while it is on.
+     * @summary Returns the task-tree column descriptors.
      * @returns {Object[]}
      * @protected
      */
-    getTimelineLockedColumns() { return this.withAddColumn(this.taskColumns) }
+    getTimelineLockedColumns() { return this.taskColumns }
 
     /**
      * @summary Returns the task store edited by timeline gestures.
