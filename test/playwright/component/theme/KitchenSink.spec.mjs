@@ -223,7 +223,7 @@ test.describe('Theme kitchen sink', () => {
         await expect(view.locator('.neo-kitchen-sink-card-span-1x2')).toHaveCount(3);
         await expect(view.locator('.neo-kitchen-sink-card-category')).toHaveCount(48);
         await expect(view.locator('.neo-kitchen-sink-card-docs-link')).toHaveCount(48);
-        await expect(view.locator('.neo-kitchen-sink-card-workbench')).toHaveCount(48);
+        await expect(view.locator('.neo-kitchen-sink-card-workbench')).toHaveCount(45);
 
         const surface = await cards.evaluate(node => {
             const card  = node.querySelector('.neo-kitchen-sink-card'),
@@ -394,15 +394,12 @@ test.describe('Theme kitchen sink', () => {
         await popover.locator('.neo-switchfield label').click();
         await expect(view).toHaveAttribute('dir', 'rtl');
 
-        const chromeGeometry = await view.evaluate(root => {
+        await expect.poll(() => view.evaluate(root => {
             const chrome = root.querySelector('.neo-kitchen-sink-chrome').getBoundingClientRect(),
                   pop    = root.querySelector('.neo-kitchen-sink-settings-popover').getBoundingClientRect();
 
-            return {chromeBottom: chrome.bottom, chromeTop: chrome.top, popTop: pop.top}
-        });
-
-        expect(chromeGeometry.chromeTop).toBe(0);
-        expect(chromeGeometry.popTop).toBeGreaterThanOrEqual(chromeGeometry.chromeBottom);
+            return {chromeTop: chrome.top, popBelowChrome: pop.top >= chrome.bottom}
+        })).toEqual({chromeTop: 0, popBelowChrome: true});
 
         await page.keyboard.press('Escape');
         await expect(popover).toBeHidden();
