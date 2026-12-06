@@ -37,13 +37,14 @@
             padding   : 0.25em 1em;
             text-align: center;
 
-            .neo-toast-msg {
-                font-size: 0.8em;
-            }
-
             .neo-toast-title {
                 padding-block-end: 0.2em;
                 text-transform   : uppercase;
+            }
+
+            /* Under a title the message is the second line; a toast's only line keeps the toast's size */
+            .neo-toast-title + .neo-toast-msg {
+                font-size: 0.8em;
             }
         }
 
