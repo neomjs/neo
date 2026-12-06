@@ -1,5 +1,11 @@
 /* Neo.gantt.Container: hierarchical task tree + timeline track + SVG dependency overlay on the multi-body grid. */
 .neo-gantt {
+    /* The add-column header: one glyph, centred, without the sort arrow's space. */
+    .neo-gantt-add-column {
+        justify-content: center;
+        padding-inline : 0;
+    }
+
     .neo-gantt-link-status {
         position: absolute;
         bottom: 0;

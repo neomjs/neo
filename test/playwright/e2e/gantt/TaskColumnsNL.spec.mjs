@@ -4,9 +4,10 @@ import {measureFinishStartLinks} from '../utils/ganttLinkGeometry.mjs';
 const
     EXAMPLE_URL = '/examples/gantt/taskColumns/index.html',
     THEMES      = ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-light', 'neo-theme-dark', 'neo-theme-cyberpunk'],
-    COLUMNS     = ['#', 'Task', 'Owner', 'Start', 'Finish', 'Days', 'Done'],
-    // Widths of the six columns that scroll with the chart on a phone
-    LOOSE_WIDTH = 44 + 144 + 68 + 68 + 66 + 112;
+    // The six task columns, then the add-column control, which adds the start column (AddColumnNL.spec.mjs)
+    COLUMNS     = ['#', 'Task', 'Owner', 'Finish', 'Days', 'Done', '+'],
+    // Widths of the five columns that scroll with the chart on a phone
+    LOOSE_WIDTH = 44 + 144 + 68 + 66 + 112;
 
 /**
  * @summary Runs `fn(gantt)` in the App Worker against the page's Gantt and returns its result.
@@ -72,7 +73,7 @@ async function scrollToTimeline(page) {
     await expect.poll(() => inGantt(page, gantt => gantt.timelineColumn.scrollLeft)).toBe(LOOSE_WIDTH)
 }
 
-test('seven columns stand beside a chart that keeps at least half of 1440 px', async ({page}) => {
+test('six columns and the add control stand beside a chart that keeps at least half of 1440 px', async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
     await expect(page.locator('.neo-timeline-bar[data-event-id="survey"]')).toBeVisible();
@@ -80,10 +81,9 @@ test('seven columns stand beside a chart that keeps at least half of 1440 px', a
     await expect.poll(() => lockedHeaders(page)).toEqual(COLUMNS);
     expect(await inGantt(page, gantt => gantt.timelineColumn.effectiveViewportWidth)).toBeGreaterThanOrEqual(720);
 
-    // The renderers: an owner badge with initials, the first and last day of five, and a progress bar beside its number
+    // The renderers: an owner badge with initials, the last day of five, and a progress bar beside its number
     const shortlist = page.locator('.neo-grid-row').filter({has: page.locator('.neo-grid-tree-cell', {hasText: 'Shortlist the headliners'})});
     await expect(shortlist.locator('.tc-badge')).toHaveText('ML');
-    await expect(shortlist.locator('[data-field="startDate"]')).toHaveText('26 Apr');
     await expect(shortlist.locator('[data-field="endDate"]')).toHaveText('30 Apr');
     await expect(shortlist.locator('.tc-done-value')).toHaveText('100%');
     expect(await measureLinks(page)).toBe('on bars')
@@ -107,14 +107,14 @@ test('collapsing a phase folds its rows in the table and in the chart together',
     expect(await measureLinks(page)).toBe('on bars')
 });
 
-test('at 390 × 844 only the task tree stays locked, and the links stay on their bars', async ({page}) => {
+test('at 390 × 844 only the task tree and the add control stay locked, and the links stay on their bars', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
     await expect(page.locator('.neo-grid-tree-cell', {hasText: 'Survey the meadow'})).toBeVisible();
 
-    await expect.poll(() => lockedHeaders(page)).toEqual(['Task']);
+    await expect.poll(() => lockedHeaders(page)).toEqual(['Task', '+']);
 
-    // The other six scroll with the chart: past them, the timeline starts at the region's left edge
+    // The other five scroll with the chart: past them, the timeline starts at the region's left edge
     await scrollToTimeline(page);
     await expect.poll(() => measureLinks(page)).toBe('on bars')
 });
