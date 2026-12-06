@@ -102,7 +102,7 @@ class Slip extends FormContainer {
                 module               : TextField,
                 clearable            : false,
                 errorPositionAbsolute: true,
-                errorTextRequired    : 'A letter A to F, a dash, two digits: B\u{2011}04.',
+                errorTextRequired    : 'A letter A to F, a dash, two digits: B-04.',
                 labelPosition        : 'top',
                 labelText            : 'Drawer',
                 name                 : 'drawer',
@@ -163,13 +163,12 @@ class Slip extends FormContainer {
     }
 
     /**
-     * @summary A drawer is named by a letter A to F, a dash and two digits. The example's hyphen does not break, so
-     * the note never splits it across two lines.
+     * @summary A drawer is named by a letter A to F, a dash and two digits.
      * @param {Neo.form.field.Text} field
      * @returns {Boolean|String} true, or the sentence that says how to mend the field
      */
     validateDrawer(field) {
-        return Deposit.rules.drawer(field.value) || 'A letter A to F, a dash, two digits: B\u{2011}04.'
+        return Deposit.rules.drawer(field.value) || 'A letter A to F, a dash, two digits: B-04.'
     }
 
     /**

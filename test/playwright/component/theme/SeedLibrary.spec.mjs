@@ -193,7 +193,7 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
         await expect.poll(() => failingFields(page)).toEqual(['germination', 'drawer']);
         await expect(listed).toHaveText([
             'Germination How many of 100 seeds sprouted: 0 to 100.',
-            'Drawer A letter A to F, a dash, two digits: B\u{2011}04.'
+            'Drawer A letter A to F, a dash, two digits: B-04.'
         ]);
         await expect(listed.first()).toHaveCSS('color', await roleColour(page, '--neo-color-text-danger'));
         await expect(errorOf('germination')).toHaveText('How many of 100 seeds sprouted: 0 to 100.');
@@ -211,8 +211,9 @@ for (const [scheme, other] of [['light', 'dark'], ['dark', 'light']]) {
         // Mending clears each error and the note counts down; the other fields keep what they hold
         await field('Germination').fill('92');
         await expect(count).toHaveText('One field still needs mending.');
-        await expect(listed).toHaveText(['Drawer A letter A to F, a dash, two digits: B\u{2011}04.']);
-        await field('Drawer').fill('B-04');
+        await expect(listed).toHaveText(['Drawer A letter A to F, a dash, two digits: B-04.']);
+        // The example the note shows mends its field when written back exactly as shown
+        await field('Drawer').fill(await listed.locator('.seed-library-slip-example').textContent());
         await expect(note).toHaveText('');
         await expect.poll(() => failingFields(page)).toEqual([]);
         await expect(field('Variety')).toHaveValue('Lazy Housewife');
@@ -407,7 +408,7 @@ test('every mend keeps its seam in the ledger, and the last returned slip lands 
     await field('Drawer').fill('E-1');
     await deposit.click();
     await expect(page.locator('.seed-library-slip-count')).toHaveText('One field still needs mending.');
-    await expect(page.locator('.seed-library-slip-note li')).toHaveText(['Drawer A letter A to F, a dash, two digits: B\u{2011}04.']);
+    await expect(page.locator('.seed-library-slip-note li')).toHaveText(['Drawer A letter A to F, a dash, two digits: B-04.']);
     await field('Drawer').fill('E-01');
     await expect.poll(() => failingFields(page)).toEqual([]);
     await deposit.click();
@@ -509,7 +510,7 @@ for (const scheme of ['light', 'dark']) {
                 'Harvested A harvest year from 2000 to this year.',
                 'Germination How many of 100 seeds sprouted: 0 to 100.',
                 'Packets At least one packet.',
-                'Drawer A letter A to F, a dash, two digits: B\u{2011}04.'
+                'Drawer A letter A to F, a dash, two digits: B-04.'
             ]);
             expect(await controlBoxes(slip)).toEqual(before);
 
@@ -522,16 +523,10 @@ for (const scheme of ['light', 'dark']) {
                 expect(await line.evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(labelSize)
             }
 
-            expect(await listed.last().evaluate(line => {
-                const text  = line.lastChild.firstChild,
-                      start = text.data.indexOf('B\u{2011}'),
-                      range = document.createRange();
-
-                range.setStart(text, start);
-                range.setEnd(text, start + 4);
-
-                return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size
-            })).toBe(1);
+            // Each example (the text after its sentence's colon) keeps to one line
+            for (const example of await slip.locator('.seed-library-slip-example').all()) {
+                expect(await example.evaluate(node => node.getClientRects().length)).toBe(1)
+            }
 
             expect(await cutOffBy(slip)).toBeNull()
         })

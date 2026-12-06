@@ -168,6 +168,10 @@
         font-weight: 600;
     }
 
+    .seed-library-slip-example {
+        white-space: nowrap;
+    }
+
     /* A field keeps its error in the page's reading order without showing it: the note reads it. The error floats
        (errorPositionAbsolute), so it never grows its field */
     .seed-library-slip .neo-textfield-error {

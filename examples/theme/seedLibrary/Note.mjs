@@ -60,7 +60,9 @@ class Note extends Component {
     }
 
     /**
-     * Triggered after the errors config got changed
+     * Triggered after the errors config got changed. A sentence's example follows its last colon ("…two digits:
+     * B-04.") and stays on one line without its full stop, so it never splits at its hyphen and a visitor can copy it
+     * back into the field as written.
      * @param {Object[]|null} value `{label, text}` per failing field
      * @param {Object[]|null} oldValue
      * @protected
@@ -68,10 +70,25 @@ class Note extends Component {
     afterSetErrors(value, oldValue) {
         let list = this.vdom.cn[1];
 
-        list.cn = (value || []).map(({label, text}) => ({tag: 'li', cn: [
-            {tag: 'span', cls: ['seed-library-slip-error-label'], text: label},
-            {tag: 'span', text: ` ${text}`}
-        ]}));
+        list.cn = (value || []).map(({label, text}) => {
+            let index = text.lastIndexOf(': ') + 1,
+                cn    = [{tag: 'span', cls: ['seed-library-slip-error-label'], text: label}],
+                stop;
+
+            if (index) {
+                stop = text.endsWith('.') ? '.' : '';
+
+                cn.push(
+                    {tag: 'span', text: ` ${text.slice(0, index)} `},
+                    {tag: 'span', cls: ['seed-library-slip-example'], text: text.slice(index + 1, text.length - stop.length)},
+                    {tag: 'span', text: stop}
+                )
+            } else {
+                cn.push({tag: 'span', text: ` ${text}`})
+            }
+
+            return {tag: 'li', cn}
+        });
 
         list.removeDom = !list.cn.length;
 
