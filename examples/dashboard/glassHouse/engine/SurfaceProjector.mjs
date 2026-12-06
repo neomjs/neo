@@ -195,6 +195,13 @@ class SurfaceProjector extends Base {
             cfg.width = props.width
         }
 
+        if (Object.hasOwn(props, 'disabled')) {
+            const resolvedDisabled = me.protocol.resolveValue(props.disabled, data);
+            if (typeof resolvedDisabled === 'boolean') {
+                cfg.disabled = resolvedDisabled
+            }
+        }
+
         if (props.style && typeof props.style === 'object') {
             cfg.style = {...props.style}
         }
@@ -387,8 +394,13 @@ class SurfaceProjector extends Base {
 
                 if (Object.hasOwn(props, 'value')) {
                     const num = me.protocol.resolveValue(props.value, data);
-                    if (num !== undefined && num !== null) {
-                        numCfg.value = Number(num)
+                    if (num === null || num === '') {
+                        numCfg.value = null
+                    } else if (num !== undefined) {
+                        const parsed = Number(num);
+                        if (Number.isFinite(parsed)) {
+                            numCfg.value = parsed
+                        }
                     }
                 }
 
@@ -521,26 +533,202 @@ class SurfaceProjector extends Base {
     }
 
     /**
+     * @summary Reads a non-mutating live-state property overlay from one mounted projected component instance.
+     *
+     * Reads live public configs and `store` records into fresh plain values without mutating any live
+     * `toJSON()`, `vdom`, or `itemDefaults` references owned by the running instance.
+     *
+     * @param {Object} surface
+     * @param {Object} def Cloned normalized A2UI definition
+     * @param {Neo.component.Base} inst Live mounted instance
+     * @param {Object} [options={}]
+     * @param {Number} [options.maxGridRows=25]
+     * @returns {Object} Fresh overlay props map
+     * @protected
+     */
+    captureLiveComponentProps(surface, def, inst, {maxGridRows=25}={}) {
+        const live = {};
+
+        if (!inst || inst.isDestroyed) {
+            return live
+        }
+
+        if (typeof inst.disabled === 'boolean') {
+            live.disabled = inst.disabled
+        }
+
+        switch (def.type) {
+            case 'Text':
+                live.text = inst.text == null ? '' : String(inst.text);
+                break;
+
+            case 'Button':
+                live.label = inst.text == null ? '' : String(inst.text);
+                if (inst.iconCls) live.iconCls = String(inst.iconCls);
+                if (inst.ui)      live.ui      = String(inst.ui);
+                break;
+
+            case 'TextField':
+                live.value = inst.value == null ? '' : String(inst.value);
+                if (inst.labelText != null)       live.label       = String(inst.labelText);
+                if (inst.placeholderText != null) live.placeholder = String(inst.placeholderText);
+                if (inst.labelWidth !== undefined && inst.labelWidth !== null) live.labelWidth = inst.labelWidth;
+                if (typeof inst.clearable === 'boolean') live.clearable = inst.clearable;
+                break;
+
+            case 'NumberField':
+                if (inst.value === undefined || inst.value === null || inst.value === '') {
+                    live.value = null
+                } else {
+                    const num = Number(inst.value);
+                    live.value = Number.isFinite(num) ? num : null
+                }
+                if (inst.labelText != null) live.label = String(inst.labelText);
+                if (inst.labelWidth !== undefined && inst.labelWidth !== null) live.labelWidth = inst.labelWidth;
+                if (Number.isFinite(inst.minValue)) live.minValue = inst.minValue;
+                if (Number.isFinite(inst.maxValue)) live.maxValue = inst.maxValue;
+                if (Number.isFinite(inst.stepSize)) live.stepSize = inst.stepSize;
+                break;
+
+            case 'CheckBox':
+                live.checked = Boolean(inst.checked);
+                if (inst.labelText != null) live.label = String(inst.labelText);
+                if (inst.labelWidth !== undefined && inst.labelWidth !== null) live.labelWidth = inst.labelWidth;
+                break;
+
+            case 'Badge':
+            case 'StatusBadge': {
+                const state          = STATUS_STATES.has(inst.state) ? inst.state : 'neutral';
+                const activeLabelKey = `label${state[0].toUpperCase()}${state.slice(1)}`;
+                live.state = state;
+
+                if (inst[activeLabelKey] != null) {
+                    live.label = String(inst[activeLabelKey])
+                }
+
+                ['labelAlert', 'labelError', 'labelInfo', 'labelNeutral', 'labelSuccess'].forEach(key => {
+                    if (typeof inst[key] === 'string' && inst[key].length > 0) {
+                        live[key] = inst[key]
+                    }
+                });
+                break
+            }
+
+            case 'Sparkline':
+                live.values        = Array.isArray(inst.values) ? inst.values.map(Number).filter(Number.isFinite) : [];
+                live.usePulse      = Boolean(inst.usePulse);
+                live.useTransition = Boolean(inst.useTransition);
+                break;
+
+            case 'Tabs':
+                if (Number.isInteger(inst.activeIndex)) {
+                    live.activeIndex = inst.activeIndex
+                }
+                break;
+
+            case 'Card': {
+                const headerLabel = inst.headers?.[0]?.items?.[0]?.text;
+                if (typeof headerLabel === 'string' && headerLabel.length > 0) {
+                    live.title = headerLabel
+                }
+                break
+            }
+
+            case 'Grid': {
+                const store = surface.stores.get(def.id) || inst.store;
+                const limit = Number.isInteger(maxGridRows) && maxGridRows >= 0 ? maxGridRows : 25;
+
+                if (store) {
+                    const sourceItems = Array.isArray(store.items) ? store.items : [];
+                    live.totalRows = store.count ?? sourceItems.length;
+                    live.rows      = sourceItems.slice(0, limit).map(record => {
+                        const raw = typeof record?.toJSON === 'function' ? record.toJSON() : record;
+                        const row = {};
+
+                        if (raw && typeof raw === 'object') {
+                            SurfaceRecord.config.fields.forEach(({name}) => {
+                                if (Object.hasOwn(raw, name) && raw[name] !== undefined) {
+                                    row[name] = raw[name]
+                                }
+                            })
+                        }
+
+                        return row
+                    })
+                }
+
+                if (Number.isFinite(inst.rowHeight)) {
+                    live.rowHeight = inst.rowHeight
+                }
+                break
+            }
+        }
+
+        return live
+    }
+
+    /**
      * @summary Returns a serializable snapshot of a surface's normalized definitions, data model, and live IDs.
+     *
+     * When `includeLiveState` is `true`, overlays current live mutated values from every mounted instance
+     * (covering visitor form typing, Neural Link `set_instance_properties`, and `TransactionService` undo/redo)
+     * without mutating any live component or `toJSON()` references.
+     *
      * @param {String} surfaceId
+     * @param {Object} [options={}]
+     * @param {Boolean} [options.includeLiveState=false]
+     * @param {Number} [options.maxGridRows=25]
      * @returns {Object|null}
      */
-    getSurfaceSnapshot(surfaceId) {
-        const surface = this.surfaces.get(surfaceId);
+    getSurfaceSnapshot(surfaceId, {includeLiveState=false, maxGridRows=25}={}) {
+        let me      = this,
+            surface = me.surfaces.get(surfaceId);
 
         if (!surface) {
             return null
         }
 
-        return {
+        const components = [...surface.definitions.values()].map(def => {
+            const cloned = structuredClone(def);
+
+            if (includeLiveState) {
+                const inst = surface.instances.get(def.id);
+                const live = me.captureLiveComponentProps(surface, cloned, inst, {maxGridRows});
+
+                cloned.props = {...(cloned.props || {}), ...live};
+
+                // Remove stale alias keys when live state uses canonical keys.
+                if (cloned.type === 'CheckBox' && Object.hasOwn(live, 'checked')) {
+                    delete cloned.props.value
+                } else if ((cloned.type === 'Button' || cloned.type === 'Badge' || cloned.type === 'StatusBadge') && Object.hasOwn(live, 'label')) {
+                    delete cloned.props.text
+                } else if (cloned.type === 'Grid' && Object.hasOwn(live, 'rows')) {
+                    delete cloned.props.data
+                }
+            }
+
+            return cloned
+        });
+
+        const snapshot = {
             catalogId      : surface.catalogId,
-            components     : [...surface.definitions.values()].map(def => structuredClone(def)),
+            components,
             dataModel      : structuredClone(surface.dataModel),
             neoIds         : Object.fromEntries([...surface.instances.entries()].map(([a2uiId, inst]) => [a2uiId, inst.id])),
+            rootComponentId: surface.surfaceContainer?.id || null,
             rootId         : surface.rootId,
             stateProviderId: surface.stateProvider.id,
             surfaceId      : surface.surfaceId
+        };
+
+        if (includeLiveState) {
+            const rawProviderData = surface.stateProvider?.toJSON?.()?.data ?? surface.dataModel ?? {};
+            snapshot.capturedAt        = new Date().toISOString();
+            snapshot.includeLiveState  = true;
+            snapshot.stateProviderData = JSON.parse(JSON.stringify(rawProviderData))
         }
+
+        return snapshot
     }
 
     /**
