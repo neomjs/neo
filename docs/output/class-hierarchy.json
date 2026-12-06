@@ -391,7 +391,7 @@
  "Neo.functional.util.HtmlTemplateProcessor": "Neo.core.Base",
  "Neo.functional.util.html": null,
  "Neo.gantt.AddColumn": "Neo.core.Base",
- "Neo.gantt.AddColumnButton": "Neo.grid.header.Button",
+ "Neo.gantt.AddColumnButton": "Neo.button.Base",
  "Neo.gantt.BarTooltip": "Neo.core.Base",
  "Neo.gantt.Body": "Neo.grid.Body",
  "Neo.gantt.Cascade": "Neo.core.Base",
