@@ -63,6 +63,27 @@
         "hiddenIn": []
     },
     {
+        "id": "paper-music-box",
+        "family": "platform",
+        "order": 168,
+        "environments": ["Desktop", "Mobile"],
+        "feature": "A hand-cranked instrument with a punched paper score and eight sounding tines.",
+        "lookFor": "Turn the brass crank backwards to hear the chord order reverse, punch a note of your own, then take the four-bar roll home as MIDI.",
+        "featured": false,
+        "image": "devmode/paper-music-box-14.jpg",
+        "hasLightCover": true,
+        "launchThemes": ["neo-theme-emmy-light", "neo-theme-emmy-dark"],
+        "name": "Paper Music Box",
+        "sourceUrl": "examples/worker/paperMusicBox",
+        "urls": {
+            "devmode": "examples/worker/paperMusicBox/index.html",
+            "dist_dev": "dist/development/examples/worker/paperMusicBox/index.html",
+            "dist_esm": "dist/esm/examples/worker/paperMusicBox/index.html",
+            "dist_prod": "dist/production/examples/worker/paperMusicBox/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "video-move",
         "family": "platform",
         "order": 510,
