@@ -152,8 +152,11 @@ class LineGrid extends GridContainer {
         if (!me.opened && !me.isDestroyed && me.store?.count > 0) {
             let {availableHeight, rowHeight} = me.view;
 
-            me.opened = true;
-            me.view.scrollToOffset(Math.max(0, (me.store.count - Math.floor(availableHeight / rowHeight)) * rowHeight))
+            // A grid without a size yet scrolls nowhere, and the page still has to open on its last line
+            if (availableHeight > 0 && rowHeight > 0) {
+                me.opened = true;
+                me.view.scrollToOffset(Math.max(0, (me.store.count - Math.floor(availableHeight / rowHeight)) * rowHeight))
+            }
         }
     }
 

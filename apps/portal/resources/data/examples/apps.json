@@ -329,5 +329,27 @@
             "dist_prod": "dist/production/examples/theme/noteG/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "daybook",
+        "family": "apps",
+        "order": 1351,
+        "component": "Theme",
+        "name": "Daybook",
+        "environments": ["Desktop", "Mobile"],
+        "image": "devmode/daybook-14.jpg",
+        "hasLightCover": true,
+        "feature": "One ruled sheet of dated lines under one rule: nothing is kept without a source. A new line is pencil until Keep takes it, and the page speaks English, German or Denglisch while no kept value changes.",
+        "lookFor": "Press Keep: the line that names its commit turns to ink, and “It worked on my machine” stays in pencil until you type its source. Then change the voice to Deutsch or Denglisch.",
+        "keywords": ["daybook", "ledger", "sources", "cell editing", "unsaved changes", "localization", "Denglisch", "grid", "theme", "In Order"],
+        "launchThemes": ["neo-theme-clio-light", "neo-theme-clio-dark"],
+        "sourceUrl": "examples/theme/daybook",
+        "urls": {
+            "devmode": "examples/theme/daybook/index.html",
+            "dist_dev": "dist/development/examples/theme/daybook/index.html",
+            "dist_esm": "dist/esm/examples/theme/daybook/index.html",
+            "dist_prod": "dist/production/examples/theme/daybook/index.html"
+        },
+        "hiddenIn": []
     }
 ]
