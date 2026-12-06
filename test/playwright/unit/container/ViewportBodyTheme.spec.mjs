@@ -50,6 +50,8 @@ test.describe('Neo.container.Viewport — body-theme publication', () => {
         originalDeparted     = Neo.currentWorker.isWindowDeparted;
         originalDeparture    = Neo.currentWorker.isDeparture;
         originalWindowThemes = Neo.currentWorker.getWindowThemes;
+        // Each test starts on a body nothing has published to
+        Neo.currentWorker.bodyThemes.clear();
         Neo.currentWorker.isWindowDeparted = () => departed;
         // The real predicate over the stubbed evidence: the site asks `isDeparture`, which reads both halves.
         Neo.currentWorker.isDeparture = WorkerBase.prototype.isDeparture;

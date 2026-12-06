@@ -1,5 +1,3 @@
-import {test} from '@playwright/test';
-
 globalThis.Neo ??= {};
 
 // Engine singletons (`vdom/Helper`, `main/DeltaUpdates`, `worker/Manager`) cache `const NeoConfig = Neo.config`
@@ -168,9 +166,9 @@ export function setup(options = {}) {
         })
     }
 
-    // Each test starts on a body nothing has published to. A window's last body publication outlives the viewport
-    // that made it, as the body's class does (`worker.App#bodyThemes`), so it would otherwise reach the next test
-    test.beforeEach(() => Neo.currentWorker.bodyThemes?.clear());
+    // A window's last body publication outlives the viewport that made it, as the body's class does
+    // (`worker.App#bodyThemes`): each file starts on a body nothing has published to
+    Neo.currentWorker.bodyThemes?.clear();
 
     priorNeoConfigOverrides = {};
     Object.keys(neoConfig).forEach(key => {
