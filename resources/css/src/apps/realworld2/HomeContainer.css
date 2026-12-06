@@ -22,8 +22,7 @@
         }
 
         .center {
-            margin-left : 3.3em;
-            margin-right: 3.3em;
+            margin-inline: 3.3em;
         }
     }
 }
