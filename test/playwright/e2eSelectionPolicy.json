@@ -201,6 +201,7 @@
         "dashboard/TearOutMatrixRows4To7NL.spec.mjs",
         "dialog/DockedBarsFill.spec.mjs",
         "dialog/MenuLayerNL.spec.mjs",
+        "gantt/BarTooltip.spec.mjs",
         "gantt/BasicNL.spec.mjs",
         "gantt/BigDataNL.spec.mjs",
         "gantt/CascadeNL.spec.mjs",
