@@ -17,6 +17,9 @@ import Viewport  from '../../../src/container/Viewport.mjs';
  * off-hot-path preload having warmed `dragCoordinator` before the release. It stamps the outcome
  * (`transferCount` / `dropFires` / `remoteDropCommitted` / `coordinatorWarmed` / `pass`) onto the
  * `#witness-result` DOM node as data-attributes for an e2e to read via `page.evaluate` — the L3 receipt.
+ * The node's text is the whole result, which also records where the transfer is decided: the
+ * coordinator's warmth at the first move, its claim decisions, the engaged target and the preview at
+ * the release.
  */
 class Harness extends Viewport {
     static config = {
@@ -81,7 +84,10 @@ class Harness extends Viewport {
             Rectangle       = (await import('../../../src/util/Rectangle.mjs')).default,
             WindowManager   = (await import('../../../src/manager/Window.mjs')).default,
             Participation   = (await import('../../../src/dashboard/dock/window/Participation.mjs')).default,
-            DockTabSortZone = (await import('../../../src/dashboard/dock/interaction/TabSortZone.mjs')).default;
+            DockTabSortZone = (await import('../../../src/dashboard/dock/interaction/TabSortZone.mjs')).default,
+            // read-only: the coordinator's decisions go into the result. Participation's static imports
+            // loaded this module already, so reading it warms nothing the cold gesture depends on
+            DragCoordinator = (await import('../../../src/manager/DragCoordinator.mjs')).default;
 
         const sourceDoc = () => ({
             schema: 'neo.dock.zone.v1', root: 'root',
@@ -167,6 +173,11 @@ class Harness extends Viewport {
         // purely via construct() — NOT via an explicit resolveDragCoordinator await
         await me.timeout(32);
 
+        // Read where the transfer is decided, so a red run explains itself. The witness is its App
+        // Worker's only gesture, so the claim decisions from here on are this gesture's.
+        const coordinatorWarmAtGesture = !!zone.dragCoordinator,
+              traceStart               = DragCoordinator.claimTrace.length;
+
         // ONE gesture: first over the other root's popup (same bare id 'B', another authority — must
         // preview nothing and hide no proxy), then over root A's own target, where it commits once.
         await zone.onDragMove({clientX: 60, clientY: 20, offsetX: 8, offsetY: 8, proxyRect: {width: 120, height: 32}, screenX: 1400, screenY: 1000});
@@ -174,7 +185,18 @@ class Harness extends Viewport {
         const foreignProxyHidden = zone.dragProxy.hidden === true;
 
         await zone.onDragMove({clientX: 60, clientY: 20, offsetX: 8, offsetY: 8, proxyRect: {width: 120, height: 32}, screenX: 1400, screenY: 300});
+
+        const engagedTarget    = DragCoordinator.activeTargetZone?.windowId ?? null,
+              previewAtRelease = participation.target?.currentPreview != null;
+
         await zone.processDragEnd({clientX: 60, clientY: 20});
+
+        const claims = DragCoordinator.claimTrace.slice(traceStart).map(({candidates, claimedStableId, outcome}) => ({
+            outcome,
+            claimedStableId,
+            candidates: candidates.map(({accepts, intersects, skipped, windowId}) =>
+                skipped ? `${windowId} skipped: ${skipped}` : `${windowId} intersects: ${intersects}, accepts: ${accepts}`)
+        }));
 
         const dropFires         = fires.filter(([name]) => name === 'dockCrossZoneDrop').length,
               foreignDocsIntact = JSON.stringify(foreignDocs) === foreignSnap,
@@ -188,6 +210,10 @@ class Harness extends Viewport {
                   foreignTransfers   : foreign.transfers + foreign.localCommits,
                   foreignProxyHidden,
                   foreignDocsIntact,
+                  coordinatorWarmAtGesture,
+                  engagedTarget,
+                  previewAtRelease,
+                  claims,
                   pass               : transfers.length === 1 && dropFires === 0 && zone.remoteDropCommitted === false && !!zone.dragCoordinator && foreignUntouched
               };
 
