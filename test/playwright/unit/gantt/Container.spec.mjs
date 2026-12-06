@@ -850,8 +850,8 @@ test.describe('Neo.gantt.Container', () => {
             gantt.onSchedulerKeyDown({key: 'Escape'});
             gantt.eventDragZone.onDragEnd({path: [trackNode]});
 
-            expect(Number.isFinite(new Date(record.startDate).getTime())).toBe(false);
-            expect(Number.isFinite(new Date(record.endDate).getTime())).toBe(false)
+            expect(record.startDate).toBeNull();
+            expect(record.endDate).toBeNull()
         } finally {
             dependencyStore.destroy();
             taskStore.destroy()
