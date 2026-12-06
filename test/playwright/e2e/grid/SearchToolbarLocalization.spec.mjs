@@ -190,10 +190,10 @@ test.describe('Neo.grid.SearchToolbar localization & shared Tooltip live sync', 
         await caseButton.hover();
         await expect(sharedTooltip).toHaveText('Match case');
 
-        // Leaving retires tooltip while peer root keeps only its own SearchToolbar registered (zero tooltip leaks)
+        // Leaving retires tooltip while peer root keeps only its own SearchToolbar and grid.View registered (zero tooltip leaks)
         await page.mouse.move(5, 5);
         await expect(sharedTooltip).toBeHidden();
-        await expect.poll(() => evaluateInAppWorker(browser, 'globalThis.__stlTestApi.getState("A")?.peerComponentCount')).toBe(1);
+        await expect.poll(() => evaluateInAppWorker(browser, 'globalThis.__stlTestApi.getState("A")?.peerComponentCount')).toBe(2);
 
         // 7. Same-name SharedWorker two-app isolation: open Page B in the same SharedWorker & switch Page B to German
         const pageB = await context.newPage();

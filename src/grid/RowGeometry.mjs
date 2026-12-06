@@ -181,7 +181,7 @@ class RowGeometry extends Base {
             listeners = {filter: me.onStoreChange, load: me.onStoreChange, mutate: me.onStoreChange, sort: me.onStoreChange, scope: me};
 
         oldValue?.un(listeners);
-        // Ahead of the bodies' own store listeners: a body re-rendering on the same event must read fresh offsets
+        // Ahead of the View's store listeners: the View re-rendering rows on the same event must read fresh offsets
         value?.on({...listeners, order: 'before'});
 
         // The ids of another store name other records, which start from the estimate and without extra heights
