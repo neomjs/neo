@@ -511,6 +511,7 @@
         border          : var(--neo-textfield-border-width) solid var(--neo-textfield-border-color);
         border-width    : var(--neo-textfield-top-edge) var(--neo-textfield-inline-edge) var(--neo-textfield-bottom-edge);
         border-radius   : var(--neo-textfield-border-radius);
+        box-shadow      : var(--neo-textfield-input-box-shadow);
         display         : flex;
         flex            : 1 1 1px;
         min-height      : var(--neo-textfield-input-height);
@@ -549,6 +550,7 @@
         border          : var(--neo-textfield-border-width) solid var(--neo-textfield-border-color);
         border-width    : var(--neo-textfield-top-edge) var(--neo-textfield-inline-edge) var(--neo-textfield-bottom-edge);
         border-radius   : var(--neo-textfield-border-radius);
+        box-shadow      : var(--neo-textfield-input-box-shadow);
         color           : var(--neo-textfield-input-color);
         font-family     : var(--neo-textfield-input-font-family);
         font-size       : var(--neo-textfield-input-font-size);
