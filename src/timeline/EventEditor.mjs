@@ -1,4 +1,5 @@
 import Button        from '../button/Base.mjs';
+import ChipField     from '../form/field/Chip.mjs';
 import Container     from '../container/Base.mjs';
 import DateField     from '../form/field/Date.mjs';
 import Dialog        from '../dialog/Base.mjs';
@@ -214,9 +215,18 @@ class EventEditor extends Dialog {
      * @protected
      */
     afterSetShowResourceField(value, oldValue) {
-        const resField = this.fieldMap.get('resourceId');
+        const
+            me          = this,
+            resField    = me.fieldMap.get('resourceId'),
+            assignField = me.fieldMap.get('assignments'),
+            showAssign  = me.shouldShowAssignmentField();
+
         if (resField) {
-            resField.hidden = !this.shouldShowResourceField()
+            resField.hidden = !me.shouldShowResourceField() || showAssign
+        }
+
+        if (assignField) {
+            assignField.hidden = !showAssign
         }
     }
 
@@ -322,12 +332,24 @@ class EventEditor extends Dialog {
                 {
                     module       : SelectField,
                     displayField : 'name',
-                    hidden       : !me.shouldShowResourceField(),
+                    hidden       : !me.shouldShowResourceField() || me.shouldShowAssignmentField(),
                     id           : `${me.id}__field__resourceId`,
                     labelPosition: 'left',
                     labelText    : 'Resource',
                     name         : 'resourceId',
                     options      : me.getResourceOptions(me.record),
+                    valueField   : 'id'
+                },
+                {
+                    module       : ChipField,
+                    clearable    : false,
+                    displayField : 'name',
+                    hidden       : !me.shouldShowAssignmentField(),
+                    id           : `${me.id}__field__assignments`,
+                    labelPosition: 'left',
+                    labelText    : 'Resources',
+                    name         : 'assignments',
+                    store        : {data: me.shouldShowAssignmentField() ? me.getResourceOptions(me.record) : []},
                     valueField   : 'id'
                 }
             ];
@@ -484,11 +506,12 @@ class EventEditor extends Dialog {
         }
 
         const
-            titleInput = me.getField(titleField),
-            startInput = me.getField(startDateField),
-            endInput   = me.getField(endDateField),
-            pctInput   = me.getField(percentDoneField),
-            resInput   = me.getField('resourceId');
+            titleInput  = me.getField(titleField),
+            startInput  = me.getField(startDateField),
+            endInput    = me.getField(endDateField),
+            pctInput    = me.getField(percentDoneField),
+            resInput    = me.getField('resourceId'),
+            assignInput = me.getField('assignments');
 
         if (titleInput && !me.isSameFieldValue(titleInput.value, me.initialValues[titleField])) {
             const nextTitle = titleInput.value == null ? '' : String(titleInput.value);
@@ -530,7 +553,15 @@ class EventEditor extends Dialog {
             }
         }
 
-        if (resInput && me.shouldShowResourceField() && !Events.sameResourceId(resInput.value, me.initialValues.resourceId)) {
+        if (assignInput && me.shouldShowAssignmentField()) {
+            const
+                nextIds = assignInput.getSubmitValue(),
+                prevIds = me.initialValues.assignments || [];
+
+            if (!me.sameResourceIdList(nextIds, prevIds)) {
+                changes.assignments = nextIds
+            }
+        } else if (resInput && me.shouldShowResourceField() && !Events.sameResourceId(resInput.value, me.initialValues.resourceId)) {
             const
                 nextRes = resInput.value,
                 prevRes = record.resourceId;
@@ -606,11 +637,44 @@ class EventEditor extends Dialog {
                 percentDone       : me.getFieldValue(percentDoneField)
             };
 
-        if (me.shouldShowResourceField()) {
+        if (me.shouldShowAssignmentField()) {
+            values.assignments = me.getField('assignments')?.getSubmitValue() || []
+        } else if (me.shouldShowResourceField()) {
             values.resourceId = me.getFieldValue('resourceId')
         }
 
         return values
+    }
+
+    /**
+     * @summary Resolves unique assigned resource keys for `record`, aligned to the picker options' typed keys.
+     * @param {Neo.data.Model|Object|null} [record=this.record]
+     * @param {Array<{id: *, name: String}>} [options=this.getResourceOptions(record)]
+     * @returns {Array}
+     */
+    getAssignmentResourceIds(record=this.record, options=this.getResourceOptions(record)) {
+        if (!record) {
+            return []
+        }
+
+        const
+            owner       = this.owner,
+            assignments = typeof owner?.getTaskAssignments === 'function'
+                ? owner.getTaskAssignments(record)
+                : record.resourceId != null ? [{resourceId: record.resourceId}] : [],
+            seen        = new Set(),
+            ids         = [];
+
+        assignments.forEach(item => {
+            const rawId = item?.resourceId;
+            if (rawId != null && !seen.has(String(rawId))) {
+                seen.add(String(rawId));
+                const option = options.find(opt => Events.sameResourceId(opt.id, rawId));
+                ids.push(option ? option.id : rawId)
+            }
+        });
+
+        return ids
     }
 
     /**
@@ -622,7 +686,7 @@ class EventEditor extends Dialog {
     }
 
     /**
-     * @summary Builds the `{id, name}` options list for the `resourceId` SelectField from `owner.store`.
+     * @summary Builds the `{id, name}` options list for the resource fields from `owner.resourceStore` or `owner.store`.
      * @param {Neo.data.Model|Object|null} [record=this.record]
      * @returns {Array<{id: *, name: String}>}
      */
@@ -637,18 +701,29 @@ class EventEditor extends Dialog {
         }
 
         const
-            resKeyField = owner?.resourceIdField || 'id',
-            items       = owner?.store?.items || [];
+            resStore    = owner?.resourceStore,
+            hasResStore = Boolean(owner && 'resourceStore' in owner),
+            resKeyField = owner?.resourceIdField || resStore?.keyProperty || 'id',
+            items       = hasResStore ? (resStore?.allItems || resStore)?.items || [] : (owner?.store?.items || []);
 
         items.forEach(item => {
             const
-                id   = owner?.timelineColumn?.getResourceId?.(item) ?? item?.[resKeyField] ?? item?.id,
+                id   = (!hasResStore ? owner?.timelineColumn?.getResourceId?.(item) : null) ?? item?.[resKeyField] ?? item?.id,
                 name = item?.name ?? item?.title ?? (id != null ? String(id) : '');
 
             if (id != null && !seen.has(String(id))) {
                 seen.set(String(id), {id, name: String(name)})
             }
         });
+
+        if (typeof owner?.getTaskAssignments === 'function' && record) {
+            owner.getTaskAssignments(record).forEach(assignment => {
+                const id = assignment?.resourceId;
+                if (id != null && !seen.has(String(id))) {
+                    seen.set(String(id), {id, name: String(id)})
+                }
+            })
+        }
 
         if (record?.resourceId != null && !seen.has(String(record.resourceId))) {
             seen.set(String(record.resourceId), {id: record.resourceId, name: String(record.resourceId)})
@@ -903,6 +978,25 @@ class EventEditor extends Dialog {
     }
 
     /**
+     * @summary Compares two resource-id lists across numeric model keys and string values.
+     * @param {Array} [a=[]]
+     * @param {Array} [b=[]]
+     * @returns {Boolean}
+     * @protected
+     */
+    sameResourceIdList(a=[], b=[]) {
+        return a.length === b.length && a.every((id, index) => Events.sameResourceId(id, b[index]))
+    }
+
+    /**
+     * @summary Returns whether the multi-resource assignment chip selector is enabled.
+     * @returns {Boolean}
+     */
+    shouldShowAssignmentField() {
+        return Boolean(this.shouldShowResourceField() && this.owner?.assignmentStore)
+    }
+
+    /**
      * @summary Returns whether the resource selector is enabled.
      * @returns {Boolean}
      */
@@ -921,7 +1015,11 @@ class EventEditor extends Dialog {
             startDateField   = me.getStartDateField(),
             endDateField     = me.getEndDateField(),
             percentDoneField = me.getPercentDoneField(),
-            resInput         = me.fieldMap.get('resourceId');
+            resInput         = me.fieldMap.get('resourceId'),
+            assignInput      = me.fieldMap.get('assignments'),
+            showResource     = me.shouldShowResourceField(),
+            showAssign       = me.shouldShowAssignmentField(),
+            options          = showResource ? me.getResourceOptions(record) : [];
 
         me.initialValues = {};
 
@@ -933,9 +1031,24 @@ class EventEditor extends Dialog {
 
         if (resInput) {
             resInput.set({
-                hidden : !me.shouldShowResourceField(),
-                options: me.getResourceOptions(record)
+                hidden : !showResource || showAssign,
+                options
             })
+        }
+
+        if (assignInput) {
+            const assignedIds = showAssign ? me.getAssignmentResourceIds(record, options) : [];
+
+            assignInput.hidden = !showAssign;
+
+            if (assignInput.store) {
+                assignInput.store.data = options
+            } else {
+                assignInput.store = {data: options}
+            }
+
+            me.initialValues.assignments = assignedIds;
+            assignInput.value            = assignedIds
         }
 
         for (const name of [startDateField, endDateField]) {
@@ -947,6 +1060,10 @@ class EventEditor extends Dialog {
         const uniqueFields = new Set((me.form?.items || []).filter(item => item.name));
 
         uniqueFields.forEach(field => {
+            if (field === assignInput) {
+                return
+            }
+
             const name = field.name, rawValue = record ? record[name] : null;
             let formatted;
             if (field === resInput) {
