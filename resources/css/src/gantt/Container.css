@@ -1,5 +1,22 @@
 /* Neo.gantt.Container: hierarchical task tree + timeline track + SVG dependency overlay on the multi-body grid. */
+
+/* The add-column menu floats outside the chart: a readable width instead of its widest item's. */
+.neo-menu-list.neo-gantt-add-column-menu {
+    min-width: 10rem;
+}
+
 .neo-gantt {
+    /* The add-column header: one glyph, centred, without the sort arrow's space. */
+    .neo-gantt-add-column {
+        justify-content: center;
+        padding-inline : 0;
+
+        .neo-button-text {
+            font-size  : 1.25rem;
+            font-weight: 600;
+        }
+    }
+
     .neo-gantt-link-status {
         position: absolute;
         bottom: 0;

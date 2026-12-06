@@ -1,5 +1,6 @@
 /* Middle Watch under any theme: plain panes on the theme's canvas. The pane the watchkeeper is in is no different
-   from the others here; a theme that has a lit place says so in its own sheet. */
+   from the others here; a theme that has a lit place says so in its own sheet. At night that pane takes the theme's
+   light scheme (the lamp) and looks as a lit pane does there, unless the theme paints the lamp's paper itself. */
 [class*="neo-theme-"] {
     --neo-watch-action-filter                   : none;
     --neo-watch-background                      : var(--neo-color-background-canvas);
@@ -19,11 +20,14 @@
     --neo-watch-mark-color                      : var(--neo-color-text-strong);
     --neo-watch-muted-color                     : var(--neo-color-text-muted);
     --neo-watch-pane-background-color           : var(--neo-color-background-surface);
+    --neo-watch-pane-background-lamp            : var(--neo-watch-pane-background-lit);
     --neo-watch-pane-background-lit             : var(--neo-color-background-surface);
     --neo-watch-pane-border-color               : var(--neo-color-border-subtle);
+    --neo-watch-pane-border-color-lamp          : var(--neo-watch-pane-border-color-lit);
     --neo-watch-pane-border-color-lit           : var(--neo-color-border-subtle);
     --neo-watch-pane-border-radius              : var(--neo-radius-large);
     --neo-watch-pane-box-shadow                 : none;
+    --neo-watch-pane-box-shadow-lamp            : var(--neo-watch-pane-box-shadow-lit);
     --neo-watch-pane-box-shadow-lit             : none;
     --neo-watch-rule-border-color               : var(--neo-color-border-default);
     --neo-watch-rule-border-color-subtle        : var(--neo-color-border-subtle);

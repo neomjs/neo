@@ -1391,7 +1391,8 @@ class DomAccess extends Base {
      * @param {Object} data
      * @param {Object} [data.animate] Raw keyframes and options, passed to `animate()` unchanged
      * @param {Number} [data.delay=50] Milliseconds the caller has to apply its DOM change
-     * @param {Object} [data.reveal] Origin for a circular reveal — see DomUtils.createRevealAnimation()
+     * @param {Object} [data.reveal] Origin for a circular reveal, or an `edge` for a soft edge that crosses the
+     * viewport — see DomUtils.createRevealAnimation()
      * @returns {Promise<Boolean>} False when native capture is unavailable, fails to start or ends before its callback
      */
     async startViewTransition(data) {

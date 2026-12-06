@@ -1,5 +1,46 @@
 [
     {
+        "id": "gallery-book",
+        "family": "lists",
+        "order": 20,
+        "component": "GalleryBook",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Turn through ten theme pairs in Working Light",
+        "lookFor": "Turn a page, then open the pictured demo in the theme you see on the paper.",
+        "featured": true,
+        "image": "devmode/gallery-book-14.jpg",
+        "hasLightCover": true,
+        "name": "Gallery Book",
+        "sourceUrl": "examples/component/galleryBook",
+        "urls": {
+            "devmode": "examples/component/galleryBook/index.html?edition=working-light",
+            "dist_dev": "dist/development/examples/component/galleryBook/index.html?edition=working-light",
+            "dist_esm": "dist/esm/examples/component/galleryBook/index.html?edition=working-light",
+            "dist_prod": "dist/production/examples/component/galleryBook/index.html?edition=working-light"
+        },
+        "hiddenIn": []
+    },
+    {
+        "id": "marbling-room",
+        "family": "lists",
+        "order": 50,
+        "environments": ["Desktop", "Mobile"],
+        "feature": "240 original marbled endpapers in a 3D Gallery and Helix",
+        "lookFor": "Select a paper on the wall. The row beneath shows through its raised lower band. Switch to Helix to find the same paper on the coil.",
+        "featured": true,
+        "image": "devmode/marbling-room-14.jpg",
+        "hasLightCover": true,
+        "name": "Marbling Room",
+        "sourceUrl": "examples/component/marblingRoom",
+        "urls": {
+            "devmode": "examples/component/marblingRoom/index.html",
+            "dist_dev": "dist/development/examples/component/marblingRoom/index.html",
+            "dist_esm": "dist/esm/examples/component/marblingRoom/index.html",
+            "dist_prod": "dist/production/examples/component/marblingRoom/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "helix",
         "family": "lists",
         "order": 140,
@@ -62,26 +103,6 @@
         "hiddenIn": []
     },
     {
-        "id": "marbling-room",
-        "family": "lists",
-        "order": 265,
-        "environments": ["Desktop", "Mobile"],
-        "feature": "240 original marbled endpapers in a 3D Gallery and Helix",
-        "lookFor": "Select a paper on the wall. The row beneath shows through its raised lower band. Switch to Helix to find the same paper on the coil.",
-        "featured": false,
-        "image": "devmode/marbling-room-14.jpg",
-        "hasLightCover": true,
-        "name": "Marbling Room",
-        "sourceUrl": "examples/component/marblingRoom",
-        "urls": {
-            "devmode": "examples/component/marblingRoom/index.html",
-            "dist_dev": "dist/development/examples/component/marblingRoom/index.html",
-            "dist_esm": "dist/esm/examples/component/marblingRoom/index.html",
-            "dist_prod": "dist/production/examples/component/marblingRoom/index.html"
-        },
-        "hiddenIn": []
-    },
-    {
         "id": "gallery",
         "family": "lists",
         "order": 270,
@@ -98,27 +119,6 @@
             "dist_dev": "dist/development/examples/component/gallery/index.html",
             "dist_esm": "dist/esm/examples/component/gallery/index.html",
             "dist_prod": "dist/production/examples/component/gallery/index.html"
-        },
-        "hiddenIn": []
-    },
-    {
-        "id": "gallery-book",
-        "family": "lists",
-        "order": 275,
-        "component": "GalleryBook",
-        "environments": ["Desktop", "Mobile"],
-        "feature": "Turn illustrated pages across a spread on desktop or a single sheet on a phone, then open each pictured example in its exact theme",
-        "lookFor": "Open the cover, turn a page by dragging a corner or pressing the arrow keys, jump from Contents, and reload to restore the same spread.",
-        "featured": false,
-        "image": "devmode/gallery-book-14.jpg",
-        "hasLightCover": true,
-        "name": "Gallery Book",
-        "sourceUrl": "examples/component/galleryBook",
-        "urls": {
-            "devmode": "examples/component/galleryBook/index.html",
-            "dist_dev": "dist/development/examples/component/galleryBook/index.html",
-            "dist_esm": "dist/esm/examples/component/galleryBook/index.html",
-            "dist_prod": "dist/production/examples/component/galleryBook/index.html"
         },
         "hiddenIn": []
     },

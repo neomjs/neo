@@ -4,6 +4,7 @@ import Events             from '../timeline/store/Events.mjs';
 import SchedulerContainer from '../scheduler/Container.mjs';
 import TimeAxis           from '../timeline/TimeAxis.mjs';
 import {isDescriptor}     from '../core/ConfigSymbols.mjs';
+import AddColumn          from './AddColumn.mjs';
 import AssignedResources  from './column/AssignedResources.mjs';
 import AssignmentStore    from './AssignmentStore.mjs';
 import BarTooltip         from './BarTooltip.mjs';
@@ -181,6 +182,7 @@ class Container extends SchedulerContainer {
                 linkTerminal        : 'Drag to another task to link finish to start',
                 refusedDerivedPhase : 'This phase takes its dates and progress from its tasks.',
                 refusedStoreMismatch: 'The service does not match the current stores.',
+                ...AddColumn.defaultLabels,
                 ...BarTooltip.defaultLabels
             }
         },
@@ -193,7 +195,7 @@ class Container extends SchedulerContainer {
         /**
          * @member {Neo.core.Base[]} mixins
          */
-        mixins: [BarTooltip],
+        mixins: [AddColumn, BarTooltip],
         /**
          * Assignable resource records.
          * @member {Neo.gantt.ResourceStore|Object|null} resourceStore_=null
@@ -1163,7 +1165,7 @@ class Container extends SchedulerContainer {
         this.#pendingCleanup?.();
         this.#serviceCleanup?.();
         this.#pendingCleanup = this.#serviceCleanup = null;
-        this.#analysis = null;
+        this.#analysis = this.#analysisPrevious = null;
         this.#cascadeMotion?.destroy();
         this.#cascadeMotion = null; // the grid's teardown unbinds the store next, which reads it
         this.#cleanups.forEach(fn => fn());
@@ -1394,11 +1396,11 @@ class Container extends SchedulerContainer {
     }
 
     /**
-     * @summary Returns the task-tree column descriptors.
+     * @summary Returns the task-tree column descriptors, then the add-column cell while it is on.
      * @returns {Object[]}
      * @protected
      */
-    getTimelineLockedColumns() { return this.taskColumns }
+    getTimelineLockedColumns() { return this.withAddColumn(this.taskColumns) }
 
     /**
      * @summary Returns the task store edited by timeline gestures.
@@ -1788,22 +1790,24 @@ class Container extends SchedulerContainer {
     }
 
     /**
-     * @summary Registers an optional analysis and returns a fenced release function.
+     * @summary Registers an optional analysis exposed via {@link #scheduleAnalysis} and returns a fenced release function.
      * @param {Object} analysis Object providing `invalidateSchedule` and `getHighlights`.
      * @returns {Function} Releases this registration only while it remains current.
      */
     registerScheduleAnalysis(analysis) {
-        if (!this.#analysis) this.#analysisPrevious = {
-            tasks: [...(this.timelineColumn?.highlightedRecordIds || [])],
-            edges: [...(this.dependencyLayer?.highlightedDependencyIds || [])]
+        let me = this;
+
+        if (!me.#analysis) me.#analysisPrevious = {
+            tasks: [...(me.timelineColumn?.highlightedRecordIds || [])],
+            edges: [...(me.dependencyLayer?.highlightedDependencyIds || [])]
         };
-        this.#analysis = analysis;
+        me.#analysis = analysis;
         return () => {
-            if (this.#analysis !== analysis) return false;
-            this.#analysis = null;
-            if (this.timelineColumn) this.timelineColumn.highlightedRecordIds = this.#analysisPrevious?.tasks || [];
-            if (this.dependencyLayer) this.dependencyLayer.highlightedDependencyIds = this.#analysisPrevious?.edges || [];
-            this.#analysisPrevious = null;
+            if (me.#analysis !== analysis) return false;
+            me.#analysis = null;
+            if (me.timelineColumn) me.timelineColumn.highlightedRecordIds = me.#analysisPrevious?.tasks || [];
+            if (me.dependencyLayer) me.dependencyLayer.highlightedDependencyIds = me.#analysisPrevious?.edges || [];
+            me.#analysisPrevious = null;
             return true
         }
     }
@@ -1995,6 +1999,16 @@ class Container extends SchedulerContainer {
      */
     resolveTaskRecord(taskIdOrRecord) {
         return this.resolveEventRecord(taskIdOrRecord)
+    }
+
+    /**
+     * @summary The active schedule analysis registered via {@link #registerScheduleAnalysis}, or `null` when none is active.
+     * Read-only for subclasses so fenced release and prior-highlight restore stay single-writer.
+     * @returns {Object|null}
+     * @protected
+     */
+    get scheduleAnalysis() {
+        return this.#analysis
     }
 
     /**

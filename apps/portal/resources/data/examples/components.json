@@ -20,6 +20,25 @@
         "hiddenIn": []
     },
     {
+        "id": "component-slider",
+        "family": "components",
+        "order": 311,
+        "name": "Slider workbench",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Tune a single thumb, a range, and a bank of vertical faders",
+        "lookFor": "Drag a thumb and compare the live value with the value committed on release.",
+        "image": "devmode/component-slider-14.jpg",
+        "hasLightCover": true,
+        "sourceUrl": "examples/component/slider",
+        "urls": {
+            "devmode": "examples/component/slider/index.html",
+            "dist_dev": "dist/development/examples/component/slider/index.html",
+            "dist_esm": "dist/esm/examples/component/slider/index.html",
+            "dist_prod": "dist/production/examples/component/slider/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "circle",
         "family": "components",
         "order": 320,

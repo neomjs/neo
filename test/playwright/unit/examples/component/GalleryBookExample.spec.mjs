@@ -428,10 +428,10 @@ test.describe('GalleryBook standalone host controller and catalog registration',
         expect(entry.environments).toEqual(['Desktop', 'Mobile']);
         expect(entry.sourceUrl).toBe('examples/component/galleryBook');
         expect(entry.urls).toEqual({
-            devmode  : 'examples/component/galleryBook/index.html',
-            dist_dev : 'dist/development/examples/component/galleryBook/index.html',
-            dist_esm : 'dist/esm/examples/component/galleryBook/index.html',
-            dist_prod: 'dist/production/examples/component/galleryBook/index.html'
+            devmode  : 'examples/component/galleryBook/index.html?edition=working-light',
+            dist_dev : 'dist/development/examples/component/galleryBook/index.html?edition=working-light',
+            dist_esm : 'dist/esm/examples/component/galleryBook/index.html?edition=working-light',
+            dist_prod: 'dist/production/examples/component/galleryBook/index.html?edition=working-light'
         })
     })
 });

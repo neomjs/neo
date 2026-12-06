@@ -390,6 +390,8 @@
  "Neo.functional.component.Base": "Neo.component.Abstract",
  "Neo.functional.util.HtmlTemplateProcessor": "Neo.core.Base",
  "Neo.functional.util.html": null,
+ "Neo.gantt.AddColumn": "Neo.core.Base",
+ "Neo.gantt.AddColumnButton": "Neo.grid.header.Button",
  "Neo.gantt.AssignmentModel": "Neo.data.Model",
  "Neo.gantt.AssignmentStore": "Neo.data.Store",
  "Neo.gantt.BarTooltip": "Neo.core.Base",

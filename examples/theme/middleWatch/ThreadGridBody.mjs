@@ -29,13 +29,20 @@ class ThreadGridBody extends GridBody {
     }
 
     /**
-     * Triggered after the clock config got changed
+     * Triggered after the clock config got changed.
+     * A row changes only when the clock passes its next check, so a minute that passes none repaints nothing and
+     * leaves an open cell editor alone.
      * @param {String|null} value
      * @param {String|null} oldValue
      * @protected
      */
     afterSetClock(value, oldValue) {
-        oldValue !== undefined && this.view?.createViewData(false, true)
+        let me = this;
+
+        if (oldValue !== undefined && (!value || !oldValue || me.store?.getThreads().some(({nextCheck}) =>
+            WatchTimeline.isDue(nextCheck, value) !== WatchTimeline.isDue(nextCheck, oldValue)))) {
+            me.view?.createViewData(false, true)
+        }
     }
 
     /**

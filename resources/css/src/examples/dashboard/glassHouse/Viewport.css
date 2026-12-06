@@ -1,0 +1,369 @@
+/* The Glass House studio styles read the shared dashboard examples palette (`Neo.examples.dashboard.Palette`)
+   so both `neo-theme-neo-dark` and `neo-theme-neo-light` stay cohesive across primary and tear-out windows. */
+.neo-example-glasshouse {
+    background : var(--neo-dashboard-example-background-color);
+    color      : var(--neo-dashboard-example-color);
+    font-family: var(--neo-dashboard-example-font-family);
+}
+
+.neo-example-glasshouse-header {
+    background   : var(--neo-dashboard-example-pane-background-color);
+    border-bottom: 1px solid var(--neo-dashboard-example-border-color);
+    gap          : 8px 10px;
+    padding      : 10px 14px;
+}
+
+.neo-example-glasshouse-brand {
+    font-size  : 13px;
+    line-height: 1.4;
+    min-width  : 260px;
+
+    b {
+        color       : var(--neo-dashboard-example-color);
+        font-size   : 15px;
+        margin-right: 8px;
+    }
+
+    span {
+        color: var(--neo-dashboard-example-caption-color);
+    }
+}
+
+.neo-example-glasshouse-play-btn,
+.neo-example-glasshouse-apply-btn,
+.neo-example-glasshouse-spawn-btn {
+    background  : var(--neo-dashboard-example-tour-play-background-color);
+    border-color: transparent;
+    color       : var(--neo-dashboard-example-tour-play-color);
+    font-weight : 600;
+
+    .neo-button-text {
+        color: var(--neo-dashboard-example-tour-play-color);
+    }
+}
+
+.neo-example-glasshouse {
+    .neo-button.neo-disabled {
+        background: var(--neo-dashboard-example-metric-background-color);
+        border    : 1px solid var(--neo-dashboard-example-border-color);
+        color     : var(--neo-dashboard-example-caption-color);
+        opacity   : 0.82;
+
+        .neo-button-text {
+            color: var(--neo-dashboard-example-caption-color);
+        }
+    }
+}
+
+.neo-example-glasshouse-pill {
+    background          : transparent;
+    border              : 1px dashed var(--neo-dashboard-example-border-color);
+    border-radius       : 999px;
+    color               : var(--neo-dashboard-example-color);
+    font-family         : var(--neo-dashboard-example-terminal-font-family);
+    font-size           : 12px;
+    font-variant-numeric: tabular-nums;
+    padding             : 4px 10px;
+    white-space         : nowrap;
+}
+
+.neo-example-glasshouse-pill-alert {
+    background  : var(--neo-color-background-warning-subtle);
+    border-color: var(--neo-color-border-warning);
+    color       : var(--neo-color-text-warning);
+}
+
+.neo-example-glasshouse-surface-host {
+    background: var(--neo-dashboard-example-pane-background-color);
+    min-width : 0;
+    overflow  : hidden;
+    padding   : 12px 14px;
+
+    .gh-a2ui-surface,
+    .gh-a2ui-column {
+        flex      : 1 1 0;
+        gap       : 10px;
+        min-height: 0;
+        min-width : 0;
+    }
+
+    .gh-a2ui-row {
+        flex     : 0 0 auto;
+        flex-wrap: wrap;
+        gap      : 10px 14px;
+        min-width: 0;
+        overflow : visible;
+    }
+
+    .gh-a2ui-textfield,
+    .gh-a2ui-numberfield {
+        flex     : 0 1 auto;
+        max-width: 100%;
+        min-width: 0;
+
+        .neo-textfield-input-container,
+        .neo-textfield-input {
+            min-width: 0;
+        }
+
+        .neo-textfield-input {
+            padding-right: 4px;
+        }
+    }
+
+    .gh-a2ui-text,
+    .gh-a2ui-badge,
+    .neo-sparkline-wrapper,
+    .gh-a2ui-checkbox,
+    .gh-a2ui-button {
+        flex: 0 0 auto;
+    }
+
+    .gh-text-h2.neo-label,
+    .gh-text-h2 {
+        font-size  : 18px;
+        font-weight: 600;
+        line-height: 1.3;
+        min-width  : 0;
+        white-space: normal;
+    }
+
+    .gh-text-caption.neo-label,
+    .gh-text-caption {
+        color      : var(--neo-dashboard-example-caption-color);
+        font-family: var(--neo-dashboard-example-terminal-font-family);
+        font-size  : 12px;
+        line-height: 1.4;
+        min-width  : 0;
+        white-space: normal;
+    }
+
+    .gh-a2ui-card {
+        border       : 1px solid var(--neo-dashboard-example-pane-border-color);
+        border-radius: 8px;
+        flex         : 0 0 auto;
+        gap          : 8px;
+        min-width    : 0;
+        overflow     : hidden;
+        padding      : 10px 12px;
+
+        > .neo-container {
+            gap      : 8px;
+            min-width: 0;
+        }
+
+        > .neo-panel-header-toolbar {
+            background   : transparent;
+            border       : none;
+            border-bottom: 1px solid var(--neo-dashboard-example-pane-border-color);
+            flex         : 0 0 auto;
+            margin       : -2px 0 4px;
+            padding      : 0 0 6px;
+        }
+    }
+
+    .neo-sparkline-wrapper {
+        height: 48px;
+        width : 100%;
+    }
+
+    .gh-a2ui-checkbox {
+        align-items: center;
+        gap        : 6px;
+
+        .neo-checkbox-label {
+            margin-right: 4px;
+            min-width   : 0;
+            width       : auto;
+        }
+
+        .neo-checkbox-icon {
+            align-items    : center;
+            border         : 1px solid var(--neo-dashboard-example-border-color);
+            border-radius  : 4px;
+            display        : inline-flex;
+            font-size      : 12px;
+            height         : 18px;
+            justify-content: center;
+            width          : 18px;
+        }
+    }
+
+    .gh-a2ui-grid {
+        border       : 1px solid var(--neo-dashboard-example-pane-border-color);
+        border-radius: 8px;
+        flex         : 1 1 0;
+        min-height   : 260px;
+
+        .neo-grid-cell {
+            white-space: nowrap;
+        }
+
+        .gh-grid-state-cell {
+            align-items: center;
+            display    : flex;
+            font-weight: 600;
+            gap        : 6px;
+
+            &::before {
+                background   : currentColor;
+                border-radius: 50%;
+                content      : '';
+                flex         : 0 0 auto;
+                height       : 7px;
+                width        : 7px;
+            }
+        }
+
+        .gh-grid-state-success {
+            color: var(--neo-color-text-success);
+        }
+
+        .gh-grid-state-info {
+            color: var(--neo-color-text-info);
+        }
+
+        .gh-grid-state-alert {
+            color: var(--neo-color-text-warning);
+        }
+
+        .gh-grid-state-error {
+            color: var(--neo-color-text-danger);
+        }
+    }
+}
+
+.neo-example-glasshouse-live-copy-host {
+    box-shadow: inset 0 2px 0 var(--neo-color-border-accent);
+}
+
+.neo-example-glasshouse-inspector,
+.neo-example-glasshouse-stream {
+    background: var(--neo-dashboard-example-pane-background-color);
+    gap       : 10px;
+    overflow  : hidden;
+    padding   : 12px;
+}
+
+.neo-example-glasshouse-writers {
+    display              : grid;
+    gap                  : 8px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.neo-example-glasshouse-writer-card {
+    background   : var(--neo-dashboard-example-metric-background-color);
+    border       : 1px solid var(--neo-dashboard-example-border-color);
+    border-radius: 8px;
+    display      : flex;
+    flex-direction: column;
+    gap          : 2px;
+    padding      : 8px 10px;
+
+    strong {
+        font-size: 13px;
+    }
+
+    span {
+        color    : var(--neo-dashboard-example-color);
+        font-size: 11.5px;
+        opacity  : 0.78;
+    }
+
+    em {
+        font-family: var(--neo-dashboard-example-terminal-font-family);
+        font-size  : 11px;
+        font-style : normal;
+        margin-top : 2px;
+        opacity    : 0.9;
+    }
+
+    &.is-locked {
+        border-color: var(--neo-color-border-warning);
+        box-shadow  : 0 0 0 1px var(--neo-color-border-warning);
+    }
+}
+
+.neo-example-glasshouse-card-claude {border-top: 3px solid var(--neo-color-border-warning);}
+.neo-example-glasshouse-card-gpt    {border-top: 3px solid var(--neo-color-border-success);}
+.neo-example-glasshouse-card-gemini {border-top: 3px solid var(--neo-color-border-accent);}
+
+.neo-example-glasshouse-lock-banner,
+.neo-example-glasshouse-stream-status {
+    background   : var(--neo-dashboard-example-metric-background-color);
+    border       : 1px solid var(--neo-dashboard-example-border-color);
+    border-radius: 6px;
+    color        : var(--neo-dashboard-example-color);
+    font-size    : 12px;
+    line-height  : 1.45;
+    padding      : 8px 10px;
+
+    code {
+        background : transparent;
+        color      : inherit;
+        font-family: var(--neo-dashboard-example-terminal-font-family);
+        font-size  : 11px;
+        font-weight: 600;
+        padding    : 0;
+    }
+}
+
+.neo-example-glasshouse-lock-denied {
+    background  : var(--neo-color-background-danger-subtle);
+    border-color: var(--neo-color-border-danger);
+}
+
+.neo-example-glasshouse-tx-bar,
+.neo-example-glasshouse-stream-bar {
+    gap: 6px;
+}
+
+.neo-example-glasshouse-bar-divider {
+    background: var(--neo-dashboard-example-border-color);
+    height    : 20px;
+    margin    : 0 2px;
+    width     : 1px;
+}
+
+.neo-example-glasshouse-tape {
+    border       : 1px solid var(--neo-dashboard-example-pane-border-color);
+    border-radius: 6px;
+    font-family  : var(--neo-dashboard-example-terminal-font-family);
+    font-size    : 11.5px;
+    overflow     : auto;
+
+    .neo-list-item {
+        border-bottom: 1px solid var(--neo-dashboard-example-pane-border-color);
+        line-height  : 1.4;
+        padding      : 6px 10px;
+        white-space  : normal;
+    }
+}
+
+.neo-example-glasshouse-tape-denied {
+    background : var(--neo-color-background-danger-subtle);
+    color      : var(--neo-color-text-danger);
+    font-weight: 600;
+}
+
+.neo-example-glasshouse-tape-undo,
+.neo-example-glasshouse-tape-redo {
+    background: var(--neo-dashboard-example-restore-report-background-color);
+}
+
+.neo-example-glasshouse-code-field {
+    min-height: 0;
+
+    .neo-textfield-input-container {
+        flex      : 1;
+        min-height: 0;
+    }
+
+    textarea {
+        font-family: var(--neo-dashboard-example-terminal-font-family);
+        font-size  : 11.5px;
+        height     : 100%;
+        line-height: 1.45;
+        resize     : none;
+    }
+}

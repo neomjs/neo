@@ -7,9 +7,10 @@ import TimelineColumn from '../../../src/timeline/Column.mjs';
  *
  * It is the same record as the open threads, read along time, so it is a plain grid with a timeline column and
  * nothing here is dragged, resized or moved by a key. A click on a bar, or Enter on a focused one, reports its
- * thread (`barPick`), and `highlight()` marks the selected thread's bar. The time axis holds a fixed `now`, 03:12,
- * so a frame and a spec see the same watch on every run. A bar carries its thread's state in the event's `cls` (`mw-bar-open`,
- * `mw-bar-carried`, `mw-bar-tied`).
+ * thread (`barPick`), and `highlight()` marks the selected thread's bar. The time axis opens with its `now` at 03:12
+ * and the desk moves it with the ship's clock (`setClock()`); while that clock is held, a frame and a spec see the
+ * same watch on every run. A bar carries its thread's state in the event's `cls` (`mw-bar-open`, `mw-bar-carried`,
+ * `mw-bar-tied`).
  *
  * @class Neo.examples.theme.middleWatch.WatchTimeline
  * @extends Neo.grid.Container
@@ -114,6 +115,17 @@ class WatchTimeline extends GridContainer {
         let [hours, minutes] = time.split(':').map(Number);
 
         return new Date(WatchTimeline.midnight + ((hours >= 20 ? hours - 24 : hours) * 60 + minutes) * 60000)
+    }
+
+    /**
+     * @summary An instant as a time on the ship's clock.
+     * @param {Date|Number} instant
+     * @returns {String} `HH:MM`
+     */
+    static format(instant) {
+        let date = new Date(instant);
+
+        return `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`
     }
 
     /**

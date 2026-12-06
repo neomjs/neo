@@ -53,8 +53,9 @@
             margin: 0;
         }
 
-        > .neo-button {
-            align-self: flex-start;
+        .neo-task-worker-actions {
+            background-color: transparent;
+            gap: 8px;
         }
     }
 

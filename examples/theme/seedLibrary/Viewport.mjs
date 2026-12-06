@@ -126,6 +126,7 @@ class Viewport extends BaseViewport {
         stateProvider: {
             module: StateProvider,
             data  : {
+                errors     : null,
                 note       : '',
                 returned   : 0,
                 slipTitle  : 'A new slip',

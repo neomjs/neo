@@ -27,6 +27,7 @@ import ArtifactCodec      from '../../../../../../examples/dashboard/glassHouse/
 import PossessionKernel   from '../../../../../../examples/dashboard/glassHouse/engine/PossessionKernel.mjs';
 import PossessionScenario from '../../../../../../examples/dashboard/glassHouse/engine/PossessionScenario.mjs';
 import SurfaceProjector   from '../../../../../../examples/dashboard/glassHouse/engine/SurfaceProjector.mjs';
+import ViewportController from '../../../../../../examples/dashboard/glassHouse/ViewportController.mjs';
 
 test.describe('Glass House Engine (#23508)', () => {
     let addedCanvasStub    = false,
@@ -623,5 +624,467 @@ test.describe('Glass House Engine (#23508)', () => {
         projector.applyEnvelope({kind: 'deleteSurface', surfaceId: 'v08'});
         expect(v08Tpl.isDestroyed).toBe(true);
         expect(freshChild.isDestroyed).toBe(true)
+    });
+
+    test('covers ArtifactCodec prototype-key safety, SurfaceProjector status renderer / headerAlign / Card header guard, PossessionScenario stabilized /rows, and ViewportController guards', async () => {
+        // 1. ArtifactCodec: inherited Object.prototype keys ("constructor", "toString", "__proto__") fall back safely to Label.
+        const protoExport = ArtifactCodec.exportNeoModule({
+            components: [
+                {id: 'root', props: {children: ['c1', 'c2', 'c3']}, type: 'Column'},
+                {id: 'c1',   props: {text: 'ctor-safe'},            type: 'constructor'},
+                {id: 'c2',   props: {text: 'toString-safe'},        type: 'toString'},
+                {id: 'c3',   props: {text: 'proto-safe'},           type: '__proto__'}
+            ],
+            rootId   : 'root',
+            surfaceId: 'proto-check'
+        });
+
+        expect(protoExport).toContain("import Label from 'neo.mjs/src/component/Label.mjs';");
+        execFileSync(process.execPath, ['--input-type=module', '--check'], {
+            input: protoExport,
+            stdio: ['pipe', 'pipe', 'pipe']
+        });
+
+        // 2. SurfaceProjector.statusCellRenderer: allowlisted states get styled object; unknown/markup values escape as plain strings.
+        expect(SurfaceProjector.statusCellRenderer({value: 'success'})).toEqual({
+            cls : ['gh-grid-state-cell', 'gh-grid-state-success'],
+            html: 'success'
+        });
+        expect(SurfaceProjector.statusCellRenderer({value: 'alert'})).toEqual({
+            cls : ['gh-grid-state-cell', 'gh-grid-state-alert'],
+            html: 'alert'
+        });
+        expect(SurfaceProjector.statusCellRenderer({value: '<img src=x onerror=1>'})).toBe('&lt;img src=x onerror=1&gt;');
+
+        // 3. SurfaceProjector: SAFE_COLUMN_KEYS keeps headerAlign, strips untrusted keys, and reconcileTree preserves Card headers.
+        projector.applyJsonl(PossessionScenario.createInitialEnvelopes({
+            rows     : PossessionScenario.createTelemetryRows(10),
+            surfaceId: 'leaf2'
+        }));
+
+        const grid    = projector.getComponent('leaf2', 'telemetry-grid');
+        const card    = projector.getComponent('leaf2', 'controls-card');
+        const latCol  = grid.columns.get('latencyMs');
+        const statCol = grid.columns.get('status');
+
+        expect(latCol.headerAlign).toBe('auto');
+        expect(statCol.renderer).toBe(SurfaceProjector.statusCellRenderer);
+
+        const headerBefore = card.items.find(item => item?.cls?.includes('neo-panel-header-toolbar'));
+        expect(headerBefore).toBeTruthy();
+
+        // Update Card children without removing its Panel header toolbar.
+        projector.applyJsonl({
+            version         : '1.0',
+            updateComponents: {
+                surfaceId : 'leaf2',
+                components: [{children: ['summary-text'], component: 'Card', id: 'controls-card'}]
+            }
+        });
+        expect(card.items).toContain(headerBefore);
+
+        // 4. PossessionScenario: Step 2/5 extra ops + Step 6 stabilized /rows heal grid telemetry rows in place.
+        const steps   = PossessionScenario.createDefaultSteps({idPrefix: projector.idPrefix, rowCount: 16, surfaceId: 'leaf2'});
+        const spark   = projector.getComponent('leaf2', 'latency-spark');
+        const summary = projector.getComponent('leaf2', 'summary-text');
+
+        await kernel.runStep(steps[1]); // Step 2: GPT triage (5 ops)
+        expect(summary.text).toContain('GPT holding WriteGuard lock');
+        expect(spark.values).toEqual([14, 18, 26, 39, 48, 54, 49, 52]);
+
+        await kernel.runStep(steps[3]); // Step 4: release lock
+        await kernel.runStep(steps[4]); // Step 5: Gemini remediation (4 ops)
+        expect(spark.values).toEqual([38, 42, 31, 22, 16, 14, 13, 14]);
+
+        await kernel.runStep(steps[5]); // Step 6: stabilized /rows updateDataModel
+        expect(grid.store.count).toBe(16);
+        for (let i = 0; i < grid.store.count; i++) {
+            const rec = grid.store.getAt(i);
+            expect(rec.get('latencyMs')).toBeLessThanOrEqual(17);
+            expect(rec.get('status')).toBe('success')
+        }
+
+        // 5. ViewportController: tear-out controller delegation & step concurrency guard.
+        const primaryHost = Neo.create(Container, {appName, controller: ViewportController});
+        const tearoutHost = Neo.create(Container, {appName, controller: ViewportController});
+        const primaryCtrl = primaryHost.controller;
+        const tearoutCtrl = tearoutHost.controller;
+        let   exported    = 0;
+
+        primaryCtrl.onExportModule = () => { exported++ };
+        tearoutCtrl.delegateTo     = primaryCtrl;
+
+        expect(tearoutCtrl.resolveStudioController()).toBe(primaryCtrl);
+        tearoutCtrl.onExportModule();
+        expect(exported).toBe(1);
+
+        primaryCtrl.kernel    = kernel;
+        primaryCtrl.projector = projector;
+        primaryCtrl.steps     = steps;
+        primaryCtrl.stepping  = true;
+        expect(await primaryCtrl.executeNextStep()).toBeNull();
+
+        // 6. ViewportController#onResetSession flushes hostContainer VDOM teardown before recreating same-ID nodes and guards re-entrancy.
+        let order = [];
+        let releaseFlush;
+        const fakeHost = {
+            mounted      : true,
+            promiseUpdate: () => new Promise(resolve => {
+                order.push('flush-start');
+                releaseFlush = () => { order.push('flush-end'); resolve() }
+            })
+        };
+        const resetHost = Neo.create(Container, {appName, controller: ViewportController});
+        const resetCtrl = resetHost.controller;
+        resetCtrl.kernel    = {releaseAllLocks: () => 0};
+        resetCtrl.projector = {
+            applyEnvelope: env => { order.push(`envelope:${env.kind}`) },
+            hostContainer: fakeHost
+        };
+        resetCtrl.executeNextStep = async () => { order.push('reproject') };
+        resetCtrl.syncCockpit     = async () => { order.push('sync') };
+
+        const firstReset  = resetCtrl.onResetSession();
+        const secondReset = resetCtrl.onResetSession(); // ignored while resetting
+        await secondReset;
+        await resetCtrl.onStepNext();         // ignored while resetting
+        await resetCtrl.onPlayChoreography(); // ignored while resetting
+        expect(order).toEqual(['envelope:deleteSurface', 'flush-start']);
+        releaseFlush();
+        await firstReset;
+        expect(order).toEqual(['envelope:deleteSurface', 'flush-start', 'flush-end', 'reproject', 'sync']);
+        expect(resetCtrl.resetting).toBe(false);
+
+        // 7. executeNextStep's finally clears `stepping` only for its own sessionEpoch (stale step never clears a reset's step flag).
+        let resolveStaleStep;
+        const epochHost = Neo.create(Container, {appName, controller: ViewportController});
+        const epochCtrl = epochHost.controller;
+        epochCtrl.kernel = {runStep: () => new Promise(resolve => { resolveStaleStep = resolve })};
+        epochCtrl.steps  = [{kind: 'a2ui', summary: 'stale', writerKey: 'claude'}];
+
+        const staleRun = epochCtrl.executeNextStep();
+        expect(epochCtrl.stepping).toBe(true);
+        // Simulate Reset advancing sessionEpoch and starting its own step while the stale step is still suspended.
+        epochCtrl.sessionEpoch++;
+        epochCtrl.stepping = true;
+        resolveStaleStep({outcome: {ok: true}});
+        expect(await staleRun).toBeNull();
+        expect(epochCtrl.stepping).toBe(true);
+        epochCtrl.kernel = null;
+        epochHost.destroy();
+
+        resetCtrl.kernel    = null;
+        resetCtrl.projector = null;
+        resetHost.destroy();
+
+        tearoutHost.destroy();
+        expect(primaryCtrl.isDestroyed).toBeFalsy();
+        primaryCtrl.kernel    = null;
+        primaryCtrl.projector = null;
+        primaryHost.destroy()
+    });
+
+    test('AC-1..AC-6 (#23536): exports live mutated JSON Blueprint, ComponentService toJSON(), VDOM/VNode, live .mjs, undo rollback, and container.add() round-trip rehydration', async () => {
+        const steps = PossessionScenario.createDefaultSteps({idPrefix: projector.idPrefix, rowCount: 12, surfaceId: 'ops'});
+
+        // 1. Project initial surface via A2UI 1.0.
+        await kernel.runStep(steps[0]);
+
+        const surface    = projector.getSurface('ops');
+        const noteField  = projector.getComponent('ops', 'note-field');
+        const checkBox   = projector.getComponent('ops', 'autobalance-check');
+        const threshComp = projector.getComponent('ops', 'threshold-field');
+        const headline   = projector.getComponent('ops', 'headline');
+        const badge      = projector.getComponent('ops', 'status-badge');
+        const spark      = projector.getComponent('ops', 'latency-spark');
+
+        // 2. Visitor mutates form controls directly on the mounted instances.
+        noteField.value   = 'Visitor typed note';
+        checkBox.checked  = false;
+
+        // 3. Peer mutates different fields through real Neural Link transaction (set_instance_properties).
+        await kernel.runStep({
+            id          : 'peer-live-edit',
+            kind        : 'neural-link',
+            releaseAfter: true,
+            summary     : 'Peer mutates headline, badge, sparkline, and threshold',
+            txName      : 'peer-live-edit',
+            writerKey   : 'gpt',
+            ops         : [
+                {method: 'set_instance_properties', params: {id: headline.id,   properties: {text: 'Peer NL Headline'}}},
+                {method: 'set_instance_properties', params: {id: threshComp.id, properties: {value: 75}}},
+                {method: 'set_instance_properties', params: {id: badge.id,      properties: {labelAlert: 'Elevated', state: 'alert'}}},
+                {method: 'set_instance_properties', params: {id: spark.id,      properties: {values: [10, 20, 35, 50]}}}
+            ]
+        });
+
+        // 4. Export live JSON Blueprint ({modules, items}) and verify BOTH visitor + Neural Link mutations are present.
+        const liveSnapshot  = projector.getSurfaceSnapshot('ops', {includeLiveState: true});
+        const blueprintJson = ArtifactCodec.exportNeoBlueprint(liveSnapshot);
+        const blueprint     = JSON.parse(blueprintJson);
+
+        expect(Array.isArray(blueprint.modules)).toBe(true);
+        expect(blueprint.modules).toContain('src/form/field/Text.mjs');
+        expect(blueprint.modules).toContain('src/form/field/Number.mjs');
+        expect(blueprint.modules).toContain('src/form/field/CheckBox.mjs');
+        expect(blueprint.modules).toContain('src/grid/Container.mjs');
+        expect(blueprint.items).toHaveLength(1);
+        expect(blueprint.meta.format).toBe('neo.json-blueprint.v1');
+        expect(blueprint.meta.includeLiveState).toBe(true);
+        expect(blueprint.meta.totalGridRows).toBe(12);
+        expect(blueprintJson).toContain('Visitor typed note');
+        expect(blueprintJson).toContain('Peer NL Headline');
+        expect(blueprintJson).not.toContain(`"${headline.id}"`);
+        expect(blueprintJson).not.toContain('"parentId"');
+
+        // 5. Round-trip Blueprint Rehydration Proof: instantiate parsed blueprint.items into a fresh Container.
+        const rehydratedHost = Neo.create(Container, {
+            appName,
+            id: `gh-rehydrate-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+        });
+
+        try {
+            const prepared = ArtifactCodec.prepareBlueprintForMount(blueprintJson, {
+                appName,
+                gridCellRenderer  : SurfaceProjector.escapeCellRenderer,
+                gridStatusRenderer: SurfaceProjector.statusCellRenderer
+            });
+
+            rehydratedHost.add(prepared.items);
+
+            const copyTextField   = rehydratedHost.down({className: 'Neo.form.field.Text'});
+            const copyNumberField = rehydratedHost.down({className: 'Neo.form.field.Number'});
+            const copyCheckBox    = rehydratedHost.down({className: 'Neo.form.field.CheckBox'});
+            const copyHeadline    = rehydratedHost.down({className: 'Neo.component.Label'});
+            const copyBadge       = rehydratedHost.down({className: 'Neo.component.StatusBadge'});
+            const copySparkline   = rehydratedHost.down({className: 'Neo.component.Sparkline'});
+            const copyGrid        = rehydratedHost.down({className: 'Neo.grid.Container'});
+
+            expect(copyTextField.value).toBe('Visitor typed note');
+            expect(copyTextField.id).not.toBe(noteField.id);
+            expect(copyNumberField.value).toBe(75);
+            expect(copyNumberField.id).not.toBe(threshComp.id);
+            expect(copyCheckBox.checked).toBe(false);
+            expect(copyHeadline.text).toBe('Peer NL Headline');
+            expect(copyBadge.state).toBe('alert');
+            expect(copyBadge.labelAlert).toBe('Elevated');
+            expect(copySparkline.values).toEqual([10, 20, 35, 50]);
+            expect(copyGrid.store.count).toBe(12);
+        } finally {
+            rehydratedHost.destroy(true)
+        }
+
+        // 6. Export live Neural Link toJSON() tree via ComponentService#getComponentTree({lean: false}) + stateProvider.toJSON().
+        const vdomBefore   = structuredClone(surface.surfaceContainer.vdom);
+        const liveTreeJson = ArtifactCodec.exportLiveInstanceTree(surface.surfaceContainer, {
+            aiClient     : AiClient,
+            stateProvider: surface.stateProvider
+        });
+        const liveTree = JSON.parse(liveTreeJson);
+
+        expect(liveTree.format).toBe('neo.live.toJSON.v1');
+        expect(liveTree.rootId).toBe(surface.surfaceContainer.id);
+        expect(liveTree.tree.className).toBe('Neo.container.Base');
+        expect(Array.isArray(liveTree.tree.items)).toBe(true);
+        expect(liveTree.tree.items.length).toBeGreaterThan(0);
+        expect(liveTree.stateProvider.className).toBe('Neo.state.Provider');
+        expect(liveTreeJson).toContain('Visitor typed note');
+        expect(liveTreeJson).toContain('"value": 75');
+
+        // Non-mutation proof: mutating parsed export output never touches live component vdom.
+        liveTree.tree.vdom.tag = 'mutated-tag';
+        expect(surface.surfaceContainer.vdom).toEqual(vdomBefore);
+
+        // 7. Export live VDOM / VNode JSON trees via ComponentService#getVdomVnode().
+        const vdomVnodeJson = ArtifactCodec.exportVdomVnode(surface.surfaceContainer, {aiClient: AiClient});
+        const vdomVnode     = JSON.parse(vdomVnodeJson);
+
+        expect(vdomVnode.format).toBe('neo.live.vdom-vnode.v1');
+        expect(vdomVnode.rootId).toBe(surface.surfaceContainer.id);
+        expect(vdomVnode.vdom.id).toBe(surface.surfaceContainer.id);
+        expect(Object.hasOwn(vdomVnode, 'vnode')).toBe(true);
+
+        // 8. Export .mjs reflects live mutated state and parses cleanly as ESM.
+        const liveModuleSrc = ArtifactCodec.exportNeoModule(liveSnapshot, {
+            className : 'LiveExport.view.OpsSurface',
+            symbolName: 'OpsSurface'
+        });
+
+        expect(() => acorn.parse(liveModuleSrc, {ecmaVersion: 2022, sourceType: 'module'})).not.toThrow();
+        expect(liveModuleSrc).toContain('Visitor typed note');
+        expect(liveModuleSrc).toContain('Peer NL Headline');
+        expect(liveModuleSrc).toContain('75');
+
+        // 9. TransactionService undo rollback reflects in subsequent Blueprint + .mjs exports while preserving visitor draft.
+        const undone = await kernel.undo('gpt');
+        expect(undone.ok).toBe(true);
+
+        const afterUndoSnapshot  = projector.getSurfaceSnapshot('ops', {includeLiveState: true});
+        const afterUndoBlueprint = ArtifactCodec.exportNeoBlueprint(afterUndoSnapshot);
+        const afterUndoModule    = ArtifactCodec.exportNeoModule(afterUndoSnapshot);
+
+        expect(afterUndoBlueprint).toContain('Visitor typed note');
+        expect(afterUndoBlueprint).toContain('Live Telemetry Control Surface');
+        expect(afterUndoBlueprint).not.toContain('Peer NL Headline');
+        expect(afterUndoModule).toContain('Visitor typed note');
+        expect(afterUndoModule).toContain('Live Telemetry Control Surface');
+
+        // 10. Safety contract: prototype keys stripped, functions omitted, disallowed className rejected.
+        const poisoned = {
+            components: [{
+                id   : 'root',
+                props: {
+                    children: [],
+                    handler : () => 'should-drop',
+                    text    : 'Safe Text'
+                },
+                type : 'Text'
+            }],
+            rootId   : 'root',
+            surfaceId: 'safe'
+        };
+        Object.defineProperty(poisoned.components[0].props, '__proto__', {enumerable: true, value: {polluted: true}});
+        poisoned.components[0].props.constructor = 'bad';
+
+        const safeJson = ArtifactCodec.exportNeoBlueprint(poisoned);
+        expect(safeJson).not.toContain('polluted');
+        expect(safeJson).not.toContain('should-drop');
+        expect(safeJson).not.toContain('"constructor"');
+
+        expect(() => ArtifactCodec.prepareBlueprintForMount({
+            items  : [{className: 'Neo.main.DomAccess'}],
+            modules: []
+        })).toThrow(/Disallowed blueprint className/)
+    });
+
+    test('AC-1 & AC-4 parity (#23536): Blueprint and ESM Module agree on mutated Grid rows, disabled true->false, and cleared NumberField values', async () => {
+        // 1. Mount a surface where a NumberField starts disabled with a non-empty value alongside a live Grid.
+        projector.applyJsonl([
+            {version: '1.0', createSurface: {catalogId: A2uiProtocol.CATALOG_BASIC, root: 'root', surfaceId: 'parity'}},
+            {
+                version        : '1.0',
+                updateDataModel: {
+                    path     : '',
+                    surfaceId: 'parity',
+                    value    : {
+                        rows: [
+                            {id: 'row-0', latencyMs: 18, region: 'eu-central', service: 'edge-gw', status: 'success'},
+                            {id: 'row-1', latencyMs: 24, region: 'us-east',    service: 'auth',    status: 'info'}
+                        ]
+                    }
+                }
+            },
+            {
+                version         : '1.0',
+                updateComponents: {
+                    surfaceId : 'parity',
+                    components: [
+                        {children: ['locked-num', 'live-grid'], component: 'Column', id: 'root'},
+                        {component: 'NumberField', disabled: true, id: 'locked-num', label: 'Budget', value: 40},
+                        {
+                            '@catalogId': 'neo',
+                            columns     : [
+                                {dataField: 'service',   text: 'Service'},
+                                {dataField: 'latencyMs', text: 'Latency (ms)'},
+                                {dataField: 'status',    text: 'Status'}
+                            ],
+                            component: 'Grid',
+                            id       : 'live-grid',
+                            rows     : {'@path': '/rows'}
+                        }
+                    ]
+                }
+            }
+        ]);
+
+        const numField = projector.getComponent('parity', 'locked-num');
+        const grid     = projector.getComponent('parity', 'live-grid');
+
+        expect(numField.disabled).toBe(true);
+        expect(numField.value).toBe(40);
+
+        // 2. Enable the mounted NumberField via Neural Link, clear its value, and mutate the live Grid row.
+        await kernel.runStep({
+            id          : 'parity-nl-edit',
+            kind        : 'neural-link',
+            releaseAfter: true,
+            summary     : 'Enable disabled NumberField and clear its value',
+            txName      : 'parity-nl-edit',
+            writerKey   : 'gpt',
+            ops         : [
+                {method: 'set_instance_properties', params: {id: numField.id, properties: {disabled: false, value: null}}}
+            ]
+        });
+
+        grid.store.getAt(0).set({latencyMs: 45678});
+
+        expect(numField.disabled).toBe(false);
+        expect(numField.value).toBeNull();
+        expect(grid.store.getAt(0).get('latencyMs')).toBe(45678);
+
+        // 3. Export both JSON Blueprint and standalone ESM module from the same live snapshot.
+        const snapshot      = projector.getSurfaceSnapshot('parity', {includeLiveState: true});
+        const blueprintJson = ArtifactCodec.exportNeoBlueprint(snapshot);
+        const blueprint     = JSON.parse(blueprintJson);
+        const moduleSrc     = ArtifactCodec.exportNeoModule(snapshot, {
+            className : 'ParityApp.view.LiveSurface',
+            symbolName: 'LiveSurface'
+        });
+
+        // Verify live snapshot itself records the cleared value and enabled flag (not stale base props).
+        const snapNum = snapshot.components.find(c => c.id === 'locked-num');
+        expect(snapNum.props.disabled).toBe(false);
+        expect(snapNum.props.value).toBeNull();
+
+        // 4. Mount the exported Blueprint into a fresh host and verify exact live values survive.
+        const copyHost = Neo.create(Container, {
+            appName,
+            id: `gh-parity-copy-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+        });
+
+        try {
+            const prepared = ArtifactCodec.prepareBlueprintForMount(blueprintJson, {
+                appName,
+                gridCellRenderer  : SurfaceProjector.escapeCellRenderer,
+                gridStatusRenderer: SurfaceProjector.statusCellRenderer
+            });
+
+            copyHost.add(prepared.items);
+
+            const copyNum  = copyHost.down({className: 'Neo.form.field.Number'});
+            const copyGrid = copyHost.down({className: 'Neo.grid.Container'});
+
+            expect(copyNum.disabled).toBe(false);
+            expect(copyNum.value).toBeNull();
+            expect(copyGrid.store.count).toBe(2);
+            expect(copyGrid.store.getAt(0).get('latencyMs')).toBe(45678)
+        } finally {
+            copyHost.destroy(true)
+        }
+
+        // 5. Parse the exported ESM module AST and extract its static config.items tree to verify exact parity with Blueprint.
+        execFileSync(process.execPath, ['--input-type=module', '--check'], {
+            input: moduleSrc,
+            stdio: ['pipe', 'pipe', 'pipe']
+        });
+
+        const ast          = acorn.parse(moduleSrc, {ecmaVersion: 'latest', sourceType: 'module'});
+        const classDecl    = ast.body.find(node => node.type === 'ClassDeclaration');
+        const staticConfig = classDecl.body.body.find(node => node.type === 'PropertyDefinition' && node.static && node.key.name === 'config');
+        const itemsProp    = staticConfig.value.properties.find(prop => prop.key.name === 'items');
+        const itemsCode    = moduleSrc.slice(itemsProp.value.start, itemsProp.value.end);
+        const evalItems    = new Function('Container', 'NumberField', 'Grid', `return ${itemsCode}`)('Neo.container.Base', 'Neo.form.field.Number', 'Neo.grid.Container');
+
+        const bpChildren  = blueprint.items[0].items;
+        const modChildren = evalItems[0].items;
+
+        expect(modChildren).toHaveLength(2);
+        expect(modChildren[0].disabled).not.toBe(true);
+        expect(bpChildren[0].disabled).not.toBe(true);
+        expect(modChildren[0].value).toBeNull();
+        expect(bpChildren[0].value).toBeNull();
+        expect(modChildren[1].store.data).toEqual(bpChildren[1].store.data);
+        expect(modChildren[1].store.data[0].latencyMs).toBe(45678);
+        expect(modChildren[1].columns).toEqual(bpChildren[1].columns)
     })
 });
