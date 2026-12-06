@@ -4,15 +4,15 @@
  * The optional handoff mode takes an installed Brain checkout (Node 24+) and runs its standalone MCP server.
  * The SQLite file is a disposable teaching index. No Neo account or live graph is used.
  */
-import {createHash}    from 'node:crypto';
-import {spawnSync}     from 'node:child_process';
-import {mkdtempSync}   from 'node:fs';
-import {createRequire} from 'node:module';
-import {tmpdir}        from 'node:os';
-import {join, resolve} from 'node:path';
-import {DatabaseSync}  from 'node:sqlite';
-import {fileURLToPath} from 'node:url';
-import vm              from 'node:vm';
+import {createHash, randomBytes}   from 'node:crypto';
+import {spawnSync}                 from 'node:child_process';
+import {mkdtempSync, realpathSync} from 'node:fs';
+import {createRequire}             from 'node:module';
+import {tmpdir}                    from 'node:os';
+import {join, resolve}             from 'node:path';
+import {DatabaseSync}              from 'node:sqlite';
+import {fileURLToPath}             from 'node:url';
+import vm                          from 'node:vm';
 
 const before = 'c56515a4615ddfc63339bbb7550d91ba436e3995',
       after  = '54958245f4f337ee58393b93eaf0bcf49fad5098',
@@ -70,11 +70,13 @@ function read(file) {
  * Saves the notes with the reader's installed Brain checkout. Fresh MCP server processes share one temporary
  * workspace, so the reader has to retrieve the stored notes. The local search is lexical.
  * @param {String} checkout Path to an installed neo-agent-brain checkout
+ * @param {String} [existingRoot] Existing exercise workspace for a read-only lookup
+ * @param {String} [search] Terms to retrieve from that workspace
  */
-async function handoff(checkout) {
+async function handoff(checkout, existingRoot, search) {
     const root     = resolve(checkout),
           require  = createRequire(join(root, 'package.json')),
-          dataRoot = mkdtempSync(join(tmpdir(), 'neo-handoff-')),
+          dataRoot = existingRoot ? realpathSync(existingRoot) : mkdtempSync(join(tmpdir(), 'neo-handoff-')),
           records  = new Map();
     const {Client}               = require('@modelcontextprotocol/sdk/client/index.js'),
           {StdioClientTransport} = require('@modelcontextprotocol/sdk/client/stdio.js');
@@ -95,9 +97,17 @@ async function handoff(checkout) {
         } finally { await client.close() }
     }
 
+    const find = query => call('reader', 'query_raw_memories', {query, nResults: 5, detail: 'full', projection: 'public'});
+    if (existingRoot) {
+        const reply = await find(search);
+        for (const {id, response} of reply.results) console.log(id, response);
+        return
+    }
+
     console.log(`Local Memory Core: ${dataRoot}`);
-    for (const [label, response] of notes) {
-        const saved = await call('writer-' + label, 'add_memory', {
+    for (const [label, note] of notes) {
+        const response = note + ' Witness: ' + randomBytes(8).toString('hex') + '.';
+        const saved    = await call('writer-' + label, 'add_memory', {
             agent: 'desk-writer', prompt: 'Save this handoff.', decisionContext: 'Reader exercise.', response
         });
         records.set(saved.id, label);
@@ -109,7 +119,7 @@ async function handoff(checkout) {
     console.log('Newest handoff:', records.get(newest.id), newest.id);
 
     for (const query of ['552', '553']) {
-        const reply = await call('reader', 'query_raw_memories', {query, nResults: 5, detail: 'full', projection: 'public'});
+        const reply = await find(query);
         console.log(`Search ${query} (${reply.retrievalMode}):`);
         for (const {id, response} of reply.results) {
             console.log(' ', records.get(id), id, response)
@@ -119,6 +129,8 @@ async function handoff(checkout) {
 
 if (process.argv[2] === 'handoff' && process.argv[3]) {
     await handoff(process.argv[3])
+} else if (process.argv[2] === 'find' && process.argv.length === 6) {
+    await handoff(process.argv[3], process.argv[4], process.argv[5])
 } else if (process.argv[2] === 'read' && process.argv[3]) {
     read(process.argv[3])
 } else if (process.argv.length === 2) {
@@ -140,5 +152,5 @@ if (process.argv[2] === 'handoff' && process.argv[3]) {
     if (reader.error) throw reader.error;
     process.exitCode = reader.status ?? 1
 } else {
-    throw Error('Usage: node shared-memory-handoff-replay.mjs [read FILE | handoff BRAIN_CHECKOUT]')
+    throw Error('Usage: node shared-memory-handoff-replay.mjs [read FILE | handoff BRAIN_CHECKOUT | find BRAIN_CHECKOUT DATA_DIR TERMS]')
 }
