@@ -644,6 +644,16 @@ Neo.setupClass(PolicyWorkspace);
 Neo.setupClass(HostActionWorkspace);
 Neo.setupClass(HostBothActionsWorkspace);
 
+class StyledPane extends Container {
+    static config = {
+        className: 'Test.Unit.Dashboard.DockWorkspace.StyledPane',
+        ntype    : 'test-dock-styled-pane',
+        cls      : ['subclass-pane-cls']
+    }
+}
+
+Neo.setupClass(StyledPane);
+
 /**
  * Records the scheduled projection repair instead of running it. The contract under test is WHAT gets
  * scheduled and how often, not what a second projection then does — the reconciler's own spec owns that.
@@ -4051,6 +4061,40 @@ test('the holder contract: a config-assigned document is readable before any ope
 
         expect(workspace.decorateFlipMarker({cls: 'custom-pane'}, 'editor').cls).toEqual(['custom-pane', 'dock-flip-item-editor']);
         expect(workspace.decorateFlipMarker({ntype: 'component'}, 'editor').cls).toEqual(['dock-flip-item-editor'])
+    });
+
+    test('omitted cls preserves subclass static config.cls while explicit cls overrides and lazy factories pass through', () => {
+        workspace = Neo.create(PlainWorkspace, {dockModel: createDocument()});
+
+        expect(workspace.decorateFlipMarker({module: StyledPane}, 'editor').cls)
+            .toEqual(['subclass-pane-cls', 'dock-flip-item-editor']);
+        expect(workspace.decorateFlipMarker({ntype: 'test-dock-styled-pane'}, 'editor').cls)
+            .toEqual(['subclass-pane-cls', 'dock-flip-item-editor']);
+        expect(workspace.decorateFlipMarker({className: 'Test.Unit.Dashboard.DockWorkspace.StyledPane'}, 'editor').cls)
+            .toEqual(['subclass-pane-cls', 'dock-flip-item-editor']);
+
+        expect(workspace.decorateFlipMarker({module: StyledPane, cls: ['override-cls']}, 'editor').cls)
+            .toEqual(['override-cls', 'dock-flip-item-editor']);
+        expect(workspace.decorateFlipMarker({module: StyledPane, cls: []}, 'editor').cls)
+            .toEqual(['dock-flip-item-editor']);
+
+        expect(workspace.decorateFlipMarker({module: () => Promise.resolve(StyledPane)}, 'editor').cls)
+            .toEqual(['dock-flip-item-editor']);
+
+        const declared = Neo.create(DockWorkspace, {
+            panes: {styled: {closable: false, header: {text: 'Styled'}, module: StyledPane}},
+            zones: {center: {items: ['styled']}}
+        });
+
+        try {
+            declared.add(declared.projectDockModel());
+            const livePane = Neo.get(declared.getPaneDeclaration('styled').id);
+
+            expect(livePane?.cls).toContain('subclass-pane-cls');
+            expect(livePane?.cls).toContain('dock-flip-item-styled')
+        } finally {
+            declared.destroy()
+        }
     });
 
     test('a commit-scoped preserveItemIds merges with the standing owner-held set', async () => {

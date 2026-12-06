@@ -1,15 +1,16 @@
-import HeaderButton from '../grid/header/Button.mjs';
+import Button from '../button/Base.mjs';
 
 /**
- * @summary The header of a Gantt's add-column cell: a menu of the task columns the chart does not show yet.
+ * @summary A menu button that adds hidden task columns to a {@link Neo.gantt.Container} without adding a body column.
  *
- * {@link Neo.gantt.Container#addColumnControl} places it after the task columns. Each time it opens, it rebuilds its
- * items from {@link Neo.gantt.Container#getAddableColumns}, so a column added or removed elsewhere is never offered
- * twice. Picking an item calls {@link Neo.gantt.Container#addTaskColumn}.
+ * Place it inside any application toolbar with an explicit {@link #gantt} binding (component instance, id, or
+ * ancestor `reference`), or let {@link Neo.gantt.Container#addColumnControl} mount it in a standalone chrome bar
+ * outside the ARIA grid. Each open rebuilds the menu from {@link Neo.gantt.Container#getAddableColumns}, and both
+ * item selection and `Escape` return focus to this persistent button.
  * @class Neo.gantt.AddColumnButton
- * @extends Neo.grid.header.Button
+ * @extends Neo.button.Base
  */
-class AddColumnButton extends HeaderButton {
+class AddColumnButton extends Button {
     static config = {
         /**
          * @member {String} className='Neo.gantt.AddColumnButton'
@@ -22,71 +23,249 @@ class AddColumnButton extends HeaderButton {
          */
         ntype: 'gantt-add-column-button',
         /**
-         * @member {String[]} baseCls=['neo-gantt-add-column','neo-grid-header-button','neo-button']
+         * @member {String[]} baseCls=['neo-gantt-add-column','neo-button']
          */
-        baseCls: ['neo-gantt-add-column', 'neo-grid-header-button', 'neo-button'],
+        baseCls: ['neo-gantt-add-column', 'neo-button'],
+        /**
+         * Target Gantt chart instance, component id, or ancestor `reference`. When null, falls back to the nearest
+         * ancestor `gantt` container so standalone chrome works without cross-targeting sibling charts.
+         * @member {Neo.gantt.Container|String|null} gantt_=null
+         * @reactive
+         */
+        gantt_: null,
         /**
          * @member {Object} menu={cls:['neo-gantt-add-column-menu'],items:[]}
          * @reactive
          */
-        menu: {cls: ['neo-gantt-add-column-menu'], items: []},
+        menu: {
+            cls  : ['neo-gantt-add-column-menu'],
+            items: []
+        },
         /**
-         * @member {Boolean} resizable=false
+         * Button label; defaults to `'Add column'` and follows `gantt.labels.addColumn` unless overridden.
+         * @member {String} text
          * @reactive
          */
-        resizable: false,
+        text: 'Add column',
         /**
-         * @member {Boolean} sortable=false
+         * @member {String} ui='ghost'
          * @reactive
          */
-        sortable: false,
+        ui: 'ghost',
         /**
-         * @member {String} text='+'
+         * @member {Boolean} useRippleEffect=false
          * @reactive
          */
-        text: '+'
+        useRippleEffect: false
     }
 
     /**
-     * @summary Shows the accessible name as the native tooltip too, so the glyph says what it does on hover.
-     * @param {String|null} value
-     * @param {String|null} oldValue
+     * Tracks the floating menu list currently wired for `Escape` focus return.
+     * @member {Neo.menu.List|null} boundMenuList=null
      * @protected
      */
-    afterSetAriaLabel(value, oldValue) {
-        super.afterSetAriaLabel(value, oldValue);
+    boundMenuList = null
+    /**
+     * Increments on every menu build or target rebind to fence stale async menu writes.
+     * @member {Number} menuGeneration=0
+     * @protected
+     */
+    menuGeneration = 0
+    /**
+     * True unless the caller configured custom button text, allowing `gantt.labels.addColumn` to drive the label.
+     * @member {Boolean} usesDefaultLabel=true
+     * @protected
+     */
+    usesDefaultLabel = true
+
+    /**
+     * @param {Object} config
+     */
+    construct(config) {
+        this.usesDefaultLabel = !config?.text;
+        super.construct(config)
+    }
+
+    /**
+     * @summary Dismisses any stale menu and syncs the button label when the explicit Gantt target changes.
+     * @param {Neo.gantt.Container|String|null} value
+     * @param {Neo.gantt.Container|String|null} oldValue
+     * @protected
+     */
+    afterSetGantt(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined) {
+            me.menuGeneration++;
+
+            if (me.menuList && !me.menuList.isDestroyed) {
+                me.menuList.hidden = true;
+                me.menuList.items  = []
+            }
+        }
 
         if (oldValue !== undefined || value) {
-            this.changeVdomRootKey('title', value || null)
+            me.syncLabel()
         }
     }
 
     /**
-     * @summary Rebuilds the menu from the columns the chart can still add, then opens it.
+     * @summary Syncs the button label once mounted so sibling `gantt` references can resolve.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetMounted(value, oldValue) {
+        super.afterSetMounted(value, oldValue);
+
+        if (value) {
+            this.syncLabel()
+        }
+    }
+
+    /**
+     * @summary Attaches `Escape` focus return once to the current floating menu list.
+     * @param {Neo.menu.List} list
+     * @protected
+     */
+    bindMenuFocusReturn(list) {
+        let me = this;
+
+        if (list && me.boundMenuList !== list) {
+            me.boundMenuList = list;
+            list.addDomListeners({keydown: me.onMenuKeyDown, scope: me})
+        }
+    }
+
+    /**
+     * @summary Rebuilds the menu from the target chart's unshown columns, then opens it.
      * @param {Object} data
      * @protected
      */
     onClick(data) {
+        this.syncLabel();
         this.updateMenu();
         super.onClick(data)
     }
 
     /**
-     * @summary Lists every addable column the chart does not show, or one disabled entry once all are shown.
+     * @summary Syncs the button label once constructed if the target chart already exists.
+     */
+    onConstructed() {
+        super.onConstructed();
+        this.syncLabel()
+    }
+
+    /**
+     * @summary Returns focus to the button when `Escape` dismisses its floating menu.
+     * @param {Object} data
+     * @protected
+     */
+    onMenuKeyDown(data) {
+        if (data?.key === 'Escape' && !this.isDestroyed) {
+            this.focus()
+        }
+    }
+
+    /**
+     * @summary Resolves the bound {@link Neo.gantt.Container} without cross-targeting sibling charts.
+     * @returns {Neo.gantt.Container|null}
+     */
+    resolveGantt() {
+        let me     = this,
+            target = me.gantt;
+
+        if (target && typeof target === 'object' && !Array.isArray(target)) {
+            return target.isDestroyed ? null : target
+        }
+
+        if (Neo.isString(target)) {
+            let component = Neo.getComponent(target);
+
+            if (component) {
+                return component.isDestroyed ? null : component
+            }
+
+            let parent = me.parent;
+
+            while (parent) {
+                let referenced = parent.getReference?.(target);
+
+                if (referenced) {
+                    return referenced.isDestroyed ? null : referenced
+                }
+
+                parent = parent.parent
+            }
+
+            return null
+        }
+
+        return me.up('gantt') || null
+    }
+
+    /**
+     * @summary Appends the chosen column on the target chart and restores focus to this button.
+     * @param {String} key
+     * @param {Neo.gantt.Container|null} [expectedGantt=null]
+     * @param {String|null} [expectedDataField=null]
+     * @returns {Boolean}
+     */
+    selectColumn(key, expectedGantt=null, expectedDataField=null) {
+        let me    = this,
+            gantt = me.resolveGantt();
+
+        if (!gantt || (expectedGantt && gantt !== expectedGantt)) {
+            return false
+        }
+
+        if (expectedDataField && gantt.getAddableColumns?.()[key]?.dataField !== expectedDataField) {
+            return false
+        }
+
+        let added = Boolean(gantt.addTaskColumn(key));
+
+        if (!me.isDestroyed) {
+            me.focus()
+        }
+
+        return added
+    }
+
+    /**
+     * @summary Syncs button text from the target chart's `labels.addColumn` unless custom text was configured.
+     * @protected
+     */
+    syncLabel() {
+        let me    = this,
+            label = me.resolveGantt()?.labels?.addColumn;
+
+        if (label && me.usesDefaultLabel) {
+            me.text = label
+        }
+    }
+
+    /**
+     * @summary Lists every addable column the target chart does not show, or one disabled entry once all are shown.
      */
     updateMenu() {
-        const
-            me    = this,
-            gantt = me.getGridContainer(),
-            items = Object.entries(gantt?.getAddableColumns() || {}).map(([key, column]) => ({
+        let me         = this,
+            generation = ++me.menuGeneration,
+            gantt      = me.resolveGantt(),
+            items      = Object.entries(gantt?.getAddableColumns() || {}).map(([key, column]) => ({
                 id     : key,
                 text   : column.text,
-                handler: () => gantt.addTaskColumn(key)
+                handler: () => me.selectColumn(key, gantt, column.dataField)
             })),
-            apply = list => {
-                if (list && !list.isDestroyed && !me.isDestroyed) {
+            apply      = list => {
+                if (generation === me.menuGeneration && list && !list.isDestroyed && !me.isDestroyed) {
+                    me.bindMenuFocusReturn(list);
                     list.selectionModel?.deselectAll(true);
-                    list.items = items.length ? items : [{id: 'none', text: gantt?.labels.allColumnsShown, disabled: true}]
+                    list.items = items.length ? items : [{
+                        id      : 'none',
+                        text    : gantt?.labels?.allColumnsShown || 'All columns shown',
+                        disabled: true
+                    }]
                 }
             };
 

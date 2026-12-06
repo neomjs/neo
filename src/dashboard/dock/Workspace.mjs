@@ -1674,10 +1674,12 @@ class Workspace extends Container {
     }
 
     /**
-     * Stamps the FLIP marker class onto a plain pane config so a newly materialized pane joins the
-     * addon's geometry correlation. `cls` is accepted as a single class String or a String[] and
-     * normalized to an array either way. Live component instances are returned untouched — their
-     * identity resolves through the committed document, never through a class stamp.
+     * @summary Stamps the FLIP marker class onto a plain pane config while preserving class-level `cls`.
+     * When `config.cls` is omitted (`undefined`), resolves the target class's `static config.cls` from
+     * `config.module`, `config.className`, or `config.ntype` before appending the FLIP marker.
+     * `cls` is accepted as a single class String or a String[] and normalized to an array either way.
+     * Live component instances are returned untouched — their identity resolves through the committed
+     * document, never through a class stamp.
      * @param {*} config Resolved pane config or live component instance.
      * @param {String} itemId
      * @returns {*}
@@ -1689,6 +1691,15 @@ class Workspace extends Container {
         }
 
         let {cls} = config;
+
+        if (cls === undefined) {
+            const className = typeof config.className === 'string'
+                    ? config.className
+                    : typeof config.ntype === 'string' ? Neo.ntypeMap[config.ntype] : null,
+                  ctor = typeof config.module === 'function' ? config.module : className ? Neo.ns(className, false) : null;
+
+            cls = ctor?.config?.cls
+        }
 
         cls = Array.isArray(cls) ? cls : cls ? [cls] : [];
 

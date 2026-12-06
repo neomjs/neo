@@ -93,11 +93,11 @@ class StreamPane extends Container {
         }, {
             module       : TextArea,
             cls          : ['neo-example-glasshouse-code-field', 'neo-example-glasshouse-jsonl-field'],
-            flex         : '0 0 116px',
+            flex         : '0 0 142px',
             labelPosition: 'top',
             labelText    : 'A2UI 1.0 / v0.8 JSONL Stream',
             reference    : 'jsonl-editor',
-            rows         : 4
+            rows         : 5
         }, {
             module       : TextArea,
             cls          : ['neo-example-glasshouse-code-field', 'neo-example-glasshouse-export-field'],
