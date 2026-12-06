@@ -1,7 +1,8 @@
-/* Seed Library: the page's surfaces read neutral roles. Its two event colours are the latest landing, in the success
-   role, and a mended value's seam, in the repaired role */
+/* Seed Library: the page's surfaces read neutral roles. Its three event colours are a returned value's crack, in the
+   danger role, a mended value's seam, in the repaired role, and the latest landing, in the success role */
 [class*="neo-theme-"] {
     --seed-library-canvas      : var(--neo-color-background-canvas);
+    --seed-library-crack       : var(--neo-color-border-danger);
     --seed-library-display-font: var(--neo-font-family-display);
     --seed-library-elevation   : var(--neo-elevation-1);
     --seed-library-ink         : var(--neo-color-text-default);

@@ -296,7 +296,7 @@
         "image": "devmode/seed-library-14.jpg",
         "hasLightCover": true,
         "feature": "Returned seed slips as a grid and a form, in a theme that keeps colour for what happens.",
-        "lookFor": "Open the next returned slip: the fields to mend turn red. Mend them and deposit it: its status lands in leaf green until your next act.",
+        "lookFor": "The slips that came back show their cracks in red. Open one and mend it: each crack becomes a gold seam, and its status lands in leaf green until your next act.",
         "keywords": ["seed library", "returned slips", "form validation", "grid", "theme", "Seam and Sprig"],
         "launchThemes": ["neo-theme-vega-light", "neo-theme-vega-dark"],
         "sourceUrl": "examples/theme/seedLibrary",
