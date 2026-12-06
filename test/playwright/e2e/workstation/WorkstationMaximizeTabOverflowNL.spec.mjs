@@ -89,12 +89,26 @@ const readStrip = (page, toolbarId) => page.evaluate(id => {
 }, toolbarId);
 
 /**
- * Asserts the settled partition is the one a fresh projection computes: forcing `project(false)` changes no
- * hidden id, and the visible headers stop short of the action cluster.
+ * The strip once the page shows exactly the headers a split left visible. The App Worker decides a split
+ * before its DOM update reaches the page, so an idle plugin alone can still be read against the unsplit strip.
+ */
+const paintedStrip = async (page, toolbarId, buttonIds, hidden) => {
+    const shown = buttonIds.filter(id => !hidden.includes(id)).sort();
+    let strip;
+
+    await expect.poll(async () => (strip = await readStrip(page, toolbarId)).ids,
+        {message: 'the page shows the settled split', timeout: 10000}).toEqual(shown);
+
+    return strip
+};
+
+/**
+ * Asserts the settled partition is the one a fresh projection computes: once the page shows the split, forcing
+ * `project(false)` changes no hidden id, and the visible headers stop short of the action cluster.
  */
 const expectSettledPartition = async ({app, buttonIds, page, pluginId, toolbarId, phase}) => {
     const hidden = await settledHiddenIds(app, pluginId, buttonIds),
-          strip  = await readStrip(page, toolbarId);
+          strip  = await paintedStrip(page, toolbarId, buttonIds, hidden);
 
     await app.callMethod(pluginId, 'project', [false]);
 
