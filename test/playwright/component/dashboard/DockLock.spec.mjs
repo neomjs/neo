@@ -407,12 +407,15 @@ test.describe('dock lock — the commit takes an item-only refresh (#18152)', ()
     }
 
     test('locking a shell pane mutates nothing outside its own header', async ({page}) => {
-        const main = tabsNodeWith(page, 'Alpha');
+        const main = tabsNodeWith(page, 'Alpha'),
+              lock = actionButton(main, 'fa-lock');
 
-        await tabButton(main, 'Alpha').click();
+        // Measure the lock commit alone. Hovering the lock can mount a tooltip directly on document.body.
+        await tabButton(main, 'Alpha').press('Enter');
         await awaitRefresh(page);
+        await lock.focus();
 
-        const churn = await mutationsDuring(page, () => actionButton(main, 'fa-lock').click(), '#dock-lock-pane-alpha');
+        const churn = await mutationsDuring(page, () => lock.press('Enter'), '#dock-lock-pane-alpha');
 
         // Non-vacuity: a commit that produced NO mutations at all would satisfy the assertion below
         // while proving the lock never landed.
