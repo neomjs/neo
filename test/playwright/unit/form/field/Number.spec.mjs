@@ -685,6 +685,44 @@ test.describe('Neo.form.field.Number', () => {
             expect(ultraTiny.stepSizeDigits).toBe(105);
             expect(ultraTiny.value).toBe(1e-105);
             expect(ultraTiny.parseLocalizedInput(ultraTiny.getInputEl().value)).toEqual({state: 'valid', value: 1e-105});
+
+            // Locales whose raw Intl scientific token is ×10^, ·10^, or Cyrillic Е render canonical E with locale decimal and round-trip both ways
+            for (const tag of ['sv', 'et', 'lt', 'se', 'uk']) {
+                const localeField = createField({
+                    locale            : tag,
+                    maxValue          : 1,
+                    minValue          : 0,
+                    stepSize          : 1e-21,
+                    useLocalizedFormat: true,
+                    value             : 1e-21
+                });
+
+                await localeField.initVnode();
+                localeField.mounted = true;
+
+                const renderedVal  = localeField.getInputEl().value,
+                      renderedFrac = localeField.inputValueRenderer(2.5e-20),
+                      rawIntl      = new Intl.NumberFormat(tag, {
+                          maximumFractionDigits: 20,
+                          notation             : 'scientific',
+                          numberingSystem      : 'latn',
+                          useGrouping          : false
+                      }).format(1e-21);
+
+                expect(renderedVal).toBe('1E-21');
+                expect(renderedFrac).toBe('2,5E-20');
+                expect(localeField.parseLocalizedInput(renderedVal)).toEqual({state: 'valid', value: 1e-21});
+                expect(localeField.parseLocalizedInput(renderedFrac)).toEqual({state: 'valid', value: 2.5e-20});
+                expect(localeField.parseLocalizedInput(rawIntl)).toEqual({state: 'valid', value: 1e-21});
+
+                localeField.containsFocus = true;
+                localeField.onInputValueChange({value: renderedFrac});
+                expect(localeField.localizedInputState).toBe('valid');
+                expect(localeField.value).toBe(2.5e-20);
+                localeField.containsFocus = false;
+                localeField.onFocusLeave({oldPath: []});
+                expect(localeField.getInputEl().value).toBe('2,5E-20');
+            }
         });
     });
 });

@@ -8,6 +8,7 @@ import Text              from './Text.mjs';
 const
     bidiFormatRE     = /[\u061c\u200e\u200f]/g,
     completeNumberRE = /^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+-]?\d+)?$/,
+    exponentTokenRE  = /(?:[×·]\s*10\^|[\u0415\u0435])/g,
     partialNumberRE  = /^(?:[+-]|[+-]?[.,]|[+-]?\d+[.,]|[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)[eE][+-]?)$/;
 
 /**
@@ -519,6 +520,36 @@ class Number extends Text {
     }
 
     /**
+     * Formats a non-zero number in scientific notation using the field's localized decimal separator
+     * with a canonical ASCII `E` exponent token and ASCII sign so formatted output round-trips across
+     * all ICU locales (including locales whose raw `Intl` exponent token is `×10^`, `·10^`, or Cyrillic `Е`).
+     * @param {Number} value
+     * @returns {String}
+     * @protected
+     */
+    formatScientificValue(value) {
+        return this.getNumberFormatter('scientific').formatToParts(value).map(part => {
+            if (part.type === 'minusSign' || part.type === 'exponentMinusSign') {
+                return '-'
+            }
+
+            if (part.type === 'plusSign') {
+                return '+'
+            }
+
+            if (part.type === 'exponentSeparator') {
+                return 'E'
+            }
+
+            if (part.type === 'literal') {
+                return ''
+            }
+
+            return part.value
+        }).join('')
+    }
+
+    /**
      * Preserves active raw typing (partial or invalid spellings) while focused in `useLocalizedFormat` mode,
      * and formats programmatic or blurred values through `inputValueRenderer()`.
      * @param {*} value
@@ -653,7 +684,7 @@ class Number extends Text {
             let parsed = me.parseLocalizedInput(formatted);
 
             if (parsed.state !== 'valid' || parsed.value === 0 || (me.stepSizeDigits > 20 && parsed.value !== normalized)) {
-                return me.getNumberFormatter('scientific').format(normalized)
+                return me.formatScientificValue(normalized)
             }
         }
 
@@ -878,7 +909,7 @@ class Number extends Text {
             return {state: 'empty', value: null}
         }
 
-        let normalized = cleaned.replace(/\u2212/g, '-');
+        let normalized = cleaned.replace(/\u2212/g, '-').replace(exponentTokenRE, 'E');
 
         if (completeNumberRE.test(normalized)) {
             let parsed = globalThis.Number(normalized.replace(',', '.'));
