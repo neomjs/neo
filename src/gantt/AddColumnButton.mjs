@@ -66,6 +66,12 @@ class AddColumnButton extends Button {
      */
     boundMenuList = null
     /**
+     * Increments on every menu build or target rebind to fence stale async menu writes.
+     * @member {Number} menuGeneration=0
+     * @protected
+     */
+    menuGeneration = 0
+    /**
      * True unless the caller configured custom button text, allowing `gantt.labels.addColumn` to drive the label.
      * @member {Boolean} usesDefaultLabel=true
      * @protected
@@ -81,14 +87,25 @@ class AddColumnButton extends Button {
     }
 
     /**
-     * @summary Syncs the button label when the explicit Gantt target changes.
+     * @summary Dismisses any stale menu and syncs the button label when the explicit Gantt target changes.
      * @param {Neo.gantt.Container|String|null} value
      * @param {Neo.gantt.Container|String|null} oldValue
      * @protected
      */
     afterSetGantt(value, oldValue) {
+        let me = this;
+
+        if (oldValue !== undefined) {
+            me.menuGeneration++;
+
+            if (me.menuList && !me.menuList.isDestroyed) {
+                me.menuList.hidden = true;
+                me.menuList.items  = []
+            }
+        }
+
         if (oldValue !== undefined || value) {
-            this.syncLabel()
+            me.syncLabel()
         }
     }
 
@@ -158,7 +175,7 @@ class AddColumnButton extends Button {
         let me     = this,
             target = me.gantt;
 
-        if (Neo.isObject(target)) {
+        if (target && typeof target === 'object' && !Array.isArray(target)) {
             return target.isDestroyed ? null : target
         }
 
@@ -190,11 +207,23 @@ class AddColumnButton extends Button {
     /**
      * @summary Appends the chosen column on the target chart and restores focus to this button.
      * @param {String} key
+     * @param {Neo.gantt.Container|null} [expectedGantt=null]
+     * @param {String|null} [expectedDataField=null]
      * @returns {Boolean}
      */
-    selectColumn(key) {
+    selectColumn(key, expectedGantt=null, expectedDataField=null) {
         let me    = this,
-            added = Boolean(me.resolveGantt()?.addTaskColumn(key));
+            gantt = me.resolveGantt();
+
+        if (!gantt || (expectedGantt && gantt !== expectedGantt)) {
+            return false
+        }
+
+        if (expectedDataField && gantt.getAddableColumns?.()[key]?.dataField !== expectedDataField) {
+            return false
+        }
+
+        let added = Boolean(gantt.addTaskColumn(key));
 
         if (!me.isDestroyed) {
             me.focus()
@@ -220,15 +249,16 @@ class AddColumnButton extends Button {
      * @summary Lists every addable column the target chart does not show, or one disabled entry once all are shown.
      */
     updateMenu() {
-        let me    = this,
-            gantt = me.resolveGantt(),
-            items = Object.entries(gantt?.getAddableColumns() || {}).map(([key, column]) => ({
+        let me         = this,
+            generation = ++me.menuGeneration,
+            gantt      = me.resolveGantt(),
+            items      = Object.entries(gantt?.getAddableColumns() || {}).map(([key, column]) => ({
                 id     : key,
                 text   : column.text,
-                handler: () => me.selectColumn(key)
+                handler: () => me.selectColumn(key, gantt, column.dataField)
             })),
-            apply = list => {
-                if (list && !list.isDestroyed && !me.isDestroyed) {
+            apply      = list => {
+                if (generation === me.menuGeneration && list && !list.isDestroyed && !me.isDestroyed) {
                     me.bindMenuFocusReturn(list);
                     list.selectionModel?.deselectAll(true);
                     list.items = items.length ? items : [{

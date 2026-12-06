@@ -218,6 +218,81 @@ test.describe('Neo.gantt.Container add-column control', () => {
         expect(fields(ganttB)).toEqual(['title', 'owner', 'endDate', 'timeline'])
     });
 
+    test('rebinding gantt dismisses stale menu and fences stale item handlers across charts', async () => {
+        const makeChart = (ref, extraField, extraText) => ({
+            module        : GanttContainer,
+            reference     : ref,
+            addableColumns: {
+                extra: {dataField: extraField, text: extraText, width: 110, renderer: 'renderTaskDate'}
+            },
+            store      : Neo.create(TaskStore, {data: [{
+                id: 'survey', title: 'Survey', startDate: '2027-05-17T00:00:00Z', endDate: '2027-05-20T00:00:00Z'
+            }]}),
+            taskColumns: columns(),
+            timeAxis   : {start: '2027-05-17', end: '2027-05-24', timeZone: 'UTC', tickUnit: 'day'}
+        });
+
+        host = Neo.create(Container, {
+            appName,
+            items: [
+                {
+                    module: Toolbar,
+                    items : [{module: AddColumnButton, reference: 'shared-btn'}]
+                },
+                makeChart('chart-a', 'startDate', 'Chart A Start'),
+                makeChart('chart-b', 'endDate',   'Chart B End')
+            ]
+        });
+
+        const
+            chartA = host.getReference('chart-a'),
+            chartB = host.getReference('chart-b'),
+            button = host.getReference('shared-btn');
+
+        button.focus = () => {};
+        button.gantt = chartA;
+
+        button.updateMenu();
+        await button.menuListReady;
+        button.menuList.hidden = false;
+
+        const staleExtraItem = button.menuList.items.find(item => item.id === 'extra');
+        expect(staleExtraItem?.text).toBe('Chart A Start');
+        expect(typeof staleExtraItem?.handler).toBe('function');
+
+        // Rebind to chartB while chartA's menu was open
+        button.gantt = chartB;
+
+        // (a) Stale menu is dismissed and cleared on target switch
+        expect(button.menuList.hidden).toBe(true);
+        expect(button.menuList.items).toEqual([]);
+
+        // (b) Invoking the captured stale handler from chartA returns false and mutates neither chart
+        expect(staleExtraItem.handler()).toBe(false);
+        expect(fields(chartA)).toEqual(['title', 'owner', 'timeline']);
+        expect(fields(chartB)).toEqual(['title', 'owner', 'timeline']);
+
+        // Mismatched expectedDataField is also fenced even when expectedGantt matches
+        expect(button.selectColumn('extra', chartB, 'startDate')).toBe(false);
+        expect(fields(chartB)).toEqual(['title', 'owner', 'timeline']);
+
+        // (c) Rebuilding/opening menu on chartB shows chartB's descriptor and adds chartB's endDate column
+        button.updateMenu();
+        await button.menuListReady;
+        button.menuList.hidden = false;
+
+        const freshExtraItem = button.menuList.items.find(item => item.id === 'extra');
+        expect(freshExtraItem?.text).toBe('Chart B End');
+        expect(freshExtraItem.handler()).toBe(true);
+        expect(fields(chartA)).toEqual(['title', 'owner', 'timeline']);
+        expect(fields(chartB)).toEqual(['title', 'owner', 'endDate', 'timeline']);
+
+        // Direct selectColumn(key) without optional expected args still targets the current chart
+        expect(button.selectColumn('startDate')).toBe(true);
+        expect(fields(chartB)).toEqual(['title', 'owner', 'endDate', 'startDate', 'timeline']);
+        expect(fields(chartA)).toEqual(['title', 'owner', 'timeline'])
+    });
+
     test('renderTaskDate shows the day in the axis time zone', () => {
         create();
 
