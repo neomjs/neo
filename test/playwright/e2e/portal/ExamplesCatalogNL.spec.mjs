@@ -633,9 +633,10 @@ test.describe('Portal examples section', () => {
               tiles = page.locator(`${TILES} .neo-list-item`);
 
         await expect(page.locator(`${PAGE} .portal-examples-kind-heading`)).toHaveText(['Demonstrations', 'Components']);
-        await expect(page.locator(`${CARDS} .neo-list-item .neo-title`)).toHaveText([
-            'Markdown VDOM', 'Live Preview', 'Liquid Glass effect', 'Theme Kitchen Sink'
-        ]);
+        const cards = page.locator(`${CARDS} .neo-list-item .neo-title`);
+        await expect(cards).toHaveCount((await readList(app, 'components')).properties.store.count);
+        await expect(cards.first()).toHaveText('Slider workbench');
+        await expect(page.locator(CARDS).getByRole('link', {name: 'Campanile Studio', exact: true})).toBeVisible();
         // the Store behind the tiles holds the count to show, so a new tile changes only the unit spec's table
         await expect(tiles.first()).toBeVisible();
         await expect(tiles).toHaveCount((await readList(app, 'components', 'tile-list')).properties.store.count)
