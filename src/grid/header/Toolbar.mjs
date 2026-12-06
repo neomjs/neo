@@ -661,8 +661,10 @@ class Toolbar extends BaseToolbar {
             dirty  = false;
 
         me.items.forEach((item, index) => {
-            if (item.vdom['aria-colindex'] !== index + offset) {
-                item.vdom['aria-colindex'] = index + offset;
+            let logical = this.gridContainer?.columns?.get(item.dataField)?.ariaColumnIndex ?? index + offset;
+
+            if (item.vdom['aria-colindex'] !== logical) {
+                item.vdom['aria-colindex'] = logical;
                 dirty = true
             }
         });

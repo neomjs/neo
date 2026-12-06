@@ -69,6 +69,11 @@ class GridContainer extends BaseContainer {
          */
         ntype: 'grid-container',
         /**
+         * Allow the last hideable column to be hidden when the application provides an independent restore control.
+         * @member {Boolean} allowHideLastColumn=false
+         */
+        allowHideLastColumn: false,
+        /**
          * The inner container that owns the ARIA `grid` (or `treegrid`) role and wraps {@link #headerWrapper}
          * and {@link #view}, keeping optional chrome such as {@link #searchToolbar} outside the ARIA grid.
          * @member {Neo.container.Base|null} ariaWrapper=null
@@ -1208,6 +1213,41 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * @summary Reprojects the shown headers and cells, preserving resized widths and unrelated selection.
+     * @param {Neo.grid.column.Base} column
+     */
+    onColumnVisibilityChange(column) {
+        let me = this, {columns, view} = me, {dataField} = column;
+
+        if (column.hidden) {
+            let button = me.getButton(dataField),
+                editor = me.getPlugin('grid-cell-editing'),
+                model  = view.selectionModel;
+
+            if (button?.flex === 'none' && Neo.isNumber(button.width)) {
+                column.width = button.width;
+                column.flex  = 'none'
+            }
+            let editing = editor?.session?.dataField === dataField,
+                refocus = button?.containsFocus || (editing && editor.session.editor.containsFocus);
+            if (editing) editor.cancelEdit('columnHidden');
+            if (refocus) view.focus();
+            for (let id of [...view.selectedCells]) {
+                if (view.getDataField(id) === dataField) model.deselect(id)
+            }
+            if (model?.selectedColumns?.includes(dataField)) {
+                model.setSelectedColumns(model.selectedColumns.filter(field => field !== dataField))
+            }
+        }
+
+        columns.refreshRegions();
+        me.createOrUpdateSubGrids(...columns.getRegionHeaderButtons(true));
+        if (column.wrapText) view.resetRowHeights();
+        me.syncFilteredHeaders();
+        me.measureColumnRegions()
+    }
+
+    /**
      * @summary Triggered by `grid.column.Base#afterSetLocked`. Holds an active cell edit while
      * {@link Neo.grid.Columns} syncs header-group siblings and commits the new region order, then
      * refreshes header sizes and body rows.
@@ -1292,10 +1332,9 @@ class GridContainer extends BaseContainer {
             throw new Error(`Neo.grid.Container#getCellValues: unknown mode '${mode}'`)
         }
 
-        // Resolved against the region arrays: they hold the live columns, also one whose `dataField` changed at runtime
+        // Export sees the full inventory, including a configured column hidden on screen.
         let me      = this,
-            all     = [...me.lockedStartColumns, ...me.centerColumns, ...me.lockedEndColumns],
-            columns = dataFields.map(dataField => all.find(column => column.dataField === dataField));
+            columns = dataFields.map(dataField => me.columns.get(dataField));
 
         return records.map(record => {
             let resolvedRow = me.store.resolveRow(record, dataFields);
@@ -1355,21 +1394,21 @@ class GridContainer extends BaseContainer {
 
         me.createOrUpdateSubGrids();
 
-        // Split bodies created here (bodyStart/bodyEnd) aren't covered by the resize-driven
-        // measurement, so without this their containerWidth/columnPositions stay unset and
-        // Body.createViewData short-circuits to an empty body. Mirror the onResize sequence:
-        // measure the container, then (once the width is known) re-derive each body's mounted
-        // and visible columns so createViewData can render their rows.
-        me.passSizeToBody().then(() => {
-            if (!me.isDestroyed) {
-                me.view.syncColumnWindows(true)
-            }
-        });
-
         me.headerWrapper.applyColumnButtonOrder(me.lockedStartColumns, me.centerColumns, me.lockedEndColumns);
+        me.measureColumnRegions();
 
         me.updateColCount();
         me.syncSearchToolbar()
+    }
+
+    /**
+     * @summary Sizes newly created region bodies before their View computes mounted columns and repaints.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async measureColumnRegions() {
+        await this.passSizeToBody();
+        if (!this.isDestroyed) this.view.syncColumnWindows(true)
     }
 
     /**
@@ -1805,7 +1844,7 @@ class GridContainer extends BaseContainer {
         };
 
         if (header) {
-            lines.push(dataFields.map(dataField => field(me.headerWrapper?.getButton(dataField)?.text ?? dataField)).join(delimiter))
+            lines.push(dataFields.map(dataField => field(me.getButton(dataField)?.text ?? me.columns.get(dataField)?.text ?? dataField)).join(delimiter))
         }
 
         me.getCellValues({dataFields}).forEach(row => {

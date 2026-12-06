@@ -223,7 +223,7 @@ class CellEditing extends Plugin {
             record    = view.getRecordFromLogicalId(cellId)
         } else if (rowRecord) {
             column    = columns.get(me.lastDataField);
-            dataField = (column?.editable ? column : columns.items.find(item => item.editable))?.dataField;
+            dataField = (column?.editable && !column.hidden ? column : columns.items.find(item => item.editable && !item.hidden))?.dataField;
             record    = rowRecord
         }
 
@@ -265,7 +265,7 @@ class CellEditing extends Plugin {
         let me         = this,
             {owner}    = me,
             {store}    = owner,
-            dataFields = owner.columns.items.filter(column => column.editable).map(column => column.dataField),
+            dataFields = owner.columns.items.filter(column => column.editable && !column.hidden).map(column => column.dataField),
             index      = dataFields.indexOf(session.dataField) + step,
             record     = me.getRecord(session),
             rowIndex   = record ? store.indexOf(record) : -1;
@@ -837,7 +837,7 @@ class CellEditing extends Plugin {
             {session}        = me,
             editor, row;
 
-        if (me.disabled || !column?.editable) {
+        if (me.disabled || !column?.editable || column.hidden) {
             return false
         }
 

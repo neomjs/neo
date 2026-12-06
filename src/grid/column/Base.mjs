@@ -84,6 +84,18 @@ class Column extends Base {
          */
         headerGroup: null,
         /**
+         * Excludes the column from this Grid's displayed regions while retaining its configured identity.
+         * @member {Boolean} hidden_=false
+         * @reactive
+         */
+        hidden_: false,
+        /**
+         * Whether a reader can hide this field. Structural columns can opt out.
+         * @member {Boolean} hideable_=true
+         * @reactive
+         */
+        hideable_: true,
+        /**
          * @member {String} hideMode_='removeDom'
          */
         hideMode_: 'removeDom',
@@ -141,6 +153,9 @@ class Column extends Base {
          */
         wrapText_: false
     }
+
+    /** @member {Number|null} ariaColumnIndex Logical one-based position while the inventory has hidden columns. */
+    ariaColumnIndex = null
 
     /**
      * Triggered after the dataField config got changed
@@ -205,6 +220,37 @@ class Column extends Base {
         if (oldValue !== undefined) {
             this.parent?.onColumnEditableChange(this)
         }
+    }
+
+    /**
+     * @summary Restores a hidden field when it becomes structurally required.
+     * @param {Boolean} value
+     */
+    afterSetHideable(value) {
+        if (!value && this.hidden) this.hidden = false
+    }
+
+    /**
+     * @summary Reprojects the owning Grid when this installed column changes visibility.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     */
+    afterSetHidden(value, oldValue) {
+        let grid = this.parent;
+
+        if (oldValue !== undefined && grid?.columns?.get?.(this.dataField) === this) {
+            grid.onColumnVisibilityChange(this)
+        }
+    }
+
+    /**
+     * @summary Protects required columns and the last usable header.
+     * @param {Boolean} value
+     * @returns {Boolean}
+     */
+    beforeSetHidden(value) {
+        let columns = this.parent?.columns;
+        return !!value && this.hideable !== false && (columns?.get?.(this.dataField) !== this || columns.canHide(this))
     }
 
     /**
@@ -355,6 +401,8 @@ class Column extends Base {
 
         out.dataField = me.dataField;
         out.columnMenu = me.columnMenu;
+        out.hidden     = me.hidden;
+        out.hideable   = me.hideable;
         out.type      = me.type;
 
         if (Neo.isString(me.renderer)) {

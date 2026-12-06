@@ -137,18 +137,14 @@ class SortZone extends BaseSortZone {
      *
      * The header splits into start / center / end toolbars, each indexing its own columns from 0,
      * while `gridContainer.columns` is the single global collection that {@link #moveTo} reorders. A
-     * locked-region toolbar's local index must therefore be offset by the column counts of the regions
-     * that precede it (start → 0; center → start count; end → start + center counts). In the no-locked
-     * common case the offset is 0, so single-region grids are unaffected.
+     * region starts at its configured logical offset even when earlier columns are hidden.
      *
      * @returns {Number}
      */
     columnIndexOffset() {
         let {gridContainer, layoutLock} = this.owner;
 
-        if (layoutLock === 'start') return 0;
-        if (layoutLock === 'end')   return gridContainer.lockedStartColumns.length + gridContainer.centerColumns.length;
-        return gridContainer.lockedStartColumns.length // center
+        return gridContainer.getAriaColumnOffset(layoutLock || 'center')
     }
 
     /**
@@ -405,32 +401,21 @@ class SortZone extends BaseSortZone {
     moveTo(fromIndex, toIndex) {
         let me     = this,
             length = me.dragUnit?.length || 1,
+            items  = me.owner.items,
+            target = toIndex < fromIndex ? toIndex : toIndex + length - 1,
             index;
 
+        me.owner.gridContainer.columns.moveHeaders(items[fromIndex].dataField, items[target].dataField, me.dragUnit?.groupId);
         // One header at a time, in the order that leaves the run's remaining headers where they were
         if (toIndex < fromIndex) {
             for (index = 0; index < length; index++) {
-                me.moveItem(fromIndex + index, toIndex + index)
+                super.moveTo(fromIndex + index, toIndex + index)
             }
         } else {
             for (index = length - 1; index >= 0; index--) {
-                me.moveItem(fromIndex + index, toIndex + index)
+                super.moveTo(fromIndex + index, toIndex + index)
             }
         }
-    }
-
-    /**
-     * @summary Moves one header and its column.
-     * @param {Number} fromIndex
-     * @param {Number} toIndex
-     * @protected
-     */
-    moveItem(fromIndex, toIndex) {
-        super.moveTo(fromIndex, toIndex);
-
-        // super.moveTo reorders the owner toolbar's own items (local space); the global columns
-        // collection needs the locked-region offset so center / end toolbars move the right columns.
-        this.owner.gridContainer.columns.move(fromIndex + this.columnIndexOffset(), toIndex + this.columnIndexOffset())
     }
 
     /**

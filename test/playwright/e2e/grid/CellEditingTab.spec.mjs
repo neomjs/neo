@@ -20,6 +20,50 @@ const SMALL  = '#grid-cell-editing',
 
 let pageErrors;
 
+test('hiding the edited field cancels its draft and the next Tab skips it', async ({page, neuralLink}) => {
+    await neuralLink.routeConfig(page, config => ({...config, useAiClient: true}));
+    await page.goto('/test/playwright/component/apps/grid-cell-editing/index.html');
+    const app               = await neuralLink.connectToApp('Test.Playwright.GridCellEditing'),
+          {cell, editingIn} = small,
+          record            = await recordIdOf(page, 'Name 2'),
+          read              = await app.getComponent('grid-cell-editing', ['columns.id']),
+          name              = await app.callMethod(read['columns.id'], 'get', ['name']);
+    await cell(page, 'name', record).dblclick();
+    await expect.poll(() => editingIn(page, 'name', record)).toBe(true);
+    await retype(page, 'unsaved');
+    await app.setProperties(name.id, {hidden: true});
+    await expect(page.locator(small.EDITOR)).toHaveCount(0);
+    await expect.poll(() => focusIsOnView(page, SMALL)).toBe(true);
+    await cell(page, 'code', record).dblclick();
+    await page.keyboard.press('Tab');
+    await expect.poll(() => editingIn(page, 'city', record)).toBe(true);
+    await page.keyboard.press('Escape');
+    await app.setProperties(name.id, {hidden: false});
+    await expect(cell(page, 'name', record)).toHaveText('Name 2')
+});
+
+test('a horizontally virtualized field keeps its logical index across a hidden field and an empty locked region', async ({page, neuralLink}) => {
+    await neuralLink.routeConfig(page, config => ({...config, useAiClient: true}));
+    await page.goto('/test/playwright/component/apps/grid-cell-editing/index.html');
+    await expect(page.locator(`${POOLED} .neo-grid-cell[data-field="c0"]`).first()).toBeVisible();
+    const app       = await neuralLink.connectToApp('Test.Playwright.GridCellEditing'),
+          grid      = 'grid-cell-editing-pooled',
+          inventory = (await app.getComponent(grid, ['columns.id']))['columns.id'],
+          get       = field => app.callMethod(inventory, 'get', [field]),
+          first     = await get('c0'), middle = await get('c18'),
+          cells     = field => page.locator(`#${grid} .neo-grid-cell[data-field="${field}"]`);
+    await expect(cells('c0').first()).toBeVisible();
+    await expect(cells('c30')).toHaveCount(0);
+    await app.setProperties(first.id, {hidden: true});
+    await app.setProperties(middle.id, {hidden: true});
+    await app.callMethod(grid, 'scrollByColumns', [30, 0]);
+    await expect(cells('c30').first()).toHaveAttribute('aria-colindex', '31');
+    await expect(cells('c0')).toHaveCount(0);
+    await app.setProperties(first.id, {hidden: false});
+    await expect(cells('c0').first()).toBeVisible();
+    await expect(cells('c0').first()).toHaveAttribute('aria-colindex', '1')
+});
+
 const recordIdOf = (page, name) => page.locator(`${SMALL} .neo-grid-cell[data-field="name"]`).getByText(name, {exact: true})
     .getAttribute('data-record-id');
 

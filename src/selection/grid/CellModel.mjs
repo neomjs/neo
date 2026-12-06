@@ -133,7 +133,7 @@ class CellModel extends BaseModel {
             record        = store.getAt(0)
         }
 
-        if (!record) {
+        if (!record || !dataFields.length) {
             return
         }
 
@@ -146,7 +146,7 @@ class CellModel extends BaseModel {
 
         me.select(view.getLogicalCellId(record, dataFields[newIndex]));
 
-        view.gridContainer.scrollByColumns(currentIndex, step)
+        view.gridContainer.scrollByColumns(view.gridContainer.columns.indexOf(dataFields[newIndex]), 0)
     }
 
     /**
@@ -167,7 +167,7 @@ class CellModel extends BaseModel {
             dataField = me.dataFields[0]
         }
 
-        if (countRecords < 1) {
+        if (countRecords < 1 || dataField == null) {
             return
         }
 

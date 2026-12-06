@@ -82,11 +82,14 @@ class AddColumn extends Base {
         if (!column) return false;
 
         me.taskColumns = [...ordered.map(col => {
-            let button = col.dataField && headerWrapper?.getButton(col.dataField);
+            let current = me.columns?.get(col.dataField),
+                button  = col.dataField && headerWrapper?.getButton(col.dataField),
+                size    = button || current;
 
-            if (button?.flex === 'none' && Neo.isNumber(button.width)) {
+            if (current && current.hidden !== !!col.hidden) col = {...col, hidden: current.hidden};
+            if (size?.flex === 'none' && Neo.isNumber(size.width)) {
                 let {flex, ...rest} = col;
-                return {...rest, width: button.width}
+                return {...rest, width: size.width}
             }
 
             return col
