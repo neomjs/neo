@@ -79,14 +79,17 @@ test('a linked project edit and a new dependency survive reload', async ({page, 
     const editedDesign = await app.callMethod(gantt.id, 'resolveTaskRecord', ['design']);
     const cascaded     = await app.callMethod(gantt.id, 'resolveTaskRecord', ['materials']);
 
-    // A physical drag from the separate link port creates the next edge.
+    // The model can lead the DOM by one cascade. At this zoom a six-pixel shift puts the old
+    // terminal centre inside the resize handle. Take the pointer target from the painted revision.
+    const sourceLeft = await app.callMethod(gantt.id, 'timeAxis.dateToOffset', [cascaded.startDate]);
+    await expect.poll(() => materials.evaluate(node => parseFloat(node.style.insetInlineStart))).toBeCloseTo(sourceLeft);
     await materials.hover();
-    const linkPort = materials.locator('.neo-gantt-link-terminal');
-    await expect(linkPort).toBeVisible();
-    const linkRect = await linkPort.boundingBox(), targetRect = await build.boundingBox();
-    await page.mouse.move(linkRect.x + linkRect.width / 2, linkRect.y + linkRect.height / 2);
+    const linkPort   = materials.locator('.neo-gantt-link-terminal');
+    const targetRect = await build.boundingBox();
+    await linkPort.hover();
     await page.mouse.down();
     await page.mouse.move(targetRect.x + targetRect.width / 2, targetRect.y + targetRect.height / 2, {steps:16});
+    await expect(build).toHaveClass(/neo-gantt-link-target/);
     await page.mouse.up();
     const newArrow = page.locator('[data-from-id="materials"][data-to-id="build"]');
     await expect(newArrow).toBeVisible();
