@@ -800,4 +800,61 @@ test.describe('Neo.gantt.Container', () => {
             taskStore.destroy()
         }
     });
+
+    test('Escape cancels and leaves the task unscheduled', async () => {
+        const
+            taskStore = Neo.create(TaskStore, {
+                data: [
+                    {id: 'unsched', parentId: null, isLeaf: true, title: 'Unscheduled', startDate: null, endDate: null}
+                ]
+            }),
+            dependencyStore = Neo.create(DependencyStore, {data: []});
+
+        gantt = Neo.create(GanttContainer, {
+            appName,
+            dependencyStore,
+            store   : taskStore,
+            timeAxis: {
+                start      : '2026-11-09T00:00:00Z',
+                end        : '2026-11-09T12:00:00Z',
+                tickUnit   : 'hour',
+                tickStep   : 1,
+                pxPerMinute: 1,
+                snapMinutes: 15
+            },
+            viewportWidth: 400
+        });
+
+        try {
+            gantt.body.containerWidth  = 600;
+            gantt.view.availableHeight = 200;
+            gantt.timelineColumn.refreshMountedRows();
+
+            const
+                record    = taskStore.get('unsched'),
+                trackNode = {
+                    id  : `${gantt.body.items[0].id}__track`,
+                    cls : ['neo-timeline-track', 'neo-draggable'],
+                    rect: {left: 0, width: 600}
+                };
+
+            await gantt.onBarDragStart({
+                axisOffset: 60,
+                clientX   : 60,
+                path      : [trackNode]
+            });
+
+            expect(Number.isFinite(new Date(record.startDate).getTime())).toBe(true);
+            expect(Number.isFinite(new Date(record.endDate).getTime())).toBe(true);
+
+            gantt.onSchedulerKeyDown({key: 'Escape'});
+            gantt.eventDragZone.onDragEnd({path: [trackNode]});
+
+            expect(Number.isFinite(new Date(record.startDate).getTime())).toBe(false);
+            expect(Number.isFinite(new Date(record.endDate).getTime())).toBe(false)
+        } finally {
+            dependencyStore.destroy();
+            taskStore.destroy()
+        }
+    });
 });
