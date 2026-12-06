@@ -862,9 +862,10 @@ const at0347 = {
     clock  : expect.stringMatching(/^03:4[789]$/),
     counts : '3 open · 2 carried over · 8 tied',
     due    : [],
-    hint   : 'Not kept yet: next check, reading',
-    kept   : keptRows,
-    log    : [
+    // The watch rewrote the fog bank's note for the relief at 03:41: an open edit like its reading and next check
+    hint: 'Not kept yet: next check, the note for the relief, reading',
+    kept: keptRows,
+    log : [
         '03:50Next check',
         '03:41Speed 10 knots. Fog signal on, second radar on.',
         '03:41Range to the bank, under the limit0.8 nm'
