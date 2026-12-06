@@ -89,6 +89,45 @@
         }
     },
     {
+        "id": "neon-optics",
+        "family": "multi-window",
+        "order": 148,
+        "alsoIn": [
+            "platform",
+            "charts"
+        ],
+        "component": "Canvas Worker & Dock Workspace",
+        "keywords": [
+            "webgl2",
+            "offscreencanvas",
+            "canvas-worker",
+            "optics",
+            "caustics",
+            "prism",
+            "geodesic",
+            "multi-window",
+            "tear-out",
+            "main-thread-blocker"
+        ],
+        "name": "Neon Optics",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Real-time WebGL2 spectral dispersion, caustics, and GRIN geodesics in the Canvas Worker with multi-window tear-out and main-thread freeze proof.",
+        "lookFor": "Drag a prism or geodesic well, pop out Elements or Spectrum into a second window, and press Freeze Main Thread (3s) to watch the Canvas Worker keep painting at 60 fps.",
+        "scope": "Allow popups for separate desktop windows. On a phone, switch between the three tabs.",
+        "featured": false,
+        "image": "devmode/neon-optics-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/worker/neonOptics",
+        "urls": {
+            "devmode": "examples/worker/neonOptics/index.html",
+            "dist_dev": "dist/development/examples/worker/neonOptics/index.html",
+            "dist_esm": "dist/esm/examples/worker/neonOptics/index.html",
+            "dist_prod": "dist/production/examples/worker/neonOptics/index.html"
+        },
+        "hiddenIn": []
+    },
+    {
         "id": "multi-window-covid-gallery",
         "family": "multi-window",
         "order": 150,
