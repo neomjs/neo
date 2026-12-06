@@ -64,6 +64,7 @@ test.describe('Neo.gantt.Container add-column control', () => {
         expect(button.sortable).toBe(false);
         expect(button.resizable).toBe(false);
         expect(button.ariaLabel).toBe('Add column');
+        expect(button.getVdomRoot().title).toBe('Add column');
         expect(gantt.taskColumns.map(col => col.dataField)).toEqual(['title', 'owner']);
 
         gantt.addColumnControl = false;

@@ -8,9 +8,13 @@
 .neo-gantt {
     /* The add-column header: one glyph, centred, without the sort arrow's space. */
     .neo-gantt-add-column {
-        font-size      : 1.25em;
         justify-content: center;
         padding-inline : 0;
+
+        .neo-button-text {
+            font-size  : 1.25rem;
+            font-weight: 600;
+        }
     }
 
     .neo-gantt-link-status {

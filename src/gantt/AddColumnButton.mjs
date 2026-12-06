@@ -48,6 +48,20 @@ class AddColumnButton extends HeaderButton {
     }
 
     /**
+     * @summary Shows the accessible name as the native tooltip too, so the glyph says what it does on hover.
+     * @param {String|null} value
+     * @param {String|null} oldValue
+     * @protected
+     */
+    afterSetAriaLabel(value, oldValue) {
+        super.afterSetAriaLabel(value, oldValue);
+
+        if (oldValue !== undefined || value) {
+            this.changeVdomRootKey('title', value || null)
+        }
+    }
+
+    /**
      * @summary Rebuilds the menu from the columns the chart can still add, then opens it.
      * @param {Object} data
      * @protected
