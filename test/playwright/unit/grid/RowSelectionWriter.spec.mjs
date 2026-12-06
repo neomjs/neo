@@ -139,5 +139,42 @@ test.describe('Neo.grid.Row selection has one writer', () => {
             expect(row.vdom.cls).not.toContain('neo-selected');
             expect(row.vdom['aria-selected']).toBeUndefined()
         })
+    });
+
+    test('deselectAllRows hands every row it clears, in every body, to one View flush; silent flushes none', async () => {
+        grid = await createGrid(store, {module: RowModel, singleSelect: false});
+
+        const {view} = grid,
+              sm     = view.selectionModel,
+              rows   = [grid.bodyStart, grid.body].flatMap(body => [body.getRow(store.get(2)), body.getRow(store.get(3))]),
+              flush  = view.flushRowUpdates,
+              sent   = [];
+
+        view.flushRowUpdates = function(dirtyRows) {
+            sent.push([...dirtyRows]);
+            return flush.call(this, dirtyRows)
+        };
+
+        sm.selectRow(2);
+        sm.selectRow(3);
+        await grid.timeout(20);
+        sent.length = 0;
+
+        sm.deselectAllRows();
+
+        expect(sent).toHaveLength(1);
+        expect(new Set(sent[0])).toEqual(new Set(rows));
+        rows.forEach(row => expect(row.vdom.cls).not.toContain('neo-selected'));
+
+        sm.selectRow(2);
+        await grid.timeout(20);
+        sent.length = 0;
+
+        sm.deselectAllRows(true);
+
+        expect(sent).toHaveLength(0);
+        expect(grid.body.getRow(store.get(2)).vdom.cls).not.toContain('neo-selected');
+
+        view.flushRowUpdates = flush
     })
 });
