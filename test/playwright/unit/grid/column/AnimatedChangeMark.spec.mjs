@@ -61,7 +61,8 @@ async function createGrid(type='animatedChange', markDuration=1000, count=3) {
     grid.mounted = true;
     await grid.timeout(50);
 
-    grid.body.set({availableRows: 3, availableWidth: 600, containerWidth: 600});
+    grid.body.set({availableWidth: 600, containerWidth: 600});
+    grid.view.availableRows = 3;
     await grid.timeout(40)
 }
 
@@ -129,13 +130,13 @@ test.describe('Neo.grid.column.AnimatedChange marks as render state', () => {
         await grid.timeout(40);
         expect(cellCls(1)).toContain('neo-animated');
 
-        grid.body.createViewData(false, true);
+        grid.repaintCells();
         await grid.timeout(40);
         expect(cellCls(1), 'a rebuild inside the window').toContain('neo-animated');
         expect(cellCls(2), 'an unchanged cell').not.toContain('neo-animated');
 
         await grid.timeout(250);
-        grid.body.createViewData(false, true);
+        grid.repaintCells();
         await grid.timeout(40);
         expect(cellCls(1), 'a rebuild after the window').not.toContain('neo-animated')
     });
@@ -175,7 +176,7 @@ test.describe('Neo.grid.column.AnimatedChange marks as render state', () => {
         expect(cellCls(1)).toEqual(expect.arrayContaining(['neo-animated', 'neo-animated-alt']));
 
         await grid.timeout(150);
-        grid.body.createViewData(false, true);
+        grid.repaintCells();
         await grid.timeout(40);
         expect(cellCls(1), 'a rebuild after the window').not.toContain('neo-animated');
 
@@ -224,7 +225,8 @@ test.describe('Neo.grid.column.AnimatedChange marks as render state', () => {
         grid.mounted = true;
         await grid.timeout(50);
 
-        grid.body.set({availableRows: 3, availableWidth: 400, containerWidth: 400});
+        grid.body.set({availableWidth: 400, containerWidth: 400});
+        grid.view.availableRows = 3;
         await grid.timeout(40);
 
         const row    = grid.body.getRow(store.get(1)),
@@ -244,20 +246,32 @@ test.describe('Neo.grid.column.AnimatedChange marks as render state', () => {
     test('a store batch marks its rows through its own repaint, and the column adds no row update', async () => {
         await createGrid();
 
-        const updates = [];
+        const updates = [],
+              batches = [],
+              orig    = VdomHelper.updateBatch;
 
         grid.body.items.forEach(row => {
             const update = row.update.bind(row);
             row.update = (...args) => {updates.push(row.record?.id); return update(...args)}
         });
 
-        store.updateRows([{key: 1, values: {counter: 9}}, {key: 3, values: {counter: 7}}]);
-        await grid.timeout(40);
+        VdomHelper.updateBatch = function(data) {
+            batches.push(Object.keys(data.updates));
+            return orig.call(this, data)
+        };
 
-        expect(cellCls(1)).toContain('neo-animated');
-        expect(cellCls(3)).toContain('neo-animated');
-        expect(cellCls(2)).not.toContain('neo-animated');
-        expect(updates, 'the batch repaint updates the body, not each marked row').toEqual([])
+        try {
+            store.updateRows([{key: 1, values: {counter: 9}}, {key: 3, values: {counter: 7}}]);
+            await grid.timeout(40);
+
+            expect(cellCls(1)).toContain('neo-animated');
+            expect(cellCls(3)).toContain('neo-animated');
+            expect(cellCls(2)).not.toContain('neo-animated');
+            expect(updates, 'each changed row updates once through View#flushRowUpdates, with no extra column update').toEqual([1, 3]);
+            expect(batches, 'both changed rows ship in one sparse View batch').toEqual([[grid.view.id]])
+        } finally {
+            VdomHelper.updateBatch = orig
+        }
     });
 
     test('AnimatedCurrency marks with the sign of the new value', async () => {

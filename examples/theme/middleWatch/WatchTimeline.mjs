@@ -33,6 +33,8 @@ class WatchTimeline extends GridContainer {
          */
         cls: ['mw-watch'],
         /**
+         * The time axis's `pxPerMinute` ends its four hours at the grid's right edge in the desk's three columns, as
+         * the axis has no option that fills its column.
          * @member {Object[]} columns
          */
         columns: [{
@@ -50,7 +52,7 @@ class WatchTimeline extends GridContainer {
             timeAxis: {
                 end        : new Date(WatchTimeline.midnight + 4 * 3600000),
                 now        : new Date(WatchTimeline.midnight + 192 * 60000),
-                pxPerMinute: 1.2,
+                pxPerMinute: 1.325,
                 snapMinutes: 1,
                 start      : new Date(WatchTimeline.midnight),
                 tickStep   : 1,
@@ -138,6 +140,16 @@ class WatchTimeline extends GridContainer {
      */
     highlight(threadId) {
         this.columns.get('timeline').highlightedRecordIds = threadId == null ? [] : [threadId]
+    }
+
+    /**
+     * @summary Whether the ship's clock has reached a time: a check planned for it is due.
+     * @param {String} time  `HH:MM`, or empty when nothing is planned
+     * @param {String} clock `HH:MM`
+     * @returns {Boolean}
+     */
+    static isDue(time, clock) {
+        return !!time && +WatchTimeline.at(time) <= +WatchTimeline.at(clock)
     }
 
     /**

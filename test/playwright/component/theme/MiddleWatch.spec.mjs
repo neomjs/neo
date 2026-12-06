@@ -59,6 +59,48 @@ async function expectOnlyTheFocusRingBlue(page) {
     })
 }
 
+/**
+ * @summary The alpha of a computed colour: `rgb(...)`, `rgba(..., a)`, `oklch(... / a)` or `color(srgb ... / a)`.
+ * A colour with no `/ a` and no fourth `rgba` number is opaque.
+ */
+function alphaOf(colour) {
+    const alpha = colour.match(/\/\s*([\d.]+)(%?)\s*\)$/) || colour.match(/^rgba\((?:[^,]+,){3}\s*([\d.]+)(%?)\s*\)$/);
+
+    return alpha ? parseFloat(alpha[1]) / (alpha[2] ? 100 : 1) : 1
+}
+
+/**
+ * @summary How many layers of a computed `box-shadow` show: the commas outside parentheses split it, and a layer
+ * shows when its colour has an alpha above 0.
+ */
+function visibleShadowLayers(boxShadow) {
+    const layers = [];
+    let   depth  = 0,
+          start  = 0;
+
+    for (let index = 0; index < boxShadow.length; index++) {
+        const char = boxShadow[index];
+
+        depth += char === '(' ? 1 : char === ')' ? -1 : 0;
+
+        if (char === ',' && depth === 0) {
+            layers.push(boxShadow.slice(start, index));
+            start = index + 1
+        }
+    }
+
+    layers.push(boxShadow.slice(start));
+
+    return layers.map(layer => layer.match(/[a-z]+\([^)]*\)/)?.[0]).filter(colour => colour && alphaOf(colour) > 0).length
+}
+
+/** @summary What a node paints behind its content, as computed: its background layers and its shadows. */
+const paint = node => {
+    const {backgroundImage, boxShadow} = getComputedStyle(node);
+
+    return {backgroundImage, boxShadow}
+};
+
 test('the desk opens at night, and in the theme its address names', async ({page}) => {
     await page.goto(route);
 
@@ -75,8 +117,10 @@ test('the desk opens at night, and in the theme its address names', async ({page
 
     await page.goto(route + '?theme=neo-theme-neo-light');
 
+    // A light launch is the relief's page of the same record
     await expect(desk).toHaveClass(/neo-theme-neo-light/);
-    await expect(page.locator('.mw-title')).toHaveText('Morning Watch');
+    await expect(page.locator('.mw-title')).toHaveText('Middle Watch');
+    await expect(page.locator('.mw-where')).toContainText('handover to the morning watch');
     await expect(page.locator('.mw-threads .neo-is-modified')).toHaveCount(0)
 });
 
@@ -148,11 +192,21 @@ test('handing over keeps what is open and turns the night into day', async ({pag
 
     const keptTonight = await kept.allTextContents();
 
+    // At 03:12 no check is due
+    await expect(page.locator('.mw-threads .mw-due')).toHaveCount(0);
+
     await page.getByRole('button', {name: 'Hand over the watch'}).click();
 
     await expect(desk).toHaveClass(/neo-theme-mnemosyne-light/);
-    await expect(page.locator('.mw-title')).toHaveText('Morning Watch');
+    await expect(page.locator('.mw-title')).toHaveText('Middle Watch');
+    await expect(page.locator('.mw-where')).toContainText('handover to the morning watch');
     await expect(page.locator('.mw-clock')).toHaveText('04:00');
+
+    // At 04:00 a check planned for 03:30 is due and leans, and one planned for 05:45 is not
+    await expect(row(page, 'Fog bank ahead')).toHaveClass(/mw-due/);
+    await expect(row(page, 'Fog bank ahead').locator('[data-field="nextCheck"]')).toHaveCSS('font-style', 'italic');
+    await expect(row(page, 'Pilot ladder, starboard')).not.toHaveClass(/mw-due/);
+    await expect(row(page, 'Pilot ladder, starboard').locator('[data-field="nextCheck"]')).toHaveCSS('font-style', 'normal');
     await expect(page.locator('.mw-threads .neo-is-modified')).toHaveCount(0);
     await expect(page.locator('.mw-record .neo-is-dirty')).toHaveCount(0);
 
@@ -167,10 +221,11 @@ test('handing over keeps what is open and turns the night into day', async ({pag
     await expect(page.locator('.mw-watch .neo-timeline-now')).toHaveCount(0);
     await expectOnlyTheFocusRingBlue(page);
 
-    await page.getByRole('button', {name: 'Accept the watch'}).click();
+    await page.getByRole('button', {name: 'Accept the handover'}).click();
 
     await expect(desk).toHaveClass(/neo-theme-mnemosyne-dark/);
-    await expect(page.locator('.mw-title')).toHaveText('Middle Watch');
+    await expect(page.locator('.mw-clock')).toHaveText('03:12');
+    await expect(page.locator('.mw-threads .mw-due')).toHaveCount(0);
     await expect(field(page, 'heldBy')).toHaveValue('Third engineer')
 });
 
@@ -179,7 +234,7 @@ test('under a theme with one scheme the watch still changes hands, both ways', a
 
     const desk  = page.locator('.middle-watch'),
           clock = page.locator('.mw-clock'),
-          title = page.locator('.mw-title');
+          where = page.locator('.mw-where');
 
     await expect(desk).toHaveClass(/neo-theme-cyberpunk/);
     await expect(clock).toHaveText('03:12');
@@ -189,7 +244,7 @@ test('under a theme with one scheme the watch still changes hands, both ways', a
     await page.getByRole('button', {name: 'Hand over the watch'}).click();
 
     // The relief reads the same record at 04:00, in the only look this theme has
-    await expect(title).toHaveText('Morning Watch');
+    await expect(where).toContainText('handover to the morning watch');
     await expect(clock).toHaveText('04:00');
     await expect(desk).toHaveClass(/neo-theme-cyberpunk/);
     await expect(page.locator('.mw-threads .neo-is-modified')).toHaveCount(0);
@@ -197,9 +252,9 @@ test('under a theme with one scheme the watch still changes hands, both ways', a
     await expect(row(page, 'Port generator: oil pressure')).toHaveClass(/neo-selected/);
     await expect(field(page, 'heldBy')).toHaveValue('Third engineer');
 
-    await page.getByRole('button', {name: 'Accept the watch'}).click();
+    await page.getByRole('button', {name: 'Accept the handover'}).click();
 
-    await expect(title).toHaveText('Middle Watch');
+    await expect(where).not.toContainText('morning watch');
     await expect(clock).toHaveText('03:12');
     await expect(desk).toHaveClass(/neo-theme-cyberpunk/);
     await expect(row(page, 'Port generator: oil pressure')).toHaveClass(/neo-selected/);
@@ -259,6 +314,82 @@ test('by keyboard, arrows move the selected thread and Enter edits its next chec
     await expect(field(page, 'nextCheck')).toHaveValue('03:50')
 });
 
+test('at the cover camera\'s width the clock and the action keep the header\'s first row, by night and by day', async ({page}) => {
+    await page.setViewportSize({width: 960, height: 540});
+    await page.goto(route);
+
+    const title   = page.locator('.mw-title'),
+          sameRow = async selector => {
+              const [a, b] = await Promise.all([title.boundingBox(), page.locator(selector).boundingBox()]);
+
+              return Math.abs(a.y + a.height / 2 - b.y - b.height / 2) < a.height
+          };
+
+    for (const [clock, action] of [['03:12', 'Hand over the watch'], ['04:00', 'Accept the handover']]) {
+        await expect(page.locator('.mw-clock')).toHaveText(clock);
+        await expect(title).toHaveText('Middle Watch');
+        await expect.poll(() => sameRow('.mw-clock'), `${clock}: the clock`).toBe(true);
+        await expect.poll(() => sameRow('.mw-handover'), `${clock}: the action`).toBe(true);
+
+        await page.getByRole('button', {name: action}).click()
+    }
+});
+
+test('at the cover camera\'s width the record reads whole and its three rows share their edges, in both stock schemes', async ({page}) => {
+    await page.setViewportSize({width: 960, height: 540});
+
+    for (const theme of ['neo-theme-neo-dark', 'neo-theme-neo-light']) {
+        await page.goto(`${route}?theme=${theme}`);
+        await expect(page.locator('.middle-watch')).toHaveClass(new RegExp(theme));
+        await expect(field(page, 'planned')).toHaveValue('Filter change, 08:00');
+
+        // No field cuts its value, and the note for the relief shows its last line
+        for (const name of ['heldBy', 'limit', 'nextCheck', 'planned', 'reading', 'state']) {
+            await expect.poll(() => field(page, name).evaluate(node => node.scrollWidth <= node.clientWidth),
+                `${theme}: ${name} shows its value`).toBe(true)
+        }
+
+        await expect.poll(() => field(page, 'note').evaluate(node => node.scrollHeight <= node.clientHeight),
+            `${theme}: the note shows its last line`).toBe(true);
+
+        // The note ends where the form's second column ends, and the readings sit under its third
+        await expect(page.locator('.mw-two .mw-trend')).toBeVisible();
+
+        const edges = await page.evaluate(() => {
+            const box    = node => node.getBoundingClientRect(),
+                  fields = [...document.querySelectorAll('.mw-form > .neo-textfield')].map(box),
+                  note   = box(document.querySelector('.mw-two .mw-note')),
+                  trend  = box(document.querySelector('.mw-two .mw-trend'));
+
+            return [
+                ['left',  fields[0].left,  fields[3].left,  note.left],
+                ['split', fields[1].right, fields[4].right, note.right],
+                ['third', fields[2].left,  fields[5].left,  trend.left],
+                ['right', fields[2].right, fields[5].right, trend.right]
+            ]
+        });
+
+        for (const [name, ...values] of edges) {
+            expect(Math.max(...values) - Math.min(...values), `${theme}: the ${name} edge`).toBeLessThanOrEqual(1)
+        }
+
+        // A time column's header ends where its times end. A spaced header's last letter carries its spacing too
+        const textRight = node => {
+            const range = document.createRange();
+
+            range.selectNodeContents(node);
+            return range.getBoundingClientRect().right - (parseFloat(getComputedStyle(node).letterSpacing) || 0)
+        };
+
+        for (const [index, name] of [[2, 'since'], [3, 'nextCheck']]) {
+            const header = await page.locator('.mw-threads .neo-grid-header-button .neo-button-text').nth(index).evaluate(textRight),
+                  cell   = await row(page, 'Crossing traffic').locator(`[data-field="${name}"]`).evaluate(textRight);
+
+            expect(Math.abs(header - cell), `${theme}: the ${name} header over its times`).toBeLessThanOrEqual(1.5)
+        }
+    }
+});
+
 test('at phone width the desk stacks and a thread is still edited and tied', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await page.goto(route);
@@ -280,4 +411,109 @@ test('at phone width the desk stacks and a thread is still edited and tied', asy
     await page.getByRole('button', {name: 'Tie this thread'}).click();
     await expect(row(page, 'Port generator: oil pressure')).toHaveClass(/mw-tied/);
     await expect(page.locator('.mw-threads .neo-is-modified')).toHaveCount(0)
+});
+
+test('at night the pane you are in is lit', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(route + '?theme=neo-theme-mnemosyne-dark');
+
+    const lit  = page.locator('.mw-pane.mw-lit'),
+          rest = page.locator('.mw-pane:not(.mw-lit)').first();
+
+    await expect(page.locator('.middle-watch')).toHaveClass(/neo-theme-mnemosyne-dark/);
+    await expect(lit).toBeVisible();
+    await expect(rest).toBeVisible();
+
+    await expect.poll(async () => {
+        const {backgroundImage, boxShadow} = await lit.evaluate(paint);
+
+        return [backgroundImage.includes('linear-gradient'), backgroundImage.includes('radial-gradient'), visibleShadowLayers(boxShadow) >= 2]
+    }, 'the lit pane: a linear and a radial gradient, two visible shadows').toEqual([true, true, true]);
+
+    await expect.poll(async () => (await rest.evaluate(paint)).backgroundImage, 'a pane at rest').toBe('none')
+});
+
+test('by day the sheet you read lifts', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(route + '?theme=neo-theme-mnemosyne-light');
+
+    const lit  = page.locator('.mw-pane.mw-lit'),
+          rest = page.locator('.mw-pane:not(.mw-lit)').first();
+
+    await expect(page.locator('.middle-watch')).toHaveClass(/neo-theme-mnemosyne-light/);
+    await expect(lit).toBeVisible();
+    await expect(rest).toBeVisible();
+
+    await expect.poll(async () => {
+        const {backgroundImage, boxShadow} = await lit.evaluate(paint);
+
+        return [visibleShadowLayers(boxShadow) >= 2, backgroundImage.includes('linear-gradient')]
+    }, 'the lit sheet: two visible shadows and a linear gradient').toEqual([true, true]);
+
+    await expect.poll(async () => visibleShadowLayers((await rest.evaluate(paint)).boxShadow), 'a sheet at rest: its visible shadows').toBeGreaterThanOrEqual(1)
+});
+
+test('the watch shows its four lanes whole and fills its pane', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(route + '?theme=neo-theme-mnemosyne-dark');
+
+    const watch = page.locator('.mw-watch');
+
+    await expect(watch).toBeVisible();
+    await expect(watch.locator('.neo-timeline-tick-label')).toContainText(['00:00', '01:00', '02:00', '03:00']);
+    await expect(watch.locator('.neo-grid-row').last()).toBeVisible();
+
+    await expect.poll(() => watch.evaluate(node => [...node.querySelectorAll('.neo-grid-horizontal-scrollbar, .neo-grid-vertical-scrollbar')]
+        .map(strip => strip.offsetWidth * strip.offsetHeight).filter(Boolean)), 'the scrollbar strips that take room').toEqual([]);
+
+    await expect.poll(() => watch.evaluate(node => {
+        const rows = node.querySelectorAll('.neo-grid-row');
+
+        return rows[rows.length - 1].getBoundingClientRect().bottom - node.getBoundingClientRect().bottom
+    }), 'the last lane against the floor of the watch').toBeLessThanOrEqual(1);
+
+    await expect.poll(() => watch.evaluate(node => {
+        const {borderRightWidth, paddingRight} = getComputedStyle(node);
+
+        return Math.abs(node.getBoundingClientRect().right - parseFloat(borderRightWidth) - parseFloat(paddingRight)
+            - node.querySelector('.neo-timeline-header').getBoundingClientRect().right)
+    }), 'the time axis against the right edge of the watch').toBeLessThanOrEqual(2)
+});
+
+test('every text follows the pair\'s faces', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(route + '?theme=neo-theme-mnemosyne-dark');
+
+    const desk = page.locator('.middle-watch');
+
+    await expect(desk).toBeVisible();
+    await expect(page.locator('.mw-watch .neo-timeline-tick-label')).toContainText(['00:00', '01:00', '02:00', '03:00']);
+    await expect(page.locator('.mw-threads .neo-grid-header-button .neo-button-text').first()).toBeVisible();
+    await expect(page.locator('.mw-log .neo-list-item').first()).toBeVisible();
+    await expect(page.locator('.mw-kept .neo-list-item').first()).toBeVisible();
+
+    await expect.poll(() => desk.evaluate(root => [...new Set([...root.querySelectorAll('*')]
+        .filter(node => [...node.childNodes].some(child => child.nodeType === Node.TEXT_NODE && child.textContent.trim()))
+        .map(node => getComputedStyle(node).fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '')))]
+        .filter(family => !['Source Code Pro', 'Source Sans 3', 'Source Serif 4'].includes(family))), 'the faces beyond the pair').toEqual([])
+});
+
+test('at night a rule shows on the lit pane', async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(route + '?theme=neo-theme-mnemosyne-dark');
+
+    const lit  = page.locator('.mw-pane.mw-lit'),
+          rule = page.locator('.mw-log .neo-list-item').nth(1);
+
+    await expect(lit).toBeVisible();
+    await expect(rule).toBeVisible();
+
+    await expect.poll(async () => {
+        const [line, ground] = await Promise.all([
+            rule.evaluate(node => getComputedStyle(node).borderTopColor),
+            lit.evaluate(node => getComputedStyle(node).backgroundColor)
+        ]);
+
+        return [alphaOf(line) > 0, line !== ground]
+    }, 'the rule: a visible colour that is not the lit pane\'s own').toEqual([true, true])
 });

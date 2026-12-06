@@ -368,7 +368,8 @@ test.describe('Neo.gantt.Container feeds its dependency layer once per input', (
 
         owned.push(late);
 
-        gantt.body.set({availableHeight: 400, containerWidth: 600});
+        gantt.body.containerWidth  = 600;
+        gantt.view.availableHeight = 400;
         gantt.syncDependencyLayer();
 
         // The link runs from x 1320 to x 1440: outside a 600 px window with 100 px of overscan
@@ -404,7 +405,8 @@ test.describe('Neo.gantt.Container feeds its dependency layer once per input', (
                 locked[key].columnPositions.get(field[key]) || locked[key].columnPositions.add({dataField: field[key], width: 200, x: 0});
                 locked[key].availableWidth = 200
             }
-            gantt.body.set({availableHeight: 400, containerWidth: 1000});
+            gantt.body.containerWidth  = 1000;
+            gantt.view.availableHeight = 400;
             gantt.syncDependencyLayer();
 
             expect(layer.viewportWidth).toBe(600);

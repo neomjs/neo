@@ -53,7 +53,8 @@ test.describe('Grid worker scroll-axis snapshot', () => {
             {dataField: 'id',   width: 50,  x: 0},
             {dataField: 'name', width: 500, x: 50}
         ]);
-        grid.body.set({availableHeight: 360, containerWidth: 160});
+        grid.body.containerWidth  = 160;
+        grid.view.availableHeight = 360;
         await waitForVdom()
     });
 
@@ -90,7 +91,6 @@ test.describe('Grid worker scroll-axis snapshot', () => {
             expect(headerToolbar.scrollLeft, 'the center header toolbar mirrors the worker snapshot').toBe(180);
             expect(view.scrollTop, 'the same View event updates its vertical row coordinate').toBe(400);
             expect(body.scrollLeft, 'the center body receives the column coordinate').toBe(180);
-            expect(body.scrollTop, 'the body receives the row coordinate').toBe(400);
             expect(body.visibleColumns[0], 'the projection moves past the first column').toBe(1);
             expect(view.isVdomUpdating, 'the View owns the update flight').toBe(true);
 
@@ -113,7 +113,6 @@ test.describe('Grid worker scroll-axis snapshot', () => {
             expect(headerToolbar.scrollLeft, 'the header mirror also preserves horizontal offset').toBe(180);
             await expect.poll(() => view.scrollTop).toBe(800);
             expect(body.scrollLeft).toBe(180);
-            expect(body.scrollTop).toBe(800);
             await waitForVdom();
             expect(batches).toHaveLength(1);
             expect(Object.keys(batches[0].updates)).toEqual([view.id])

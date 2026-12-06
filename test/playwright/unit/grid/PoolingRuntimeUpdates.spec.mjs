@@ -101,10 +101,8 @@ test.describe('Grid Pooling Runtime Updates', () => {
         grid.body.columnPositions.clear();
         grid.body.columnPositions.add(colPos);
 
-        grid.body.set({
-            availableHeight: 400 - 40,
-            containerWidth : 300
-        });
+        grid.body.containerWidth  = 300;
+        grid.view.availableHeight = 400 - 40;
 
         await grid.timeout(50);
     });
@@ -139,10 +137,10 @@ test.describe('Grid Pooling Runtime Updates', () => {
         // expect(initialPoolSize).toBe(18); // Based on previous run
 
         // Change buffer
-        body.bufferRowRange = 5;
+        grid.view.bufferRowRange = 5;
 
         // Wait for update
-        await body.promiseUpdate();
+        await grid.view.promiseUpdate();
         await grid.timeout(50);
 
         const newPoolSize = body.items.length;
@@ -174,22 +172,22 @@ test.describe('Grid Pooling Runtime Updates', () => {
     });
 
     test('Reproduction: Decrease bufferRowRange from 25 to 0 after scrolling should maintain visible rows', async () => {
-        const body = grid.body;
+        const {body, view} = grid;
 
         // 1. Start with buffer 5 (default in test setup is 2, user says 5, let's set it)
-        body.bufferRowRange = 5;
-        await body.promiseUpdate();
+        view.bufferRowRange = 5;
+        await view.promiseUpdate();
         await grid.timeout(50);
 
         // 2. Change range to 25
-        body.bufferRowRange = 25;
-        await body.promiseUpdate();
+        view.bufferRowRange = 25;
+        await view.promiseUpdate();
         await grid.timeout(50);
 
         // 3. Scroll down until seeing rows 50-74 (Top 50)
         // rowHeight 40. 50 * 40 = 2000.
-        body.scrollTop = 2000;
-        await body.promiseUpdate();
+        view.scrollTop = 2000;
+        await view.promiseUpdate();
         await grid.timeout(50);
 
         // Verify Row 50 is visible
@@ -198,8 +196,8 @@ test.describe('Grid Pooling Runtime Updates', () => {
         expect(visibleRow.record.name).toBe('Row 50');
 
         // 4. Reduce buffer to 0
-        body.bufferRowRange = 0;
-        await body.promiseUpdate();
+        view.bufferRowRange = 0;
+        await view.promiseUpdate();
         await grid.timeout(50);
 
         // 5. Verify Row 50 is STILL visible
@@ -207,7 +205,7 @@ test.describe('Grid Pooling Runtime Updates', () => {
 
         if (!visibleRow || visibleRow.vdom.style.display === 'none') {
             const activeRows = body.items.filter(r => r.rowIndex > -1).map(r => r.rowIndex).sort((a,b)=>a-b);
-            console.log('Row 50 missing. Mounted:', body.mountedRows, 'Visible:', body.visibleRows);
+            console.log('Row 50 missing. Mounted:', view.mountedRows, 'Visible:', view.visibleRows);
             console.log('Active Indices:', activeRows);
         }
 
@@ -217,21 +215,21 @@ test.describe('Grid Pooling Runtime Updates', () => {
     });
 
     test('Reproduction 2: Decrease bufferRowRange from 50 to 0 after deep scrolling', async () => {
-        const body = grid.body;
+        const {body, view} = grid;
 
         // 1. Range 50
-        body.bufferRowRange = 50;
-        await body.promiseUpdate();
+        view.bufferRowRange = 50;
+        await view.promiseUpdate();
         await grid.timeout(50);
 
         // 2. Scroll to 100 (100 * 40 = 4000)
-        body.scrollTop = 4000;
-        await body.promiseUpdate();
+        view.scrollTop = 4000;
+        await view.promiseUpdate();
         await grid.timeout(50);
 
         // 3. Range 0
-        body.bufferRowRange = 0;
-        await body.promiseUpdate();
+        view.bufferRowRange = 0;
+        await view.promiseUpdate();
         await grid.timeout(50);
 
         // 4. Verify Row 100 is visible
@@ -239,7 +237,7 @@ test.describe('Grid Pooling Runtime Updates', () => {
 
         if (!visibleRow || visibleRow.vdom.style.display === 'none') {
             const activeRows = body.items.filter(r => r.rowIndex > -1).map(r => r.rowIndex).sort((a,b)=>a-b);
-            console.log('Row 100 missing. Mounted:', body.mountedRows, 'Visible:', body.visibleRows);
+            console.log('Row 100 missing. Mounted:', view.mountedRows, 'Visible:', view.visibleRows);
             console.log('Active Indices:', activeRows);
         }
 

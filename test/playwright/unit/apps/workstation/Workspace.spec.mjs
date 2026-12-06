@@ -737,7 +737,7 @@ test.describe('Workstation.view.Workspace', () => {
             scaleSparkline = ScalePane.config.columns.find(column => column.type === 'sparkline');
 
         expect(new Set(dataFields).size).toBe(dataFields.length);
-        expect(ScalePane.config.body.bufferRowRange * ScalePane.config.rowHeight)
+        expect(ScalePane.config.view.bufferRowRange * ScalePane.config.rowHeight)
             .toBeGreaterThanOrEqual(0.28 * 1440);
         expect(ScalePane.config.rowHeight).toBe(50);
         expect(FeedPane.config.rowHeight).toBe(50);

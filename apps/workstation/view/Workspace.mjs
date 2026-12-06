@@ -629,7 +629,7 @@ class Workspace extends VesselWorkspace {
         }
 
         record.trend = trend;
-        pane?.body?.createViewData(false, true);
+        pane?.repaintCells();
 
         return {componentId: sparkline.id, recordId: record.id, values: [...record.trend]}
     }

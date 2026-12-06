@@ -103,7 +103,7 @@ const DomApiRenderer = {
             if (Neo.isObject(vnode.style)) {
                 for (const key in vnode.style) {
                     // custom properties (--brandTint) are case-sensitive and keep their name
-                    let name  = key.startsWith('--') ? key : Neo.decamel(key),
+                    let name  = Neo.styleKeyToCssProperty(key),
                         value = vnode.style[key];
                     let important;
 

@@ -45,6 +45,8 @@ test.describe('Portal examples builds, card layout and live launch', () => {
                 .toHaveAttribute('href', `https://neomjs.com/${prefix}examples/grid/bigData/index.html${THEME}`);
             await expect(page.locator('.portal-examples-overview:visible').getByRole('link', {name: 'or the Workstation'}))
                 .toHaveAttribute('href', `https://neomjs.com/${prefix}apps/workstation/index.html${THEME}`);
+            await expect(page.getByRole('link', {name: 'Read Working Light', exact: true}))
+                .toHaveAttribute('href', `https://neomjs.com/${prefix}examples/component/galleryBook/index.html${THEME}&edition=working-light`);
 
             await openGroup(page, 'Grid & Table');
             await expect(page.locator(CARDS).getByRole('link', {name: 'TreeGrid - Big Data', exact: true}))

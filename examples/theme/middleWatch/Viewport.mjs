@@ -55,13 +55,11 @@ class Viewport extends BaseViewport {
             items: [{
                 cls: ['mw-mark']
             }, {
-                bind: {text: data => data.day ? 'Morning Watch' : 'Middle Watch'},
                 cls : ['mw-title'],
-                tag : 'h1'
+                tag : 'h1',
+                text: 'Middle Watch'
             }, {
-                bind: {text: data => data.day
-                    ? `${vessel} · ${relief} to 08:00 · handover of the middle watch`
-                    : `${vessel} · 00:00 to ${relief} · ${position}`},
+                bind: {text: data => `${vessel} · 00:00 to ${relief} · ${data.day ? 'handover to the morning watch' : position}`},
                 cls : ['mw-caps', 'mw-where']
             }, {
                 bind: {text: data => data.day ? relief : now},
@@ -74,7 +72,7 @@ class Viewport extends BaseViewport {
                 showText: false
             }, {
                 module : Button,
-                bind   : {text: data => data.day ? 'Accept the watch' : 'Hand over the watch'},
+                bind   : {text: data => data.day ? 'Accept the handover' : 'Hand over the watch'},
                 cls    : ['mw-handover'],
                 handler: 'onHandoverClick',
                 ui     : 'primary'

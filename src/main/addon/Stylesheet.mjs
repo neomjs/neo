@@ -1,6 +1,6 @@
-import Base                              from './Base.mjs';
-import DomAccess                         from '../DomAccess.mjs';
-import {getThemeSheetPath, isThemeClass} from '../../util/Theme.mjs';
+import Base                                             from './Base.mjs';
+import DomAccess                                        from '../DomAccess.mjs';
+import {getStartTheme, getThemeSheetPath, isThemeClass} from '../../util/Theme.mjs';
 
 /**
  * Logic to work with stylesheets, e.g. apply & switch Neo based themes
@@ -65,6 +65,7 @@ class Stylesheet extends Base {
                 'createStyleSheet',
                 'deleteCssRules',
                 'insertCssRules',
+                'resolveThemeVariables',
                 'setCssVariable',
                 'setThemeMap',
                 'swapStyleSheet'
@@ -78,8 +79,9 @@ class Stylesheet extends Base {
     construct(config) {
         super.construct(config);
 
-        let neoConfig = Neo.config,
-            env       = neoConfig.environment,
+        let neoConfig  = Neo.config,
+            env        = neoConfig.environment,
+            startTheme = getStartTheme(neoConfig),
             faPath;
 
         if (!neoConfig.useSSR) {
@@ -93,8 +95,8 @@ class Stylesheet extends Base {
                 DomAccess.loadStylesheet(faPath)
             }
 
-            if (neoConfig.themes.length > 0 && neoConfig.themes[0] !== '') {
-                document.body.classList.add(neoConfig.themes[0])
+            if (startTheme) {
+                document.body.classList.add(startTheme)
             }
         }
     }
@@ -426,6 +428,72 @@ class Stylesheet extends Base {
     }
 
     /**
+     * @summary Resolves CSS custom properties on a DOM node into canvas-ready values in one style pass.
+     *
+     * Color properties (`colors`) are evaluated through hidden child probes inside `node`, so the browser resolves
+     * `var()`, `light-dark()` against `node`'s live `color-scheme`, `color-mix()`, and `@scope` rules into concrete
+     * `<color>` strings usable inside an `OffscreenCanvas` worker. Non-color properties (`values`) are read directly
+     * via `getPropertyValue()`. Unset or empty variables are omitted so callers retain their defaults.
+     *
+     * @param {Object}   data
+     * @param {String[]} [data.colors=[]] Custom property names whose values resolve as CSS `<color>` strings
+     * @param {String}   data.id          DOM element id whose computed theme scope owns the variables
+     * @param {String[]} [data.values=[]] Custom property names returned as trimmed raw strings
+     * @returns {{colors: Object<String,String>, values: Object<String,String>}}
+     */
+    resolveThemeVariables({colors=[], id, values=[]}) {
+        let node   = DomAccess.getElement(id),
+            result = {colors: {}, values: {}};
+
+        if (!node) {
+            return result
+        }
+
+        let computed = window.getComputedStyle(node),
+            probes   = [];
+
+        for (const name of values) {
+            const raw = computed.getPropertyValue(name).trim();
+
+            if (raw) {
+                result.values[name] = raw
+            }
+        }
+
+        if (colors.length > 0) {
+            const holder = document.createElement('span');
+
+            holder.style.display = 'none';
+
+            for (const name of colors) {
+                if (computed.getPropertyValue(name).trim()) {
+                    const probe = document.createElement('span');
+
+                    probe.style.color = `var(${name})`;
+                    holder.appendChild(probe);
+                    probes.push([name, probe])
+                }
+            }
+
+            if (probes.length > 0) {
+                node.appendChild(holder);
+
+                for (const [name, probe] of probes) {
+                    const resolved = window.getComputedStyle(probe).color;
+
+                    if (resolved) {
+                        result.colors[name] = resolved
+                    }
+                }
+
+                holder.remove()
+            }
+        }
+
+        return result
+    }
+
+    /**
      * @summary Updates a CSS custom property on the rule mapped to `data.theme`, walking into `@layer` blocks and skipping `<style>` sheets.
      * @param {Object} data
      * @param {String[]} [data.folders] Resolved folders for `data.theme`
@@ -505,14 +573,15 @@ class Stylesheet extends Base {
 
     /**
      * @summary Stores the `class → folders` and `class → faces` sections from `resources/theme-map.json` on this
-     * window's Stylesheet addon, and preloads the faces of the theme the window paints first, the body's.
+     * window's Stylesheet addon, and preloads the faces of the theme the window paints first: `startTheme`, else the
+     * first of `themes`, as `construct()` stamps it on the body.
      * @param {Object} data
      * @param {Object<String,Object<String,String[]>>} [data.fonts]
      * @param {Object<String,String[]>}                data.themes
      */
     setThemeMap({fonts, themes}) {
         let me    = this,
-            theme = Neo.config.themes?.[0];
+            theme = getStartTheme(Neo.config);
 
         me.fontMap  = fonts  || {};
         me.themeMap = themes || {};

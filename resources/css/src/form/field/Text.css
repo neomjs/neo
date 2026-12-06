@@ -85,6 +85,31 @@
         margin-top  : .3em;
     }
 
+    /* A mended field at rest paints its edges in the repaired border a theme may set. Unset, the fallback resolves
+       where it paints, so the field keeps the rest border it inherits, an app's own included. */
+    &.neo-repaired:not(.neo-disabled, .neo-focus, .neo-hovered, .neo-invalid, .neo-readonly) {
+        --neo-textfield-indicator-track-color: var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+
+        &:not(.label-inline) > :is(.neo-textfield-input, .neo-input-wrapper) {
+            border-color: var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+        }
+
+        &.label-inline .neo-label-wrapper {
+            .neo-center-border, .neo-left-border, .neo-right-border {
+                border-bottom-color: var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+                border-top-color   : var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+            }
+
+            .neo-left-border {
+                border-inline-start-color: var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+            }
+
+            .neo-right-border {
+                border-inline-end-color: var(--neo-textfield-border-color-repaired, var(--neo-textfield-border-color));
+            }
+        }
+    }
+
     &.neo-focus {
         --neo-textfield-bottom-edge: var(--neo-textfield-border-bottom-width-active, var(--neo-textfield-border-bottom-width, var(--neo-textfield-border-width)));
 
@@ -486,6 +511,7 @@
         border          : var(--neo-textfield-border-width) solid var(--neo-textfield-border-color);
         border-width    : var(--neo-textfield-top-edge) var(--neo-textfield-inline-edge) var(--neo-textfield-bottom-edge);
         border-radius   : var(--neo-textfield-border-radius);
+        box-shadow      : var(--neo-textfield-input-box-shadow);
         display         : flex;
         flex            : 1 1 1px;
         min-height      : var(--neo-textfield-input-height);
@@ -524,6 +550,7 @@
         border          : var(--neo-textfield-border-width) solid var(--neo-textfield-border-color);
         border-width    : var(--neo-textfield-top-edge) var(--neo-textfield-inline-edge) var(--neo-textfield-bottom-edge);
         border-radius   : var(--neo-textfield-border-radius);
+        box-shadow      : var(--neo-textfield-input-box-shadow);
         color           : var(--neo-textfield-input-color);
         font-family     : var(--neo-textfield-input-font-family);
         font-size       : var(--neo-textfield-input-font-size);
@@ -546,9 +573,10 @@
         }
 
         &::placeholder {
-            color     : var(--neo-textfield-input-placeholder-color) !important;
-            font-style: var(--neo-textfield-input-font-style);
-            opacity   : var(--neo-textfield-input-placeholder-opacity) !important;
+            color      : var(--neo-textfield-input-placeholder-color) !important;
+            font-family: var(--neo-textfield-input-placeholder-font-family);
+            font-style : var(--neo-textfield-input-font-style);
+            opacity    : var(--neo-textfield-input-placeholder-opacity) !important;
         }
 
         &.neo-invalid {
@@ -627,6 +655,13 @@
     &.neo-invalid:not(.neo-disabled, .neo-readonly, .neo-empty-required, .label-inline) {
         > :is(.neo-textfield-input, .neo-input-wrapper) {
             background: var(--neo-textfield-input-background-invalid, var(--neo-textfield-input-background-color));
+        }
+
+        /* The invalid paint replaces the focus paint, so a theme whose invalid mark is not its focus mark may still
+           mark the invalid box that holds the focus. */
+        &.neo-focus > :is(.neo-textfield-input, .neo-input-wrapper) {
+            background: var(--neo-textfield-input-background-invalid-focus,
+                var(--neo-textfield-input-background-invalid, var(--neo-textfield-input-background-color)));
         }
 
         > .neo-input-wrapper > .neo-textfield-input {

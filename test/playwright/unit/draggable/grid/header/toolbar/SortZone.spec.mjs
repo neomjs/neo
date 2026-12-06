@@ -323,8 +323,8 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
                 removeCls      : Component.prototype.removeCls,
                 dragResortable : true,
                 gridContainer  : {
-                    body   : {createViewData: () => calls.push('createViewData')},
-                    columns: {count: 1, getAt: () => column}
+                    columns     : {count: 1, getAt: () => column},
+                    repaintCells: () => calls.push('repaintCells')
                 },
                 items                : [dragComponent],
                 // A layout read before the headers render measures the drag's layout, so the measurement waits for it
@@ -358,7 +358,7 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
 
         expect(column.locked).toBeNull();
         // The toolbar renumbers its headers, and ships the new indexes whole even when a header's own update merges in
-        expect(calls).toEqual(['syncAriaColumnIndexes', 'measureAfterUpdate', 'measured', 'createViewData']);
+        expect(calls).toEqual(['syncAriaColumnIndexes', 'measureAfterUpdate', 'measured', 'repaintCells']);
 
         zone.destroy()
     });
@@ -371,8 +371,8 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
             column        = {dataField: 'alpha', locked: null},
             dragComponent = {vdom: {}, wrapperStyle: {}},
             gridContainer = {
-                body         : {createViewData: () => calls.push('createViewData')},
                 columns      : {count: 1, getAt: () => column},
+                repaintCells : () => calls.push('repaintCells'),
                 scrollManager: {syncHorizontalScroll: async () => calls.push('syncHorizontalScroll')}
             },
             owner         = {
@@ -417,7 +417,7 @@ test.describe('Neo.draggable.grid.header.toolbar.SortZone', () => {
             expect(calls).toEqual([
                 'syncAriaColumnIndexes',
                 'measureAfterUpdate',
-                'createViewData',
+                'repaintCells',
                 'promiseUpdate',
                 'syncHorizontalScroll'
             ])

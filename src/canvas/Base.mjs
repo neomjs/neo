@@ -52,6 +52,7 @@ class Base extends NeoBase {
                 'initGraph',
                 'pause',
                 'resume',
+                'setPalette',
                 'setTheme',
                 'updateMouseState',
                 'updateSize'
@@ -168,6 +169,19 @@ class Base extends NeoBase {
      */
     mouse = this.constructor.idleMouseState()
     /**
+     * Host-supplied resolved theme palette merged over `static colors[this.theme]`, or `null` when using defaults.
+     * @member {Object|null} palette=null
+     * @protected
+     */
+    palette = null
+    /**
+     * Cached merged color palette for the active scheme and host override so `getColors()` allocates nothing
+     * during `render()`. Cleared whenever `theme`, `palette`, or the graph resets.
+     * @member {Object|null} resolvedColors=null
+     * @protected
+     */
+    resolvedColors = null
+    /**
      * Global simulation time.
      * @member {Number} time=0
      */
@@ -180,11 +194,17 @@ class Base extends NeoBase {
 
     /**
      * Triggered after the `theme` config is changed.
-     * Updates the resource cache (gradients, colors) to reflect the new theme immediately.
+     * Clears any previous scheme's host palette override and refreshes the resource cache immediately.
      * @param {String} value
      * @param {String} oldValue
      */
     afterSetTheme(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.palette = null
+        }
+
+        this.resolvedColors = null;
+
         if (value && this.canvasSize) {
             this.updateResources?.(this.canvasSize.width, this.canvasSize.height)
         }
@@ -245,8 +265,27 @@ class Base extends NeoBase {
         me.animationId = null;
         me.isPaused    = false;
         me.gradients   = {};
-        me.mouse       = me.constructor.idleMouseState();
-        me.time        = 0
+        me.mouse          = me.constructor.idleMouseState();
+        me.palette        = null;
+        me.resolvedColors = null;
+        me.time           = 0
+    }
+
+    /**
+     * @summary Returns the cached active color palette for the current scheme, merging any host-supplied theme
+     * overrides over `static colors[this.theme]` without allocating inside `render()`.
+     * @returns {Object|undefined}
+     * @protected
+     */
+    getColors() {
+        let me = this;
+
+        if (!me.resolvedColors) {
+            let base = me.constructor.colors?.[me.theme];
+            me.resolvedColors = me.palette ? {...base, ...me.palette} : base || null
+        }
+
+        return me.resolvedColors || undefined
     }
 
     /**
@@ -321,6 +360,23 @@ class Base extends NeoBase {
         if (me.isPaused) {
             me.isPaused = false;
             me.renderLoop()
+        }
+    }
+
+    /**
+     * @summary Applies a resolved theme palette from the host component and rebuilds cached gradients/resources.
+     * @param {Object}      data
+     * @param {Object|null} [data.palette=null]
+     * @param {String}      [data.windowId]
+     */
+    setPalette(data) {
+        let me = this;
+
+        me.palette        = data?.palette || null;
+        me.resolvedColors = null;
+
+        if (me.canvasSize) {
+            me.updateResources?.(me.canvasSize.width, me.canvasSize.height)
         }
     }
 

@@ -55,13 +55,7 @@ class Tree extends ComponentColumn {
      */
     afterSetShowHelperLines(value, oldValue) {
         if (oldValue !== undefined) {
-            let me            = this,
-                gridContainer = me.parent,
-                body          = gridContainer?.body;
-
-            if (body) {
-                body.createViewData(false, true)
-            }
+            this.parent?.repaintCells()
         }
     }
 

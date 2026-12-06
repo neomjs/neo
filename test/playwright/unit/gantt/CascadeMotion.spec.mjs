@@ -38,7 +38,8 @@ test.describe('Neo.gantt.CascadeMotion', () => {
             viewportWidth  : 800,
             ...config
         });
-        gantt.body.set({availableHeight: 200, containerWidth: 1000});
+        gantt.body.containerWidth  = 1000;
+        gantt.view.availableHeight = 200;
         gantt.timelineColumn.refreshMountedRows();
         gantt.syncDependencyLayer();
         await new Promise(resolve => setTimeout(resolve))

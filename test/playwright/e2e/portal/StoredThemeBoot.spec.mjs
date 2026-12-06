@@ -27,10 +27,10 @@ import {toRgb}        from '../../util/srgb.mjs';
  *
  * ## The liveness arm is load-bearing, not ceremony
  *
- * `Stylesheet#construct` stamps `themes[0]` from the MAIN thread, and the portal declares
- * `neo-theme-neo-dark` first. A portal that never boots therefore still shows `neo-theme-neo-dark` on
- * the body and still fails the light arm, for an unrelated reason — a dead page is indistinguishable
- * from the defect at the body class alone. `booted()` separates them and runs before every assertion.
+ * `Stylesheet#construct` stamps the start theme `MicroLoader` resolved (`?theme=`, the stored `portalTheme`,
+ * the OS scheme) from the MAIN thread, before any worker runs. A portal that never boots therefore still
+ * shows the expected class on the body — a dead page is indistinguishable from a live one at the body
+ * class alone. `booted()` separates them and runs before every assertion.
  */
 
 const PORTAL      = '/apps/portal/index.html',
@@ -127,6 +127,44 @@ function contrastRatio(a, b) {
 }
 
 /**
+ * @summary Records the theme folders a page requests and every theme class its body carries from the first
+ * script on, so a sheet of another theme or a second body theme cannot pass unseen. Read the classes from
+ * `globalThis.bodyThemes`.
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<{folders: Set<String>, sheets: String[]}>} The live request log
+ */
+async function watchBoot(page) {
+    const log = {folders: new Set(), sheets: []};
+
+    page.on('request', request => {
+        const {pathname} = new URL(request.url()),
+              folder     = /\/css\/(theme-[\w-]+)\//.exec(pathname)?.[1];
+
+        if (folder) {
+            log.folders.add(folder);
+            log.sheets.push(pathname)
+        }
+    });
+
+    await page.addInitScript(() => {
+        const seen   = globalThis.bodyThemes = [],
+              record = () => {
+                  const themes = [...document.body.classList].filter(cls => cls.startsWith('neo-theme-')).join(' ');
+
+                  themes && seen.at(-1) !== themes && seen.push(themes)
+              },
+              watch  = () => {
+                  record();
+                  new MutationObserver(record).observe(document.body, {attributeFilter: ['class']})
+              };
+
+        document.body ? watch() : document.addEventListener('DOMContentLoaded', watch, {once: true})
+    });
+
+    return log
+}
+
+/**
  * @summary Checks that a mounted Neo window paints its body and viewport in the same theme.
  * @param {import('@playwright/test').Page} page
  * @param {String} theme
@@ -158,9 +196,11 @@ test.describe('portal stored theme at boot', () => {
               target      = labels.findIndex(label => label.trim() === 'Copper Threshold Light');
 
         expect(target).toBeGreaterThan(0);
+        await expect(page.getByRole('textbox', {name: 'Search themes'})).toBeFocused();
+        await page.keyboard.press('ArrowDown');
         await expect(options.first()).toBeFocused();
         for (let index = 1; index <= target; index++) {
-            await page.keyboard.press('ArrowDown');
+            await page.keyboard.press('ArrowRight');
             await expect(options.nth(index)).toBeFocused()
         }
         await expect(copperLight).toBeFocused();
@@ -202,6 +242,31 @@ test.describe('portal stored theme at boot', () => {
             await expect.poll(() => neo.getConfig(previewId, ['connectedWindowId'])).toEqual([null])
         }
     });
+
+    for (const [pair, name] of [['Seam and Sprig', 'vega'], ['Two Pans', 'ada']]) {
+        test(`${pair} Light and Dark chosen from the appearance menu apply at once and survive a reload`, async ({page}) => {
+            await page.setViewportSize({width: 1440, height: 900});
+            await page.goto(`${PORTAL}#/home`);
+
+            const appearance = page.locator('.portal-header-toolbar').getByRole('button', {name: /^Theme: /});
+
+            for (const scheme of ['Light', 'Dark']) {
+                const label = `${pair} ${scheme}`,
+                      theme = `neo-theme-${name}-${scheme.toLowerCase()}`;
+
+                await appearance.click();
+                await page.getByRole('menuitemradio', {name: label, exact: true}).click();
+                await expect(appearance).toHaveAccessibleName(`Theme: ${label}`);
+                await expectWindowTheme(page, theme);
+                await expect.poll(() => page.evaluate(key => localStorage.getItem(key), STORAGE_KEY)).toBe(theme);
+
+                await page.reload();
+                expect(new URL(page.url()).searchParams.has('theme')).toBe(false);
+                await expect(appearance).toHaveAccessibleName(`Theme: ${label}`);
+                await expectWindowTheme(page, theme)
+            }
+        })
+    }
 
     test('an explicit supported URL beats storage for this visit and leaves the preference intact', async ({page}) => {
         await seedStoredTheme(page, LIGHT);
@@ -247,7 +312,9 @@ test.describe('portal stored theme at boot', () => {
         ['Floor Sheet', 'maryam',    'light'], ['Floor Sheet', 'maryam',    'dark'],
         ['In Order',    'clio',      'light'], ['In Order',    'clio',      'dark'],
         ['Kept Knot',   'mnemosyne', 'light'], ['Kept Knot',   'mnemosyne', 'dark'],
-        ['Moth Light',  'grace',     'light', 'Moth Light'], ['Moth Light', 'grace', 'dark']
+        ['Moth Light',  'grace',     'light', 'Moth Light'], ['Moth Light', 'grace', 'dark'],
+        ['Seam and Sprig', 'vega',   'light'], ['Seam and Sprig', 'vega', 'dark'],
+        ['Two Pans',    'ada',       'light'], ['Two Pans',    'ada',       'dark']
     ]) {
         test(`${label} ${scheme} URL overrides stored portalTheme on both surfaces with readable hero contrast`, async ({page}) => {
             const theme = `neo-theme-${name}-${scheme}`;
@@ -278,6 +345,30 @@ test.describe('portal stored theme at boot', () => {
         })
     }
 
+    for (const {visit, theme, folder, query='', stored=null, colorScheme='light'} of [
+        {visit: 'stored-portalTheme', theme: 'neo-theme-grace-light', folder: 'theme-grace', stored: 'neo-theme-grace-light'},
+        {visit: '?theme=',            theme: 'neo-theme-emmy-dark',   folder: 'theme-emmy',  query: '?theme=neo-theme-emmy-dark'},
+        {visit: 'dark-OS',            theme: DARK,                    folder: 'theme-neo',   colorScheme: 'dark'}
+    ]) {
+        test(`a ${visit} visit fetches only its start theme, each sheet once, and never paints another`, async ({page}) => {
+            await page.emulateMedia({colorScheme});
+            await seedStoredTheme(page, stored);
+
+            const log = await watchBoot(page);
+
+            await page.goto(`${PORTAL}${query}`);
+            await booted(page);
+
+            const {body, viewport} = await readSurfaces(page);
+
+            expect(body.theme).toEqual([theme]);
+            expect(viewport.theme).toEqual([theme]);
+            expect(await page.evaluate(() => globalThis.bodyThemes), 'one body theme from the first paint on').toEqual([theme]);
+            expect([...log.folders].sort(), 'boot fetches no other theme').toEqual(['theme-base', folder].sort());
+            expect(log.sheets, 'each sheet once').toEqual([...new Set(log.sheets)])
+        })
+    }
+
     test('an unconfigured stored class falls back to the normal boot appearance', async ({page}) => {
         await seedStoredTheme(page, 'neo-theme-retired');
         await page.goto(PORTAL);
@@ -299,11 +390,9 @@ test.describe('portal stored theme at boot', () => {
         // broken, so a red light arm cannot be blamed on the harness.
         expect(body.theme).toEqual([DARK]);
 
-        // Measured, not assumed: with no preference the viewport carries NO theme class and inherits
-        // the body's. That is `component.Base#getTheme`'s documented contract — "a child inside a
-        // themed scope carries no theme class of its own by design" — so an empty list here is the
-        // correct default, and asserting [DARK] would pin a behaviour the engine does not have.
-        expect(viewport.theme).toEqual([]);
+        // The viewport takes over the theme the window paints first (`ViewportController#onConstructed`),
+        // so both surfaces carry one class on every visit, a default one included.
+        expect(viewport.theme).toEqual([DARK]);
         expect(await page.evaluate(key => localStorage.getItem(key), STORAGE_KEY)).toBeNull();
 
         // The same floor the defect arm asserts — proving the floor is clearable, not decorative.

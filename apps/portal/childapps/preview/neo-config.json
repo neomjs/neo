@@ -4,6 +4,6 @@
     "environment"     : "development",
     "mainPath"        : "./Main.mjs",
     "mainThreadAddons": ["AmCharts", "DragDrop", "Navigator", "Stylesheet"],
-    "themes"          : ["neo-theme-neo-dark", "neo-theme-neo-light", "neo-theme-light", "neo-theme-dark", "neo-theme-emmy-light", "neo-theme-emmy-dark", "neo-theme-julia-light", "neo-theme-julia-dark", "neo-theme-sophie-light", "neo-theme-sophie-dark", "neo-theme-euclid-light", "neo-theme-euclid-dark", "neo-theme-maryam-light", "neo-theme-maryam-dark", "neo-theme-clio-light", "neo-theme-clio-dark", "neo-theme-mnemosyne-light", "neo-theme-mnemosyne-dark", "neo-theme-grace-light", "neo-theme-grace-dark"],
+    "themes"          : ["neo-theme-neo-dark", "neo-theme-neo-light", "neo-theme-light", "neo-theme-dark", "neo-theme-emmy-light", "neo-theme-emmy-dark", "neo-theme-julia-light", "neo-theme-julia-dark", "neo-theme-sophie-light", "neo-theme-sophie-dark", "neo-theme-euclid-light", "neo-theme-euclid-dark", "neo-theme-maryam-light", "neo-theme-maryam-dark", "neo-theme-clio-light", "neo-theme-clio-dark", "neo-theme-mnemosyne-light", "neo-theme-mnemosyne-dark", "neo-theme-grace-light", "neo-theme-grace-dark", "neo-theme-vega-light", "neo-theme-vega-dark", "neo-theme-ada-light", "neo-theme-ada-dark"],
     "useSharedWorkers": true
 }

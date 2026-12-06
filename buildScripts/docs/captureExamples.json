@@ -59,7 +59,7 @@
       ],
       "steps": [
         {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-themeswitcher"},
-        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio']:has(> :text-is('Dark'))"},
+        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio'][data-theme-id='neo-theme-dark']"},
         {"kind": "dblclick", "selector": ".neo-grid-cell[data-field='quantity']", "nth": 0},
         {"kind": "fill", "selector": ".neo-grid-editor input", "value": "3"},
         {"kind": "press", "selector": ".neo-grid-editor input", "key": "Enter"},
@@ -82,7 +82,7 @@
       "ready": [{"selector": ".neo-grid-cell[data-field='staff']"}],
       "steps": [
         {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-themeswitcher"},
-        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio']:has(> :text-is('Dark'))"},
+        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio'][data-theme-id='neo-theme-dark']"},
         {"kind": "click", "selector": ".neo-radiofield", "text": "Cell & Column & Row"}
       ],
       "after": [
@@ -246,7 +246,7 @@
       ],
       "steps": [
         {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-themeswitcher"},
-        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio']:has(> :text-is('Dark'))"},
+        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio'][data-theme-id='neo-theme-dark']"},
         {"kind": "click", "selector": ".neo-table-header-button", "text": "Specification"}
       ],
       "after": [
@@ -481,7 +481,7 @@
       "ready": [{"selector": ".neo-face", "text": "Front"}, {"selector": ".neo-button", "text": "Bottom"}],
       "steps": [
         {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-themeswitcher"},
-        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio']:has(> :text-is('Dark'))"},
+        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio'][data-theme-id='neo-theme-dark']"},
         {"kind": "fill", "selector": ".neo-rangefield:has-text('sideX') input", "value": "200"},
         {"kind": "fill", "selector": ".neo-rangefield:has-text('sideY') input", "value": "200"},
         {"kind": "fill", "selector": ".neo-rangefield:has-text('sideZ') input", "value": "200"}
@@ -518,7 +518,7 @@
       "ready": [{"selector": ".neo-workbench-stage input[placeholder='+1 (___) ___-____']"}],
       "steps": [
         {"kind": "click", "selector": ".neo-configuration-header-toolbar .neo-themeswitcher"},
-        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio']:has(> :text-is('Dark'))"},
+        {"kind": "click", "selector": ".neo-themeswitcher-menu [role='menuitemradio'][data-theme-id='neo-theme-dark']"},
         {"kind": "wait", "selector": ".neo-theme-dark .neo-workbench-stage"},
         {"kind": "fill", "selector": ".neo-workbench-stage input[placeholder='+1 (___) ___-____']", "value": "41555"}
       ],

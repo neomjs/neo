@@ -110,8 +110,12 @@
                 padding-inline: 16px;
             }
 
-            .neo-book-chapter-list:has(> li:nth-child(6)) {
-                gap: 0;
+            .neo-book-contents-page:has(.neo-book-chapter-list > li:nth-child(6)) {
+                padding-block: clamp(12px, 2.5cqi, 32px);
+
+                .neo-book-chapter-list {
+                    gap: 0;
+                }
 
                 .neo-book-chapter-link {
                     padding-block: 3px;

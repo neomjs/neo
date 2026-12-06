@@ -43,6 +43,8 @@
 
     .neo-list-item {
         background-color: var(--neo-list-item-background-color);
+        border-block-end: var(--neo-list-item-border-bottom);
+        font-family     : var(--neo-list-item-font-family);
         padding         : var(--neo-list-item-padding);
         white-space     : nowrap;
 

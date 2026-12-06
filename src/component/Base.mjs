@@ -1,15 +1,15 @@
-import Abstract                                           from './Abstract.mjs';
-import ClassSystemUtil                                    from '../util/ClassSystem.mjs';
-import ComponentManager                                   from '../manager/Component.mjs';
-import KeyNavigation                                      from '../util/KeyNavigation.mjs';
-import Logger                                             from '../util/Logger.mjs';
-import NeoArray                                           from '../util/Array.mjs';
-import Rectangle                                          from '../util/Rectangle.mjs';
-import Style                                              from '../util/Style.mjs';
-import VDomUpdate                                         from '../manager/VDomUpdate.mjs';
-import VDomUtil                                           from '../util/VDom.mjs';
-import {isDescriptor}                                     from '../core/ConfigSymbols.mjs';
-import {isThemeClass, needsThemeScope, THEME_SCOPE_CLASS} from '../util/Theme.mjs';
+import Abstract                                                          from './Abstract.mjs';
+import ClassSystemUtil                                                   from '../util/ClassSystem.mjs';
+import ComponentManager                                                  from '../manager/Component.mjs';
+import KeyNavigation                                                     from '../util/KeyNavigation.mjs';
+import Logger                                                            from '../util/Logger.mjs';
+import NeoArray                                                          from '../util/Array.mjs';
+import Rectangle                                                         from '../util/Rectangle.mjs';
+import Style                                                             from '../util/Style.mjs';
+import VDomUpdate                                                        from '../manager/VDomUpdate.mjs';
+import VDomUtil                                                          from '../util/VDom.mjs';
+import {isDescriptor}                                                    from '../core/ConfigSymbols.mjs';
+import {getStartTheme, isThemeClass, needsThemeScope, THEME_SCOPE_CLASS} from '../util/Theme.mjs';
 
 const
     addUnits          = value => value == null ? value : isNaN(value) ? value : `${value}px`,
@@ -930,8 +930,7 @@ class Component extends Abstract {
                 let plugins = me.plugins || [];
 
                 plugins.push({
-                    module : module.default,
-                    appName: me.appName,
+                    module: module.default,
                     value
                 });
 
@@ -1918,7 +1917,7 @@ class Component extends Abstract {
 
     /**
      * @summary Returns the closest theme: this component's own, then the nearest ancestor's along
-     * the component chain, then the window's or app's default.
+     * the component chain, then the theme the window paints first (`Neo.util.Theme#getStartTheme`).
      *
      * The inherited theme travels as a config (`container.Base#afterSetTheme` propagates it), and a
      * child inside a themed scope carries no theme class of its own by design, so an explicitly
@@ -1948,7 +1947,7 @@ class Component extends Abstract {
             component = component.parent
         }
 
-        return (Neo.windowConfigs?.[me.windowId] || Neo.config).themes?.[0]
+        return getStartTheme(Neo.windowConfigs?.[me.windowId] || Neo.config)
     }
 
     /**

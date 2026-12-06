@@ -68,7 +68,8 @@ async function createGrid(store) {
     };
 
     await grid.headerToolbar.passSizeToBody();
-    grid.body.set({availableHeight: 360, containerWidth: 600});
+    grid.body.containerWidth  = 600;
+    grid.view.availableHeight = 360;
     await grid.timeout(50);
 
     return grid

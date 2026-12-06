@@ -15,6 +15,7 @@ test.describe('mobile article disclosures', () => {
         const sections = page.getByRole('button', {name: 'On this page', exact: true}),
               topics   = page.getByRole('button', {name: 'Browse topics', exact: true});
 
+        await expect(sections).toBeEnabled();
         await expect(sections).toHaveAttribute('aria-expanded', 'false');
         await sections.press('Enter');
         await expect(sections).toHaveAttribute('aria-expanded', 'true');
@@ -24,6 +25,7 @@ test.describe('mobile article disclosures', () => {
         await expect(sections).toHaveAttribute('aria-expanded', 'false');
         await expect(page.locator('.neo-app-content-sections-container')).not.toHaveClass(/\bneo-expanded\b/);
 
+        await expect(topics).toBeEnabled();
         await expect(topics).toHaveAttribute('aria-expanded', 'false');
         await topics.press('Space');
         await expect(topics).toHaveAttribute('aria-expanded', 'true');

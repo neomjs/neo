@@ -68,19 +68,32 @@ async function startThemeOf(context, href) {
 }
 
 test.describe('Examples catalog: an example opens on the catalog\'s theme', () => {
-    for (const [theme, width, height] of [['neo-theme-sophie-dark', 390, 844], [LIGHT, 1440, 900]]) {
-        test(`Copper Signal Desk opens in ${theme} at ${width}px`, async ({page, neuralLink, context}) => {
+    // `opens` defaults to the catalog's theme; a record with `launchThemes` opens in the one of the catalog's scheme
+    for (const [name, id, folder, theme, width, height, opens = theme] of [
+        ['Copper Signal Desk', 'copper-signal-desk', 'copperSignalDesk', 'neo-theme-sophie-dark',     390,  844],
+        ['Copper Signal Desk', 'copper-signal-desk', 'copperSignalDesk', LIGHT,                       1440, 900],
+        ['Middle Watch',       'middle-watch',       'middleWatch',      'neo-theme-mnemosyne-dark',  390,  844],
+        ['Middle Watch',       'middle-watch',       'middleWatch',      'neo-theme-mnemosyne-light', 1440, 900],
+        ['Middle Watch',       'middle-watch',       'middleWatch',      LIGHT,                       1440, 900],
+        ['Seed Library',       'seed-library',       'seedLibrary',      DARK,                        390,  844, 'neo-theme-vega-dark'],
+        ['Seed Library',       'seed-library',       'seedLibrary',      LIGHT,                       1440, 900, 'neo-theme-vega-light'],
+        ['Note G',             'note-g',             'noteG',            DARK,                        390,  844, 'neo-theme-ada-dark'],
+        ['Note G',             'note-g',             'noteG',            LIGHT,                       1440, 900, 'neo-theme-ada-light'],
+        ['Daybook',            'daybook',            'daybook',          DARK,                        390,  844, 'neo-theme-clio-dark'],
+        ['Daybook',            'daybook',            'daybook',          LIGHT,                       1440, 900, 'neo-theme-clio-light']
+    ]) {
+        test(`${name} opens in ${opens} at ${width}px`, async ({page, neuralLink, context}) => {
             await page.setViewportSize({width, height});
             await bootCatalog(page, neuralLink, theme);
             await page.goto(`${PORTAL}#/examples/apps`);
             await selectBuild(page, 'Dev mode');
 
-            const card = page.locator(`${CARDS} [data-record-id="copper-signal-desk"]`),
-                  link = card.getByRole('link', {name: 'Copper Signal Desk', exact: true});
+            const card = page.locator(`${CARDS} [data-record-id="${id}"]`),
+                  link = card.getByRole('link', {name, exact: true});
 
             await expect(card).toBeVisible();
-            await expect(link).toHaveAttribute('href', `https://neomjs.com/examples/theme/copperSignalDesk/index.html?theme=${theme}`);
-            expect(await startThemeOf(context, await link.getAttribute('href'))).toBe(theme)
+            await expect(link).toHaveAttribute('href', `https://neomjs.com/examples/theme/${folder}/index.html?theme=${opens}`);
+            expect(await startThemeOf(context, await link.getAttribute('href'))).toBe(opens)
         })
     }
 
@@ -520,10 +533,10 @@ test.describe('Examples with custom theme toggles (#21973)', () => {
               switcher = page.locator('.neo-configuration-header-toolbar .neo-themeswitcher');
 
         for (const [requested, initial, label, next, nextLabel] of [
-            [LIGHT, LIGHT, 'Neo Light', 'neo-theme-dark', 'Dark'],
-            ['neo-theme-light', 'neo-theme-light', 'Light', LIGHT, 'Neo Light'],
+            [LIGHT, LIGHT, 'Neo Light', 'neo-theme-dark', 'Classic Dark'],
+            ['neo-theme-light', 'neo-theme-light', 'Classic Light', LIGHT, 'Neo Light'],
             [DARK, DARK, 'Neo Dark', 'neo-theme-teal-alloy-light', 'Teal Alloy Light'],
-            [null, 'neo-theme-dark', 'Dark']
+            [null, 'neo-theme-dark', 'Classic Dark']
         ]) {
             await page.goto(requested ? `${url}?theme=${requested}` : url);
 

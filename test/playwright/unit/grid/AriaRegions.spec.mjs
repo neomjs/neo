@@ -74,7 +74,8 @@ async function createGrid(store) {
 async function renderRows(grid) {
     grid.mounted = true;
     await Promise.all(grid.headerWrapper.getToolbars().map(toolbar => toolbar.passSizeToBody()));
-    [grid.bodyStart, grid.body, grid.bodyEnd].filter(Boolean).forEach(body => body.set({availableHeight: 360, containerWidth: 700}));
+    [grid.bodyStart, grid.body, grid.bodyEnd].filter(Boolean).forEach(body => body.set({containerWidth: 700}));
+    grid.view.availableHeight = 360;
     await grid.timeout(50)
 }
 

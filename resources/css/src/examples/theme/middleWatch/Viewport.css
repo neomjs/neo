@@ -1,5 +1,5 @@
 .middle-watch {
-    background           : var(--neo-watch-background-color);
+    background           : var(--neo-watch-background);
     color                : var(--neo-watch-color);
     display              : grid;
     font-variant-numeric : tabular-nums;
@@ -50,8 +50,9 @@
         display    : flex;
         flex-wrap  : wrap;
         gap        : 6px 18px;
-        min-height : 60px;
-        padding    : 8px 20px;
+        min-height : 68px;
+        /* the desk's 16px, a pane's edge and its head's 18px: the title stands over the panes' text */
+        padding    : 10px 35px;
 
         .mw-mark {
             background-color: var(--neo-watch-mark-color);
@@ -61,18 +62,19 @@
         }
 
         .mw-title {
-            font-size     : 22px;
+            font-size     : 24px;
             letter-spacing: -.01em;
             line-height   : 1;
         }
 
         .mw-clock {
-            color      : var(--neo-watch-strong-color);
-            font-family: var(--neo-watch-display-font-family);
-            font-size  : 26px;
-            font-weight: 500;
-            line-height: 1;
-            margin-left: auto;
+            color         : var(--neo-watch-strong-color);
+            font-family   : var(--neo-watch-display-font-family);
+            font-size     : 30px;
+            font-weight   : 500;
+            letter-spacing: -.01em;
+            line-height   : 1;
+            margin-left   : auto;
         }
 
         .mw-relief {
@@ -82,6 +84,11 @@
 
         .neo-button {
             margin: 0;
+        }
+
+        /* The one bright point of the desk: a filter, so the ring the engine draws on a focused button stays */
+        .mw-handover {
+            filter: var(--neo-watch-action-filter);
         }
     }
 
@@ -102,22 +109,25 @@
         min-height        : 0;
     }
 
-    /* A pane at rest, and the one you are in */
+    /* A pane at rest, and the one you are in: the lit one stands in front, so its light falls on its neighbours */
     .mw-pane {
         background    : var(--neo-watch-pane-background-color);
         border        : 1px solid var(--neo-watch-pane-border-color);
         border-radius : var(--neo-watch-pane-border-radius);
+        box-shadow    : var(--neo-watch-pane-box-shadow);
         display       : flex;
         flex-direction: column;
         min-height    : 0;
         min-width     : 0;
         overflow      : hidden;
+        position      : relative;
+        transition    : border-color var(--neo-duration-base) var(--neo-ease-out), box-shadow var(--neo-duration-base) var(--neo-ease-out);
 
         &.mw-lit {
-            background         : var(--neo-watch-pane-background-color-lit);
-            border-inline-color: var(--neo-watch-pane-border-inline-color-lit);
-            border-radius      : var(--neo-watch-pane-border-radius-lit);
-            box-shadow         : var(--neo-watch-pane-box-shadow-lit);
+            background  : var(--neo-watch-pane-background-lit);
+            border-color: var(--neo-watch-pane-border-color-lit);
+            box-shadow  : var(--neo-watch-pane-box-shadow-lit);
+            z-index     : 1;
         }
     }
 
@@ -127,10 +137,10 @@
         display    : flex;
         flex       : none;
         gap        : 10px;
-        padding    : 14px 16px 10px;
+        padding    : 16px 18px 12px;
 
         h2 {
-            font-size  : 17px;
+            font-size  : 18px;
             line-height: 1.2;
             white-space: nowrap;
         }
@@ -148,6 +158,9 @@
 
     /* The open threads */
     .mw-threads {
+        /* Its rows are held by space: the column rules stay in the header */
+        --neo-grid-cell-border-right-color: transparent;
+
         flex      : 1;
         min-height: 0;
 
@@ -183,31 +196,38 @@
             color: var(--neo-watch-thread-color-tied);
         }
 
+        /* A check the clock has reached is due: its time leans and takes the warning's colour */
+        .mw-due .neo-grid-cell[data-field="nextCheck"] {
+            color     : var(--neo-watch-thread-color-due);
+            font-style: italic;
+        }
+
         .neo-grid-row.neo-selected .neo-grid-cell[data-field="label"] {
             box-shadow: inset 2px 0 0 var(--neo-watch-thread-marker-color-selected);
         }
 
         /* A header sits over its column's values: the two time columns read from the right */
-        .neo-grid-header-button:nth-child(n+3) {
-            justify-content: flex-end;
+        .neo-grid-header-button:nth-child(n+3) .neo-button-text {
+            margin-left: auto;
         }
     }
 
     /* The thread's record */
     .mw-record {
-        overflow-y: auto;
-        padding   : 18px 26px;
+        container-type: inline-size;
+        overflow-y    : auto;
+        padding       : 22px 30px 24px;
 
         .mw-record-title {
-            font-size     : 27px;
-            letter-spacing: -.015em;
-            line-height   : 1.2;
-            margin        : 6px 0 4px;
+            font-size     : 30px;
+            letter-spacing: -.018em;
+            line-height   : 1.15;
+            margin        : 8px 0 6px;
         }
 
         .mw-record-meta {
             color    : var(--neo-watch-muted-color);
-            font-size: 13.5px;
+            font-size: 14px;
         }
 
         .mw-form {
@@ -215,9 +235,9 @@
             background           : transparent;
             display              : grid;
             flex                 : none;
-            gap                  : 14px 18px;
+            gap                  : 16px 18px;
             grid-template-columns: repeat(3, minmax(0, 1fr));
-            padding-top          : 18px;
+            padding-top          : 22px;
 
             .neo-textfield {
                 margin: 0;
@@ -230,13 +250,43 @@
             flex                 : none;
             gap                  : 18px;
             grid-template-columns: minmax(0, 1fr) 268px;
-            padding-top          : 14px;
+            padding-top          : 16px;
 
             .mw-note {
                 margin: 0;
 
                 textarea {
-                    min-height: 88px;
+                    line-height: 1.5;
+                    min-height : 124px;
+                    padding    : 9px 12px;
+                }
+            }
+        }
+
+        /* A pane too narrow for three equal columns weights them by what they hold. The note and the readings
+           take the same tracks, so the three rows share their edges */
+        @container (max-width: 499px) {
+            .mw-form,
+            .mw-two {
+                grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.7fr);
+            }
+
+            .mw-two .mw-note {
+                grid-column: span 2;
+            }
+        }
+
+        /* Narrower still, the form has two columns and the note sits above the readings */
+        @container (max-width: 379px) {
+            .mw-form {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .mw-two {
+                grid-template-columns: minmax(0, 1fr);
+
+                .mw-note {
+                    grid-column: auto;
                 }
             }
         }
@@ -252,7 +302,7 @@
             background   : transparent;
             border       : 1px solid var(--neo-watch-field-border-color);
             border-radius: var(--neo-watch-field-border-radius);
-            height       : 104px;
+            height       : 124px;
             position     : relative;
         }
 
@@ -350,7 +400,7 @@
             display              : grid;
             gap                  : 0 8px;
             grid-template-columns: 52px minmax(0, 1fr) auto;
-            padding              : 6px 0;
+            padding              : 8px 0;
 
             &:first-child {
                 border-top-color: var(--neo-watch-rule-border-color);
@@ -392,11 +442,19 @@
             display: none;
         }
 
+        /* Four lanes in four hours fit the pane: no strip is needed */
+        .neo-grid-horizontal-scrollbar,
+        .neo-grid-vertical-scrollbar {
+            display: none;
+        }
+
         --neo-timeline-bar-background              : transparent;
         --neo-timeline-bar-border-color            : transparent;
         --neo-timeline-bar-border-color-hover      : transparent;
         --neo-timeline-bar-box-shadow              : none;
         --neo-timeline-bar-highlighted-border-color: transparent;
+        --neo-timeline-border-color                : transparent;
+        --neo-timeline-tick-border-color           : transparent;
 
         .neo-timeline-bar {
             cursor : pointer;
@@ -404,21 +462,29 @@
 
             &::before {
                 background   : var(--neo-watch-bar-background-color);
-                border-radius: 2px;
+                border-radius: 3px;
                 content      : '';
-                height       : 9px;
+                height       : 5px;
                 left         : 0;
                 position     : absolute;
                 right        : 0;
-                top          : calc(50% - 4.5px);
+                top          : calc(50% - 2.5px);
             }
 
             &.mw-bar-tied::before {
                 background: var(--neo-watch-bar-background-color-tied);
             }
 
+            /* A thread carried over was open before the watch began: it comes in out of the dark */
+            &.mw-bar-carried::before {
+                mask: linear-gradient(90deg, transparent, #000 34px);
+            }
+
             &.neo-timeline-bar-highlighted::before {
                 background: var(--neo-watch-bar-background-color-selected);
+                box-shadow: var(--neo-watch-bar-box-shadow-selected);
+                height    : 7px;
+                top       : calc(50% - 3.5px);
             }
 
             .neo-timeline-bar-label {
@@ -443,7 +509,7 @@
     /* Kept tonight */
     .mw-kept {
         flex     : none;
-        font-size: 13.5px;
+        font-size: 13px;
         margin   : 0;
         padding  : 0 16px;
 
@@ -506,6 +572,16 @@
     }
 }
 
+/* Between the phone's stack and the three columns the line of place takes its own row under the title, so the
+   clock and the action keep the first row by night and by day */
+@media (min-width: 761px) and (max-width: 1180px) {
+    .middle-watch .mw-header .mw-where {
+        flex-basis  : 100%;
+        order       : 1;
+        padding-left: 44px;
+    }
+}
+
 @media (max-width: 760px) {
     .middle-watch .mw-desk,
     .middle-watch .mw-side {
@@ -527,14 +603,6 @@
 
     .middle-watch .mw-record {
         padding: 16px;
-
-        .mw-form {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-
-        .mw-two {
-            grid-template-columns: minmax(0, 1fr);
-        }
     }
 
     .middle-watch .mw-header .mw-clock {

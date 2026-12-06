@@ -208,3 +208,48 @@ for (const working of [false, true]) test(`successor dates remain required beyon
         }
     } finally { chart.destroy(); tasks.destroy(); edges.destroy() }
 });
+
+test('manuallyScheduled tasks keep their dates during cascade and working-time reschedule while constraining successors', () => {
+    Neo.ns('Neo.main.addon.DragDrop', true);
+    Neo.main.addon.DragDrop = {setConfigs: async () => ({}), setDragProxyElement: async () => ({})};
+    const at    = day => `2026-11-${String(day).padStart(2, '0')}T00:00:00.000Z`;
+    const tasks = Neo.create(TaskStore, {data: [
+        {id: 'a', isLeaf: true, startDate: at(9),  endDate: at(10)},
+        {id: 'b', isLeaf: true, startDate: at(11), endDate: at(12), manuallyScheduled: true},
+        {id: 'c', isLeaf: true, startDate: at(12), endDate: at(13)}
+    ]});
+    const edges = Neo.create(DependencyStore, {data: [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'},
+        {id: 'bc', fromId: 'b', toId: 'c', type: 'FS'}
+    ]});
+    const chart = Neo.create(Gantt, {
+        appName        : 'GanttCascadeTest',
+        store          : tasks,
+        dependencyStore: edges,
+        timeAxis       : {timeZone: 'UTC', start: at(8), end: at(20), nonWorkingDays: [0, 6]}
+    });
+
+    try {
+        // AC-1: moving A past B leaves B in place and C stays at B's end
+        const resA = chart.moveTask('a', {startDate: at(12), endDate: at(13)});
+        expect(resA.cascaded).toEqual([]);
+        expect(tasks.get('b').startDate.toISOString()).toBe(at(11));
+        expect(tasks.get('b').endDate.toISOString()).toBe(at(12));
+        expect(tasks.get('c').startDate.toISOString()).toBe(at(12));
+        expect(tasks.get('c').endDate.toISOString()).toBe(at(13));
+
+        // AC-2: direct edit of B still cascades onward to C
+        const resB = chart.moveTask('b', {startDate: at(13), endDate: at(14)});
+        expect(resB.cascaded.map(item => item.record.id)).toEqual(['c']);
+        expect(tasks.get('c').startDate.toISOString()).toBe(at(14));
+        expect(tasks.get('c').endDate.toISOString()).toBe(at(15));
+
+        // AC-3: switching useWorkingTime on leaves B (placed on Saturday Nov 14) in place
+        chart.moveTask('b', {startDate: at(14), endDate: at(15)});
+        expect(tasks.get('b').startDate.toISOString()).toBe(at(14));
+        chart.useWorkingTime = true;
+        expect(tasks.get('b').startDate.toISOString()).toBe(at(14));
+        expect(tasks.get('b').endDate.toISOString()).toBe(at(15));
+        expect(tasks.get('c').startDate.toISOString()).toBe(at(16))
+    } finally { chart.destroy(); tasks.destroy(); edges.destroy() }
+});

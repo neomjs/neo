@@ -128,8 +128,8 @@
     --neo-color-background-canvas           : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-950));
     --neo-color-background-surface          : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-900));
     --neo-color-background-surface-raised   : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-800));
-    /* background: a field is cut into the wall */
-    --neo-color-background-field            : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-950));
+    /* background: a field is a well: at night cut into the wall, by day a shade of the paper */
+    --neo-color-background-field            : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
     --neo-color-background-inverse          : light-dark(var(--neo-palette-neutral-800), var(--neo-palette-neutral-100));
     --neo-color-background-scrim            : light-dark(var(--neo-palette-shade-4),     var(--neo-palette-shade-5));
     --neo-color-background-neutral-hover    : light-dark(var(--neo-palette-shade-1),     var(--neo-palette-tint-1));
@@ -180,6 +180,7 @@
     --neo-color-border-subtle               : light-dark(var(--neo-palette-shade-1),     var(--neo-palette-neutral-800));
     --neo-color-border-strong               : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-600));
     --neo-color-border-strong-hover         : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
+    --neo-color-border-repaired             : var(--neo-color-border-strong);
     --neo-color-border-accent               : light-dark(var(--neo-palette-accent-500),  var(--neo-palette-accent-300));
     --neo-color-border-accent-hover         : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-200));
     --neo-color-border-brand                : light-dark(var(--neo-palette-accent-500),  var(--neo-palette-accent-300));
@@ -262,12 +263,12 @@
     --neo-focus-ring-offset           : -2px; /* its readers are list and menu rows, which clip an outer ring */
     --neo-opacity-disabled            : 0.5;
 
-    /* ── Elevation: a soft shadow first. A floating layer adds its ring. ─────────────────────────────── */
+    /* ── Elevation: a contact shadow and a soft one. A floating layer adds its ring. ───────────────────── */
     --neo-elevation-0                 : none;
-    --neo-elevation-1                 : 0 1px 2px var(--neo-color-shadow);
-    --neo-elevation-2                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 4px 16px var(--neo-color-shadow);
-    --neo-elevation-3                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 12px 32px var(--neo-color-shadow);
-    --neo-elevation-4                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 16px 48px var(--neo-color-shadow-strong);
+    --neo-elevation-1                 : 0 1px 1px var(--neo-color-shadow), 0 3px 8px -2px var(--neo-color-shadow);
+    --neo-elevation-2                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 2px 4px var(--neo-color-shadow), 0 10px 24px -8px var(--neo-color-shadow-strong);
+    --neo-elevation-3                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 4px 8px var(--neo-color-shadow), 0 18px 40px -12px var(--neo-color-shadow-strong);
+    --neo-elevation-4                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 8px 16px var(--neo-color-shadow), 0 28px 64px -16px var(--neo-color-shadow-strong);
 
     /* ── Motion: one 200ms ease-out with no overshoot, and no stagger ─────────────────────────────────── */
     --neo-duration-fast               : 200ms;
