@@ -10,6 +10,7 @@ import {fileURLToPath}       from 'node:url';
 import {
     contentType,
     createFileServer,
+    DEV_RELOAD_PATH,
     isAllowedHost,
     listen,
     main,
@@ -705,4 +706,108 @@ test.describe('fileServer --record-gestures (#22869)', () => {
         expect(parseOptions(['node', SCRIPT, '--record-gestures', traceFile], {})).toMatchObject({gestureTraces: traceFile});
         expect(parseOptions(['node', SCRIPT], {})).not.toHaveProperty('gestureTraces')
     });
+});
+
+test.describe('fileServer auto-refresh (#23576)', () => {
+    const quiet = {onListening() {}, onRequest() {}};
+
+    let base, root, server;
+
+    test.beforeAll(async () => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-autorefresh-root-'));
+
+        fs.mkdirSync(path.join(root, 'apps/demo'), {recursive: true});
+        fs.writeFileSync(path.join(root, 'index.html'), '<!DOCTYPE html>\n<html><head><title>dev</title></head></html>');
+        fs.writeFileSync(path.join(root, 'apps/demo/app.css'), 'body { color: red; }\n');
+        fs.writeFileSync(path.join(root, 'apps/demo/Main.mjs'), 'export default {};\n');
+        fs.writeFileSync(path.join(root, 'plain.txt'), 'plain');
+
+        server = createFileServer({
+            root,
+            freshness  : quiet,
+            autoRefresh: {debounceMs: 25}
+        });
+        base = `http://localhost:${await listen(server, {port: 0, strict: true})}`
+    });
+
+    test.afterAll(() => {
+        server.closeAllConnections();
+        server.close();
+        fs.rmSync(root, {force: true, recursive: true})
+    });
+
+    test('parseOptions honors --no-auto-refresh and --auto-refresh, and main enables autoRefresh by default', async () => {
+        expect(parseOptions(['node', SCRIPT], {})).not.toHaveProperty('autoRefresh');
+        expect(parseOptions(['node', SCRIPT, '--no-auto-refresh'], {})).toMatchObject({autoRefresh: false});
+        expect(parseOptions(['node', SCRIPT, '--no-auto-refresh', '--auto-refresh'], {})).toMatchObject({autoRefresh: true});
+
+        const port   = await freePort(),
+              served = await main({argv: ['node', SCRIPT, '--port', String(port), '--no-open'], env: {}, root});
+
+        try {
+            const html = await (await fetch(`http://localhost:${port}/index.html`)).text();
+            expect(html).toContain('devReloadClient')
+        } finally {
+            served.close()
+        }
+    });
+
+    test('createFileServer leaves autoRefresh disabled by default', async () => {
+        const plain     = createFileServer({root, freshness: quiet}),
+              plainBase = `http://localhost:${await listen(plain, {port: 0, strict: true})}`;
+
+        try {
+            const html = await (await fetch(`${plainBase}/index.html`)).text();
+            expect(html).not.toContain('devReloadClient');
+            expect((await fetch(`${plainBase}${DEV_RELOAD_PATH}`)).status).toBe(404)
+        } finally {
+            plain.closeAllConnections();
+            plain.close()
+        }
+    });
+
+    test('injects devReloadClient into HTML pages and leaves static assets untouched', async () => {
+        const response = await fetch(`${base}/index.html`),
+              html     = await response.text();
+
+        expect(html.startsWith('<!DOCTYPE html><script>(function devReloadClient(')).toBe(true);
+        expect(html).toContain(`(${JSON.stringify({endpoint: DEV_RELOAD_PATH})})</script>`);
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(await (await fetch(`${base}/plain.txt`)).text()).toBe('plain')
+    });
+
+    test('streams css and reload SSE events when watched app files change', async () => {
+        const controller = new AbortController(),
+              response   = await fetch(`${base}${DEV_RELOAD_PATH}`, {signal: controller.signal});
+
+        expect(response.status).toBe(200);
+        expect(response.headers.get('content-type')).toContain('text/event-stream');
+
+        const reader  = response.body.getReader(),
+              decoder = new TextDecoder();
+
+        let buffer = '';
+        const readUntil = async predicate => {
+            const deadline = Date.now() + 5000;
+            while (!predicate(buffer)) {
+                if (Date.now() > deadline) throw new Error(`Timed out waiting for SSE data. Buffer: ${buffer}`);
+                const {done, value} = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, {stream: true})
+            }
+            return buffer
+        };
+
+        try {
+            await readUntil(text => text.includes(': connected\n\n'));
+
+            fs.writeFileSync(path.join(root, 'apps/demo/app.css'), 'body { color: blue; }\n');
+            await readUntil(text => text.includes('event: css\n'));
+
+            fs.writeFileSync(path.join(root, 'apps/demo/Main.mjs'), 'export default {v: 2};\n');
+            await readUntil(text => text.includes('event: reload\n'))
+        } finally {
+            controller.abort()
+        }
+    })
 });
