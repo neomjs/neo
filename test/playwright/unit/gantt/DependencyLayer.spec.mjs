@@ -3,10 +3,12 @@ import {setup}        from '../../setup.mjs';
 import Neo            from '../../../../src/Neo.mjs';
 import '../../../../src/core/_export.mjs';
 import '../../../../src/manager/Instance.mjs';
-import TimeAxis        from '../../../../src/timeline/TimeAxis.mjs';
 import DependencyLayer from '../../../../src/gantt/DependencyLayer.mjs';
 import DependencyStore from '../../../../src/gantt/DependencyStore.mjs';
+import RecordFactory   from '../../../../src/data/RecordFactory.mjs';
+import TaskModel       from '../../../../src/gantt/TaskModel.mjs';
 import TaskStore       from '../../../../src/gantt/TaskStore.mjs';
+import TimeAxis        from '../../../../src/timeline/TimeAxis.mjs';
 
 const appName = 'GanttDependencyLayerTest', epoch = Date.UTC(2026, 0, 1);
 setup({neoConfig: {unitTestMode: true, allowVdomUpdatesInTests: false},
@@ -259,6 +261,22 @@ test('uses insetInlineStart for axisLeft and honors negative RTL scrollLeft offs
 
         layer.scrollLeft = -841;
         expect(projections).toBe(1)
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('a link to a task with null dates draws nothing', () => {
+    const date  = x => new Date(epoch + x * 60_000);
+    const store = Neo.create(TaskStore, {data: [
+        {id: 'a', isLeaf: true, startDate: date(10), endDate: date(20)},
+        {id: 'b', isLeaf: true, startDate: null, endDate: null}
+    ]});
+    const links = Neo.create(DependencyStore, {data: [{id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, rowHeight: 24, timeAxis: axis, viewportWidth: 400, bufferPx: 0});
+    try {
+        expect(layer.project()).toEqual([])
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }
@@ -828,6 +846,122 @@ test('a distant successor leaves its source bar edge, clear of the compact link 
         store.data = [a, b, gap, c];
         links.removeAt(0);
         expect(layer.project()[0].d).toBe('M 100 20 L 112 20 L 112 40 L 88 40 L 88 140 L 100 140')
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('indexTerminals keeps non-endpoint rows raw on a lazy TaskStore while still clipping crossed raw terminals', () => {
+    const iso  = mins => new Date(epoch + mins * 60_000).toISOString();
+    const rows = Array.from({length: 256}, (_, i) => ({
+        id       : `row-${i}`,
+        title    : `Task ${i}`,
+        isLeaf   : true,
+        collapsed: false,
+        parentId : null,
+        startDate: i === 2 ? iso(10) : i === 3 ? iso(30) : i === 4 ? iso(20) : i === 230 ? iso(60) : iso(200),
+        endDate  : i === 2 ? iso(20) : i === 3 ? iso(40) : i === 4 ? iso(21) : i === 230 ? iso(80) : iso(220)
+    }));
+    const store = Neo.create(TaskStore, {autoInitRecords: false, initialChunkSize: 0, data: rows});
+    const links = Neo.create(DependencyStore, {data: [{id: 'near-far', fromId: 'row-2', toId: 'row-230', type: 'FS'}]});
+    const axis  = Neo.create(TimeAxis, {start: new Date(epoch), end: new Date(epoch + 400 * 60_000), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis,
+        dependencyCreation: true, viewportWidth: 400});
+
+    try {
+        let   [arrow] = layer.project();
+        const warm    = store.items.filter(row => RecordFactory.isRecord(row)).map(row => row.id);
+
+        // Only the two link endpoints hydrate; crossed raw row-3, row-4, and offscreen row-240 stay raw
+        expect(warm).toEqual(['row-2', 'row-230']);
+        expect(arrow.d).toBe('M 20 120 L 40 120 L 40 11064 L 60 11064');
+        // Raw row-3 finishes at x=40 on the vertical stem (y=168), so its dot is clipped out without hydrating row-3
+        expect(arrow.hit.d).toBe('M 31.5 120 L 40 120 L 40 161.5 M 40 174.5 L 40 11064 L 60 11064');
+
+        // Widening minBarWidthPx pushes raw narrow row-4 (20..21) into the hit band, still without hydrating it
+        layer.minBarWidthPx = 10;
+        [arrow] = layer.arrows;
+        expect(store.items.filter(row => RecordFactory.isRecord(row)).map(row => row.id)).toEqual(['row-2', 'row-230']);
+        expect(arrow.hit.d).toContain('M 40 174.5 L 40 209.5 M 40 222.5 L 40 11064')
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('predicate dependencyCreation hydrates only route-adjacent candidates and caches per-row decisions on a lazy TaskStore', () => {
+    const iso  = mins => new Date(epoch + mins * 60_000).toISOString();
+    const rows = Array.from({length: 256}, (_, i) => ({
+        id       : `row-${i}`,
+        title    : `Task ${i}`,
+        isLeaf   : true,
+        collapsed: false,
+        parentId : null,
+        startDate: i === 2 ? iso(10) : i === 3 ? iso(30) : i === 230 ? iso(60) : iso(300),
+        endDate  : i === 2 ? iso(20) : i === 3 ? iso(40) : i === 230 ? iso(80) : iso(320)
+    }));
+    const calls = new Map();
+    const store = Neo.create(TaskStore, {autoInitRecords: false, initialChunkSize: 0, data: rows});
+    const links = Neo.create(DependencyStore, {data: [{id: 'near-far', fromId: 'row-2', toId: 'row-230', type: 'FS'}]});
+    const axis  = Neo.create(TimeAxis, {start: new Date(epoch), end: new Date(epoch + 400 * 60_000), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis,
+        dependencyCreation: task => {
+            calls.set(task.id, (calls.get(task.id) || 0) + 1);
+            return task.id === 'row-2'
+        },
+        viewportWidth: 400});
+
+    try {
+        let   [arrow] = layer.project();
+        const warm    = store.items.filter(row => RecordFactory.isRecord(row)).map(row => row.id);
+
+        // Non-candidate offscreen rows stay raw and never trigger the predicate
+        expect(warm).not.toContain('row-240');
+        expect(warm.length).toBeLessThan(10);
+        expect(calls.has('row-240')).toBe(false);
+        // Only row-2 is admitted, so row-3's dot is NOT clipped
+        expect(arrow.hit.d).toBe('M 31.5 120 L 40 120 L 40 11064 L 60 11064');
+
+        // Repeated terminalBoxes lookup reuses cached predicate decisions
+        const row3CallsBefore = calls.get('row-3') || 0;
+        layer.terminalBoxes(arrow.d);
+        expect(calls.get('row-3') || 0).toBe(row3CallsBefore);
+
+        // Admitting row-3 clips its dot accurately
+        layer.dependencyCreation = task => task.id === 'row-2' || task.id === 'row-3';
+        [arrow] = layer.arrows;
+        expect(arrow.hit.d).toBe('M 31.5 120 L 40 120 L 40 161.5 M 40 174.5 L 40 11064 L 60 11064')
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('models with mapped terminal fields fall back to record hydration in indexTerminals', () => {
+    class MappedTerminalTaskModel extends TaskModel {
+        static config = {
+            className: 'Test.Unit.Gantt.MappedTerminalTaskModel',
+            fields   : [
+                ...TaskModel.config.fields.filter(f => f.name !== 'startDate' && f.name !== 'endDate'),
+                {name: 'startDate', type: 'Date', mapping: 'span.from'},
+                {name: 'endDate',   type: 'Date', mapping: 'span.to'}
+            ]
+        }
+    }
+    Neo.setupClass(MappedTerminalTaskModel);
+
+    const date  = mins => new Date(epoch + mins * 60_000);
+    const task  = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, span: {from: date(from), to: date(to)}});
+    const store = Neo.create(TaskStore, {autoInitRecords: false, initialChunkSize: 0, model: MappedTerminalTaskModel,
+        data: [task('a', 10, 20), task('m', 30, 40), task('b', 60, 80)]});
+    const links = Neo.create(DependencyStore, {data: [{id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis,
+        dependencyCreation: true, viewportWidth: 400});
+
+    try {
+        const [ab] = layer.project();
+        expect(ab.d).toBe('M 20 24 L 40 24 L 40 120 L 60 120');
+        // Mapped m row hydrates via fallback and its dot at x=40 is clipped cleanly
+        expect(ab.hit.d).toBe('M 31.5 24 L 40 24 L 40 65.5 M 40 78.5 L 40 120 L 60 120')
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }

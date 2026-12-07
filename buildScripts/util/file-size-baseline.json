@@ -5,7 +5,7 @@
     "src/component/Base.mjs": 1074,
     "src/dashboard/dock/Workspace.mjs": 1096,
     "src/data/Store.mjs": 1142,
-    "src/gantt/Container.mjs": 1075,
+    "src/gantt/Container.mjs": 1060,
     "src/grid/View.mjs": 1207,
     "src/main/DomAccess.mjs": 1109,
     "src/manager/DomEvent.mjs": 1058

@@ -59,6 +59,20 @@ test.describe('GalleryBook standalone host controller and catalog registration',
         }
     });
 
+    test('forwards optional page captions to the standalone book', () => {
+        controller = createController();
+        controller.getReference = () => null;
+        controller.applyLoadedEditionState = () => {};
+        controller.syncBookPage = (book, configs) => {
+            expect(configs.pages.map(page => page.caption)).toEqual(['A short caption.', ''])
+        };
+
+        controller.applyEdition({pages: [
+            {id: 'one', title: 'One', caption: 'A short caption.'},
+            {id: 'two', title: 'Two'}
+        ]}, 'http://localhost:8080/resources/gallery-books/example/edition.json', null)
+    });
+
     test('resolves launch hrefs against every active build root and falls back to public href', () => {
         controller = createController();
 
@@ -428,10 +442,10 @@ test.describe('GalleryBook standalone host controller and catalog registration',
         expect(entry.environments).toEqual(['Desktop', 'Mobile']);
         expect(entry.sourceUrl).toBe('examples/component/galleryBook');
         expect(entry.urls).toEqual({
-            devmode  : 'examples/component/galleryBook/index.html?edition=working-light',
-            dist_dev : 'dist/development/examples/component/galleryBook/index.html?edition=working-light',
-            dist_esm : 'dist/esm/examples/component/galleryBook/index.html?edition=working-light',
-            dist_prod: 'dist/production/examples/component/galleryBook/index.html?edition=working-light'
+            devmode  : 'examples/component/galleryBook/index.html?edition=engine-14-2',
+            dist_dev : 'dist/development/examples/component/galleryBook/index.html?edition=engine-14-2',
+            dist_esm : 'dist/esm/examples/component/galleryBook/index.html?edition=engine-14-2',
+            dist_prod: 'dist/production/examples/component/galleryBook/index.html?edition=engine-14-2'
         })
     })
 });

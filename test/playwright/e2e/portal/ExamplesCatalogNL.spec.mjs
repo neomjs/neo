@@ -25,14 +25,14 @@ import {
  * @summary The overview, its banded index, the group pages and the phone's sheet over the canonical catalog.
  */
 test.describe('Portal examples section', () => {
-    test('a phone opens Working Light from Gallery Book and restores Preview 01 cards on a direct reload', async ({page}) => {
+    test('a phone opens the release Gallery Book, visits Working Light and restores Preview 01 cards on reload', async ({page}) => {
         await page.setViewportSize({width: 390, height: 844});
         await page.goto(`${PORTAL}#/examples`);
         await expect(page.locator(`${FEATURED} .neo-list-item`).first()).toBeVisible();
 
-        const workingLight = page.locator(FEATURED).getByRole('link', {name: 'Gallery Book', exact: true}),
-              action       = page.locator('.portal-examples-edition-link'),
-              count        = groupSize('new-in-preview-01', 'dist_prod');
+        const releaseBook = page.locator(FEATURED).getByRole('link', {name: 'Gallery Book', exact: true}),
+              action      = page.locator('.portal-examples-edition-link'),
+              count       = groupSize('new-in-preview-01', 'dist_prod');
 
         await expect(page.locator('header.portal-examples-overview-intro > :first-child, .portal-examples-overview-intro header > :first-child')).toHaveRole('heading');
 
@@ -43,7 +43,10 @@ test.describe('Portal examples section', () => {
                 location: new URL(`/examples/component/galleryBook/index.html${search}`, page.url()).href
             }})
         });
-        const [reader] = await Promise.all([page.waitForEvent('popup'), workingLight.press('Enter')]);
+        const [reader] = await Promise.all([page.waitForEvent('popup'), releaseBook.press('Enter')]);
+        await expect(reader.locator('.neo-gallery-book').getByRole('heading', {name: 'Neo.mjs 14.2', exact: true})).toBeVisible();
+        await expect(reader.locator('.neo-gallery-book-example-subtitle')).toContainText('Application engine for front-end runtime');
+        await reader.getByRole('navigation', {name: 'Editions'}).getByRole('link', {name: 'Working Light'}).click();
         await expect(reader.locator('.neo-gallery-book').getByRole('heading', {name: 'Working Light', exact: true})).toBeVisible();
         await reader.close();
 

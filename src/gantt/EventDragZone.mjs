@@ -225,11 +225,26 @@ class GanttEventDragZone extends EventDragZone {
                 this.refreshLinkFeedback()
             })
         } else if (useProxy) {
-            let row    = this.owner.body.items.find(item => item.record === this.eventRecord),
-                source = row && VDom.find(row.vdom, this.dragElement.id)?.vdom;
-            if (!source) throw new Error('Gantt task preview requires the rendered bar');
-            this.dragProxyConfig = {...this.dragProxyConfig, cls:['neo-gantt', 'neo-gantt-task-proxy'],
-                vdom:this.buildTaskPreview(source)}
+            if (this._emptyTrackSeed) {
+                const seed  = this._emptyTrackSeed,
+                      axis  = this.axis,
+                      left  = axis.dateToOffset(seed.startDate),
+                      width = Math.max(1, axis.dateToOffset(seed.endDate) - left),
+                      title = String(this.eventRecord?.[this.owner.titleField] ?? '');
+                this.dragProxyConfig = {...this.dragProxyConfig, cls:['neo-gantt', 'neo-gantt-task-proxy'],
+                    vdom:this.buildTaskPreview({
+                        cls  : ['neo-timeline-bar'],
+                        style: {insetInlineStart: `${left}px`, width: `${width}px`},
+                        data : {},
+                        cn   : title ? [{cls: ['neo-timeline-bar-label'], text: title}] : []
+                    })}
+            } else {
+                let row    = this.owner.body.items.find(item => item.record === this.eventRecord),
+                    source = row && VDom.find(row.vdom, this.dragElement.id)?.vdom;
+                if (!source) throw new Error('Gantt task preview requires the rendered bar');
+                this.dragProxyConfig = {...this.dragProxyConfig, cls:['neo-gantt', 'neo-gantt-task-proxy'],
+                    vdom:this.buildTaskPreview(source)}
+            }
         }
         if (this.linkSource && terminal.rect) {
             this.owner.addCls('neo-gantt-link-drawing');

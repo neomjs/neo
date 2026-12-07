@@ -321,3 +321,19 @@ test('title-only batches skip planning and a leaf edit avoids unrelated roots', 
         expect(visits).toEqual([])
     } finally { store.destroy() }
 });
+
+test('a parent rollup with a task with null dates stays valid', () => {
+    const store = Neo.create(TaskStore, {rollupParents:true, data:[
+        {id:'p', isLeaf:false, startDate:'2026-01-01T00:00Z', endDate:'2026-01-02T00:00Z', percentDone:70},
+        {id:'a', parentId:'p', isLeaf:true, startDate:'2026-01-01T00:00Z', endDate:'2026-01-01T04:00Z', percentDone:50},
+        {id:'b', parentId:'p', isLeaf:true, startDate:null, endDate:null, percentDone:90}
+    ]});
+    try {
+        const parent = store.get('p');
+        expect(parent.startDate.toISOString()).toBe('2026-01-01T00:00:00.000Z');
+        expect(parent.endDate.toISOString()).toBe('2026-01-01T04:00:00.000Z');
+        expect(parent.percentDone).toBe(50);
+        expect(store.get('b').startDate).toBeNull();
+        expect(store.get('b').endDate).toBeNull()
+    } finally { store.destroy() }
+});
