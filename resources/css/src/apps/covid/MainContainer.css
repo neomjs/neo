@@ -1,4 +1,8 @@
 .covid-viewport {
+    .covid-summary-status {
+        padding: 0 10px 8px;
+    }
+
     .neo-table-row.neo-selected {
         .neo-table-cell {
             color: #2b2b2b !important;

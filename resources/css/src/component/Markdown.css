@@ -234,7 +234,7 @@
     .neo-markdown-gallery-book {
         margin-block: 1.25rem;
 
-        > .neo-gallery-book {
+        > .neo-gallery-book:not([data-book-fullscreen="true"]) {
             border       : 1px solid var(--neo-gallery-book-rule);
             border-radius: var(--neo-gallery-book-page-radius);
 

@@ -12,6 +12,7 @@ import Column             from './Column.mjs';
 import DependencyLayer    from './DependencyLayer.mjs';
 import DependencyStore    from './DependencyStore.mjs';
 import EventDragZone      from './EventDragZone.mjs';
+import TaskOperations     from './TaskOperations.mjs';
 import TaskStore          from './TaskStore.mjs';
 
 const GanttColumn = Column, GanttBody = Body,
@@ -146,9 +147,10 @@ class Container extends SchedulerContainer {
          * `keyboardLinkStart` replaces `{title}` with the source task's title; the lag texts replace `{lag}` with a
          * link's signed lag, and `dependencyLink`, a link's accessible name, `{from}` and `{to}` with its tasks'
          * titles. The dependency layer receives them when it is created.
-         * @member {Object} labels
+         * @member {Object} labels_
+         * @reactive
          */
-        labels: {
+        labels_: {
             [isDescriptor]: true,
             merge         : 'shallow',
             value         : {
@@ -162,7 +164,8 @@ class Container extends SchedulerContainer {
                 refusedDerivedPhase : 'This phase takes its dates and progress from its tasks.',
                 refusedStoreMismatch: 'The service does not match the current stores.',
                 ...AddColumn.defaultLabels,
-                ...BarTooltip.defaultLabels
+                ...BarTooltip.defaultLabels,
+                ...TaskOperations.defaultLabels
             }
         },
         /**
@@ -174,7 +177,7 @@ class Container extends SchedulerContainer {
         /**
          * @member {Neo.core.Base[]} mixins
          */
-        mixins: [AddColumn, BarTooltip],
+        mixins: [AddColumn, BarTooltip, TaskOperations],
         /**
          * Optional service borrowed from the application. It writes accepted edits into the same task and
          * dependency stores the chart displays. If supplied, its `store` and `dependencyStore` must be the
@@ -343,6 +346,7 @@ class Container extends SchedulerContainer {
         me.syncDependencyLayer();
         me.syncBarTooltip();
         me.syncAddColumnControl();
+        me.syncTaskContextMenu();
 
         // An endpoint armed by config arms again now that its row and the live region exist
         if (source) {
@@ -636,7 +640,11 @@ class Container extends SchedulerContainer {
      */
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
-        this.relayTimelineConfig('windowId', value, oldValue)
+        this.relayTimelineConfig('windowId', value, oldValue);
+        this.registerTaskContextMenuPreventDefault();
+        if (this.taskContextMenuInstance && !this.taskContextMenuInstance.isDestroyed) {
+            this.taskContextMenuInstance.windowId = value
+        }
     }
 
     /**
@@ -918,63 +926,6 @@ class Container extends SchedulerContainer {
     }
 
     /**
-     * @summary Collects task records across expanded and collapsed tree branches.
-     * @returns {Neo.data.Model[]}
-     */
-    collectAllTasks() {
-        let store   = this.store,
-            records = [];
-
-        if (!store) {
-            return records
-        }
-
-        let keyProp = store.keyProperty || 'id',
-            seen    = new Set(),
-            roots   = store.getChildren('root');
-
-        if (roots.length > 0) {
-            let rawNodes = [];
-
-            for (let root of roots) {
-                store.collectAllDescendants(root, rawNodes)
-            }
-
-            for (let node of rawNodes) {
-                let record = store.hydrateRecord(node),
-                    id     = record?.[keyProp];
-
-                if (record && id !== undefined && id !== null) {
-                    let key = String(id);
-                    if (!seen.has(key)) {
-                        seen.add(key);
-                        records.push(record)
-                    }
-                }
-            }
-        }
-
-        if (records.length === 0) {
-            let count = store.getCount();
-
-            for (let i = 0; i < count; i++) {
-                let record = store.getAt(i),
-                    id     = record?.[keyProp];
-
-                if (record && id !== undefined && id !== null) {
-                    let key = String(id);
-                    if (!seen.has(key)) {
-                        seen.add(key);
-                        records.push(record)
-                    }
-                }
-            }
-        }
-
-        return records
-    }
-
-    /**
      * @summary Uses one writer for timeline edits and retains service receipts.
      * @param {Neo.data.Model} record    The task being edited.
      * @param {Object}         changes   Changes keyed by their configured field names.
@@ -1044,6 +995,7 @@ class Container extends SchedulerContainer {
         this.#storeCleanups.forEach(fn => fn());
         this.#dependencyCleanups.forEach(fn => fn());
         this.destroyBarTooltip();
+        this.destroyTaskContextMenu();
         let cascade = this.cascade,
             deps    = this.dependencyStore,
             tasks   = this.store;
@@ -1223,8 +1175,8 @@ class Container extends SchedulerContainer {
      * @returns {Number} Milliseconds
      * @protected
      */
-    getMinimumTaskDuration({axis, record}) {
-        return record.milestone ? 0 : Math.max(1, this.minimumDuration || axis?.snapMinutes || 15) * MS_PER_MINUTE
+    getMinimumTaskDuration({axis, isMilestone, record}) {
+        return (isMilestone ?? record.milestone) ? 0 : Math.max(1, this.minimumDuration || axis?.snapMinutes || 15) * MS_PER_MINUTE
     }
 
     /**
@@ -1418,6 +1370,7 @@ class Container extends SchedulerContainer {
      */
     onBarKeyDown(data={}) {
         if (data.key === 'Escape') this.keyboardLinkSource = null;
+        if (this.onTaskContextMenuKeyDown(data)) return;
         if (!this.dependencyCreation || data.altKey || data.ctrlKey || data.metaKey || data.key?.toLowerCase() !== 'l') {
             return super.onBarKeyDown(data)
         }
@@ -1790,8 +1743,14 @@ class Container extends SchedulerContainer {
             return null
         }
 
-        let isMilestone = Boolean(record.milestone),
-            request     = {
+        let targetMilestone = changes.fields?.milestone !== undefined
+                ? Boolean(changes.fields.milestone)
+                : changes.milestone !== undefined
+                    ? Boolean(changes.milestone)
+                    : Boolean(record.milestone),
+            milestoneFlip   = targetMilestone !== Boolean(record.milestone),
+            isMilestone     = targetMilestone,
+            request         = {
                 axis,
                 hasEndInput,
                 hasStartInput,
@@ -1799,20 +1758,33 @@ class Container extends SchedulerContainer {
                 isMilestone,
                 isStartResize: meta.resizeEdge === 'start' || (hasStartInput && !hasEndInput && meta.source === 'resize'),
                 meta,
-                minMs        : me.getMinimumTaskDuration({axis, record}),
+                minMs        : me.getMinimumTaskDuration({axis, isMilestone, record}),
                 prevSpan,
                 record,
                 useWorking
             },
-            span        = [startMs, endMs];
+            span            = [startMs, endMs];
 
-        if (isMilestone && (meta.resizeEdge === 'start' || meta.resizeEdge === 'end' || meta.source === 'resize')) {
+        if (isMilestone && !milestoneFlip && (meta.resizeEdge === 'start' || meta.resizeEdge === 'end' || meta.source === 'resize')) {
             return [...prevSpan]
         }
 
-        if (hasStartInput || hasEndInput) {
-            if (isMilestone && hasStartInput !== hasEndInput) {
-                span = hasStartInput ? [startMs, startMs] : [endMs, endMs]
+        if (milestoneFlip) {
+            if (isMilestone && !hasEndInput) {
+                endMs = startMs;
+                span  = [startMs, startMs]
+            } else if (!isMilestone && !hasEndInput && endMs === startMs) {
+                let defaultMs = Math.max(request.minMs, useWorking ? 8 * MS_PER_HOUR : MS_PER_DAY);
+                endMs = useWorking ? axis.addWorkingMs(startMs, defaultMs).getTime() : (startMs + defaultMs);
+                span  = [startMs, endMs];
+                request.hasEndInput = true;
+                request.isEndResize = false
+            }
+        }
+
+        if (hasStartInput || hasEndInput || milestoneFlip) {
+            if (isMilestone && (hasStartInput !== hasEndInput || !hasEndInput)) {
+                span = hasStartInput || !hasEndInput ? [startMs, startMs] : [endMs, endMs]
             }
 
             if (useWorking) {

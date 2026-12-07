@@ -669,6 +669,7 @@ class Markdown extends Component {
                 .filter(page => page && typeof page.id === 'string' && page.id)
                 .map(page => ({
                     alt     : page.alt || page.title || '',
+                    caption : page.caption || '',
                     href    : this.resolveGalleryBookPageHref(page),
                     id      : page.id,
                     image   : resolveAsset(page.image),
@@ -734,10 +735,11 @@ class Markdown extends Component {
                     ...(data.chapters?.length ? {chapters: data.chapters.map(chapter => ({...chapter}))} : {}),
                     cover         : {...data.cover},
                     ...(data.coverStyle ? {coverStyle: data.coverStyle} : {}),
-                    module        : GalleryBookClass,
-                    pages         : data.pages.map(page => ({...page})),
+                    enableFullscreen: true,
+                    module          : GalleryBookClass,
+                    pages           : data.pages.map(page => ({...page})),
                     parentId,
-                    standaloneHref: standaloneHref || null
+                    standaloneHref  : standaloneHref || null
                 }, fallbackId)
             }
         }))

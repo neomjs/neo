@@ -16,6 +16,7 @@ import {extractFrontmatterDateOnly, getChangedGitPaths, getGitPath} from '../doc
 import {getSeoJson}                                                 from '../docs/seo/seoJson.mjs';
 import {getEngineReleaseNotesRoot}                                  from '../util/contentRoot.mjs';
 import {stampReleaseSeoSources}                                     from './releaseNoteFrontmatter.mjs';
+import {getReleaseBookProblems}                                     from './releaseBook.mjs';
 
 const
     root             = path.resolve(),
@@ -29,6 +30,10 @@ const
     releaseDate      = releaseNote && extractFrontmatterDateOnly(releaseNote, ['publishedAt']);
 
 if (releaseNotePath && !releaseDate) throw new Error(`Missing publishedAt in ${releaseNotePath}`);
+if (releaseNotePath) {
+    const problems = getReleaseBookProblems(releaseNote, packageJson.version, root);
+    if (problems.length) throw new Error(`Release book is not ready:\n  - ${problems.join('\n  - ')}`)
+}
 
 let startDate     = new Date(),
     configPath    = path.join(root, 'src/DefaultConfig.mjs'),

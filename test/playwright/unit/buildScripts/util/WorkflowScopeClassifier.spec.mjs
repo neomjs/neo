@@ -1191,17 +1191,18 @@ test.describe('Tests scope classifier — the e2e engine tier predicate', () => 
         }
     });
 
-    test('a new reader of the claim, standing or guidance helper requires a browser reachability check', () => {
-        // Standing and guidance import claim rules; all three are read only by contributor workflows and unit tests.
-        // Include guidance in the search so a future browser consumer of it reopens this boundary too.
-        const readers = execFileSync('git', ['grep', '--untracked', '-Il', '-E', 'claimResponse|contributorStanding|claimGuidance', '--',
+    test('a new reader of the claim, standing, guidance or expiry helper requires a browser reachability check', () => {
+        // Standing, guidance and expiry import claim rules; all four are read only by contributor workflows and unit tests.
+        // Include guidance and expiry in the search so a future browser consumer of them reopens this boundary too.
+        const readers = execFileSync('git', ['grep', '--untracked', '-Il', '-E', 'claimResponse|contributorStanding|claimGuidance|claimExpiry', '--',
             '*.mjs', '*.cjs', '*.js', '*.ts', '*.html', 'package.json', '*.sh', '.github/actions', '.github/workflows/test.yml',
             ':!test/playwright/unit'], {cwd: repoRoot, encoding: 'utf8'}).trim().split('\n');
 
         expect(readers).toContain('buildScripts/util/contributorStanding.mjs');
         expect(readers).toContain('buildScripts/util/claimGuidance.mjs');
+        expect(readers).toContain('buildScripts/util/claimExpiry.mjs');
         expect(readers.filter(file => !['buildScripts/util/claimResponse.mjs', 'buildScripts/util/contributorStanding.mjs',
-            'buildScripts/util/claimGuidance.mjs'].includes(file)),
+            'buildScripts/util/claimGuidance.mjs', 'buildScripts/util/claimExpiry.mjs'].includes(file)),
             'check the new reader against the Engine browser launch chain').toEqual([]);
     });
 

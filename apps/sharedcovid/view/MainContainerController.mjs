@@ -142,6 +142,7 @@ class MainContainerController extends ComponentController {
             vdom;
 
         me.summaryData = data;
+        me.getStateProvider().setData('summaryTimedOut', false);
 
         container.items[0].vdom.cn[1].text = Util.formatNumber({value: data.cases});
         container.items[1].vdom.cn[1].text = Util.formatNumber({value: data.active});
@@ -265,7 +266,7 @@ class MainContainerController extends ComponentController {
             });
 
         me.timeout(2000).then(() => {
-            if (!me.summaryData) {
+            if (!me.isDestroyed && !me.summaryData) {
                 me.onLoadSummaryDataFail()
             }
         })
@@ -506,24 +507,10 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     *
+     * @summary Shows the summary timeout notice independently of the lazy country table.
      */
     onLoadSummaryDataFail() {
-        const table = this.getReference('table');
-
-        table.vdom.cn[0].cn[1].cn.push({
-            cls  : ['neo-box-label', 'neo-label'],
-            style: {margin: '20px'},
-
-            html: [
-                'Summary data did not arrive after 2s.</br>',
-                'Please double-check if the API is offline:</br></br>',
-                '<a target="_blank" href="https://disease.sh/all">NovelCOVID/API all endpoint</a></br></br>',
-                'and if so please try again later.'
-            ].join('')
-        });
-
-        table.update()
+        this.getStateProvider().setData('summaryTimedOut', true)
     }
 
     /**

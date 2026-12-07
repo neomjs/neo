@@ -47,7 +47,7 @@ export const BADGES_SINCE = '2019-11-01T00:00:00Z';
  * @member {Object} INVITATIONS
  */
 export const INVITATIONS = Object.freeze({
-    engine: '**See it run:** the engine you changed runs live in the browser: https://neomjs.com/examples',
+    engine: 'You can explore the [live examples](https://neomjs.com/examples) or build an app of your own. Run `npx neo-app@latest` in a separate folder. Your new workspace includes [coding-agent skills and Neural Link setup](https://github.com/neomjs/create-app#coding-agents) for inspecting the running app.',
     skills: "**Take it with you:** the working rules this repository's agents load are public and install into any repository: https://github.com/neomjs/neo-agent-skills"
 });
 
@@ -344,7 +344,7 @@ export function nextIssues({closedLabels = [], candidates = [], seed = ''}) {
 
 /**
  * @summary The invitation for a pull request that changed `paths` in the repository at `repoUrl`: the Engine's own
- * paths invite its author to see the engine run; anything else, a sibling repository's app included, to take the
+ * paths invite its author to explore the examples or build an app; anything else, a sibling repository's app included, to take the
  * agents' working rules along.
  * @param {String[]} [paths=[]]
  * @param {String}   [repoUrl=ENGINE_REPO] e.g. `https://github.com/neomjs/neo-agent-institution`

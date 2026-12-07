@@ -42,11 +42,11 @@ test.describe('Portal examples builds, card layout and live launch', () => {
         ]) {
             await selectBuild(page, label);
             await expect(page.locator('.portal-examples-overview:visible').getByRole('link', {name: 'Open Gallery Book'}))
-                .toHaveAttribute('href', `https://neomjs.com/${prefix}examples/component/galleryBook/index.html?edition=working-light&${THEME.slice(1)}`);
+                .toHaveAttribute('href', `https://neomjs.com/${prefix}examples/component/galleryBook/index.html?edition=engine-14-2&${THEME.slice(1)}`);
             await expect(page.locator('.portal-examples-overview:visible').getByRole('link', {name: 'Open Workstation'}))
                 .toHaveAttribute('href', `https://neomjs.com/${prefix}apps/workstation/index.html${THEME}`);
             await expect(page.locator(FEATURED).getByRole('link', {name: 'Gallery Book', exact: true}))
-                .toHaveAttribute('href', `https://neomjs.com/${prefix}examples/component/galleryBook/index.html?edition=working-light&${THEME.slice(1)}`);
+                .toHaveAttribute('href', `https://neomjs.com/${prefix}examples/component/galleryBook/index.html?edition=engine-14-2&${THEME.slice(1)}`);
 
             await openGroup(page, 'Grid & Table');
             await expect(page.locator(CARDS).getByRole('link', {name: 'TreeGrid - Big Data', exact: true}))
