@@ -405,6 +405,7 @@
  "Neo.gantt.HeaderMenu": "Neo.grid.header.Menu",
  "Neo.gantt.TaskModel": "Neo.data.TreeModel",
  "Neo.gantt.TaskStore": "Neo.data.TreeStore",
+ "Neo.gantt.plugin.CellEditing": "Neo.grid.plugin.CellEditing",
  "Neo.grid.Body": "Neo.component.Base",
  "Neo.grid.Columns": "Neo.collection.Base",
  "Neo.grid.Container": "Neo.container.Base",

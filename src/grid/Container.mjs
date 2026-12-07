@@ -533,7 +533,7 @@ class GridContainer extends BaseContainer {
         if (plugin) {
             oldValue !== undefined && (plugin.disabled = !value)
         } else if (value) {
-            me.cellEditingReady = import('./plugin/CellEditing.mjs').then(module => {
+            me.cellEditingReady = me.importCellEditing().then(module => {
                 let {appName} = me,
                     plugins   = me.plugins || [],
                     // Enabling twice before the first import settles queues a continuation each. A lookup made
@@ -1480,6 +1480,16 @@ class GridContainer extends BaseContainer {
             appName  : me.appName, contentSizedRows: me.contentSizedRows, flex: 1, gridContainer: me,
             isLoading: me.isLoading, theme: me.theme, windowId: me.windowId
         }
+    }
+
+    /**
+     * @summary Loads the plugin `cellEditing` creates. A grid whose edits write elsewhere loads a subclass of
+     * {@link Neo.grid.plugin.CellEditing} here, which keeps its ntype.
+     * @returns {Promise<Object>} the plugin's module
+     * @protected
+     */
+    importCellEditing() {
+        return import('./plugin/CellEditing.mjs')
     }
 
     /**

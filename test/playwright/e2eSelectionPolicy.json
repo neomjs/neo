@@ -210,6 +210,7 @@
         "gantt/BasicNL.spec.mjs",
         "gantt/BigDataNL.spec.mjs",
         "gantt/CascadeNL.spec.mjs",
+        "gantt/CellEditingNL.spec.mjs",
         "gantt/StripedRowsNL.spec.mjs",
         "gantt/TaskTreeNL.spec.mjs",
         "gantt/UnscheduledDragCreateNL.spec.mjs",
