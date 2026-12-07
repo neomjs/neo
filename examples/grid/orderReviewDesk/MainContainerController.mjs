@@ -11,8 +11,9 @@ const currencyFormatter = new Intl.NumberFormat('en-US', {
 const integerFormatter = new Intl.NumberFormat('en-US');
 
 /**
- * @summary Coordinates deterministic seed loading, `Exceptions only` filtering, deep-row buffered jumps, O(1) live
- * exception counting across `100,000` local orders, and theme switching for the Order Review Desk.
+ * @summary Coordinates deterministic seed loading, `Exceptions only` filtering behind shareable `#/all` and
+ * `#/exceptions` addresses, deep-row buffered jumps, O(1) live exception counting across `100,000` local orders, and
+ * theme switching for the Order Review Desk.
  * @class Neo.examples.grid.orderReviewDesk.MainContainerController
  * @extends Neo.controller.Component
  */
@@ -22,7 +23,18 @@ class MainContainerController extends ComponentController {
          * @member {String} className='Neo.examples.grid.orderReviewDesk.MainContainerController'
          * @protected
          */
-        className: 'Neo.examples.grid.orderReviewDesk.MainContainerController'
+        className: 'Neo.examples.grid.orderReviewDesk.MainContainerController',
+        /**
+         * Each filter choice owns a hash route, so a copied address opens the same queue and Back, Forward and Reload
+         * agree with the buttons. A plain or unrecognized address opens All orders. The route carries only the queue
+         * choice: no order data, no edits, and the `?theme=` query stays as it is.
+         * @member {Object} routes
+         */
+        routes: {
+            '/all'       : 'onAllOrdersRoute',
+            '/exceptions': 'onExceptionsOnlyRoute',
+            default      : 'onAllOrdersRoute'
+        }
     }
 
     /**
@@ -106,10 +118,17 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @summary Shows all `100,000` local orders in the grid.
+     * @summary Moves the address to `#/all`; the route handler shows all `100,000` local orders.
      */
     onAllOrdersClick() {
-        this.setExceptionsOnly(false)
+        this.setFilterRoute('/all')
+    }
+
+    /**
+     * @summary Shows all `100,000` local orders for `#/all`, a plain address or an unrecognized route.
+     */
+    onAllOrdersRoute() {
+        this.showQueue(false)
     }
 
     /**
@@ -133,10 +152,17 @@ class MainContainerController extends ComponentController {
     }
 
     /**
-     * @summary Filters the grid down to rows where `hasException === true`.
+     * @summary Moves the address to `#/exceptions`; the route handler filters the grid to the exception queue.
      */
     onExceptionsOnlyClick() {
-        this.setExceptionsOnly(true)
+        this.setFilterRoute('/exceptions')
+    }
+
+    /**
+     * @summary Filters the grid down to rows where `hasException === true` for `#/exceptions`.
+     */
+    onExceptionsOnlyRoute() {
+        this.showQueue(true)
     }
 
     /**
@@ -152,7 +178,9 @@ class MainContainerController extends ComponentController {
 
         // If `Exceptions only` is active and ORD-099985 was already repaired, switch back to All Orders so it is reachable
         if (stateProvider.getData('exceptionsOnly') && !me.exceptionKeys.has(targetOrderId)) {
-            me.setExceptionsOnly(false)
+            me.setExceptionsOnly(false);
+            // Keep the address in step without a new history entry; the queue already matches it
+            Neo.Main.setRoute({replace: true, value: '/all', windowId: me.windowId})
         }
 
         let record   = store.get(targetOrderId),
@@ -284,6 +312,25 @@ class MainContainerController extends ComponentController {
                     : '0 exceptions remain across 100,000 local orders.')
                 : `Showing all ${integerFormatter.format(store.count)} local orders (${remaining} ${remaining === 1 ? 'exception' : 'exceptions'} remaining).`
         })
+    }
+
+    /**
+     * @summary Pushes a filter route. Choosing the queue already in the address changes nothing.
+     * @param {String} value `'/all'` or `'/exceptions'`
+     */
+    setFilterRoute(value) {
+        Neo.Main.setRoute({value, windowId: this.windowId})
+    }
+
+    /**
+     * @summary Applies a filter route unless the desk already shows that queue, so a route that only catches the
+     * address up (deep jump) keeps the current receipt.
+     * @param {Boolean} exceptionsOnly
+     */
+    showQueue(exceptionsOnly) {
+        if (this.getStateProvider().getData('exceptionsOnly') !== exceptionsOnly) {
+            this.setExceptionsOnly(exceptionsOnly)
+        }
     }
 
     /**
