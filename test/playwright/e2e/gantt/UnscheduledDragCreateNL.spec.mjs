@@ -25,10 +25,25 @@ test('dragging an unscheduled Gantt row schedules the task via Neural Link', asy
     const box = await track.boundingBox();
     expect(box).toBeTruthy();
 
-    const y = box.y + box.height / 2;
+    const y       = box.y + box.height / 2;
+    const preview = page.locator('.neo-dragproxy');
     await page.mouse.move(box.x + 96, y);
     await page.mouse.down();
+    await expect(preview).toBeVisible();
+    const firstBox = await preview.boundingBox();
+    expect(firstBox).toBeTruthy();
+    await expect.poll(async () => {
+        const task = await app.callMethod(gantt.id, 'resolveTaskRecord', ['shed']);
+        return task?.startDate == null && task?.endDate == null;
+    }).toBe(true);
     await page.mouse.move(box.x + 168, y, {steps: 12});
+    const secondBox = await preview.boundingBox();
+    expect(secondBox).toBeTruthy();
+    expect(secondBox.width !== firstBox.width || secondBox.x !== firstBox.x).toBe(true);
+    await expect.poll(async () => {
+        const task = await app.callMethod(gantt.id, 'resolveTaskRecord', ['shed']);
+        return task?.startDate == null && task?.endDate == null;
+    }).toBe(true);
     await page.mouse.up();
 
     // Expected dates from the example time axis at the drag offsets (not invented px/ISO).
