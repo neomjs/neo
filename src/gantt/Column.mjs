@@ -71,6 +71,7 @@ class Column extends TimelineColumn {
             ]
         }
         if (!grid) return node;
+        if (grid.taskContextMenu !== false) node.cls.push('neo-gantt-task-context-target');
         if (grid.eventDragZone?.taskPreviewRecord === record) node.cls.push('neo-gantt-task-source');
         if (grid.eventDragZone?.linkTarget === record) node.cls.push('neo-gantt-link-target');
         if (grid.canLinkTasks(context.record)) {

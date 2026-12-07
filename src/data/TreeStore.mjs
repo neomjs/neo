@@ -486,7 +486,7 @@ class TreeStore extends Store {
 
         let key = me.getKey(node);
 
-        if (me.singleExpand && node.parentId) {
+        if (me.singleExpand && node.parentId != null && node.parentId !== '') {
             let siblings = me.#childrenMap.get(node.parentId) || [];
             for (let i = 0, len = siblings.length; i < len; i++) {
                 let sibling = siblings[i];
@@ -892,7 +892,7 @@ class TreeStore extends Store {
      */
     getInsertIndexForNode(node) {
         let me       = this,
-            parentId = node.parentId || 'root',
+            parentId = me.normalizeParentKey(node.parentId),
             siblings = me.#childrenMap.get(parentId);
 
         if (!siblings) return -1;
@@ -970,7 +970,7 @@ class TreeStore extends Store {
             me.#allRecordsMap.set(key, record);
 
             // Heal the children map to keep structural references consistent
-            const parentId = item.parentId || 'root';
+            const parentId = me.normalizeParentKey(item.parentId);
             const siblings = me.#childrenMap.get(parentId);
 
             if (siblings) {
@@ -1143,7 +1143,7 @@ class TreeStore extends Store {
                 for (i = 0, len = toRemoveArray.length; i < len; i++) {
                     node = me.isItem(toRemoveArray[i]) ? toRemoveArray[i] : me.get(toRemoveArray[i]);
                     if (node) {
-                        parentId = node.parentId || 'root';
+                        parentId = me.normalizeParentKey(node.parentId);
                         affectedParents.add(parentId);
 
                         let siblings = me.#childrenMap.get(parentId);
@@ -1195,13 +1195,13 @@ class TreeStore extends Store {
                     let data             = items[i];
                     key                  = me.getKey(data);
                     let existing         = me.#allRecordsMap.get(key),
-                        oldParent        = existing ? (existing.parentId || 'root') : null,
+                        oldParent        = existing ? me.normalizeParentKey(existing.parentId) : null,
                         oldCollapsed     = existing ? existing.collapsed : null,
                         wasVisible       = Boolean(existing && me.map?.has(key)),
                         oldVisible       = wasVisible ? me.map.get(key) : null,
                         isHydratedUpdate = Boolean(existing && data !== existing && RecordFactory.isRecord(existing) && !RecordFactory.isRecord(data));
 
-                    parentId = data.parentId !== undefined ? (data.parentId || 'root') : (oldParent || 'root');
+                    parentId = data.parentId !== undefined ? me.normalizeParentKey(data.parentId) : (oldParent ?? 'root');
 
                     if (parentId !== 'root' && !me.#allRecordsMap.has(parentId)) {
                         parentId = me.getCanonicalKey(parentId) ?? parentId;
@@ -1225,7 +1225,7 @@ class TreeStore extends Store {
                         hydratedUpdates.push(existing);
                         affectedParents.add(parentId)
                     } else {
-                        if (data.parentId === undefined && oldParent && oldParent !== 'root') {
+                        if (data.parentId === undefined && oldParent != null && oldParent !== 'root') {
                             data.parentId = oldParent
                         }
 

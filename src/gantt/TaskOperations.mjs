@@ -76,6 +76,11 @@ class TaskOperations extends Base {
             return {status: 'refused', reason: 'no-store'}
         }
 
+        let mismatch = me.refuseScheduleMismatch();
+        if (mismatch) {
+            return mismatch
+        }
+
         let {afterId, beforeId, index, parentId, ...fields} = input || {},
             anchorAfter                                     = afterId  != null ? me.resolveTaskRecord(afterId)  : null,
             anchorBefore                                    = beforeId != null ? me.resolveTaskRecord(beforeId) : null;
@@ -88,7 +93,7 @@ class TaskOperations extends Base {
             }
         }
 
-        let resolvedParent = parentId == null || parentId === '' ? 'root' : parentId,
+        let resolvedParent = store.normalizeParentKey(parentId),
             parentRecord   = resolvedParent === 'root' ? null : me.resolveTaskRecord(resolvedParent);
 
         if (resolvedParent !== 'root' && !parentRecord) {
@@ -106,6 +111,8 @@ class TaskOperations extends Base {
 
         if (data[keyProp] == null) {
             data[keyProp] = me.nextGeneratedTaskId()
+        } else if (store.getRow(data[keyProp])) {
+            return {status: 'refused', reason: 'duplicate-task'}
         }
 
         if (data[titleField] === undefined) {
@@ -183,8 +190,11 @@ class TaskOperations extends Base {
      * @protected
      */
     afterSetTaskContextMenu(value, oldValue) {
-        if (oldValue !== undefined && this.isConstructed) {
-            this.syncTaskContextMenu()
+        let me = this;
+
+        if (oldValue !== undefined && me.isConstructed) {
+            me.syncTaskContextMenu();
+            me.view?.getMountedRows().forEach(row => row.record && row.createVdom())
         }
     }
 
@@ -218,7 +228,7 @@ class TaskOperations extends Base {
         }
 
         let key      = me.store.getKey(record),
-            siblings = me.store.getRawChildren(record.parentId || 'root'),
+            siblings = me.store.getRawChildren(me.store.normalizeParentKey(record.parentId)),
             index    = siblings.findIndex(item => me.store.getKey(item) === key);
 
         return index > 0
@@ -233,7 +243,7 @@ class TaskOperations extends Base {
         let me     = this,
             record = me.resolveTaskRecord(taskIdOrRecord);
 
-        return Boolean(record && record.parentId != null && record.parentId !== 'root' && me.store.getRow(record.parentId))
+        return Boolean(record && record.parentId != null && record.parentId !== '' && record.parentId !== 'root' && me.store.getRow(record.parentId))
     }
 
     /**
@@ -352,8 +362,14 @@ class TaskOperations extends Base {
      * @returns {Object} Receipt `{status: 'committed'|'refused'|'unchanged'|'pending', ...}`
      */
     convertTaskToMilestone(taskIdOrRecord, milestone, meta={}) {
-        let me     = this,
-            record = me.resolveTaskRecord(taskIdOrRecord);
+        let me       = this,
+            mismatch = me.refuseScheduleMismatch();
+
+        if (mismatch) {
+            return mismatch
+        }
+
+        let record = me.resolveTaskRecord(taskIdOrRecord);
 
         if (!record) {
             return {status: 'refused', reason: 'unknown-task'}
@@ -401,9 +417,15 @@ class TaskOperations extends Base {
      * @returns {Object} Receipt `{status: 'committed'|'refused', ...}`
      */
     deleteTask(taskIdOrRecord, meta={}) {
-        let me     = this,
-            store  = me.store,
-            record = me.resolveTaskRecord(taskIdOrRecord);
+        let me       = this,
+            store    = me.store,
+            mismatch = me.refuseScheduleMismatch();
+
+        if (mismatch) {
+            return mismatch
+        }
+
+        let record = me.resolveTaskRecord(taskIdOrRecord);
 
         if (!record) {
             return {status: 'refused', reason: 'unknown-task'}
@@ -414,7 +436,7 @@ class TaskOperations extends Base {
 
         let removedIds          = descendants.map(node => store.getKey(node)),
             removedIdStrings    = new Set(removedIds.map(id => String(id))),
-            parentId            = record.parentId || 'root',
+            parentId            = store.normalizeParentKey(record.parentId),
             ancestorDates       = me.captureAncestorDates([parentId]),
             removedDependencies = [];
 
@@ -463,10 +485,18 @@ class TaskOperations extends Base {
             me._taskContextMenuBound = false
         }
 
-        me.view?.removeCls('neo-gantt-task-context-surface');
-
         menu && !menu.isDestroyed && menu.destroy(menu.mounted);
         me.taskContextMenuInstance = null
+    }
+
+    /**
+     * @summary Marks rendered task rows as native context-menu targets while the task context menu is enabled.
+     * @param {Neo.data.Model|Object|null} record
+     * @returns {String[]}
+     * @protected
+     */
+    getRowClass(record) {
+        return this.taskContextMenu !== false && record ? ['neo-gantt-task-context-target'] : []
     }
 
     /**
@@ -476,16 +506,22 @@ class TaskOperations extends Base {
      * @returns {Object} Receipt `{status: 'committed'|'refused', ...}`
      */
     indentTask(taskIdOrRecord, meta={}) {
-        let me     = this,
-            store  = me.store,
-            record = me.resolveTaskRecord(taskIdOrRecord);
+        let me       = this,
+            store    = me.store,
+            mismatch = me.refuseScheduleMismatch();
+
+        if (mismatch) {
+            return mismatch
+        }
+
+        let record = me.resolveTaskRecord(taskIdOrRecord);
 
         if (!record) {
             return {status: 'refused', reason: 'unknown-task'}
         }
 
         let key       = store.getKey(record),
-            oldParent = record.parentId || 'root',
+            oldParent = store.normalizeParentKey(record.parentId),
             siblings  = store.getRawChildren(oldParent),
             index     = siblings.findIndex(item => store.getKey(item) === key);
 
@@ -671,9 +707,15 @@ class TaskOperations extends Base {
      * @returns {Object} Receipt `{status: 'committed'|'refused', ...}`
      */
     outdentTask(taskIdOrRecord, meta={}) {
-        let me     = this,
-            store  = me.store,
-            record = me.resolveTaskRecord(taskIdOrRecord);
+        let me       = this,
+            store    = me.store,
+            mismatch = me.refuseScheduleMismatch();
+
+        if (mismatch) {
+            return mismatch
+        }
+
+        let record = me.resolveTaskRecord(taskIdOrRecord);
 
         if (!record) {
             return {status: 'refused', reason: 'unknown-task'}
@@ -681,7 +723,7 @@ class TaskOperations extends Base {
 
         let oldParentKey = record.parentId;
 
-        if (oldParentKey == null || oldParentKey === 'root') {
+        if (oldParentKey == null || oldParentKey === '' || oldParentKey === 'root') {
             return {status: 'refused', reason: 'already-root'}
         }
 
@@ -691,7 +733,7 @@ class TaskOperations extends Base {
             return {status: 'refused', reason: 'unknown-parent'}
         }
 
-        let grandParent      = oldParent.parentId || 'root',
+        let grandParent      = store.normalizeParentKey(oldParent.parentId),
             grandParentField = grandParent === 'root' ? null : grandParent,
             ancestorDates    = me.captureAncestorDates([oldParentKey, grandParent]),
             moved;
@@ -723,7 +765,23 @@ class TaskOperations extends Base {
     }
 
     /**
-     * @summary Registers main-thread `contextmenu` preventDefault for the chart's body view surface.
+     * @summary Returns a refusal receipt when a bound schedule service no longer describes the chart's current stores.
+     * @returns {Object|null}
+     * @protected
+     */
+    refuseScheduleMismatch() {
+        let me      = this,
+            service = me.schedule;
+
+        if (service && !me.usesService(service)) {
+            return {status: 'refused', message: me.labels.refusedStoreMismatch}
+        }
+
+        return null
+    }
+
+    /**
+     * @summary Registers main-thread `contextmenu` preventDefault exclusively for handled Gantt task targets.
      * @protected
      */
     registerTaskContextMenuPreventDefault() {
@@ -731,7 +789,7 @@ class TaskOperations extends Base {
 
         if (me.taskContextMenu !== false && me.windowId && Neo.main?.DomEvents?.registerPreventDefaultTargets) {
             Neo.main.DomEvents.registerPreventDefaultTargets({
-                cls     : 'neo-gantt-task-context-surface',
+                cls     : 'neo-gantt-task-context-target',
                 name    : 'contextmenu',
                 windowId: me.windowId
             })
@@ -857,7 +915,6 @@ class TaskOperations extends Base {
             return
         }
 
-        me.view?.addCls('neo-gantt-task-context-surface');
         me.registerTaskContextMenuPreventDefault();
 
         me.addDomListeners({contextmenu: me.onBarContextMenu, delegate: '.neo-timeline-bar', scope: me});

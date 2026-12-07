@@ -31,6 +31,18 @@ class TaskOpsTreeModel extends TreeModel {
 }
 Neo.setupClass(TaskOpsTreeModel);
 
+class NumericTaskOpsTreeModel extends TreeModel {
+    static config = {
+        className: 'Neo.tests.gantt.NumericTaskOpsTreeModel',
+        fields   : [
+            {name: 'id',       type: 'Number'},
+            {name: 'parentId', type: 'Number', nullable: true},
+            {name: 'name',     type: 'String'}
+        ]
+    }
+}
+Neo.setupClass(NumericTaskOpsTreeModel);
+
 test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
     let owned;
 
@@ -396,4 +408,161 @@ test.describe('Neo.gantt.TaskOperations & TaskContextMenu', () => {
         menu.onKeyDownEnter(menu.getItemId(inspectItem.id));
         expect(calls).toEqual(['a'])
     });
+
+    test('insertNode and addTask reject already-present keys without mutating record identity, subtree, or links', () => {
+        const tree = Neo.create(TreeStore, {
+            model: TaskOpsTreeModel,
+            data : [
+                {id: 'a', name: 'Original A', parentId: null, isLeaf: false, collapsed: false},
+                {id: 'a1', name: 'Child A1', parentId: 'a', isLeaf: true}
+            ]
+        });
+        owned.push(tree);
+
+        const origNode = tree.get('a');
+        expect(tree.insertNode({id: 'a', name: 'Replacement A', isLeaf: true})).toBeNull();
+        expect(tree.get('a')).toBe(origNode);
+        expect(tree.get('a').name).toBe('Original A');
+        expect(tree.getRawChildren('a').map(n => tree.getKey(n))).toEqual(['a1']);
+
+        const {dependencyStore, gantt, store} = createChart({
+            tasks: [
+                {id: 'a', title: 'Original', parentId: null, isLeaf: false, collapsed: false},
+                {id: 'a1', title: 'Subtask', parentId: 'a', isLeaf: true, startDate: day(2), endDate: day(5)},
+                {id: 'b', title: 'Follow-up', parentId: null, isLeaf: true, startDate: day(5), endDate: day(8)}
+            ],
+            deps: [
+                {id: 'ab', fromId: 'a', toId: 'b'}
+            ]
+        });
+
+        const origTask = store.get('a'),
+              refused  = gantt.addTask({id: 'a', title: 'Replacement', startDate: day(10), endDate: day(12)});
+
+        expect(refused).toEqual({status: 'refused', reason: 'duplicate-task'});
+        expect(store.getCount()).toBe(3);
+        expect(store.get('a')).toBe(origTask);
+        expect(store.get('a').title).toBe('Original');
+        expect(store.getRawChildren('a').map(n => store.getKey(n))).toEqual(['a1']);
+        expect(dependencyStore.getCount()).toBe(1);
+        expect(dependencyStore.get('ab')).toBeTruthy();
+
+        const committed = gantt.addTask({id: 'c', title: 'Fresh', startDate: day(9), endDate: day(11)});
+        expect(committed.status).toBe('committed');
+        expect(store.get('c').title).toBe('Fresh')
+    });
+
+    test('numeric parent ID 0 stays consistent across record, structural buckets, and visible order', () => {
+        const tree = Neo.create(TreeStore, {
+            model: NumericTaskOpsTreeModel,
+            data : [
+                {id: 0, name: 'Root 0', parentId: null, isLeaf: true, collapsed: false},
+                {id: 1, name: 'Root 1', parentId: null, isLeaf: true, collapsed: false},
+                {id: 2, name: 'Root 2', parentId: null, isLeaf: true, collapsed: false}
+            ]
+        });
+        owned.push(tree);
+
+        const inserted = tree.insertNode({id: 3, name: 'Child 3', isLeaf: true}, {parentId: 0});
+        expect(inserted.parentId).toBe(0);
+        expect(inserted.depth).toBe(1);
+        expect(tree.getRawChildren('root').map(n => tree.getKey(n))).toEqual([0, 1, 2]);
+        expect(tree.getRawChildren(0).map(n => tree.getKey(n))).toEqual([3]);
+        expect(tree.items.map(r => r.id)).toEqual([0, 3, 1, 2]);
+
+        const movedIn = tree.moveNode(2, 0);
+        expect(movedIn.parentId).toBe(0);
+        expect(movedIn.depth).toBe(1);
+        expect(tree.getRawChildren('root').map(n => tree.getKey(n))).toEqual([0, 1]);
+        expect(tree.getRawChildren(0).map(n => tree.getKey(n))).toEqual([3, 2]);
+        expect(tree.items.map(r => r.id)).toEqual([0, 3, 2, 1]);
+
+        const movedOut = tree.moveNode(2, null, {afterId: 0});
+        expect(movedOut.parentId).toBeNull();
+        expect(movedOut.depth).toBe(0);
+        expect(tree.getRawChildren(0).map(n => tree.getKey(n))).toEqual([3]);
+        expect(tree.getRawChildren('root').map(n => tree.getKey(n))).toEqual([0, 2, 1]);
+        expect(tree.items.map(r => r.id)).toEqual([0, 3, 2, 1]);
+
+        const {gantt, store} = createChart({
+            tasks: [
+                {id: 0, title: 'Zero', parentId: null, isLeaf: true, collapsed: false, startDate: day(2), endDate: day(4)},
+                {id: 1, title: 'One',  parentId: null, isLeaf: true, collapsed: false, startDate: day(4), endDate: day(6)},
+                {id: 2, title: 'Two',  parentId: null, isLeaf: true, collapsed: false, startDate: day(6), endDate: day(8)}
+            ]
+        });
+
+        const added = gantt.addTask({id: 3, title: 'Child of Zero', parentId: 0, startDate: day(3), endDate: day(5)});
+        expect(added.status).toBe('committed');
+        expect(store.get(3).parentId).toBe(0);
+        expect(store.get(0).isLeaf).toBe(false);
+        expect(store.getRawChildren(0).map(n => store.getKey(n))).toEqual([3]);
+        expect(store.getRawChildren('root').map(n => store.getKey(n))).toEqual([0, 1, 2]);
+        expect(store.items.map(r => r.id)).toEqual([0, 3, 1, 2]);
+
+        const indented = gantt.indentTask(1);
+        expect(indented.status).toBe('committed');
+        expect(store.get(1).parentId).toBe(0);
+        expect(store.getRawChildren(0).map(n => store.getKey(n))).toEqual([3, 1]);
+        expect(store.getRawChildren('root').map(n => store.getKey(n))).toEqual([0, 2]);
+        expect(store.items.map(r => r.id)).toEqual([0, 3, 1, 2]);
+
+        expect(gantt.canOutdentTask(1)).toBe(true);
+        const outdented = gantt.outdentTask(1);
+        expect(outdented.status).toBe('committed');
+        expect(store.get(1).parentId).toBeNull();
+        expect(store.getRawChildren(0).map(n => store.getKey(n))).toEqual([3]);
+        expect(store.getRawChildren('root').map(n => store.getKey(n))).toEqual([0, 1, 2]);
+        expect(store.items.map(r => r.id)).toEqual([0, 3, 1, 2]);
+
+        const deleted = gantt.deleteTask(3);
+        expect(deleted.status).toBe('committed');
+        expect(store.get(0).isLeaf).toBe(true);
+        expect(store.getRawChildren(0)).toEqual([])
+    });
+
+    test('structural operations refuse when bound schedule describes other stores and succeed locally once unbound', () => {
+        const otherStore = Neo.create(TaskStore, {data: []});
+        owned.push(otherStore);
+
+        const {dependencyStore, gantt, store} = createChart({
+            schedule: {
+                dependencyStore: null,
+                store          : otherStore,
+                unlinkTasks    : () => ({status: 'committed'})
+            },
+            tasks: [
+                {id: 'p1', title: 'Phase 1', parentId: null, isLeaf: false, collapsed: false},
+                {id: 'a',  title: 'Task A',  parentId: 'p1', isLeaf: true, startDate: day(2), endDate: day(5)},
+                {id: 'b',  title: 'Task B',  parentId: 'p1', isLeaf: true, startDate: day(5), endDate: day(8)}
+            ],
+            deps: [
+                {id: 'ab', fromId: 'a', toId: 'b'}
+            ]
+        });
+
+        const expectedRefusal = {status: 'refused', message: gantt.labels.refusedStoreMismatch};
+
+        expect(gantt.addTask({id: 'c', title: 'Blocked', parentId: 'p1'})).toEqual(expectedRefusal);
+        expect(gantt.indentTask('b')).toEqual(expectedRefusal);
+        expect(gantt.outdentTask('a')).toEqual(expectedRefusal);
+        expect(gantt.deleteTask('a')).toEqual(expectedRefusal);
+        expect(gantt.convertTaskToMilestone('a', true)).toEqual(expectedRefusal);
+
+        // Both stores remain completely untouched
+        expect(store.getCount()).toBe(3);
+        expect(store.get('a').parentId).toBe('p1');
+        expect(store.get('b').parentId).toBe('p1');
+        expect(store.get('a').milestone).toBeFalsy();
+        expect(dependencyStore.getCount()).toBe(1);
+        expect(dependencyStore.get('ab')).toBeTruthy();
+
+        // Positive control: local operations commit once no mismatched schedule is bound
+        gantt.schedule = null;
+        expect(gantt.addTask({id: 'c', title: 'Allowed', parentId: 'p1', startDate: day(8), endDate: day(10)}).status).toBe('committed');
+        expect(gantt.indentTask('b').status).toBe('committed');
+        expect(gantt.outdentTask('b').status).toBe('committed');
+        expect(gantt.deleteTask('a').status).toBe('committed');
+        expect(dependencyStore.get('ab')).toBeNull()
+    })
 });

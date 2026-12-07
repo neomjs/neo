@@ -29,6 +29,7 @@ class TreeMutations extends Base {
 
     /**
      * @summary Inserts a new node under `parentId` at an optional sibling position (`afterId`, `beforeId`, or `index`).
+     * @description Refuses keys that already exist in the store so insertion never overwrites an existing record.
      * @param {Object|Neo.data.Record} data                   Node data or record to insert
      * @param {Object}                 [options={}]           Placement options
      * @param {String|Number|null}     [options.afterId]      Insert immediately after this sibling key
@@ -36,17 +37,21 @@ class TreeMutations extends Base {
      * @param {Number|null}            [options.index]        Explicit 0-based sibling index under the parent
      * @param {String|Number|null}     [options.parentId]     Target parent key (`null` or `'root'` for root level)
      * @param {Boolean}                [options.silent=false] Suppress mutation events
-     * @returns {Neo.data.Record|Object|null} The inserted node
+     * @returns {Neo.data.Record|Object|null} The inserted node, or `null` when invalid or the key already exists
      */
     insertNode(data, options={}) {
         if (!data || typeof data !== 'object') {
             return null
         }
 
-        let me       = this,
-            parentId = options.parentId !== undefined
-                ? (options.parentId || 'root')
-                : (data.parentId || 'root');
+        let me           = this,
+            candidateKey = me.getKey(data);
+
+        if (candidateKey != null && me.getRow(candidateKey)) {
+            return null
+        }
+
+        let parentId = me.normalizeParentKey(options.parentId !== undefined ? options.parentId : data.parentId);
 
         if (parentId !== 'root') {
             let parentRow = me.getRow(parentId);
@@ -99,7 +104,7 @@ class TreeMutations extends Base {
         }
 
         let key          = me.getKey(node),
-            targetParent = targetParentId == null || targetParentId === '' ? 'root' : targetParentId,
+            targetParent = me.normalizeParentKey(targetParentId),
             targetNode   = null;
 
         if (targetParent !== 'root') {
@@ -118,7 +123,7 @@ class TreeMutations extends Base {
             }
         }
 
-        let oldParent       = node.parentId || 'root',
+        let oldParent       = me.normalizeParentKey(node.parentId),
             oldDepth        = node.depth,
             nextDepth       = targetParent === 'root' ? 0 : (targetNode?.depth !== undefined ? targetNode.depth + 1 : 1),
             nextParentField = targetParent === 'root' ? null : targetParent,
@@ -160,6 +165,16 @@ class TreeMutations extends Base {
         }
 
         return moved
+    }
+
+    /**
+     * @summary Normalizes a node's parent key to `'root'` only for `null`, `undefined`, or `''`, preserving numeric `0`.
+     * @param {String|Number|null|undefined} parentId
+     * @returns {String|Number}
+     * @protected
+     */
+    normalizeParentKey(parentId) {
+        return parentId == null || parentId === '' ? 'root' : parentId
     }
 
     /**

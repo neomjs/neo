@@ -120,5 +120,57 @@ test.describe('Gantt task context menu (Neural Link)', () => {
 
         await expect.poll(() => page.evaluate(() => document.activeElement?.id || null)).toBe(lightingBarId);
         expect(errors).toEqual([])
+    });
+
+    test('suppresses native contextmenu only on handled task bars and rows, keeping browser default on empty body space', async ({page, neuralLink}) => {
+        const {errors} = await openGantt(page, neuralLink);
+
+        await page.evaluate(() => {
+            window.__neoContextMenuLog = [];
+            document.addEventListener('contextmenu', event => {
+                window.__neoContextMenuLog.push({
+                    defaultPrevented: event.defaultPrevented,
+                    inRow           : Boolean(event.target?.closest?.('.neo-grid-row')),
+                    inBar           : Boolean(event.target?.closest?.('.neo-timeline-bar'))
+                })
+            })
+        });
+
+        // 1. Real task bar: default prevented and task menu opens
+        await page.locator('.neo-timeline-bar[data-event-id="cases"]').click({button: 'right'});
+        await expect(page.locator(MENU_SEL)).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator(MENU_SEL)).toHaveCount(0);
+
+        // 2. Real locked task row: default prevented and task menu opens
+        await page.locator('.neo-grid-body .neo-grid-row', {hasText: 'Install cases'}).first().click({button: 'right'});
+        await expect(page.locator(MENU_SEL)).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator(MENU_SEL)).toHaveCount(0);
+
+        // 3. Empty grid body space below the last task row: native browser contextmenu preserved, zero task menus
+        const emptyPoint = await page.evaluate(() => {
+            const bodies = [...document.querySelectorAll('.neo-grid-body')];
+            for (const body of bodies) {
+                const bodyRect  = body.getBoundingClientRect(),
+                      rows      = [...body.querySelectorAll('.neo-grid-row')].filter(r => r.getBoundingClientRect().height > 0),
+                      maxBottom = rows.reduce((max, r) => Math.max(max, r.getBoundingClientRect().bottom), bodyRect.top);
+                if (bodyRect.bottom - maxBottom > 24) {
+                    return {x: Math.round(bodyRect.left + bodyRect.width / 2), y: Math.round(maxBottom + (bodyRect.bottom - maxBottom) / 2)}
+                }
+            }
+            return null
+        });
+
+        expect(emptyPoint).not.toBeNull();
+        await page.mouse.click(emptyPoint.x, emptyPoint.y, {button: 'right'});
+        await expect(page.locator(MENU_SEL)).toHaveCount(0);
+
+        const log = await page.evaluate(() => window.__neoContextMenuLog);
+        expect(log.length).toBe(3);
+        expect(log[0]).toEqual({defaultPrevented: true,  inRow: true,  inBar: true});
+        expect(log[1]).toEqual({defaultPrevented: true,  inRow: true,  inBar: false});
+        expect(log[2]).toEqual({defaultPrevented: false, inRow: false, inBar: false});
+        expect(errors).toEqual([])
     })
 });

@@ -1007,13 +1007,16 @@ class GridBody extends Component {
     }
 
     /**
-     * Override this method to apply custom CSS rules to grid rows
+     * @summary Returns the CSS class list for a rendered grid row, merging any container-supplied row classes.
+     * Override this method or implement `getRowClass(record, rowIndex)` on the owning grid container for custom row classes.
      * @param {Object} record
      * @param {Number} rowIndex
      * @returns {String[]}
      */
     getRowClass(record, rowIndex) {
-        return ['neo-grid-row']
+        let extra = this.gridContainer?.getRowClass?.(record, rowIndex);
+
+        return extra?.length ? ['neo-grid-row', ...extra] : ['neo-grid-row']
     }
 
     /**
