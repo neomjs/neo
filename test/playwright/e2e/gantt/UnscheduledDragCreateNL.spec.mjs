@@ -65,4 +65,18 @@ test('dragging an unscheduled Gantt row schedules the task via Neural Link', asy
     expect(new Date(task.endDate).toISOString()).toBe(expected.end);
     expect(new Date(task.endDate).getTime()).toBeGreaterThan(new Date(task.startDate).getTime());
     await expect(page.locator('.neo-timeline-bar[data-event-id="shed"]')).toBeVisible();
+
+    // Reused zone must not keep _emptyTrackSeed: ordinary milestone drag uses the clone path.
+    const milestone = page.locator('.neo-gantt-bar-milestone[data-event-id="water-ready"]');
+    await expect(milestone).toBeVisible();
+    const mbox = await milestone.boundingBox();
+    expect(mbox).toBeTruthy();
+    const previewAfter = page.locator('.neo-dragproxy');
+    await page.mouse.move(mbox.x + mbox.width / 2, mbox.y + mbox.height / 2);
+    await page.mouse.down();
+    await expect(previewAfter).toBeVisible();
+    await expect(previewAfter.locator('.neo-gantt-bar-milestone')).toBeVisible();
+    await page.mouse.move(mbox.x + mbox.width / 2 + 40, mbox.y + mbox.height / 2, {steps: 8});
+    await expect(previewAfter.locator('.neo-gantt-bar-milestone')).toBeVisible();
+    await page.mouse.up();
 });
