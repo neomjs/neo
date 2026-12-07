@@ -98,7 +98,19 @@ test('ResourceModel and AssignmentModel defaults and store two-way O(1) index pa
         expect(removed).toHaveLength(8);
         assignments.clearFilters();
         expect(assignments.getTaskAssignments(1)).toEqual([]);
-        expect(assignments.getCount()).toBe(assignmentCount - 8)
+        expect(assignments.getCount()).toBe(assignmentCount - 8);
+
+        // Filtered setTaskAssignments reconciles against allItems without duplicating hidden assignments
+        const hiddenEli = assignments.getTaskAssignments(0).find(r => r.resourceId === 2),
+              hiddenAda = assignments.getTaskAssignments(0).filter(r => r.resourceId === 'ada');
+        expect(hiddenEli).toBeTruthy();
+        expect(hiddenAda.length).toBeGreaterThan(0);
+
+        assignments.filters = [{property: 'resourceId', value: 'ada'}];
+        assignments.setTaskAssignments(0, [2]);
+        assignments.clearFilters();
+        expect(assignments.getTaskAssignments(0).map(r => r.resourceId)).toEqual([2]);
+        expect(assignments.getTaskAssignments(0)).toContain(hiddenEli)
     } finally {
         assignments.destroy();
         resources.destroy()
@@ -109,9 +121,10 @@ test('Gantt resolves assignments both ways, honors implicit resourceId fallback,
     const borrowedResources   = Neo.create(Store, {model: {fields: [{name: 'id'}, {name: 'name'}]}, data: [{id: 'ada', name: 'Ada'}, {id: 'eli', name: 'Eli'}]}),
           borrowedAssignments = Neo.create(AssignmentStore, {
               data: [
-                  {id: 'a1', taskId: 'design',  resourceId: 'ada', units: 50},
-                  {id: 'a2', taskId: 'design',  resourceId: 'eli', units: 100},
-                  {id: 'a3', taskId: 'review',  resourceId: 'eli', units: 75}
+                  {id: 'a1',  taskId: 'design',       resourceId: 'ada', units: 50},
+                  {id: 'a2',  taskId: 'design',       resourceId: 'eli', units: 100},
+                  {id: 'a3',  taskId: 'review',       resourceId: 'eli', units: 75},
+                  {id: 'ext', taskId: 'outside-task', resourceId: 'ada', units: 100}
               ]
           });
 
@@ -136,7 +149,7 @@ test('Gantt resolves assignments both ways, honors implicit resourceId fallback,
         // Explicit two-way lookup + single resourceId fallback without duplicate entries
         expect(gantt.getTaskAssignments('design').map(a => a.resourceId)).toEqual(['ada', 'eli']);
         expect(gantt.getTaskAssignments('implicit')).toEqual([{taskId: 'implicit', resourceId: 'ada', units: 100}]);
-        expect(gantt.getResourceAssignments('ada').map(a => a.taskId)).toEqual(['design', 'implicit']);
+        expect(gantt.getResourceAssignments('ada').map(a => a.taskId)).toEqual(['design', 'outside-task', 'implicit']);
         expect(gantt.getResourceAssignments('eli').map(a => a.taskId)).toEqual(['design', 'review']);
 
         // Collapsing a parent must NOT remove descendant assignments
@@ -144,15 +157,24 @@ test('Gantt resolves assignments both ways, honors implicit resourceId fallback,
         expect(borrowedAssignments.getTaskAssignments('design')).toHaveLength(2);
         expect(borrowedAssignments.getTaskAssignments('review')).toHaveLength(1);
 
-        // Removing a task removes its assignments
+        // Removing a task removes its assignments while preserving external tasks in a shared assignmentStore
         gantt.store.remove('implicit');
-        expect(gantt.getResourceAssignments('ada').map(a => a.taskId)).toEqual(['design']);
+        expect(gantt.getResourceAssignments('ada').map(a => a.taskId)).toEqual(['design', 'outside-task']);
 
-        // Removing a collapsed parent removes its descendants' assignments too
+        // Removing a collapsed parent removes its descendants' assignments too, without touching outside-task
         gantt.store.remove('phase');
-        expect(borrowedAssignments.getCount()).toBe(0);
+        expect(borrowedAssignments.getCount()).toBe(1);
+        expect(borrowedAssignments.getTaskAssignments('outside-task').map(a => a.id)).toEqual(['ext']);
         expect(gantt.getTaskAssignments('design')).toEqual([]);
         expect(gantt.getResourceAssignments('eli')).toEqual([]);
+
+        // Re-adding and clearing the task store also leaves outside-task intact
+        gantt.store.add({id: 'temp', title: 'Temp', isLeaf: true, startDate: '2026-11-11T08:00Z', endDate: '2026-11-12T17:00Z'});
+        gantt.setTaskAssignments('temp', ['eli']);
+        expect(borrowedAssignments.getTaskAssignments('temp')).toHaveLength(1);
+        gantt.store.clear();
+        expect(borrowedAssignments.getTaskAssignments('temp')).toEqual([]);
+        expect(borrowedAssignments.getTaskAssignments('outside-task').map(a => a.id)).toEqual(['ext']);
 
         // Owned stores created from config objects are destroyed on replacement/teardown; borrowed instances survive
         gantt.set({
@@ -210,12 +232,27 @@ test('assignedResources column and task editor show and update multi-resource as
     });
 
     try {
-        const column = gantt.columns.get('assignedResources');
+        const column      = gantt.columns.get('assignedResources'),
+              cellTextFor = taskId => {
+                  let row  = gantt.bodyStart.getRow(gantt.store.get(taskId)),
+                      cell = row?.vdom?.cn?.find(node => node.data?.field === 'assignedResources');
+                  return cell?.html ?? ''
+              };
         expect(column).toBeInstanceOf(AssignedResources);
 
-        // Column formats two explicit assignments with non-100 units and implicit resourceId fallback
-        expect(column.cellRenderer({gridContainer: gantt, record: gantt.store.get('build')})).toBe('Ada (50%), Eli');
-        expect(column.cellRenderer({gridContainer: gantt, record: gantt.store.get('solo')})).toBe('Noor');
+        // Render initial locked-start grid rows so AC-2 asserts real rendered cell VDOM output
+        gantt.bodyStart.columnPositions.add([
+            {dataField: 'title',             width: 200, x: 0},
+            {dataField: 'assignedResources', width: 180, x: 200}
+        ]);
+        gantt.bodyStart.set({availableWidth: 380, containerWidth: 380});
+        gantt.bodyStart.updateMountedAndVisibleColumns(false, true);
+        gantt.body.containerWidth  = 800;
+        gantt.view.availableHeight = 300;
+        gantt.repaintCells();
+
+        expect(cellTextFor('build')).toBe('Ada (50%), Eli');
+        expect(cellTextFor('solo')).toBe('Noor');
         expect(gantt.getCellValues({mode: 'export'})).toEqual([
             ['Build widget', 'Ada (50%), Eli', null],
             ['Solo task',    'Noor',           null]
@@ -234,32 +271,49 @@ test('assignedResources column and task editor show and update multi-resource as
         expect(assignField.getSubmitValue()).toEqual(['ada', 'eli']);
         expect(assignField.valueList.items.map(chip => chip.text)).toEqual(['Ada', 'Eli']);
 
-        // Updating assignments via the editor works even when dates/title do not change, preserving Ada's 50 units
+        // Updating assignments via the editor repaints the rendered grid cell, preserving Ada's 50 units
         editor.setFieldValue('assignments', ['ada', 'noor']);
         const saved = editor.save();
         expect(saved).toBeTruthy();
         expect(saved.assignments.map(a => [a.resourceId, a.units])).toEqual([['ada', 50], ['noor', 100]]);
-        expect(column.cellRenderer({gridContainer: gantt, record: gantt.store.get('build')})).toBe('Ada (50%), Noor');
+        expect(cellTextFor('build')).toBe('Ada (50%), Noor');
 
-        // Renaming a resource updates formatted column output immediately
+        // Renaming a resource repaints the rendered grid cell via afterSetResourceStore -> repaintCells()
         gantt.resourceStore.get('ada').name = 'Ada L.';
-        expect(column.cellRenderer({gridContainer: gantt, record: gantt.store.get('build')})).toBe('Ada L. (50%), Noor');
+        expect(cellTextFor('build')).toBe('Ada L. (50%), Noor');
 
-        // Refusing an editor edit (e.g. invalid end date) must leave assignmentStore untouched
+        // Batch updateRows triggers repaintCells once rather than once per row
+        let   repaints    = 0;
+        const origRepaint = gantt.repaintCells.bind(gantt);
+        gantt.repaintCells   = () => { repaints++; return origRepaint() };
+        try {
+            gantt.resourceStore.updateRows([
+                {key: 'ada',  values: {name: 'Ada Lovelace'}},
+                {key: 'noor', values: {name: 'Noor A.'}}
+            ]);
+            expect(repaints).toBe(1);
+            expect(cellTextFor('build')).toBe('Ada Lovelace (50%), Noor A.')
+        } finally {
+            gantt.repaintCells = origRepaint
+        }
+
+        // Refusing an editor edit (invalid range or null moveTask result) must return false and leave assignments untouched
         gantt.openTaskEditor('build');
         editor.setFieldValue('assignments', ['eli']);
         editor.getField('endDate').value = '2026-11-08';
         expect(editor.save()).toBe(false);
         expect(gantt.getTaskAssignments('build').map(a => a.resourceId)).toEqual(['ada', 'noor']);
+        expect(gantt.commitTimelineEdit(gantt.store.get('build'), {endDate: 'not-a-date', assignments: ['eli']})).toBe(false);
+        expect(gantt.getTaskAssignments('build').map(a => a.resourceId)).toEqual(['ada', 'noor']);
 
-        // Re-opening solo task with implicit resourceId populates the chip selector, and clearing removes fallback
+        // Re-opening solo task with implicit resourceId populates the chip selector, and clearing repaints empty cell
         gantt.openTaskEditor('solo');
         expect(assignField.getSubmitValue()).toEqual(['noor']);
         editor.setFieldValue('assignments', []);
         editor.save();
         expect(gantt.getTaskAssignments('solo')).toEqual([]);
         expect(gantt.store.get('solo').resourceId).toBeNull();
-        expect(column.cellRenderer({gridContainer: gantt, record: gantt.store.get('solo')})).toBe('')
+        expect(cellTextFor('solo')).toBe('')
     } finally {
         gantt.destroy()
     }

@@ -161,51 +161,6 @@ class AssignmentStore extends Store {
     }
 
     /**
-     * @summary Commits a timeline editor payload containing `assignments` alongside optional task-field updates.
-     * @param {Neo.gantt.Container} chart
-     * @param {Neo.data.Model}      record
-     * @param {Object}              changes
-     * @param {Object}              [meta={}]
-     * @returns {Object|Boolean}
-     */
-    commitTaskEdit(chart, record, changes, meta={}) {
-        let nextAssigns = changes.assignments,
-            taskChanges = {...changes},
-            taskFields  = changes.fields && typeof changes.fields === 'object' && !Array.isArray(changes.fields)
-                ? {...changes.fields}
-                : {};
-
-        delete taskChanges.assignments;
-        delete taskChanges.fields;
-        delete taskFields.assignments;
-
-        for (let [key, value] of Object.entries(taskChanges)) {
-            if (!Object.hasOwn(taskFields, key)) {
-                taskFields[key] = value
-            }
-        }
-
-        let hasTaskEdits = Object.keys(taskChanges).length > 0 || Object.keys(taskFields).length > 0,
-            result       = hasTaskEdits ? chart.moveTask(record, {...taskChanges, fields: taskFields}, meta) : null;
-
-        if (meta.source !== 'editor' && result?.status && result.status !== 'committed') {
-            chart.fire('scheduleResult', {record, result});
-            return false
-        }
-
-        if (result?.status === 'refused') {
-            return result
-        }
-
-        if (!hasTaskEdits && chart.schedule && !chart.usesService(chart.schedule)) {
-            return {status: 'refused', message: chart.labels.refusedStoreMismatch}
-        }
-
-        let applied = this.setTaskAssignments(chart.store.getKey(record), nextAssigns, record);
-        return result ? {...result, assignments: applied} : {assignments: applied}
-    }
-
-    /**
      * @summary Releases cached assignment buckets before destroying the store.
      */
     destroy() {
@@ -336,29 +291,6 @@ class AssignmentStore extends Store {
     }
 
     /**
-     * @summary Removes assignment records whose `taskId` no longer exists in `taskStore`.
-     * @param {Neo.gantt.TaskStore|Neo.data.Store|null} taskStore
-     * @returns {Neo.gantt.AssignmentModel[]}
-     */
-    pruneMissingTasks(taskStore) {
-        if (!taskStore) {
-            return []
-        }
-
-        let source = this.allItems || this,
-            stale  = [];
-
-        for (let i = 0; i < source.getCount(); i++) {
-            let assignment = source.getAt(i);
-            if (assignment?.taskId != null && !taskStore.get(assignment.taskId)) {
-                stale.push(assignment.taskId)
-            }
-        }
-
-        return stale.length ? this.removeTaskAssignments(stale) : []
-    }
-
-    /**
      * @summary Removes every assignment whose `taskId` is in `taskIds` (including rows hidden by an active filter).
      * @param {Array<String|Number>} taskIds Task keys whose assignments should be dropped
      * @returns {Neo.gantt.AssignmentModel[]} Removed assignment records
@@ -429,9 +361,18 @@ class AssignmentStore extends Store {
             }
         });
 
-        let existing = this.getTaskAssignments(taskKey),
+        // Reconcile against the unfiltered collection so rows hidden by an active filter are preserved/removed instead of duplicated.
+        let source   = this.allItems || this,
+            existing = [],
             keep     = new Set(),
             toAdd    = [];
+
+        for (let i = 0; i < source.getCount(); i++) {
+            let item = source.getAt(i);
+            if (item?.taskId != null && String(item.taskId) === String(taskKey)) {
+                existing.push(item)
+            }
+        }
 
         targetIds.forEach(resId => {
             let match = existing.find(item => Events.sameResourceId(item.resourceId, resId));
@@ -439,7 +380,7 @@ class AssignmentStore extends Store {
                 keep.add(match)
             } else {
                 let nextId;
-                do { nextId = Neo.getId('gantt-assignment') } while (this.get(nextId));
+                do { nextId = Neo.getId('gantt-assignment') } while (source.get(nextId));
                 toAdd.push({id: nextId, taskId: taskKey, resourceId: resId, units: 100})
             }
         });
@@ -447,7 +388,8 @@ class AssignmentStore extends Store {
         let toRemove = existing.filter(item => !keep.has(item));
 
         if (toRemove.length || toAdd.length) {
-            this.splice(null, toRemove.length ? toRemove : null, toAdd.length ? toAdd : null)
+            this.splice(null, toRemove.length ? toRemove : null, toAdd.length ? toAdd : null);
+            this.clearAssignmentIndex()
         }
 
         if (record) {
@@ -457,7 +399,18 @@ class AssignmentStore extends Store {
             }
         }
 
-        return this.getTaskAssignments(taskKey)
+        if (!this.allItems) {
+            return this.getTaskAssignments(taskKey)
+        }
+
+        let result = [];
+        for (let i = 0; i < source.getCount(); i++) {
+            let item = source.getAt(i);
+            if (item?.taskId != null && String(item.taskId) === String(taskKey)) {
+                result.push(item)
+            }
+        }
+        return result
     }
 
     /**

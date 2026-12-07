@@ -429,16 +429,7 @@ class Container extends SchedulerContainer {
      * @protected
      */
     afterSetAssignmentStore(value, oldValue) {
-        this.#assignmentCleanups.forEach(fn => fn());
-        this.#assignmentCleanups = [];
-        if (value) {
-            let changed   = () => this.refreshAssignedResourceCells(),
-                listeners = {mutate: changed, recordChange: changed, rowsChange: changed, filter: changed, load: changed};
-            value.on(listeners);
-            this.#assignmentCleanups.push(() => value.un(listeners))
-        }
-        this.syncEditorResourceVisibility();
-        this.refreshAssignedResourceCells();
+        this.observeAssignedStore(value, this.#assignmentCleanups);
         if (oldValue && oldValue !== value && this.#ownedAssignments.has(oldValue)) oldValue.destroy()
     }
 
@@ -599,16 +590,7 @@ class Container extends SchedulerContainer {
      * @protected
      */
     afterSetResourceStore(value, oldValue) {
-        this.#resourceCleanups.forEach(fn => fn());
-        this.#resourceCleanups = [];
-        if (value) {
-            let changed   = () => this.refreshAssignedResourceCells(),
-                listeners = {mutate: changed, recordChange: changed, rowsChange: changed, filter: changed, load: changed};
-            value.on(listeners);
-            this.#resourceCleanups.push(() => value.un(listeners))
-        }
-        this.syncEditorResourceVisibility();
-        this.refreshAssignedResourceCells();
+        this.observeAssignedStore(value, this.#resourceCleanups);
         if (oldValue && oldValue !== value && this.#ownedResources.has(oldValue)) oldValue.destroy()
     }
 
@@ -661,7 +643,10 @@ class Container extends SchedulerContainer {
                 },
                 // A sort moves rows, never dates: it lands a running move, and the links follow without a schedule pass
                 mutate       = data => {
-                    if (data?.removedItems?.length) this.assignmentStore?.pruneMissingTasks(value);
+                    let removedIds = data?.removedTaskIds || data?.removedItems
+                        ?.map(item => item && typeof item === 'object' ? value.getKey(item) : item)
+                        .filter(id => id != null && !value.get(id));
+                    if (removedIds?.length) this.assignmentStore?.removeTaskAssignments(removedIds);
                     changed(data)
                 },
                 listeners    = {load: land, mutate, recordChange, rowsChange: recordChange, filter: changed, sort: data => { land(); settle(false, data) }};
@@ -1108,7 +1093,45 @@ class Container extends SchedulerContainer {
         let me = this;
 
         if (Object.hasOwn(changes, 'assignments') && me.assignmentStore) {
-            return me.assignmentStore.commitTaskEdit(me, record, changes, meta)
+            let nextAssigns = changes.assignments,
+                taskChanges = {...changes},
+                taskFields  = changes.fields && typeof changes.fields === 'object' && !Array.isArray(changes.fields)
+                    ? {...changes.fields}
+                    : {};
+
+            delete taskChanges.assignments;
+            delete taskChanges.fields;
+            delete taskFields.assignments;
+
+            for (let [key, value] of Object.entries(taskChanges)) {
+                if (!Object.hasOwn(taskFields, key)) {
+                    taskFields[key] = value
+                }
+            }
+
+            let hasTaskEdits = Object.keys(taskChanges).length > 0 || Object.keys(taskFields).length > 0,
+                result       = hasTaskEdits ? me.moveTask(record, {...taskChanges, fields: taskFields}, meta) : null;
+
+            if (hasTaskEdits) {
+                if (meta.source !== 'editor' && result?.status && result.status !== 'committed') {
+                    me.fire('scheduleResult', {record, result});
+                    return false
+                }
+
+                if (!result || (result.status && result.status !== 'committed')) {
+                    return result ?? false
+                }
+            } else {
+                if (me.schedule && !me.usesService(me.schedule)) {
+                    return {status: 'refused', message: me.labels.refusedStoreMismatch}
+                }
+                if (!me.resolveTaskRecord(record)) {
+                    return false
+                }
+            }
+
+            let applied = me.assignmentStore.setTaskAssignments(me.store.getKey(record), nextAssigns, record);
+            return result ? {...result, assignments: applied} : {assignments: applied}
         }
 
         let result = me.moveTask(record, {...changes, fields: {...changes, ...changes.fields}}, meta);
@@ -1559,6 +1582,28 @@ class Container extends SchedulerContainer {
     }
 
     /**
+     * @summary Binds listener cleanup for an assignment or resource store while skipping mid-batch row writes.
+     * @param {Neo.data.Store|null} value
+     * @param {Function[]}          cleanups
+     * @protected
+     */
+    observeAssignedStore(value, cleanups) {
+        cleanups.forEach(fn => fn());
+        cleanups.length = 0;
+        if (value) {
+            let changed = () => {
+                    if (value.isUpdatingRows) return;
+                    this.refreshAssignedResourceCells()
+                },
+                listeners = {mutate: changed, recordChange: changed, rowsChange: changed, filter: changed, load: changed};
+            value.on(listeners);
+            cleanups.push(() => value.un(listeners))
+        }
+        this.syncEditorResourceVisibility();
+        this.refreshAssignedResourceCells()
+    }
+
+    /**
      * @summary Routes link keys and delegates ordinary task editing keys.
      * @param {Object} [data={}] The keydown event data
      * @returns {Neo.timeline.EventEditor|Object|null|undefined} A link result, or what the scheduler's handler returns
@@ -1615,7 +1660,7 @@ class Container extends SchedulerContainer {
      */
     refreshAssignedResourceCells() {
         if (this.isConstructed && this.columns?.items.some(col => col instanceof AssignedResources)) {
-            this.view?.createViewData(false, true)
+            this.repaintCells()
         }
     }
 
