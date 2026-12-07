@@ -288,6 +288,40 @@ class DependencyStore extends Store {
     }
 
     /**
+     * @summary Removes every dependency edge referencing any of the removed task keys.
+     * @description Scans the unfiltered source collection when filtered so hidden orphaned edges do not survive.
+     * @param {Array<String|Number>|Set<String|Number>|String|Number} taskIds Removed task keys
+     * @returns {Neo.gantt.DependencyModel[]} The removed dependency records
+     */
+    removeForTasks(taskIds) {
+        let me      = this,
+            rawList = taskIds instanceof Set ? [...taskIds] : Array.isArray(taskIds) ? taskIds : taskIds == null ? [] : [taskIds],
+            keys    = new Set(rawList.filter(id => id !== null && id !== undefined).map(id => String(id)));
+
+        if (!keys.size) {
+            return []
+        }
+
+        let source  = me.allItems || me,
+            removed = [];
+
+        for (let i = 0, len = source.getCount(); i < len; i++) {
+            let edge = source.getAt(i);
+
+            if (edge && (keys.has(String(edge.fromId)) || keys.has(String(edge.toId)))) {
+                removed.push(edge)
+            }
+        }
+
+        if (removed.length) {
+            me.remove(removed);
+            me.clearEndpointIndex()
+        }
+
+        return removed
+    }
+
+    /**
      * @summary Invalidates endpoint bucket order after reversing items in place.
      * @returns {Object[]}
      */

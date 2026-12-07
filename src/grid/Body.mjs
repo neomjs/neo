@@ -271,10 +271,11 @@ class GridBody extends Component {
             delegate: '.neo-grid-cell',
             scope: me
         }, {
-            click: me.onRowClick,
-            dblclick: me.onRowDoubleClick,
-            delegate: '.neo-grid-row',
-            scope: me
+            click      : me.onRowClick,
+            contextmenu: me.onRowContextMenu,
+            dblclick   : me.onRowDoubleClick,
+            delegate   : '.neo-grid-row',
+            scope      : me
         }])
     }
 
@@ -1006,13 +1007,16 @@ class GridBody extends Component {
     }
 
     /**
-     * Override this method to apply custom CSS rules to grid rows
+     * @summary Returns the CSS class list for a rendered grid row, merging any container-supplied row classes.
+     * Override this method or implement `getRowClass(record, rowIndex)` on the owning grid container for custom row classes.
      * @param {Object} record
      * @param {Number} rowIndex
      * @returns {String[]}
      */
     getRowClass(record, rowIndex) {
-        return ['neo-grid-row']
+        let extra = this.gridContainer?.getRowClass?.(record, rowIndex);
+
+        return extra?.length ? ['neo-grid-row', ...extra] : ['neo-grid-row']
     }
 
     /**
@@ -1101,6 +1105,14 @@ class GridBody extends Component {
         // 'pointer' modality suppresses the accidental focus ring — a click is not a keyboard focus.
         view.focus(view.id, false, true, 'pointer');
         me.fireRowEvent(data, 'rowClick')
+    }
+
+    /**
+     * @summary Fires `rowContextMenu` for a right-clicked grid row unless an inline editor owns the target.
+     * @param {Object} data
+     */
+    onRowContextMenu(data) {
+        !this.isEditorEvent(data) && this.fireRowEvent(data, 'rowContextMenu')
     }
 
     /**
