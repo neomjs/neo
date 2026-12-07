@@ -88,11 +88,11 @@ class MainContainer extends Container {
 
         value && me.timeout(50).then(() => {
             Neo.main.addon.IntersectionObserver.register({
-                callback : 'isVisible',
+                callback : 'isMostInView',
                 id,
                 observe  : ['.portal-home-content-view'],
                 root     : `#${id}`,
-                threshold: .6,
+                threshold: Array.from({length: 11}, (_, i) => i / 10),
                 windowId
             })
         })
