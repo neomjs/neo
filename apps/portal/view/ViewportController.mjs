@@ -370,6 +370,9 @@ class ViewportController extends Controller {
         if (index !== activeIndex) {
             me.activeIndex = index;
 
+            // The main thread reads the position before the update below takes the home out of the DOM
+            activeIndex === 0 && container.items[0].saveDocumentScroll?.();
+
             if (
                 mainContentLayout === 'mixed' &&
                 // skip the initial layout-switch, since we do not need a transition

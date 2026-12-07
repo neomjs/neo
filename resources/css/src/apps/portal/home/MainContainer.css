@@ -36,3 +36,61 @@
         }
     }
 }
+
+/* On a phone, upright or on its side, the document scrolls the home. When a container scrolls it inside the fixed frame,
+   iOS Safari needs about 2.5 times the layer memory during a page zoom and reloads the page. */
+@media (pointer: coarse) and (max-width: 840px), (pointer: coarse) and (max-height: 500px) {
+    html:has(.neo-layout-card > .portal-home-maincontainer) {
+        --portal-header-height: 58px;
+
+        position       : static !important; /* the engine pins the tag inline */
+        scroll-timeline: --page-scroll block;
+
+        /* Blocks with an auto height: a flex line would stretch the home, and its sections take 100% of a definite height */
+        &,
+        .neo-body-viewport,
+        .neo-body-viewport > .neo-viewport,
+        .portal-main-content {
+            display : block;
+            height  : auto;
+            overflow: visible;
+        }
+
+        .neo-body-viewport > .neo-viewport {
+            position: static;
+        }
+
+        .portal-header-toolbar {
+            position: sticky !important; /* the toolbar sets its position inline */
+            top     : 0;
+        }
+
+        .portal-home-maincontainer {
+            overflow       : clip visible !important;
+            scroll-timeline: none;
+
+            /* The sections took their heights from the container, now the screen below the header stands in for it. The
+               scroll offset is theirs too: on the page it would count the header's own links as hidden and scroll to them. */
+            .portal-home-content-view {
+                min-height       : calc(100svh - var(--portal-header-height));
+                scroll-margin-top: var(--portal-header-height);
+            }
+
+            /* Without a definite height a live preview opens collapsed and jumps once its example runs. Under its text it
+               keeps the phone's 35em, since a phone on its side has little more height than the text needs. Beside its
+               text it fills the screen. */
+            .portal-home-feature-section:has(.page-live-preview) {
+                @media (max-width: 840px) {
+                    .portal-content-wrapper {
+                        flex  : none;
+                        height: 35em;
+                    }
+                }
+
+                @media (min-width: 841px) {
+                    height: calc(100svh - var(--portal-header-height));
+                }
+            }
+        }
+    }
+}
