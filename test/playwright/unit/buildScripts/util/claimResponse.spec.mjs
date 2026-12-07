@@ -17,9 +17,11 @@ import {
     decidePullRequestRelease,
     decidePullRequestTarget,
     decideReply,
+    decideScheduledExpiry,
     decideTargetRemoval,
     decideWithdrawal,
     earlierClaim,
+    expiryMarker,
     holders,
     isClaim,
     isTeamPermission,
@@ -27,8 +29,10 @@ import {
     overlapMarker,
     pickAlternatives,
     releaseMarker,
+    renderExpiryNotice,
     renderOverlapNotice,
     renderReply,
+    renderScheduledExpirySummary,
     renderWithdrawalReply,
     replyMarker,
     staleAssignees,
@@ -1862,9 +1866,13 @@ test.describe('buildScripts/util/claimResponse', () => {
                 scriptStep    = steps.find(step => step.name === 'Answer the claim'),
                 prevWorkspace = process.env.GITHUB_WORKSPACE;
 
-            expect(Object.keys(workflow.on).sort()).toEqual(['issue_comment', 'issues', 'pull_request_target', 'workflow_call']);
+            expect(Object.keys(workflow.on).sort()).toEqual(['issue_comment', 'issues', 'pull_request_target', 'schedule', 'workflow_call']);
             expect(workflow.on.issues).toEqual({types: ['opened']});
+            expect(workflow.on.schedule).toEqual([{cron: '17 */6 * * *'}]);
             expect(workflow.on.workflow_call).toBeNull();
+            expect(respondJob.if.replace(/\s+/g, ' ')).toContain(
+                `github.event_name == 'schedule' && github.repository == 'neomjs/neo'`
+            );
 
             expect(respondJob.if.replace(/\s+/g, ' ')).toContain(
                 `github.event.action == 'closed' || !contains(fromJSON('${JSON.stringify(TEAM_ASSOCIATIONS)}'), github.event.pull_request.author_association)`
@@ -3119,4 +3127,504 @@ test.describe('buildScripts/util/claimResponse', () => {
             }
         });
     });
+
+    test.describe('scheduled expired-claim release (#23626)', () => {
+        const
+            CLAIM_AT          = '2026-11-26T19:16:37Z',
+            ASSIGN_AT         = '2026-11-26T19:16:49Z',
+            EXPIRED_AT        = daysAfter(ASSIGN_AT, CLAIM_WINDOW_DAYS + 1),
+            EXACT_BOUNDARY_AT = new Date(Date.parse(ASSIGN_AT) + CLAIM_WINDOW_DAYS * DAY_MS).toISOString(),
+            PAST_BOUNDARY_AT  = new Date(Date.parse(ASSIGN_AT) + CLAIM_WINDOW_DAYS * DAY_MS + 1).toISOString(),
+            assignedEv        = (login, createdAt = ASSIGN_AT) => ({assignee: {login}, created_at: createdAt, event: 'assigned'}),
+            unassignedEv      = (login, createdAt) => ({assignee: {login}, created_at: createdAt, event: 'unassigned'}),
+            openGfiIssue      = (overrides = {}) => gfiIssue({state: 'open', ...overrides});
+
+        test('expiryMarker and claimRecords validate exact wire shape and bot provenance', () => {
+            const valid = expiryMarker({assignedAt: ASSIGN_AT, issue: 22251, login: 'dharamdan01', repo: 'neomjs/neo'});
+            expect(valid).toBe(
+                '<!-- neo-claim:v1 {"kind":"expiry","repo":"neomjs/neo","issue":22251,"login":"dharamdan01","assignedAt":"2026-11-26T19:16:49Z"} -->'
+            );
+
+            const
+                botComment = comment('github-actions[bot]', EXPIRED_AT,
+                    `Released.\n\n${valid}\n<!-- neo-claim:v2 {"kind":"expiry"} -->\n<!-- neo-claim:v1 {"kind":"expiry","repo":"neomjs/neo","issue":22251,"login":"dharamdan01","assignedAt":"not-a-date"} -->`,
+                    {type: 'Bot'}),
+                copied     = comment('dharamdan01', EXPIRED_AT, valid),
+                otherBot   = comment('other-app[bot]', EXPIRED_AT, valid, {type: 'Bot'});
+
+            expect(claimRecords([botComment, copied, otherBot])).toEqual([{
+                assignedAt: ASSIGN_AT,
+                commentId : botComment.id,
+                issue     : 22251,
+                kind      : 'expiry',
+                login     : 'dharamdan01',
+                repo      : 'neomjs/neo'
+            }]);
+
+            expect(() => expiryMarker({assignedAt: ASSIGN_AT, issue: 22251, login: 'a', repo: 'noslash'})).toThrow();
+            expect(() => expiryMarker({assignedAt: ASSIGN_AT, issue: 0, login: 'a', repo: 'neomjs/neo'})).toThrow();
+            expect(() => expiryMarker({assignedAt: ASSIGN_AT, issue: 1, login: '', repo: 'neomjs/neo'})).toThrow();
+            expect(() => expiryMarker({assignedAt: 'bad-ts', issue: 1, login: 'a', repo: 'neomjs/neo'})).toThrow()
+        });
+
+        test('AC-1: releases confirmed >72h outside claims on open curated issues and enforces exact boundary and controls', () => {
+            const
+                claim      = comment('dharamdan01', CLAIM_AT, 'I would like to contribute to this project. Could you assign this issue to me?'),
+                baseIssue  = openGfiIssue({assignees: [{login: 'dharamdan01', type: 'User'}], number: 22251}),
+                baseParams = {
+                    comments        : [claim],
+                    events          : [assignedEv('dharamdan01', ASSIGN_AT)],
+                    issue           : baseIssue,
+                    openPullRequests: [],
+                    permissions     : {dharamdan01: 'none'},
+                    repoUrl         : REPO_URL
+                };
+
+            // Exact 72h boundary stays active; 72h + 1ms expires
+            expect(decideScheduledExpiry({...baseParams, now: EXACT_BOUNDARY_AT})).toEqual({
+                releases: [],
+                skipped : [{assignee: 'dharamdan01', reason: 'active-claim'}]
+            });
+
+            const expired = decideScheduledExpiry({...baseParams, now: PAST_BOUNDARY_AT});
+            expect(expired.skipped).toEqual([]);
+            expect(expired.releases).toHaveLength(1);
+            expect(expired.releases[0]).toMatchObject({
+                assignedAt    : ASSIGN_AT,
+                assignee      : 'dharamdan01',
+                lastActivityAt: new Date(Date.parse(ASSIGN_AT)).toISOString(),
+                marker        : expiryMarker({assignedAt: ASSIGN_AT, issue: 22251, login: 'dharamdan01', repo: 'neomjs/neo'})
+            });
+            expect(expired.releases[0].body).toContain("Released @dharamdan01's claim after 3 days");
+            expect(expired.releases[0].body).toContain('anyone (including @dharamdan01) can comment `/claim` to take it');
+            expect(expired.releases[0].body).toContain(expired.releases[0].marker);
+
+            // Active comment renewal resets the 3-day clock
+            const renewal = comment('dharamdan01', daysAfter(ASSIGN_AT, 2), 'Still working through the CLI tests.');
+            expect(decideScheduledExpiry({
+                ...baseParams,
+                comments: [claim, renewal],
+                now     : EXPIRED_AT
+            })).toEqual({
+                releases: [],
+                skipped : [{assignee: 'dharamdan01', reason: 'active-claim'}]
+            });
+
+            // Renewed assigned event resets the 3-day clock even without a newer comment
+            const reassignedAt = daysAfter(ASSIGN_AT, 3);
+            expect(decideScheduledExpiry({
+                ...baseParams,
+                events: [assignedEv('dharamdan01', ASSIGN_AT), unassignedEv('dharamdan01', daysAfter(ASSIGN_AT, 2)), assignedEv('dharamdan01', reassignedAt)],
+                now   : EXPIRED_AT
+            })).toEqual({
+                releases: [],
+                skipped : [{assignee: 'dharamdan01', reason: 'active-claim'}]
+            });
+
+            // Open ready PR and open draft PR into neomjs/neo preserve the hold; fork PR does not
+            for (const openPr of [
+                {author: 'dharamdan01', isDraft: false, number: 22500, repository: 'neomjs/neo'},
+                {author: 'dharamdan01', isDraft: true,  number: 22501, repository: 'neomjs/neo'}
+            ]) {
+                expect(decideScheduledExpiry({
+                    ...baseParams,
+                    now             : EXPIRED_AT,
+                    openPullRequests: [openPr]
+                })).toEqual({
+                    releases: [],
+                    skipped : [{assignee: 'dharamdan01', reason: 'open-pr-hold'}]
+                })
+            }
+
+            const forkOnly = decideScheduledExpiry({
+                ...baseParams,
+                now             : EXPIRED_AT,
+                openPullRequests: [{author: 'dharamdan01', isDraft: true, number: 9, repository: 'dharamdan01/neo'}]
+            });
+            expect(forkOnly.releases).toHaveLength(1);
+            expect(forkOnly.releases[0].body).toContain('This issue is free again');
+
+            // Team assignments (by collaborator permission or comment association), bots, and non-curated / closed issues are preserved
+            for (const perm of ['write', 'maintain', 'admin']) {
+                expect(decideScheduledExpiry({
+                    ...baseParams,
+                    now        : EXPIRED_AT,
+                    permissions: {dharamdan01: perm}
+                })).toEqual({
+                    releases: [],
+                    skipped : [{assignee: 'dharamdan01', reason: 'team-permission'}]
+                })
+            }
+
+            expect(decideScheduledExpiry({
+                ...baseParams,
+                comments: [comment('dharamdan01', CLAIM_AT, '/claim', {association: 'MEMBER'})],
+                now     : EXPIRED_AT
+            })).toEqual({
+                releases: [],
+                skipped : [{assignee: 'dharamdan01', reason: 'not-outside-claim'}]
+            });
+
+            expect(decideScheduledExpiry({
+                ...baseParams,
+                issue: openGfiIssue({assignees: [{login: 'dependabot[bot]', type: 'Bot'}], number: 22251}),
+                now  : EXPIRED_AT
+            })).toEqual({
+                releases: [],
+                skipped : [{assignee: 'dependabot[bot]', reason: 'bot-assignee'}]
+            });
+
+            expect(decideScheduledExpiry({
+                ...baseParams,
+                issue: {...baseIssue, labels: [{name: 'enhancement'}]},
+                now  : EXPIRED_AT
+            })).toEqual({
+                releases: [],
+                skipped : [{assignee: null, reason: 'not-curated'}]
+            });
+
+            expect(decideScheduledExpiry({
+                ...baseParams,
+                issue: {...baseIssue, state: 'closed'},
+                now  : EXPIRED_AT
+            })).toEqual({
+                releases: [],
+                skipped : [{assignee: null, reason: 'not-open-issue'}]
+            })
+        });
+
+        test('AC-1/AC-2: mixed-assignee and other-open-PR issues release only the expired assignee without disturbing other holders', () => {
+            const
+                staleClaim  = comment('stale-dev', CLAIM_AT, '/claim'),
+                activeClaim = comment('active-dev', daysAfter(ASSIGN_AT, 2), '/claim'),
+                mixedIssue  = openGfiIssue({
+                    assignees: [
+                        {login: 'stale-dev',  type: 'User'},
+                        {login: 'active-dev', type: 'User'},
+                        {login: 'team-dev',   type: 'User'}
+                    ],
+                    number: 22252
+                }),
+                result = decideScheduledExpiry({
+                    comments        : [staleClaim, activeClaim],
+                    events          : [assignedEv('stale-dev', ASSIGN_AT), assignedEv('active-dev', daysAfter(ASSIGN_AT, 2)), assignedEv('team-dev', ASSIGN_AT)],
+                    issue           : mixedIssue,
+                    now             : EXPIRED_AT,
+                    openPullRequests: [{author: 'pr-dev', number: 22600, repository: 'neomjs/neo'}],
+                    permissions     : new Map([['stale-dev', 'read'], ['active-dev', 'triage'], ['team-dev', 'write']]),
+                    repoUrl         : REPO_URL
+                });
+
+            expect(result.releases.map(r => r.assignee)).toEqual(['stale-dev']);
+            expect(result.skipped).toEqual([
+                {assignee: 'active-dev', reason: 'active-claim'},
+                {assignee: 'team-dev',   reason: 'team-permission'}
+            ]);
+            expect(result.releases[0].body).toContain('Other active work still holds this issue');
+            expect(result.releases[0].body).toContain('[active-dev](https://github.com/active-dev)');
+            expect(result.releases[0].body).toContain('[team-dev](https://github.com/team-dev)');
+            expect(result.releases[0].body).toContain('#22600 is open for it');
+            expect(result.releases[0].body).not.toContain('@active-dev');
+            expect(result.releases[0].body).not.toContain('@team-dev')
+        });
+
+        test('AC-2: incomplete comments, assignment history, permissions, or linked PRs fail closed with zero removals, and notices deduplicate per assignment', () => {
+            const
+                claim     = comment('dharamdan01', CLAIM_AT, '/claim'),
+                issue     = openGfiIssue({assignees: [{login: 'dharamdan01', type: 'User'}], number: 22251}),
+                validBase = {
+                    comments        : [claim],
+                    events          : [assignedEv('dharamdan01', ASSIGN_AT)],
+                    issue,
+                    now             : EXPIRED_AT,
+                    openPullRequests: [],
+                    permissions     : {dharamdan01: 'none'},
+                    repoUrl         : REPO_URL
+                };
+
+            expect(decideScheduledExpiry({...validBase, comments: null}).releases).toEqual([]);
+            expect(decideScheduledExpiry({...validBase, comments: [{...claim, created_at: 'invalid'}]}).releases).toEqual([]);
+            expect(decideScheduledExpiry({...validBase, events: []}).releases).toEqual([]);
+            expect(decideScheduledExpiry({...validBase, events: [assignedEv('dharamdan01', ASSIGN_AT), unassignedEv('dharamdan01', daysAfter(ASSIGN_AT, 1))]}).releases).toEqual([]);
+            expect(decideScheduledExpiry({...validBase, permissions: {}}).releases).toEqual([]);
+            expect(decideScheduledExpiry({...validBase, permissions: {dharamdan01: 'unknown'}}).releases).toEqual([]);
+            expect(decideScheduledExpiry({...validBase, openPullRequests: [{author: 'x', number: 1, repository: 'bad'}]}).releases).toEqual([]);
+
+            // Existing bot expiry notice for the same assignedAt suppresses a duplicate notice; a later re-claim + re-expiry gets a fresh notice
+            const
+                firstExpiry   = decideScheduledExpiry(validBase),
+                expiryComment = comment('github-actions[bot]', EXPIRED_AT, firstExpiry.releases[0].body, {type: 'Bot'}),
+                recheckSame   = decideScheduledExpiry({...validBase, comments: [claim, expiryComment]});
+
+            expect(recheckSame.releases).toHaveLength(1);
+            expect(recheckSame.releases[0].body).toBeNull();
+
+            // Re-claiming after scheduled expiry + unassigned event works cleanly for both the original and another claimant
+            const
+                unassignedAt    = EXPIRED_AT,
+                reclaimAt       = daysAfter(unassignedAt, 1),
+                origBotReply    = comment('github-actions[bot]', ASSIGN_AT, `Assigned to you\n${replyMarker('dharamdan01')}`, {type: 'Bot'}),
+                reclaimComment  = comment('dharamdan01', reclaimAt, '/claim'),
+                reclaimDecision = decideClaim({
+                    comment : reclaimComment,
+                    comments: [claim, origBotReply, expiryComment, reclaimComment],
+                    events  : [assignedEv('dharamdan01', ASSIGN_AT), unassignedEv('dharamdan01', unassignedAt)],
+                    issue   : gfiIssue({assignees: [], number: 22251}),
+                    repoUrl : REPO_URL
+                });
+
+            expect(reclaimDecision?.assign).toBe(true);
+            expect(reclaimDecision?.assignedBody).toContain('Assigned to you');
+
+            const secondAssignAt = new Date(Date.parse(reclaimAt) + 5000).toISOString();
+            const secondExpiry   = decideScheduledExpiry({
+                comments        : [claim, origBotReply, expiryComment, reclaimComment],
+                events          : [assignedEv('dharamdan01', ASSIGN_AT), unassignedEv('dharamdan01', unassignedAt), assignedEv('dharamdan01', secondAssignAt)],
+                issue,
+                now             : daysAfter(secondAssignAt, CLAIM_WINDOW_DAYS + 1),
+                openPullRequests: [],
+                permissions     : {dharamdan01: 'none'},
+                repoUrl         : REPO_URL
+            });
+            expect(secondExpiry.releases).toHaveLength(1);
+            expect(secondExpiry.releases[0].body).toContain(expiryMarker({assignedAt: secondAssignAt, issue: 22251, login: 'dharamdan01', repo: 'neomjs/neo'}))
+        });
+
+        test('AC-1/AC-2/AC-3: scheduled workflow script re-reads before write, verifies removal, converges on repeat runs, and writes step summary', async () => {
+            const
+                workflowPath  = path.resolve(process.cwd(), '.github/workflows/claim-responder.yml'),
+                raw           = fs.readFileSync(workflowPath, 'utf8'),
+                scriptBlock   = raw.split('script: |\n')[1].split('\n').map(line => line.slice(12)).join('\n'),
+                AsyncFunction = Object.getPrototypeOf(async function () {}).constructor,
+                runStep       = new AsyncFunction('github', 'context', 'core', scriptBlock),
+                prevWorkspace = process.env.GITHUB_WORKSPACE,
+                staleAt       = new Date(Date.now() - (CLAIM_WINDOW_DAYS + 2) * DAY_MS).toISOString(),
+                staleAssignAt = new Date(Date.parse(staleAt) + 10_000).toISOString(),
+                freshAt       = new Date(Date.now() - DAY_MS).toISOString();
+
+            const runScheduledHarness = async ({
+                commentsMap      = new Map(),
+                eventsMap        = new Map(),
+                graphqlHandler   = async () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
+                issuesMap        = new Map(),
+                permissionFn     = async () => 'none',
+                removeFn         = null,
+                repo             = {owner: 'neomjs', repo: 'neo'}
+            } = {}) => {
+                const
+                    created    = [],
+                    unassigned = [],
+                    warnings   = [],
+                    summaries  = [];
+
+                const github = {
+                    graphql : async (_query, vars) => graphqlHandler(vars),
+                    paginate: async (fn, args) => {
+                        if (fn === github.rest.issues.listForRepo) {
+                            return [...issuesMap.values()].filter(item =>
+                                item.state === 'open' && (item.labels || []).some(l => (l.name || l) === args.labels)
+                            )
+                        }
+                        if (fn === github.rest.issues.listComments) return [...(commentsMap.get(args.issue_number) || [])];
+                        if (fn === github.rest.issues.listEvents)   return [...(eventsMap.get(args.issue_number) || [])];
+                        throw new Error('unexpected paginate call')
+                    },
+                    rest: {
+                        issues: {
+                            createComment  : async args => {
+                                created.push(args);
+                                const entry = comment('github-actions[bot]', new Date().toISOString(), args.body, {type: 'Bot'});
+                                commentsMap.set(args.issue_number, [...(commentsMap.get(args.issue_number) || []), entry]);
+                                return {data: entry}
+                            },
+                            get            : async ({issue_number}) => ({data: {...issuesMap.get(issue_number), assignees: [...(issuesMap.get(issue_number)?.assignees || [])]}}),
+                            listComments   : Symbol('listComments'),
+                            listEvents     : Symbol('listEvents'),
+                            listForRepo    : Symbol('listForRepo'),
+                            removeAssignees: async args => {
+                                unassigned.push(args);
+                                if (removeFn) return removeFn(args);
+                                const target = issuesMap.get(args.issue_number);
+                                target.assignees = (target.assignees || []).filter(a => !args.assignees.map(x => x.toLowerCase()).includes(a.login.toLowerCase()));
+                                eventsMap.set(args.issue_number, [...(eventsMap.get(args.issue_number) || []), unassignedEv(args.assignees[0], new Date().toISOString())]);
+                                return {data: {...target, assignees: [...target.assignees]}}
+                            }
+                        },
+                        repos: {
+                            getCollaboratorPermissionLevel: async ({username}) => ({data: {permission: await permissionFn(username)}})
+                        }
+                    }
+                };
+
+                const summaryBuilder = {
+                    rawText: '',
+                    addRaw(text) { this.rawText += text; return this },
+                    async write() { summaries.push(this.rawText) }
+                };
+
+                await runStep(
+                    github,
+                    {eventName: 'schedule', payload: {}, repo},
+                    {info: () => {}, summary: summaryBuilder, warning: msg => warnings.push(msg)}
+                );
+
+                return {created, summaries, unassigned, warnings}
+            };
+
+            process.env.GITHUB_WORKSPACE = process.cwd();
+            try {
+                // 1. Sibling repo guard performs zero reads/writes
+                const siblingRun = await runScheduledHarness({
+                    issuesMap: new Map([[22251, openGfiIssue({assignees: [{login: 'stale-dev', type: 'User'}], number: 22251})]]),
+                    repo     : {owner: 'neomjs', repo: 'neo-agent-brain'}
+                });
+                expect(siblingRun.unassigned).toEqual([]);
+                expect(siblingRun.created).toEqual([]);
+                expect(siblingRun.summaries).toEqual([]);
+
+                // 2. End-to-end scheduled run: releases expired issue, preserves active + team + open-PR + incomplete-read issues, writes summary, converges on repeat run
+                const
+                    issuesMap = new Map([
+                        [22251, openGfiIssue({assignees: [{login: 'stale-dev', type: 'User'}], number: 22251})],
+                        [22252, openGfiIssue({assignees: [{login: 'active-dev', type: 'User'}], number: 22252})],
+                        [22253, openGfiIssue({assignees: [{login: 'pr-dev', type: 'User'}], number: 22253})],
+                        [22254, openGfiIssue({assignees: [{login: 'stale-mixed', type: 'User'}, {login: 'team-dev', type: 'User'}], number: 22254})],
+                        [22255, openGfiIssue({assignees: [{login: 'broken-read', type: 'User'}], number: 22255})]
+                    ]),
+                    commentsMap = new Map([
+                        [22251, [comment('stale-dev', staleAt, '/claim')]],
+                        [22252, [comment('active-dev', freshAt, '/claim')]],
+                        [22253, [comment('pr-dev', staleAt, '/claim')]],
+                        [22254, [comment('stale-mixed', staleAt, '/claim')]],
+                        [22255, [comment('broken-read', staleAt, '/claim')]]
+                    ]),
+                    eventsMap = new Map([
+                        [22251, [assignedEv('stale-dev', staleAssignAt)]],
+                        [22252, [assignedEv('active-dev', freshAt)]],
+                        [22253, [assignedEv('pr-dev', staleAssignAt)]],
+                        [22254, [assignedEv('stale-mixed', staleAssignAt), assignedEv('team-dev', staleAssignAt)]],
+                        [22255, [assignedEv('broken-read', staleAssignAt)]]
+                    ]),
+                    sweepConfig = {
+                        commentsMap,
+                        eventsMap,
+                        issuesMap,
+                        permissionFn  : async login => login === 'team-dev' ? 'write' : 'read',
+                        graphqlHandler: async ({number}) => {
+                            if (number === 22255) throw new Error('GraphQL outage for #22255');
+                            if (number === 22253) {
+                                return {
+                                    repository: {
+                                        issue: {
+                                            closedByPullRequestsReferences: {
+                                                nodes   : [{author: {login: 'pr-dev'}, number: 22999, repository: {nameWithOwner: 'neomjs/neo'}, state: 'OPEN'}],
+                                                pageInfo: {hasNextPage: false}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                        }
+                    };
+
+                const run1 = await runScheduledHarness(sweepConfig);
+                expect(run1.unassigned).toEqual([
+                    {assignees: ['stale-dev'],   issue_number: 22251, owner: 'neomjs', repo: 'neo'},
+                    {assignees: ['stale-mixed'], issue_number: 22254, owner: 'neomjs', repo: 'neo'}
+                ]);
+                expect(run1.created.map(c => c.issue_number)).toEqual([22251, 22254]);
+                expect(run1.created[0].body).toContain('This issue is free again');
+                expect(run1.created[1].body).toContain('it is still assigned to [team-dev](https://github.com/team-dev)');
+                expect(issuesMap.get(22254).assignees.map(a => a.login)).toEqual(['team-dev']);
+                expect(run1.warnings).toHaveLength(1);
+                expect(run1.warnings[0]).toMatch(/#22255/);
+                expect(run1.summaries).toHaveLength(1);
+                expect(run1.summaries[0]).toContain('## Scheduled Claim Expiry Sweep');
+                expect(run1.summaries[0]).toContain('| #22251 | `stale-dev` |');
+                expect(run1.summaries[0]).toContain('| #22254 | `stale-mixed` |');
+                expect(run1.summaries[0]).toContain('| #22252 | `active-dev` | `active-claim` |');
+                expect(run1.summaries[0]).toContain('| #22253 | `pr-dev` | `open-pr-hold` |');
+                expect(run1.summaries[0]).toContain('| #22255 | — | `incomplete-read` |');
+
+                // Repeat run converges with ZERO writes
+                const run2 = await runScheduledHarness(sweepConfig);
+                expect(run2.unassigned).toEqual([]);
+                expect(run2.created).toEqual([]);
+
+                // 3. Pre-write race re-check preserves hold on new comment, re-assignment, new open PR, permission promotion, closure, or second-read failure
+                for (const raceKind of ['comment', 'reassigned', 'open-pr', 'team-perm', 'closed', 'incomplete-read']) {
+                    const
+                        raceIssues   = new Map([[22260, openGfiIssue({assignees: [{login: 'racer', type: 'User'}], number: 22260})]]),
+                        raceComments = new Map([[22260, [comment('racer', staleAt, '/claim')]]]),
+                        raceEvents   = new Map([[22260, [assignedEv('racer', staleAssignAt)]]]);
+                    let
+                        reads     = 0,
+                        permReads = 0;
+
+                    const raceRun = await runScheduledHarness({
+                        commentsMap   : raceComments,
+                        eventsMap     : raceEvents,
+                        issuesMap     : raceIssues,
+                        permissionFn  : async () => (raceKind === 'team-perm' && ++permReads > 1) ? 'write' : 'none',
+                        graphqlHandler: async () => {
+                            reads++;
+                            if (reads === 1) {
+                                if (raceKind === 'comment')    raceComments.set(22260, [...raceComments.get(22260), comment('racer', new Date().toISOString(), 'Pushing tests now')]);
+                                if (raceKind === 'reassigned') raceEvents.set(22260, [...raceEvents.get(22260), assignedEv('racer', new Date().toISOString())]);
+                                if (raceKind === 'closed')     raceIssues.set(22260, openGfiIssue({assignees: [{login: 'racer', type: 'User'}], number: 22260, state: 'closed'}));
+                                return {repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}
+                            }
+                            if (raceKind === 'incomplete-read') throw new Error('second read timeout');
+                            const nodes = raceKind === 'open-pr'
+                                ? [{author: {login: 'racer'}, number: 23000, repository: {nameWithOwner: 'neomjs/neo'}, state: 'OPEN'}]
+                                : [];
+                            return {repository: {issue: {closedByPullRequestsReferences: {nodes, pageInfo: {hasNextPage: false}}}}}
+                        }
+                    });
+
+                    expect(reads, raceKind).toBe(2);
+                    expect(raceRun.unassigned, raceKind).toEqual([]);
+                    expect(raceRun.created, raceKind).toEqual([])
+                }
+
+                // 4. Unverified removal posts ZERO notice and logs warning
+                const unverifiedRun = await runScheduledHarness({
+                    commentsMap: new Map([[22261, [comment('sticky-dev', staleAt, '/claim')]]]),
+                    eventsMap  : new Map([[22261, [assignedEv('sticky-dev', staleAssignAt)]]]),
+                    issuesMap  : new Map([[22261, openGfiIssue({assignees: [{login: 'sticky-dev', type: 'User'}], number: 22261})]]),
+                    removeFn   : async () => ({data: {assignees: [{login: 'sticky-dev', type: 'User'}]}})
+                });
+                expect(unverifiedRun.unassigned).toHaveLength(1);
+                expect(unverifiedRun.created).toEqual([]);
+                expect(unverifiedRun.warnings[0]).toMatch(/did not remove sticky-dev/);
+                expect(unverifiedRun.summaries[0]).toContain('`removal-unverified`');
+
+                // 5. Partial multi-release failure truthfully reflects remaining assignee in the verified release's notice
+                const partialIssues = new Map([[22262, openGfiIssue({
+                    assignees: [{login: 'stale-a', type: 'User'}, {login: 'stale-b', type: 'User'}],
+                    number   : 22262
+                })]]);
+                const partialRun = await runScheduledHarness({
+                    commentsMap: new Map([[22262, [comment('stale-a', staleAt, '/claim'), comment('stale-b', staleAt, '/claim')]]]),
+                    eventsMap  : new Map([[22262, [assignedEv('stale-a', staleAssignAt), assignedEv('stale-b', staleAssignAt)]]]),
+                    issuesMap  : partialIssues,
+                    removeFn   : async ({assignees}) => {
+                        if (assignees[0] === 'stale-b') throw new Error('GitHub 502 on stale-b');
+                        return {data: {assignees: [{login: 'stale-b', type: 'User'}]}}
+                    }
+                });
+                expect(partialRun.created).toHaveLength(1);
+                expect(partialRun.created[0].body).toContain("Released @stale-a's claim");
+                expect(partialRun.created[0].body).toContain('it is still assigned to [stale-b](https://github.com/stale-b)');
+                expect(partialRun.summaries[0]).toContain('`remove-failed`');
+
+                // 6. renderScheduledExpirySummary standalone smoke check
+                expect(renderScheduledExpirySummary({now: EXPIRED_AT, released: [], skipped: []})).toContain('- **Released:** 0')
+            } finally {
+                if (prevWorkspace === undefined) delete process.env.GITHUB_WORKSPACE;
+                else process.env.GITHUB_WORKSPACE = prevWorkspace
+            }
+        })
+    })
 });

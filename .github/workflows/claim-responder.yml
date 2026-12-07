@@ -1,6 +1,11 @@
 # Answers claims on curated issues (`good first issue`, `help wanted`) and acknowledges offers from outside reporters
 # whose issues await maintainer triage:
 #
+# - `schedule`: Engine-only (`neomjs/neo`) sweep reusing this job's `claim-responder` concurrency group. Lists open
+#   curated issues with assignees, verifies outside-claimant eligibility and collaborator permissions, re-reads full
+#   assignment/activity/permission/linked-PR state immediately before removal, verifies removal from the API response
+#   before posting one deduplicated notice per expired assignment, fails closed with zero writes on incomplete reads,
+#   and writes a step summary of released and skipped candidates.
 # - `issues` (`opened`): thanks an outside reporter who offers to fix their uncurated issue and asks them to wait for
 #   maintainer triage and assignment. Non-claim issue bodies get nothing.
 # - `issue_comment` (`created`): assigns first-in-line outside claimants under their standing cap (clearing any lapsed
@@ -36,6 +41,8 @@ on:
     types: [created]
   pull_request_target:
     types: [opened, reopened, edited, closed]
+  schedule:
+    - cron: '17 */6 * * *'
   workflow_call:
 
 permissions:
@@ -47,6 +54,9 @@ jobs:
   respond:
     if: >-
       (
+        github.event_name == 'schedule' &&
+        github.repository == 'neomjs/neo'
+      ) || (
         github.event_name == 'issues' &&
         github.event.action == 'opened' &&
         github.event.issue.state == 'open' &&
@@ -107,9 +117,10 @@ jobs:
         with:
           script: |
             const {
-              CLAIM_RELEASE_SINCE, TEAM_ASSOCIATIONS, changedCloseTargets, closeTargets, curatedLabel, decideClaim,
-              decideIssueClaim, decidePullRequestRelease, decidePullRequestTarget, decideTargetRemoval,
-              decideWithdrawal, isClaim, isOutsideHuman, isOwnUncuratedIssue, isTeamPermission, isWithdrawal
+              CLAIM_RELEASE_SINCE, CURATED_LABELS, TEAM_ASSOCIATIONS, changedCloseTargets, closeTargets, curatedLabel,
+              decideClaim, decideIssueClaim, decidePullRequestRelease, decidePullRequestTarget, decideScheduledExpiry,
+              decideTargetRemoval, decideWithdrawal, isClaim, isOutsideHuman, isOwnUncuratedIssue, isTeamPermission,
+              isWithdrawal, renderExpiryNotice, renderScheduledExpirySummary
             } = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimResponse.mjs`);
             const {decideClaimHint} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/claimGuidance.mjs`);
             const {owner, repo} = context.repo;
@@ -210,6 +221,169 @@ jobs:
                   .map(pr => ({number: pr.number, author: pr.author?.login, repository: pr.repository?.nameWithOwner}))
               }
             };
+
+            if (context.eventName === 'schedule') {
+              const
+                repoFull = `${owner}/${repo}`,
+                repoUrl  = `https://github.com/${owner}/${repo}`,
+                sweepAt  = new Date().toISOString();
+
+              if (repoFull.toLowerCase() !== 'neomjs/neo') {
+                core.info(`No scheduled claim sweep outside neomjs/neo (${repoFull}).`);
+                return
+              }
+
+              const candidateByNumber = new Map();
+              for (const label of CURATED_LABELS) {
+                const items = await github.paginate(github.rest.issues.listForRepo, {
+                  labels  : label,
+                  owner,
+                  per_page: 100,
+                  repo,
+                  state   : 'open'
+                });
+                if (!Array.isArray(items)) {
+                  throw new Error(`Incomplete curated issue listing for label "${label}"`)
+                }
+                for (const item of items) {
+                  if (!item || item.pull_request || !Number.isSafeInteger(item.number) || item.number < 1) continue;
+                  if (Array.isArray(item.assignees) && item.assignees.length > 0) {
+                    candidateByNumber.set(item.number, item)
+                  }
+                }
+              }
+
+              const loadScheduledIssueState = async issueNumber => {
+                const state = await loadTargetState(issueNumber, {includeClosedPrs: false});
+                if (typeof github.rest.repos?.getCollaboratorPermissionLevel !== 'function') {
+                  throw new Error(`Incomplete permission read for #${issueNumber}: collaborator permission API unavailable`)
+                }
+
+                const permissions = new Map();
+                for (const assignee of state.issue.assignees || []) {
+                  if (!assignee || typeof assignee.login !== 'string' || !assignee.login) {
+                    throw new Error(`Incomplete assignee payload for #${issueNumber}`)
+                  }
+                  if (assignee.type === 'Bot') continue;
+
+                  const {data} = await github.rest.repos.getCollaboratorPermissionLevel({
+                    owner,
+                    repo,
+                    username: assignee.login
+                  });
+                  // Validate fail-closed before leaving the read phase.
+                  isTeamPermission(data?.permission);
+                  permissions.set(assignee.login.toLowerCase(), data.permission)
+                }
+
+                return {...state, permissions}
+              };
+
+              const
+                candidateNumbers = [...candidateByNumber.keys()].sort((a, b) => a - b),
+                released         = [],
+                skipped          = [];
+
+              for (const issueNumber of candidateNumbers) {
+                try {
+                  const state1 = await loadScheduledIssueState(issueNumber);
+                  const first  = decideScheduledExpiry({...state1, now: new Date().toISOString(), repoUrl});
+
+                  if (first.releases.length < 1) {
+                    for (const entry of first.skipped) {
+                      skipped.push({assignee: entry.assignee, issue: issueNumber, reason: entry.reason})
+                    }
+                    continue
+                  }
+
+                  // Re-read assignment, comments, events, collaborator permissions and linked PRs immediately before removal.
+                  const state2 = await loadScheduledIssueState(issueNumber);
+                  const fresh  = decideScheduledExpiry({...state2, now: new Date().toISOString(), repoUrl});
+
+                  for (const entry of fresh.skipped) {
+                    skipped.push({assignee: entry.assignee, issue: issueNumber, reason: entry.reason})
+                  }
+
+                  if (fresh.releases.length < 1) {
+                    if (fresh.skipped.length < 1) {
+                      skipped.push({assignee: null, issue: issueNumber, reason: 'hold-restored-before-write'})
+                    }
+                    core.info(`Scheduled expiry suppressed after fresh re-check on #${issueNumber}.`);
+                    continue
+                  }
+
+                  const verifiedReleases = [];
+                  let   finalAssignees   = (state2.issue.assignees || []).map(a => a?.login).filter(Boolean);
+
+                  for (const release of fresh.releases) {
+                    try {
+                      const {data: updated} = await github.rest.issues.removeAssignees({
+                        assignees   : [release.assignee],
+                        issue_number: issueNumber,
+                        owner,
+                        repo
+                      });
+                      const stillAssigned = !Array.isArray(updated?.assignees) || updated.assignees.some(
+                        assignee => String(assignee?.login || '').toLowerCase() === release.assignee.toLowerCase()
+                      );
+
+                      if (stillAssigned) {
+                        core.warning(`GitHub did not remove ${release.assignee} as assignee on #${issueNumber}.`);
+                        skipped.push({assignee: release.assignee, issue: issueNumber, reason: 'removal-unverified'});
+                        continue
+                      }
+
+                      finalAssignees = updated.assignees.map(a => a?.login).filter(Boolean);
+                      verifiedReleases.push(release)
+                    } catch (removeError) {
+                      core.warning(`Could not unassign expired claimant ${release.assignee} on #${issueNumber}: ${removeError.message}`);
+                      skipped.push({assignee: release.assignee, issue: issueNumber, reason: 'remove-failed'})
+                    }
+                  }
+
+                  const
+                    partialRemoval   = verifiedReleases.length < fresh.releases.length,
+                    removedSet       = new Set(verifiedReleases.map(r => r.assignee.toLowerCase())),
+                    remainingOpenPrs = state2.openPullRequests.filter(pr =>
+                      String(pr.repository || '').toLowerCase() === repoFull.toLowerCase() &&
+                      !removedSet.has(String(pr.author || '').toLowerCase())
+                    );
+
+                  for (const release of verifiedReleases) {
+                    const noticeBody = release.body && partialRemoval
+                      ? renderExpiryNotice({
+                        claimant          : release.assignee,
+                        marker            : release.marker,
+                        remainingAssignees: finalAssignees,
+                        remainingOpenPrs,
+                        repoUrl
+                      })
+                      : release.body;
+
+                    if (noticeBody) {
+                      await github.rest.issues.createComment({owner, repo, issue_number: issueNumber, body: noticeBody})
+                    }
+                    released.push({
+                      assignee      : release.assignee,
+                      issue         : issueNumber,
+                      lastActivityAt: release.lastActivityAt,
+                      noticePosted  : Boolean(noticeBody)
+                    });
+                    core.info(`Released expired claim by ${release.assignee} on #${issueNumber}.`)
+                  }
+                } catch (error) {
+                  core.warning(`Scheduled claim check skipped for #${issueNumber}: ${error.message}`);
+                  skipped.push({assignee: null, issue: issueNumber, reason: 'incomplete-read'})
+                }
+              }
+
+              const summary = renderScheduledExpirySummary({now: sweepAt, released, skipped});
+              if (typeof core.summary?.addRaw === 'function' && typeof core.summary?.write === 'function') {
+                await core.summary.addRaw(summary).write()
+              }
+              core.info(`Scheduled claim sweep finished: ${released.length} released, ${skipped.length} skipped.`);
+              return
+            }
 
             if (context.eventName === 'pull_request_target' || context.payload.pull_request) {
               const
