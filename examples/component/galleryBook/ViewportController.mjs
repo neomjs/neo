@@ -144,6 +144,7 @@ class ViewportController extends ComponentController {
             },
             pages        = rawPages.map(page => ({
                 alt      : page.alt || page.title || '',
+                caption  : page.caption || '',
                 exampleId: page.exampleId || null,
                 href     : me.buildPageHref(page, documentBase),
                 id       : page.id,

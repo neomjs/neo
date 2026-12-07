@@ -5,18 +5,18 @@
         "order": 20,
         "component": "GalleryBook",
         "environments": ["Desktop", "Mobile"],
-        "feature": "Turn through ten theme pairs in Working Light",
-        "lookFor": "Turn a page, then open the pictured demo in the theme you see on the paper.",
+        "feature": "Engine 14.2 in pictures, from ten theme pairs to light and sound studios",
+        "lookFor": "Read the same six-night booking in English and Arabic, then jump to a chapter and try the example on the page.",
         "featured": true,
         "image": "devmode/gallery-book-14.jpg",
         "hasLightCover": true,
         "name": "Gallery Book",
         "sourceUrl": "examples/component/galleryBook",
         "urls": {
-            "devmode": "examples/component/galleryBook/index.html?edition=working-light",
-            "dist_dev": "dist/development/examples/component/galleryBook/index.html?edition=working-light",
-            "dist_esm": "dist/esm/examples/component/galleryBook/index.html?edition=working-light",
-            "dist_prod": "dist/production/examples/component/galleryBook/index.html?edition=working-light"
+            "devmode": "examples/component/galleryBook/index.html?edition=engine-14-2",
+            "dist_dev": "dist/development/examples/component/galleryBook/index.html?edition=engine-14-2",
+            "dist_esm": "dist/esm/examples/component/galleryBook/index.html?edition=engine-14-2",
+            "dist_prod": "dist/production/examples/component/galleryBook/index.html?edition=engine-14-2"
         },
         "hiddenIn": []
     },

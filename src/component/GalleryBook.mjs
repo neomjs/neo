@@ -73,7 +73,7 @@ class GalleryBook extends Component {
          */
         pageId_: null,
         /**
-         * Ordered records with unique string id, title, image, alt, href and optional linkText.
+         * Ordered records with unique string id, title, image, alt, href and optional linkText and caption.
          * @member {Object[]} pages_=[]
          * @reactive
          */
@@ -1338,9 +1338,10 @@ class GalleryBook extends Component {
 
         if (!page) return {cls: ['neo-book-paper'], 'aria-hidden': 'true'};
 
-        return {tag: 'article', cls: ['neo-book-paper'], cn: [
+        return {tag: 'article', cls: ['neo-book-paper', ...(page.caption ? ['neo-book-has-caption'] : [])], cn: [
             {tag: 'h3', text: page.title},
             {cls: ['neo-book-plate'], cn: page.image ? [{tag: 'img', src: page.image, alt: visual ? '' : page.alt || page.title, draggable: false}] : []},
+            ...(page.caption ? [{tag: 'p', cls: ['neo-book-caption'], text: page.caption}] : []),
             {cls: ['neo-book-page-footer'], cn: [
                 ...(page.href ? [{tag: visual ? 'span' : 'a', ...(!visual && {href: page.href}), text: page.linkText || 'Open example'}] : []),
                 {tag: 'span', cls: ['neo-book-page-number'], text: String(index + 1).padStart(2, '0')}

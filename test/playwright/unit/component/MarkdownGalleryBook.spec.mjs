@@ -247,6 +247,27 @@ test.describe('Neo.component.Markdown gallery-book enhancement (#23174)', () => 
         await expect.poll(() => deltas.some(d => d.action === 'removeNode' && d.id === `${book.parentId}-fallback`)).toBe(true)
     });
 
+    test('preserves optional editorial captions and renders them as text', async () => {
+        const caption = 'A closer look at <the work>.';
+
+        globalThis.fetch = async () => ({
+            json: async () => ({...editionJson, pages: [
+                {...editionJson.pages[0], caption}, editionJson.pages[1]
+            ]}),
+            ok: true
+        });
+
+        markdown = Neo.create(FastMarkdown, {appName, windowId: 1});
+        const edition = await markdown.loadGalleryBookEdition('preview-01'),
+              book    = Object.create(GalleryBook.prototype, {pages: {value: edition.pages}}),
+              page    = book.renderPage(0),
+              plain   = book.renderPage(1);
+
+        expect(edition.pages.map(item => item.caption)).toEqual([caption, '']);
+        expect(page.cn.find(item => item.cls?.includes('neo-book-caption')).text).toBe(caption);
+        expect(plain.cn.some(item => item.cls?.includes('neo-book-caption'))).toBe(false)
+    });
+
     test('keeps the fallback cover when the edition fails to load, has a mismatched id, or has an invalid slug', async () => {
         let calls = 0;
 

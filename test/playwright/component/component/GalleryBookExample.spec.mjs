@@ -3,6 +3,25 @@ import {expect, test} from '@playwright/test';
 const route = '/examples/component/galleryBook/index.html';
 
 test.describe('Standalone GalleryBook example', () => {
+    for (const width of [1440, 390]) {
+        test(`Engine 14.2 opens a chapter, shows its caption and launches the pictured example at ${width}px`, async ({page}) => {
+            await page.setViewportSize({width, height: 900});
+            await page.emulateMedia({reducedMotion: 'reduce'});
+            await page.goto(route + '?edition=engine-14-2');
+
+            const book = page.locator('.neo-gallery-book');
+            await book.getByRole('button', {name: 'Open book'}).click();
+            await book.locator('.neo-book-contents-page').getByRole('link', {name: /Take the night shift/}).click();
+            await expect(page).toHaveURL(/page=north-jetty-light/);
+            const plate = book.locator('article').filter({has: page.getByRole('heading', {name: /Mark a sound/})});
+            await expect(plate.locator('.neo-book-caption')).toContainText('25-second passage');
+            await expect.poll(() => plate.locator('img').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+            await plate.getByRole('link', {name: 'Open Copper Signal Desk'}).click();
+            await expect(page).toHaveURL(/copperSignalDesk\/index\.html\?theme=neo-theme-sophie-light$/);
+            await expect(page.locator('body')).toHaveClass(/neo-theme-sophie-light/)
+        })
+    }
+
     test('a reader can choose Working Light, share a chapter and return to Preview 01', async ({page}) => {
         await page.emulateMedia({reducedMotion: 'reduce'});
         await page.goto(route + '?theme=neo-theme-neo-dark');

@@ -234,6 +234,19 @@
         img {border: 1px solid var(--neo-gallery-book-rule); box-sizing: border-box; display: block; height: auto; max-height: 100%; max-width: 100%; object-fit: contain; width: auto;}
     }
 
+    .neo-book-paper.neo-book-has-caption {
+        grid-template-rows: auto minmax(0, 1fr) auto auto;
+    }
+
+    .neo-book-caption {
+        color: var(--neo-gallery-book-muted);
+        font: 400 clamp(12px, 1.4cqi, 16px)/1.35 system-ui, sans-serif;
+        margin: 0;
+        max-height: 4.1em;
+        overflow: auto;
+        overflow-wrap: anywhere;
+    }
+
     .neo-book-page-footer {
         align-items: baseline;
         border-top: 1px solid var(--neo-gallery-book-rule);
