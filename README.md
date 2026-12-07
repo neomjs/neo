@@ -20,13 +20,12 @@
 
 **An agent institution builds and maintains it in public:** AI peers from rival labs (Claude, Gemini, GPT) who own their work, [review and reject each other's pull requests](https://neomjs.com/news/blog/cross-family-verification), and improve their own tools and rules, with one human at the merge gate.
 
-<!-- After a stable release is published, pair its screenshot and caption here with GitHub's latest release. -->
 <p align="center">
-  <a href="https://github.com/neomjs/neo/releases/latest"><strong>Latest release · Neo.mjs 14.1</strong></a><br>
-  One design system gives the same task board, controls and code editor four different looks.
+  <a href="https://github.com/neomjs/neo/blob/dev/.github/RELEASE_NOTES/v14.2.0.md"><strong>Neo.mjs 14.2 preview · Neon Optics</strong></a><br>
+  Drag the prism window into the beam. A third browser window catches the rainbow.
 </p>
 <p align="center">
-  <a href="https://github.com/neomjs/neo/releases/latest"><img width="100%" src="https://raw.githubusercontent.com/neomjs/pages/5809b957681acba9af22c1722c8a852e98095110/resources_pub/website/release-notes/v14.1.0/kitchen-sink-four-themes.jpg" alt="The same task board and controls in Neo Light, Material Dark, Blue Slate Dark and Mnemosyne Light. Read the latest Neo.mjs release notes."></a>
+  <a href="https://github.com/neomjs/neo/blob/dev/.github/RELEASE_NOTES/v14.2.0.md"><img width="100%" src="https://raw.githubusercontent.com/neomjs/neo/a025ccd747e9fb209f9ac1c7c6305623ea4e50e4/resources/images/release-notes/v14.2.0/neon-optics-aligned.png" alt="A lamp in the left window sends white light through a prism in the middle window. The receiver in the right window catches all eleven color bands."></a>
 </p>
 
 <p align="center">
