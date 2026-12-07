@@ -168,8 +168,11 @@ independently: this one as the `neo.mjs` npm package, the Brain as container ima
    first approve-worthy PR, so if someone else holds the issue or gets there first, your work
    may not land. A claim is what protects your time.
    To keep the project moving, a claim lasts 3 days, and any comment you leave on the ticket starts the 3 days again.
-   After 3 days without a word from you, the ticket may go to another contributor. If your plans change, comment
-   `/unclaim` (or "please unassign me") on the ticket to give the claim back — an automatic reply confirms the release.
+   After 3 days without a word from you or an open pull request targeting the issue, a scheduled claim-responder sweep
+   automatically unassigns the expired claim and posts a short notice explaining that anyone (including you) can comment
+   `/claim` to take it again, and another contributor may also claim it immediately once the 3 days pass. If your plans
+   change sooner, comment `/unclaim` (or "please unassign me") on the ticket to give the claim back — an automatic reply
+   confirms the release.
    An open pull request targeting a curated issue holds that issue while the pull request remains open.
    The claim responder assigns the pull request's author when they have commented on the issue and are eligible
    under the claim rules above.
