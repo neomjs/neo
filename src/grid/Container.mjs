@@ -686,6 +686,15 @@ class GridContainer extends BaseContainer {
     }
 
     /**
+     * @summary Loads the default command-menu class used when {@link #headerMenu} omits `module`.
+     * @returns {Promise<Function>}
+     * @protected
+     */
+    async loadHeaderMenuModule() {
+        return (await import('./header/Menu.mjs')).default
+    }
+
+    /**
      * @summary Loads the command menu only for opted-in grids. A superseded import cannot install a retired configuration.
      * @param {Boolean|Object} value
      * @returns {Promise<Neo.grid.header.Menu|null>}
@@ -694,7 +703,7 @@ class GridContainer extends BaseContainer {
     async syncHeaderMenu(value) {
         const me = this, {module, actions, ...options} = Neo.typeOf(value) === 'NeoClass' ? {module: value} : value || {};
         if (value) {
-            const Menu = module || (await import('./header/Menu.mjs')).default;
+            const Menu = module || await me.loadHeaderMenuModule();
             if (me.isDestroyed || me.isDestroying || me.headerMenu !== value) return null;
             const previous = me.headerMenuInstance, open = previous?.invocation;
             if (previous?.constructor === Menu && Neo.isEqual(me.headerMenuOptions, options)) {

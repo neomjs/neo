@@ -116,6 +116,18 @@ class AddColumn extends Base {
     }
 
     /**
+     * @summary Refreshes an open Gantt command menu when the addable-column catalog changes.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
+     * @protected
+     */
+    afterSetAddableColumns(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.headerMenuInstance?.refresh()
+        }
+    }
+
+    /**
      * @summary Mounts or removes the standalone add-column chrome toolbar without rebuilding columns.
      * @param {Boolean} value
      * @param {Boolean} oldValue
@@ -137,6 +149,15 @@ class AddColumn extends Base {
 
         return Object.fromEntries(Object.entries({...AddColumn.defaultColumns, ...this.addableColumns})
             .filter(([, column]) => column && !shown.has(column.dataField)))
+    }
+
+    /**
+     * @summary Loads the Gantt command menu when {@link #headerMenu} enables defaults without an explicit `module`.
+     * @returns {Promise<Function>}
+     * @protected
+     */
+    async loadHeaderMenuModule() {
+        return (await import('./HeaderMenu.mjs')).default
     }
 
     /**

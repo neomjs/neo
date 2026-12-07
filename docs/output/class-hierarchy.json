@@ -402,6 +402,7 @@
  "Neo.gantt.DependencyModel": "Neo.data.Model",
  "Neo.gantt.DependencyStore": "Neo.data.Store",
  "Neo.gantt.EventDragZone": "Neo.timeline.draggable.EventDragZone",
+ "Neo.gantt.HeaderMenu": "Neo.grid.header.Menu",
  "Neo.gantt.TaskModel": "Neo.data.TreeModel",
  "Neo.gantt.TaskStore": "Neo.data.TreeStore",
  "Neo.grid.Body": "Neo.component.Base",
