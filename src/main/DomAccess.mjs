@@ -1836,16 +1836,18 @@ class DomAccess extends Base {
                 topFocusTrap.className = bottomFocusTrap.className = 'neo-focus-trap';
                 topFocusTrap.setAttribute('tabIndex', 0);
                 bottomFocusTrap.setAttribute('tabIndex', 0);
-
-                // Listen for when they gain focus and wrap focus within the encapsulating element
-                subject.addEventListener('focusin', onTrappedFocusMovement)
             }
+
+            // Reattach on every activation: detrap removes the listener but retains the reusable sentinels.
+            subject.addEventListener('focusin', onTrappedFocusMovement);
 
             // Ensure content is encapsulated by the focus trap elements
             subject.insertBefore(topFocusTrap, subject.firstChild);
             subject.appendChild(bottomFocusTrap)
         } else {
-            subject.removeEventListener('focusin', onTrappedFocusMovement)
+            subject.removeEventListener('focusin', onTrappedFocusMovement);
+            topFocusTrap?.remove();
+            bottomFocusTrap?.remove()
         }
     }
 

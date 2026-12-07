@@ -7,6 +7,26 @@
     letter-spacing: normal;
     padding       : clamp(12px, 3%, 36px);
 
+    &[data-book-fullscreen="true"] {
+        height  : 100dvh;
+        inset   : 0;
+        overflow: auto;
+        position: fixed;
+        width   : 100vw;
+        z-index : 103;
+
+        .neo-book-stage {
+            max-width: 1600px;
+            width    : min(100%, calc((100dvh - 150px) * 1.94));
+        }
+
+        .neo-book-stage.neo-book-single {
+            width: min(100%, calc((100dvh - 150px) * .85));
+        }
+
+        .neo-book-controls {margin-top: clamp(12px, 2vh, 24px);}
+    }
+
     :where(button, a):focus-visible, &:focus-visible {
         outline       : 2px solid var(--neo-gallery-book-focus);
         outline-offset: 3px;
@@ -231,7 +251,7 @@
         min-width: 0;
         place-items: center;
 
-        img {border: 1px solid var(--neo-gallery-book-rule); box-sizing: border-box; display: block; height: auto; max-height: 100%; max-width: 100%; object-fit: contain; width: auto;}
+        img {border: 1px solid var(--neo-gallery-book-rule); box-sizing: border-box; display: block; height: 100%; min-height: 0; max-width: 100%; object-fit: contain; width: 100%;}
     }
 
     .neo-book-paper.neo-book-has-caption {
