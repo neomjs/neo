@@ -873,8 +873,10 @@ test.describe('Neo.gantt.Container', () => {
                 path      : [trackNode]
             });
 
-            expect(Number.isFinite(new Date(record.startDate).getTime())).toBe(true);
-            expect(Number.isFinite(new Date(record.endDate).getTime())).toBe(true);
+            expect(record.startDate).toBeNull();
+            expect(record.endDate).toBeNull();
+            expect(Number.isFinite(new Date(gantt.eventDragZone.initialSnapshot.startDate).getTime())).toBe(true);
+            expect(Number.isFinite(new Date(gantt.eventDragZone.initialSnapshot.endDate).getTime())).toBe(true);
 
             gantt.onSchedulerKeyDown({key: 'Escape'});
             gantt.eventDragZone.onDragEnd({path: [trackNode]});
