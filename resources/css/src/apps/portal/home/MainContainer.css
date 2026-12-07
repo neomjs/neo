@@ -36,3 +36,41 @@
         }
     }
 }
+
+/* On a phone, upright or on its side, the document scrolls the home. When a container scrolls it inside the fixed frame,
+   iOS Safari needs about 2.5 times the layer memory during a page zoom and reloads the page. */
+@media (pointer: coarse) and (max-width: 840px), (pointer: coarse) and (max-height: 500px) {
+    html:has(.neo-layout-card > .portal-home-maincontainer) {
+        position       : static !important; /* the engine pins the tag inline */
+        scroll-timeline: --page-scroll block;
+
+        /* Blocks with an auto height: a flex line would stretch the home, and its sections take 100% of a definite height */
+        &,
+        .neo-body-viewport,
+        .neo-body-viewport > .neo-viewport,
+        .portal-main-content {
+            display : block;
+            height  : auto;
+            overflow: visible;
+        }
+
+        .neo-body-viewport > .neo-viewport {
+            position: static;
+        }
+
+        .portal-header-toolbar {
+            position: sticky !important; /* the toolbar sets its position inline */
+            top     : 0;
+        }
+
+        .portal-home-maincontainer {
+            overflow       : clip visible !important;
+            scroll-timeline: none;
+
+            /* A scroll padding on the page would also count the header's own links as hidden and scroll to them on a tap */
+            .portal-home-content-view {
+                scroll-margin-top: 58px; /* the sticky header */
+            }
+        }
+    }
+}
