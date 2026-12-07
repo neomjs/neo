@@ -105,6 +105,7 @@ class TaskColumnsViewport extends Viewport {
             module         : Gantt,
             reference      : 'gantt',
             flex           : 1,
+            headerMenu     : true,
             rowHeight      : 36,
             store          : {module: TaskStore,       model: TaskModel, data: this.buildTasks()},
             dependencyStore: {module: DependencyStore, data: this.buildDependencies()},
