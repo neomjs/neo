@@ -1,21 +1,21 @@
 :where(.neo-theme-neo-light) { /* .covid-header-container */
     --covid-header-active-background-color   : rgba(100, 181, 246, .65);
-    --covid-header-active-color              : #0d86e7;
+    --covid-header-active-color              : rgb(13.39024390251, 133.902439024335, 230.60975609748);
     --covid-header-cases-background-color    : rgba(187, 187, 187, .65);
-    --covid-header-cases-color               : #6f6f6f;
+    --covid-header-cases-color               : rgb(110.499999999915, 110.499999999915, 110.499999999915);
     --covid-header-deaths-background-color   : rgba(251, 103, 103, .65);
-    --covid-header-deaths-color              : #f60606;
+    --covid-header-deaths-color              : rgb(245.53846153851, 6.46153846158, 6.46153846158);
     --covid-header-recovered-background-color: rgba( 40, 218, 111, .65);
-    --covid-header-recovered-color           : #17753c;
+    --covid-header-recovered-color           : rgb(23.140495867845, 116.85950413212, 60.165289256295);
 }
 
 :where(.neo-theme-neo-dark) { /* .covid-header-container */
     --covid-header-active-background-color   : rgba(100, 181, 246, .25);
-    --covid-header-active-color              : #94ccf9;
+    --covid-header-active-color              : rgb(148.201219512195, 204.01219512204, 248.798780487795);
     --covid-header-cases-background-color    : rgba(187, 187, 187, .25);
     --covid-header-cases-color               : #eeeeee;
     --covid-header-deaths-background-color   : rgba(251, 103, 103, .25);
-    --covid-header-deaths-color              : #fc9999;
+    --covid-header-deaths-color              : rgb(252.30769230759, 152.692307692245, 152.692307692245);
     --covid-header-recovered-background-color: rgba( 40, 218, 111, .25);
-    --covid-header-recovered-color           : #4adb83;
+    --covid-header-recovered-color           : rgb(73.86776859501, 219.132231404955, 131.25619834698);
 }

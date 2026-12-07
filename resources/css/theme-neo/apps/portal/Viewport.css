@@ -47,7 +47,7 @@
     --neo-portal-glass-card-box-shadow-hover            : 0 20px 40px rgba(0, 0, 0, 0.5);
     --neo-portal-glass-card-link-color                  : #5472E4;
     --neo-portal-glass-card-link-outline-color-focus    : #5472E4;
-    --neo-portal-glass-card-link-color-hover            : #5af7bd;
+    --neo-portal-glass-card-link-color-hover            : rgb(89.723214285735, 247.27678571427, 189.35267857155);
     --neo-portal-glass-card-box-shadow                  : 0 4px 30px rgba(0, 0, 0, 0.5);
     --neo-portal-glass-card-sweep-background-color      : color-mix(in srgb, #fff 70%, #5472E4);
     --neo-portal-glass-card-sweep-head-background-color : #fff;
