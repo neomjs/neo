@@ -1,8 +1,8 @@
 {
     "id": "engine-14-2",
-    "label": "Engine 14.2",
+    "label": "Neo.mjs 14.2 · Application engine for front-end runtime",
     "cover": {
-        "title": "Engine 14.2",
+        "title": "Neo.mjs 14.2",
         "image": "images/cover.jpg",
         "alt": "A daylight geometric drawing faces a night shoreline survey. A brass-framed slider spans the join.",
         "style": "cloth"

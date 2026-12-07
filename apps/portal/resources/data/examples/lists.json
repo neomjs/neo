@@ -5,7 +5,7 @@
         "order": 20,
         "component": "GalleryBook",
         "environments": ["Desktop", "Mobile"],
-        "feature": "Engine 14.2 in pictures, from ten theme pairs to light and sound studios",
+        "feature": "An illustrated guide to Neo.mjs 14.2, the application engine for front-end runtime",
         "lookFor": "Read the same six-night booking in English and Arabic, then jump to a chapter and try the example on the page.",
         "featured": true,
         "image": "devmode/gallery-book-14.jpg",
