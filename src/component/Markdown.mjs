@@ -669,6 +669,7 @@ class Markdown extends Component {
                 .filter(page => page && typeof page.id === 'string' && page.id)
                 .map(page => ({
                     alt     : page.alt || page.title || '',
+                    caption : page.caption || '',
                     href    : this.resolveGalleryBookPageHref(page),
                     id      : page.id,
                     image   : resolveAsset(page.image),
