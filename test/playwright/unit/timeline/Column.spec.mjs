@@ -637,14 +637,16 @@ test.describe('Neo.timeline.Column bar accessible name', () => {
         }
     });
 
-    // Unscheduled rows expose a neo-draggable empty track; scheduled rows do not
-    test('marks an unscheduled row track as neo-draggable', () => {
-        const axis = Neo.create(TimeAxis, {
+    // Unscheduled Gantt rows expose a neo-draggable empty track; scheduled Gantt rows and
+    // ordinary Timeline/Scheduler resource rows do not.
+    test('marks an unscheduled row track as neo-draggable', async () => {
+        const {default: GanttColumn} = await import('../../../../src/gantt/Column.mjs');
+        const axis                   = Neo.create(TimeAxis, {
             start      : new Date(2026, 10, 9, 0, 0, 0, 0),
             end        : new Date(2026, 10, 10, 0, 0, 0, 0),
             pxPerMinute: 1
         });
-        const col = Neo.create(TimelineColumn, {
+        const col = Neo.create(GanttColumn, {
             appName,
             bufferPx     : 60,
             timeAxis     : axis,
@@ -668,6 +670,32 @@ test.describe('Neo.timeline.Column bar accessible name', () => {
 
             expect(unscheduled.cn[0].cls).toEqual(['neo-timeline-track', 'neo-draggable']);
             expect(scheduled.cn[0].cls).toEqual(['neo-timeline-track'])
+        } finally {
+            col.destroy();
+            axis.destroy()
+        }
+    });
+
+    test('does not mark a Timeline resource row as neo-draggable', () => {
+        const axis = Neo.create(TimeAxis, {
+            start      : new Date(2026, 10, 9, 0, 0, 0, 0),
+            end        : new Date(2026, 10, 10, 0, 0, 0, 0),
+            pxPerMinute: 1
+        });
+        const col = Neo.create(TimelineColumn, {
+            appName,
+            bufferPx     : 60,
+            timeAxis     : axis,
+            viewportWidth: 360
+        });
+
+        try {
+            const unscheduled = col.cellRenderer({
+                record: {id: 'r-unsched', name: 'Unscheduled'},
+                row   : {id: 'row-unsched'}
+            });
+
+            expect(unscheduled.cn[0].cls).toEqual(['neo-timeline-track'])
         } finally {
             col.destroy();
             axis.destroy()
