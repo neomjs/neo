@@ -271,10 +271,11 @@ class GridBody extends Component {
             delegate: '.neo-grid-cell',
             scope: me
         }, {
-            click: me.onRowClick,
-            dblclick: me.onRowDoubleClick,
-            delegate: '.neo-grid-row',
-            scope: me
+            click      : me.onRowClick,
+            contextmenu: me.onRowContextMenu,
+            dblclick   : me.onRowDoubleClick,
+            delegate   : '.neo-grid-row',
+            scope      : me
         }])
     }
 
@@ -1101,6 +1102,14 @@ class GridBody extends Component {
         // 'pointer' modality suppresses the accidental focus ring — a click is not a keyboard focus.
         view.focus(view.id, false, true, 'pointer');
         me.fireRowEvent(data, 'rowClick')
+    }
+
+    /**
+     * @summary Fires `rowContextMenu` for a right-clicked grid row unless an inline editor owns the target.
+     * @param {Object} data
+     */
+    onRowContextMenu(data) {
+        !this.isEditorEvent(data) && this.fireRowEvent(data, 'rowContextMenu')
     }
 
     /**

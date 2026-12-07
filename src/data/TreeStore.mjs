@@ -3,6 +3,7 @@ import PathNormalizer  from './normalizer/Path.mjs';
 import RecordFactory   from './RecordFactory.mjs';
 import Store           from './Store.mjs';
 import TreeModel       from './TreeModel.mjs';
+import TreeMutations   from './TreeMutations.mjs';
 
 const
     countMutations     = Symbol.for('countMutations'),
@@ -54,6 +55,10 @@ class TreeStore extends Store {
          */
         ntype: 'tree-store',
         /**
+         * @member {Neo.core.Base[]} mixins=[TreeMutations]
+         */
+        mixins: [TreeMutations],
+        /**
          * @member {Neo.data.Model} model=TreeModel
          */
         model: TreeModel,
@@ -86,6 +91,12 @@ class TreeStore extends Store {
      * @private
      */
     #childrenMap = new Map()
+    /**
+     * Transient sibling placement descriptor active only during {@link #insertNode} or {@link #moveNode}.
+     * @member {Object|null} siblingPlacement=null
+     * @protected
+     */
+    siblingPlacement = null
 
     /**
      * @summary Inserts a node into a parent's child array, resolving membership by key.
@@ -148,6 +159,8 @@ class TreeStore extends Store {
             }
 
             siblings[index] = data
+        } else if (me.siblingPlacement?.parentId === parentId) {
+            siblings.splice(me.resolveSiblingInsertIndex(siblings, me.siblingPlacement), 0, data)
         } else {
             siblings.push(data)
         }
@@ -740,6 +753,17 @@ class TreeStore extends Store {
     }
 
     /**
+     * @summary Returns the direct structural child entries without hydrating Turbo rows.
+     * @param {String|Number} [parentId='root'] The parent node key; root-level nodes live under `'root'`
+     * @returns {Array}
+     * @protected
+     */
+    getRawChildren(parentId='root') {
+        let me = this;
+        return me.#childrenMap.get(parentId) || (parentId !== 'root' ? me.#childrenMap.get(me.getCanonicalKey(parentId)) : null) || []
+    }
+
+    /**
      * @summary Returns the direct children of a node, regardless of expansion state.
      *
      * **Why this is not a scan of `items`:** `items` is the Projection Layer — it holds only the
@@ -1228,7 +1252,9 @@ class TreeStore extends Store {
                         }
                     }
 
-                    if (existing && oldParent !== parentId) {
+                    let isRelocating = Boolean(existing && (oldParent !== parentId || me.siblingPlacement?.parentId === parentId));
+
+                    if (isRelocating) {
                         let oldSiblings = me.#childrenMap.get(oldParent);
                         if (oldSiblings) {
                             let oldIdx = oldSiblings.indexOf(existing);
@@ -1245,18 +1271,22 @@ class TreeStore extends Store {
                     me.#allRecordsMap.set(key, data);
 
                     if (!me.#childrenMap.has(parentId)) {
-                        me.#childrenMap.set(parentId, []);
+                        me.#childrenMap.set(parentId, [])
+                    }
 
-                        // If a parent is gaining children, it's no longer a leaf
-                        if (parentId !== 'root') {
-                            let parentNode = me.#allRecordsMap.get(parentId);
-                            if (parentNode && parentNode.isLeaf) {
-                                parentNode.isLeaf = false
-                            }
+                    // If a parent is gaining children, it's no longer a leaf
+                    if (parentId !== 'root') {
+                        let parentNode = me.#allRecordsMap.get(parentId);
+                        if (parentNode && parentNode.isLeaf) {
+                            parentNode.isLeaf = false
                         }
                     }
 
-                    me.#addChild(parentId, data, oldParent === parentId ? existing : undefined, affectedParents);
+                    me.#addChild(parentId, data, isRelocating ? undefined : existing, affectedParents);
+
+                    if (existing && oldParent !== parentId) {
+                        me.syncSubtreeDepth(data, data.depth, silent)
+                    }
 
                     // Auto-heal disconnected branches by reparenting them to 'root'
                     if (parentId !== 'root' && !me.#allRecordsMap.has(parentId)) {
@@ -1295,7 +1325,7 @@ class TreeStore extends Store {
                         }
                     };
 
-                    if (wasVisible && parentId === oldParent) {
+                    if (wasVisible && !isRelocating) {
                         if (oldVisible !== data) visibleReplacements.push({key, newItem: data, oldItem: oldVisible});
                         if (oldCollapsed === false && data.collapsed === true) queueVisibleSubtreeRemoval(data, 1);
                         else if (oldCollapsed !== false && data.collapsed === false) expandedParents.push(data)
