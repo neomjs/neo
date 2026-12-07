@@ -228,6 +228,7 @@ test.describe('buildScripts/util/contributorStanding', () => {
         });
 
         test('one candidate reads in the singular, and none leaves the paragraph out', () => {
+            expect(comment(0, {candidates: []})).toContain('`npx neo-app@latest`');
             expect(comment(5, {candidates: [CANDIDATES[1]]})).toContain('#20702 is open and unclaimed; a comment on it claims it.');
             expect(comment(5, {candidates: []})).toBe(`Merged. **Standing:** Returning Contributor (6 merged). 4 more reach Bronze Contributor.\n\n${mergeMarker(20999)}`)
         });
@@ -674,8 +675,10 @@ test.describe('buildScripts/util/contributorStanding', () => {
             expect(calls.posted[0].body).toBe(comment(0, {paths: FLEET, repoUrl: INSTITUTION_URL}));
             // The words a Fleet author reads at a first merge, pinned apart from the renderer, against an Engine control
             expect(calls.posted[0].body).toContain('**Take it with you:**');
-            expect(calls.posted[0].body).not.toContain('the engine you changed');
-            expect(engine.posted[0].body).toContain('**See it run:** the engine you changed runs live in the browser');
+            expect(calls.posted[0].body).not.toContain('npx neo-app');
+            expect(engine.posted[0].body).toContain('`npx neo-app@latest`');
+            expect(engine.posted[0].body).toContain('https://neomjs.com/examples');
+            expect(engine.posted[0].body).toContain('https://github.com/neomjs/create-app#coding-agents');
             expect(calls.warnings).toEqual([])
         });
 
