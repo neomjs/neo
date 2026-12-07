@@ -45,6 +45,12 @@ class Canvas extends Component {
          */
         offscreenRegistered_: false,
         /**
+         * @summary How long to wait for the worker to acknowledge an OffscreenCanvas transfer.
+         * @member {Number} offscreenRegistrationTimeout=30000
+         * @protected
+         */
+        offscreenRegistrationTimeout: 30000,
+        /**
          * Maps a Neo theme onto the light/dark hint a renderer needs.
          *
          * A map rather than a substring test on the theme name, because the name does not carry the
@@ -131,17 +137,18 @@ class Canvas extends Component {
      * @private
      */
     async #transferOffscreenCanvas(id, generation) {
-        let me = this;
+        const me         = this,
+              {windowId} = me,
+              isCurrent  = () => !me.isDestroyed && me.mounted && generation === me.#mountGeneration && me.windowId === windowId;
 
         me.registerCanvasCallbacks ??= {};
 
         for (let attempt = 0; attempt < 60; attempt++) {
-            if (me.isDestroyed || !me.mounted || generation !== me.#mountGeneration) {
+            if (!isCurrent()) {
                 return
             }
 
-            let {windowId} = me,
-                transferId = `${me.id}:${++Canvas.#nextTransferId}`,
+            let transferId = `${me.id}:${++Canvas.#nextTransferId}`,
                 callback, outcome, promise;
 
             promise = new Promise(resolve => {
@@ -164,27 +171,55 @@ class Canvas extends Component {
                     windowId
                 })
             } catch {
-                me.#cancelPendingRegistration(id);
-                return
+                outcome = {transferred: false, reason: 'transfer-failed'}
             }
 
             if (outcome?.transferred === false) {
-                me.#cancelPendingRegistration(id);
+                callback(false);
+
+                if (!isCurrent()) return;
 
                 if (outcome.reason === 'missing-node') {
                     await me.timeout(30);
                     continue
                 }
 
+                me.onCanvasTransferFailed(outcome.reason);
                 return
             }
 
-            if (await promise && !me.isDestroyed && me.mounted && generation === me.#mountGeneration && me.windowId === windowId) {
+            // A successful post can still fail deserialization at the receiver, whose messageerror has no transfer ID.
+            const timer      = setTimeout(() => callback(false), me.offscreenRegistrationTimeout),
+                  registered = await promise;
+
+            clearTimeout(timer);
+
+            if (!isCurrent()) return;
+
+            if (registered) {
                 me.#activeTransferId   = transferId;
                 me.offscreenRegistered = true
+            } else {
+                me.onCanvasTransferFailed('registration-timeout')
             }
 
             return
+        }
+    }
+
+    /**
+     * @summary Reports a failed offscreen transfer for the current mount.
+     * @param {String} reason Transfer failure or missing acknowledgement.
+     * @protected
+     */
+    onCanvasTransferFailed(reason) {
+        const message = `Unable to register offscreen canvas ${this.getCanvasId()}: ${reason}`;
+
+        try {
+            this.fire('canvasLoadFailed', {message, reason, windowId: this.windowId});
+            console.error(message)
+        } catch (error) {
+            console.error(message, error)
         }
     }
 
