@@ -822,8 +822,8 @@ class Column extends BaseColumn {
             cls  : ['neo-timeline-cell'],
             style: {padding: '0px'},
             cn   : [{
-                id   : trackId,
-                cls  : ((record[me.startDateField] ?? record.get?.(me.startDateField)) == null || (record[me.endDateField] ?? record.get?.(me.endDateField)) == null)
+                id : trackId,
+                cls: (me.className === 'Neo.gantt.Column' && ((record[me.startDateField] ?? record.get?.(me.startDateField)) == null || (record[me.endDateField] ?? record.get?.(me.endDateField)) == null))
                     ? ['neo-timeline-track', 'neo-draggable']
                     : ['neo-timeline-track'],
                 style: {
