@@ -76,16 +76,18 @@
                 scroll-margin-top: var(--portal-header-height);
             }
 
-            /* Without a definite height a live preview opens collapsed and jumps once its example runs */
+            /* Without a definite height a live preview opens collapsed and jumps once its example runs. Under its text it
+               keeps the phone's 35em, since a phone on its side has little more height than the text needs. Beside its
+               text it fills the screen. */
             .portal-home-feature-section:has(.page-live-preview) {
-                @media (max-width: 600px) {
+                @media (max-width: 840px) {
                     .portal-content-wrapper {
                         flex  : none;
                         height: 35em;
                     }
                 }
 
-                @media (min-width: 601px) {
+                @media (min-width: 841px) {
                     height: calc(100svh - var(--portal-header-height));
                 }
             }

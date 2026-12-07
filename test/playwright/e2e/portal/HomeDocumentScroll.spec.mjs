@@ -73,10 +73,11 @@ test.describe('Portal home: who scrolls it', () => {
             await expect(planning).toBeAttached();
             await expect.poll(() => readHome(page)).toMatchObject({headerTop: 0, planningOffset: 0, scrollY: scrolled.scrollY});
 
-            // A phone on its side is wider than the tablet breakpoint
-            await page.setViewportSize({height: 402, width: 874});
+            // On its side, an iPhone's Safari is about 750 px wide inside the safe areas and too short for the text and
+            // a screen-tall preview
+            await page.setViewportSize({height: 330, width: 750});
             await expect.poll(() => readHome(page)).toMatchObject({documentScrolls: true, headerTop: 0, homeScrolls: false});
-            expect((await readHome(page)).paneHeight).toBeGreaterThan(250)
+            expect((await readHome(page)).paneHeight).toBeGreaterThan(400)
         })
     });
 
