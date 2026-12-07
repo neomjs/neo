@@ -444,14 +444,15 @@ class EventDragZone extends DragZone {
             me.owner.focus(barId, false, true, 'pointer')
         }
 
+        const seed = me._emptyTrackSeed;
         me.initialSnapshot = {
-            startDate : DateUtil.clone(record.startDate),
-            endDate   : DateUtil.clone(record.endDate),
+            startDate : DateUtil.clone(record.startDate ?? seed?.startDate),
+            endDate   : DateUtil.clone(record.endDate ?? seed?.endDate),
             resourceId: record.resourceId
         };
 
         const
-            barStartOffset = axis.dateToOffset(record.startDate),
+            barStartOffset = axis.dateToOffset(record.startDate ?? seed?.startDate),
             rawPointer     = me.rawPointerPosition(data);
 
         // When resizing an edge, the pointer drives the active edge directly (grabOffset = 0);
