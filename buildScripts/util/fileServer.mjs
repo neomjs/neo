@@ -46,7 +46,8 @@ export const DEFAULT_PORT = 8080;
 const GESTURE_TRACE_PATH  = '/__gesture-traces',
       GESTURE_TRACE_BYTES = 1024 * 1024;
 
-export const DEV_RELOAD_PATH = '/__neo-dev-reload';
+export const DEV_RELOAD_PATH        = '/__neo-dev-reload',
+             DEV_RELOAD_CLIENT_PATH = '/__neo-dev-reload/client.js';
 
 /**
  * @summary In-browser live-reload client injected into served HTML pages when `autoRefresh` is enabled.
@@ -326,7 +327,7 @@ async function sendListing(response, directory, pathname) {
  * @param {String|Boolean} [options.spaRoot] Overrides package.json neo.spaRoot; false disables the root mount.
  * @param {Object} [options.freshness] The development-theme check, `{onListening, onRequest}`.
  * @param {String} [options.gestureTraces] Records gestures: the file outside `root` that each served page's traces append to.
- * @param {Boolean|Object} [options.autoRefresh] Watch project CSS and app files and live-reload connected browsers (default `false` for programmatic callers; enabled by default via CLI).
+ * @param {Boolean|Object} [options.autoRefresh] Watch project CSS and app files and live-reload connected browsers (default `false`; opt-in via `--auto-refresh` in CLI).
  * @returns {http.Server}
  */
 export function createFileServer({root = process.cwd(), freshness = createDevelopmentThemeFreshness({root}), gestureTraces, spaRoot, autoRefresh = false} = {}) {
@@ -350,7 +351,7 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
           releaseNotesPath = fs.existsSync(releaseNotesRoot) ? '/' + path.relative(root, releaseNotesRoot).split(path.sep).join('/') : null,
           traceFile        = gestureTraces && resolveTraceFile(gestureTraces, releaseNotesPath ? [root, releaseNotesRoot] : [root]),
           recorder         = traceFile && `<script>(${recordGestures})(${JSON.stringify({sink: GESTURE_TRACE_PATH})})</script>`,
-          reloader         = autoRefresh && `<script>(${devReloadClient})(${JSON.stringify({endpoint: DEV_RELOAD_PATH})})</script>`,
+          reloader         = autoRefresh && `<script src="${DEV_RELOAD_CLIENT_PATH}"></script>`,
           scripts          = [recorder, reloader].filter(Boolean).join(''),
           reloadClients    = new Set(),
           sendPage         = (request, response, file, stat) => scripts && path.extname(file).toLowerCase() === '.html'
@@ -466,6 +467,16 @@ export function createFileServer({root = process.cwd(), freshness = createDevelo
         if (tracing) return receiveTrace(request, response);
 
         const url = new URL(request.url, 'http://localhost');
+
+        if (autoRefresh && url.pathname === DEV_RELOAD_CLIENT_PATH) {
+            const body = `(${devReloadClient})(${JSON.stringify({endpoint: DEV_RELOAD_PATH})});\n`;
+            response.statusCode = 200;
+            response.setHeader('Cache-Control', 'no-store');
+            response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+            response.setHeader('Content-Length', Buffer.byteLength(body));
+            response.end(request.method === 'HEAD' ? undefined : body);
+            return
+        }
 
         if (autoRefresh && url.pathname === DEV_RELOAD_PATH) {
             response.writeHead(200, {
@@ -698,7 +709,7 @@ export function parseOptions(argv = process.argv, env = process.env) {
  * @returns {Promise<http.Server>} The listening server.
  */
 export async function main({argv = process.argv, env = process.env, root = process.cwd(), opener = openBrowser} = {}) {
-    const {autoRefresh = true, gestureTraces, open, port, strict, spaRoot} = parseOptions(argv, env),
+    const {autoRefresh = false, gestureTraces, open, port, strict, spaRoot} = parseOptions(argv, env),
           server                                                           = createFileServer({autoRefresh, gestureTraces, root, spaRoot}),
           url                                                              = `http://localhost:${await listen(server, {port, strict})}/`;
 

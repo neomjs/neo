@@ -10,6 +10,7 @@ import {fileURLToPath}       from 'node:url';
 import {
     contentType,
     createFileServer,
+    DEV_RELOAD_CLIENT_PATH,
     DEV_RELOAD_PATH,
     isAllowedHost,
     listen,
@@ -736,19 +737,31 @@ test.describe('fileServer auto-refresh (#23576)', () => {
         fs.rmSync(root, {force: true, recursive: true})
     });
 
-    test('parseOptions honors --no-auto-refresh and --auto-refresh, and main enables autoRefresh by default', async () => {
+    test('parseOptions honors --auto-refresh and --no-auto-refresh, and main keeps autoRefresh opt-in by default', async () => {
         expect(parseOptions(['node', SCRIPT], {})).not.toHaveProperty('autoRefresh');
-        expect(parseOptions(['node', SCRIPT, '--no-auto-refresh'], {})).toMatchObject({autoRefresh: false});
-        expect(parseOptions(['node', SCRIPT, '--no-auto-refresh', '--auto-refresh'], {})).toMatchObject({autoRefresh: true});
+        expect(parseOptions(['node', SCRIPT, '--auto-refresh'], {})).toMatchObject({autoRefresh: true});
+        expect(parseOptions(['node', SCRIPT, '--auto-refresh', '--no-auto-refresh'], {})).toMatchObject({autoRefresh: false});
 
-        const port   = await freePort(),
-              served = await main({argv: ['node', SCRIPT, '--port', String(port), '--no-open'], env: {}, root});
+        const defaultPort   = await freePort(),
+              defaultServer = await main({argv: ['node', SCRIPT, '--port', String(defaultPort), '--no-open'], env: {}, root});
 
         try {
-            const html = await (await fetch(`http://localhost:${port}/index.html`)).text();
-            expect(html).toContain('devReloadClient')
+            const html = await (await fetch(`http://localhost:${defaultPort}/index.html`)).text();
+            expect(html).not.toContain(DEV_RELOAD_CLIENT_PATH);
+            expect((await fetch(`http://localhost:${defaultPort}${DEV_RELOAD_CLIENT_PATH}`)).status).toBe(404);
+            expect((await fetch(`http://localhost:${defaultPort}${DEV_RELOAD_PATH}`)).status).toBe(404)
         } finally {
-            served.close()
+            defaultServer.close()
+        }
+
+        const optInPort   = await freePort(),
+              optInServer = await main({argv: ['node', SCRIPT, '--port', String(optInPort), '--no-open', '--auto-refresh'], env: {}, root});
+
+        try {
+            const html = await (await fetch(`http://localhost:${optInPort}/index.html`)).text();
+            expect(html).toContain(`<script src="${DEV_RELOAD_CLIENT_PATH}"></script>`)
+        } finally {
+            optInServer.close()
         }
     });
 
@@ -758,7 +771,8 @@ test.describe('fileServer auto-refresh (#23576)', () => {
 
         try {
             const html = await (await fetch(`${plainBase}/index.html`)).text();
-            expect(html).not.toContain('devReloadClient');
+            expect(html).not.toContain(DEV_RELOAD_CLIENT_PATH);
+            expect((await fetch(`${plainBase}${DEV_RELOAD_CLIENT_PATH}`)).status).toBe(404);
             expect((await fetch(`${plainBase}${DEV_RELOAD_PATH}`)).status).toBe(404)
         } finally {
             plain.closeAllConnections();
@@ -766,14 +780,22 @@ test.describe('fileServer auto-refresh (#23576)', () => {
         }
     });
 
-    test('injects devReloadClient into HTML pages and leaves static assets untouched', async () => {
+    test('injects same-origin reload script tag into HTML pages, serves the client JS, and leaves static assets untouched', async () => {
         const response = await fetch(`${base}/index.html`),
               html     = await response.text();
 
-        expect(html.startsWith('<!DOCTYPE html><script>(function devReloadClient(')).toBe(true);
-        expect(html).toContain(`(${JSON.stringify({endpoint: DEV_RELOAD_PATH})})</script>`);
+        expect(html.startsWith(`<!DOCTYPE html><script src="${DEV_RELOAD_CLIENT_PATH}"></script>`)).toBe(true);
         expect(response.headers.get('cache-control')).toBe('no-store');
-        expect(await (await fetch(`${base}/plain.txt`)).text()).toBe('plain')
+        expect(await (await fetch(`${base}/plain.txt`)).text()).toBe('plain');
+
+        const clientRes  = await fetch(`${base}${DEV_RELOAD_CLIENT_PATH}`),
+              clientCode = await clientRes.text();
+
+        expect(clientRes.status).toBe(200);
+        expect(clientRes.headers.get('content-type')).toContain('text/javascript');
+        expect(clientRes.headers.get('cache-control')).toBe('no-store');
+        expect(clientCode).toContain('function devReloadClient(');
+        expect(clientCode).toContain(JSON.stringify({endpoint: DEV_RELOAD_PATH}))
     });
 
     test('streams css and reload SSE events when watched app files change', async () => {
