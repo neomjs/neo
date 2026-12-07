@@ -750,5 +750,86 @@ test.describe('Standalone GalleryBook example', () => {
         await expect(book.locator('.neo-book-folio')).toHaveText('3–4 / 6');
         await expect(book.getByRole('link', {name: 'Open Copper Signal Desk'}).first())
             .toHaveAttribute('href', /\/examples\/theme\/copperSignalDesk\/index\.html\?theme=neo-theme-sophie-light$/)
+    });
+
+    test.describe('The host shows the page canvas around the book', () => {
+        const tall = {width: 1145, height: 1190};
+
+        /**
+         * @summary Points on the page margin, in the header's lower padding and in the empty main area below the book.
+         * @param {import('@playwright/test').Page} page
+         * @returns {Promise<Object>} `{margin, header, main}` in viewport coordinates, and `gap`: main's empty height below the book
+         */
+        function backdropPoints(page) {
+            return page.evaluate(() => {
+                const rect   = selector => document.querySelector(selector).getBoundingClientRect(),
+                      header = rect('.neo-gallery-book-example-header'),
+                      main   = rect('.neo-gallery-book-example-main'),
+                      book   = rect('.neo-gallery-book-example-main > .neo-gallery-book');
+
+                return {
+                    gap   : main.bottom - book.bottom,
+                    header: {x: header.left + 2, y: header.bottom - 4},
+                    main  : {x: main.left + 2, y: (book.bottom + main.bottom) / 2},
+                    margin: {x: 4, y: 4}
+                }
+            })
+        }
+
+        /**
+         * @summary Asserts that the browser paints the page margin's pixel in the header and below the book, and,
+         * unless `control`, that the header, its layout wrappers and main fill nothing themselves.
+         * @param {import('@playwright/test').Page} page
+         * @param {String} theme
+         * @param {Boolean} [control=false] A theme whose canvas and surface match, so only the pixels are compared
+         */
+        async function expectCanvasBackdrop(page, theme, control=false) {
+            await expect(page.locator('body')).toHaveClass(new RegExp(`\\b${theme}\\b`));
+
+            const points = await backdropPoints(page),
+                  pixel  = async ({x, y}) => (await page.screenshot({clip: {x, y, width: 1, height: 1}})).toString('base64');
+
+            expect(points.gap, 'main leaves an empty area below the book').toBeGreaterThan(40);
+
+            // A transparent wrapper reads rgba(0, 0, 0, 0) whatever shows through it, so the screenshot decides
+            await expect.poll(async () => {
+                const margin = await pixel(points.margin);
+                return [await pixel(points.header) === margin, await pixel(points.main) === margin]
+            }, `${theme}: the header and the area below the book paint the page canvas`).toEqual([true, true]);
+
+            if (!control) {
+                expect(await page.evaluate(() => [...document.querySelectorAll(
+                    '.neo-gallery-book-example-header, .neo-gallery-book-example-header > .neo-container, .neo-gallery-book-example-main'
+                )].map(node => getComputedStyle(node).backgroundColor))).toEqual(Array(5).fill('rgba(0, 0, 0, 0)'))
+            }
+        }
+
+        for (const theme of ['neo-theme-blue-slate-light', 'neo-theme-blue-slate-dark', 'neo-theme-neo-light']) {
+            test(`a fresh load in ${theme} shows the canvas behind the header and below the book`, async ({page}) => {
+                await page.setViewportSize(tall);
+                await page.goto(`${route}?edition=working-light&cover=jacket&theme=${theme}`);
+                await expect(page.locator('.neo-gallery-book')).toBeVisible();
+                await expectCanvasBackdrop(page, theme, theme === 'neo-theme-neo-light')
+            })
+        }
+
+        test('the canvas stays behind the host after Contents closes and through theme switches both ways', async ({page}) => {
+            await page.setViewportSize(tall);
+            await page.goto(`${route}?edition=working-light&cover=jacket&theme=neo-theme-blue-slate-light`);
+
+            const contents = page.locator('.neo-gallery-book [data-book-action="contents"]');
+
+            await contents.click();
+            await expect(contents).toHaveAttribute('aria-expanded', 'true');
+            await contents.click();
+            await expect(contents).toHaveAttribute('aria-expanded', 'false');
+            await expectCanvasBackdrop(page, 'neo-theme-blue-slate-light');
+
+            for (const [name, theme] of [['Blue Slate Dark', 'neo-theme-blue-slate-dark'], ['Blue Slate Light', 'neo-theme-blue-slate-light']]) {
+                await page.locator('.neo-themeswitcher').click();
+                await page.getByRole('dialog', {name: 'Choose a theme'}).getByRole('menuitemradio', {name, exact: true}).click();
+                await expectCanvasBackdrop(page, theme)
+            }
+        })
     })
 });

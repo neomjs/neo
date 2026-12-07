@@ -24,6 +24,13 @@
         padding-block-end: clamp(8px, 1.2vw, 12px);
     }
 
+    /* The canvas shows behind the header, its layout wrappers and main: the book and the status card are the sheets */
+    .neo-gallery-book-example-header,
+    .neo-gallery-book-example-header > .neo-container,
+    .neo-gallery-book-example-main {
+        background-color: transparent;
+    }
+
     .neo-gallery-book-example-heading {
         display        : flex;
         flex           : 1 1 200px;
