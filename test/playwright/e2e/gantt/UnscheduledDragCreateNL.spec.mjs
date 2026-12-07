@@ -77,6 +77,9 @@ test('dragging an unscheduled Gantt row schedules the task via Neural Link', asy
     const previewAfter = page.locator('.neo-dragproxy');
     await page.mouse.move(mbox.x + mbox.width / 2, mbox.y + mbox.height / 2);
     await page.mouse.down();
+    // the Pointer sensor arms once delay AND minDistance are both satisfied
+    await page.waitForTimeout(130);
+    await page.mouse.move(mbox.x + mbox.width / 2 + 12, mbox.y + mbox.height / 2, {steps: 4});
     await expect(previewAfter).toBeVisible();
     await expect(previewAfter.locator('.neo-gantt-bar-milestone')).toBeVisible();
     await page.mouse.move(mbox.x + mbox.width / 2 + 40, mbox.y + mbox.height / 2, {steps: 8});
