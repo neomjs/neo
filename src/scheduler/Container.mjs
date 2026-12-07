@@ -1220,6 +1220,16 @@ class Container extends GridContainer {
             }
         }
 
+        // Empty-track drag-create is only for eligible unscheduled Gantt tasks.
+        if (!barNode) {
+            const
+                startVal = record[me.startDateField] ?? record.get?.(me.startDateField),
+                endVal   = record[me.endDateField]   ?? record.get?.(me.endDateField);
+            if (me.ntype !== 'gantt' || me.store?.isDerivedParent?.(record) || (startVal != null && endVal != null)) {
+                return
+            }
+        }
+
         const zone = me.ensureEventDragZone();
 
         // Empty-track cancel/end hooks — force unscheduled after prevCancel, restore useProxy,
