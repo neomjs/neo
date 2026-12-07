@@ -66,6 +66,11 @@ class GalleryBook extends Component {
          */
         coverStyle_: 'cloth',
         /**
+         * Shows the fullscreen reading control. Markdown enables it for books embedded in an article.
+         * @member {Boolean} enableFullscreen=false
+         */
+        enableFullscreen: false,
+        /**
          * Stable selected page id, or `GalleryBook.contentsPageId` for a chaptered edition's opening contents spread.
          * A desktop spread can contain two independently addressable picture pages.
          * @member {String|null} pageId_=null
@@ -985,8 +990,10 @@ class GalleryBook extends Component {
                 {tag: 'span', cls: ['neo-book-folio'], 'aria-live': 'polite', text: range + ' / ' + count},
                 button('next', 'Next', !turn && me.adjacentSpread(1) === current),
                 button('contents', 'Contents', !count),
-                {...button('fullscreen', me.fullscreen ? 'Exit fullscreen' : 'Fullscreen', false),
-                    'aria-pressed': String(Boolean(me.fullscreen))},
+                ...(me.enableFullscreen ? [{
+                    ...button('fullscreen', me.fullscreen ? 'Exit fullscreen' : 'Fullscreen', false),
+                    'aria-pressed': String(Boolean(me.fullscreen))
+                }] : []),
                 ...(standaloneHref ? [{
                     tag : 'a',
                     cls : ['neo-book-standalone'],
