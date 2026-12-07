@@ -935,8 +935,10 @@ test.describe('Neo.gantt.Container', () => {
                 path      : [trackNode]
             });
 
-            expect(new Date(record.startDate).toISOString()).toBe('2026-11-09T01:00:00.000Z');
-            expect(new Date(record.endDate).toISOString()).toBe('2026-11-09T01:15:00.000Z')
+            expect(record.startDate).toBeNull();
+            expect(record.endDate).toBeNull();
+            expect(new Date(gantt.eventDragZone.initialSnapshot.startDate).toISOString()).toBe('2026-11-09T01:00:00.000Z');
+            expect(new Date(gantt.eventDragZone.initialSnapshot.endDate).toISOString()).toBe('2026-11-09T01:15:00.000Z')
         } finally {
             dependencyStore.destroy();
             taskStore.destroy()
