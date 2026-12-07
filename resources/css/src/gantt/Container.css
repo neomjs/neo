@@ -229,11 +229,12 @@
                 background: var(--neo-gantt-summary-progress-color);
             }
 
+            /* Above the bracket, clamped to its row: in a short row the label's top meets the cell's */
             .neo-timeline-bar-label {
                 box-sizing    : border-box;
                 line-height   : 1;
                 padding-inline: min(4px, 5%);
-                transform     : translateY(calc(-50% - var(--neo-gantt-summary-cap-size) / 2 - 1px));
+                transform     : translateY(max(-50% - var(--neo-gantt-summary-cap-size) / 2 - 1px, 50% - var(--neo-grid-row-cell-height) / 2));
             }
 
             &.neo-timeline-bar-highlighted {
