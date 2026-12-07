@@ -216,7 +216,7 @@
         {
             "id": "theme-picker",
             "title": "Choose a theme by sight",
-            "caption": "Open the theme button in the workbench inspector. Filter the previews to light or dark, or search for a maker by name. The checkmark identifies the theme on screen.",
+            "caption": "A window loads its first theme at startup. Open the inspector’s theme picker, search for a maker, then choose a preview to load another theme.",
             "image": "images/theme-picker.jpg",
             "alt": "Open theme picker with a search field, All, Light and Dark filters, and a grid of named preview cards. Neo Dark has the checkmark.",
             "linkText": "Open the workbench theme picker",
@@ -240,7 +240,7 @@
         {
             "id": "classic",
             "title": "A familiar blue",
-            "caption": "Classic retains its blue accents on the shared design system. Compare the board columns, button outlines and progress indicator with the same controls on the facing page.",
+            "caption": "Classic keeps its blue accents on the shared design system. Compare its cards and buttons with Cyberpunk on the next page.",
             "image": "images/classic.jpg",
             "alt": "Classic Light Kitchen Sink showing a board, button samples and progress controls on light surfaces.",
             "linkText": "Open the Theme Kitchen Sink",
@@ -408,7 +408,7 @@
         {
             "id": "grid-columns",
             "title": "Keep a way back to a hidden column",
-            "caption": "Open Columns in the Issues grid. Hide a field, keep working with the visible columns, then restore it from the same chooser.",
+            "caption": "The Grid view owns the rows across its locked and scrolling regions. Hide a field, scroll the list, then bring it back from Columns.",
             "image": "images/grid-columns.jpg",
             "alt": "Grid of issues with the persistent Columns menu open at the right and its visible fields checked.",
             "linkText": "Manage Grid columns",
@@ -420,7 +420,7 @@
         {
             "id": "festival-links",
             "title": "Trace the festival’s dependencies",
-            "caption": "Read the outline and dates together. Brackets span a group’s work, arrows lead to its successors, and the toolbar can add another task field.",
+            "caption": "Brackets span groups. Arrows trace task dependencies. Add a field in the toolbar, or drag across an unscheduled row to give it dates.",
             "image": "images/festival-links.jpg",
             "alt": "Festival production plan with an outline and date columns on the left and blue dependency arrows joining scheduled bars on the right.",
             "linkText": "Open the festival plan",
