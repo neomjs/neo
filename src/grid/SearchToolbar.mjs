@@ -127,7 +127,8 @@ class SearchToolbar extends Toolbar {
                 iconCls     : 'fa-solid fa-angle-down',
                 iconPosition: 'end',
                 handler     : () => me.updateScopeMenu(),
-                menu        : {cls: ['neo-grid-search-scope-menu'], items: []}
+                menu        : {cls: ['neo-grid-search-scope-menu'], role: 'listbox', itemRole: 'option', items: []},
+                vdom        : {'aria-haspopup': 'listbox'}
             }, {
                 module   : Button,
                 reference: 'case',
@@ -327,6 +328,7 @@ class SearchToolbar extends Toolbar {
 
         const applyItems = menu => {
             if (!button.isDestroyed && menu && !menu.isDestroyed) {
+                menu.changeVdomRootKey('aria-labelledby', button.id);
                 menu.align = {edgeAlign: 't0-b0', target: button.id, constrainTo: me.gridContainer?.id || 'document.body'};
                 menu.selectionModel.deselectAll(true);
                 menu.items = items;

@@ -167,6 +167,27 @@ test.describe('Grid: one ARIA grid across locked regions', () => {
         })
     });
 
+    test('a stationary record changes its ARIA lead row when the last start column is hidden and restored', async () => {
+        grid = await createGrid(store);
+        const center      = rowAt(grid.body, 3), end = rowAt(grid.bodyEnd, 3),
+              startColumn = grid.columns.get('code');
+        grid.columns.get('id').hidden = true;
+        await grid.measureColumnRegions();
+        expect(center.vdom.role).toBe('none');
+
+        startColumn.hidden = true;
+        // A View pass can run before the asynchronous header measurements; the center's column window is unchanged.
+        grid.view.renderBodies();
+        expect(grid.bodyStart).toBeNull();
+        expect([center.vdom.role, center.vdom['aria-rowindex'], center.vdom['aria-owns']]).toEqual(['row', 5, end.id]);
+
+        startColumn.hidden = false;
+        grid.view.renderBodies();
+        expect([center.vdom.role, center.vdom['aria-rowindex'], center.vdom['aria-owns']]).toEqual(['none', undefined, undefined]);
+        expect(grid.view.scrollTop).toBe(0);
+        await grid.measureColumnRegions()
+    });
+
     test('the header exposes one row: the first toolbar owns the others', async () => {
         grid = await createGrid(store);
 

@@ -3,10 +3,12 @@ import {setup}        from '../../setup.mjs';
 import Neo            from '../../../../src/Neo.mjs';
 import '../../../../src/core/_export.mjs';
 import '../../../../src/manager/Instance.mjs';
-import TimeAxis        from '../../../../src/timeline/TimeAxis.mjs';
 import DependencyLayer from '../../../../src/gantt/DependencyLayer.mjs';
 import DependencyStore from '../../../../src/gantt/DependencyStore.mjs';
+import RecordFactory   from '../../../../src/data/RecordFactory.mjs';
+import TaskModel       from '../../../../src/gantt/TaskModel.mjs';
 import TaskStore       from '../../../../src/gantt/TaskStore.mjs';
+import TimeAxis        from '../../../../src/timeline/TimeAxis.mjs';
 
 const appName = 'GanttDependencyLayerTest', epoch = Date.UTC(2026, 0, 1);
 setup({neoConfig: {unitTestMode: true, allowVdomUpdatesInTests: false},
@@ -259,6 +261,22 @@ test('uses insetInlineStart for axisLeft and honors negative RTL scrollLeft offs
 
         layer.scrollLeft = -841;
         expect(projections).toBe(1)
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('a link to a task with null dates draws nothing', () => {
+    const date  = x => new Date(epoch + x * 60_000);
+    const store = Neo.create(TaskStore, {data: [
+        {id: 'a', isLeaf: true, startDate: date(10), endDate: date(20)},
+        {id: 'b', isLeaf: true, startDate: null, endDate: null}
+    ]});
+    const links = Neo.create(DependencyStore, {data: [{id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, rowHeight: 24, timeAxis: axis, viewportWidth: 400, bufferPx: 0});
+    try {
+        expect(layer.project()).toEqual([])
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }
@@ -592,6 +610,313 @@ test('a task title reading like a placeholder stays as written in the link name'
 
     try {
         expect(layer.project()[0].hit.name).toBe('Link from A {to} to B {from}')
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+
+/**
+ * @summary Tests whether a point `[px, py]` falls within `HIT_HALF_PX` (4 px) of any straight run in an SVG `M`/`L` path.
+ * @param {String} d
+ * @param {Number} px
+ * @param {Number} py
+ * @returns {Boolean}
+ */
+function hitsPath(d, px, py) {
+    if (!d) return false;
+    for (const run of d.split('M').filter(Boolean)) {
+        const points = run.split('L').map(pair => pair.trim().split(' ').map(Number));
+        for (let n = 1; n < points.length; n++) {
+            const [ax, ay] = points[n - 1],
+                  [bx, by] = points[n],
+                  minX     = Math.min(ax, bx) - 4,
+                  maxX     = Math.max(ax, bx) + 4,
+                  minY     = Math.min(ay, by) - 4,
+                  maxY     = Math.max(ay, by) + 4;
+            if (px >= minX && px <= maxX && py >= minY && py <= maxY) return true
+        }
+    }
+    return false
+}
+
+test('consecutive aligned finish-to-start successors share a visual-only fork stem with branch-only hit targets', () => {
+    const date  = x => new Date(epoch + x * 60_000);
+    const task  = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    // Zero-gap aligned successors (a spans x=0..20, b and c start at x=20 on rows 1 and 2)
+    const store = Neo.create(TaskStore, {data: [task('a', 0, 20), task('b', 20, 50), task('c', 20, 40)]});
+    const links = Neo.create(DependencyStore, {data: [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'},
+        {id: 'ac', fromId: 'a', toId: 'c', type: 'FS'}
+    ]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis, viewportWidth: 400});
+
+    try {
+        let [ab, ac] = layer.project();
+        expect(ab.d).toBe('M 20 24 L 32 24 L 32 48 L 8 48 L 8 72 L 20 72');
+        expect(ac.d).toBe('M 20 24 L 32 24 L 32 48 L 8 48 L 8 120 L 20 120');
+
+        // Hit targets cover only each branch's horizontal entry; the shared stem at (8, 60) is visual-only
+        expect(ab.hit.d).toBe('M 8 72 L 20 72');
+        expect(ac.hit.d).toBe('M 8 120 L 20 120');
+        expect(hitsPath(ab.hit.d, 8, 60)).toBe(false);
+        expect(hitsPath(ac.hit.d, 8, 60)).toBe(false);
+        expect(hitsPath(ab.hit.d, 17, 72)).toBe(true);
+        expect(hitsPath(ac.hit.d, 17, 72)).toBe(false);
+        expect(hitsPath(ac.hit.d, 17, 120)).toBe(true);
+        expect(hitsPath(ab.hit.d, 17, 120)).toBe(false);
+
+        // Mirrored RTL coordinates (x -> 400 - x) preserve branch-only hit separation
+        expect(hitsPath('M 392 72 L 380 72', 392, 60)).toBe(false);
+        expect(hitsPath('M 392 120 L 380 120', 392, 60)).toBe(false);
+        expect(hitsPath('M 392 72 L 380 72', 383, 72)).toBe(true);
+        expect(hitsPath('M 392 120 L 380 120', 383, 120)).toBe(true);
+
+        // Deleting the first branch (ab) leaves ac intact and selectable
+        links.removeAt(0);
+        let [surviving] = layer.project();
+        expect(surviving.data.dependencyId).toBe('ac');
+        expect(surviving.hit.key).toBe('string:ac');
+        expect(surviving.hit.name).toBe('Link from a to c');
+        expect(hitsPath(surviving.hit.d, 17, 120)).toBe(true);
+
+        layer.selectedDependencyIds = ['ac'];
+        expect(layer.arrows[0].data.selected).toBe('true')
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('fork routing works when the predecessor row sits below its consecutive aligned successors', () => {
+    const date  = x => new Date(epoch + x * 60_000);
+    const task  = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    // Predecessor 'a' (x=0..20) is below successors 'b' and 'c' (starting at x=20 on rows 0 and 1)
+    const store = Neo.create(TaskStore, {data: [task('c', 20, 40), task('b', 20, 50), task('a', 0, 20)]});
+    const links = Neo.create(DependencyStore, {data: [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'},
+        {id: 'ac', fromId: 'a', toId: 'c', type: 'FS'}
+    ]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis, viewportWidth: 400});
+
+    try {
+        let [ab, ac] = layer.project();
+        // Upward fork: fromRow=2 (y=120), jogY=96, stemX=8, entering row 1 (y=72) and row 0 (y=24)
+        expect(ab.d).toBe('M 20 120 L 32 120 L 32 96 L 8 96 L 8 72 L 20 72');
+        expect(ac.d).toBe('M 20 120 L 32 120 L 32 96 L 8 96 L 8 24 L 20 24');
+        expect(ab.hit.d).toBe('M 8 72 L 20 72');
+        expect(ac.hit.d).toBe('M 8 24 L 20 24')
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('wide-gap consecutive aligned successors fork down the midpoint stem', () => {
+    const date = x => new Date(epoch + x * 60_000);
+    const task = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    const store = Neo.create(TaskStore, {data: [task('a', 10, 20), task('b', 60, 90), task('c', 60, 80)]});
+    const links = Neo.create(DependencyStore, {data: [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'},
+        {id: 'ac', fromId: 'a', toId: 'c', type: 'FS'}
+    ]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis, viewportWidth: 400});
+
+    try {
+        let [ab, ac] = layer.project();
+        // Midpoint stem at x = (20 + 60) / 2 = 40
+        expect(ab.d).toBe('M 20 24 L 40 24 L 40 72 L 60 72');
+        expect(ac.d).toBe('M 20 24 L 40 24 L 40 120 L 60 120');
+        expect(ab.hit.d).toBe('M 40 72 L 60 72');
+        expect(ac.hit.d).toBe('M 40 120 L 60 120')
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('fork falls back to individual routes when successors are staggered, non-consecutive, or blocked by a bar', () => {
+    const date = x => new Date(epoch + x * 60_000);
+    const task = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    // Staggered start dates (b starts at 60, c starts at 80) -> no fork
+    const store = Neo.create(TaskStore, {data: [task('a', 10, 20), task('b', 60, 90), task('c', 80, 100)]});
+    const links = Neo.create(DependencyStore, {data: [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'},
+        {id: 'ac', fromId: 'a', toId: 'c', type: 'FS'}
+    ]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis, viewportWidth: 400});
+
+    try {
+        let [ab, ac] = layer.project();
+        expect(ab.d).toBe('M 20 24 L 40 24 L 40 72 L 60 72');
+        expect(ac.d).toBe('M 20 24 L 50 24 L 50 120 L 80 120');
+
+        // Align start dates to 60 on non-consecutive rows (inserting a bar at row 1) -> falls back to individual routes
+        store.getAt(2).set({startDate: date(60), endDate: date(90)});
+        store.insert(1, task('blocker', 30, 50));
+        [ab, ac] = layer.project();
+        expect(ab.d).toBe('M 20 24 L 40 24 L 40 120 L 60 120');
+        expect(ac.d).toBe('M 20 24 L 40 24 L 40 168 L 60 168')
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('fork routing remains invariant under horizontal scrolling and prepares labels only for visible routes', () => {
+    const date  = x => new Date(epoch + x * 60_000);
+    const task  = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    const tasks = [task('a', 10, 20), task('b', 60, 90), task('c', 60, 80)];
+    const edges = [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'},
+        {id: 'ac', fromId: 'a', toId: 'c', type: 'FS'}
+    ];
+    const store = Neo.create(TaskStore, {data: tasks});
+    const links = Neo.create(DependencyStore, {data: edges});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(100_000), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis, viewportWidth: 100, bufferPx: 0});
+
+    try {
+        const before = layer.project().map(r => r.d);
+        layer.scrollLeft = 25;
+        const after  = layer.project().map(r => r.d);
+        expect(after).toEqual(before);
+
+        // 1,500 links with only 1 inside the visible viewport invokes formatLag once
+        const bulkTasks = [task('vis-a', 10, 20), task('vis-b', 40, 60)];
+        const bulkEdges = [{id: 'vis-ab', fromId: 'vis-a', toId: 'vis-b', type: 'FS', lag: 2, lagUnit: 'day'}];
+        for (let i = 1; i < 1500; i++) {
+            const offset = 5000 + i * 20;
+            bulkTasks.push(task(`off-a-${i}`, offset, offset + 5), task(`off-b-${i}`, offset + 10, offset + 15));
+            bulkEdges.push({id: `off-${i}`, fromId: `off-a-${i}`, toId: `off-b-${i}`, type: 'FS', lag: 1, lagUnit: 'day'})
+        }
+        store.data = bulkTasks;
+        links.data = bulkEdges;
+        layer.scrollLeft = 0;
+
+        let lagCalls = 0;
+        const origFormatLag = layer.formatLag.bind(layer);
+        layer.formatLag = (...args) => (lagCalls++, origFormatLag(...args));
+
+        const projected = layer.project();
+        expect(projected).toHaveLength(1);
+        expect(lagCalls).toBe(1)
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('indexTerminals keeps non-endpoint rows raw on a lazy TaskStore while still clipping crossed raw terminals', () => {
+    const iso  = mins => new Date(epoch + mins * 60_000).toISOString();
+    const rows = Array.from({length: 256}, (_, i) => ({
+        id       : `row-${i}`,
+        title    : `Task ${i}`,
+        isLeaf   : true,
+        collapsed: false,
+        parentId : null,
+        startDate: i === 2 ? iso(10) : i === 3 ? iso(30) : i === 4 ? iso(20) : i === 230 ? iso(60) : iso(200),
+        endDate  : i === 2 ? iso(20) : i === 3 ? iso(40) : i === 4 ? iso(21) : i === 230 ? iso(80) : iso(220)
+    }));
+    const store = Neo.create(TaskStore, {autoInitRecords: false, initialChunkSize: 0, data: rows});
+    const links = Neo.create(DependencyStore, {data: [{id: 'near-far', fromId: 'row-2', toId: 'row-230', type: 'FS'}]});
+    const axis  = Neo.create(TimeAxis, {start: new Date(epoch), end: new Date(epoch + 400 * 60_000), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis,
+        dependencyCreation: true, viewportWidth: 400});
+
+    try {
+        let   [arrow] = layer.project();
+        const warm    = store.items.filter(row => RecordFactory.isRecord(row)).map(row => row.id);
+
+        // Only the two link endpoints hydrate; crossed raw row-3, row-4, and offscreen row-240 stay raw
+        expect(warm).toEqual(['row-2', 'row-230']);
+        expect(arrow.d).toBe('M 20 120 L 40 120 L 40 11064 L 60 11064');
+        // Raw row-3 finishes at x=40 on the vertical stem (y=168), so its dot is clipped out without hydrating row-3
+        expect(arrow.hit.d).toBe('M 31.5 120 L 40 120 L 40 161.5 M 40 174.5 L 40 11064 L 60 11064');
+
+        // Widening minBarWidthPx pushes raw narrow row-4 (20..21) into the hit band, still without hydrating it
+        layer.minBarWidthPx = 10;
+        [arrow] = layer.arrows;
+        expect(store.items.filter(row => RecordFactory.isRecord(row)).map(row => row.id)).toEqual(['row-2', 'row-230']);
+        expect(arrow.hit.d).toContain('M 40 174.5 L 40 209.5 M 40 222.5 L 40 11064')
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('predicate dependencyCreation hydrates only route-adjacent candidates and caches per-row decisions on a lazy TaskStore', () => {
+    const iso  = mins => new Date(epoch + mins * 60_000).toISOString();
+    const rows = Array.from({length: 256}, (_, i) => ({
+        id       : `row-${i}`,
+        title    : `Task ${i}`,
+        isLeaf   : true,
+        collapsed: false,
+        parentId : null,
+        startDate: i === 2 ? iso(10) : i === 3 ? iso(30) : i === 230 ? iso(60) : iso(300),
+        endDate  : i === 2 ? iso(20) : i === 3 ? iso(40) : i === 230 ? iso(80) : iso(320)
+    }));
+    const calls = new Map();
+    const store = Neo.create(TaskStore, {autoInitRecords: false, initialChunkSize: 0, data: rows});
+    const links = Neo.create(DependencyStore, {data: [{id: 'near-far', fromId: 'row-2', toId: 'row-230', type: 'FS'}]});
+    const axis  = Neo.create(TimeAxis, {start: new Date(epoch), end: new Date(epoch + 400 * 60_000), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis,
+        dependencyCreation: task => {
+            calls.set(task.id, (calls.get(task.id) || 0) + 1);
+            return task.id === 'row-2'
+        },
+        viewportWidth: 400});
+
+    try {
+        let   [arrow] = layer.project();
+        const warm    = store.items.filter(row => RecordFactory.isRecord(row)).map(row => row.id);
+
+        // Non-candidate offscreen rows stay raw and never trigger the predicate
+        expect(warm).not.toContain('row-240');
+        expect(warm.length).toBeLessThan(10);
+        expect(calls.has('row-240')).toBe(false);
+        // Only row-2 is admitted, so row-3's dot is NOT clipped
+        expect(arrow.hit.d).toBe('M 31.5 120 L 40 120 L 40 11064 L 60 11064');
+
+        // Repeated terminalBoxes lookup reuses cached predicate decisions
+        const row3CallsBefore = calls.get('row-3') || 0;
+        layer.terminalBoxes(arrow.d);
+        expect(calls.get('row-3') || 0).toBe(row3CallsBefore);
+
+        // Admitting row-3 clips its dot accurately
+        layer.dependencyCreation = task => task.id === 'row-2' || task.id === 'row-3';
+        [arrow] = layer.arrows;
+        expect(arrow.hit.d).toBe('M 31.5 120 L 40 120 L 40 161.5 M 40 174.5 L 40 11064 L 60 11064')
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
+
+test('models with mapped terminal fields fall back to record hydration in indexTerminals', () => {
+    class MappedTerminalTaskModel extends TaskModel {
+        static config = {
+            className: 'Test.Unit.Gantt.MappedTerminalTaskModel',
+            fields   : [
+                ...TaskModel.config.fields.filter(f => f.name !== 'startDate' && f.name !== 'endDate'),
+                {name: 'startDate', type: 'Date', mapping: 'span.from'},
+                {name: 'endDate',   type: 'Date', mapping: 'span.to'}
+            ]
+        }
+    }
+    Neo.setupClass(MappedTerminalTaskModel);
+
+    const date  = mins => new Date(epoch + mins * 60_000);
+    const task  = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, span: {from: date(from), to: date(to)}});
+    const store = Neo.create(TaskStore, {autoInitRecords: false, initialChunkSize: 0, model: MappedTerminalTaskModel,
+        data: [task('a', 10, 20), task('m', 30, 40), task('b', 60, 80)]});
+    const links = Neo.create(DependencyStore, {data: [{id: 'ab', fromId: 'a', toId: 'b', type: 'FS'}]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(400), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis,
+        dependencyCreation: true, viewportWidth: 400});
+
+    try {
+        const [ab] = layer.project();
+        expect(ab.d).toBe('M 20 24 L 40 24 L 40 120 L 60 120');
+        // Mapped m row hydrates via fallback and its dot at x=40 is clipped cleanly
+        expect(ab.hit.d).toBe('M 31.5 24 L 40 24 L 40 65.5 M 40 78.5 L 40 120 L 60 120')
     } finally {
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }

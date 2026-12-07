@@ -159,7 +159,7 @@ class Helper extends Base {
 
                             for (key in attributes) {
                                 if (Object.hasOwn(attributes, key)) {
-                                    if (attributes[key] === null || attributes[key] === '') {
+                                    if (attributes[key] === null || (attributes[key] === '' && !key.startsWith('data-'))) {
                                         delete vnode.attributes[key]
                                     }
                                 }

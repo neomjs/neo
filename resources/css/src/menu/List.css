@@ -116,6 +116,19 @@
             width            : 1.2em;
         }
 
+        .neo-menu-check {
+            align-items        : center;
+            border             : 1px solid currentColor;
+            border-radius      : calc(var(--neo-radius-small) / 2);
+            display            : inline-flex;
+            flex               : none;
+            height             : 1em;
+            justify-content    : center;
+            line-height        : 1;
+            margin-inline      : var(--neo-menu-list-item-icon-gap) .25em;
+            width              : 1em;
+        }
+
         &:focus {
             outline       : var(--neo-menu-list-item-outline-focus);
             outline-offset: var(--neo-menu-list-item-outline-offset-focus, 0);

@@ -608,6 +608,14 @@ class GridBody extends Component {
     }
 
     /**
+     * @summary Reproject retained rows on the next ready render when this region gains or loses ARIA row ownership.
+     * @protected
+     */
+    invalidateRowProjection() {
+        this.#lastMountedColumns = null
+    }
+
+    /**
      * @summary Projects the View-supplied vertical row window onto this region's row pool for its current columns.
      * Never flushes, never touches sibling bodies, and allocates no per-pass `usedMap` array.
      * @param {Object}  options

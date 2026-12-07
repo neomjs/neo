@@ -36,6 +36,8 @@ class Tree extends ComponentColumn {
         defaults: {
             module: TreeComponent
         },
+        /** @member {Boolean} hideable=false */
+        hideable: false,
         /**
          * @member {Boolean} showHelperLines_=true
          * @reactive

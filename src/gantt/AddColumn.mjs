@@ -70,27 +70,14 @@ class AddColumn extends Base {
      * @returns {Boolean} false for an unknown key or a column already shown
      */
     addTaskColumn(key) {
-        let me              = this,
-            addable         = me.getAddableColumns(),
-            column          = Object.hasOwn(addable, key) ? addable[key] : null,
-            {headerWrapper} = me,
-            taskColumns     = me.taskColumns || [],
-            byField         = new Map(taskColumns.map(col => [col.dataField, col])),
-            shown           = (me.columns?.items || []).map(col => byField.get(col.dataField)).filter(Boolean),
-            ordered         = [...shown, ...taskColumns.filter(col => !shown.includes(col))];
+        let me          = this,
+            addable     = me.getAddableColumns(),
+            column      = Object.hasOwn(addable, key) ? addable[key] : null,
+            taskColumns = me.taskColumns || [];
 
         if (!column) return false;
 
-        me.taskColumns = [...ordered.map(col => {
-            let button = col.dataField && headerWrapper?.getButton(col.dataField);
-
-            if (button?.flex === 'none' && Neo.isNumber(button.width)) {
-                let {flex, ...rest} = col;
-                return {...rest, width: button.width}
-            }
-
-            return col
-        }), {...column}];
+        me.taskColumns = [...me.getRetainedTaskColumns(taskColumns), {...column}];
 
         let lockPolicy = me.getPlugin?.('grid-responsive-lock-policy');
 
@@ -99,6 +86,45 @@ class AddColumn extends Base {
         }
 
         return true
+    }
+
+    /**
+     * @summary Captures live order, visibility and resized widths at each level of the declared task header groups.
+     * @param {Object[]} descriptors
+     * @returns {Object[]}
+     */
+    getRetainedTaskColumns(descriptors) {
+        let me    = this,
+            order = new Map(me.columns.items.map((col, i) => [col.dataField, i]));
+
+        const indexOf = col => col.columns?.length ? indexOf(col.columns[0]) : order.get(col.dataField) ?? Infinity;
+        const capture = items => items.map(col => {
+            if (Array.isArray(col.columns)) return {...col, columns: capture(col.columns)};
+
+            let current = me.columns.get(col.dataField),
+                size    = me.headerWrapper.getButton(col.dataField) || current;
+
+            if (current && current.hidden !== !!col.hidden) col = {...col, hidden: current.hidden};
+            if (size?.flex === 'none' && Neo.isNumber(size.width)) {
+                let {flex, ...rest} = col;
+                return {...rest, width: size.width}
+            }
+            return col
+        }).sort((a, b) => indexOf(a) - indexOf(b));
+
+        return capture(descriptors)
+    }
+
+    /**
+     * @summary Refreshes an open Gantt command menu when the addable-column catalog changes.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
+     * @protected
+     */
+    afterSetAddableColumns(value, oldValue) {
+        if (oldValue !== undefined) {
+            this.headerMenuInstance?.refresh()
+        }
     }
 
     /**
@@ -123,6 +149,15 @@ class AddColumn extends Base {
 
         return Object.fromEntries(Object.entries({...AddColumn.defaultColumns, ...this.addableColumns})
             .filter(([, column]) => column && !shown.has(column.dataField)))
+    }
+
+    /**
+     * @summary Loads the Gantt command menu when {@link #headerMenu} enables defaults without an explicit `module`.
+     * @returns {Promise<Function>}
+     * @protected
+     */
+    async loadHeaderMenuModule() {
+        return (await import('./HeaderMenu.mjs')).default
     }
 
     /**

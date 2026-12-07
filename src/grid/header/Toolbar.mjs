@@ -296,16 +296,10 @@ class Toolbar extends BaseToolbar {
         let me          = this,
             { mounted } = me;
 
-        me.itemDefaults.showHeaderFilter = me.showHeaderFilters;
-
-        me.items.forEach(item => {
-            if (!Object.hasOwn(item, 'sortable')) {
-                item.sortable = me.sortable
-            }
-
-            if (!Object.hasOwn(item, 'useTriStateSorting')) {
-                item.useTriStateSorting = me.useTriStateSorting
-            }
+        Object.assign(me.itemDefaults, {
+            showHeaderFilter  : me.showHeaderFilters,
+            sortable          : me.sortable,
+            useTriStateSorting: me.useTriStateSorting
         });
 
         super.createItems();
@@ -506,6 +500,9 @@ class Toolbar extends BaseToolbar {
             // drag had just replaced — while the header, whose config was set directly, kept the
             // new one. Measure only what we do not own, and the race has nothing to bite on.
             width = item.hidden ? 0 : (me.isMeasuredWidth(item) ? rects[i].width : parseFloat(item.width));
+            if (me.gridContainer.headerMenuInstance && item.columnMenu && item.cls.includes('neo-grid-command-entry')) {
+                item.setCompactCommandEntry(width < 80)
+            }
 
             columnPositions.push({
                 dataField: item.dataField,
@@ -661,8 +658,10 @@ class Toolbar extends BaseToolbar {
             dirty  = false;
 
         me.items.forEach((item, index) => {
-            if (item.vdom['aria-colindex'] !== index + offset) {
-                item.vdom['aria-colindex'] = index + offset;
+            let logical = this.gridContainer?.columns?.get(item.dataField)?.ariaColumnIndex ?? index + offset;
+
+            if (item.vdom['aria-colindex'] !== logical) {
+                item.vdom['aria-colindex'] = logical;
                 dirty = true
             }
         });

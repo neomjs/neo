@@ -75,7 +75,8 @@
     }
 
     /* A filtered column without a menu marks its own header, since no trigger can show the state */
-    &.neo-grid-column-filtered:not(.neo-grid-menu-enabled)::before {
+    &.neo-grid-column-filtered:not(.neo-grid-menu-enabled)::before,
+    &.neo-grid-column-filtered.neo-grid-command-compact::before {
         background-color: var(--neo-grid-header-button-filtered-color, currentColor);
         bottom          : 0;
         content         : '';
@@ -184,6 +185,14 @@
         min-width         : 0;
         padding-inline-end: 30px;
         width             : 100%;
+    }
+
+    > .neo-grid-command-compact {
+        padding: var(--neo-grid-header-button-padding);
+    }
+
+    > .neo-grid-command-compact ~ .neo-grid-menu-trigger {
+        display: none;
     }
 
     /* A locked button paints at z-index 5; its menu trigger joins that level and follows it, so it stays on top */

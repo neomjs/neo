@@ -89,7 +89,7 @@ class BaseModel extends Model {
      * @member {String[]} dataFields
      */
     get dataFields() {
-        return this.view.gridContainer.columns.items.map(column => column.dataField)
+        return this.view.gridContainer.columns.items.filter(column => !column.hidden).map(column => column.dataField)
     }
 
     /**
@@ -639,7 +639,7 @@ class BaseModel extends Model {
             count        = dataFields.length,
             fromIndex    = dataFields.indexOf(me.selectedColumns[0] ?? dataFields[0]);
 
-        me.setSelectedColumns([dataFields[((fromIndex + step) % count + count) % count]]);
+        if (count) me.setSelectedColumns([dataFields[((fromIndex + step) % count + count) % count]]);
 
         return fromIndex
     }

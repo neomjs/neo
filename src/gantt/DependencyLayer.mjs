@@ -532,13 +532,23 @@ class DependencyLayer extends Component {
      * @param {Object}  [entry=null]          Optional top/bottom entry, with axis x and signed offset from target row center
      * @returns {String}
      */
-    buildPathD(x1, y1, x2, y2, type='FS', fromMilestone=false, startOffsetY=0, entry=null) {
+    buildPathD(x1, y1, x2, y2, type='FS', fromMilestone=false, startOffsetY=0, entry=null, fork=null) {
         let normType  = String(type || 'FS').toUpperCase(),
             direction = normType === 'SF' ? -1 : 1,
             r1        = Math.round(x1 * 100) / 100,
             ry1       = Math.round(y1 * 100) / 100,
             r2        = Math.round(x2 * 100) / 100,
             ry2       = Math.round(y2 * 100) / 100;
+
+        if (fork) {
+            let stemX = Math.round(fork.stemX * 100) / 100;
+            if (fork.outX !== undefined) {
+                let outX = Math.round(fork.outX * 100) / 100,
+                    jogY = Math.round((ry1 + Math.sign(ry2 - ry1) * (Math.max(1, this.rowHeight) / 2)) * 100) / 100;
+                return `M ${r1} ${ry1} L ${outX} ${ry1} L ${outX} ${jogY} L ${stemX} ${jogY} L ${stemX} ${ry2} L ${r2} ${ry2}`
+            }
+            return `M ${r1} ${ry1} L ${stemX} ${ry1} L ${stemX} ${ry2} L ${r2} ${ry2}`
+        }
 
         if (entry) {
             let turnX  = Math.round(entry.x * 100) / 100,
@@ -571,7 +581,6 @@ class DependencyLayer extends Component {
 
         return `M ${r1} ${startY} L ${outX} ${startY} L ${outX} ${turnY} L ${inX} ${turnY} L ${inX} ${ry2} L ${r2} ${ry2}`
     }
-
     /**
      * @summary Releases only inputs constructed by this layer.
      * @param {...*} args Passed on to the component
@@ -691,8 +700,7 @@ class DependencyLayer extends Component {
             return []
         }
 
-        let taskCount  = taskStore.getCount(),
-            depCount   = depStore.getCount(),
+        let depCount   = depStore.getCount(),
             rowHeight  = Math.max(1, me.rowHeight),
             marginPct  = Math.min(45, Math.max(0, Number(me.barMarginPct) || 0)),
             halfBar    = rowHeight * (50 - marginPct) / 100,
@@ -703,6 +711,7 @@ class DependencyLayer extends Component {
             maxPx      = Math.min(totalWidth, axisScroll + Math.max(1, me.viewportWidth || 1200) + (me.bufferPx || 0)),
             indexById  = new Map(),
             idByIndex  = [],
+            candidates = [],
             paths      = [];
 
         const startArrivals = new Set();
@@ -764,41 +773,127 @@ class DependencyLayer extends Component {
                     : axis.dateToOffset(fromSpan?.[1] ?? fromEnd)   + (fromMilestone ? half : 0),
                 x2            = (type === 'FF' || type === 'SF')
                     ? axis.dateToOffset(toSpan?.[1] ?? toEnd)       + (toMilestone   ? half : 0)
-                    : axis.dateToOffset(toSpan?.[0] ?? toStart)     - (toMilestone   ? half : 0),
-                // A left or right turn can lie one stub beyond both anchors. Include the same
-                // rounded coordinates the SVG path uses at the edge of the buffered window.
-                spanMin = Math.round(Math.min(x1, x2) * 100) / 100 - ARROW_STUB_PX,
-                spanMax = Math.round(Math.max(x1, x2) * 100) / 100 + ARROW_STUB_PX;
+                    : axis.dateToOffset(toSpan?.[0] ?? toStart)     - (toMilestone   ? half : 0);
 
             // Count arrivals before horizontal culling so a departure does not jump as the window scrolls.
             if (type !== 'FF' && type !== 'SF') startArrivals.add(toId);
-
-            if (spanMax < minPx || spanMin > maxPx) {
-                continue
-            }
 
             let entry = null;
             if (type === 'FS' && Math.abs(fromIndex - toIndex) === 1 && x2 >= x1 && x2 - x1 < 2 * ARROW_STUB_PX &&
                 !fromMilestone && !toMilestone && fromTask.isLeaf !== false && toTask.isLeaf !== false) {
                 let width = Math.min(totalWidth, axis.dateToOffset(toSpan?.[1] ?? toEnd)) - x2;
                 if (width >= ARROW_STUB_PX) {
-                    entry = {x:x2 + Math.min(ARROW_STUB_PX, width / 2), offsetY:Math.sign(fromIndex - toIndex) * halfBar}
+                    entry = {x: x2 + Math.min(ARROW_STUB_PX, width / 2), offsetY: Math.sign(fromIndex - toIndex) * halfBar}
                 }
             }
 
-            let id     = edge.id ?? `${fromId}-${toId}-${i}`,
-                // Selection and removal address the record by the store's key, which need not be `id`
-                hitKey = DependencyLayer.typedKey(depStore.getKey(edge) ?? id),
-                titles = {from: fromTask[me.titleField] ?? fromId, to: toTask[me.titleField] ?? toId},
-                // One pass, so a title reading `{to}` stays as written
-                name   = String(me.labels?.dependencyLink ?? '').replace(/\{(from|to)\}/g, (match, end) => String(titles[end]));
-
-            paths.push({
-                entry, fromMilestone, hitKey, key: String(id), fromId, toId,
-                lag: me.formatLag(edge.lag, edge.lagUnit), name, type, x1, x2,
-                y1 : fromIndex * rowHeight + rowHeight / 2,
-                y2 : toIndex   * rowHeight + rowHeight / 2
+            candidates.push({
+                edge, entry, fork: null, fromId, fromIndex, fromMilestone, fromTask, index: i,
+                isLeafPair: fromTask.isLeaf !== false && toTask.isLeaf !== false && !fromMilestone && !toMilestone,
+                toId, toIndex, toTask, type, x1, x2,
+                y1: fromIndex * rowHeight + rowHeight / 2,
+                y2: toIndex   * rowHeight + rowHeight / 2
             })
+        }
+
+        // Group consecutive, aligned finish-to-start successors into a shared visual stem fork
+        let byFrom = new Map();
+        for (let route of candidates) {
+            if (route.type === 'FS' && route.isLeafPair && route.x2 >= route.x1) {
+                let list = byFrom.get(route.fromId);
+                if (!list) {
+                    list = [];
+                    byFrom.set(route.fromId, list)
+                }
+                list.push(route)
+            }
+        }
+
+        for (let group of byFrom.values()) {
+            if (group.length < 2) {
+                continue
+            }
+
+            for (let dir of [1, -1]) {
+                let run = group
+                    .filter(r => Math.sign(r.toIndex - r.fromIndex) === dir)
+                    .sort((a, b) => dir * (a.toIndex - b.toIndex));
+
+                if (run.length < 2) {
+                    continue
+                }
+
+                let aligned = [],
+                    baseX2  = run[0].x2;
+
+                for (let k = 0; k < run.length; k++) {
+                    let expectedRow = run[0].fromIndex + dir * (k + 1);
+                    if (run[k].toIndex !== expectedRow || Math.abs(run[k].x2 - baseX2) > 0.5) {
+                        break
+                    }
+                    aligned.push(run[k])
+                }
+
+                if (aligned.length < 2) {
+                    continue
+                }
+
+                let x1       = aligned[0].x1,
+                    x2       = baseX2,
+                    gap      = x2 - x1,
+                    wideGap  = gap >= ARROW_STUB_PX * 2,
+                    stemX    = wideGap ? (x1 + x2) / 2 : x2 - ARROW_STUB_PX,
+                    forkSpec = wideGap ? {stemX} : {stemX, outX: x1 + ARROW_STUB_PX},
+                    fromRow  = aligned[0].fromIndex,
+                    lastRow  = aligned[aligned.length - 1].toIndex,
+                    blocked  = false;
+
+                // Scan spanned rows in direction `dir`, excluding `fromRow` (the predecessor's own bar)
+                for (let rowIdx = fromRow + dir; rowIdx !== lastRow + dir; rowIdx += dir) {
+                    let rowTask = taskStore.getAt(rowIdx);
+                    if (!rowTask) {
+                        continue
+                    }
+                    let rowId    = idByIndex[rowIdx],
+                        rowSpan  = me.drawnSpans?.get(rowId),
+                        rStart   = rowTask[me.startDateField],
+                        rEnd     = rowTask[me.endDateField],
+                        isMile   = Boolean(rowTask.milestone),
+                        barLeft  = rStart ? axis.dateToOffset(rowSpan?.[0] ?? rStart) - (isMile ? half + 4 : 0) : Infinity,
+                        barRight = rEnd   ? axis.dateToOffset(rowSpan?.[1] ?? rEnd)   + (isMile ? half + 4 : 0) : -Infinity;
+
+                    if (isMile) {
+                        barRight += 80
+                    }
+
+                    if (stemX > barLeft - 1 && stemX < barRight + 1) {
+                        blocked = true;
+                        break
+                    }
+                }
+
+                if (!blocked) {
+                    for (let route of aligned) {
+                        route.entry = null;
+                        route.fork  = forkSpec
+                    }
+                }
+            }
+        }
+
+        for (let route of candidates) {
+            let minX    = route.fork
+                    ? Math.min(route.x1, route.x2, route.fork.stemX, route.fork.outX ?? route.x1)
+                    : Math.min(route.x1, route.x2),
+                maxX    = route.fork
+                    ? Math.max(route.x1, route.x2, route.fork.stemX, route.fork.outX ?? route.x1)
+                    : Math.max(route.x1, route.x2),
+                spanMin = Math.round(minX * 100) / 100 - ARROW_STUB_PX,
+                spanMax = Math.round(maxX * 100) / 100 + ARROW_STUB_PX;
+
+            if (spanMax >= minPx && spanMin <= maxPx) {
+                paths.push(route)
+            }
         }
 
         // At most a quarter of the bar's height, with enough room for the center arrowhead on ordinary rows.
@@ -832,6 +927,52 @@ class DependencyLayer extends Component {
         }
         // Calculated or converted ids can depend on the record itself. Use its ordinary getter.
         return plainIds.get(model) ? RecordFactory.restoreOwnValues({...row}).id : store.getAt(index).id
+    }
+
+    /**
+     * @summary Reads the fields {@link #indexTerminals} needs (`startField`, `endField`, `milestone`) without
+     * materializing a raw row whose model declares them as plain, non-calculated fields.
+     * @param {Neo.gantt.TaskStore} store       The task store that holds the row
+     * @param {Number}              index       Visible row index
+     * @param {String}              startField  Name of the task start-date field
+     * @param {String}              endField    Name of the task end-date field
+     * @param {Map}                 plainFields Per-projection cache by row model
+     * @returns {Object|null} Hydrated record or plain field view `{[startField], [endField], milestone}`
+     * @protected
+     */
+    static projectedTerminalFields(store, index, startField, endField, plainFields) {
+        let row = store.items[index];
+
+        if (!row || RecordFactory.isRecord(row)) {
+            return row || null
+        }
+
+        let model = store.modelOf(row);
+
+        if (!plainFields.has(model)) {
+            let names  = [startField, endField, 'milestone'],
+                fields = names.map(name => model.getField(name)),
+                plain  = names.every((name, i) => {
+                    let field = fields[i];
+                    return !name.includes('.') && (!field || (!field.calculate && !field.convert && !field.mapping && typeof field.defaultValue !== 'function'))
+                });
+
+            plainFields.set(model, plain ? fields : null)
+        }
+
+        let fields = plainFields.get(model);
+
+        if (!fields) {
+            return store.getAt(index)
+        }
+
+        let own = RecordFactory.restoreOwnValues({...row});
+
+        return {
+            [startField]: own[startField] !== undefined ? own[startField] : fields[0]?.defaultValue,
+            [endField]  : own[endField]   !== undefined ? own[endField]   : fields[1]?.defaultValue,
+            milestone   : own.milestone   !== undefined ? own.milestone   : fields[2]?.defaultValue
+        }
     }
 
     /**
@@ -911,32 +1052,34 @@ class DependencyLayer extends Component {
      * @summary Indexes the finish terminals the chart draws, by row and by stretch of the axis, for
      * {@link #terminalBoxes}. A terminal sits at its bar's drawn finish: the span clamped to the axis and widened to
      * `minBarWidthPx`, as `Neo.timeline.Column` draws the bar, or a milestone diamond's far point; a bar off the axis is
-     * not drawn and has none. A task has one when `dependencyCreation` lets it start a link, the rule of
-     * `Neo.gantt.Container#canLinkTasks`.
+     * not drawn and has none. Reads plain fields via {@link #projectedTerminalFields} so lazy stores stay unmaterialized;
+     * function predicates on `dependencyCreation` are evaluated lazily per candidate row in {@link #terminalBoxes}.
      * @param {String[]} idByIndex The projected task id of each row
      * @param {Number}   rowHeight Row height in pixels
      * @param {Number}   half      Half the milestone diamond's diagonal
-     * @returns {Object} `{byRow: Map<Number, Number[]>, byBucket: Map<Number, Number[]>}`
+     * @returns {Object} `{allowed: Map<Number, Boolean>, byRow: Map<Number, Number[]>, byBucket: Map<Number, Number[]>}`
      * @protected
      */
     indexTerminals(idByIndex, rowHeight, half) {
-        let me        = this,
-            allowed   = me.dependencyCreation,
-            axis      = me.timeAxis,
-            axisStart = axis.start.getTime(),
-            axisEnd   = axis.end.getTime(),
-            minWidth  = Math.max(1, Number(me.minBarWidthPx) || 4),
-            byRow     = new Map(),
-            byBucket  = new Map(),
-            time      = value => value instanceof Date ? value.getTime() : new Date(value).getTime();
+        let me          = this,
+            axis        = me.timeAxis,
+            axisStart   = axis.start.getTime(),
+            axisEnd     = axis.end.getTime(),
+            minWidth    = Math.max(1, Number(me.minBarWidthPx) || 4),
+            startField  = me.startDateField,
+            endField    = me.endDateField,
+            plainFields = new Map(),
+            byRow       = new Map(),
+            byBucket    = new Map(),
+            time        = value => value instanceof Date ? value.getTime() : new Date(value).getTime();
 
         idByIndex.forEach((id, index) => {
-            let task  = me.taskStore.getAt(index),
+            let task  = me.constructor.projectedTerminalFields(me.taskStore, index, startField, endField, plainFields),
                 span  = me.drawnSpans?.get(id),
-                start = span?.[0] ?? task?.[me.startDateField],
-                end   = span?.[1] ?? task?.[me.endDateField];
+                start = span?.[0] ?? task?.[startField],
+                end   = span?.[1] ?? task?.[endField];
 
-            if (!task || start == null || end == null || !(allowed === true || typeof allowed === 'function' && allowed(task, null))) return;
+            if (!task || start == null || end == null) return;
 
             start = time(start);
             end   = time(end);
@@ -957,7 +1100,7 @@ class DependencyLayer extends Component {
             byBucket.has(bucket) ? byBucket.get(bucket).push(index) : byBucket.set(bucket, [index])
         });
 
-        return {byRow, byBucket}
+        return {allowed: new Map(), byRow, byBucket}
     }
 
     /**
@@ -998,7 +1141,16 @@ class DependencyLayer extends Component {
             }
         }
 
-        return [...rows].map(row => {
+        let allowed   = me.dependencyCreation,
+            isAllowed = typeof allowed === 'function' ? row => {
+                if (!terminals.allowed.has(row)) {
+                    let task = me.taskStore.getAt(row);
+                    terminals.allowed.set(row, Boolean(task && allowed(task, null)))
+                }
+                return terminals.allowed.get(row)
+            } : null;
+
+        return [...rows].filter(row => !isAllowed || isAllowed(row)).map(row => {
             let [x, y] = terminals.byRow.get(row);
             return {x0: x - TERMINAL_DOT.before, x1: x + TERMINAL_DOT.after, y0: y - offset - TERMINAL_DOT.half, y1: y - offset + TERMINAL_DOT.half}
         })
@@ -1047,6 +1199,7 @@ class DependencyLayer extends Component {
     renderRoutes() {
         let me                = this,
             {vdom}            = me,
+            depStore          = me.dependencyStore,
             rowHeight         = Math.max(1, me.rowHeight),
             totalHeight       = Math.min(me.#pageHeight, Math.max(rowHeight, me.taskStore.getCount() * rowHeight)),
             totalWidth        = Math.max(1, me.timeAxis.totalSize || 1),
@@ -1056,11 +1209,22 @@ class DependencyLayer extends Component {
             round             = value => Math.round(value * 100) / 100,
             // Labels of links arriving at the same point, counted to stack them instead of drawing one over another
             lagAnchors        = new Map(),
-            paths             = me.#routes.map(({entry, fromMilestone, hitKey, key, fromId, lag, name, toId, type, x1, y1, x2, y2, startOffsetY}) => {
-                let highlighted = me.#highlightedDependencySet.has(key),
+            paths             = me.#routes.map(({edge, entry, fork, fromId, fromMilestone, fromTask, index, startOffsetY, toId, toTask, type, x1, y1, x2, y2}) => {
+                let id          = edge.id ?? `${fromId}-${toId}-${index}`,
+                    key         = String(id),
+                    // Selection and removal address the record by the store's key, which need not be `id`
+                    hitKey      = DependencyLayer.typedKey(depStore?.getKey(edge) ?? id),
+                    titles      = {from: fromTask[me.titleField] ?? fromId, to: toTask[me.titleField] ?? toId},
+                    // One pass, so a title reading `{to}` stays as written
+                    name        = String(me.labels?.dependencyLink ?? '').replace(/\{(from|to)\}/g, (match, end) => String(titles[end])),
+                    lag         = me.formatLag(edge.lag, edge.lagUnit),
+                    highlighted = me.#highlightedDependencySet.has(key),
                     selected    = me.#selectedDependencySet.has(hitKey),
                     cls         = ['neo-gantt-dependency-arrow', `neo-type-${type.toLowerCase()}`],
-                    d           = me.buildPathD(x1, y1 - me.#pageOffset, x2, y2 - me.#pageOffset, type, fromMilestone, startOffsetY, entry),
+                    ry2         = round(y2 - me.#pageOffset),
+                    d           = me.buildPathD(x1, y1 - me.#pageOffset, x2, y2 - me.#pageOffset, type, fromMilestone, startOffsetY, entry, fork),
+                    // Keep shared fork stems purely visual; only each branch's own horizontal segment takes pointer hits
+                    hitSourceD  = fork ? `M ${round(fork.stemX)} ${ry2} L ${round(x2)} ${ry2}` : d,
                     hitD,
                     lagLabel    = null;
 
@@ -1086,7 +1250,7 @@ class DependencyLayer extends Component {
                 }
 
                 // The hit path's band stays off the finish dots it passes, so each dot keeps the pointer
-                hitD = DependencyLayer.clipPathD(d, me.terminalBoxes(d), HIT_HALF_PX);
+                hitD = DependencyLayer.clipPathD(hitSourceD, me.terminalBoxes(hitSourceD), HIT_HALF_PX);
 
                 if (highlighted) cls.push('neo-gantt-dependency-arrow-highlighted');
 

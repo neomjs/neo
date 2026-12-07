@@ -46,14 +46,27 @@ test.describe('Neo.canvas.Sparkline — the update contract', () => {
         renderer.animationId = null
     };
 
+    /**
+     * Resets the singleton renderer's adaptive frame-budget telemetry so inter-test pauses
+     * cannot carry `stressLevel` across isolated unit arms.
+     */
+    const resetTelemetry = () => {
+        renderer.avgFrameTime   = 16;
+        renderer.lastFrameTime  = 0;
+        renderer.lastPulseSpawn = 0;
+        renderer.stressLevel    = 0
+    };
+
     test.beforeEach(() => {
         originalCanvasWorker = Neo.worker.Canvas;
-        Neo.worker.Canvas    = {map: {[canvasId]: createCanvas(canvasId)}}
+        Neo.worker.Canvas    = {map: {[canvasId]: createCanvas(canvasId)}};
+        resetTelemetry()
     });
 
     test.afterEach(() => {
         stopLoop();
         renderer.unregister({canvasId});
+        resetTelemetry();
 
         if (originalCanvasWorker === undefined) {
             delete Neo.worker.Canvas
@@ -101,6 +114,9 @@ test.describe('Neo.canvas.Sparkline — the update contract', () => {
         renderer.updateData({canvasId, values: [1, 2, 3]});
         renderer.updateData({canvasId, values: [2, 3, 4]});
         stopLoop();
+
+        expect(item.isTransitioning, 'the second update starts a transition').toBe(true);
+
         renderer.updateConfig({canvasId, useTransition: false});
         renderer.updateData({canvasId, values: [7, 7, 7]});
 
@@ -112,5 +128,44 @@ test.describe('Neo.canvas.Sparkline — the update contract', () => {
         stopLoop();
 
         expect(item.values, 'a pulse frame never rewrites the data').toEqual([7, 7, 7])
+    });
+
+    test.describe.serial('singleton telemetry isolation across tests', () => {
+        test('register() initializes isTransitioning to false and telemetry from this test cannot bleed out', () => {
+            renderer.register({canvasId, windowId: 'w1'});
+            stopLoop();
+
+            const item = renderer.items.get(canvasId);
+
+            expect(item.isTransitioning, 'newly registered items initialize isTransitioning to false').toBe(false);
+
+            // Leave elevated frame-budget telemetry behind (simulating a 200ms inter-test pause)
+            // for the following test in the same worker to prove hook cleanup isolates singleton state.
+            renderer.avgFrameTime   = 24;
+            renderer.lastFrameTime  = performance.now() - 200;
+            renderer.lastPulseSpawn = performance.now();
+            renderer.stressLevel    = 1.5
+        });
+
+        test('a following test still starts and retires transitions after prior elevated stressLevel', () => {
+            renderer.register({canvasId, windowId: 'w1'});
+            stopLoop();
+
+            const item = renderer.items.get(canvasId);
+
+            expect(item.isTransitioning, 'newly registered items initialize isTransitioning to false').toBe(false);
+
+            renderer.updateData({canvasId, values: [1, 2, 3]});
+            renderer.updateData({canvasId, values: [2, 3, 4]});
+            stopLoop();
+
+            expect(item.isTransitioning, 'isolated telemetry allows the second update to start a transition').toBe(true);
+
+            renderer.updateConfig({canvasId, useTransition: false});
+            renderer.updateData({canvasId, values: [5, 6, 7]});
+
+            expect(item.values).toEqual([5, 6, 7]);
+            expect(item.isTransitioning).toBe(false)
+        })
     })
 });

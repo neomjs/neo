@@ -313,7 +313,7 @@ class Row extends Component {
 
         cellConfig = {
             // 1 based, counting the columns of the regions before this one (Neo.grid.Container#getAriaColumnOffset)
-            'aria-colindex': columnIndex + 1 + (cache.ariaColumnOffset || 0),
+            'aria-colindex': column.ariaColumnIndex ?? columnIndex + 1 + (cache.ariaColumnOffset || 0),
             data           : {field: dataField, recordId},
             id             : cellId,
             cls            : cellCls,
@@ -577,7 +577,7 @@ class Row extends Component {
                     if (oldNode && oldNode.data?.recordId === recordId) {
                         // We must update the ID and colindex to match the new physical slot
                         Row.setCellId(oldNode, `${me.id}__cell-${poolIndex}`);
-                        oldNode['aria-colindex'] = i + 1 + ariaColumnOffset;
+                        oldNode['aria-colindex'] = column.ariaColumnIndex ?? i + 1 + ariaColumnOffset;
 
                         // Update position
                         if (columnPosition) {
@@ -667,7 +667,7 @@ class Row extends Component {
                             // into a single row, and id-based diffing collapses (id-less insert
                             // storms, the DOM accumulating both generations).
                             Row.setCellId(oldNode, `${me.id}__${column.dataField}`);
-                            oldNode['aria-colindex'] = i + 1 + ariaColumnOffset;
+                            oldNode['aria-colindex'] = column.ariaColumnIndex ?? i + 1 + ariaColumnOffset;
 
                             if (columnPosition) {
                                 oldNode.style.insetInlineStart = columnPosition.x + 'px';

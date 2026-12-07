@@ -235,7 +235,9 @@ class GroupRow extends Component {
                     role : 'none',
                     style: {width: `${toolbar.body?.availableWidth || 0}px`}
                 }, ...cells.map(({columns, group, index, width, x}) => {
-                    let cellId = `${group.id}__cell`;
+                    let cellId = `${group.id}__cell`,
+                        first  = columns[0].ariaColumnIndex ?? offset + index + 1,
+                        last   = columns.at(-1).ariaColumnIndex ?? first + columns.length - 1;
 
                     me.cellGroups.set(cellId, {groupId: group.id, length: columns.length, region});
 
@@ -243,8 +245,8 @@ class GroupRow extends Component {
                         id             : cellId,
                         cls            : [...cls],
                         role           : 'columnheader',
-                        'aria-colindex': offset + index + 1,
-                        'aria-colspan' : columns.length,
+                        'aria-colindex': first,
+                        'aria-colspan' : last - first + 1,
                         style          : {left: `${x}px`, visibility: group.id === dragged ? 'hidden' : null, width: `${width}px`},
                         text           : group.text
                     }

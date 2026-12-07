@@ -94,7 +94,7 @@ class CellEditing extends Plugin {
      *
      * No cancel is silent: the grid fires `cellEditCancel` with `{dataField, reason, record}` once the session is
      * over, so a listener may start the next edit. `reason` is `'escape'`, `'notEditable'` (the column stopped being
-     * editable), `'disabled'`, `'destroy'` (the plugin went, its grid lives on), `'projectionLoss'`
+     * editable), `'columnHidden'` (the field was hidden), `'disabled'`, `'destroy'` (the plugin went, its grid lives on), `'projectionLoss'`
      * ({@link #onBodyRender}) or `'api'` for a caller that names none; `record` is null once the store no longer
      * holds it. A grid destroyed with its plugin fires nothing: nobody is left to hear it.
      * @param {String} [reason='api']
@@ -223,7 +223,7 @@ class CellEditing extends Plugin {
             record    = view.getRecordFromLogicalId(cellId)
         } else if (rowRecord) {
             column    = columns.get(me.lastDataField);
-            dataField = (column?.editable ? column : columns.items.find(item => item.editable))?.dataField;
+            dataField = (column?.editable && !column.hidden ? column : columns.items.find(item => item.editable && !item.hidden))?.dataField;
             record    = rowRecord
         }
 
@@ -265,7 +265,7 @@ class CellEditing extends Plugin {
         let me         = this,
             {owner}    = me,
             {store}    = owner,
-            dataFields = owner.columns.items.filter(column => column.editable).map(column => column.dataField),
+            dataFields = owner.columns.items.filter(column => column.editable && !column.hidden).map(column => column.dataField),
             index      = dataFields.indexOf(session.dataField) + step,
             record     = me.getRecord(session),
             rowIndex   = record ? store.indexOf(record) : -1;
@@ -837,7 +837,7 @@ class CellEditing extends Plugin {
             {session}        = me,
             editor, row;
 
-        if (me.disabled || !column?.editable) {
+        if (me.disabled || !column?.editable || column.hidden) {
             return false
         }
 

@@ -67,8 +67,10 @@ class MainContainerController extends Controller {
               status             = me.getReference('status'),
               armButton          = me.getReference('arm-resize');
 
-        me.currentSize = {...next};
-        me.appliedRun  = {
+        // A reset may have been coalesced without a callback. This request now owns the next matching size.
+        me.ignoringResetSize = null;
+        me.currentSize       = {...next};
+        me.appliedRun        = {
             appliedWhileHidden,
             mode,
             targetHeight: next.height,
@@ -227,9 +229,11 @@ class MainContainerController extends Controller {
             return
         }
 
-        if (width === run.targetWidth && height === run.targetHeight) {
-            me.appliedRun = null
+        if (width !== run.targetWidth || height !== run.targetHeight) {
+            return
         }
+
+        me.appliedRun = null;
 
         const observedWhileHidden = me.isHidden;
 

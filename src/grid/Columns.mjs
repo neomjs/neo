@@ -84,6 +84,12 @@ class Columns extends Collection {
      */
     lockedStartColumns = []
     /**
+     * Logical offsets into the configured inventory while a region contains hidden columns.
+     * @member {Object|null} logicalOffsets=null
+     * @protected
+     */
+    logicalOffsets = null
+    /**
      * True while a multi-column lock batch ({@link #syncHeaderGroupLock} or {@link #applyLockChanges})
      * updates `locked` setters before a single rebuild.
      * @member {Boolean} syncingGroupLock=false
@@ -104,11 +110,7 @@ class Columns extends Collection {
      * @readonly
      */
     get dataFields() {
-        let me = this;
-
-        return [...me.lockedStartColumns, ...me.centerColumns, ...me.lockedEndColumns]
-            .map(col => col.dataField)
-            .filter(Boolean)
+        return this.sortColumns(this.items).map(col => col.dataField).filter(Boolean)
     }
 
     /**
@@ -118,6 +120,22 @@ class Columns extends Collection {
      */
     get hasLockedColumns() {
         return this.lockedStartColumns.length > 0 || this.lockedEndColumns.length > 0
+    }
+
+    /** @member {Boolean} canHideLastColumn Whether a restore control can be reached outside this Grid's headers. */
+    get canHideLastColumn() {
+        const grid = this.gridContainer, control = grid?.headerMenuInstance?.control;
+        return !!(grid?.allowHideLastColumn || control && !control.disabled && !control.hidden && !control.parent?.hidden)
+    }
+
+    /**
+     * @summary A required field stays present. A view with its own restore control may allow the last choice to hide.
+     * @param {Neo.grid.column.Base} column
+     * @returns {Boolean}
+     */
+    canHide(column) {
+        return column.hideable && (this.canHideLastColumn ||
+            this.items.some(other => other !== column && other.hideable && !other.hidden))
     }
 
     /**
@@ -282,19 +300,30 @@ class Columns extends Collection {
             return 0
         }
 
+        if (me.logicalOffsets) return me.logicalOffsets[region]
+
         return region === 'end' ? me.lockedStartColumns.length + me.centerColumns.length : me.lockedStartColumns.length
     }
 
     /**
-     * @summary Returns cloned creation-time header-button config arrays for `[start, center, end]` in current region order.
-     *
-     * Each entry is the descriptor recorded when the column was instantiated (for initial header construction and full
-     * column replacement); a later caller reads each column's creation-time `locked` state and width.
+     * @summary Projects each shown column's header from its descriptor and current settings, grouped by region.
+     * @param {Boolean} [retainButtons=false] Reuse mounted headers across a visibility change.
      * @returns {Array<Object[]>}
      */
-    getRegionHeaderButtons() {
+    getRegionHeaderButtons(retainButtons=false) {
         let me       = this,
-            toButton = col => ({...me.#headerButtonConfigs.get(col)});
+            grid     = me.gridContainer,
+            retained = retainButtons ? new Map(grid.headerWrapper.getToolbars().flatMap(toolbar =>
+                toolbar.items.map(button => [button.dataField, button]))) : null,
+            toButton = col => retained?.get(col.dataField) || {
+                ...me.#headerButtonConfigs.get(col),
+                columnMenu: col.columnMenu ?? grid?.columnMenu,
+                dataField : col.dataField,
+                hidden    : false,
+                isSorted  : (retainButtons ? grid.store?.sorters?.find(sorter => sorter.property === col.dataField)?.direction : col.isSorted) ?? null,
+                locked    : col.locked,
+                ...col.flex === 'none' && Neo.isNumber(col.width) && {flex: 'none', width: col.width}
+            };
 
         return [
             me.lockedStartColumns.map(toButton),
@@ -314,16 +343,54 @@ class Columns extends Collection {
     }
 
     /**
+     * @summary Moves a dragged header or complete group in the inventory, including hidden siblings at either end.
+     * @param {String} fromField
+     * @param {String} toField
+     * @param {String|null} groupId The group being dragged, or null for a leaf header
+     */
+    moveHeaders(fromField, toField, groupId=null) {
+        let me      = this,
+            from    = me.get(fromField),
+            target  = me.get(toField),
+            forward = me.indexOf(from) < me.indexOf(target),
+            group   = target.headerGroup?.id,
+            moving  = groupId ? me.items.filter(col => col.headerGroup?.id === groupId) : [from];
+
+        if (group && group !== from.headerGroup?.id) {
+            const siblings = me.items.filter(col => col.headerGroup?.id === group);
+            target = forward ? siblings.at(-1) : siblings[0]
+        }
+        for (const column of forward ? moving : moving.reverse()) {
+            super.move(me.indexOf(column), me.indexOf(target));
+            target = column
+        }
+        me.refreshRegions()
+    }
+
+    /**
      * @summary Recomputes the region-grouped column arrays (`lockedStartColumns`, `centerColumns`,
      * `lockedEndColumns`) from the collection's ordered items.
      * @param {Neo.grid.column.Base[]} [items=this.items]
      */
     refreshRegions(items=this.items) {
-        let me = this;
+        let me    = this,
+            shown = items;
 
-        me.lockedStartColumns = items.filter(c => c.locked === 'start');
-        me.centerColumns      = items.filter(c => !c.locked);
-        me.lockedEndColumns   = items.filter(c => c.locked === 'end')
+        if (items.some(column => column.hidden)) {
+            let ordered = me.sortColumns(items),
+                start   = ordered.filter(column => column.locked === 'start').length,
+                end     = ordered.length - ordered.filter(column => column.locked === 'end').length;
+            me.logicalOffsets = {start: 0, center: start, end};
+            ordered.forEach((column, i) => {column.ariaColumnIndex = i + 1});
+            shown = ordered.filter(column => !column.hidden)
+        } else if (me.logicalOffsets) {
+            me.logicalOffsets = null;
+            items.forEach(column => {column.ariaColumnIndex = null})
+        }
+
+        me.lockedStartColumns = shown.filter(c => c.locked === 'start');
+        me.centerColumns      = shown.filter(c => !c.locked);
+        me.lockedEndColumns   = shown.filter(c => c.locked === 'end')
     }
 
     /**
@@ -355,6 +422,11 @@ class Columns extends Collection {
             if (!instances.includes(oldColumn)) {
                 oldColumn.destroy()
             }
+        }
+
+        if (!me.canHideLastColumn && !instances.some(col => col.hideable && !col.hidden)) {
+            const first = instances.find(col => col.hideable);
+            if (first) first.hidden = false
         }
 
         me.clearSilent();

@@ -784,8 +784,8 @@ class DomEvents extends Base {
         me.flushPendingMouseMove();
         me.sendMessageToApp(me.getMouseEventData(event));
 
-        if (event.ctrlKey || !event.target?.closest?.('.neo-form-field, input, textarea, [contenteditable="true"]') &&
-            me.testPathInclusion(event, preventContextmenuTargets)) {
+        if (!event.target?.closest?.('.neo-form-field, input, textarea, [contenteditable="true"]') &&
+            (event.ctrlKey || me.testPathInclusion(event, preventContextmenuTargets))) {
             event.preventDefault()
         }
     }
@@ -910,6 +910,12 @@ class DomEvents extends Base {
             event.preventDefault()
         } else {
             me.sendMessageToApp(me.getKeyboardEventData(event));
+
+            if ((event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) &&
+                !isInput && !target.isContentEditable && !target.closest?.('.neo-form-field') &&
+                me.testPathInclusion(event, ['neo-grid-command-entry'])) {
+                event.preventDefault()
+            }
 
             if (
                 isInput &&
