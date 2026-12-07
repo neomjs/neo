@@ -4,7 +4,8 @@ const HOME_URL = '/apps/portal/index.html#/home';
 
 /**
  * @param {import('@playwright/test').Page} page
- * @returns {Promise<Object>} Who scrolls the home, and where its header, its planning section and its logo animation are
+ * @returns {Promise<Object>} Who scrolls the home, where its header, its planning section and its logo animation are, and
+ * how tall the pane of that section's live preview is
  */
 function readHome(page) {
     return page.evaluate(() => {
@@ -19,6 +20,7 @@ function readHome(page) {
             headerTop      : Math.round(header.top),
             homeScrolls    : home && home.scrollHeight > home.clientHeight,
             logoProgress   : logo?.currentTime?.value,
+            paneHeight     : home?.querySelector('.portal-home-parts-planning .page-live-preview')?.offsetHeight,
             planningOffset : planning && Math.round(planning.top - header.bottom),
             scrollY        : Math.round(scrollY)
         }
@@ -48,13 +50,18 @@ test.describe('Portal home: who scrolls it', () => {
             await expect(planning).toBeAttached({timeout: 30000});
             await expect.poll(() => readHome(page)).toMatchObject({documentScrolls: true, headerTop: 0, homeScrolls: false, logoProgress: 0});
 
+            // The pane has its height before the example runs, so the chart does not open collapsed and jump
+            const {paneHeight} = await readHome(page);
+
+            expect(paneHeight).toBeGreaterThan(400);
+
             // Only the observer starts the example, so a running Gantt chart shows that the section came into view
             await planning.evaluate(node => node.scrollIntoView());
             await expect(planning.locator('.neo-timeline-bar').first()).toBeVisible({timeout: 20000});
 
             const scrolled = await readHome(page);
 
-            expect(scrolled).toMatchObject({headerTop: 0, planningOffset: 0});
+            expect(scrolled).toMatchObject({headerTop: 0, paneHeight, planningOffset: 0});
             expect(scrolled.logoProgress).toBeGreaterThan(5);
             expect(scrolled.scrollY).toBeGreaterThan(1000);
 
@@ -68,7 +75,8 @@ test.describe('Portal home: who scrolls it', () => {
 
             // A phone on its side is wider than the tablet breakpoint
             await page.setViewportSize({height: 402, width: 874});
-            await expect.poll(() => readHome(page)).toMatchObject({documentScrolls: true, headerTop: 0, homeScrolls: false})
+            await expect.poll(() => readHome(page)).toMatchObject({documentScrolls: true, headerTop: 0, homeScrolls: false});
+            expect((await readHome(page)).paneHeight).toBeGreaterThan(250)
         })
     });
 
