@@ -1,24 +1,16 @@
 import {expect, test} from '../../fixtures.mjs';
 
 /**
- * @summary Whitebox browser e2e for #22194: the Responsive plugin's `onResizeBody` must address
- * the window id from its registration (`me.owner.windowId`), not `me.appName`, so the
- * `neo-landscape` / `neo-portrait` body classes reach `document.body`.
+ * @summary Whitebox browser e2e: the Responsive plugin's `onResizeBody` addresses the window id
+ * from its registration (`me.owner.windowId`), never `me.appName`, so the `neo-landscape` /
+ * `neo-portrait` body classes reach `document.body`.
  *
- * Red on current `dev`: Main refuses the app-name destination with `NEO_DEAD_PORT`, so the
- * classes never land. Green with the fix. AC-2 is the same run logging no
- * `PortDisconnectedError` / `NEO_DEAD_PORT`.
+ * An app name is not a window id: Main refuses such a destination with `NEO_DEAD_PORT` and the
+ * classes never land, so the run also asserts that no `PortDisconnectedError` / `NEO_DEAD_PORT`
+ * is logged.
  */
 test.describe('Responsive plugin body orientation classes (Neural Link)', () => {
-    test('resizing between landscape and portrait swaps neo-landscape / neo-portrait on document.body', async ({page, neuralLink, workerErrors}) => {
-        // Pre-existing wart, out of scope for #22194: `Responsive#construct` subscribes
-        // `onOwnerMounted` to its owner's `mounted` event even though `Plugin.Base#construct`
-        // already does, so installing the plugin on an already-mounted owner logs one
-        // "Duplicate event handler attached" worker error. The double subscription is benign
-        // (`onOwnerMounted` rebinds idempotently), but the suite's worker-error gate fails the
-        // spec unless it is waived here.
-        workerErrors.expect(/Duplicate event handler attached: mounted Button/);
-
+    test('resizing between landscape and portrait swaps neo-landscape / neo-portrait on document.body', async ({page, neuralLink}) => {
         const errors = [];
 
         page.on('console', msg => {
@@ -63,7 +55,7 @@ test.describe('Responsive plugin body orientation classes (Neural Link)', () => 
         await expect.poll(bodyCls, {timeout: 15000}).toContain('neo-landscape');
         await expect.poll(bodyCls, {timeout: 15000}).not.toContain('neo-portrait');
 
-        // AC-2: no PortDisconnectedError / NEO_DEAD_PORT anywhere in the run
+        // No PortDisconnectedError / NEO_DEAD_PORT anywhere in the run
         const deadPort = errors.filter(text => text.includes('NEO_DEAD_PORT') || text.includes('PortDisconnectedError'));
 
         expect(deadPort, 'no NEO_DEAD_PORT / PortDisconnectedError in the run').toEqual([])
