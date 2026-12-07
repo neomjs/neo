@@ -84,6 +84,12 @@ class Column extends Base {
          */
         headerGroup: null,
         /**
+         * False opts this header out of its Grid's command menu. Null inherits the Grid setting.
+         * @member {Boolean|null} headerMenu_=null
+         * @reactive
+         */
+        headerMenu_: null,
+        /**
          * Excludes the column from this Grid's displayed regions while retaining its configured identity.
          * @member {Boolean} hidden_=false
          * @reactive
@@ -195,7 +201,8 @@ class Column extends Base {
             }
 
             // The stored search scope stays fixed; only its caption relative to these columns changes.
-            gridContainer?.syncSearchToolbar()
+            gridContainer?.syncSearchToolbar();
+            gridContainer?.headerMenuInstance?.refresh()
         }
     }
 
@@ -207,7 +214,8 @@ class Column extends Base {
     afterSetColumnMenu(value, oldValue) {
         if (oldValue !== undefined && this.parent) {
             const button = this.parent.getButton(this.dataField);
-            if (button) button.columnMenu = value ?? this.parent.columnMenu
+            if (button) button.columnMenu = value ?? this.parent.columnMenu;
+            this.parent.headerMenuInstance?.refresh()
         }
     }
 
@@ -225,9 +233,23 @@ class Column extends Base {
     /**
      * @summary Restores a hidden field when it becomes structurally required.
      * @param {Boolean} value
+     * @param {Boolean} oldValue
      */
-    afterSetHideable(value) {
-        if (!value && this.hidden) this.hidden = false
+    afterSetHideable(value, oldValue) {
+        if (!value && this.hidden) this.hidden = false;
+        if (oldValue !== undefined) this.parent?.headerMenuInstance?.refresh()
+    }
+
+    /**
+     * @summary Updates routing when an installed column opts in or out.
+     * @param {Boolean|null} value
+     * @param {Boolean|null} oldValue
+     */
+    afterSetHeaderMenu(value, oldValue) {
+        if (oldValue !== undefined && this.parent?.headerMenuInstance) {
+            this.parent.headerWrapper.syncColumnMenuState();
+            this.parent.headerMenuInstance.refresh()
+        }
     }
 
     /**

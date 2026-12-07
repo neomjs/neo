@@ -144,6 +144,13 @@ class GridContainer extends BaseContainer {
             value         : null
         },
         /**
+         * Enables a shared header command menu and a persistent Columns button. Pass true for defaults or
+         * {module, actions, ...menuConfig} to customize {@link Neo.grid.header.Menu}.
+         * @member {Boolean|Function|Object} headerMenu_=false
+         * @reactive
+         */
+        headerMenu_: false,
+        /**
          * Optional record search and filter summary above the headers. Null preserves the ordinary grid.
          * A replacement toolbar module must implement syncFromStore().
          * @member {Object|Neo.toolbar.Base|null} searchToolbar_=null
@@ -264,6 +271,15 @@ class GridContainer extends BaseContainer {
      * @member {Promise<Neo.grid.plugin.CellEditing>|null} cellEditingReady=null
      */
     cellEditingReady = null
+    /** @member {Neo.grid.header.Menu|null} headerMenuInstance The Grid-owned command menu, when enabled. */
+    headerMenuInstance = null
+    /** @member {Promise<Neo.grid.header.Menu|null>|null} headerMenuReady Settles after the current configuration is installed. */
+    headerMenuReady = null
+    /**
+     * @member {Object|null} headerMenuOptions Configuration installed on the current instance, excluding its reactive actions.
+     * @protected
+     */
+    headerMenuOptions = null
     /**
      * Settles with the plugin `responsiveLockPolicy` creates behind an import. Null when the plugin was
      * declared in `plugins` or `responsiveLockPolicy` was never enabled.
@@ -566,7 +582,8 @@ class GridContainer extends BaseContainer {
             } finally {
                 wrapper.syncingColumnMenuState = false
             }
-            wrapper.syncColumnMenuState()
+            wrapper.syncColumnMenuState();
+            this.headerMenuInstance?.refresh()
         }
     }
 
@@ -583,6 +600,7 @@ class GridContainer extends BaseContainer {
         me.syncValueBandingFields();
         me.configsApplied && me.updateColCount();
         me.syncSearchToolbar();
+        me.headerMenuInstance?.refresh();
 
         // - If columns changed at run-time OR
         // - In case the `header.Toolbar#createItems()` method has run before columns where available
@@ -639,6 +657,7 @@ class GridContainer extends BaseContainer {
      */
     afterSetSearchToolbar(value, oldValue) {
         const me = this;
+        me.headerMenuInstance?.placeControl(value || me);
         if (oldValue && me.items?.includes(oldValue)) me.remove(oldValue);
         if (value) {
             value.gridContainer = me;
@@ -646,6 +665,62 @@ class GridContainer extends BaseContainer {
             if (me.isConstructed && !me.items.includes(value)) me.insert(0, value)
         }
         me.syncSearchToolbar()
+    }
+
+    /**
+     * @summary Reconfigures the optional command menu on a constructed Grid.
+     * @param {Boolean|Object} value
+     */
+    afterSetHeaderMenu(value) {
+        if (this.isConstructed) this.headerMenuReady = this.syncHeaderMenu(value)
+    }
+
+    /**
+     * @summary Keeps the detached command popup in the Grid's theme.
+     * @param {String} value
+     * @param {String} oldValue
+     */
+    afterSetTheme(value, oldValue) {
+        super.afterSetTheme(value, oldValue);
+        if (this.headerMenuInstance) this.headerMenuInstance.theme = this.getTheme()
+    }
+
+    /**
+     * @summary Loads the command menu only for opted-in grids. A superseded import cannot install a retired configuration.
+     * @param {Boolean|Object} value
+     * @returns {Promise<Neo.grid.header.Menu|null>}
+     * @protected
+     */
+    async syncHeaderMenu(value) {
+        const me = this, {module, actions, ...options} = Neo.typeOf(value) === 'NeoClass' ? {module: value} : value || {};
+        if (value) {
+            const Menu = module || (await import('./header/Menu.mjs')).default;
+            if (me.isDestroyed || me.isDestroying || me.headerMenu !== value) return null;
+            const previous = me.headerMenuInstance, open = previous?.invocation;
+            if (previous?.constructor === Menu && Neo.isEqual(me.headerMenuOptions, options)) {
+                previous.actions = actions ?? null;
+                return previous
+            }
+            previous?.destroy(true, false);
+            me.headerMenuOptions = options;
+            const menu = me.headerMenuInstance = Neo.create(Menu, {
+                ...options, actions: actions ?? null, appName: me.appName, parentComponent: me, parentId: 'document.body',
+                theme: me.getTheme(), windowId: me.windowId
+            });
+            menu.placeControl(me.searchToolbar || me);
+            if (open) menu.openFor(open.button)
+        } else {
+            const menu = me.headerMenuInstance;
+            me.headerMenuInstance = null;
+            me.headerMenuOptions = null;
+            menu?.destroy(true, false);
+            if (menu && !me.allowHideLastColumn && !me.columns.items.some(col => col.hideable && !col.hidden)) {
+                const first = me.columns.items.find(col => col.hideable);
+                if (first) first.hidden = false
+            }
+        }
+        me.headerWrapper.syncColumnMenuState();
+        return me.headerMenuInstance
     }
 
     /**
@@ -695,7 +770,8 @@ class GridContainer extends BaseContainer {
 
         if (oldValue !== undefined) {
             this.addResizeObserver(value);
-            this.getPlugin('grid-cell-editing')?.onOwnerMountedChange(value)
+            this.getPlugin('grid-cell-editing')?.onOwnerMountedChange(value);
+            if (!value && this.headerMenuInstance?.invocation) this.headerMenuInstance.unmount()
         }
 
         let {scrollManager} = this;
@@ -885,6 +961,10 @@ class GridContainer extends BaseContainer {
         let {scrollManager} = this;
 
         this._columns?.items?.forEach(column => {column.windowId = value});
+        if (this.headerMenuInstance) {
+            if (this.headerMenuInstance.invocation) this.headerMenuInstance.unmount();
+            this.headerMenuInstance.windowId = value
+        }
 
         if (scrollManager) {
             scrollManager.windowId = value
@@ -1191,6 +1271,8 @@ class GridContainer extends BaseContainer {
     destroy(...args) {
         let me = this;
 
+        me.headerMenuInstance?.destroy(true, false);
+        me.headerMenuInstance = null;
         me.store = null; // remove the listeners
 
         me._columns?.destroy?.();
@@ -1406,7 +1488,8 @@ class GridContainer extends BaseContainer {
         me.measureColumnRegions();
 
         me.updateColCount();
-        me.syncSearchToolbar()
+        me.syncSearchToolbar();
+        me.headerMenuInstance?.refresh()
     }
 
     /**
@@ -1473,7 +1556,8 @@ class GridContainer extends BaseContainer {
             windowId        : me.windowId
         });
 
-        me.responsiveLockPolicy && me.syncResponsiveLockPolicyPlugin(me.responsiveLockPolicy)
+        me.responsiveLockPolicy && me.syncResponsiveLockPolicyPlugin(me.responsiveLockPolicy);
+        if (me.headerMenu) me.headerMenuReady = me.syncHeaderMenu(me.headerMenu)
     }
 
     /**
@@ -1739,7 +1823,8 @@ class GridContainer extends BaseContainer {
             toolbar.items.forEach(button => {
                 button.isFiltered = this.isColumnFiltered(button.dataField)
             })
-        })
+        });
+        this.headerMenuInstance?.refresh()
     }
 
     /** @summary Refreshes search chrome only after its descriptor has become a constructed toolbar. @protected */

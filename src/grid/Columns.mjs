@@ -122,13 +122,19 @@ class Columns extends Collection {
         return this.lockedStartColumns.length > 0 || this.lockedEndColumns.length > 0
     }
 
+    /** @member {Boolean} canHideLastColumn Whether a restore control can be reached outside this Grid's headers. */
+    get canHideLastColumn() {
+        const grid = this.gridContainer, control = grid?.headerMenuInstance?.control;
+        return !!(grid?.allowHideLastColumn || control && !control.disabled && !control.hidden && !control.parent?.hidden)
+    }
+
     /**
      * @summary A required field stays present. A view with its own restore control may allow the last choice to hide.
      * @param {Neo.grid.column.Base} column
      * @returns {Boolean}
      */
     canHide(column) {
-        return column.hideable && (this.gridContainer?.allowHideLastColumn ||
+        return column.hideable && (this.canHideLastColumn ||
             this.items.some(other => other !== column && other.hideable && !other.hidden))
     }
 
@@ -418,7 +424,7 @@ class Columns extends Collection {
             }
         }
 
-        if (!me.gridContainer?.allowHideLastColumn && !instances.some(col => col.hideable && !col.hidden)) {
+        if (!me.canHideLastColumn && !instances.some(col => col.hideable && !col.hidden)) {
             const first = instances.find(col => col.hideable);
             if (first) first.hidden = false
         }
