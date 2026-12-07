@@ -1521,4 +1521,4 @@ export function decideReply(options) {
     return decideClaim(options)?.body || null
 }
 
-export {REPO_PATTERN, formatList, isOutsideAssignee, isPositiveInt, isWorkflowBotComment, openPrsBy, replyFooter, sortByCreation};
+export {REPO_PATTERN, formatList, isOutsideAssignee, isPositiveInt, isWithdrawnOutsideAssignee, isWorkflowBotComment, openPrsBy, replyFooter, sortByCreation};

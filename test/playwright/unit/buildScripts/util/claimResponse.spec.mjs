@@ -3224,28 +3224,77 @@ test.describe('buildScripts/util/claimResponse', () => {
                 skipped : [{assignee: 'dharamdan01', reason: 'active-claim'}]
             });
 
-            // Open ready PR and open draft PR into neomjs/neo preserve the hold; fork PR does not
-            for (const openPr of [
-                {author: 'dharamdan01', isDraft: false, number: 22500, repository: 'neomjs/neo'},
-                {author: 'dharamdan01', isDraft: true,  number: 22501, repository: 'neomjs/neo'}
-            ]) {
-                expect(decideScheduledExpiry({
-                    ...baseParams,
-                    now             : EXPIRED_AT,
-                    openPullRequests: [openPr]
-                })).toEqual({
-                    releases: [],
-                    skipped : [{assignee: 'dharamdan01', reason: 'open-pr-hold'}]
-                })
-            }
+            // Open PR into neomjs/neo preserves the hold (GraphQL state: OPEN covers drafts too); fork-targeted PR does not
+            expect(decideScheduledExpiry({
+                ...baseParams,
+                now             : EXPIRED_AT,
+                openPullRequests: [{author: 'dharamdan01', number: 22500, repository: 'neomjs/neo'}]
+            })).toEqual({
+                releases: [],
+                skipped : [{assignee: 'dharamdan01', reason: 'open-pr-hold'}]
+            });
 
             const forkOnly = decideScheduledExpiry({
                 ...baseParams,
                 now             : EXPIRED_AT,
-                openPullRequests: [{author: 'dharamdan01', isDraft: true, number: 9, repository: 'dharamdan01/neo'}]
+                openPullRequests: [{author: 'dharamdan01', number: 9, repository: 'dharamdan01/neo'}]
             });
             expect(forkOnly.releases).toHaveLength(1);
             expect(forkOnly.releases[0].body).toContain('This issue is free again');
+
+            // Withdrawn-but-still-assigned claimant (e.g. failed unassign) is released via staleAssignees(), without
+            // restarting the 3-day clock — both when past 3 days and within 3 days — unless reassigned or holding an open PR
+            for (const withdrawText of ['/unclaim', 'Please unassign me.']) {
+                const
+                    day8Withdraw = comment('dharamdan01', daysAfter(ASSIGN_AT, 8), withdrawText),
+                    tenDaysLater = daysAfter(ASSIGN_AT, 10),
+                    releasedOld  = decideScheduledExpiry({
+                        ...baseParams,
+                        comments: [claim, day8Withdraw],
+                        now     : tenDaysLater
+                    });
+                expect(releasedOld.skipped, withdrawText).toEqual([]);
+                expect(releasedOld.releases, withdrawText).toHaveLength(1);
+                expect(releasedOld.releases[0].withdrawn, withdrawText).toBe(true);
+                expect(releasedOld.releases[0].lastActivityAt, withdrawText).toBe(new Date(Date.parse(ASSIGN_AT)).toISOString());
+                expect(releasedOld.releases[0].body, withdrawText).toContain("Released @dharamdan01's claim after their withdrawal.");
+
+                // Immediate release on withdrawal (<72h) also uses the truthful withdrawal notice rather than "after 3 days"
+                const
+                    earlyWithdraw = comment('dharamdan01', daysAfter(ASSIGN_AT, 1), withdrawText),
+                    releasedEarly = decideScheduledExpiry({
+                        ...baseParams,
+                        comments: [claim, earlyWithdraw],
+                        now     : daysAfter(ASSIGN_AT, 2)
+                    });
+                expect(releasedEarly.releases, withdrawText).toHaveLength(1);
+                expect(releasedEarly.releases[0].withdrawn, withdrawText).toBe(true);
+                expect(releasedEarly.releases[0].body, withdrawText).toContain("Released @dharamdan01's claim after their withdrawal.");
+                expect(releasedEarly.releases[0].body, withdrawText).not.toContain('after 3 days');
+
+                // Reassignment after withdrawal restores an active claim until the new 3-day window elapses
+                const reassignedAfterWithdraw = daysAfter(ASSIGN_AT, 2);
+                expect(decideScheduledExpiry({
+                    ...baseParams,
+                    comments: [claim, earlyWithdraw],
+                    events  : [assignedEv('dharamdan01', ASSIGN_AT), assignedEv('dharamdan01', reassignedAfterWithdraw)],
+                    now     : daysAfter(ASSIGN_AT, 4)
+                }), withdrawText).toEqual({
+                    releases: [],
+                    skipped : [{assignee: 'dharamdan01', reason: 'active-claim'}]
+                });
+
+                // Open PR into neomjs/neo still holds even after a withdrawal comment
+                expect(decideScheduledExpiry({
+                    ...baseParams,
+                    comments        : [claim, day8Withdraw],
+                    now             : tenDaysLater,
+                    openPullRequests: [{author: 'dharamdan01', number: 22502, repository: 'neomjs/neo'}]
+                }), withdrawText).toEqual({
+                    releases: [],
+                    skipped : [{assignee: 'dharamdan01', reason: 'open-pr-hold'}]
+                })
+            }
 
             // Team assignments (by collaborator permission or comment association), bots, and non-curated / closed issues are preserved
             for (const perm of ['write', 'maintain', 'admin']) {
@@ -3407,6 +3456,7 @@ test.describe('buildScripts/util/claimResponse', () => {
 
             const runScheduledHarness = async ({
                 commentsMap      = new Map(),
+                createCommentFn  = null,
                 eventsMap        = new Map(),
                 graphqlHandler   = async () => ({repository: {issue: {closedByPullRequestsReferences: {nodes: [], pageInfo: {hasNextPage: false}}}}}),
                 issuesMap        = new Map(),
@@ -3416,6 +3466,8 @@ test.describe('buildScripts/util/claimResponse', () => {
             } = {}) => {
                 const
                     created    = [],
+                    errors     = [],
+                    failed     = [],
                     unassigned = [],
                     warnings   = [],
                     summaries  = [];
@@ -3435,6 +3487,11 @@ test.describe('buildScripts/util/claimResponse', () => {
                     rest: {
                         issues: {
                             createComment  : async args => {
+                                if (createCommentFn) {
+                                    const res = await createCommentFn(args);
+                                    created.push(args);
+                                    return res
+                                }
                                 created.push(args);
                                 const entry = comment('github-actions[bot]', new Date().toISOString(), args.body, {type: 'Bot'});
                                 commentsMap.set(args.issue_number, [...(commentsMap.get(args.issue_number) || []), entry]);
@@ -3468,10 +3525,16 @@ test.describe('buildScripts/util/claimResponse', () => {
                 await runStep(
                     github,
                     {eventName: 'schedule', payload: {}, repo},
-                    {info: () => {}, summary: summaryBuilder, warning: msg => warnings.push(msg)}
+                    {
+                        error    : msg => errors.push(msg),
+                        info     : () => {},
+                        setFailed: msg => failed.push(msg),
+                        summary  : summaryBuilder,
+                        warning  : msg => warnings.push(msg)
+                    }
                 );
 
-                return {created, summaries, unassigned, warnings}
+                return {created, errors, failed, summaries, unassigned, warnings}
             };
 
             process.env.GITHUB_WORKSPACE = process.cwd();
@@ -3621,9 +3684,55 @@ test.describe('buildScripts/util/claimResponse', () => {
                 expect(partialRun.created[0].body).toContain("Released @stale-a's claim");
                 expect(partialRun.created[0].body).toContain('it is still assigned to [stale-b](https://github.com/stale-b)');
                 expect(partialRun.summaries[0]).toContain('`remove-failed`');
+                expect(partialRun.failed).toEqual([]);
 
-                // 6. renderScheduledExpirySummary standalone smoke check
-                expect(renderScheduledExpirySummary({now: EXPIRED_AT, released: [], skipped: []})).toContain('- **Released:** 0')
+                // 6. Notice failure after a verified removal lists the release as failed in the summary (never incomplete-read),
+                // continues releasing later candidates, and marks the run red so a maintainer can notify the contributor
+                const
+                    noticeFailIssues = new Map([
+                        [22263, openGfiIssue({assignees: [{login: 'alice', type: 'User'}], number: 22263})],
+                        [22264, openGfiIssue({assignees: [{login: 'bob',   type: 'User'}], number: 22264})]
+                    ]),
+                    noticeFailRun = await runScheduledHarness({
+                        commentsMap: new Map([
+                            [22263, [comment('alice', staleAt, '/claim')]],
+                            [22264, [comment('bob',   staleAt, '/claim')]]
+                        ]),
+                        createCommentFn: async args => {
+                            if (args.issue_number === 22263) throw new Error('secondary rate limit');
+                            return {data: comment('github-actions[bot]', new Date().toISOString(), args.body, {type: 'Bot'})}
+                        },
+                        eventsMap: new Map([
+                            [22263, [assignedEv('alice', staleAssignAt)]],
+                            [22264, [assignedEv('bob',   staleAssignAt)]]
+                        ]),
+                        issuesMap: noticeFailIssues
+                    });
+                expect(noticeFailRun.unassigned).toEqual([
+                    {assignees: ['alice'], issue_number: 22263, owner: 'neomjs', repo: 'neo'},
+                    {assignees: ['bob'],   issue_number: 22264, owner: 'neomjs', repo: 'neo'}
+                ]);
+                expect(noticeFailRun.created.map(c => c.issue_number)).toEqual([22264]);
+                expect(noticeFailRun.errors).toHaveLength(1);
+                expect(noticeFailRun.errors[0]).toMatch(/#22263.*secondary rate limit/);
+                expect(noticeFailRun.failed).toHaveLength(1);
+                expect(noticeFailRun.failed[0]).toMatch(/#22263 \(@alice\): secondary rate limit/);
+                expect(noticeFailRun.summaries).toHaveLength(1);
+                expect(noticeFailRun.summaries[0]).toContain('- **Released:** 2');
+                expect(noticeFailRun.summaries[0]).toContain('- **Failed notices:** 1');
+                expect(noticeFailRun.summaries[0]).toContain('- **Skipped:** 0');
+                expect(noticeFailRun.summaries[0]).toMatch(/\| #22263 \| `alice` \| `[^`]+` \| failed \|/);
+                expect(noticeFailRun.summaries[0]).toMatch(/\| #22264 \| `bob` \| `[^`]+` \| posted \|/);
+                expect(noticeFailRun.summaries[0]).not.toContain('incomplete-read');
+                expect(noticeFailRun.summaries[0]).not.toContain('### Skipped');
+
+                // 7. renderScheduledExpirySummary standalone smoke check
+                expect(renderScheduledExpirySummary({now: EXPIRED_AT, released: [], skipped: []})).toContain('- **Released:** 0');
+                expect(renderScheduledExpirySummary({
+                    now     : EXPIRED_AT,
+                    released: [{assignee: 'alice', issue: 22263, lastActivityAt: ASSIGN_AT, noticePosted: false, noticeStatus: 'failed'}],
+                    skipped : []
+                })).toContain('- **Failed notices:** 1')
             } finally {
                 if (prevWorkspace === undefined) delete process.env.GITHUB_WORKSPACE;
                 else process.env.GITHUB_WORKSPACE = prevWorkspace

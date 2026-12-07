@@ -283,10 +283,12 @@ jobs:
 
               const
                 candidateNumbers = [...candidateByNumber.keys()].sort((a, b) => a - b),
+                noticeFailures   = [],
                 released         = [],
                 skipped          = [];
 
               for (const issueNumber of candidateNumbers) {
+                let state2, fresh;
                 try {
                   const state1 = await loadScheduledIssueState(issueNumber);
                   const first  = decideScheduledExpiry({...state1, now: new Date().toISOString(), repoUrl});
@@ -299,83 +301,99 @@ jobs:
                   }
 
                   // Re-read assignment, comments, events, collaborator permissions and linked PRs immediately before removal.
-                  const state2 = await loadScheduledIssueState(issueNumber);
-                  const fresh  = decideScheduledExpiry({...state2, now: new Date().toISOString(), repoUrl});
-
-                  for (const entry of fresh.skipped) {
-                    skipped.push({assignee: entry.assignee, issue: issueNumber, reason: entry.reason})
-                  }
-
-                  if (fresh.releases.length < 1) {
-                    if (fresh.skipped.length < 1) {
-                      skipped.push({assignee: null, issue: issueNumber, reason: 'hold-restored-before-write'})
-                    }
-                    core.info(`Scheduled expiry suppressed after fresh re-check on #${issueNumber}.`);
-                    continue
-                  }
-
-                  const verifiedReleases = [];
-                  let   finalAssignees   = (state2.issue.assignees || []).map(a => a?.login).filter(Boolean);
-
-                  for (const release of fresh.releases) {
-                    try {
-                      const {data: updated} = await github.rest.issues.removeAssignees({
-                        assignees   : [release.assignee],
-                        issue_number: issueNumber,
-                        owner,
-                        repo
-                      });
-                      const stillAssigned = !Array.isArray(updated?.assignees) || updated.assignees.some(
-                        assignee => String(assignee?.login || '').toLowerCase() === release.assignee.toLowerCase()
-                      );
-
-                      if (stillAssigned) {
-                        core.warning(`GitHub did not remove ${release.assignee} as assignee on #${issueNumber}.`);
-                        skipped.push({assignee: release.assignee, issue: issueNumber, reason: 'removal-unverified'});
-                        continue
-                      }
-
-                      finalAssignees = updated.assignees.map(a => a?.login).filter(Boolean);
-                      verifiedReleases.push(release)
-                    } catch (removeError) {
-                      core.warning(`Could not unassign expired claimant ${release.assignee} on #${issueNumber}: ${removeError.message}`);
-                      skipped.push({assignee: release.assignee, issue: issueNumber, reason: 'remove-failed'})
-                    }
-                  }
-
-                  const
-                    partialRemoval   = verifiedReleases.length < fresh.releases.length,
-                    removedSet       = new Set(verifiedReleases.map(r => r.assignee.toLowerCase())),
-                    remainingOpenPrs = state2.openPullRequests.filter(pr =>
-                      String(pr.repository || '').toLowerCase() === repoFull.toLowerCase() &&
-                      !removedSet.has(String(pr.author || '').toLowerCase())
-                    );
-
-                  for (const release of verifiedReleases) {
-                    const noticeBody = release.body && partialRemoval
-                      ? renderExpiryNotice({
-                        claimant          : release.assignee,
-                        marker            : release.marker,
-                        remainingAssignees: finalAssignees,
-                        remainingOpenPrs,
-                        repoUrl
-                      })
-                      : release.body;
-
-                    if (noticeBody) {
-                      await github.rest.issues.createComment({owner, repo, issue_number: issueNumber, body: noticeBody})
-                    }
-                    released.push({
-                      assignee      : release.assignee,
-                      issue         : issueNumber,
-                      lastActivityAt: release.lastActivityAt,
-                      noticePosted  : Boolean(noticeBody)
-                    });
-                    core.info(`Released expired claim by ${release.assignee} on #${issueNumber}.`)
-                  }
+                  state2 = await loadScheduledIssueState(issueNumber);
+                  fresh  = decideScheduledExpiry({...state2, now: new Date().toISOString(), repoUrl});
                 } catch (error) {
                   core.warning(`Scheduled claim check skipped for #${issueNumber}: ${error.message}`);
-                  skipped.push({assignee: null, issue: issueNumber, reason: 'incomplete-read'})
+                  skipped.push({assignee: null, issue: issueNumber, reason: 'incomplete-read'});
+                  continue
+                }
+
+                for (const entry of fresh.skipped) {
+                  skipped.push({assignee: entry.assignee, issue: issueNumber, reason: entry.reason})
+                }
+
+                if (fresh.releases.length < 1) {
+                  if (fresh.skipped.length < 1) {
+                    skipped.push({assignee: null, issue: issueNumber, reason: 'hold-restored-before-write'})
+                  }
+                  core.info(`Scheduled expiry suppressed after fresh re-check on #${issueNumber}.`);
+                  continue
+                }
+
+                const verifiedReleases = [];
+                let   finalAssignees   = (state2.issue.assignees || []).map(a => a?.login).filter(Boolean);
+
+                for (const release of fresh.releases) {
+                  try {
+                    const {data: updated} = await github.rest.issues.removeAssignees({
+                      assignees   : [release.assignee],
+                      issue_number: issueNumber,
+                      owner,
+                      repo
+                    });
+                    const stillAssigned = !Array.isArray(updated?.assignees) || updated.assignees.some(
+                      assignee => String(assignee?.login || '').toLowerCase() === release.assignee.toLowerCase()
+                    );
+
+                    if (stillAssigned) {
+                      core.warning(`GitHub did not remove ${release.assignee} as assignee on #${issueNumber}.`);
+                      skipped.push({assignee: release.assignee, issue: issueNumber, reason: 'removal-unverified'});
+                      continue
+                    }
+
+                    finalAssignees = updated.assignees.map(a => a?.login).filter(Boolean);
+                    verifiedReleases.push(release)
+                  } catch (removeError) {
+                    core.warning(`Could not unassign expired claimant ${release.assignee} on #${issueNumber}: ${removeError.message}`);
+                    skipped.push({assignee: release.assignee, issue: issueNumber, reason: 'remove-failed'})
+                  }
+                }
+
+                const
+                  partialRemoval   = verifiedReleases.length < fresh.releases.length,
+                  removedSet       = new Set(verifiedReleases.map(r => r.assignee.toLowerCase())),
+                  remainingOpenPrs = state2.openPullRequests.filter(pr =>
+                    String(pr.repository || '').toLowerCase() === repoFull.toLowerCase() &&
+                    !removedSet.has(String(pr.author || '').toLowerCase())
+                  );
+
+                for (const release of verifiedReleases) {
+                  const noticeBody = release.body && partialRemoval
+                    ? renderExpiryNotice({
+                      claimant          : release.assignee,
+                      marker            : release.marker,
+                      remainingAssignees: finalAssignees,
+                      remainingOpenPrs,
+                      repoUrl,
+                      withdrawn         : release.withdrawn
+                    })
+                    : release.body;
+
+                  let noticeStatus = 'deduplicated';
+                  if (noticeBody) {
+                    try {
+                      await github.rest.issues.createComment({owner, repo, issue_number: issueNumber, body: noticeBody});
+                      noticeStatus = 'posted'
+                    } catch (noticeError) {
+                      noticeStatus = 'failed';
+                      const message = `Released expired claim by ${release.assignee} on #${issueNumber}, but failed to post expiry notice: ${noticeError.message}`;
+                      if (typeof core.error === 'function') core.error(message);
+                      else core.warning(message);
+                      noticeFailures.push({assignee: release.assignee, error: noticeError.message, issue: issueNumber})
+                    }
+                  }
+
+                  released.push({
+                    assignee      : release.assignee,
+                    issue         : issueNumber,
+                    lastActivityAt: release.lastActivityAt,
+                    noticePosted  : noticeStatus === 'posted',
+                    noticeStatus
+                  });
+                  if (noticeStatus !== 'failed') {
+                    core.info(`Released expired claim by ${release.assignee} on #${issueNumber}.`)
+                  }
                 }
               }
 
@@ -383,7 +401,16 @@ jobs:
               if (typeof core.summary?.addRaw === 'function' && typeof core.summary?.write === 'function') {
                 await core.summary.addRaw(summary).write()
               }
-              core.info(`Scheduled claim sweep finished: ${released.length} released, ${skipped.length} skipped.`);
+              core.info(`Scheduled claim sweep finished: ${released.length} released, ${noticeFailures.length} failed notices, ${skipped.length} skipped.`);
+              if (noticeFailures.length > 0) {
+                const details = noticeFailures.map(f => `#${f.issue} (@${f.assignee}): ${f.error}`).join('; ');
+                const message = `Failed to post expiry notice after verified removal for ${noticeFailures.length} release(s): ${details}`;
+                if (typeof core.setFailed === 'function') {
+                  core.setFailed(message)
+                } else {
+                  throw new Error(message)
+                }
+              }
               return
             }
 

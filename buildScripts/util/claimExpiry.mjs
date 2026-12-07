@@ -15,12 +15,13 @@ import {
     isOutsideAssignee,
     isPositiveInt,
     isTeamPermission,
+    isWithdrawal,
+    isWithdrawnOutsideAssignee,
     openPrsBy,
     replyFooter,
-    sortByCreation
+    sortByCreation,
+    staleAssignees
 } from './claimResponse.mjs';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** @summary Lowercases a login or identifier safely. */
 function lower(value) {
@@ -75,10 +76,15 @@ export function expiryMarker({repo, issue, login, assignedAt}) {
  * @param {String[]} [options.remainingAssignees=[]] Other assignees still assigned after this release
  * @param {Object[]} [options.remainingOpenPrs=[]] Open pull requests in this repository still holding the issue
  * @param {String} options.repoUrl Repository URL (`https://github.com/owner/repo`)
+ * @param {Boolean} [options.withdrawn=false] True when the claimant explicitly withdrew before the sweep ran
  * @returns {String}
  */
-export function renderExpiryNotice({claimant, marker, remainingAssignees = [], remainingOpenPrs = [], repoUrl}) {
-    const footer = replyFooter(repoUrl, marker, {kind: 'notice'});
+export function renderExpiryNotice({claimant, marker, remainingAssignees = [], remainingOpenPrs = [], repoUrl, withdrawn = false}) {
+    const
+        footer = replyFooter(repoUrl, marker, {kind: 'notice'}),
+        lead   = withdrawn
+            ? `Released @${claimant}'s claim after their withdrawal.`
+            : `Released @${claimant}'s claim after ${CLAIM_WINDOW_DAYS} days without an update or open pull request.`;
 
     if (remainingAssignees.length > 0 || remainingOpenPrs.length > 0) {
         const
@@ -89,7 +95,7 @@ export function renderExpiryNotice({claimant, marker, remainingAssignees = [], r
             ];
 
         return [
-            `Released @${claimant}'s claim after ${CLAIM_WINDOW_DAYS} days without an update or open pull request.`,
+            lead,
             '',
             `Other active work still holds this issue (${formatList(reasons)}). Once it is free, anyone (including @${claimant}) can comment \`/claim\` to take it.`,
             '',
@@ -98,7 +104,7 @@ export function renderExpiryNotice({claimant, marker, remainingAssignees = [], r
     }
 
     return [
-        `Released @${claimant}'s claim after ${CLAIM_WINDOW_DAYS} days without an update or open pull request.`,
+        lead,
         '',
         `This issue is free again — anyone (including @${claimant}) can comment \`/claim\` to take it.`,
         '',
@@ -108,15 +114,15 @@ export function renderExpiryNotice({claimant, marker, remainingAssignees = [], r
 
 /**
  * @summary Evaluates an open curated issue at an explicit timestamp `now` for scheduled release of verified inactive
- * outside contributor claims (>72 hours since the latest claimant comment or assignment without a qualifying open/draft
- * pull request into `repoUrl`). Fails closed with zero releases on incomplete comments, events, linked PRs, or missing
- * collaborator permissions, and preserves team, active, bot, and other assignees.
+ * or withdrawn outside contributor claims by delegating expiry to {@link staleAssignees}. Fails closed with zero
+ * releases on incomplete comments, events, linked PRs, or missing collaborator permissions, and preserves team,
+ * active, bot, open-PR, and other assignees.
  * @param {Object} options
  * @param {Object[]} [options.comments] Issue comments in REST shape
  * @param {Object[]} [options.events] Issue events (`assigned`, `unassigned`, `assignee.login`, `created_at`)
  * @param {Object} options.issue Target REST issue payload
  * @param {String|Number} options.now Explicit evaluation timestamp (ISO string or epoch ms)
- * @param {Object[]} [options.openPullRequests] Open pull requests (including drafts) targeting `issue`
+ * @param {Object[]} [options.openPullRequests] Open pull requests targeting `issue`
  * @param {Map|Object} [options.permissions] Collaborator permission per assignee login (`admin`|`maintain`|`write`|`triage`|`read`|`none`)
  * @param {String} options.repoUrl Repository URL (`https://github.com/owner/repo`)
  * @returns {{releases: Object[], skipped: Object[]}}
@@ -162,8 +168,22 @@ export function decideScheduledExpiry({comments, events, issue, now, openPullReq
     }
 
     const
-        sortedComments        = sortByCreation(comments),
-        sortedEvents          = sortByCreation(events),
+        sortedComments = sortByCreation(comments),
+        sortedEvents   = sortByCreation(events),
+        nowIso         = new Date(nowMs).toISOString(),
+        boundary       = {id: Number.MAX_SAFE_INTEGER, created_at: nowIso},
+        commentsBefore = sortedComments.filter(item => Date.parse(item.created_at) <= nowMs),
+        eventsBefore   = sortedEvents.filter(ev => Date.parse(ev.created_at) <= nowMs),
+        staleSet       = new Set(
+            staleAssignees({
+                comment : boundary,
+                comments: sortedComments,
+                events  : sortedEvents,
+                issue,
+                openPullRequests,
+                repository
+            }).map(lower)
+        ),
         existingExpiryRecords = claimRecords(sortedComments).filter(record =>
             record.kind === 'expiry' && lower(record.repo) === repoLower && record.issue === issue.number
         ),
@@ -237,22 +257,29 @@ export function decideScheduledExpiry({comments, events, issue, now, openPullReq
             continue
         }
 
-        const timestamps = [
-            ...sortedComments.filter(other => lower(other.user?.login) === loginLower).map(other => Date.parse(other.created_at)),
-            ...assignedEvents.map(ev => Date.parse(ev.created_at)),
-            ...(lower(issue.user?.login) === loginLower && Number.isFinite(Date.parse(issue.created_at)) ? [Date.parse(issue.created_at)] : [])
-        ];
-
-        const lastActivityMs = Math.max(...timestamps);
-        if (nowMs - lastActivityMs <= CLAIM_WINDOW_DAYS * DAY_MS) {
+        if (!staleSet.has(loginLower)) {
             skipped.push({assignee: login, reason: 'active-claim'});
             continue
         }
 
+        const
+            withdrawn  = isWithdrawnOutsideAssignee(loginLower, {comments: commentsBefore, events: eventsBefore, issue}),
+            timestamps = [
+                ...commentsBefore
+                    .filter(other => lower(other.user?.login) === loginLower && !isWithdrawal(other.body))
+                    .map(other => Date.parse(other.created_at)),
+                ...assignedEvents
+                    .filter(ev => Date.parse(ev.created_at) <= nowMs)
+                    .map(ev => Date.parse(ev.created_at)),
+                ...(lower(issue.user?.login) === loginLower && Number.isFinite(Date.parse(issue.created_at)) ? [Date.parse(issue.created_at)] : [])
+            ],
+            lastActivityMs = Math.max(...timestamps);
+
         expired.push({
             assignedAt    : latestAssigned.created_at,
             assignee      : login,
-            lastActivityAt: new Date(lastActivityMs).toISOString()
+            lastActivityAt: new Date(lastActivityMs).toISOString(),
+            withdrawn
         })
     }
 
@@ -273,7 +300,14 @@ export function decideScheduledExpiry({comments, events, issue, now, openPullReq
 
             return {
                 ...entry,
-                body  : alreadyNotified ? null : renderExpiryNotice({claimant: entry.assignee, marker, remainingAssignees, remainingOpenPrs, repoUrl}),
+                body  : alreadyNotified ? null : renderExpiryNotice({
+                    claimant : entry.assignee,
+                    marker,
+                    remainingAssignees,
+                    remainingOpenPrs,
+                    repoUrl,
+                    withdrawn: entry.withdrawn
+                }),
                 marker
             }
         });
@@ -282,27 +316,32 @@ export function decideScheduledExpiry({comments, events, issue, now, openPullReq
 }
 
 /**
- * @summary Formats the workflow step summary markdown table for a scheduled expired-claim sweep.
+ * @summary Formats the workflow step summary markdown table for a scheduled expired-claim sweep, preserving failed
+ * notice states alongside posted and deduplicated releases.
  * @param {Object} options
  * @param {String} options.now ISO timestamp of the sweep run
- * @param {Object[]} [options.released=[]] Verified releases (`{issue, assignee, lastActivityAt, noticePosted}`)
+ * @param {Object[]} [options.released=[]] Verified releases (`{issue, assignee, lastActivityAt, noticePosted, noticeStatus}`)
  * @param {Object[]} [options.skipped=[]] Skipped candidates (`{issue, assignee, reason}`)
  * @returns {String}
  */
 export function renderScheduledExpirySummary({now, released = [], skipped = []}) {
-    const lines = [
-        '## Scheduled Claim Expiry Sweep',
-        '',
-        `- **Run at:** \`${now}\``,
-        `- **Released:** ${released.length}`,
-        `- **Skipped:** ${skipped.length}`,
-        ''
-    ];
+    const
+        statusFor     = item => item.noticeStatus || (item.noticePosted ? 'posted' : 'deduplicated'),
+        failedNotices = released.filter(item => statusFor(item) === 'failed').length,
+        lines         = [
+            '## Scheduled Claim Expiry Sweep',
+            '',
+            `- **Run at:** \`${now}\``,
+            `- **Released:** ${released.length}`,
+            ...(failedNotices > 0 ? [`- **Failed notices:** ${failedNotices}`] : []),
+            `- **Skipped:** ${skipped.length}`,
+            ''
+        ];
 
     if (released.length > 0) {
         lines.push('### Released', '', '| Issue | Assignee | Last activity | Notice |', '| --- | --- | --- | --- |');
         for (const item of released) {
-            lines.push(`| #${item.issue} | \`${item.assignee}\` | \`${item.lastActivityAt}\` | ${item.noticePosted ? 'posted' : 'deduplicated'} |`)
+            lines.push(`| #${item.issue} | \`${item.assignee}\` | \`${item.lastActivityAt}\` | ${statusFor(item)} |`)
         }
         lines.push('')
     }
