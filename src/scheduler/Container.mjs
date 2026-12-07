@@ -1355,12 +1355,17 @@ class Container extends GridContainer {
         });
 
         if (zone.useProxy) {
-            // Empty-track drag-create has no bar yet; drop still commits via commitTimelineEdit → moveTask
+            // Empty-track drag-create has no bar yet; keep the snapped range in the preview.
             if (barNode) {
                 me.configureEventDragPreview(zone, barNode, record)
-            } else {
-                zone._neo23399PrevUseProxy = zone.useProxy;
-                zone.useProxy = false
+            } else if (zone._emptyTrackSeed) {
+                const seed  = zone._emptyTrackSeed,
+                      left  = me.timeAxis.dateToOffset(seed.startDate),
+                      width = Math.max(1, me.timeAxis.dateToOffset(seed.endDate) - left);
+                me.configureEventDragPreview(zone, {
+                    cls  : ['neo-timeline-bar'],
+                    style: {insetInlineStart: `${left}px`, width: `${width}px`}
+                }, record)
             }
         }
 
