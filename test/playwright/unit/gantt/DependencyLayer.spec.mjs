@@ -787,3 +787,48 @@ test('fork routing remains invariant under horizontal scrolling and prepares lab
         layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
     }
 });
+
+test('a distant successor leaves its source bar edge, clear of the compact link to the adjacent successor', () => {
+    const date  = x => new Date(epoch + x * 60_000);
+    const task  = (id, from, to) => ({id, title: id, isLeaf: true, collapsed: false, parentId: null, startDate: date(from), endDate: date(to)});
+    const a     = task('a', 20, 100), b = task('b', 100, 180), gap = task('gap', 200, 240), c = task('c', 100, 160);
+    const store = Neo.create(TaskStore, {data: [a, b, gap, c]});
+    const links = Neo.create(DependencyStore, {data: [
+        {id: 'ab', fromId: 'a', toId: 'b', type: 'FS'},
+        {id: 'ac', fromId: 'a', toId: 'c', type: 'FS'}
+    ]});
+    const axis  = Neo.create(TimeAxis, {start: date(0), end: date(100_000), pxPerMinute: 1});
+    const layer = Neo.create(DependencyLayer, {appName, taskStore: store, dependencyStore: links, timeAxis: axis,
+        rowHeight: 40, barMarginPct: 10, viewportWidth: 200, bufferPx: 0});
+
+    try {
+        let [ab, ac] = layer.project();
+        // The compact link drops at x 112; the long one leaves a's bottom edge at x 88, left of b's bar
+        expect(ab.d).toBe('M 100 20 L 108 20 Q 112 20 112 24 L 112 44');
+        expect(ac.d).toBe('M 88 36 L 88 140 L 100 140');
+        expect([ab.hit.name, ac.hit.name]).toEqual(['Link from a to b', 'Link from a to c']);
+        expect(hitsPath(ac.hit.d, 112, 44)).toBe(false);
+
+        layer.selectedDependencyIds = ['ac'];
+        expect(layer.arrows.map(arrow => arrow.data.selected)).toEqual([undefined, 'true']);
+
+        layer.scrollLeft = 60;
+        expect(layer.project().map(arrow => arrow.d)).toEqual([ab.d, ac.d]);
+        layer.scrollLeft = 0;
+
+        // Upward mirror: the long link leaves a's top edge
+        store.data = [c, gap, b, a];
+        expect(layer.project()[1].d).toBe('M 88 124 L 88 20 L 100 20');
+
+        // A start 14 px past the source finish still departs from the bar, then crosses on the row boundary
+        store.data = [a, task('b', 114, 180), gap, task('c', 114, 160)];
+        expect(layer.project()[1].d).toBe('M 96 36 L 96 40 L 102 40 L 102 140 L 114 140');
+
+        // Without a compact sibling the long link keeps its route
+        store.data = [a, b, gap, c];
+        links.removeAt(0);
+        expect(layer.project()[0].d).toBe('M 100 20 L 112 20 L 112 40 L 88 40 L 88 140 L 100 140')
+    } finally {
+        layer.destroy(); links.destroy(); store.destroy(); axis.destroy()
+    }
+});
