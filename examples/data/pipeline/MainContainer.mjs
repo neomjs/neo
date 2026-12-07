@@ -85,6 +85,13 @@ class MainContainer extends Viewport {
                 reference: 'run-data',
                 text     : 'Run on the data worker'
             }, {
+                 module   : Button,
+                 disabled : true,
+                 handler  : 'up.onDownloadComparisonButtonClick',
+                 iconCls  : 'fa-solid fa-download',
+                 reference: 'download-comparison',
+                 text     : 'Download comparison'
+            }, {
                 module   : Component,
                 cls      : ['neo-examples-data-pipeline-pulse'],
                 reference: 'pulse',
@@ -319,6 +326,84 @@ class MainContainer extends Viewport {
     onRunDataButtonClick(data) {
         this.run('data')
     }
+    
+    /**
+    * @summary Downloads the comparison of the last successful runs.
+    * @returns {Promise<Boolean|undefined>}
+    */
+    async onDownloadComparisonButtonClick() {
+    const me     = this,
+          report = me.createComparisonReport();
+
+    if (!report) return;
+
+    const addon = await Neo.currentWorker.getAddon('FileDownload', me.windowId);
+
+    return addon.saveText({
+        content : JSON.stringify(report, null, 4),
+        fileName: 'data-pipeline-comparison.json',
+        mimeType: 'application/json',
+        windowId: me.windowId
+      })
+    }
+
+    /**
+    * @summary Builds a comparison report from the last successful runs.
+    * @returns {Object|null}
+    */
+    createComparisonReport() {
+    const me = this;
+
+    if (!me.samples.app || !me.samples.data || !me.runs.app || !me.runs.data) {
+        return null
+    }
+
+    const stages = [
+        {key: 'request',     name: 'Request hook'},
+        {key: 'connection',  name: 'Connection'},
+        {key: 'response',    name: 'Response hook'},
+        {key: 'postParse',   name: 'Post-parse hook'},
+        {key: 'normalizer',  name: 'Normalizer'}
+    ];
+
+    const createWorkerReport = worker => {
+        const sample = me.samples[worker],
+              run    = me.runs[worker];
+
+        return {
+            worker: sample.worker,
+
+            stages: stages.map(({key, name}) => {
+                const start = sample[`${key}Start`],
+                      end   = sample[`${key}End`];
+
+                return {
+                    name,
+                    durationMs: start == null || end == null ? null : end - start
+                }
+            }),
+
+            heartbeat: {
+                durationMs: run.duration,
+                pausedMs  : run.paused
+            }
+        }
+    };
+
+    return {
+        formatVersion: 1,
+
+        input: {
+            orderCount  : me.orderCount,
+            payloadBytes: me.payloadBytes
+        },
+
+        workers: {
+            app : createWorkerReport('app'),
+            data: createWorkerReport('data')
+        }
+      }
+   }
 
     /**
      * @summary Keeps the sample of the attempt in flight. `run()` files it once the store's load has succeeded.
@@ -432,8 +517,17 @@ class MainContainer extends Viewport {
      * @protected
      */
     setButtonsDisabled(disabled) {
-        this.getReference('run-app') .disabled = disabled;
-        this.getReference('run-data').disabled = disabled
+    const me = this;
+
+    me.getReference('run-app').disabled  = disabled;
+    me.getReference('run-data').disabled = disabled;
+
+    me.getReference('download-comparison').disabled =
+        disabled ||
+        !me.samples.app ||
+        !me.samples.data ||
+        !me.runs.app ||
+        !me.runs.data
     }
 
     /**
