@@ -89,7 +89,7 @@ class GalleryBook extends Component {
         /**
          * @member {Object} _vdom
          */
-        _vdom: {tag: 'section', tabIndex: 0, 'data-neo-worker-keys': 'ArrowLeft ArrowRight Home End', cn: []}
+        _vdom: {tag: 'section', tabIndex: 0, 'data-neo-worker-keys': 'ArrowLeft ArrowRight Home End Escape', cn: []}
     }
 
     /**
@@ -631,6 +631,7 @@ class GalleryBook extends Component {
 
             if (action === 'next') return me.next();
             if (action === 'previous') return me.previous();
+            if (action === 'fullscreen') return me.toggleFullscreen();
 
             if (action === 'contents' && me.pages?.length) {
                 me.contentsOpen = !me.contentsOpen;
@@ -654,11 +655,22 @@ class GalleryBook extends Component {
             case 'Home':       return me.goToPage(null);
             case 'End':        return me.goToPage(me.pages?.at(-1)?.id);
             case 'Escape':
+                if (me.fullscreen) return me.toggleFullscreen();
                 if (me.contentsOpen) {
                     me.focus(me.id + '-contents', false, true)
                 }
                 return me.goToPage(me.pageId)
         }
+    }
+
+    /** @summary Expands the existing book in place, retaining its page and component identity. */
+    toggleFullscreen() {
+        let me = this;
+
+        me.fullscreen = !me.fullscreen;
+        me.renderBook();
+        Neo.main.DomAccess.trapFocus({id: me.id, trap: me.fullscreen, windowId: me.windowId});
+        me.focus(me.id + '-fullscreen', false, true)
     }
 
     /** @summary Fits the reading mode to the actual embed width, preserving committed chapter targets on resize. */
@@ -965,6 +977,7 @@ class GalleryBook extends Component {
                 : (me.pageId ? 'Open spread' : 'Open edition');
 
         root['aria-label'] = cover?.title || 'Gallery book';
+        root['data-book-fullscreen'] = me.fullscreen ? 'true' : null;
         root.cn = [
             stage,
             {tag: 'nav', cls: ['neo-book-controls'], 'aria-label': 'Book navigation', cn: [
@@ -972,6 +985,8 @@ class GalleryBook extends Component {
                 {tag: 'span', cls: ['neo-book-folio'], 'aria-live': 'polite', text: range + ' / ' + count},
                 button('next', 'Next', !turn && me.adjacentSpread(1) === current),
                 button('contents', 'Contents', !count),
+                {...button('fullscreen', me.fullscreen ? 'Exit fullscreen' : 'Fullscreen', false),
+                    'aria-pressed': String(Boolean(me.fullscreen))},
                 ...(standaloneHref ? [{
                     tag : 'a',
                     cls : ['neo-book-standalone'],
