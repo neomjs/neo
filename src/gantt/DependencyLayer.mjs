@@ -13,6 +13,8 @@ const ARROW_STUB_PX = 12,
       LAG_GAP_PX    = 4,
       // Vertical step between the lag labels of links that arrive at the same point
       LAG_STACK_PX  = 12,
+      // Least distance of a bar edge departure from either end of its source bar
+      DEPART_INSET_PX = 4,
       // Half the width of a link's hit band
       HIT_HALF_PX = 4,
       // Width of the stretches of the axis the finish terminals are indexed by
@@ -522,6 +524,8 @@ class DependencyLayer extends Component {
      * where no bar or milestone label stands, and drops in a stub left of its target: a run through the source row or
      * intermediate rows would cross milestone labels or bars starting on the same date.
      * Start-to-finish uses the same row gap with opposite stubs, leaving left and approaching from the right.
+     * With `depart`, a finish-to-start link leaves the top or bottom edge of its source bar instead of its finish, so it
+     * shares no run with a compact link from the same source.
      * @param {Number}  x1                    The link's start x in pixels
      * @param {Number}  y1                    The link's start y in pixels
      * @param {Number}  x2                    The link's end x in pixels
@@ -530,9 +534,11 @@ class DependencyLayer extends Component {
      * @param {Boolean} [fromMilestone=false] True when the source is a milestone, whose label stands right of its diamond
      * @param {Number}  [startOffsetY=0]      Vertical offset from the source row center for an SF departure
      * @param {Object}  [entry=null]          Optional top/bottom entry, with axis x and signed offset from target row center
+     * @param {Object}  [fork=null]           Optional shared stem, as `{stemX, outX}`
+     * @param {Object}  [depart=null]         Optional bar edge departure, with axis x and signed offset from source row center
      * @returns {String}
      */
-    buildPathD(x1, y1, x2, y2, type='FS', fromMilestone=false, startOffsetY=0, entry=null, fork=null) {
+    buildPathD(x1, y1, x2, y2, type='FS', fromMilestone=false, startOffsetY=0, entry=null, fork=null, depart=null) {
         let normType  = String(type || 'FS').toUpperCase(),
             direction = normType === 'SF' ? -1 : 1,
             r1        = Math.round(x1 * 100) / 100,
@@ -556,6 +562,15 @@ class DependencyLayer extends Component {
                 radius = Math.min(4, (turnX - r1) / 2, Math.abs(edgeY - ry1) / 2),
                 bendY  = ry1 + Math.sign(edgeY - ry1) * radius;
             return `M ${r1} ${ry1} L ${turnX - radius} ${ry1} Q ${turnX} ${ry1} ${turnX} ${bendY} L ${turnX} ${edgeY}`
+        }
+
+        if (depart) {
+            let departX = Math.round(depart.x * 100) / 100,
+                edgeY   = Math.round((y1 + depart.offsetY) * 100) / 100,
+                inX     = Math.round((x2 - ARROW_STUB_PX) * 100) / 100,
+                turnY   = Math.round((y1 + Math.sign(depart.offsetY) * Math.max(1, this.rowHeight) / 2) * 100) / 100,
+                across  = departX === inX ? '' : ` L ${departX} ${turnY} L ${inX} ${turnY}`;
+            return `M ${departX} ${edgeY}${across} L ${inX} ${ry2} L ${r2} ${ry2}`
         }
 
         if (normType === 'SS') {
@@ -789,6 +804,7 @@ class DependencyLayer extends Component {
 
             candidates.push({
                 edge, entry, fork: null, fromId, fromIndex, fromMilestone, fromTask, index: i,
+                fromLeft  : axis.dateToOffset(fromSpan?.[0] ?? fromStart),
                 isLeafPair: fromTask.isLeaf !== false && toTask.isLeaf !== false && !fromMilestone && !toMilestone,
                 toId, toIndex, toTask, type, x1, x2,
                 y1: fromIndex * rowHeight + rowHeight / 2,
@@ -878,6 +894,21 @@ class DependencyLayer extends Component {
                         route.fork  = forkSpec
                     }
                 }
+            }
+        }
+
+        // A long link beside a compact one leaves its source bar's edge, so it does not appear to branch off the
+        // compact link's target. Decided before horizontal culling, so scrolling does not change a route
+        let compact = new Set(candidates.filter(r => r.entry).map(r => `${Math.sign(r.toIndex - r.fromIndex)}|${r.fromId}`));
+
+        for (let route of candidates) {
+            let {fromId, fromIndex, fromLeft, toIndex, x1, x2} = route,
+                direction = Math.sign(toIndex - fromIndex),
+                departX   = Math.min(x2 - ARROW_STUB_PX, x1 - DEPART_INSET_PX);
+
+            if (route.type === 'FS' && !route.fork && !route.fromMilestone && Math.abs(toIndex - fromIndex) > 1 &&
+                x2 < x1 + 2 * ARROW_STUB_PX && departX >= fromLeft + DEPART_INSET_PX && compact.has(`${direction}|${fromId}`)) {
+                route.depart = {x: departX, offsetY: direction * halfBar}
             }
         }
 
@@ -1209,7 +1240,7 @@ class DependencyLayer extends Component {
             round             = value => Math.round(value * 100) / 100,
             // Labels of links arriving at the same point, counted to stack them instead of drawing one over another
             lagAnchors        = new Map(),
-            paths             = me.#routes.map(({edge, entry, fork, fromId, fromMilestone, fromTask, index, startOffsetY, toId, toTask, type, x1, y1, x2, y2}) => {
+            paths             = me.#routes.map(({depart, edge, entry, fork, fromId, fromMilestone, fromTask, index, startOffsetY, toId, toTask, type, x1, y1, x2, y2}) => {
                 let id          = edge.id ?? `${fromId}-${toId}-${index}`,
                     key         = String(id),
                     // Selection and removal address the record by the store's key, which need not be `id`
@@ -1222,7 +1253,7 @@ class DependencyLayer extends Component {
                     selected    = me.#selectedDependencySet.has(hitKey),
                     cls         = ['neo-gantt-dependency-arrow', `neo-type-${type.toLowerCase()}`],
                     ry2         = round(y2 - me.#pageOffset),
-                    d           = me.buildPathD(x1, y1 - me.#pageOffset, x2, y2 - me.#pageOffset, type, fromMilestone, startOffsetY, entry, fork),
+                    d           = me.buildPathD(x1, y1 - me.#pageOffset, x2, y2 - me.#pageOffset, type, fromMilestone, startOffsetY, entry, fork, depart),
                     // Keep shared fork stems purely visual; only each branch's own horizontal segment takes pointer hits
                     hitSourceD  = fork ? `M ${round(fork.stemX)} ${ry2} L ${round(x2)} ${ry2}` : d,
                     hitD,
