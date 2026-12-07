@@ -17,11 +17,9 @@ import {
     decidePullRequestRelease,
     decidePullRequestTarget,
     decideReply,
-    decideScheduledExpiry,
     decideTargetRemoval,
     decideWithdrawal,
     earlierClaim,
-    expiryMarker,
     holders,
     isClaim,
     isTeamPermission,
@@ -29,15 +27,19 @@ import {
     overlapMarker,
     pickAlternatives,
     releaseMarker,
-    renderExpiryNotice,
     renderOverlapNotice,
     renderReply,
-    renderScheduledExpirySummary,
     renderWithdrawalReply,
     replyMarker,
     staleAssignees,
     withdrawalMarker
 } from '../../../../../buildScripts/util/claimResponse.mjs';
+import {
+    decideScheduledExpiry,
+    expiryMarker,
+    renderExpiryNotice,
+    renderScheduledExpirySummary
+} from '../../../../../buildScripts/util/claimExpiry.mjs';
 import {decideClaimHint} from '../../../../../buildScripts/util/claimGuidance.mjs';
 import {standing}        from '../../../../../buildScripts/util/contributorStanding.mjs';
 
@@ -714,7 +716,7 @@ test.describe('buildScripts/util/claimResponse', () => {
 
             expect(raw).not.toMatch(/^concurrency:/m);
             expect(raw).toMatch(/\n    if: >-[\s\S]*?\n    concurrency:\n      group: claim-responder\n      cancel-in-progress: false\n      queue: max\n/);
-            expect(raw).toContain('for module in claimResponse.mjs contributorStanding.mjs claimGuidance.mjs; do');
+            expect(raw).toContain('for module in claimResponse.mjs contributorStanding.mjs claimGuidance.mjs claimExpiry.mjs; do');
 
             process.env.GITHUB_WORKSPACE = process.cwd();
 
@@ -868,6 +870,7 @@ test.describe('buildScripts/util/claimResponse', () => {
                         fs.mkdirSync(util, {recursive: true});
                         fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimResponse.mjs'), path.join(util, 'claimResponse.mjs'));
                         fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimGuidance.mjs'), path.join(util, 'claimGuidance.mjs'));
+                        fs.copyFileSync(path.resolve(process.cwd(), 'buildScripts/util/claimExpiry.mjs'), path.join(util, 'claimExpiry.mjs'));
                         if (broken) fs.writeFileSync(path.join(util, 'contributorStanding.mjs'), 'export const = broken');
                         const fallback = await runScenario({workspace, assignedItems: oneHeld, addAssigneesImpl: async () => { throw new Error('must not assign') }});
                         expect(fallback.assignedCalls).toEqual([]);
