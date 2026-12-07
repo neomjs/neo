@@ -1,0 +1,4 @@
+/* Campanile Circle list: matches Circle's WCAG-safe terracotta-tinted reverse disc. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-circle-list-back-background-color: var(--neo-color-background-brand-subtle);
+}

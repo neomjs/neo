@@ -6,22 +6,23 @@ setup({
     }
 });
 
-import {test, expect}                                   from '@playwright/test';
-import fs                                               from 'node:fs';
-import os                                               from 'node:os';
-import path                                             from 'node:path';
-import {fileURLToPath}                                  from 'node:url';
-import {getPublishedExampleFamilies}                    from '../../../../../../../buildScripts/docs/seo/seoJson.mjs';
-import {EXAMPLES_DIR, orderCatalog, readExampleCatalog} from '../../../../../../../buildScripts/util/exampleCatalog.mjs';
-import Neo                                              from '../../../../../../../src/Neo.mjs';
-import * as core                                        from '../../../../../../../src/core/_export.mjs';
-import Sorter                                           from '../../../../../../../src/collection/Sorter.mjs';
-import Example                                          from '../../../../../../../apps/portal/model/Example.mjs';
-import ExampleCatalog                                   from '../../../../../../../apps/portal/connection/ExampleCatalog.mjs';
-import ExampleGroup                                     from '../../../../../../../apps/portal/model/ExampleGroup.mjs';
-import ExamplesList                                     from '../../../../../../../apps/portal/view/examples/List.mjs';
-import ExamplesStore                                    from '../../../../../../../apps/portal/store/Examples.mjs';
-import ExamplesMainContainer                            from '../../../../../../../apps/portal/view/examples/MainContainer.mjs';
+import {test, expect}                                          from '@playwright/test';
+import fs                                                      from 'node:fs';
+import os                                                      from 'node:os';
+import path                                                    from 'node:path';
+import {fileURLToPath}                                         from 'node:url';
+import {getPublishedExampleFamilies}                           from '../../../../../../../buildScripts/docs/seo/seoJson.mjs';
+import {EXAMPLES_DIR, orderCatalog, readExampleCatalog}        from '../../../../../../../buildScripts/util/exampleCatalog.mjs';
+import Neo                                                     from '../../../../../../../src/Neo.mjs';
+import * as core                                               from '../../../../../../../src/core/_export.mjs';
+import Sorter                                                  from '../../../../../../../src/collection/Sorter.mjs';
+import Example                                                 from '../../../../../../../apps/portal/model/Example.mjs';
+import ExampleCatalog                                          from '../../../../../../../apps/portal/connection/ExampleCatalog.mjs';
+import {editionFamily, editionResource, withEditionMembership} from '../../../../../../../apps/portal/connection/catalogRecords.mjs';
+import ExampleGroup                                            from '../../../../../../../apps/portal/model/ExampleGroup.mjs';
+import ExamplesList                                            from '../../../../../../../apps/portal/view/examples/List.mjs';
+import ExamplesStore                                           from '../../../../../../../apps/portal/store/Examples.mjs';
+import ExamplesMainContainer                                   from '../../../../../../../apps/portal/view/examples/MainContainer.mjs';
 
 const
     directory = path.dirname(fileURLToPath(import.meta.url)),
@@ -120,7 +121,7 @@ function expectedMatchCounts(query) {
  * @returns {Object[]}
  */
 const devmodeEmptiesComponents = () => structuredClone(catalog).map(record =>
-    record.family === 'components' ? {...record, hiddenIn: ['devmode']} : record
+    Example.belongsTo(record, 'components') ? {...record, hiddenIn: ['devmode']} : record
 );
 
 /**
@@ -137,7 +138,7 @@ function createView(records=catalog, catalogMode='dist_prod') {
         windowId     : 1,
         stateProvider: {
             ...defaults,
-            data  : {catalogMode},
+            data  : {...defaults.data, catalogMode},
             stores: {...defaults.stores, catalog: {...defaults.stores.catalog, data: structuredClone(records), isLoaded: true}}
         }
     })
@@ -243,7 +244,7 @@ test.describe('Portal examples overview and group pages', () => {
         // shows tiles alone
         const records = structuredClone(catalog).map(record =>
                   record.id === 'clock' ? {...record, hiddenIn: ['dist_esm']} :
-                  record.family === 'components' && record.kind !== 'component' ? {...record, hiddenIn: ['devmode']} : record
+                  Example.belongsTo(record, 'components') && record.kind !== 'component' ? {...record, hiddenIn: ['devmode']} : record
               ),
               view    = createView(records),
               group   = () => view.getGroupStore().get('components'),
@@ -260,6 +261,7 @@ test.describe('Portal examples overview and group pages', () => {
         expect(pageIds(view, 'components')).toEqual(shown('dist_prod').cards);
         expect(tileIds(view, 'components')).toEqual(shown('dist_prod').tiles);
         expect([heading('cards-heading').hidden, heading('tiles-heading').hidden, heading('tiles-heading').text]).toEqual([false, false, 'Components']);
+        expect(heading('jump-tiles').text).toBe('Jump to Components');
 
         // the same rule publishes a tile and a card: a build that cannot open the tile drops it from both counts
         view.getController().onSelectBuild({id: 'dist_esm'});
@@ -280,16 +282,16 @@ test.describe('Portal examples overview and group pages', () => {
               intro    = overview.down({reference: 'overview-intro'}),
               list     = overview.getList();
 
-        expect(intro.vdom.cn[1].text).toBe(`${publishedCount} live examples in ${groupCount} groups`);
+        expect(intro.vdom.cn[0].text).toBe(`${publishedCount} live examples in ${groupCount} groups`);
         expect(overview.down({reference: 'overview-index-heading'}).vdom.cn[0].text).toBe(`All ${groupCount} groups`);
         expect(list.leadCard).toBe(true);
         expect(list.showGroup).toBe(true);
         expect(list.store.items.map(record => record.id)).toEqual(startHereIds);
 
         // the action opens its record in the selected build
-        expect(overview.down({reference: 'overview-action-grid-big-data'}).url).toBe('https://neomjs.com/dist/production/examples/grid/bigData/index.html');
+        expect(overview.down({reference: 'overview-action-gallery-book'}).url).toBe('https://neomjs.com/dist/production/examples/component/galleryBook/index.html?edition=engine-14-2');
         view.getController().onSelectBuild({id: 'dist_esm'});
-        expect(overview.down({reference: 'overview-action-grid-big-data'}).url).toBe('https://neomjs.com/dist/esm/examples/grid/bigData/index.html')
+        expect(overview.down({reference: 'overview-action-gallery-book'}).url).toBe('https://neomjs.com/dist/esm/examples/component/galleryBook/index.html?edition=engine-14-2')
     });
 
     test('the hoisted group index links unbanded Apps plus every band with its count, and marks the open destination', async () => {
@@ -595,6 +597,45 @@ test.describe('Portal examples overview and group pages', () => {
         })
     });
 
+    test('an edition borrows each canonical card once and hides its first-screen action when no member publishes', async () => {
+        const fixture = {id: 'preview-01', exampleIds: ['finance', 'finance', 'grid-big-data', 'missing-id']},
+              records = withEditionMembership(rawCatalog, fixture),
+              view    = createView(records),
+              action  = () => view.down({reference: 'start-heading'}).vdom.cn[2];
+
+        expect(action()).toMatchObject({text: 'New in Preview 01', href: '#/examples/new-in-preview-01', removeDom: false});
+        expect(view.getGroupStore().get(editionFamily)).toMatchObject({count: 0, crossCount: 2});
+        expect(pageIds(view, editionFamily)).toEqual(['grid-big-data', 'finance']);
+        expect(pageIds(view, 'apps')).toContain('finance');
+        expect(records.find(r => r.id === 'grid-big-data').featured).toBe(true);
+        expect(rawCatalog.find(r => r.id === 'finance').alsoIn).not.toContain(editionFamily);
+
+        await view.getController().onExamplesRoute({itemId: editionFamily});
+        expect(openCard(view)).toBe(editionFamily);
+        view.getCatalogStore().data = withEditionMembership(rawCatalog, {...fixture, exampleIds: ['missing-id']});
+        expect(view.getGroupPage(editionFamily)).toBeFalsy();
+        expect(action().removeDom).toBe(true);
+        expect(openCard(view)).toBe('overview')
+    });
+
+    test('the search index publishes the same edition members and omits the route for a missing or empty edition', async () => {
+        const root    = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-edition-seo-')),
+              file    = path.join(root, 'resources', editionResource),
+              options = {root, examplesDir: path.join(repoRoot, EXAMPLES_DIR),
+                  familyDefinitions: ExamplesMainContainer.config.familyDefinitions},
+              group = async () => (await getPublishedExampleFamilies(options)).find(item => item.family === editionFamily);
+        try {
+            expect(await group()).toBeUndefined();
+            fs.mkdirSync(path.dirname(file), {recursive: true});
+            fs.writeFileSync(file, JSON.stringify({id: 'preview-01', exampleIds: []}));
+            expect(await group()).toBeUndefined();
+            fs.writeFileSync(file, JSON.stringify({id: 'preview-01', exampleIds: ['finance', 'finance', 'absent']}));
+            expect((await group()).records.map(row => row.id)).toEqual(['finance'])
+        } finally {
+            fs.rmSync(root, {recursive: true, force: true})
+        }
+    });
+
     for (const [name, images, published] of [
         ['a group whose records have no cover gets no entry and no page', [null], false],
         ['the first covered record publishes its group, and a record without a cover stays off its page', ['devmode/workstation-13-2.jpg', null], true]
@@ -631,7 +672,7 @@ test.describe('Portal examples overview and group pages', () => {
         expect(pageIds(view, 'grid-table')).toEqual(expectedPage('grid-table').cards);
         expect(tileIds(view, 'forms')).toEqual(expectedPage('forms').tiles);
 
-        store.remove(store.items.filter(record => record.family === 'grid-table'));
+        store.remove(store.items.filter(record => Example.belongsTo(record, 'grid-table')));
         store.fire('load');
         // Trees lends the tree grids from Grid & Table through alsoIn and keeps its own file explorer when they go
         expect(view.getGroupStore().items.map(group => group.route)).toEqual(
@@ -678,8 +719,8 @@ test.describe('Portal examples overview and group pages', () => {
         expect(view.getGroupPage('components')).toBeNull();
         expect(openCard(view)).toBe('overview');
         // the overview's headline follows the build: Dev mode opens none of the More components records
-        expect(view.down({reference: 'overview-intro'}).vdom.cn[1].text)
-            .toBe(`${publishedCount - groupCounts.components[0]} live examples in ${groupCount - 1} groups`);
+        expect(view.down({reference: 'overview-intro'}).vdom.cn[0].text)
+            .toBe(`${publishedCount - groupCounts.components[0] - groupCounts.components[1]} live examples in ${groupCount - 1} groups`);
 
         // the route still names the group: its page returns with its cards
         controller.onSelectBuild({id: 'dist_prod'});
@@ -912,14 +953,255 @@ test.describe('Portal examples overview and group pages', () => {
         expect(selected(cards)).toEqual([]);
         expect(selected(tiles)).toEqual([lastOf(tiles)])
     });
+
+    test('environmentFilter filters Overview, GroupPage, GroupIndex, SearchResults, URL share links, storage, and x-small defaults', async () => {
+        const originalMain          = Neo.main,
+              originalNeoMain       = Neo.Main,
+              originalWindowConfigs = Neo.windowConfigs,
+              storage               = new Map(),
+              clipboard             = [];
+
+        Neo.windowConfigs = {
+            ...originalWindowConfigs,
+            1: {
+                routerMode: 'hash',
+                url       : new URL('https://neomjs.com/apps/portal/index.html#/examples')
+            }
+        };
+
+        Neo.main = {
+            ...originalMain,
+            DomAccess: {
+                ...originalMain?.DomAccess,
+                writeClipboardText: async ({text}) => {
+                    clipboard.push(text);
+                    return true
+                }
+            },
+            addon: {
+                ...originalMain?.addon,
+                LocalStorage: {
+                    ...originalMain?.addon?.LocalStorage,
+                    readLocalStorageItem  : async ({key}) => ({key, value: storage.get(key) ?? null}),
+                    updateLocalStorageItem: ({key, value}) => {storage.set(key, value)}
+                }
+            }
+        };
+
+        try {
+            const view          = createView(),
+                  controller    = view.getController(),
+                  overview      = view.getOverview(),
+                  index         = view.getGroupIndex(),
+                  searchResults = view.getSearchResults(),
+                  published     = catalog.filter(r => Example.publishes(r, 'dist_prod')),
+                  phone         = published.filter(r => Example.matchesEnvironment(r, 'phone')),
+                  desktop       = published.filter(r => Example.matchesEnvironment(r, 'desktop')),
+                  phoneGroups   = Object.keys(groupCounts).filter(f =>
+                      published.some(r => Example.belongsTo(r, f) && Example.matchesEnvironment(r, 'phone'))
+                  ),
+                  desktopGroups    = Object.keys(groupCounts).filter(f =>
+                      published.some(r => Example.belongsTo(r, f) && Example.matchesEnvironment(r, 'desktop'))
+                  ),
+                  zeroDesktopGroup = Object.keys(groupCounts).find(f => !desktopGroups.includes(f)),
+                  matchedIds       = () => searchResults.getGroupsContainer().items.flatMap(group =>
+                      group.items.filter(item => item instanceof ExamplesList).flatMap(list => list.store.items.map(r => r.id))
+                  ),
+                  findEntry        = (node, id) => node.id === id ? node : (node.cn || []).map(c => findEntry(c, id)).find(Boolean),
+                  findEntryLi      = (node, id) => node.tag === 'li' && node.cn?.[0]?.id === id ? node : (node.cn || []).map(c => findEntryLi(c, id)).find(Boolean);
+
+            expect(zeroDesktopGroup).toBeTruthy();
+            expect(view.environmentFilter).toBe('all');
+            expect(view.getStateProvider().getData('filteredCount')).toBe(published.length);
+
+            expect(overview.down({reference: 'overview-action-gallery-book'}).hidden).toBe(false);
+            expect(overview.down({reference: 'overview-action-gallery-book'}).text).toBe('Open Gallery Book');
+            expect(overview.down({reference: 'overview-action-gallery-book'}).ui).toBe('tertiary');
+            expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(false);
+            expect(overview.down({reference: 'overview-action-workstation'}).text).toBe('Open Workstation');
+            expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('primary');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-play');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('start');
+
+            // Switching to phone-ready updates Overview, GroupPage stores, GroupIndex counts, and Storage
+            controller.onSelectEnvironment({component: {environmentValue: 'phone'}});
+            expect(view.environmentFilter).toBe('phone');
+            expect(storage.get('portalExamplesEnvironmentFilter')).toBe('phone');
+            expect(view.getStateProvider().getData('filteredCount')).toBe(phone.length);
+            expect(view.getSidebarFindField().placeholderText).toBe(`Search ${phone.length} phone-ready…  /`);
+            expect(overview.down({reference: 'overview-action-gallery-book'}).hidden).toBe(false);
+            expect(overview.down({reference: 'overview-action-gallery-book'}).text).toBe('Open Gallery Book');
+            expect(overview.down({reference: 'overview-action-gallery-book'}).ui).toBe('primary');
+            expect(overview.down({reference: 'overview-action-gallery-book'}).iconCls).toBe('fa fa-play');
+            expect(overview.down({reference: 'overview-action-gallery-book'}).iconPosition).toBe('start');
+            expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(true);
+            expect(overview.down({reference: 'overview-intro'}).vdom.cn[0].text)
+                .toBe(`${phone.length} phone-ready examples in ${phoneGroups.length} groups`);
+            expect(overview.getList().store.items.map(r => r.id))
+                .toEqual(phone.filter(r => r.featured).map(r => r.id));
+
+            // Live announcement recorded in hoisted status region
+            expect(view.down({reference: 'environment-status'}).vdom.text)
+                .toBe(`Showing ${phone.length} phone-ready examples`);
+
+            // Switching to desktop-only via phone menu handler updates all surfaces + zero-match group
+            controller.onSelectEnvironmentMenu({id: 'desktop'});
+            expect(view.environmentFilter).toBe('desktop');
+            expect(storage.get('portalExamplesEnvironmentFilter')).toBe('desktop');
+            expect(view.getSidebarFindField().placeholderText).toBe(`Search ${desktop.length} desktop-only…  /`);
+            expect(overview.down({reference: 'overview-action-gallery-book'}).hidden).toBe(true);
+            expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(false);
+            expect(overview.down({reference: 'overview-action-workstation'}).text).toBe('Open Workstation');
+            expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('primary');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-play');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('start');
+            expect(overview.down({reference: 'overview-intro'}).vdom.cn[0].text)
+                .toBe(`${desktop.length} desktop-only examples in ${desktopGroups.length} groups`);
+
+            // Zero-match group remains in groupStore and reachable, dimmed in GroupIndex, with EmptyState on GroupPage
+            expect(view.getGroupStore().getCount()).toBe(groupCount);
+            expect(view.getGroupPage(zeroDesktopGroup)).toBeTruthy();
+            const zeroDesktopPage = view.getGroupPage(zeroDesktopGroup);
+            expect(zeroDesktopPage.down({reference: 'group-empty'}).hidden).toBe(false);
+            expect(zeroDesktopPage.down({reference: 'group-empty'}).text)
+                .toBe(`No desktop-only examples in ${view.getGroupStore().get(zeroDesktopGroup).title}.`);
+            expect(findEntryLi(index.vdom, `${index.id}__${zeroDesktopGroup}`).cls).toContain('portal-examples-group-index-zero');
+            expect(findEntry(index.vdom, `${index.id}__${zeroDesktopGroup}`)['aria-label'])
+                .toBe(`${view.getGroupStore().get(zeroDesktopGroup).title}, 0 live examples`);
+            expect(view.down({reference: 'environment-status'}).vdom.text)
+                .toBe(`Showing ${desktop.length} desktop-only examples`);
+
+            // On an open group page, the live announcement reports that group's visible count — including 0 for zero-match groups
+            const zeroDesktopRec   = view.getGroupStore().get(zeroDesktopGroup),
+                  zeroDesktopSlug  = zeroDesktopRec.route.slice('/examples/'.length),
+                  zeroDesktopTitle = zeroDesktopRec.title,
+                  zeroDesktopAll   = published.filter(r => Example.belongsTo(r, zeroDesktopGroup)).length,
+                  zeroDesktopNoun  = zeroDesktopAll === 1 ? 'example' : 'examples';
+
+            await controller.onExamplesRoute({itemId: zeroDesktopSlug});
+            controller.onShowAllEnvironments();
+            expect(view.down({reference: 'environment-status'}).vdom.text)
+                .toBe(`Showing all ${zeroDesktopAll} ${zeroDesktopNoun} in ${zeroDesktopTitle}`);
+
+            controller.onSelectEnvironment({component: {environmentValue: 'desktop'}});
+            expect(view.down({reference: 'environment-status'}).vdom.text)
+                .toBe(`Showing 0 desktop-only examples in ${zeroDesktopTitle}`);
+
+            // A group with zero phone-ready examples in a synthetic catalog shows the phone-ready empty state and dims
+            const noPhoneFunctional = structuredClone(catalog).map(r =>
+                Example.belongsTo(r, 'functional') ? {...r, environments: ['Desktop']} : r
+            );
+            const zeroPhoneView = Neo.create(ExamplesMainContainer, {
+                appName      : 'PortalExamplesMainControllerTest',
+                windowId     : 1,
+                stateProvider: {
+                    ...ExamplesMainContainer.config.stateProvider,
+                    data  : {...ExamplesMainContainer.config.stateProvider.data},
+                    stores: {
+                        ...ExamplesMainContainer.config.stateProvider.stores,
+                        catalog: {...ExamplesMainContainer.config.stateProvider.stores.catalog, data: noPhoneFunctional, isLoaded: true}
+                    }
+                }
+            });
+            try {
+                const functionalSlug = zeroPhoneView.getGroupStore().get('functional').route.slice('/examples/'.length);
+
+                await zeroPhoneView.getController().onExamplesRoute({itemId: functionalSlug});
+                zeroPhoneView.getController().onSelectEnvironment({component: {environmentValue: 'phone'}});
+                const zeroPhonePage = zeroPhoneView.getGroupPage('functional');
+                expect(zeroPhonePage.down({reference: 'group-empty'}).hidden).toBe(false);
+                expect(zeroPhonePage.down({reference: 'group-empty'}).text)
+                    .toBe('No phone-ready examples in Functional Components.');
+                expect(zeroPhoneView.down({reference: 'environment-status'}).vdom.text)
+                    .toBe('Showing 0 phone-ready examples in Functional Components');
+                expect(findEntryLi(zeroPhoneView.getGroupIndex().vdom, `${zeroPhoneView.getGroupIndex().id}__functional`).cls)
+                    .toContain('portal-examples-group-index-zero')
+            } finally {
+                zeroPhoneView.destroy()
+            }
+
+            // Returning to Overview restores whole-catalog announcements
+            await controller.onExamplesRoute({});
+            controller.onSelectEnvironment({component: {environmentValue: 'desktop'}});
+            expect(view.down({reference: 'environment-status'}).vdom.text)
+                .toBe(`Showing ${desktop.length} desktop-only examples`);
+
+            // Compose Find + Build + Environment, and verify Copy Search Link encodes env param
+            controller.onFindFieldChange({value: 'grid'});
+            const expectedDesktopGrid = published.filter(r =>
+                Example.matchesEnvironment(r, 'desktop') &&
+                Example.matchesQuery(r, Example.tokenizeSearchText('grid'),
+                    Object.fromEntries(ExamplesMainContainer.config.familyDefinitions.map(d => [d.family, d.title])))
+            ).map(r => r.id);
+            expect(matchedIds().sort()).toEqual(expectedDesktopGrid.sort());
+
+            await controller.onCopySearchLink();
+            expect(new URL(clipboard.at(-1)).searchParams.get('env')).toBe('desktop');
+            expect(new URL(clipboard.at(-1)).searchParams.get('find')).toBe('grid');
+
+            // Reset via Show all action clears environment filter and omits env param from copied search link
+            controller.onShowAllEnvironments();
+            expect(view.environmentFilter).toBe('all');
+            expect(overview.down({reference: 'overview-action-gallery-book'}).hidden).toBe(false);
+            expect(overview.down({reference: 'overview-action-workstation'}).hidden).toBe(false);
+            expect(overview.down({reference: 'overview-action-workstation'}).text).toBe('Open Workstation');
+            expect(overview.down({reference: 'overview-action-workstation'}).ui).toBe('primary');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconCls).toBe('fa fa-play');
+            expect(overview.down({reference: 'overview-action-workstation'}).iconPosition).toBe('start');
+            expect(view.down({reference: 'environment-status'}).vdom.text)
+                .toMatch(/^Showing \d+ matching examples?$/);
+            await controller.onCopySearchLink();
+            expect(new URL(clipboard.at(-1)).searchParams.has('env')).toBe(false);
+            controller.clearFind();
+
+            // URL ?env= overrides stored preference; URL ?find= without ?env= forces 'all'
+            await controller.onExamplesRoute({itemId: 'grid'}, {search: 'env=phone'});
+            expect(view.environmentFilter).toBe('phone');
+            expect(controller.environmentFilterSource).toBe('url');
+
+            await controller.onExamplesRoute({itemId: 'grid'}, {search: 'find=drag'});
+            expect(view.environmentFilter).toBe('all');
+            expect(controller.environmentFilterSource).toBe('url');
+            controller.clearFind();
+
+            // Fresh instance with x-small viewport defaults to 'phone' when no storage/URL overrides it
+            storage.clear();
+            view.destroy();
+            exampleView = null;
+
+            const phoneView = createView();
+            phoneView.getStateProvider().setData({size: 'x-small'});
+            expect(phoneView.environmentFilter).toBe('phone');
+            expect(phoneView.getMobileFindField().placeholderText).toBe(`Search ${phone.length} phone-ready…`);
+            expect(phoneView.getController().environmentFilterSource).toBe('default');
+
+            // Explicit storage value restores on fresh view and beats x-small default
+            storage.set('portalExamplesEnvironmentFilter', 'desktop');
+            phoneView.destroy();
+            exampleView = null;
+
+            const storedView = createView();
+            await storedView.getController().restoreEnvironmentFilter();
+            storedView.getStateProvider().setData({size: 'x-small'});
+            expect(storedView.environmentFilter).toBe('desktop');
+            expect(storedView.getController().environmentFilterSource).toBe('storage')
+        } finally {
+            Neo.main          = originalMain;
+            Neo.Main          = originalNeoMain;
+            Neo.windowConfigs = originalWindowConfigs
+        }
+    });
 });
 
-const {records: catalog} = await readExampleCatalog(path.join(repoRoot, EXAMPLES_DIR)),
-      modes              = ['devmode', 'dist_dev', 'dist_esm', 'dist_prod'],
+const {records: rawCatalog} = await readExampleCatalog(path.join(repoRoot, EXAMPLES_DIR)),
+      editionPath           = path.join(repoRoot, 'resources', editionResource),
+      edition               = fs.existsSync(editionPath) ? JSON.parse(fs.readFileSync(editionPath, 'utf8')) : null,
+      catalog               = withEditionMembership(rawCatalog, edition),
+      modes                 = ['devmode', 'dist_dev', 'dist_esm', 'dist_prod'],
       // the 12 Start here demonstrations placed first in featured catalog order
       startHereIds = [
-          'workstation', 'grid-big-data', 'grid-tree-big-data', 'devindex', 'shared-covid',
-          'grid-issues', 'scheduler-basic', 'gantt-basic', 'board-basic', 'calendar', 'webdesktop', 'dock-choreography'
+          'workstation', 'gallery-book', 'devindex', 'neon-optics', 'marbling-room', 'grid-big-data',
+          'scheduler-basic', 'gantt-basic', 'board-basic', 'calendar', 'webdesktop', 'seed-library'
       ],
       componentExampleIds = [
           'carousel', 'chip', 'circle', 'clock', 'magic-move-text',
@@ -929,6 +1211,7 @@ const {records: catalog} = await readExampleCatalog(path.join(repoRoot, EXAMPLES
       ],
       // every group: each has a card or tile a production build opens on this catalog, in definition order
       publishedRoutes = [
+          ...(catalog.some(record => record.alsoIn?.includes(editionFamily)) ? ['/examples/' + editionFamily] : []),
           '/examples/apps', '/examples/grid', '/examples/tree', '/examples/lists', '/examples/charts',
           '/examples/calendar', '/examples/scheduler', '/examples/gantt', '/examples/board',
           '/examples/dashboard', '/examples/tabs', '/examples/layouts', '/examples/dialogs',
@@ -1096,7 +1379,7 @@ test.describe('Portal examples canonical catalog', () => {
                   tabs        : ['tab-container']
               };
 
-        expect(groups).toHaveLength(21);
+        expect(groups[0]).toBe(editionFamily);
         expect(new Set(ExamplesMainContainer.config.familyDefinitions.map(definition => definition.band).filter(Boolean)).size).toBe(5);
         expect(ExamplesMainContainer.config.familyDefinitions.find(definition => definition.family === 'apps').band).toBeNull();
         expect(ExamplesMainContainer.config.familyDefinitions.find(definition => definition.family === 'forms').tileHeading).toBe('Field types');
@@ -1144,14 +1427,20 @@ test.describe('Portal examples canonical catalog', () => {
      * @summary The section's catalog Store, its folder reads held: each request waits until the test answers it.
      * @returns {{store: Portal.store.Examples, url: String, index: String[], requests: Map<String, Function>}}
      */
-    function createHeldCatalog() {
+    function createHeldCatalog(editionData=edition) {
         const {pipeline} = ExamplesMainContainer.config.stateProvider.stores.catalog,
               dir        = path.join(repoRoot, EXAMPLES_DIR),
               requests   = new Map(),
               store      = Neo.create(ExamplesStore, {pipeline: {...pipeline, connection: {...pipeline.connection}}});
 
-        store.pipeline.connection.promiseJson = ({url}) => new Promise(resolve => {
-            requests.set(url, () => resolve({json: JSON.parse(fs.readFileSync(path.join(dir, path.basename(url)), 'utf8'))}))
+        store.pipeline.connection.promiseJson = ({url}) => new Promise((resolve, reject) => {
+            requests.set(url, () => {
+                if (url.endsWith(editionResource)) {
+                    if (!editionData) return reject({status: 404});
+                    return resolve({json: editionData})
+                }
+                resolve({json: JSON.parse(fs.readFileSync(path.join(dir, path.basename(url)), 'utf8'))})
+            })
         });
 
         return {store, url: pipeline.connection.url, index: JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8')), requests}
@@ -1171,11 +1460,11 @@ test.describe('Portal examples canonical catalog', () => {
             expect([store.isLoadPending, store.isLoading]).toEqual([true, true]);
             await expect.poll(() => [...requests.keys()]).toEqual([url]);
             requests.get(url)();
-            await expect.poll(() => requests.size).toBe(index.length + 1);
-            expect([...requests.keys()].slice(1)).toEqual(groupUrls);
+            await expect.poll(() => requests.size).toBe(index.length + 2);
+            expect([...requests.keys()].slice(1)).toEqual([...groupUrls, Neo.config.resourcesPath + editionResource]);
             expect([store.isLoadPending, store.isLoading]).toEqual([true, true]);
 
-            groupUrls.forEach(groupUrl => requests.get(groupUrl)());
+            [...requests.values()].slice(1).forEach(answer => answer());
             const items = await loading;
 
             expect(items.map(record => record.id)).toEqual(catalog.map(record => record.id));
@@ -1193,12 +1482,28 @@ test.describe('Portal examples canonical catalog', () => {
 
         await expect.poll(() => requests.size).toBe(1);
         requests.get(url)();
-        await expect.poll(() => requests.size).toBe(index.length + 1);
+        await expect.poll(() => requests.size).toBe(index.length + 2);
 
         store.destroy();
         [...requests.values()].slice(1).forEach(answer => answer());
 
         await expect(loading).rejects.toBe(Neo.isDestroyed)
+    });
+
+    test('an unavailable edition leaves the canonical catalog and its original memberships usable', async () => {
+        const {store, url, index, requests} = createHeldCatalog(null);
+        try {
+            const loading = store.load();
+            await expect.poll(() => requests.size).toBe(1);
+            requests.get(url)();
+            await expect.poll(() => requests.size).toBe(index.length + 2);
+            [...requests.values()].slice(1).forEach(answer => answer());
+            const rows = await loading;
+            expect(rows).toHaveLength(rawCatalog.length);
+            expect(rows.find(record => record.id === 'finance').alsoIn).toEqual(rawCatalog.find(record => record.id === 'finance').alsoIn)
+        } finally {
+            store.destroy()
+        }
     });
 
     test('places the 12 featured Start here demonstrations first in #21140 catalog order', () => {
@@ -1344,6 +1649,7 @@ test.describe('Portal examples canonical catalog', () => {
                   dist_prod: 'https://neomjs.com/devindex/dist/production/apps/devindex/'
               };
 
+        expect(Example.belongsTo(devIndex, 'grid-table')).toBe(true);
         modes.forEach(mode => {
             list.catalogMode = mode;
             expect(list.createLink(devIndex).href, mode).toBe(devIndexUrls[mode]);
@@ -1533,15 +1839,15 @@ test.describe('Portal examples canonical catalog', () => {
         expect(crumb.layout.ntype).toBe('layout-hbox');
         expect(crumb.layout.wrap).toBe('wrap');
         expect(find.flex).toBe('1 1 180px');
-        expect(intro.vdom.cn[2].text).toBe(overview.lead);
+        expect(intro.vdom.cn[1].text).toBe(overview.lead);
 
         view.getStateProvider().setData({size: 'x-small'});
         expect(overview.compactLead).toBe(true);
-        expect(intro.vdom.cn[2].text).toBe('Grids, Gantt charts, forms and apps, each one running live in your browser.');
+        expect(intro.vdom.cn[1].text).toBe('Turn the pages of Gallery Book or explore GitHub contributors in DevIndex.');
 
         view.getStateProvider().setData({size: 'large'});
         expect(overview.compactLead).toBe(false);
-        expect(intro.vdom.cn[2].text).toBe(overview.lead)
+        expect(intro.vdom.cn[1].text).toBe(overview.lead)
     });
 
     test('pairs the Button, hosted-button and Web Desktop tiles and gives published records visitor-facing names', () => {

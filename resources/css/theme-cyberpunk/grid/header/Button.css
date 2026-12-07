@@ -1,9 +1,6 @@
 :root .neo-theme-cyberpunk { /* .neo-grid-header-button */
-    --neo-grid-header-button-background-color        : var(--neo-color-background-surface-raised);
     --neo-grid-header-button-background-color-hover  : var(--neo-color-background-surface-raised);
-    --neo-grid-header-button-background-image        : none;
     --neo-grid-header-button-border-color-hover      : var(--neo-color-border-accent);
-    --neo-grid-header-button-border-right-color      : var(--neo-color-border-default);
     --neo-grid-header-button-border-right-color-hover: var(--neo-color-border-accent);
     --neo-grid-header-button-box-shadow-hover        : 0 0 10px var(--neo-color-border-accent);
     --neo-grid-header-button-color                   : var(--neo-color-text-accent);

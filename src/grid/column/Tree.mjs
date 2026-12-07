@@ -22,8 +22,8 @@ class Tree extends ComponentColumn {
                 cls.push('show-helper-lines')
             }
 
-            // Content-sized rows wrap the label, which grid.View measures; a fixed-height row keeps the one-line ellipsis
-            if (column.wrapText && gridContainer.contentSizedRows) {
+            // Content-sized rows wrap the label, which ContentSizedRows measures; a fixed-height row keeps the one-line ellipsis
+            if (column.wrapText && (gridContainer.contentSizedRows || gridContainer.view?.rowGeometry)) {
                 cls.push('neo-wrap-text')
             }
 
@@ -36,6 +36,8 @@ class Tree extends ComponentColumn {
         defaults: {
             module: TreeComponent
         },
+        /** @member {Boolean} hideable=false */
+        hideable: false,
         /**
          * @member {Boolean} showHelperLines_=true
          * @reactive
@@ -55,13 +57,7 @@ class Tree extends ComponentColumn {
      */
     afterSetShowHelperLines(value, oldValue) {
         if (oldValue !== undefined) {
-            let me            = this,
-                gridContainer = me.parent,
-                body          = gridContainer?.body;
-
-            if (body) {
-                body.createViewData(false, true)
-            }
+            this.parent?.repaintCells()
         }
     }
 

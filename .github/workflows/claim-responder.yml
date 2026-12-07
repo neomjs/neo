@@ -1,16 +1,17 @@
-# Answers claims on curated issues (`good first issue`, `help wanted`) and self-filed claims by outside authors on
-# their own uncurated, unassigned issues because no maintainer is online around the clock:
+# Answers claims on curated issues (`good first issue`, `help wanted`) and acknowledges offers from outside reporters
+# whose issues await maintainer triage:
 #
-# - `issues` (`opened`): assigns an outside author whose new uncurated, unassigned issue body states a claim, and posts
-#   one confirmation reply noting that a maintainer triages the labels. Non-claim issue bodies get nothing.
+# - `issues` (`opened`): thanks an outside reporter who offers to fix their uncurated issue and asks them to wait for
+#   maintainer triage and assignment. Non-claim issue bodies get nothing.
 # - `issue_comment` (`created`): assigns first-in-line outside claimants under their standing cap (clearing any lapsed
-#   >3-day silent outside assignee) or an outside author claiming their own unassigned uncurated issue, names holders
-#   on held curated issues, and offers rotated alternatives. An unrecognized outside comment gets one claiming hint per
+#   >3-day silent outside assignee), names holders on held curated issues, and offers rotated alternatives. An offer
+#   from the reporter on their own uncurated issue gets the same triage acknowledgment as an offer at opening.
+#   An unrecognized outside comment gets one claiming hint per
 #   account on an unclaimed curated issue; a hint never reserves it. Because `isClaim` cannot run inside `if:`, the
 #   `issue_comment` `if:` gate starts a job on any comment an outside author posts on an issue they filed (claim or not),
 #   and the script exits early with no API writes when the comment is not a claim.
 # - `pull_request_target` (`opened`, `reopened`, `edited`, `closed`): requests assignment for outside authors targeting
-#   unclaimed curated issues or their own unassigned uncurated issue (attaching authors GitHub permits — issue
+#   unclaimed curated issues (attaching authors GitHub permits — issue
 #   commenters or the issue author — without fabricating issue comments), posts neutral overlap or residual-scope
 #   notices on held or already-completed curated issues, reconciles bot-created PR assignments safely when curated
 #   targets are removed, posts one deduplicated release notice on open curated issues when an unmerged PR closes at or
@@ -237,16 +238,12 @@ jobs:
               const readClaimLimit = async login => {
                 let claimLimit = 1;
                 try {
-                  const {claimLimit: limitForStanding} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
-                  if (typeof limitForStanding !== 'function') throw new Error('claim limit export unavailable');
-                  const {data} = await github.rest.search.issuesAndPullRequests({
-                    q: `org:neomjs is:public is:pr is:merged author:${login}`,
-                    per_page: 1
-                  });
-                  if (!data || data.incomplete_results !== false || !Number.isSafeInteger(data.total_count) || data.total_count < 0) {
-                    throw new Error('merged pull request count is incomplete or invalid')
+                  const {claimLimit: limitForStanding, resolveOrgMergedPrCount} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
+                  if (typeof limitForStanding !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
+                    throw new Error('claim limit export unavailable')
                   }
-                  const resolved = limitForStanding(data.total_count);
+                  const {count}  = await resolveOrgMergedPrCount({github, login, logger: core, owner, requireExplicitComplete: true});
+                  const resolved = limitForStanding(count);
                   if (![1, 2].includes(resolved)) throw new Error('claim limit is invalid');
                   claimLimit = resolved
                 } catch (error) {
@@ -431,8 +428,9 @@ jobs:
                 }
               }
 
+              const curatedAdditions = added.filter(issueNumber => curatedLabel(stateByIssue.get(issueNumber).issue));
               let additions = null;
-              if (added.length > 0) {
+              if (curatedAdditions.length > 0) {
                 const removedSet = new Set(removals.map(entry => entry.issueNumber));
                 const [claimLimit, prComments, assignedIssues] = await Promise.all([
                   readClaimLimit(pullRequest.user.login),
@@ -462,13 +460,9 @@ jobs:
 
               const {claimLimit, heldByAuthor, prComments} = additions;
 
-              for (const issueNumber of added) {
-                const state        = stateByIssue.get(issueNumber);
-                const label        = curatedLabel(state.issue);
-                const ownUncurated = !label && isOwnUncuratedIssue(state.issue, pullRequest.user);
-                if (!label && !ownUncurated) continue;
-
-                const candidates = label ? await findCandidates(label) : [];
+              for (const issueNumber of curatedAdditions) {
+                const state      = stateByIssue.get(issueNumber);
+                const candidates = await findCandidates(curatedLabel(state.issue));
                 const decision   = decidePullRequestTarget({
                   candidates,
                   claimLimit,
@@ -500,7 +494,7 @@ jobs:
                     );
 
                     if (assigned) {
-                      if (label && !heldByAuthor.includes(state.issue.number)) {
+                      if (!heldByAuthor.includes(state.issue.number)) {
                         heldByAuthor.push(state.issue.number)
                       }
                       if (decision.unassign?.length > 0) {
@@ -553,29 +547,26 @@ jobs:
                 }
               }
 
-              let welcomeBack = false;
+              let welcomeBack = eventIssue.author_association === 'CONTRIBUTOR';
               try {
-                const {standing} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
-                if (typeof standing !== 'function') throw new Error('standing export unavailable');
-                const {data} = await github.rest.search.issuesAndPullRequests({
-                  q       : `org:neomjs is:public is:pr is:merged author:${eventIssue.user.login}`,
-                  per_page: 1
-                });
-                if (!data || data.incomplete_results !== false || !Number.isSafeInteger(data.total_count) || data.total_count < 0) {
-                  throw new Error('merged pull request count is incomplete or invalid')
+                const {resolveOrgMergedPrCount, standing} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
+                if (typeof standing !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
+                  throw new Error('standing export unavailable')
                 }
-                welcomeBack = standing(data.total_count).rung !== null
+                const {count} = await resolveOrgMergedPrCount({github, login: eventIssue.user.login, logger: core, owner, requireExplicitComplete: true});
+                welcomeBack = standing(count).rung !== null
               } catch (error) {
-                core.warning(`Could not resolve contributor standing; using first-time greeting: ${error.message}`)
+                core.warning(`Could not resolve contributor standing; using ${welcomeBack ? 'repository contributor' : 'first-time'} greeting: ${error.message}`)
               }
 
-              const state    = await loadTargetState(eventIssue.number, {includeClosedPrs: false});
+              const [{data: issue}, comments] = await Promise.all([
+                github.rest.issues.get({owner, repo, issue_number: eventIssue.number}),
+                github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: eventIssue.number, per_page: 100})
+              ]);
               const decision = decideIssueClaim({
-                comments        : state.comments,
-                events          : state.events,
-                issue           : state.issue,
-                openPullRequests: state.openPullRequests,
-                repoUrl         : `https://github.com/${owner}/${repo}`,
+                comments,
+                issue,
+                repoUrl: `https://github.com/${owner}/${repo}`,
                 welcomeBack
               });
 
@@ -584,31 +575,8 @@ jobs:
                 return
               }
 
-              let body = decision.body;
-
-              if (decision.assign) {
-                try {
-                  const {data: updated} = await github.rest.issues.addAssignees({
-                    assignees   : [state.issue.user.login],
-                    issue_number: state.issue.number,
-                    owner,
-                    repo
-                  });
-                  const assigned = (updated?.assignees || []).some(
-                    assignee => String(assignee.login).toLowerCase() === String(state.issue.user.login).toLowerCase()
-                  );
-                  if (assigned && decision.assignedBody) {
-                    body = decision.assignedBody
-                  } else {
-                    core.warning(`GitHub did not attach ${state.issue.user.login} as assignee; posting fallback reply.`)
-                  }
-                } catch (error) {
-                  core.warning(`Could not auto-assign ${state.issue.user.login}: ${error.message}`)
-                }
-              }
-
-              await github.rest.issues.createComment({owner, repo, issue_number: state.issue.number, body});
-              core.info(`Replied to ${state.issue.user.login} on opened issue #${state.issue.number}.`);
+              await github.rest.issues.createComment({owner, repo, issue_number: issue.number, body: decision.body});
+              core.info(`Acknowledged ${issue.user.login}'s offer on #${issue.number} pending maintainer triage.`);
               return
             }
 
@@ -735,23 +703,19 @@ jobs:
               }
             }
 
-            // Count the contributor's public merged PRs once. Failure leaves the existing one-claim rule and the
-            // first-time greeting in force.
-            let claimLimit = 1, welcomeBack = false;
+            // Count the contributor's public merged PRs once. Failure leaves the existing one-claim rule and
+            // falls back to `author_association === 'CONTRIBUTOR'` for the greeting.
+            let claimLimit = 1, welcomeBack = comment.author_association === 'CONTRIBUTOR';
             try {
-              const {claimLimit: limitForStanding, standing} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
-              if (typeof limitForStanding !== 'function' || typeof standing !== 'function') throw new Error('claim limit export unavailable');
-              const {data} = await github.rest.search.issuesAndPullRequests({
-                q: `org:neomjs is:public is:pr is:merged author:${comment.user.login}`,
-                per_page: 1
-              });
-              if (!data || data.incomplete_results !== false || !Number.isSafeInteger(data.total_count) || data.total_count < 0) {
-                throw new Error('merged pull request count is incomplete or invalid')
+              const {claimLimit: limitForStanding, resolveOrgMergedPrCount, standing} = await import(`${process.env.GITHUB_WORKSPACE}/buildScripts/util/contributorStanding.mjs`);
+              if (typeof limitForStanding !== 'function' || typeof standing !== 'function' || typeof resolveOrgMergedPrCount !== 'function') {
+                throw new Error('claim limit export unavailable')
               }
-              const resolved = limitForStanding(data.total_count);
+              const {count}  = await resolveOrgMergedPrCount({github, login: comment.user.login, logger: core, owner, requireExplicitComplete: true});
+              const resolved = limitForStanding(count);
               if (![1, 2].includes(resolved)) throw new Error('claim limit is invalid');
               claimLimit  = resolved;
-              welcomeBack = standing(data.total_count).rung !== null
+              welcomeBack = standing(count).rung !== null
             } catch (error) {
               core.warning(`Could not resolve contributor standing; using one-claim limit: ${error.message}`)
             }

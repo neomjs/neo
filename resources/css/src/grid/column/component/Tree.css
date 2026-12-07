@@ -23,6 +23,10 @@
             content: var(--neo-tree-toggle-icon-collapsed);
         }
 
+        &:dir(rtl).is-collapsed::before {
+            transform: scaleX(-1);
+        }
+
         &.is-expanded::before {
             content: var(--neo-tree-toggle-icon-expanded);
         }

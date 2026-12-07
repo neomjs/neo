@@ -72,6 +72,12 @@ class TaskStore extends TreeStore {
      * @private
      */
     #rollupListeners = null
+    /**
+     * True while a silent {@link #splice} runs so leaf-state syncing suppresses recordChange emissions.
+     * @member {Boolean} #silentSplice=false
+     * @private
+     */
+    #silentSplice = false
 
     /**
      * @summary Recomputes the plan when the opt-in policy is enabled.
@@ -100,9 +106,9 @@ class TaskStore extends TreeStore {
     /**
      * @summary Reads canonical structural leaves, including those under collapsed or filtered phases.
      * @returns {Object[]}
-     * @private
+     * @protected
      */
-    #getBookingRecords() {
+    getBookingRecords() {
         let result = [],
             walk   = children => {
                 for (let record of children) {
@@ -134,7 +140,7 @@ class TaskStore extends TreeStore {
             delete config.className;
             config.module = this.model.constructor;
             view = this.#bookingStore = Neo.create(Events, {
-                data: this.#getBookingRecords(), keyProperty: this.getKeyProperty(), model: config, sorters: []
+                data: this.getBookingRecords(), keyProperty: this.getKeyProperty(), model: config, sorters: []
             });
             if (!this.#bookingListeners) {
                 this.#bookingListeners = {recordChange: this.onBookingRecordChange, rowsChange: this.onBookingRowsChange,
@@ -198,7 +204,7 @@ class TaskStore extends TreeStore {
         let view = this.#bookingStore;
         if (!view || view.isDestroyed) return;
 
-        let records = this.#getBookingRecords(),
+        let records = this.getBookingRecords(),
             next    = new Map(records.map(record => [this.getKey(record), record])),
             current = (view.allItems || view).items,
             removed = current.filter(record => next.get(this.getKey(record)) !== record),
@@ -312,7 +318,7 @@ class TaskStore extends TreeStore {
      */
     planParentRollup(record, pending=new Map(), cache=new Map()) {
         if (!this.isDerivedParent(record)) return null;
-        let total    = this.#summary(record, cache, pending),
+        let total    = this.summary(record, cache, pending),
             changes  = {},
             previous = {},
             values   = {percentDone: total.weight ? total.completed / total.weight : 0};
@@ -350,7 +356,7 @@ class TaskStore extends TreeStore {
             }
         }
         // A subtree enters the cache after its children, giving every receipt its dependency order.
-        for (let record of affected || this.getChildren()) this.#summary(record, cache, pending);
+        for (let record of affected || this.getChildren()) this.summary(record, cache, pending);
         for (let record of cache.keys()) {
             if (affected && !affected.has(record)) continue;
             let receipt = this.planParentRollup(record, pending, cache);
@@ -383,9 +389,20 @@ class TaskStore extends TreeStore {
      * @returns {Object} An object containing the addedItems & removedItems arrays
      */
     splice(index, removeCountOrToRemoveArray, toAddArray, silent=false) {
-        let version = this.#bookingMutationVersion,
-            result  = super.splice(index, removeCountOrToRemoveArray, toAddArray, silent);
-        if (version === this.#bookingMutationVersion) this.onBookingMutation(silent);
+        let me      = this,
+            version = me.#bookingMutationVersion,
+            prev    = me.#silentSplice,
+            result;
+
+        me.#silentSplice = Boolean(silent);
+
+        try {
+            result = super.splice(index, removeCountOrToRemoveArray, toAddArray, silent)
+        } finally {
+            me.#silentSplice = prev
+        }
+
+        if (version === me.#bookingMutationVersion) me.onBookingMutation(silent);
         return result
     }
 
@@ -395,16 +412,16 @@ class TaskStore extends TreeStore {
      * @param {Map}    cache   Subtree summaries computed so far, by record
      * @param {Map}    pending Staged field values by record, which win over a record's own
      * @returns {Object} Envelope and weighted completion.
-     * @private
+     * @protected
      */
-    #summary(record, cache, pending) {
+    summary(record, cache, pending) {
         if (cache.has(record)) return cache.get(record);
         let children = this.getChildren(this.getKey(record)),
             result;
         if (children.length) {
             result = {start: Infinity, end: -Infinity, weight: 0, completed: 0};
             for (let child of children) {
-                let part = this.#summary(child, cache, pending);
+                let part = this.summary(child, cache, pending);
                 result.start = Math.min(result.start, part.start);
                 result.end = Math.max(result.end, part.end);
                 result.weight += part.weight;
@@ -434,6 +451,41 @@ class TaskStore extends TreeStore {
         this.#rollupListeners = this.rollupParents ? {recordChange: this.onRollupRecordChange,
             mutate: this.onRollupMutation, load: this.onRollupMutation, scope: this} : null;
         if (this.#rollupListeners) this.on(this.#rollupListeners)
+    }
+
+    /**
+     * @summary Keeps each structurally affected Gantt parent's `isLeaf` synchronized with its children.
+     * @description Unlike filesystem folders in {@link Neo.data.TreeStore}, a Gantt task is a summary bar only
+     * while it holds subtasks; when its last child leaves, `isLeaf` resets to `true` and notifies observers.
+     * @param {String|Number} parentId The parent node key, or `'root'`.
+     * @protected
+     */
+    updateSiblingStats(parentId) {
+        super.updateSiblingStats(parentId);
+
+        if (parentId !== 'root') {
+            let me     = this,
+                parent = me.getRow(parentId);
+
+            if (parent) {
+                let nextLeaf = me.getChildCount(parentId) === 0;
+
+                if (parent.isLeaf !== nextLeaf) {
+                    let oldValue = parent.isLeaf;
+
+                    if (parent.isRecord) {
+                        parent.setSilent({isLeaf: nextLeaf});
+                        !me.#silentSplice && me.onRecordChange({
+                            fields: [{name: 'isLeaf', oldValue, value: nextLeaf}],
+                            model : me.model,
+                            record: parent
+                        })
+                    } else {
+                        parent.isLeaf = nextLeaf
+                    }
+                }
+            }
+        }
     }
 
     /**

@@ -3,6 +3,7 @@ import CheckBox      from '../../../src/form/field/CheckBox.mjs';
 import Component     from '../../../src/component/Base.mjs';
 import Container     from '../../../src/container/Base.mjs';
 import GridContainer from '../../../src/grid/Container.mjs';
+import HeaderMenu    from './HeaderMenu.mjs';
 import MainStore     from './MainStore.mjs';
 import Viewport      from '../../../src/container/Viewport.mjs';
 
@@ -92,6 +93,7 @@ class MainContainer extends Viewport {
             module          : GridContainer,
             cls             : ['issues-grid'],
             columnMenu      : true,
+            headerMenu      : {module: HeaderMenu, actions: {columns: {weight: 5}}},
             contentSizedRows: true,
             flex            : 1,
             reference       : 'grid',
@@ -109,6 +111,15 @@ class MainContainer extends Viewport {
                 {dataField: 'state',   locked: 'end',   text: 'State',   width: 124, renderer: chipRenderer('state')}
             ]
         }]
+    }
+
+    /**
+     * @summary Restores columns only in the invoking Issues grid.
+     * @param {Object} context
+     * @param {Neo.grid.Container} context.grid
+     */
+    showAllIssueColumns({grid}) {
+        grid.columns.items.forEach(column => {if (column.hidden) column.hidden = false})
     }
 
     /**

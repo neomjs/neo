@@ -44,9 +44,9 @@
     }
 
     ul.tag-list {
-        display     : inline-block;
-        list-style  : none!important;
-        padding-left: 0!important;
+        display          : inline-block;
+        list-style       : none!important;
+        padding-inline-start: 0!important;
 
         li {
             display: inline-block!important;
@@ -54,7 +54,8 @@
     }
 
     .article-meta {
-        display    : block;
+        align-items: center;
+        display    : flex;
         font-weight: 300;
         position   : relative;
 
@@ -69,7 +70,8 @@
         .info {
             display       : inline-block;
             line-height   : 1rem;
-            margin        : 0 1.5rem 0 .3rem;
+            margin-block  : 0;
+            margin-inline : .3rem 1.5rem;
             vertical-align: middle;
 
             .author {
@@ -138,7 +140,7 @@
     }
 
     .pull-xs-right {
-        float: right!important;
+        margin-inline-start: auto;
     }
 
     .btn-sm, .btn-group-sm>.btn {
@@ -148,10 +150,8 @@
     }
 
     .container {
-        margin-left  : auto;
-        margin-right : auto;
-        padding-left : 15px;
-        padding-right: 15px;
+        margin-inline : auto;
+        padding-inline: 15px;
     }
 
     .logo-font {
@@ -160,15 +160,15 @@
     }
 
     .tag-default {
-        background-color: #818a91;
-        color           : #fff!important;
-        display         : inline-block;
-        font-size       : .8rem;
-        margin-bottom   : .2rem;
-        margin-right    : 3px;
-        padding-bottom  : .1rem;
-        padding-top     : .1rem;
-        white-space     : nowrap;
+        background-color : #818a91;
+        color            : #fff!important;
+        display          : inline-block;
+        font-size        : .8rem;
+        margin-bottom    : .2rem;
+        margin-inline-end: 3px;
+        padding-bottom   : .1rem;
+        padding-top      : .1rem;
+        white-space      : nowrap;
 
         &.tag-outline {
             background: 0 0!important;
@@ -178,8 +178,7 @@
      }
 
     .tag-pill {
-        border-radius: 10rem;
-        padding-left : .6em;
-        padding-right: .6em;
+        border-radius : 10rem;
+        padding-inline: .6em;
     }
 }

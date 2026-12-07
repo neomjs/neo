@@ -71,10 +71,10 @@ class MainContainerController extends Controller {
             top        = winData?.screenTop ?? 0;
 
         await Neo.Main.windowOpen({
-            url           : '../multiWindow2/index.html',
+            url           : `../multiWindow2/index.html?ownerWindowId=${encodeURIComponent(windowId)}`,
             windowFeatures: `height=${height},left=${left},top=${top},width=${width}`,
             windowId,
-            windowName    : 'NeoStateProviderMultiWindow2'
+            windowName    : `NeoStateProviderMultiWindow2_${windowId}`
         })
     }
 }

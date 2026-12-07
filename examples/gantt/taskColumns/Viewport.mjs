@@ -1,3 +1,4 @@
+import AddColumnButton from '../../../src/gantt/AddColumnButton.mjs';
 import DependencyStore from '../../../src/gantt/DependencyStore.mjs';
 import Gantt           from '../../../src/gantt/Container.mjs';
 import Label           from '../../../src/component/Label.mjs';
@@ -97,23 +98,30 @@ class TaskColumnsViewport extends Viewport {
                 {module: Label, cls: ['tc-title'],    text: 'Festival production plan'},
                 {module: Label, cls: ['tc-subtitle'], text: 'Ten weeks · five phases · progress on 17 May · UTC'},
                 '->',
+                {module: AddColumnButton, gantt: 'gantt', reference: 'add-column-button'},
                 {module: ThemeSwitcher}
             ]
         }, {
             module         : Gantt,
             reference      : 'gantt',
             flex           : 1,
+            headerMenu     : true,
             rowHeight      : 36,
             store          : {module: TaskStore,       model: TaskModel, data: this.buildTasks()},
             dependencyStore: {module: DependencyStore, data: this.buildDependencies()},
+            // The toolbar's Add column menu adds the start column, in the table's own format
+            addableColumns  : {
+                endDate    : null,
+                percentDone: null,
+                startDate  : {dataField: 'startDate', text: 'Start', width: 68, ...NUMBER, renderer: 'up.startRenderer'}
+            },
             taskColumns    : [
                 // The narrow columns go without a column menu, whose trigger takes 30 px, and with a compact header
                 {dataField: 'outline',     text: '#',      width: 44,  ...NUMBER},
                 {dataField: 'title',       text: 'Task',   width: 208, type: 'tree'},
                 {dataField: 'owner',       text: 'Owner',  width: 144, renderer: 'up.ownerRenderer'},
-                {dataField: 'startDate',   text: 'Start',  width: 68,  ...NUMBER, renderer: 'up.startRenderer'},
                 {dataField: 'endDate',     text: 'Finish', width: 68,  ...NUMBER, renderer: 'up.finishRenderer'},
-                {dataField: 'days',        text: 'Days',   width: 66,  ...NUMBER},
+                {dataField: 'days',       text: 'Days',   width: 66,  ...NUMBER},
                 {dataField: 'percentDone', text: 'Done',   width: 112, renderer: 'up.doneRenderer'}
             ],
             responsiveLockPolicy: {breakpoints: [

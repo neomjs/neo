@@ -125,7 +125,7 @@ Neo.mjs thrives on community engagement. One of the most impactful ways to contr
 
 | You … | Do this | What happens next |
 |---|---|---|
-| found a bug | open a [bug report](https://github.com/neomjs/neo/issues/new/choose) (the issue chooser's first entry) | a maintainer answers and labels it. If you want to fix it yourself, say so in the report |
+| found a bug | open a [bug report](https://github.com/neomjs/neo/issues/new/choose) (the issue chooser's first entry) | a maintainer reviews the report. If you'd like to fix it, say so and wait for assignment |
 | have an idea for a feature | start a Discussion in [Ideas](https://github.com/neomjs/neo/discussions/categories/ideas) | maintainers and contributors shape it there; an idea that has settled becomes a ticket |
 | want to join a design conversation | comment on an open Discussion in [Ideas](https://github.com/neomjs/neo/discussions/categories/ideas) | nothing to ask for: design threads are open to everyone |
 | have a question | ask in [Q&A](https://github.com/neomjs/neo/discussions/categories/q-a) | |
@@ -148,22 +148,24 @@ independently: this one as the `neo.mjs` npm package, the Brain as container ima
    Maintainers could resolve these themselves. We leave them open because contributing is the fastest way to get to know
    the engine, so read `help wanted` as "help accepted".
    Good first issue means the ticket holds everything you need to finish it;
-   it is no promise that the work is small. An unassigned issue in the roadmap's milestone works the same way.
+   it is no promise that the work is small. You can also ask to work on an unassigned issue in the roadmap's milestone.
 
    **The listed issues are already claimed, or nothing fits?** Ask in <a href="https://github.com/neomjs/neo/discussions/categories/q-a">Q&A</a>.
    Tell us which example you tried and what area you would like to work on, so we can help you find an existing Engine issue.
 2. Every pull request needs an issue. For a bug without an existing ticket, open a bug report as described above;
-   that report is the issue for your fix. If you want to fix it yourself, say so in the report.
+   that report is the issue for your fix. If you want to fix it yourself, say so in the report or in a comment.
+   Wait for a maintainer to validate the report, confirm the scope, and assign it to you before starting work or
+   opening a pull request.
    For a new idea, start a Discussion in [Ideas](https://github.com/neomjs/neo/discussions/categories/ideas) first;
-   once it has settled and becomes a ticket, a pull request can implement it.
+   once it has settled and becomes a ticket, follow the claim process below.
    We will do our best to reply to new tickets within 7d max. In case we don't, feel free to bump the ticket.
-3. **Claim before you start.** To work on an existing ticket, comment there. An automatic reply tells you whether you
-   are first in line. On curated issues (`good first issue` and `help wanted`), the bot assigns the first eligible
-   claimant. You can hold one open curated claim in this repository, or two once you have five merged pull requests
-   across the public `neomjs` repositories. If your claim was declined, comment `/claim` here again once the
+3. **Claim before you start.** To work on an existing ticket, comment there. On curated issues (`good first issue`
+   and `help wanted`), the bot assigns the first eligible claimant and replies. On other issues, wait for a maintainer
+   to confirm the scope and assign you. You can hold one open curated claim in this repository, or two once you have
+   five merged pull requests across the public `neomjs` repositories. If your claim was declined, comment `/claim` here again once the
    issue or one of your slots becomes free. The bot checks the current holders before assigning it. A
-   maintainer can unassign and release a claim from an account that sprays them. You can open a PR without a claim,
-   but we merge the first approve-worthy PR for a ticket, so if someone else holds it or gets there first, your work
+   maintainer can unassign and release a claim from an account that sprays them. On curated issues, we merge the
+   first approve-worthy PR, so if someone else holds the issue or gets there first, your work
    may not land. A claim is what protects your time.
    To keep the project moving, a claim lasts 3 days, and any comment you leave on the ticket starts the 3 days again.
    After 3 days without a word from you, the ticket may go to another contributor. If your plans change, comment
@@ -195,6 +197,35 @@ independently: this one as the `neo.mjs` npm package, the Brain as container ima
     1. It is simply impossible to verify if contributed code is self-written.
     2. Adding new npm packages => dependencies / devDependencies is fine, in case there are no licensing conflicts.
 7. Refer to the <a href="learn/guides/fundamentals/CodebaseOverview.md">codebase overview</a> to understand how our repository is structured.
+
+#### Help with your pull request
+
+You can ask for help in a PR comment or use the optional, unchecked box in the PR template to invite an offer.
+If a maintainer proposes a specific edit, reply on the PR to agree to that scope before they start. When changes are
+requested, the reviewer will give you an actionable list and you normally make the first revision. You can ask
+for help sooner, decline an offer, or withdraw your agreement at any time. We'll ask again if the scope changes.
+
+**Your first contribution.** If you've never had a PR merged in a public `neomjs` repository and your Engine PR
+contains substantive work, a maintainer may finish a specific repair after you've had 24 hours to act. That time
+starts when we post feedback on your PR that explains the fix and gives you a next step. Time waiting for our
+review, CI, or integration is excluded. We check that the repair still applies to the current branch. If you
+reply that you're working on it, have an open question on the PR or an agreed return date, or ask to finish it
+yourself, we'll leave the work with you. Decisions about what the change should do stay with you. The maintainer
+posts what changed and how it was checked, and a different maintainer reviews the updated branch before merge.
+If your draft is otherwise ready for approval, a maintainer may mark it ready.
+
+**Getting back to work after a maintainer update.** For a first contribution, we handle integrating changes from
+`dev` and coordinate CI and review. For later contributions, we'll handle mechanical updates where we can and ask
+you to rebase at most once for changes we've merged. When we update your PR branch, we keep your commits. On the
+local branch that tracks it, use `git pull --ff-only`. If Git reports that your branches diverged, keep your local
+work and ask us to help reconcile it. We'll ask you when resolving a conflict needs a decision about your change.
+
+**Dates and credit.** If other work depends on a next step you can take, we'll name what is waiting and give you
+a date and time zone at least three working days after the latest feedback that adds an action. The same waits
+are excluded. This is separate from claim expiry. We'll post the next decision when the date arrives. We preserve
+your commits and the credit from merging your original PR. If your issue has already been fixed and your PR still
+contains useful work, we'll first offer to link the original PR to a more focused issue. Reply if you'd like to
+continue there. Any content edits follow the same agreement and first-contribution rules above.
 
 #### Your standing
 

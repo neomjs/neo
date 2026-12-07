@@ -225,11 +225,11 @@ test.describe('Portal pathname routing (un-mocked spaRoot + SharedWorker, Neural
         })
     });
 
-    test('canonicalizes /apps/portal/ and /apps/portal/index.html#/examples/grid via 307 + hash upgrade, reloads depth-4 routes, and separates all 21 /examples/<group> routes from /examples/tree/', async ({page, neuralLink}) => {
+    test('canonicalizes /apps/portal/ and /apps/portal/index.html#/examples/grid via 307 + hash upgrade, reloads depth-4 routes, and separates catalog routes from /examples/tree/', async ({page, neuralLink}) => {
         await page.setViewportSize({width: 1440, height: 900});
 
-        // HTTP-level check across all 21 group routes vs standalone /examples/tree/ directory listing
-        expect(GROUP_ROUTES).toHaveLength(21);
+        // The edition page is an app route alongside the original catalog groups.
+        expect(GROUP_ROUTES).toContain('/examples/new-in-preview-01');
         for (const groupRoute of GROUP_ROUTES) {
             const response = await page.request.get(groupRoute, {maxRedirects: 0});
             expect(response.status(), groupRoute).toBe(200);

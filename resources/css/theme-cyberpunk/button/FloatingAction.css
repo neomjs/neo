@@ -1,11 +1,10 @@
 :root .neo-theme-cyberpunk { /* .neo-floating-action-button */
-    --neo-floating-action-button-background-color          : var(--neo-color-background-accent);
     --neo-floating-action-button-background-color-active   : var(--neo-color-background-surface-raised);
-    --neo-floating-action-button-background-color-hover    : #fff;
+    --neo-floating-action-button-background-color-hover    : var(--neo-color-background-accent-hover);
     --neo-floating-action-button-border-radius             : 0;
     --neo-floating-action-button-box-shadow                : 0 0 12px var(--neo-color-border-accent);
     --neo-floating-action-button-box-shadow-hover          : 0 0 20px var(--neo-color-border-accent);
-    --neo-floating-action-button-color                     : #000;
+    --neo-floating-action-button-color                     : var(--neo-color-text-on-accent);
     --neo-floating-action-button-font-size                 : 1rem;
     --neo-floating-action-button-font-weight               : 600;
     --neo-floating-action-button-gap                       : 12px;

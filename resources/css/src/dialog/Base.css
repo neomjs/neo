@@ -18,13 +18,10 @@
 }
 
 .neo-dialog-modal-mask {
-    position         : fixed;
-    top              : 0;
-    left             : 0;
-    bottom           : 0;
-    right            : 0;
     background-color : var(--neo-dialog-modal-mask-background-color);
     backdrop-filter  : blur(1px);
+    inset            : 0;
+    position         : fixed;
     z-index          : 1000;
 }
 
@@ -119,30 +116,32 @@
         }
 
         .neo-footer-toolbar {
-            border    : none;
-            border-top: 1px solid var(--neo-dialog-border-color);
-            padding   : var(--neo-dialog-footer-padding);
+            --neo-toolbar-gap: 0;
+            border           : none;
+            border-top       : 1px solid var(--neo-dialog-border-color);
+            padding          : var(--neo-dialog-footer-padding);
 
             .neo-button {
-                border-radius: var(--neo-dialog-footer-button-border-radius);
-                height       : var(--neo-dialog-footer-button-height);
-                margin-left  : var(--neo-dialog-footer-button-margin-left);
+                border-radius      : var(--neo-dialog-footer-button-border-radius);
+                height             : var(--neo-dialog-footer-button-height);
+                margin-inline-start: var(--neo-dialog-footer-button-margin-left);
 
                 /* The first action starts at the footer's padding, in line with the body's fields */
                 &:first-child {
-                    margin-left: 0;
+                    margin-inline-start: 0;
                 }
             }
         }
 
         .neo-header-toolbar {
-            border       : none;
-            border-bottom: 1px solid var(--neo-dialog-border-color);
+            --neo-toolbar-gap: 0;
+            border           : none;
+            border-bottom    : 1px solid var(--neo-dialog-border-color);
 
             .neo-button {
-                border      : 0;
-                margin-right: 0.3em;
-                padding     : 0;
+                border          : 0;
+                margin-inline-end: 0.3em;
+                padding         : 0;
 
                 /* Header hover also applies to themes that opt into the content-sized controls. */
                 &:hover:not(.neo-disabled) {
@@ -154,7 +153,7 @@
                 }
 
                 &:last-child {
-                    margin-right: 0;
+                    margin-inline-end: 0;
                 }
             }
 
@@ -179,10 +178,9 @@
                 overflow      : hidden;
                 pointer-events: none;
                 text-overflow : ellipsis;
-                user-drag     : none; /* not supported yet */
-                user-select   : none;
-
                 -webkit-user-drag: none;
+                user-drag        : none; /* not supported yet */
+                user-select      : none;
             }
 
             &.neo-draggable {
@@ -196,8 +194,12 @@
 
 /* A focusable, but zero-sized element used to grab and redirect focus in focus-trapped modals */
 .neo-focus-trap {
-    clip    : rect(0, 0, 0, 0);
-    position: absolute;
+    clip-path  : inset(50%);
+    height     : 1px;
+    overflow   : hidden;
+    position   : absolute;
+    white-space: nowrap;
+    width      : 1px;
 }
 
 /* Only an explicit header height selects the flat treatment. The enabled hover rule and important

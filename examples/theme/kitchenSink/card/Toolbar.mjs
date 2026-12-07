@@ -16,6 +16,16 @@ class ToolbarCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Toolbar',
         /**
+         * @member {String} category='Actions'
+         * @reactive
+         */
+        category: 'Actions',
+        /**
+         * @member {String} docsClass='Neo.toolbar.Base'
+         * @reactive
+         */
+        docsClass: 'Neo.toolbar.Base',
+        /**
          * @member {Object} items
          * @reactive
          */
@@ -32,7 +42,12 @@ class ToolbarCard extends Card {
                     {module: Button, text: 'Publish', ui: 'primary'}
                 ]
             }]}
-        }
+        },
+        /**
+         * @member {String} workbenchUrl='../../toolbar/application/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../toolbar/application/index.html'
     }
 }
 

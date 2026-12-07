@@ -1,0 +1,4 @@
+/* The page is ruled, never striped: every row sits on the same paper. */
+:where(.neo-theme-clio-light, .neo-theme-clio-dark) {
+    --neo-grid-container-cell-background-color-even: var(--neo-color-background-surface);
+}

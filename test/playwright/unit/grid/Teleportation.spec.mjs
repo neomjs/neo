@@ -26,6 +26,24 @@ import VdomHelper         from '../../../../src/vdom/Helper.mjs';
 test.describe('Grid Teleportation & VDOM Deltas', () => {
     let grid, store;
 
+    /**
+     * Polls until the grid view, body, rows, and row button components have no pending or in-flight VDOM updates.
+     */
+    /**
+     * Polls until the grid view, body, and rows have no pending or in-flight VDOM updates.
+     */
+    const waitForGridVdomSettled = () => expect.poll(() => {
+        if (!grid || grid.isDestroyed) {
+            return true;
+        }
+        const {body, view} = grid;
+
+        if (view?.isVdomUpdating || view?.needsVdomUpdate || body?.isVdomUpdating || body?.needsVdomUpdate) {
+            return false;
+        }
+        return (body?.items || []).every(row => !row.isVdomUpdating && !row.needsVdomUpdate);
+    }).toBe(true);
+
     test.beforeEach(async () => {
         // create a store with enough data to scroll
         store = Neo.create(Store, {
@@ -78,21 +96,17 @@ test.describe('Grid Teleportation & VDOM Deltas', () => {
             {dataField: 'name', width: 200, x: 50}
         ]);
 
-        grid.body.set({
-            availableHeight: 400 - 40, // height - header
-            containerWidth : 600
-        });
+        grid.body.containerWidth  = 600;
+        grid.view.availableHeight = 400 - 40; // height - header
 
-        // Wait for potential async view creation
-        await grid.timeout(50);
+        // Wait for initial layout and VDOM updates to settle
+        await waitForGridVdomSettled();
     });
 
     test.afterEach(async () => {
-        // Give pending promises a tick to settle or reject before we destroy
-        await new Promise(resolve => setTimeout(resolve, 50));
+        await waitForGridVdomSettled();
         grid?.destroy();
         store?.destroy();
-        await new Promise(resolve => setTimeout(resolve, 50));
     });
 
     /**
@@ -140,10 +154,9 @@ test.describe('Grid Teleportation & VDOM Deltas', () => {
         const originalUpdateBatch = VdomHelper.updateBatch;
         const capturedDeltas = [];
 
-        // Mock updateBatch to be async and introduce latency
+        // Mock updateBatch to be async without a fixed timer sleep
         VdomHelper.updateBatch = async function(data) {
-            // Simulate Worker Roundtrip Latency (e.g. 20ms)
-            await new Promise(resolve => setTimeout(resolve, 20));
+            await Promise.resolve();
 
             const result = originalUpdateBatch.call(this, data);
             if (result.deltas && result.deltas.length > 0) {
@@ -171,8 +184,8 @@ test.describe('Grid Teleportation & VDOM Deltas', () => {
         // Wait for the update to complete
         await updatePromise;
 
-        // Allow time for child component updates (Button VNode sync) to settle
-        await grid.timeout(50);
+        // Wait for child component updates (Button VNode sync) to settle
+        await waitForGridVdomSettled();
 
         // Restore VdomHelper
         VdomHelper.updateBatch = originalUpdateBatch;
@@ -268,10 +281,9 @@ test.describe('Grid Teleportation & VDOM Deltas', () => {
         const originalUpdateBatch = VdomHelper.updateBatch;
         const capturedDeltas = [];
 
-            // Mock updateBatch to be async and introduce latency
+            // Mock updateBatch to be async without a fixed timer sleep
             VdomHelper.updateBatch = async function(data) {
-                // Simulate Worker Roundtrip Latency (e.g. 20ms)
-                await new Promise(resolve => setTimeout(resolve, 20));
+                await Promise.resolve();
 
                 const result = originalUpdateBatch.call(this, data);
                 if (result.deltas && result.deltas.length > 0) {
@@ -281,7 +293,7 @@ test.describe('Grid Teleportation & VDOM Deltas', () => {
             };
 
             // Force frequent updates by disabling buffer
-            body.bufferRowRange = 0;
+            grid.view.bufferRowRange = 0;
 
             // 1. Initial State Check
             const vdomRoot = body.getVdomRoot();
@@ -305,8 +317,8 @@ test.describe('Grid Teleportation & VDOM Deltas', () => {
             // Wait for the updates to complete (handles the 20ms latency)
             await updatePromise;
 
-            // Allow time for child component updates to settle
-            await grid.timeout(50);
+            // Wait for child component updates to settle
+            await waitForGridVdomSettled();
 
             // Restore VdomHelper
             VdomHelper.updateBatch = originalUpdateBatch;

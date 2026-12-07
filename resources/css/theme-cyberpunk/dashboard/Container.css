@@ -1,24 +1,24 @@
 :where(.neo-theme-cyberpunk) {
-    --neo-dock-preview-accept-color      : #00d2ff;
-    --neo-dock-preview-accept-background-color : rgba(0, 210, 255, 0.20);
-    --neo-dock-preview-reject-color      : #ff4757;
-    --neo-dock-preview-reject-background-color : rgba(255, 71, 87, 0.16);
-    --neo-dock-preview-signal-color      : #00d2ff;
-    --neo-dock-preview-signal-background-color : rgba(0, 210, 255, 0.18);
+    --neo-dock-preview-accept-color                : var(--neo-color-border-accent);
+    --neo-dock-preview-accept-background-color     : color-mix(in srgb, var(--neo-color-background-accent) 20%, transparent);
+    --neo-dock-preview-reject-color                : var(--neo-color-border-danger);
+    --neo-dock-preview-reject-background-color     : color-mix(in srgb, var(--neo-color-border-danger) 16%, transparent);
+    --neo-dock-preview-signal-color                : var(--neo-color-border-accent);
+    --neo-dock-preview-signal-background-color     : color-mix(in srgb, var(--neo-color-background-accent) 18%, transparent);
 
-    --neo-dock-preview-signal-background: rgba(22, 27, 34, 0.94);
-    --neo-dock-preview-background             : rgba(13, 17, 23, 0.94);
-    --neo-dock-preview-border               : #30363d;
-    --neo-dock-arrival-outline            : rgba(0, 210, 255, 0.55);
-    --neo-dock-proxy-border-color         : color-mix(in srgb, #00d2ff 38%, #30363d);
-    --neo-dock-proxy-background         : #161b22;
-    --neo-dock-proxy-box-shadow         : #0d1117;
-    --neo-dock-proxy-color           : #c9d1d9;
+    --neo-dock-preview-signal-background           : color-mix(in srgb, var(--neo-color-background-surface-raised) 94%, transparent);
+    --neo-dock-preview-background                  : color-mix(in srgb, var(--neo-color-background-canvas) 94%, transparent);
+    --neo-dock-preview-border                      : var(--neo-color-border-default);
+    --neo-dock-arrival-outline                     : color-mix(in srgb, var(--neo-color-border-accent) 55%, transparent);
+    --neo-dock-proxy-border-color                  : var(--neo-color-border-accent);
+    --neo-dock-proxy-background                  : var(--neo-color-background-surface-raised);
+    --neo-dock-proxy-box-shadow                  : var(--neo-color-background-canvas);
+    --neo-dock-proxy-color                       : var(--neo-color-text-default);
 
-    --neo-dashboard-dock-drop-chip-box-shadow       : 0 2px 8px rgba(0, 0, 0, 0.35);
-    --neo-dashboard-dock-drop-chip-signal-box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
-    --neo-dock-drop-indicator-border-radius    : 6px;
-    --neo-dock-drop-indicator-center-border-radius : 3px;
-    --neo-dock-drop-indicator-glyph-color          : initial;
-    --neo-dock-proxy-border-radius             : 6px;
+    --neo-dashboard-dock-drop-chip-box-shadow       : 0 2px 8px color-mix(in srgb, var(--neo-color-background-canvas) 75%, transparent);
+    --neo-dashboard-dock-drop-chip-signal-box-shadow: 0 2px 10px color-mix(in srgb, var(--neo-color-background-canvas) 80%, transparent);
+    --neo-dock-drop-indicator-border-radius         : 0;
+    --neo-dock-drop-indicator-center-border-radius  : 0;
+    --neo-dock-drop-indicator-glyph-color           : initial;
+    --neo-dock-proxy-border-radius                  : 0;
 }

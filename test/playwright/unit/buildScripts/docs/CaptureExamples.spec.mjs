@@ -57,6 +57,19 @@ test('a covered record without a recipe is captured from the frame a visitor lan
     expect(selectCaptureRecipes(validateCaptureRecipes(manifest(), records), {record: 'grid-two'})).toEqual(entries)
 });
 
+test('a record with launchThemes is captured on the launch theme of each scheme, and accepted only there', () => {
+    const records = [...catalog(), {
+              id          : 'pinned-app', family: 'grid-table', image: 'pinned.jpg', urls: {devmode: 'examples/pinned/index.html'},
+              launchThemes: ['neo-theme-vega-light', 'neo-theme-vega-dark']
+          }],
+          entries = validateCaptureRecipes(manifest(), records).recipes.filter(recipe => recipe.id === 'pinned-app');
+
+    expect(entries.map(({url, variant, accepts}) => ({url, variant, accepts}))).toEqual([
+        {url: 'examples/pinned/index.html?theme=neo-theme-vega-dark',  variant: '',       accepts: ['neo-theme-vega-dark']},
+        {url: 'examples/pinned/index.html?theme=neo-theme-vega-light', variant: '-light', accepts: ['neo-theme-vega-light']}
+    ])
+});
+
 test('a landing capture opens the record\'s link as the catalog in each theme does, keeping its query and hash', () => {
     const records = [...catalog(), {id: 'grid-three', family: 'grid-table', image: 'grid-three.jpg', urls: {devmode: 'examples/grid/three/index.html?rows=50&theme=neo-theme-neo-light#/start'}}],
         urls      = validateCaptureRecipes(manifest(), records).recipes.filter(recipe => recipe.id === 'grid-three').map(recipe => recipe.url);

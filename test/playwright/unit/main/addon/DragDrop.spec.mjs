@@ -1398,6 +1398,7 @@ test.describe('Neo.main.addon.DragDrop — the Pointer sensor surface', () => {
 
     test('setDragProxyElement syncs a mid-gesture mounted proxy to the latest clamped pointer coordinates (#22153)', () => {
         const
+            frames       = [],
             originalSend = DomEvents.sendMessageToApp,
             proxyEl      = {
                 getBoundingClientRect: () => ({height: 360, width: 200}),
@@ -1414,6 +1415,7 @@ test.describe('Neo.main.addon.DragDrop — the Pointer sensor surface', () => {
                 dragProxyRect         : {height: 360, left: 100, top: 80, width: 200},
                 dragResize            : null,
                 dragZoneId            : 'zone-col',
+                gestureId             : 13,
                 getEventData          : () => ({}),
                 isWindowDragging      : false,
                 lastClientX           : 120,
@@ -1426,7 +1428,7 @@ test.describe('Neo.main.addon.DragDrop — the Pointer sensor surface', () => {
             });
 
         documentRef.getElementById = id => id === 'proxy-1' ? proxyEl : null;
-        DomEvents.sendMessageToApp = () => {};
+        DomEvents.sendMessageToApp = frame => frames.push(frame);
 
         try {
             addon.onDragMove({
@@ -1440,10 +1442,51 @@ test.describe('Neo.main.addon.DragDrop — the Pointer sensor surface', () => {
             addon.setDragProxyElement({id: 'proxy-1'});
 
             expect(proxyEl.style.left).toBe('440px');
-            expect(proxyEl.style.top, 'moveVertical: false keeps initial slot top').toBe('80px')
+            expect(proxyEl.style.top, 'moveVertical: false keeps initial slot top').toBe('80px');
+            expect(frames.map(frame => frame.proxyRect), 'ordinary proxies only reposition on bind').toEqual([null])
         } finally {
             delete documentRef.getElementById;
             DomEvents.sendMessageToApp = originalSend
+        }
+    });
+
+    test('only the live boundary proxy publishes the last stationary move with its measured bounds once', () => {
+        const sent  = [], saved = DomEvents.sendMessageToApp, previousLookup = documentRef.getElementById,
+              proxy = {style: {}, getBoundingClientRect: () => ({left: 1400, top: 100, width: 140, height: 32})},
+              addon = createAddonContext({
+                  alwaysFireDragMove: true, dragZoneId: 'tabs', gestureId: 7, dragProxyElement: null,
+                  getEventData      : event => ({clientX: event.detail.clientX, clientY: event.detail.clientY}),
+                  moveHorizontal    : true, moveVertical: true, offsetX: 20, offsetY: 10
+              });
+        DomEvents.sendMessageToApp = data => sent.push(data);
+        documentRef.getElementById = () => proxy;
+        try {
+            for (const x of [1150, 1420]) {
+                addon.onDragMove({detail: {clientX: x, clientY: 110, screenX: x+40, screenY: 150}})
+            }
+            expect(sent.map(frame => frame.proxyRect)).toEqual([null, null]);
+            addon.setDragProxyElement({id: 'stale', gestureId: 6});
+            expect(addon.dragProxyElement).toBeNull();
+            addon.setDragProxyElement({id: 'live', gestureId: 7});
+            expect(sent[2]).toMatchObject({
+                type     : 'drag:move', dragZoneId: 'tabs', clientX: 1420, clientY: 110, screenX: 1460, screenY: 150,
+                proxyRect: {left: 1400, top: 100, width: 140, height: 32}
+            });
+            addon.setDragProxyElement({id: 'live', gestureId: 7});
+            expect(sent).toHaveLength(3);
+            addon.dragProxyElement = null;
+            addon.onDragMove({detail: {clientX: 1430, clientY: 110}});
+            addon.dragCancelled = true;
+            addon.setDragProxyElement({id: 'cancelled', gestureId: 7});
+            expect(addon.dragProxyElement).toBeNull();
+            addon.resetDragState();
+            addon.setDragProxyElement({id: 'completed', gestureId: 7});
+            expect(addon.dragProxyElement).toBeNull();
+            expect(sent).toHaveLength(4)
+        } finally {
+            DomEvents.sendMessageToApp = saved;
+            if (previousLookup) documentRef.getElementById = previousLookup;
+            else delete documentRef.getElementById
         }
     });
 

@@ -1,11 +1,12 @@
 import {test, expect} from '@playwright/test';
+import {loadTheme}    from '../../util/loadTheme.mjs';
 
 /**
- * A button badge must be readable in every theme the fixture loads: its text and its background
- * need a contrast of at least 4.5:1. The default, primary and tertiary buttons read the base badge
- * tokens, so one button of each is created. The theme switch swaps the `neo-theme-*` class, as
- * `dashboard/ThemeColorSchemeStaging.spec.mjs` does, because this fixture loads the sheets of the
- * default themes only: Light, Dark and Neo Light.
+ * A button badge must be readable in every default theme: its text and its background need a
+ * contrast of at least 4.5:1. The default, primary and tertiary buttons read the base badge tokens,
+ * so one button of each is created. The theme switch loads the theme, then swaps the `neo-theme-*`
+ * class, as `dashboard/ThemeColorSchemeStaging.spec.mjs` does, across the default themes: Light,
+ * Dark and Neo Light.
  */
 
 const uis = [null, 'primary', 'tertiary'];
@@ -48,9 +49,22 @@ test.afterEach(async ({page}) => {
 test.describe('Neo.button.Base badge', () => {
     for (const theme of ['neo-theme-neo-light', 'neo-theme-light', 'neo-theme-dark']) {
         test(`every badge reads at 4.5:1 or more in ${theme}`, async ({page}) => {
+            expect(await loadTheme(page, theme), `${theme} loads`).toBe(true);
+
             const badges = await page.evaluate(({ids, theme}) => {
-                const luminance = rgb => {
-                    const [r, g, b] = rgb.match(/[\d.]+/g).slice(0, 3).map(channel => {
+                const canvas = document.createElement('canvas');
+                canvas.width = canvas.height = 1;
+                const ctx = canvas.getContext('2d', {willReadFrequently: true});
+
+                const parseColor = color => {
+                    ctx.clearRect(0, 0, 1, 1);
+                    ctx.fillStyle = color;
+                    ctx.fillRect(0, 0, 1, 1);
+                    return [...ctx.getImageData(0, 0, 1, 1).data]
+                };
+
+                const luminance = color => {
+                    const [r, g, b] = parseColor(color).slice(0, 3).map(channel => {
                         const value = channel / 255;
                         return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
                     });

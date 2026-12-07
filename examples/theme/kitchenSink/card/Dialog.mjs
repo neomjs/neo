@@ -3,7 +3,7 @@ import Card   from './Base.mjs';
 import Row    from './Row.mjs';
 
 /**
- * @summary Opens a dialog with a field and footer buttons; it floats over the page in the page's theme.
+ * @summary Launches floating form, modal confirmation, and sheet-presentation dialogs synced to theme, density, and RTL.
  * @class Neo.examples.theme.kitchenSink.card.Dialog
  * @extends Neo.examples.theme.kitchenSink.card.Base
  */
@@ -15,20 +15,36 @@ class DialogCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Dialog',
         /**
+         * @member {String} category='Overlays'
+         * @reactive
+         */
+        category: 'Overlays',
+        /**
+         * @member {String} docsClass='Neo.dialog.Base'
+         * @reactive
+         */
+        docsClass: 'Neo.dialog.Base',
+        /**
          * @member {Object} items
          * @reactive
          */
         items: {
             heading: {text: 'Dialog'},
-            purpose: {text: 'Asks for a decision over the page: header, body, footer and its lift.'},
+            purpose: {text: 'Presents floating, modal and sheet-style dialogs synced to theme, density and direction.'},
             body   : {items: [{
                 module: Row,
                 items : [
-                    {module: Button, handler: 'onOpenDialog', iconCls: 'fa fa-pen', text: 'Open dialog', ui: 'primary'},
-                    {module: Button, disabled: true, text: 'Disabled'}
+                    {module: Button, handler: 'onOpenDialog',        iconCls: 'fa-solid fa-pen',         text: 'Form dialog',  ui: 'primary'},
+                    {module: Button, handler: 'onOpenConfirmDialog', iconCls: 'fa-solid fa-circle-info', text: 'Modal dialog', ui: 'secondary'},
+                    {module: Button, handler: 'onOpenSheetDialog',   iconCls: 'fa-solid fa-window-maximize', text: 'Sheet dialog'}
                 ]
             }]}
-        }
+        },
+        /**
+         * @member {String} workbenchUrl='../../dialog/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../dialog/index.html'
     }
 }
 

@@ -17,8 +17,8 @@ const
     COMPACT_DAY_PX = 18,
     DAY_FMT        = new Intl.DateTimeFormat('en-GB', {weekday: 'short', day: 'numeric', timeZone: 'UTC'}),
     WEEK_FMT       = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC'}),
-    HINT           = 'Drag the dot at a task\'s end onto another task to link them: the second waits for the first to ' +
-                     'finish. Or press L on one task, then L on the other.',
+    HINT           = 'Press L on Freeze features, then L on Translate the app, to add a finish-to-start link. ' +
+                     'Drag the dot at a task\'s end onto another task to do the same. The sample starts with four link types.',
     TYPE_NAMES     = {FF: 'finish to finish', FS: 'finish to start', SF: 'start to finish', SS: 'start to start'};
 
 /**

@@ -1,0 +1,49 @@
+/* Kept Knot on the Middle Watch. The pane you are in is the doorway: at night lamplight falls from its lintel, its
+   two jambs catch it and it spills on the wall. By day it is the sheet you read: it lifts, and the thread runs along
+   its head. An open thread is a line of thread, the one you are on is lit, and a tied one goes quiet. */
+:where(.neo-theme-mnemosyne-light, .neo-theme-mnemosyne-dark) {
+    /* the light's two colours, absent by day: the room is lit already */
+    --neo-watch-jamb: light-dark(transparent, var(--neo-color-border-accent));
+    --neo-watch-lamp: light-dark(transparent, var(--neo-color-background-accent));
+
+    --neo-watch-jamb-light: linear-gradient(180deg, transparent 2%, color-mix(in srgb, var(--neo-watch-lamp) 90%, transparent) 16%, color-mix(in srgb, var(--neo-watch-jamb) 50%, transparent) 58%, transparent 96%);
+
+    --neo-watch-action-filter                : drop-shadow(0 0 12px color-mix(in srgb, var(--neo-watch-lamp) 45%, transparent)) drop-shadow(0 4px 6px light-dark(var(--neo-color-shadow-strong), transparent));
+    --neo-watch-background                   : radial-gradient(1100px 520px at 52% -8%, light-dark(transparent, color-mix(in oklch, var(--neo-color-background-surface) 80%, var(--neo-color-background-canvas))), transparent 70%), var(--neo-color-background-canvas);
+    --neo-watch-bar-background-color         : light-dark(var(--neo-color-border-accent), color-mix(in srgb, var(--neo-color-border-accent) 46%, transparent));
+    --neo-watch-bar-background-color-selected: var(--neo-color-border-accent-hover);
+    --neo-watch-bar-box-shadow-selected      : 0 0 12px color-mix(in srgb, var(--neo-watch-lamp) 60%, transparent), 0 0 2px color-mix(in srgb, var(--neo-watch-lamp) 90%, transparent);
+    --neo-watch-hint-color                   : var(--neo-color-text-accent);
+    --neo-watch-kept-color                   : light-dark(var(--neo-color-text-subtle), color-mix(in srgb, var(--neo-color-text-accent) 70%, transparent));
+    --neo-watch-mark-color                   : var(--neo-color-border-accent);
+    --neo-watch-pane-background-lit          :
+        var(--neo-watch-jamb-light) left / 1px 100% no-repeat,
+        var(--neo-watch-jamb-light) right / 1px 100% no-repeat,
+        linear-gradient(light-dark(var(--neo-color-border-accent), transparent) 0 0) top / 100% 2px no-repeat,
+        linear-gradient(90deg, color-mix(in srgb, var(--neo-watch-jamb) 6%, transparent), transparent 7%, transparent 93%, color-mix(in srgb, var(--neo-watch-jamb) 6%, transparent)),
+        radial-gradient(95% 42% at 50% 0%, color-mix(in srgb, var(--neo-watch-lamp) 7.5%, transparent), transparent 74%),
+        linear-gradient(180deg,
+            light-dark(var(--neo-color-background-surface-raised), color-mix(in oklch, var(--neo-color-background-surface-raised) 72%, var(--neo-color-background-selected))),
+            var(--neo-color-background-surface-raised) 46%,
+            light-dark(var(--neo-color-background-surface-raised), color-mix(in oklch, var(--neo-color-background-surface-raised) 70%, var(--neo-color-background-surface))));
+    /* The lamp: at night the pane you are in takes the day's scheme, so these read the day's roles. Its paper is
+       brightest under the lintel and warmer towards its foot; a hairline of thread edges it, and the same light
+       spills on the wall around it */
+    --neo-watch-pane-background-lamp         : radial-gradient(128% 70% at 50% 0%, color-mix(in oklch, var(--neo-color-background-surface-raised) 92%, var(--neo-color-border-accent)) 28%, color-mix(in oklch, var(--neo-color-background-surface-raised) 76%, var(--neo-color-border-accent)) 100%);
+    --neo-watch-pane-border-color-lamp       : transparent;
+    --neo-watch-pane-box-shadow-lamp         :
+        0 0 0 1px color-mix(in srgb, var(--neo-color-border-accent) 55%, transparent),
+        0 0 120px -16px color-mix(in srgb, var(--neo-color-border-accent) 50%, transparent),
+        0 36px 80px -36px var(--neo-color-shadow-strong);
+    --neo-watch-pane-border-color-lit        : var(--neo-color-border-default);
+    --neo-watch-pane-box-shadow              : var(--neo-elevation-1);
+    --neo-watch-pane-box-shadow-lit          :
+        0 28px 70px -30px light-dark(transparent, var(--neo-color-shadow-strong)),
+        0 0 84px -22px color-mix(in srgb, var(--neo-watch-jamb) 26%, transparent),
+        0 1px 2px light-dark(var(--neo-color-shadow), transparent),
+        0 14px 30px -12px light-dark(var(--neo-color-shadow-strong), transparent),
+        0 36px 72px -36px light-dark(var(--neo-color-shadow-strong), transparent);
+    --neo-watch-rule-border-color            : color-mix(in srgb, var(--neo-color-text-default) 12%, transparent);
+    --neo-watch-rule-border-color-subtle     : color-mix(in srgb, var(--neo-color-text-default) 6%, transparent);
+    --neo-watch-thread-marker-color-selected : var(--neo-color-border-accent);
+}

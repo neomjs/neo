@@ -87,7 +87,12 @@ class Cascade extends Base {
             return null
         }
 
-        if (!succ || (changedDates && !incoming.get(succId)?.some(edge => changedDates.has(String(edge.fromId))))) {
+        if (!succ || succ.manuallyScheduled || (changedDates && !incoming.get(succId)?.some(edge => changedDates.has(String(edge.fromId))))) {
+            return null
+        }
+
+        // Null dates stay unscheduled. new Date(null) is epoch 0 and would otherwise cascade.
+        if (succ[chart.startDateField] == null || succ[chart.endDateField] == null) {
             return null
         }
 
@@ -127,9 +132,17 @@ class Cascade extends Base {
                 continue
             }
 
-            let planned   = staged?.get(pred),
-                predStart = new Date(planned?.[chart.startDateField] ?? pred[chart.startDateField]).getTime(),
-                predEnd   = new Date(planned?.[chart.endDateField]   ?? pred[chart.endDateField]).getTime();
+            let planned      = staged?.get(pred),
+                rawPredStart = planned?.[chart.startDateField] ?? pred[chart.startDateField],
+                rawPredEnd   = planned?.[chart.endDateField]   ?? pred[chart.endDateField];
+
+            // An unscheduled predecessor cannot constrain successors (same Date(null) pitfall).
+            if (rawPredStart == null || rawPredEnd == null) {
+                continue
+            }
+
+            let predStart = new Date(rawPredStart).getTime(),
+                predEnd   = new Date(rawPredEnd).getTime();
 
             if (!Number.isFinite(predStart) || !Number.isFinite(predEnd)) {
                 continue
@@ -470,6 +483,9 @@ class Cascade extends Base {
         if (derived) {
             startMs = toMs(phase?.changes[startField] ?? record[startField]);
             endMs   = toMs(phase?.changes[endField]   ?? record[endField])
+        } else if (record.manuallyScheduled) {
+            startMs = prevStartMs;
+            endMs   = prevEndMs
         } else {
             startMs = !Number.isFinite(nextReqStart)
                 ? ownStartMs

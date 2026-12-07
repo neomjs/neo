@@ -68,8 +68,8 @@ test('showcase searches Title and Summary, scopes, and clears only grid-owned pr
     await toolbar.getByRole('button', {name: 'Match case', exact: true}).click();
     await expect.poll(() => ids(state)).toEqual([101, 104]);
     await toolbar.getByRole('button', {name: 'Grid columns', exact: true}).click();
-    const scopeMenu = page.locator('.neo-grid-search-scope-menu').filter({visible: true});
-    await expect(scopeMenu.locator('.neo-list-item').filter({hasText: /^Grid columns$/})).toHaveAttribute('aria-selected', 'true');
+    const scopeMenu = page.getByRole('listbox', {name: 'Grid columns', exact: true});
+    await expect(scopeMenu.getByRole('option', {name: 'Grid columns', exact: true})).toHaveAttribute('aria-selected', 'true');
     await expect(scopeMenu).toContainText('All record fields includes values outside this grid');
     await expect(scopeMenu.locator('.neo-list-item').filter({hasText: /^Opened \(not searchable\)$/})).toHaveClass(/neo-disabled/);
     const scopeState = await app.getComponent(await scopeMenu.getAttribute('id'), ['items']);
@@ -93,6 +93,34 @@ test('showcase searches Title and Summary, scopes, and clears only grid-owned pr
     await expect(input).toHaveValue('');
     await expect(toolbar).toContainText('Application restriction: State');
     await testInfo.attach('search-showcase.png', {body: await page.screenshot(), contentType: 'image/png'})
+});
+
+test('two Issues grids share filtered records while only one hides Type', async ({page, neuralLink}) => {
+    const state  = await open(page, neuralLink), {app, gridId, storeId, toolbarId} = state,
+          worker = page.workers().find(item => item.url().includes('/worker/App'));
+    const otherId = await worker.evaluate(id => {
+        const grid = Neo.get(id);
+        return grid.parent.add({module: grid.constructor, columns: grid.originalConfig.columns, store: grid.store,
+            columnMenu: true, flex: 1}).id
+    }, gridId);
+    const {['columns.id']: columnsId} = await app.getComponent(gridId, ['columns.id']),
+          type                        = await app.callMethod(columnsId, 'get', ['type']),
+          typeCells                   = id => page.locator(`#${id} .neo-grid-cell[data-field="type"]:visible`);
+    await app.setProperties(storeId, {data: rows.map(row => ({...row, type: row.id === 101 ? 'Bug' : 'Feature'})),
+        filters: [{property: 'type', ownerRole: 'header-picker', operator: 'typedIncluded', value: ['Bug']}]});
+    await app.callMethod(toolbarId, 'writeSearch', [{fields: ['title'], value: 'Falcon'}]);
+    await expect.poll(() => ids(state)).toEqual([101]);
+    expect((await app.getComponent(otherId, ['store.id']))['store.id']).toBe(storeId);
+    await app.setProperties(type.id, {hidden: true});
+    await expect(page.locator(`#${gridId}`).getByRole('columnheader', {name: 'Type', exact: true})).toHaveCount(0);
+    await expect(typeCells(gridId)).toHaveCount(0);
+    await expect(typeCells(otherId).first()).toHaveText('Bug');
+    expect(await app.callMethod(toolbarId, 'getSearchFields')).toEqual(['title']);
+    await expect.poll(() => ids(state)).toEqual([101]);
+    await app.setProperties(type.id, {hidden: false});
+    await expect(typeCells(gridId).first()).toHaveText('Bug');
+    await page.locator(`#${toolbarId}`).getByRole('button', {name: 'Clear filters', exact: true}).click();
+    await expect.poll(() => ids(state)).toEqual(rows.map(row => row.id))
 });
 
 test('narrow toolbar keeps every summary and reset reachable', async ({page, neuralLink}, testInfo) => {

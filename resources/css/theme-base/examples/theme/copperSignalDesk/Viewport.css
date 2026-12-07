@@ -1,0 +1,20 @@
+[class*="neo-theme-"] {
+    --neo-signal-canvas-background-color         : var(--neo-color-background-canvas);
+    --neo-signal-surface-background-color        : var(--neo-color-background-surface-raised);
+    --neo-signal-plot-background-color           : var(--neo-color-background-field);
+    --neo-signal-range-background-color          : var(--neo-color-background-brand-subtle);
+    --neo-signal-sample-background-color         : var(--neo-color-background-track);
+    --neo-signal-sample-background-color-selected: var(--neo-color-background-brand);
+    --neo-signal-control-background-color-hover  : var(--neo-color-background-neutral-hover);
+    --neo-signal-text-color                      : var(--neo-color-text-default);
+    --neo-signal-muted-color                     : var(--neo-color-text-muted);
+    --neo-signal-brand-color                     : var(--neo-color-text-brand);
+    --neo-signal-divider-border-color            : var(--neo-color-border-default);
+    --neo-signal-active-border-color             : var(--neo-color-border-brand);
+    --neo-signal-focus-outline-color             : var(--neo-color-focus-ring);
+    --neo-signal-font-family                     : var(--neo-font-family-display);
+    --neo-signal-clock-font-family               : var(--neo-font-family-mono);
+    --neo-signal-panel-border-radius             : var(--neo-radius-large);
+    --neo-signal-control-border-radius           : var(--neo-radius-medium);
+    --neo-signal-panel-box-shadow                : var(--neo-elevation-1);
+}

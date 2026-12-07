@@ -1,8 +1,14 @@
 /* Portal Viewport, every theme: role defaults. Theme Neo keeps its released values in theme-neo (#22873) */
 [class*="neo-theme-"] {
     --neo-portal-main-background-color                  : var(--neo-color-background-canvas);
+    /* The backdrop keeps its stock tint when the local theme declines one. */
+    --neo-portal-main-background-image                  : initial;
+    /* A card's title keeps the accent when the local theme declines a colour of its own. */
+    --neo-portal-content-box-headline-color             : initial;
     --neo-portal-glass-card-background-color            : color-mix(in srgb, var(--neo-color-background-surface-raised) 60%, transparent);
     --neo-portal-glass-card-border                      : var(--neo-border-width-thin) solid var(--neo-color-border-subtle);
+    /* The card keeps its stock corner when the local theme declines a shape. */
+    --neo-portal-glass-card-border-radius               : initial;
     --neo-portal-glass-card-glint-core-background-color : color-mix(in srgb, var(--neo-color-background-accent) 22%, transparent);
     --neo-portal-glass-card-glint-edge-background-color : color-mix(in srgb, var(--neo-color-background-accent) 10%, transparent);
     --neo-portal-glass-card-border-color-hover          : color-mix(in srgb, var(--neo-color-border-accent) 40%, transparent);
@@ -26,6 +32,7 @@
     --neo-portal-strong-color                           : var(--neo-color-text-strong);
     --neo-portal-strong-border-color                    : var(--neo-color-border-strong);
     --neo-portal-accent-color                           : var(--neo-color-text-accent);
+    --neo-portal-decorative-canvas-opacity              : 1;
     --neo-portal-feature-headline-color                 : var(--neo-color-text-accent);
     --neo-portal-raised-background-color                : var(--neo-color-background-surface-raised);
     --neo-portal-accent-subtle-background-color         : var(--neo-color-background-accent-subtle);

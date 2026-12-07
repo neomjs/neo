@@ -1,10 +1,11 @@
-import * as acorn            from 'acorn';
-import fg                    from 'fast-glob';
-import fs                    from 'fs-extra';
-import path                  from 'path';
-import semver                from 'semver';
-import {readReleaseSeoStamp} from '../../release/releaseNoteFrontmatter.mjs';
-import {EXAMPLES_DIR, readExampleCatalog} from '../../util/exampleCatalog.mjs';
+import * as acorn                                              from 'acorn';
+import fg                                                      from 'fast-glob';
+import fs                                                      from 'fs-extra';
+import path                                                    from 'path';
+import semver                                                  from 'semver';
+import {readReleaseSeoStamp}                                   from '../../release/releaseNoteFrontmatter.mjs';
+import {EXAMPLES_DIR, readExampleCatalog}                      from '../../util/exampleCatalog.mjs';
+import {editionFamily, editionResource, withEditionMembership} from '../../../apps/portal/connection/catalogRecords.mjs';
 import {
     FRONTMATTER_BLOCK_PATTERN, chunkArray, extractFrontmatterDateOnly, formatLastmodDate, getChangedGitPaths,
     getChangedLastmod, getGitLastModifiedBatch, getGitLastmodDateMap, getGitPath, hasReliableGitHistory,
@@ -540,27 +541,28 @@ export function extractExampleFamilyDefinitions(source='') {
  * @type {Object<String, {subject: String, title: String}>}
  */
 export const EXAMPLE_FAMILY_SEO = {
-    apps          : {subject: 'JavaScript web app',              title: 'JavaScript Web App Examples — Full Apps on Worker Threads | Neo.mjs'},
-    board         : {subject: 'JavaScript task and kanban board', title: 'JavaScript Task & Kanban Board — Swimlanes & Cards | Neo.mjs'},
-    buttons       : {subject: 'JavaScript button and menu',      title: 'JavaScript Buttons, Menus & Toolbars — Live Examples | Neo.mjs'},
-    calendar      : {subject: 'JavaScript calendar',             title: 'MIT JavaScript Calendar — Day, Week, Month & Year Views | Neo.mjs'},
-    charts        : {subject: 'JavaScript chart and canvas',     title: 'JavaScript Charts, Canvas & Maps — OffscreenCanvas Demos | Neo.mjs'},
-    components    : {subject: 'JavaScript UI component',         title: 'JavaScript UI Component Examples — Off the Main Thread | Neo.mjs'},
-    dashboard     : {subject: 'JavaScript dashboard',            title: 'JavaScript Dashboard & Docking — Panes That Pop Out | Neo.mjs'},
-    dialogs       : {subject: 'JavaScript dialog',               title: 'JavaScript Dialogs & Overlays — Live Examples | Neo.mjs'},
-    'drag-drop'   : {subject: 'JavaScript drag and drop',        title: 'JavaScript Drag & Drop Examples — Boards, Lists & Panes | Neo.mjs'},
-    forms         : {subject: 'JavaScript form',                 title: 'JavaScript Form Examples — Fields, Pickers & Validation | Neo.mjs'},
-    functional    : {subject: 'JavaScript functional component', title: 'JavaScript Functional Component Examples | Neo.mjs'},
-    gantt         : {subject: 'JavaScript Gantt chart',          title: 'MIT JavaScript Gantt Chart — Linked, Editable Tasks | Neo.mjs'},
-    'grid-table'  : {subject: 'JavaScript data grid',            title: 'JavaScript Data Grid Examples — 100k Rows in a Web Worker | Neo.mjs'},
-    layouts       : {subject: 'JavaScript layout',               title: 'JavaScript Containers & Layouts — Flexbox, Card & Form | Neo.mjs'},
-    lists         : {subject: 'JavaScript list and gallery',     title: 'JavaScript Lists & Galleries — 3D Helix & Gallery Views | Neo.mjs'},
-    'multi-window': {subject: 'multi-window JavaScript app',     title: 'Multi-Window JavaScript App Examples — SharedWorker State | Neo.mjs'},
-    platform      : {subject: 'JavaScript web worker',           title: 'JavaScript Web Worker Examples — Workers & Platform | Neo.mjs'},
-    scheduler     : {subject: 'JavaScript resource scheduler',   title: 'MIT JavaScript Resource Scheduler — Editable Timeline | Neo.mjs'},
-    state         : {subject: 'JavaScript state management',     title: 'JavaScript State Management Examples — Reactive Stores | Neo.mjs'},
-    tabs          : {subject: 'JavaScript tabs',                 title: 'JavaScript Tabs — Reorderable Tab Bars & Overflow | Neo.mjs'},
-    tree          : {subject: 'JavaScript tree and tree grid',   title: 'JavaScript Trees — Tree Grids, Lists & Accordions | Neo.mjs'}
+    [editionFamily]: {subject: 'JavaScript theme', title: 'New in Preview 01 — JavaScript Theme Examples | Neo.mjs'},
+    apps           : {subject: 'JavaScript web app',              title: 'JavaScript Web App Examples — Full Apps on Worker Threads | Neo.mjs'},
+    board          : {subject: 'JavaScript task and kanban board', title: 'JavaScript Task & Kanban Board — Swimlanes & Cards | Neo.mjs'},
+    buttons        : {subject: 'JavaScript button and menu',      title: 'JavaScript Buttons, Menus & Toolbars — Live Examples | Neo.mjs'},
+    calendar       : {subject: 'JavaScript calendar',             title: 'MIT JavaScript Calendar — Day, Week, Month & Year Views | Neo.mjs'},
+    charts         : {subject: 'JavaScript chart and canvas',     title: 'JavaScript Charts, Canvas & Maps — OffscreenCanvas Demos | Neo.mjs'},
+    components     : {subject: 'JavaScript UI component',         title: 'JavaScript UI Component Examples — Off the Main Thread | Neo.mjs'},
+    dashboard      : {subject: 'JavaScript dashboard',            title: 'JavaScript Dashboard & Docking — Panes That Pop Out | Neo.mjs'},
+    dialogs        : {subject: 'JavaScript dialog',               title: 'JavaScript Dialogs & Overlays — Live Examples | Neo.mjs'},
+    'drag-drop'    : {subject: 'JavaScript drag and drop',        title: 'JavaScript Drag & Drop Examples — Boards, Lists & Panes | Neo.mjs'},
+    forms          : {subject: 'JavaScript form',                 title: 'JavaScript Form Examples — Fields, Pickers & Validation | Neo.mjs'},
+    functional     : {subject: 'JavaScript functional component', title: 'JavaScript Functional Component Examples | Neo.mjs'},
+    gantt          : {subject: 'JavaScript Gantt chart',          title: 'MIT JavaScript Gantt Chart — Linked, Editable Tasks | Neo.mjs'},
+    'grid-table'   : {subject: 'JavaScript data grid',            title: 'JavaScript Data Grid Examples — 100k Rows in a Web Worker | Neo.mjs'},
+    layouts        : {subject: 'JavaScript layout',               title: 'JavaScript Containers & Layouts — Flexbox, Card & Form | Neo.mjs'},
+    lists          : {subject: 'JavaScript list and gallery',     title: 'JavaScript Lists & Galleries — 3D Helix & Gallery Views | Neo.mjs'},
+    'multi-window' : {subject: 'multi-window JavaScript app',     title: 'Multi-Window JavaScript App Examples — SharedWorker State | Neo.mjs'},
+    platform       : {subject: 'JavaScript web worker',           title: 'JavaScript Web Worker Examples — Workers & Platform | Neo.mjs'},
+    scheduler      : {subject: 'JavaScript resource scheduler',   title: 'MIT JavaScript Resource Scheduler — Editable Timeline | Neo.mjs'},
+    state          : {subject: 'JavaScript state management',     title: 'JavaScript State Management Examples — Reactive Stores | Neo.mjs'},
+    tabs           : {subject: 'JavaScript tabs',                 title: 'JavaScript Tabs — Reorderable Tab Bars & Overflow | Neo.mjs'},
+    tree           : {subject: 'JavaScript tree and tree grid',   title: 'JavaScript Trees — Tree Grids, Lists & Accordions | Neo.mjs'}
 };
 
 /**
@@ -637,14 +639,22 @@ export async function getPublishedExampleFamilies(options={}) {
         ? familyDefinitions
         : extractExampleFamilyDefinitions(await fs.readFile(examplesMainContainerPath, 'utf-8'));
 
-    const records = (await readExampleCatalog(examplesDir)).records
-        .filter(record => record?.image && !record.hidden && !record.hiddenIn?.includes('dist_prod') && record.urls?.dist_prod);
+    const editionFile        = path.join(root, 'resources', editionResource),
+          [catalog, edition] = await Promise.all([
+              readExampleCatalog(examplesDir),
+              fs.readJson(editionFile).catch(error => {
+                  if (error.code === 'ENOENT') return null;
+                  throw error
+              })
+          ]),
+          records = withEditionMembership(catalog.records, edition)
+              .filter(record => record?.image && !record.hidden && !record.hiddenIn?.includes('dist_prod') && record.urls?.dist_prod);
 
     return definitions
         .filter(definition => definition?.family && definition?.route)
         .map(definition => ({
             ...definition,
-            filePath: examplesDir,
+            filePath: definition.family === editionFamily ? editionFile : examplesDir,
             records : records.filter(record => record.family === definition.family || record.alsoIn?.includes(definition.family))
         }))
         .filter(definition => definition.records.length > 0);

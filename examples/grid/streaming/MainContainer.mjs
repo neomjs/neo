@@ -72,7 +72,7 @@ class MainContainer extends Viewport {
                     cls         : ['streaming-header-right'],
                     dataField   : 'amount',
                     flex        : 1,
-                    iconPosition: 'left',
+                    iconPosition: 'start',
                     minWidth    : 118,
                     renderer    : ({value}) => currency(value),
                     text        : 'Amount'
@@ -82,7 +82,7 @@ class MainContainer extends Viewport {
                     cls         : ['streaming-header-right'],
                     dataField   : 'latencyMs',
                     flex        : 1,
-                    iconPosition: 'left',
+                    iconPosition: 'start',
                     minWidth    : 88,
                     renderer    : ({value}) => `${integer(value)} ms`,
                     text        : 'Latency'

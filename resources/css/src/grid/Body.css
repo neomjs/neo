@@ -1,4 +1,13 @@
+@property --neo-grid-body-scroll-translation {
+    syntax       : "<length>";
+    inherits     : true;
+    initial-value: 0px;
+}
+
 .neo-grid-body {
+    /* Resolve the signed scroll length once for this body. */
+    --neo-grid-body-scroll-translation: calc(var(--neo-grid-scroll-left, 0px) * -1);
+
     height    : 100%;
     overflow-x: visible;
     position  : relative;
@@ -15,15 +24,20 @@
             }
 
             &:after {
-                border-color: transparent var(--neo-grid-cell-ismodified-color) transparent transparent;
-                border-style: solid;
-                border-width: 0 var(--neo-grid-cell-ismodified-size) var(--neo-grid-cell-ismodified-size) 0;
-                content     : '';
-                height      : 0;
-                position    : absolute;
-                right       : 0;
-                top         : 0;
-                width       : 0;
+                border-color     : transparent var(--neo-grid-cell-ismodified-color) transparent transparent;
+                border-style     : solid;
+                border-width     : 0 var(--neo-grid-cell-ismodified-size) var(--neo-grid-cell-ismodified-size) 0;
+                content          : '';
+                height           : 0;
+                inset-block-start: 0;
+                inset-inline-end : 0;
+                position         : absolute;
+                width            : 0;
+            }
+
+            &:dir(rtl):after {
+                border-color: transparent transparent transparent var(--neo-grid-cell-ismodified-color);
+                border-width: 0 0 var(--neo-grid-cell-ismodified-size) var(--neo-grid-cell-ismodified-size);
             }
         }
     }
@@ -46,7 +60,7 @@
     }
 
     .neo-right {
-        justify-content: right;
+        justify-content: end;
     }
 
     .neo-grid-row {
@@ -62,32 +76,37 @@
         }
 
          .neo-grid-cell {
-             align-items     : center;
-             background-color: var(--neo-grid-container-cell-background-color);
-             border-bottom   : 1px solid var(--neo-grid-cell-border-bottom-color, var(--neo-grid-container-border-color));
-             border-right    : 1px solid var(--neo-grid-cell-border-right-color, var(--neo-grid-container-border-color));
-             contain         : layout paint style;
-             display         : flex;
-             font-family     : var(--neo-grid-cell-font-family);
-             height          : inherit;
-             padding         : 2px 10px 2px;
-             position        : absolute;
-             width           : fit-content;
+             align-items      : center;
+             background-color : var(--neo-grid-container-cell-background-color);
+             border-bottom    : 1px solid var(--neo-grid-cell-border-bottom-color, var(--neo-grid-container-border-color));
+             border-inline-end: 1px solid var(--neo-grid-cell-border-right-color, var(--neo-grid-container-border-color));
+             contain          : layout paint style;
+             display          : flex;
+             font-family      : var(--neo-grid-cell-font-family);
+             /* Reuse the row’s resolved height so cell styles can be shared. */
+             height           : var(--neo-grid-row-cell-height, inherit);
+             padding          : 2px 10px 2px;
+             position         : absolute;
+             width            : fit-content;
 
              /* The trailing edge sits just outside the column, so the row's paint containment clips it
                 wherever the column meets its region's end: only unused width ever shows it. */
              &.neo-last-column {
-                 border-right-width : 0;
-                 box-shadow         : 1px 0 var(--neo-grid-container-border-color);
+                 border-inline-end-width: 0;
+                 box-shadow             : 1px 0 var(--neo-grid-container-border-color);
+
+                 &:dir(rtl) {
+                     box-shadow: -1px 0 var(--neo-grid-container-border-color);
+                 }
              }
 
              &.neo-locked-end-first-column {
-                 border-left: 1px solid var(--neo-grid-container-border-color);
+                 border-inline-start: 1px solid var(--neo-grid-container-border-color);
              }
 
              /* The last start-locked cell owns the pinned-region divider. */
              &.neo-locked-start-last-column {
-                 border-right-color: var(--neo-grid-container-border-color);
+                 border-inline-end-color: var(--neo-grid-container-border-color);
              }
 
              &.neo-value-band-1 {
@@ -103,10 +122,16 @@
                  z-index: 5;
              }
 
-             /* selection.CellModel */
+             /* selection.CellModel; selection.ColumnModel marks a selected column's cells with the same class. */
              &.neo-selected {
                  background-color: var(--neo-grid-cellmodel-cell-background-color-selected) !important;
                  color           : var(--neo-grid-cell-active-modified-color, var(--neo-grid-cellmodel-cell-color-selected)) !important;
+
+                 /* Only a cell selection sets `aria-selected`, so a theme's layers mark the selected cell, never every
+                    cell of a selected column. */
+                 &[aria-selected="true"] {
+                     background: var(--neo-grid-cellmodel-cell-background-selected);
+                 }
              }
 
              &.selected-column-cell {
@@ -125,7 +150,7 @@
          }
 
          .neo-grid-cell:not(.neo-locked-start):not(.neo-locked-end) {
-             transform: translateX(calc(var(--neo-grid-scroll-left, 0px) * -1));
+             transform: translateX(var(--neo-grid-body-scroll-translation, 0px));
          }
 
          /* selection.RowModel */
@@ -149,6 +174,24 @@
             }
         }
     }
+}
+
+/* A theme may mark a selected record's leading edge, as a debugger marks its gutter. Locked regions give a record one
+   row per body, and the view holds its bodies in visual order, so only the first body's row takes the mark. Above
+   locked cells; the edge follows the writing direction. */
+.neo-grid-body:first-child .neo-grid-row.neo-selected::before {
+    border-inline-start: var(--neo-grid-row-border-inline-start-selected);
+    content            : '';
+    inset              : 0;
+    pointer-events     : none;
+    position           : absolute;
+    z-index            : 6;
+}
+
+/* The selection shows where the View's focus is (`View.css`). Once focus leaves the grid, a theme may quiet the
+   selected cell's layers: the cell stays found and stops reading as focus. */
+.neo-grid-view:not(:focus-within) .neo-grid-body .neo-grid-cell.neo-selected[aria-selected="true"] {
+    background: var(--neo-grid-cellmodel-cell-background-selected-blurred, var(--neo-grid-cellmodel-cell-background-selected));
 }
 
 .neo-selection-cellrowmodel,

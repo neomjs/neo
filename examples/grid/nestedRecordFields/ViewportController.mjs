@@ -35,6 +35,18 @@ class ViewportController extends Component {
     }
 
     /**
+     * @summary Resolves the other scheme of the active pair for the toolbar action.
+     * @returns {String}
+     */
+    getAlternateTheme() {
+        const theme    = this.component.getTheme(),
+              opposite = theme?.endsWith('-light') ? 'dark' : 'light',
+              mate     = theme?.replace(/-(dark|light)$/, '-' + opposite);
+
+        return mate !== theme && Neo.config.themes.includes(mate) ? mate : 'neo-theme-' + opposite
+    }
+
+    /**
      * @summary Opens the editor for the row represented by the activated Edit button.
      * @param {Object} data
      */
@@ -59,7 +71,7 @@ class ViewportController extends Component {
         Neo.toast({
             appName : button.appName,
             msg     : 'Select a row to edit a contact.',
-            position: 'bl',
+            position: 'bottom-start',
             windowId: button.windowId
         })
     }
@@ -117,7 +129,7 @@ class ViewportController extends Component {
      * Repaints grid rows once `stores.countries` finishes loading so country names replace ISO codes cleanly.
      */
     onCountryStoreLoad() {
-        this.getReference('grid')?.body?.createViewData(false, true)
+        this.getReference('grid')?.repaintCells()
     }
 
     /**
@@ -163,22 +175,21 @@ class ViewportController extends Component {
     }
 
     /**
-     * @summary Switches the viewport and open dialog between `neo-theme-dark` and `neo-theme-light`.
+     * @summary Switches the viewport and open dialog to the other scheme of the active pair.
      * @param {Object} data
      */
     onSwitchThemeButtonClick(data) {
-        let me          = this,
-            button      = data.component,
-            isDarkTheme = me.component.getTheme() !== 'neo-theme-light',
-            theme       = isDarkTheme ? 'neo-theme-light' : 'neo-theme-dark';
+        let me     = this,
+            button = data.component,
+            theme  = me.getAlternateTheme();
 
         me.component.theme = theme;
 
         Neo.toast({
             appName       : button.appName,
-            msg           : isDarkTheme ? 'Light Theme' : 'Dark Theme',
-            position      : 'tl',
-            slideDirection: 'left',
+            msg           : theme.endsWith('-light') ? 'Light Theme' : 'Dark Theme',
+            position      : 'top-start',
+            slideDirection: 'start',
             title         : 'Switched Theme',
             windowId      : button.windowId
         })
@@ -191,7 +202,7 @@ class ViewportController extends Component {
         let me      = this,
             button  = me.getReference('theme-button'),
             theme   = me.component.getTheme(),
-            isLight = theme === 'neo-theme-light';
+            isLight = theme?.endsWith('-light');
 
         button?.set({
             iconCls: isLight ? 'fa fa-moon' : 'fas fa-sun',

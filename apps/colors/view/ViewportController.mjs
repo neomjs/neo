@@ -26,13 +26,22 @@ class ViewportController extends Controller {
     }
 
     /**
-     * @summary Builds the environment-aware relative URL for the child widget app.
+     * @summary Builds the environment-aware child URL and carries the source theme.
+     * @param {Object} [options={}] Child launch parameters.
+     * @param {String} [options.name] Widget name for a standalone launch. Dashboard appends it for a popup.
+     * @param {String} [options.theme] Effective theme of the initiating viewport or retained widget.
      * @returns {String}
      */
-    static getWidgetPopupUrl() {
-        let {environment} = Neo.config;
+    static getWidgetPopupUrl({name, theme} = {}) {
+        const {environment} = Neo.config,
+              prefix        = environment === 'development' ? '' : environment + '/',
+              path          = `${prefix}apps/colors/childapps/widget/index.html`,
+              query         = new URLSearchParams();
 
-        return `${environment === 'development' ? '' : environment + '/'}apps/colors/childapps/widget/index.html`
+        if (theme) query.set('theme', theme);
+        if (name) query.set('name', name);
+
+        return query.size ? `${path}?${query}` : path
     }
 
     /**
@@ -55,12 +64,12 @@ class ViewportController extends Controller {
 
             await dashboard.openWidgetInPopup(widget, rect)
         } else {
-            let {windowConfigs} = Neo,
-                firstWindowId   = Object.keys(windowConfigs)[0],
-                {basePath}      = windowConfigs[firstWindowId],
-                url             = `${basePath}${ViewportController.getWidgetPopupUrl()}?name=${name}`;
+            const {component} = this,
+                  {windowId}  = component,
+                  {basePath}  = Neo.windowConfigs?.[windowId] || Neo.config,
+                  url         = basePath + ViewportController.getWidgetPopupUrl({name, theme: component.getTheme()});
 
-            await Neo.Main.windowOpen({url, windowName: '_blank'})
+            await Neo.Main.windowOpen({url, windowId, windowName: '_blank'})
         }
     }
 

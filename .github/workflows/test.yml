@@ -430,7 +430,7 @@ jobs:
   # may pass them.
   components-gate:
     name: components
-    if: ${{ always() && github.event_name != 'workflow_dispatch' }}
+    if: ${{ always() && !cancelled() && github.event_name != 'workflow_dispatch' }}
     needs: [changes, components]
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -498,8 +498,8 @@ jobs:
       # A selection brings a matrix sized to it. The full matrix is `FULL_SHARDS.engine` in
       # `e2eCiSelection.mjs`, which a unit arm holds to these lines
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[1]' || needs.changes.outputs.e2e_engine_matrix || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]') }}
-        shards: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[1]' || needs.changes.outputs.e2e_engine_shards || '[20]') }}
+        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[1]' || needs.changes.outputs.e2e_engine_matrix || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]') }}
+        shards: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[1]' || needs.changes.outputs.e2e_engine_shards || '[26]') }}
     # The gate keeps its twelve minutes: provisioning plus a six-minute test step, so a hung
     # install cannot occupy a runner indefinitely.
     #
@@ -772,7 +772,7 @@ jobs:
   # a failed classifier also skips the shards, and that must never read as an irrelevant diff.
   e2e-engine-gate:
     name: e2e-engine
-    if: ${{ always() && github.event_name != 'workflow_dispatch' }}
+    if: ${{ always() && !cancelled() && github.event_name != 'workflow_dispatch' }}
     needs: [changes, e2e-engine]
     runs-on: ubuntu-latest
     timeout-minutes: 2

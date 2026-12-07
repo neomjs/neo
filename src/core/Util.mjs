@@ -30,6 +30,13 @@ class Util {
      * @static
      */
     static stylePropertyRegEx = /:(.+)/
+    /**
+     * A regex to match camel-cased vendor style keys
+     * @member {RegExp} vendorStyleKeyRegEx=/^(webkit|Webkit|Moz|Ms|O)([A-Z].*)$/
+     * @protected
+     * @static
+     */
+    static vendorStyleKeyRegEx = /^(webkit|Webkit|Moz|Ms|O)([A-Z].*)$/
 
     /**
      * @param {Object} scope
@@ -61,9 +68,14 @@ class Util {
             });
 
             if (parts[0] !== '') {
-                parts[0] = parts[0].replace(Util.camelRegEx, (str, letter) => {
-                    return letter.toUpperCase()
-                });
+                // custom properties (--neo-color-focus-ring) are case-sensitive and keep their name.
+                // Vendor-prefixed names (-webkit-line-clamp) keep theirs too: camel-casing drops the
+                // leading dash (WebkitLineClamp) and decamel() cannot restore it.
+                if (!parts[0].startsWith('-')) {
+                    parts[0] = parts[0].replace(Util.camelRegEx, (str, letter) => {
+                        return letter.toUpperCase()
+                    });
+                }
 
                 obj[parts[0]] = parts[1]
             }
@@ -72,7 +84,7 @@ class Util {
     }
 
     /**
-     * Converts a styles object which can use camelcase syntax into a styles string
+     * Converts a styles object which can use camelcase syntax, including camel-cased vendor-prefixed keys, into a styles string
      * @param {Object} styles The styles object
      * @returns {String} The styles string (DOM ready)
      */
@@ -81,7 +93,8 @@ class Util {
 
         Object.entries(styles).forEach(([key, value]) => {
             if (value !== undefined && value !== null) {
-                style += Util.decamel(key) + ':' + value + ';'
+                // custom properties (--brandTint) are case-sensitive and keep their name
+                style += Util.styleKeyToCssProperty(key) + ':' + value + ';'
             }
         });
 
@@ -240,6 +253,27 @@ class Util {
 
         return Array.prototype.slice.call(iterable, start || 0, end || len)
     }
+
+    /**
+     * Converts a style object key to its CSS property name.
+     * Camel-cased vendor-prefixed keys receive their vendor dash; dashed and custom properties stay unchanged.
+     * @summary Converts a style key to a CSS property name
+     * @param {String} key The style object key
+     * @returns {String} The CSS property name
+     */
+    static styleKeyToCssProperty(key) {
+        if (key.startsWith('-')) {
+            return key
+        }
+
+        const match = Util.vendorStyleKeyRegEx.exec(key);
+
+        if (match) {
+            return '-' + match[1].toLowerCase() + '-' + Util.decamel(match[2])
+        }
+
+        return Util.decamel(key)
+    }
 }
 
 const ns = Neo.ns('Neo.core', true);
@@ -247,22 +281,23 @@ ns.Util = Util;
 
 // aliases
 Neo.applyFromNs(Neo, Util, {
-    bindMethods      : 'bindMethods',
-    createStyleObject: 'createStyleObject',
-    createStyles     : 'createStyles',
-    decamel          : 'decamel',
-    isArray          : 'isArray',
-    isBoolean        : 'isBoolean',
-    isDefined        : 'isDefined',
-    isEmpty          : 'isEmpty',
-    isFunction       : 'isFunction',
-    isNumber         : 'isNumber',
-    isObject         : 'isObject',
-    isPromise        : 'isPromise',
-    isRecord         : 'isRecord',
-    isString         : 'isString',
-    snakeToCamel     : 'snakeToCamel',
-    toArray          : 'toArray'
+    bindMethods          : 'bindMethods',
+    createStyleObject    : 'createStyleObject',
+    createStyles         : 'createStyles',
+    decamel              : 'decamel',
+    isArray              : 'isArray',
+    isBoolean            : 'isBoolean',
+    isDefined            : 'isDefined',
+    isEmpty              : 'isEmpty',
+    isFunction           : 'isFunction',
+    isNumber             : 'isNumber',
+    isObject             : 'isObject',
+    isPromise            : 'isPromise',
+    isRecord             : 'isRecord',
+    isString             : 'isString',
+    snakeToCamel         : 'snakeToCamel',
+    styleKeyToCssProperty : 'styleKeyToCssProperty',
+    toArray              : 'toArray'
 }, true);
 
 export default Util;

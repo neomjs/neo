@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import {loadTheme}    from '../../util/loadTheme.mjs';
 
 /**
  * The inline tab header's paint, measured on a rendered dock pane header rather than on stylesheet
@@ -13,7 +14,7 @@ import {test, expect} from '@playwright/test';
  * Token values are resolved through probe elements, never by string-matching hex literals, so the
  * assertion follows the theme's roles if their values move.
  */
-const THEMES = ['neo-theme-neo-dark', 'neo-theme-neo-light'];
+const THEMES = ['neo-theme-neo-dark', 'neo-theme-neo-light', 'neo-theme-dark', 'neo-theme-light'];
 
 const INLINE_HEADER = '.neo-tab-container-inline > .neo-tab-header-toolbar';
 
@@ -23,11 +24,15 @@ test.beforeEach(async ({page}) => {
     // `dock-theme-nesting` reuses `dock-lock`'s app with a four-theme config, following the
     // `dock-static-boot` / `-overlap` pattern. The nested arms below need the classic theme
     // stylesheets in the document — a theme class declares nothing if no sheet defines it — and that
-    // requirement belongs to THIS spec. Configuring it on the shared `dock-lock` fixture would make
-    // every other consumer of it boot two stylesheets it never reads.
+    // requirement belongs to THIS spec. Boot loads only the theme the window paints first, so the spec
+    // loads the other three itself.
     await page.goto('test/playwright/component/apps/dock-theme-nesting/index.html');
     await page.waitForSelector('#dock-lock-workspace', {state: 'attached'});
     await page.waitForSelector(INLINE_HEADER, {state: 'visible'});
+
+    for (const theme of ['neo-theme-neo-light', 'neo-theme-light', 'neo-theme-dark']) {
+        expect(await loadTheme(page, theme), `${theme} loads`).toBe(true)
+    }
 
     // The control: a free-standing tab container beside the dock, created through the real class
     // system so its stylesheet loads and its header renders exactly as a consumer's would.
@@ -73,11 +78,11 @@ const measure = (page, controlId) => page.evaluate(id => {
     const
         inline  = document.querySelector('.neo-tab-container-inline > .neo-tab-header-toolbar'),
         control = document.querySelector(`#${id} > .neo-tab-header-toolbar`),
-        resolve = token => {
+        resolve = (token, host = document.body) => {
             const probe = document.createElement('div');
 
             probe.style.backgroundColor = `var(${token})`;
-            document.body.appendChild(probe);
+            host.appendChild(probe);
 
             const value = getComputedStyle(probe).backgroundColor;
 
@@ -92,25 +97,23 @@ const measure = (page, controlId) => page.evaluate(id => {
         };
 
     return {
-        control     : paint(control),
-        inline      : paint(inline),
-        surfaceToken: resolve('--neo-color-background-surface-raised'),
-        borderToken : resolve('--neo-color-border-default')
+        control           : paint(control),
+        inline            : paint(inline),
+        surfaceToken      : resolve('--neo-color-background-surface-raised'),
+        borderToken       : resolve('--neo-color-border-default'),
+        inlineSurfaceToken: inline && resolve('--neo-color-background-surface-raised', inline),
+        inlineBorderToken : inline && resolve('--neo-color-border-default', inline)
     }
 }, controlId);
 
 test.describe('Neo.tab.Container — the CLASSIC families give the inline header its own ground', () => {
-    // The themes previously stated `transparent` here, deliberately: an omitted custom property inherits the
-    // enclosing theme's value instead of resetting, so the token had to be SAID. What it said turned
-    // out to be wrong — flat is not groundless, and beside white pane content a transparent header
-    // read as undefined grey. Every consumer then re-declared the token at the SAME (0,2,0) weight
-    // as the theme's own line, a race decided by sheet fetch order rather than by intent.
-    //
-    // Measured on the rendered element, because the sheet cannot answer which declaration won.
-    const GROUND = {'neo-theme-dark': 'rgb(60, 63, 65)', 'neo-theme-light': 'rgb(242, 242, 242)'};
+    // Classic routes through `theme-base/tab/Container.css`: the inline
+    // header paints `--neo-color-background-surface-raised` with no gradient band, and differs
+    // from the active tab button.
+    const GROUND = {'neo-theme-dark': 'oklch(0.369 0 0)', 'neo-theme-light': 'rgb(255, 255, 255)'};
 
     for (const [theme, expected] of Object.entries(GROUND)) {
-        test(`${theme}: the header paints its family's own header grey, and stays flat`, async ({page}) => {
+        test(`${theme}: the header paints its family's own raised surface, and stays flat`, async ({page}) => {
             await applyTheme(page, theme);
 
             const measured = await measure(page, controlId);
@@ -118,16 +121,12 @@ test.describe('Neo.tab.Container — the CLASSIC families give the inline header
             expect(measured.inline, 'an inline dock header must be rendered').toBeTruthy();
 
             // AC-1 / AC-2 — the ground itself.
-            expect(measured.inline.backgroundColor, `${theme} states its own header grey`).toBe(expected);
-
-            // The classic families stay FLAT: this ticket gives them a ground, not chrome. Asserting
-            // it here is what stops a later "make it look like neo" from arriving unnoticed.
+            expect(measured.inline.backgroundColor, `${theme} states its own raised surface`).toBe(expected);
             expect(measured.inline.backgroundImage, 'no gradient band').toBe('none');
-            expect(measured.inline.boxShadow, 'no hairline — separation stays the content border').toBe('none');
+            expect(measured.inline.boxShadow, 'the hairline is an inset shadow in the border colour').toContain('inset');
+            expect(measured.inline.boxShadow).toContain(measured.borderToken);
 
-            // AC-4 — the contrast that actually carries the bar is header-vs-ACTIVE-TAB, not
-            // header-vs-page: in classic light the active tab is white. Read as a computed
-            // difference so the arm cannot pass on two shades nobody can tell apart.
+            // AC-4 — header-vs-active-tab contrast/separation.
             const activeTab = await page.evaluate(() => {
                 const button = document.querySelector('.neo-tab-container-inline .neo-tab-header-button.pressed')
                     || document.querySelector('.neo-tab-container-inline .neo-tab-header-button');
@@ -142,9 +141,6 @@ test.describe('Neo.tab.Container — the CLASSIC families give the inline header
     }
 
     test('AC-3 the neo families are untouched — they still resolve their surface role', async ({page}) => {
-        // The regression this ticket could plausibly cause: editing the classic pair while reaching
-        // for a shared token would move the neo pair too. Cheap to assert, and it is the only arm
-        // here that would notice.
         for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
             await applyTheme(page, theme);
 
@@ -238,14 +234,17 @@ test.describe('Neo.tab.Container — the inline header paints a flat surface wit
             // on that instead. The assertion follows the value rather than pinning the old one —
             // what would break this arm is the inner scope rendering the OUTER surface, which is
             // still exactly what it fails on.
-            const CLASSIC_GROUND = {'neo-theme-dark': 'rgb(60, 63, 65)', 'neo-theme-light': 'rgb(242, 242, 242)'};
+            const CLASSIC_GROUND = {'neo-theme-dark': 'oklch(0.369 0 0)', 'neo-theme-light': 'rgb(255, 255, 255)'};
 
             expect(measured.inline.backgroundColor, `${classic} paints its OWN ground inside a neo scope`)
                 .toBe(CLASSIC_GROUND[classic]);
+            expect(measured.inline.backgroundColor, `${classic} matches its own surface role`)
+                .toBe(measured.inlineSurfaceToken);
             expect(measured.inline.backgroundColor, `${classic} does not inherit the outer neo surface`)
                 .not.toBe(measured.surfaceToken);
             expect(measured.inline.backgroundImage, `${classic} paints no image inside a neo scope`).toBe('none');
-            expect(measured.inline.boxShadow, `${classic} carries no hairline inside a neo scope`).toBe('none')
+            expect(measured.inline.boxShadow, `${classic} carries an inset hairline inside a neo scope`).toContain('inset');
+            expect(measured.inline.boxShadow).toContain(measured.inlineBorderToken)
         })
     }
 });

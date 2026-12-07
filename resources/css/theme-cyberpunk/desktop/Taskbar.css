@@ -1,22 +1,15 @@
 :where(.neo-theme-cyberpunk) { /* .neo-desktop-taskbar and its start menu: the toolbar's ground, cyan for the start button and the menu's edge */
     --neo-desktop-start-button-background-color        : var(--neo-desktop-taskbar-accent-color);
-    --neo-desktop-start-button-background-color-active : color-mix(in srgb, var(--neo-desktop-taskbar-accent-color) 80%, black);
-    --neo-desktop-start-button-background-color-hover  : color-mix(in srgb, var(--neo-desktop-taskbar-accent-color) 85%, white);
+    --neo-desktop-start-button-background-color-active : var(--neo-color-background-accent-active);
+    --neo-desktop-start-button-background-color-hover  : var(--neo-color-background-accent-hover);
     --neo-desktop-start-button-background-color-pressed: var(--neo-desktop-start-button-background-color-hover);
-    --neo-desktop-start-button-color                    : var(--neo-color-background-canvas);
-    --neo-desktop-start-menu-background-color           : var(--neo-color-background-surface-raised);
-    --neo-desktop-start-menu-border-color               : var(--neo-color-border-accent);
-    --neo-desktop-start-menu-color                      : var(--neo-color-text-default);
-    --neo-desktop-start-menu-icon-color                 : var(--neo-color-text-accent);
+    --neo-desktop-start-button-color                   : var(--neo-color-background-canvas);
+    --neo-desktop-start-menu-background-color          : var(--neo-color-background-surface-raised);
+    --neo-desktop-start-menu-border-color              : var(--neo-color-border-accent);
     --neo-desktop-start-menu-item-background-color-hover: color-mix(in srgb, var(--neo-color-background-accent) 10%, transparent);
-    --neo-desktop-start-menu-box-shadow                     : 0 0 10px var(--neo-color-border-accent), 0 12px 32px rgba(0, 0, 0, .75);
-    --neo-desktop-taskbar-accent-color                  : var(--neo-color-text-accent);
-    --neo-desktop-taskbar-background-color              : var(--neo-toolbar-background-color, var(--neo-color-background-surface-raised));
-    --neo-desktop-taskbar-border-color                  : var(--neo-color-border-default);
-    --neo-desktop-taskbar-color                         : var(--neo-color-text-default);
-    --neo-desktop-taskbar-item-background-color-active  : color-mix(in srgb, var(--neo-color-background-accent) 16%, transparent);
-    --neo-desktop-taskbar-item-background-color-hover   : color-mix(in srgb, var(--neo-color-background-accent) 8%, transparent);
-    --neo-desktop-start-menu-border-radius              : 14px;
-    --neo-desktop-start-menu-item-border-radius         : 9px;
-    --neo-desktop-taskbar-button-border-radius          : 12px;
+    --neo-desktop-start-menu-box-shadow                : 0 0 10px var(--neo-color-border-accent), 0 12px 32px color-mix(in srgb, var(--neo-color-background-canvas) 75%, transparent);
+    --neo-desktop-taskbar-background-color             : var(--neo-toolbar-background-color, var(--neo-color-background-surface-raised));
+    --neo-desktop-taskbar-item-background-color-active : color-mix(in srgb, var(--neo-color-background-accent) 16%, transparent);
+    --neo-desktop-taskbar-item-background-color-hover  : color-mix(in srgb, var(--neo-color-background-accent) 8%, transparent);
+    --neo-desktop-start-menu-border-radius             : 0;
 }

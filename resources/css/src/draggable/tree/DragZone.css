@@ -6,7 +6,7 @@
         overflow: hidden;
 
         .neo-list-item {
-            margin-right: 0;
+            margin-inline-end: 0;
         }
     }
 

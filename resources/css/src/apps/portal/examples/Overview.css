@@ -14,15 +14,6 @@
         min-width: min(100%, 480px);
     }
 
-    .portal-examples-overview-eyebrow {
-        color         : var(--neo-portal-examples-accent-color);
-        font-size     : 13px;
-        font-weight   : 600;
-        letter-spacing: 0.08em;
-        margin        : 0 0 6px;
-        text-transform: uppercase;
-    }
-
     .portal-examples-overview-headline {
         font-size  : 38px;
         font-weight: 700;
@@ -68,6 +59,17 @@
             color      : var(--neo-portal-examples-muted-color);
             font-size  : 14px;
             font-weight: 400;
+        }
+
+        .portal-examples-edition-link {
+            align-items: center;
+            color: var(--neo-portal-examples-accent-color);
+            display: inline-flex;
+            font-size: 15px;
+            font-weight: 600;
+            min-height: 24px;
+            text-decoration: underline;
+            text-underline-offset: .2em;
         }
     }
 
@@ -130,11 +132,22 @@
         }
 
         .portal-examples-overview-start {
-            margin-top: 16px;
+            margin-top: 12px;
+
+            &:has(.portal-examples-edition-link) {margin-top: 8px;}
+            .portal-examples-overview-heading {row-gap: 0;}
+
+            .portal-examples-overview-heading small {
+                display: none;
+            }
 
             > .portal-examples-build-control {
                 display: none;
             }
+        }
+
+        .portal-examples-overview-cards {
+            margin-top: 10px;
         }
 
         .portal-examples-overview-mobile-index {

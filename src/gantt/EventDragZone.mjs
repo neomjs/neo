@@ -1,7 +1,6 @@
 import EventDragZone   from '../timeline/draggable/EventDragZone.mjs';
 import Component       from '../component/Base.mjs';
 import DependencyLayer from './DependencyLayer.mjs';
-import DependencyStore from './DependencyStore.mjs';
 import VDom            from '../util/VDom.mjs';
 
 /**
@@ -122,7 +121,7 @@ class GanttEventDragZone extends EventDragZone {
      */
     buildTaskPreview(source) {
         let preview = VDom.clone(source);
-        preview.style = {...preview.style, left:'0px', top:'0px', width:'100%', height:'100%', position:'relative'};
+        preview.style = {...preview.style, insetInlineStart: '0px', left: null, top: '0px', width: '100%', height: '100%', position: 'relative'};
         preview.data = {...preview.data};
         delete preview.data.eventId;
         delete preview.role;
@@ -226,11 +225,26 @@ class GanttEventDragZone extends EventDragZone {
                 this.refreshLinkFeedback()
             })
         } else if (useProxy) {
-            let row    = this.owner.body.items.find(item => item.record === this.eventRecord),
-                source = row && VDom.find(row.vdom, this.dragElement.id)?.vdom;
-            if (!source) throw new Error('Gantt task preview requires the rendered bar');
-            this.dragProxyConfig = {...this.dragProxyConfig, cls:['neo-gantt', 'neo-gantt-task-proxy'],
-                vdom:this.buildTaskPreview(source)}
+            if (this._emptyTrackSeed) {
+                const seed  = this._emptyTrackSeed,
+                      axis  = this.axis,
+                      left  = axis.dateToOffset(seed.startDate),
+                      width = Math.max(1, axis.dateToOffset(seed.endDate) - left),
+                      title = String(this.eventRecord?.[this.owner.titleField] ?? '');
+                this.dragProxyConfig = {...this.dragProxyConfig, cls:['neo-gantt', 'neo-gantt-task-proxy'],
+                    vdom:this.buildTaskPreview({
+                        cls  : ['neo-timeline-bar'],
+                        style: {insetInlineStart: `${left}px`, width: `${width}px`},
+                        data : {},
+                        cn   : title ? [{cls: ['neo-timeline-bar-label'], text: title}] : []
+                    })}
+            } else {
+                let row    = this.owner.body.items.find(item => item.record === this.eventRecord),
+                    source = row && VDom.find(row.vdom, this.dragElement.id)?.vdom;
+                if (!source) throw new Error('Gantt task preview requires the rendered bar');
+                this.dragProxyConfig = {...this.dragProxyConfig, cls:['neo-gantt', 'neo-gantt-task-proxy'],
+                    vdom:this.buildTaskPreview(source)}
+            }
         }
         if (this.linkSource && terminal.rect) {
             this.owner.addCls('neo-gantt-link-drawing');
@@ -278,22 +292,29 @@ class GanttEventDragZone extends EventDragZone {
      * @returns {Object} Proxy position and size.
      */
     getDragProxyStyle(next, data) {
-        let style = super.getDragProxyStyle(next, data);
-        if (this.eventRecord?.milestone && this.eventRecord.isLeaf !== false) {
-            let half = DependencyLayer.milestoneHalfSize(this.owner?.rowHeight),
-                size = half * 2;
+        let me     = this,
+            style  = super.getDragProxyStyle(next, data),
+            offset = parseFloat(style.left);
+
+        if (me.eventRecord?.milestone && me.eventRecord.isLeaf !== false) {
+            let half = me.owner?.dependencyLayer?.constructor?.milestoneHalfSize?.(me.owner?.rowHeight)
+                    ?? DependencyLayer.milestoneHalfSize(me.owner?.rowHeight),
+                size = half * 2,
+                left = me.rtl ? me.trackOrigin - offset - half : me.trackOrigin + offset - half;
 
             return {
                 ...style,
                 height: `${size}px`,
-                left  : `${this.trackOrigin + parseFloat(style.left) - half}px`,
-                top   : `${this.dragElementRect.top}px`,
+                left  : `${left}px`,
+                top   : `${me.dragElementRect.top}px`,
                 width : `${size}px`
             }
         }
-        return {...style, left: `${this.trackOrigin + parseFloat(style.left)}px`,
-            width: `${Math.max(this.owner.minBarWidthPx, parseFloat(style.width))}px`,
-            top  : `${this.dragElementRect.top}px`}
+
+        let width = Math.max(me.owner.minBarWidthPx, parseFloat(style.width)),
+            left  = me.rtl ? me.trackOrigin - offset - width : me.trackOrigin + offset;
+
+        return {...style, left: `${left}px`, width: `${width}px`, top: `${me.dragElementRect.top}px`}
     }
 
     /**
@@ -322,7 +343,7 @@ class GanttEventDragZone extends EventDragZone {
             let input = {fromId:this.owner.store.getKey(this.linkSource), toId:this.owner.store.getKey(target)};
             this.#cachedRefusal = typeof this.#admissionStore.getFinishToStartRefusal === 'function'
                 ? this.#admissionStore.getFinishToStartRefusal(input, tasks)
-                : DependencyStore.getFinishToStartRefusal(this.#admissionStore, input, tasks);
+                : this.#admissionStore.constructor.getFinishToStartRefusal(this.#admissionStore, input, tasks);
             this.#hierarchyRevision = hierarchyRevision;
             this.#cachedTarget = target;
             this.#admissionValid = true

@@ -51,12 +51,6 @@ class ScrollManager extends Base {
          */
         scrollLeft_: 0,
         /**
-         * @member {Number} scrollTop_=0
-         * @protected
-         * @reactive
-         */
-        scrollTop_: 0,
-        /**
          * @member {String|null} windowId_=null
          * @protected
          * @reactive
@@ -88,7 +82,7 @@ class ScrollManager extends Base {
      */
     get usesRowScrollAddon() {
         let {gridContainer} = this;
-        return this.rowScrollPinning || !!gridContainer?.contentSizedRows || !!gridContainer?.view?.paged
+        return this.rowScrollPinning || !!gridContainer?.contentSizedRows || !!gridContainer?.view?.rowGeometry || !!gridContainer?.view?.paged
     }
 
     /**
@@ -194,21 +188,27 @@ class ScrollManager extends Base {
 
     /**
      * @param {Object} data
+     * @param {Number} [data.gridScrollLeft] Centre scrollbar offset sampled on a registered view event
      * @param {Number} data.scrollLeft
      * @param {Number} data.scrollTop
      * @param {Object} data.target
      */
-    onContainerScroll({ scrollLeft, scrollTop, target }) {
+    onContainerScroll({ gridScrollLeft, scrollLeft, scrollTop, target }) {
         let me        = this,
             container = me.gridContainer,
             isView    = target.id === container.view?.id;
 
         if (isView) {
-            me.scrollTop = container.view.reconcileScrollTop(target.scrollTop ?? scrollTop, target.data?.scrollEpoch);
+            if (Number.isFinite(gridScrollLeft)) {
+                me.scrollLeft = gridScrollLeft;
+                container.headerToolbar && (container.headerToolbar.scrollLeft = gridScrollLeft);
+            }
+
+            container.view.scrollTop = container.view.reconcileScrollTop(target.scrollTop ?? scrollTop, target.data?.scrollEpoch);
 
             let startedScrolling = !container.body.isScrolling;
 
-            me.#setBodyScrolling(true);
+            me.setBodyScrolling(true);
 
             if (startedScrolling && me.rowHoverSync) {
                 me.suspendGridRowHoverSyncAddon();
@@ -228,7 +228,7 @@ class ScrollManager extends Base {
 
             let startedScrolling = !container.body.isScrolling;
 
-            me.#setBodyScrolling(true);
+            me.setBodyScrolling(true);
 
             if (startedScrolling && me.rowHoverSync) {
                 me.suspendGridRowHoverSyncAddon();
@@ -245,7 +245,7 @@ class ScrollManager extends Base {
     onScrollEnd() {
         let me = this;
 
-        me.#setBodyScrolling(false);
+        me.setBodyScrolling(false);
 
         me.syncGridBody();
 
@@ -255,18 +255,13 @@ class ScrollManager extends Base {
     }
 
     /**
-     * Updates `isScrolling` on every grid body silently so the `neo-is-scrolling` class change
-     * ships inside the immediately following {@link #syncGridBody} `View#syncBodies` transaction
-     * rather than launching a colliding depth-1 child flight ahead of the View.
+     * Updates `isScrolling` on every grid body silently via {@link Neo.grid.View#setBodiesScrolling}
+     * so `neo-is-scrolling` ships inside the immediately following `View#syncBodies` transaction.
      * @param {Boolean} isScrolling
-     * @private
+     * @protected
      */
-    #setBodyScrolling(isScrolling) {
-        let {body, bodyEnd, bodyStart} = this.gridContainer;
-
-        for (let item of [bodyStart, bodyEnd, body]) {
-            item?.setSilent({isScrolling})
-        }
+    setBodyScrolling(isScrolling) {
+        this.gridContainer.view?.setBodiesScrolling(isScrolling)
     }
 
     /**
@@ -309,7 +304,9 @@ class ScrollManager extends Base {
      * @protected
      */
     syncGridBody() {
-        this.gridContainer.syncBodies(this.scrollTop)
+        let {view} = this.gridContainer;
+
+        view?.syncBodies(view.scrollTop)
     }
 
     /**
@@ -360,6 +357,14 @@ class ScrollManager extends Base {
         } else {
             addon.unregister({ id: me.id, windowId })
         }
+    }
+
+    /**
+     * @summary Registers the current body IDs for row pinning and reconciles hover across the installed regions.
+     */
+    syncRowRegionAddons() {
+        if (this.usesRowScrollAddon) this.updateRowScrollPinningAddon(true);
+        if (this.rowHoverSync) this.updateGridRowHoverSyncAddon(this.usesRowHoverSyncAddon)
     }
 
     /**
@@ -506,8 +511,7 @@ class ScrollManager extends Base {
     toJSON() {
         return {
             ...super.toJSON(),
-            scrollLeft: this.scrollLeft,
-            scrollTop: this.scrollTop
+            scrollLeft: this.scrollLeft
         }
     }
 }

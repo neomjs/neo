@@ -13,10 +13,8 @@ const
     srcPath   = path.join(repoRoot, 'resources/css/src/component/Carousel.css'),
     basePath  = path.join(repoRoot, 'resources/css/theme-base/component/Carousel.css'),
     themes    = [
-        {name: 'Classic Light',   selector: ':root .neo-theme-light',        path: path.join(repoRoot, 'resources/css/theme-classic/component/Carousel.css')},
-        {name: 'Classic Dark',    selector: ':root .neo-theme-dark',         path: path.join(repoRoot, 'resources/css/theme-classic/component/Carousel.css')},
-        {name: 'theme-base',      selector: '[class*="neo-theme-"]',         path: basePath},
-        {name: 'theme-cyberpunk', selector: ':root .neo-theme-cyberpunk',    path: path.join(repoRoot, 'resources/css/theme-cyberpunk/component/Carousel.css')}
+        {name: 'theme-base',      selector: '[class*="neo-theme-"]',      path: basePath},
+        {name: 'theme-cyberpunk', selector: ':root .neo-theme-cyberpunk', path: path.join(repoRoot, 'resources/css/theme-cyberpunk/component/Carousel.css')}
     ],
     flat      = file => flattenCss(fs.readFileSync(path.join(repoRoot, 'resources/css', file), 'utf8'));
 
@@ -68,12 +66,13 @@ test.describe('Neo.component.Carousel theme variable files', () => {
         }
     });
 
-    test('flattened Cyberpunk and Light theme sheets resolve offscreen slide transform and inner color', () => {
+    test('flattened Cyberpunk and theme-base sheets resolve offscreen slide transform and inner color', () => {
         const
-            cyberGlobal = flat('theme-cyberpunk/Global.css'),
-            cyberTheme  = flat('theme-cyberpunk/component/Carousel.css'),
-            lightTheme  = flat('theme-classic/component/Carousel.css'),
-            structural  = flat('src/component/Carousel.css');
+            cyberGlobal  = flat('theme-cyberpunk/Global.css'),
+            cyberTheme   = flat('theme-cyberpunk/component/Carousel.css'),
+            classicRoles = readThemeDeclarations(flat('theme-classic/Global.css')).get('neo-theme-light'),
+            baseTheme    = flat('theme-base/component/Carousel.css'),
+            structural   = flat('src/component/Carousel.css');
 
         const parseDeclarations = css => {
             const map = new Map();
@@ -128,8 +127,8 @@ test.describe('Neo.component.Carousel theme variable files', () => {
             innerBg  : '#00d2ff',
             transform: 'translate(100%, 0)'
         });
-        expect(resolveTheme(lightTheme, ':root .neo-theme-light')).toEqual({
-            innerBg  : '#1c60a0',
+        expect(resolveTheme(baseTheme, '[class*="neo-theme-"]', classicRoles)).toEqual({
+            innerBg  : 'light-dark(#fff, oklch(0.369 0 0.0))',
             transform: 'translate(100%, 0)'
         });
     });

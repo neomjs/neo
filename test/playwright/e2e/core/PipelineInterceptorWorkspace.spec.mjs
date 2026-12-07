@@ -9,8 +9,8 @@ import {withComposedNpmIgnore}   from '../../../../buildScripts/util/npmIgnoreCo
 
 const engineRoot = path.resolve(import.meta.dirname, '../../../..'),
       fixture    = path.join(import.meta.dirname, 'fixtures/pipeline-interceptors'),
-      linked     = ['acorn', 'astring', 'commander', 'esbuild', 'fs-extra',
-          'html-minifier-terser', 'terser', 'webpack', 'webpack-hook-plugin', ...BROWSER_BUNDLES],
+      linked     = ['acorn', 'astring', 'autoprefixer', 'chalk', 'commander', 'cssnano', 'envinfo', 'esbuild', 'fs-extra',
+          'html-minifier-terser', 'inquirer', 'postcss', 'terser', 'webpack', 'webpack-hook-plugin', ...BROWSER_BUNDLES],
       mime       = {'.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.mjs': 'text/javascript'};
 
 /** @summary Packs the current engine and builds a consumer using only installed production build entrypoints. */
@@ -32,12 +32,11 @@ function prepareWorkspace(root) {
         fs.writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value, null, 4))
     };
     write('package.json', {name: 'pipeline-interceptor-consumer', version: '0.0.0', type: 'module', private: true,
-        neo: {esmSourceRoots: ['resources']}});
-    // Empty theme-build outputs: these workers still read their normal map even with themes disabled.
-    write('resources/theme-map.json', {Neo: {}, apps: {}});
-    for (const environment of ['development', 'production']) {
-        write(`dist/${environment}/resources/theme-map.json`, {Neo: {}, apps: {}})
-    }
+        dependencies: {'@probe/themes': '0.0.0'}, neo: {esmSourceRoots: ['resources']}});
+    // One theme a dependency declares through its manifest, one the workspace creates; the boot paints neither.
+    write('node_modules/@probe/themes/package.json', {name: '@probe/themes', version: '0.0.0', neo: {css: 'resources/css'}});
+    write('node_modules/@probe/themes/resources/css/theme-package/Global.css', ':where(.neo-theme-package) {--neo-color-scheme: light}\n');
+    write('resources/css/theme-workspace/Global.css', ':where(.neo-theme-workspace) {--neo-color-scheme: dark}\n');
     // create-app owns its workspace MicroLoader; preserve its production import resolution.
     write('src/MicroLoader.mjs', fs.readFileSync(path.join(engine, 'src/MicroLoader.mjs'), 'utf8'));
 
@@ -56,6 +55,8 @@ function prepareWorkspace(root) {
         expect(result.status, `${args.join(' ')}\n${result.stdout}\n${result.stderr}`).toBe(0)
     };
     for (const name of BROWSER_BUNDLES) run([path.join(engine, `buildScripts/build/${name}.mjs`)]);
+    // The workspace's own theme build, ahead of the ES modules as in `build/all.mjs`: every mode's sheets and map
+    run([path.join(engine, 'buildScripts/build/themes.mjs'), '-n', '-e', 'all', '-t', 'all']);
     run([path.join(engine, 'buildScripts/build/esmodules.mjs')]);
 
     for (const environment of ['development', 'production']) {
@@ -162,7 +163,7 @@ function assertRealm(receipt, requests, realm) {
     expect(stream.first.shapeTrace, 'terminal stream summaries bypass row hooks').toBeUndefined()
 }
 
-test.describe('consumer Pipeline interceptors through production worker loading', () => {
+test.describe('a packed consumer workspace through production worker loading', () => {
     test.describe.configure({mode: 'serial'});
     let origin, root, server;
     const requests = [];
@@ -214,6 +215,37 @@ test.describe('consumer Pipeline interceptors through production worker loading'
             } else {
                 expect(requests.map(item => item.path)).toContain('/apps/probe/Handler.mjs')
             }
+        });
+
+        test(`${layout || 'source/'}: package, workspace and Engine themes load on demand`, async ({page}) => {
+            test.setTimeout(60000);
+            requests.length = 0;
+            const errors = [],
+                  id     = 'pipeline-interceptor-probe',
+                  // A source page reads the development build's sheets; every build reads its own
+                  css    = `/${layout || 'dist/development/'}css/`,
+                  sheet  = folder => requests.find(item => item.path === `${css}${folder}/Global.css`);
+            page.on('pageerror', error => errors.push(error.message));
+            await page.goto(`${origin}/${layout}apps/probe/index.html`);
+            await page.waitForFunction(() => Boolean(globalThis.Neo?.worker?.App?.getConfigs));
+            await expect.poll(() => page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'id'}), id),
+                {timeout: 30000, message: 'the probe viewport exists'}).toBe(id);
+
+            for (const [theme, folder] of [
+                ['neo-theme-package', 'theme-package'], ['neo-theme-workspace', 'theme-workspace'], ['neo-theme-neo-light', 'theme-neo']
+            ]) {
+                expect(sheet(folder), `${folder} is not loaded before the write`).toBeUndefined();
+                await page.evaluate(([id, theme]) => Neo.worker.App.setConfigs({id, theme}), [id, theme]);
+                await expect.poll(() => page.evaluate(id => Neo.worker.App.getConfigs({id, keys: 'theme'}), id),
+                    {timeout: 15000, message: `the ${theme} write commits after its load`}).toBe(theme);
+                expect(sheet(folder)?.status, `${folder} arrives from this mode's own build`).toBe(200)
+            }
+
+            expect(requests.find(item => item.path === `/${layout}resources/theme-map.json`)?.status, 'the mode reads its own map').toBe(200);
+            expect(requests.filter(item => item.path.endsWith('.css') && item.path.includes('/node_modules/neo.mjs/')),
+                'no sheet loads from the installed Engine').toEqual([]);
+            expect(requests.filter(item => item.status >= 400 && !item.path.startsWith('/api/'))).toEqual([]);
+            expect(errors).toEqual([])
         })
     }
 });

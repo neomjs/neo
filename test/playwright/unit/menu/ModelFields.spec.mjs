@@ -74,6 +74,36 @@ const clsAt = (menu, index) => menu.createItem(menu.store.getAt(index), index).c
 // greps the declaration only proves the declaration was written. What matters is that the record
 // carries the value all the way into `createItem`, which is what was broken.
 test.describe('Neo.menu.Model declared fields', () => {
+    test('only boolean leaves are checkable; the handler sees the new value once per activation', () => {
+        const calls = [],
+              menu  = createMenu([
+                  {id: 'owner', text: 'Owner', checked: false, handler: record => calls.push(record.checked)},
+                  {id: 'fixed', text: 'Task', checked: true, disabled: true, handler: () => calls.push('disabled')},
+                  {id: 'plain', text: 'Plain'},
+                  {id: 'parent', text: 'Parent', checked: true, items: [{id: 'leaf', text: 'Leaf'}]}
+              ]);
+
+        try {
+            const row      = id => menu.createItem(menu.store.get(id), menu.store.indexOf(menu.store.get(id))),
+                  activate = id => menu.onKeyDownEnter(menu.getItemId(menu.store.get(id)));
+
+            expect(row('owner')).toMatchObject({role: 'menuitemcheckbox', 'aria-checked': 'false'});
+            expect(row('fixed')).toMatchObject({role: 'menuitemcheckbox', 'aria-checked': 'true', 'aria-disabled': true});
+            expect(row('plain')['aria-checked']).toBeUndefined();
+            expect(row('parent')['aria-checked']).toBeUndefined();
+
+            activate('owner');
+            expect(menu.store.get('owner').checked).toBe(true);
+            activate('fixed');
+            activate('owner');
+
+            expect(calls).toEqual([true, false]);
+            expect(menu.store.get('fixed').checked).toBe(true)
+        } finally {
+            menu.destroy()
+        }
+    });
+
     test.describe('disabled reaches the row', () => {
         let menu;
 
@@ -168,10 +198,9 @@ test.describe('Neo.menu.Model declared fields', () => {
             expect(separator.tabIndex).toBeUndefined();
             expect(separator['aria-selected']).toBeUndefined();
 
-            // The control: ordinary items DO carry both, so the deletions above are the separator's
-            // doing rather than a property this list never sets.
             expect(command.tabIndex).toBe(-1);
-            expect(command['aria-selected']).toBe(false)
+            expect(command.role).toBe('menuitem');
+            expect(command['aria-selected']).toBeUndefined()
         });
 
         test('it is excluded from clicking AND arrow-key navigation, not merely painted', () => {
@@ -187,7 +216,7 @@ test.describe('Neo.menu.Model declared fields', () => {
             const item = menu.createItem(menu.store.getAt(0), 0);
 
             expect(item.cls).not.toContain('neo-menu-separator');
-            expect(item.role).toBeUndefined();
+            expect(item.role).toBe('menuitem');
             expect(item.cn.length).toBeGreaterThan(0)
         })
     });

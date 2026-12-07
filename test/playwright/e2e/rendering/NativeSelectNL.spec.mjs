@@ -215,7 +215,7 @@ test('aligns closed chrome, ComboBox-style trigger, and open picker across all f
         const invalidBorder = await invalidEl.evaluate(el => getComputedStyle(el).borderTopColor);
         expect(invalidBorder).not.toBe(closed.border);
 
-        if (theme.startsWith('neo-theme-neo-')) {
+        if (theme !== 'neo-theme-cyberpunk') {
             await expect.poll(() => disabledBox.evaluate((el, closedState) => {
                 const input   = el.querySelector('.neo-selectfield-input'),
                       ics     = getComputedStyle(input),

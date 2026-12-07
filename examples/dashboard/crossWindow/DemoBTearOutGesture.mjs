@@ -40,7 +40,7 @@ class DemoBTearOutGesture extends Base {
      * @param {Boolean} [options.cancel=false] Escape while detached instead of releasing — the zero-mutation witness.
      * @param {Number} [options.postBirthMoves=2] Deliberate outward moves after birth (the survival probe; floored at 2).
      * @param {String} workspaceId Host-owned main workspace identity.
-     * @returns {Promise<Object>}
+     * @returns {Promise<Object>} The cancel proof includes the Group connection observed immediately before Escape.
      */
     async runTearOutStep(step, {cancel = false, postBirthMoves = 2} = {}, workspaceId) {
         let me                     = this,
@@ -188,13 +188,18 @@ class DemoBTearOutGesture extends Base {
                 }]})
             }
 
-            let survivedProbe = Boolean(me.nativeWindows?.getConnection(me.vesselSourceId, me.resolveVesselKey(itemId)));
+            let connection    = me.nativeWindows?.getConnection(me.vesselSourceId, me.resolveVesselKey(itemId)),
+                survivedProbe = Boolean(connection);
 
             if (cancel) {
                 // Escape while detached (post-exit, pre-up) → processDragEnd(cancelled) →
                 // dockTearOutCancel → the host closes its vessel. Assert the committed document is
                 // byte-identical — the zero-mutation invariant, proven from the third party (the doc).
-                let cancellation  = await me.cancelTearOutGesture(button, release),
+                // Escape retires this record. Keep the identity observed after the outward moves for a later reader.
+                let connectionBeforeCancel = connection ? {
+                        itemId: connection.itemId, windowId: connection.windowId, workspaceKey: connection.workspaceKey
+                    } : null,
+                    cancellation  = await me.cancelTearOutGesture(button, release),
                     documentAfter = WorkspaceDocument.clone(me.getWorkspaceDocument(workspaceId));
 
                 return {
@@ -204,6 +209,7 @@ class DemoBTearOutGesture extends Base {
                     proof    : {
                         born              : true,
                         survivedProbe,
+                        connectionBeforeCancel,
                         cancellation,
                         documentBefore,
                         documentAfter,

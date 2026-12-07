@@ -221,3 +221,36 @@ test('the compact links clear a nonzero safe area and the floating action clears
         await cdp.detach()
     }
 });
+
+test('the logical Inbox badge mirrors cleanly in RTL', async ({page}) => {
+    await page.setViewportSize({width: 1200, height: 850});
+    await page.goto(`${example}#/schedule`);
+
+    const destinations = navigation(page),
+          {inbox}      = destinations,
+          badge        = inbox.locator('.neo-button-badge'),
+          readGeometry = () => inbox.evaluate(node => {
+              const box      = node.getBoundingClientRect(),
+                    badgeBox = node.querySelector('.neo-button-badge').getBoundingClientRect(),
+                    isRtl    = getComputedStyle(node).direction === 'rtl';
+
+              return {
+                  inlineStartGap: isRtl ? box.right - badgeBox.right : badgeBox.left - box.left,
+                  width         : box.width
+              }
+          });
+
+    await expectCurrent(page, destinations, 'schedule');
+    await expect(badge).toHaveClass(/\bneo-top-end\b/);
+
+    const ltr = await readGeometry();
+    expect(ltr.inlineStartGap).toBeGreaterThan(ltr.width / 2);
+
+    await page.evaluate(() => {
+        document.documentElement.dir = 'rtl'
+    });
+
+    await expect.poll(() => inbox.evaluate(node => getComputedStyle(node).direction)).toBe('rtl');
+    const rtl = await readGeometry();
+    expect(rtl.inlineStartGap).toBeCloseTo(ltr.inlineStartGap, 1)
+});

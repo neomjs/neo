@@ -42,9 +42,12 @@
     --neo-button-glyph-color-active                 : var(--neo-color-text-strong);
     --neo-button-glyph-color-disabled               : var(--neo-color-text-disabled);
     --neo-button-glyph-color-pressed                : var(--neo-color-text-strong);
-    --neo-button-glyph-margin                       : 1px 6px 0 0;
+    --neo-button-glyph-margin-block                 : 1px 0;
+    --neo-button-glyph-margin-inline                : 0 6px;
 
     --neo-button-background-image                   : none;
+    --neo-button-background-image-disabled          : initial;
+    --neo-button-background-image-pressed           : initial;
     --neo-button-box-shadow-color-focus             : var(--neo-color-background-surface);
     --neo-button-opacity-disabled                   : inherit;
     --neo-button-outline-active                     : none;
@@ -150,6 +153,15 @@
     --neo-button-ghost-badge-background-color       : transparent;
     --neo-button-ghost-badge-color                  : transparent;
     --neo-button-ghost-ripple-background-color      : var(--neo-color-background-neutral-active);
+
+    /* Geometry and face follow the default button unless a theme sets them: src reads each with that fallback */
+    --neo-button-ghost-border-radius                : initial;
+    --neo-button-ghost-height                       : initial;
+    --neo-button-ghost-min-width                    : initial;
+    --neo-button-ghost-padding                      : initial;
+    --neo-button-ghost-text-font-family             : initial;
+    --neo-button-ghost-text-font-weight             : initial;
+    --neo-button-ghost-text-line-height             : initial;
 
     /* {module: Button; ui: --tertiary}  –––––––––––––––––––––––––––––––––––––––––––––––––––
        Background color */

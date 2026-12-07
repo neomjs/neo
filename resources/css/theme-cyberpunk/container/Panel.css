@@ -1,5 +1,4 @@
 :root .neo-theme-cyberpunk {
-    --neo-panel-border-color       : var(--neo-color-border-default);
     --neo-panel-header-border-color: var(--neo-color-border-accent);
     --neo-panel-header-color  : var(--neo-color-text-accent);
 }

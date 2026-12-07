@@ -7,7 +7,7 @@
 
     &.neo-timeaxis-end {
         .neo-allday-event > .neo-event-title {
-            left: .4em;
+            inset-inline-start: .4em;
         }
 
         .neo-allday-row {
@@ -15,33 +15,33 @@
         }
 
         .neo-allday-spacer {
-            border-left : 1px solid var(--neo-calendar-week-border-color);
-            border-right: none;
-            left        : unset;
-            right       : 0;
+            border-inline-end  : none;
+            border-inline-start: 1px solid var(--neo-calendar-week-border-color);
+            inset-inline-end   : 0;
+            inset-inline-start : unset;
         }
 
-        .neo-c-w-column{
-            border-left : 1px solid var(--neo-calendar-week-border-color);
-            border-right: none;
+        .neo-c-w-column {
+            border-inline-end  : none;
+            border-inline-start: 1px solid var(--neo-calendar-week-border-color);
 
             &:first-child {
-                border-left: 1px solid transparent;
+                border-inline-start: 1px solid transparent;
             }
 
             &:last-child {
-                border-right: none;
-            };
+                border-inline-end: none;
+            }
         }
 
         .neo-header-row {
-            margin-left : unset;
-            margin-right: 50px;
+            margin-inline-end  : 50px;
+            margin-inline-start: unset;
         }
 
         .neo-scroll-overlay {
-            left : unset;
-            right: 0;
+            inset-inline-end  : 0;
+            inset-inline-start: unset;
         }
     }
 
@@ -52,15 +52,16 @@
         overflow      : auto;
     }
 
-    .neo-c-w-column{
-        border-right  : 1px solid var(--neo-calendar-week-border-color);
-        display       : flex;
-        flex          : 1 0 calc(100% / 21);
-        flex-direction: column;
-        position      : relative;
+    .neo-c-w-column {
+        border-inline-end: 1px solid var(--neo-calendar-week-border-color);
+        container        : neo-calendar-day / inline-size;
+        display          : flex;
+        flex             : 1 0 calc(100% / 21);
+        flex-direction   : column;
+        position         : relative;
 
         &:last-child {
-            border-right: 1px solid transparent;
+            border-inline-end: 1px solid transparent;
         }
 
         &.neo-weekend {
@@ -81,21 +82,23 @@
     }
 
     .neo-event {
-        border-right    : 1px solid transparent;
-        cursor          : pointer;
-        display         : flex;
-        flex-direction  : column;
-        font-size       : .8em;
-        overflow        : hidden;
-        padding         : .2em .4em;;
-        position        : absolute;
+        border-inline-end: 1px solid transparent;
+        cursor           : pointer;
+        display          : flex;
+        flex-direction   : column;
+        font-size        : .8em;
+        overflow         : hidden;
+        padding          : .2em .4em;
+        position         : absolute;
 
 
+        /* Physical left transition pairs with JS inline style.left */
         transition:
             background-color .15s ease-out,
             border-color     .15s ease-out,
             color            .15s ease-out,
             height           .4s  ease-out,
+            left             .4s  ease-out,
             top              .4s  ease-out,
             width            .4s  ease-out;
 
@@ -128,20 +131,36 @@
         &.neo-overflow {
             flex-direction: row;
 
+            .neo-event-time:not(.neo-event-end-time) {
+                max-width: 50%;
+            }
+
             .neo-event-end-time {
                 flex: 1 0 100%;
             }
 
             .neo-event-title {
-                margin: 0 0 0 .5em;
+                margin-block       : 0;
+                margin-inline-end  : 0;
+                margin-inline-start: .5em;
             }
+        }
+    }
+
+    @container neo-calendar-day (min-width: 8rem) {
+        .neo-event {
+            --neo-calendar-staggered-inset: 1rem;
+            --neo-calendar-staggered-width: calc(100% - var(--neo-calendar-staggered-inset) - 1px);
         }
     }
 
     .neo-event-time,
     .neo-event-title {
+        overflow      : hidden;
         pointer-events: none;
+        text-overflow : ellipsis;
         user-select   : none;
+        white-space   : nowrap;
     }
 
     .neo-event-end-time {
@@ -150,10 +169,7 @@
     }
 
     .neo-event-title {
-        font-weight  : bold;
-        overflow     : hidden;
-        text-overflow: ellipsis;
-        white-space  : nowrap ;
+        font-weight: bold;
     }
 
     &.neo-show-weekends {
@@ -226,14 +242,14 @@
     }
 
     .neo-allday-spacer {
-        background-color: var(--neo-calendar-week-header-background-color);
-        border-right    : 1px solid var(--neo-calendar-week-border-color);
-        box-shadow      : -1px 0 0 var(--neo-calendar-week-header-background-color);
-        flex            : none;
-        left            : 0;
-        position        : sticky;
-        width           : 50px;
-        z-index         : 160;
+        background-color  : var(--neo-calendar-week-header-background-color);
+        border-inline-end : 1px solid var(--neo-calendar-week-border-color);
+        box-shadow        : -1px 0 0 var(--neo-calendar-week-header-background-color);
+        flex              : none;
+        inset-inline-start: 0;
+        position          : sticky;
+        width             : 50px;
+        z-index           : 160;
     }
 
     .neo-allday-lanes {
@@ -263,27 +279,27 @@
         }
 
         > .neo-event-title {
-            left    : calc(50px + .4em);
-            position: sticky;
+            inset-inline-start: calc(50px + .4em);
+            position          : sticky;
         }
     }
 
     .neo-header-row {
-        display    : flex;
-        flex       : none;
-        margin-left: 50px;
-        position   : sticky;
-        top        : 0;
-        z-index    : 100;
+        display            : flex;
+        flex               : none;
+        margin-inline-start: 50px;
+        position           : sticky;
+        top                : 0;
+        z-index            : 100;
     }
 
     .neo-scroll-overlay {
-        background-color: var(--neo-calendar-week-header-background-color);
-        height          : 4.4em;
-        left            : 0;
-        position        : absolute;
-        top             : 0;
-        width           : 51px;
-        z-index         : 500;
+        background-color  : var(--neo-calendar-week-header-background-color);
+        height            : 4.4em;
+        inset-inline-start: 0;
+        position          : absolute;
+        top               : 0;
+        width             : 51px;
+        z-index           : 500;
     }
 }

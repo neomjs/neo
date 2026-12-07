@@ -1,18 +1,14 @@
 .colors-header-toolbar.neo-toolbar {
-    > * {
-        &:not(:last-child) {
-            margin-right: .5em;
-        }
-    }
+    --neo-toolbar-gap: .5em;
 
     .neo-checkboxfield {
-        margin-left: 1em;
+        margin-inline-start: 1em;
     }
 
     .colors-data-source {
-        font-size  : 13px;
-        margin-left: .5em;
-        opacity    : .75;
+        font-size          : 13px;
+        margin-inline-start: .5em;
+        opacity            : .75;
     }
 
     @media (max-width: 600px) {
@@ -26,7 +22,7 @@
 
         .neo-button {
             .neo-button-glyph {
-                margin-right: 0;
+                margin-inline: 0;
             }
 
             .neo-button-text {

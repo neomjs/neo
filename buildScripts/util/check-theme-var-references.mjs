@@ -1,11 +1,17 @@
 #!/usr/bin/env node
 /**
  * @module buildScripts/util/check-theme-var-references
- * @summary Fails when a theme reads a custom property that it never defines.
+ * @summary Fails when a theme reads a custom property that it never defines, or sets one a nested theme cannot reset.
  *
  * A `var(--x)` without a fallback whose `--x` exists nowhere is invalid at computed-value time, so
  * the property silently takes its inherited or initial value: an invalid field shows the text color
  * instead of its error color, and nothing reports it.
+ *
+ * Themes nest. A nested theme's element declares again only what `theme-base` declares for every theme, and inherits
+ * the rest from the theme around it. So a component variable that a theme's widget or app sheet sets and a shared
+ * sheet reads must be declared in `theme-base`; `initial` is such a declaration and leaves the reader's fallback as
+ * the value. The rule covers every scoped theme layer (`neo.theme` and `neo.apps.theme`, via `isScopedThemeLayer`),
+ * whose values the build applies again at every role-only scope (`themeCssLayers.mjs`).
  *
  * Each theme resolves against its own files plus `resources/css/src`, because a page loads one theme.
  * A reference with a fallback is the author's explicit choice and is skipped. General definitions
@@ -27,7 +33,8 @@ import {
     resolveThemeClassMap,
     resolveThemeFolders
 }                                                                   from './themeCss.mjs';
-import {kindOf}                                                     from './themeNameShapes.mjs';
+import {cascadeLayer, isScopedThemeLayer} from './themeCssLayers.mjs';
+import {kindOf}                           from './themeNameShapes.mjs';
 
 const
     repoRoot   = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'),
@@ -74,6 +81,28 @@ function declarationAt(css, index) {
 
     return head.slice(Math.max(head.lastIndexOf(';'), head.lastIndexOf('{'), head.lastIndexOf('}')) + 1)
         .match(/^\s*(--[\w-]+)\s*:/)?.[1] ?? null
+}
+
+/**
+ * @param {String} root
+ * @param {String} file A sheet below `root`.
+ * @returns {String} The sheet's cascade layer, from its top folder and its path inside it.
+ */
+function layerOf(root, file) {
+    const [folder, ...rest] = path.relative(root, file).split(path.sep);
+
+    return cascadeLayer(folder, rest.join('/'))
+}
+
+/**
+ * @param {String} root
+ * @param {String} file
+ * @param {String} css Comment-free CSS of `file`.
+ * @param {Number} index
+ * @returns {String} `file` relative to `root`, with the line that holds `index`.
+ */
+function siteOf(root, file, css, index) {
+    return `${path.relative(root, file).replaceAll('\\', '/')}:${css.slice(0, index).split('\n').length}`
 }
 
 /**
@@ -131,19 +160,22 @@ export function collectThemeVarReferenceFailures({root = cssRoot, runtimePropert
     }
 
     const
-        srcFiles  = cssFiles(srcDir),
-        baseFiles = fs.existsSync(baseDir) ? cssFiles(baseDir) : [],
-        shared    = definitionsIn([...srcFiles, ...baseFiles]),
-        roles     = requiredRolesIn(srcFiles),
+        srcFiles    = cssFiles(srcDir),
+        baseFiles   = fs.existsSync(baseDir) ? cssFiles(baseDir) : [],
+        baseDefined = definitionsIn(baseFiles),
+        shared      = definitionsIn([...srcFiles, ...baseFiles]),
+        roles       = requiredRolesIn(srcFiles),
         // a runtime row stays alive while any stylesheet reads it, structural and base files included
-        read      = readsIn([...srcFiles, ...baseFiles]),
-        failures  = [];
+        read        = readsIn([...srcFiles, ...baseFiles]),
+        sharedReads = new Set(read),
+        failures    = [];
 
     for (const {classes, folders} of groups.values()) {
         const
             label   = folders.length === 1 ? folders[0] : classes.join(' / '),
             files   = folders.flatMap(folder => cssFiles(path.join(root, folder))),
             defined = definitionsIn(files),
+            leaks   = new Map(),
             missing = new Map();
 
         if (roles.size) {
@@ -174,13 +206,28 @@ export function collectThemeVarReferenceFailures({root = cssRoot, runtimePropert
                 if (!defined.has(name) && !shared.has(name) && !(name in runtimeProperties)) {
                     const sites = missing.get(name) || [];
 
-                    sites.push(`${path.relative(root, file).replaceAll('\\', '/')}:${css.slice(0, match.index).split('\n').length}`);
+                    sites.push(siteOf(root, file, css, match.index));
                     missing.set(name, sites)
+                }
+            }
+
+            // Without a theme-base nothing resets at a scope, so the tree has no nesting contract to hold
+            if (!isBase && baseFiles.length && isScopedThemeLayer(layerOf(root, file))) {
+                for (const match of css.matchAll(/(--[\w-]+)\s*:/g)) {
+                    const name = match[1];
+
+                    if (kindOf(name) === 'component' && sharedReads.has(name) && !baseDefined.has(name)) {
+                        const sites = leaks.get(name) || [];
+
+                        sites.push(siteOf(root, file, css, match.index));
+                        leaks.set(name, sites)
+                    }
                 }
             }
         }
 
-        missing.forEach((sites, name) => failures.push(`[undefined] ${label} reads ${name}, which nothing defines: ${sites.join(', ')}`))
+        missing.forEach((sites, name) => failures.push(`[undefined] ${label} reads ${name}, which nothing defines: ${sites.join(', ')}`));
+        leaks.forEach((sites, name) => failures.push(`[nested-leak] ${label} sets ${name}, which a shared sheet reads and theme-base never declares, so a theme nested inside inherits it: ${sites.join(', ')}`))
     }
 
     for (const name of Object.keys(runtimeProperties)) {
@@ -197,6 +244,7 @@ if (isEntryModule(import.meta.url)) {
         console.error('✗ theme var references FAILED:\n');
         failures.forEach(failure => console.error('    ' + failure));
         console.error('\n  Define the property in the theme (or resources/css/src), correct the name, or give the var() a fallback.');
+        console.error('  For a [nested-leak], declare the variable in theme-base; `initial` keeps the reader\'s fallback.');
         process.exit(1)
     }
 

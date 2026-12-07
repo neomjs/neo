@@ -68,7 +68,8 @@ async function createGrid(store) {
     };
 
     await grid.headerToolbar.passSizeToBody();
-    grid.body.set({availableHeight: 360, containerWidth: 600});
+    grid.body.containerWidth  = 600;
+    grid.view.availableHeight = 360;
     await grid.timeout(50);
 
     return grid
@@ -165,7 +166,7 @@ test.describe('Grid denseUpdate across silent child VDOM writes', () => {
                   cityCell = row.vnode.childNodes.find(cell => cell.attributes?.['data-field'] === 'city');
 
             expect(nameCell?.style?.width, `row ${row.rowIndex} name cell vnode width`).toBe('333px');
-            expect(cityCell?.style?.left, `row ${row.rowIndex} city cell vnode left`).toBe('413px')
+            expect(cityCell?.style?.insetInlineStart, `row ${row.rowIndex} city cell vnode insetInlineStart`).toBe('413px')
         }
     })
 });

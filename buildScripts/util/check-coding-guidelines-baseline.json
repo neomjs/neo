@@ -82,12 +82,6 @@
     "compact-jsdoc-loss": ["WorkspaceContainer.cls"],
     "static-config-order": ["WorkspaceContainer.items"]
   },
-  "apps/finance/view/GridContainer.mjs": {
-    "static-config-order": ["GridContainer.columns"]
-  },
-  "apps/finance/view/Viewport.mjs": {
-    "static-config-order": ["Viewport.items"]
-  },
   "apps/legit/service/Legit.mjs": {
     "no-private-methods": ["Legit.#seedFileSystem"]
   },
@@ -115,13 +109,6 @@
   },
   "apps/portal/view/Viewport.mjs": {
     "static-config-order": ["Viewport.items"]
-  },
-  "apps/portal/view/about/Container.mjs": {
-    "compact-jsdoc-loss": ["Container.cls"]
-  },
-  "apps/portal/view/about/MemberContainer.mjs": {
-    "compact-jsdoc-loss": ["MemberContainer.cls"],
-    "static-config-order": ["MemberContainer.items"]
   },
   "apps/portal/view/content/TimelineCanvas.mjs": {
     "redundant-vdom-div": ["TimelineCanvas.config._vdom"]
@@ -364,9 +351,6 @@
   },
   "apps/workstation/view/PopupWorkspace.mjs": {
     "compact-jsdoc-loss": ["PopupWorkspace.dockParticipation","PopupWorkspace.getNativeWindowOpenConfig","PopupWorkspace.getNativeWindowOwnerWindowId","PopupWorkspace.getNativeWindowReturnPlacements","PopupWorkspace.onDockWorkspaceReturn"]
-  },
-  "apps/workstation/view/ScalePane.mjs": {
-    "missing-config-jsdoc": ["ScalePane.body"]
   },
   "apps/workstation/view/StatusComponent.mjs": {
     "static-config-order": ["StatusComponent.bind"]
@@ -1655,9 +1639,6 @@
   "src/component/Timer.mjs": {
     "static-config-order": ["Timer.dimensions_"]
   },
-  "src/component/Toast.mjs": {
-    "compact-jsdoc-loss": ["Toast.positions","Toast.slideDirections"]
-  },
   "src/component/Video.mjs": {
     "local-reactive-tag": ["Video.url_"],
     "missing-config-jsdoc": ["Video.baseCls","Video.className","Video.ntype","Video.url_"],
@@ -1961,20 +1942,11 @@
   "src/functional/util/html.mjs": {
     "neo-class-setup": ["HtmlTemplate"]
   },
-  "src/gantt/CascadeMotion.mjs": {
-    "no-private-methods": ["CascadeMotion.#paint","CascadeMotion.#step"]
-  },
-  "src/gantt/DependencyStore.mjs": {
-    "no-private-methods": ["DependencyStore.#clearEndpointIndex","DependencyStore.#ensureEndpointIndex","DependencyStore.#hasValidEndpointIndex","DependencyStore.#lookupEdges"]
-  },
-  "src/gantt/TaskStore.mjs": {
-    "no-private-methods": ["TaskStore.#getBookingRecords","TaskStore.#summary"]
-  },
   "src/grid/Body.mjs": {
     "static-config-order": ["GridBody.columnPositions_","GridBody.useInternalId","GridBody.useRowRecordIds"]
   },
   "src/grid/Container.mjs": {
-    "compact-jsdoc-loss": ["GridContainer.body_","GridContainer.layout","GridContainer.syncSearchToolbar"],
+    "compact-jsdoc-loss": ["GridContainer.layout","GridContainer.syncSearchToolbar"],
     "static-config-order": ["GridContainer.headerToolbar_","GridContainer.responsiveLockPolicy_"]
   },
   "src/grid/HorizontalScrollbar.mjs": {
@@ -1984,17 +1956,10 @@
     "compact-jsdoc-loss": ["Row._vdom"]
   },
   "src/grid/ScrollManager.mjs": {
-    "compact-jsdoc-loss": ["ScrollManager.horizontalScrollFollowerIds"],
-    "no-private-methods": ["ScrollManager.#setBodyScrolling"]
-  },
-  "src/grid/SearchToolbar.mjs": {
-    "compact-jsdoc-loss": ["SearchToolbar.baseCls","SearchToolbar.className","SearchToolbar.getFieldLabel","SearchToolbar.getScopeKey","SearchToolbar.getScopeLabel","SearchToolbar.gridContainer_","SearchToolbar.ntype","SearchToolbar.refusal","SearchToolbar.store_","SearchToolbar.syncing"],
-    "local-reactive-tag": ["SearchToolbar.gridContainer_","SearchToolbar.store_"],
-    "static-config-order": ["SearchToolbar.fieldText_","SearchToolbar.gridContainer_"]
+    "compact-jsdoc-loss": ["ScrollManager.horizontalScrollFollowerIds"]
   },
   "src/grid/View.mjs": {
     "compact-jsdoc-loss": ["View.baseCls","View.layout"],
-    "no-private-methods": ["View.#alignedScrollTop","View.#changeRowHeights","View.#correctScrollTop","View.#isShown","View.#pageScroll","View.#pendingDistance","View.#queueCorrection","View.#showsText"],
     "static-config-order": ["View.gridContainer","View.selectedRecordField"]
   },
   "src/grid/column/AnimatedChange.mjs": {

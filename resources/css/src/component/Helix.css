@@ -23,25 +23,26 @@
         }
     }
 
+    /* Scoped to the ITEM, not the container, unlike its siblings below. `neo-transition-100` and
+       `-1000` are added to the Helix element and cascade down; `neo-transition-600` is added to a
+       single expanded clone (`Helix.applyItemTransitions` vs the clone paths in `Helix.mjs`), so a
+       container-scoped `&.neo-transition-600` copy of the pattern below would match nothing — which
+       is how this class stayed a silent no-op while looking like it had a rule. Placed before
+       container motion so `neo-transition-100` / `-1000` win equal-specificity ties without `!important`. */
+    .neo-helix-item.neo-transition-600 {
+        transition: all .6s ease-in-out;
+    }
+
     &.neo-transition-100 {
         .neo-helix-item {
-            transition: all 0.1s ease-in-out !important;
+            transition: all 0.1s ease-in-out;
         }
     }
 
     &.neo-transition-1000 {
         .neo-helix-item {
-            transition: all 1s ease-in-out !important;
+            transition: all 1s ease-in-out;
         }
-    }
-
-    /* Scoped to the ITEM, not the container, unlike its siblings above. `neo-transition-100` and
-       `-1000` are added to the Helix element and cascade down; `neo-transition-600` is added to a
-       single expanded clone (`Helix.applyItemTransitions` vs the clone paths in `Helix.mjs`), so a
-       container-scoped `&.neo-transition-600` copy of the pattern above would match nothing — which
-       is how this class stayed a silent no-op while looking like it had a rule. */
-    .neo-helix-item.neo-transition-600 {
-        transition: all .6s ease-in-out;
     }
 
     .container {
@@ -82,7 +83,7 @@
         }
 
         &.neo-selected {
-            border-radius: var(--neo-helix-item-border-radius-selected) !important;
+            border-radius: var(--neo-helix-item-border-radius-selected);
             box-shadow   : var(--neo-helix-item-box-shadow-selected);
             opacity      : 1 !important;
         }

@@ -16,18 +16,18 @@ class EffectButton extends Component {
     static ariaCurrentValues = ['date', 'location', 'page', 'step', 'time', 'true', null]
     /**
      * Valid values for badgePosition
-     * @member {String[]} badgePositions=['bottom-left','bottom-right','top-left','top-right']
+     * @member {String[]} badgePositions=['bottom-end','bottom-start','top-end','top-start']
      * @protected
      * @static
      */
-    static badgePositions = ['bottom-left', 'bottom-right', 'top-left', 'top-right']
+    static badgePositions = ['bottom-end', 'bottom-start', 'top-end', 'top-start']
     /**
      * Valid values for iconPosition
-     * @member {String[]} iconPositions=['top','right','bottom','left']
+     * @member {String[]} iconPositions=['bottom','end','start','top']
      * @protected
      * @static
      */
-    static iconPositions = ['top', 'right', 'bottom', 'left']
+    static iconPositions = ['bottom', 'end', 'start', 'top']
 
     static config = {
         /**
@@ -48,10 +48,10 @@ class EffectButton extends Component {
          */
         ariaCurrent_: null,
         /**
-         * @member {String} badgePosition_='top-right'
+         * @member {'bottom-end'|'bottom-start'|'top-end'|'top-start'} badgePosition_='top-end'
          * @reactive
          */
-        badgePosition_: 'top-right',
+        badgePosition_: 'top-end',
         /**
          * @member {String|null} badgeText_=null
          * @reactive
@@ -99,11 +99,11 @@ class EffectButton extends Component {
         iconColor_: null,
         /**
          * The position of the icon in case iconCls has a value.
-         * Valid values are: 'top', 'right', 'bottom', 'left'
-         * @member {String} iconPosition_='left'
+         * Valid values are: 'bottom', 'end', 'start', 'top'
+         * @member {'bottom'|'end'|'start'|'top'} iconPosition_='start'
          * @reactive
          */
-        iconPosition_: 'left',
+        iconPosition_: 'start',
         /**
          * An array representing the configuration of the menu items.
          *

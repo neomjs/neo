@@ -68,5 +68,28 @@ test.describe('stampReleaseNote (#19409)', () => {
 
         expect(matter(stamped).data.name).toBe('Release --- maintenance');
         expect(getReleaseNoteParts(stamped)).toEqual({body: 'The body.', title: 'Release --- maintenance'})
+    });
+
+    test('preserves a marked gallery-book linked cover and standalone destination through release publishing (#23174)', () => {
+        const cover       = 'https://raw.githubusercontent.com/neomjs/neo/dev/resources/gallery-books/preview-01/images/cover.jpg',
+              destination = 'https://neomjs.com/examples/component/galleryBook/index.html?edition=preview-01',
+              illustrated = [
+                  '# Neo.mjs v14.2.0 Release Notes',
+                  '',
+                  '<!-- neo-gallery-book: preview-01 -->',
+                  '',
+                  `[![Theme studies](${cover})](${destination})`,
+                  '',
+                  `[Open the illustrated release](${destination})`,
+                  ''
+              ].join('\n'),
+              stamped     = stampReleaseNote(illustrated, {publishedAt, version: '14.2.0'}),
+              {body, title} = getReleaseNoteParts(stamped);
+
+        expect(title).toBe('Neo.mjs v14.2.0 Release Notes');
+        expect(matter(stamped).content).toBe(illustrated);
+        expect(body).toContain('<!-- neo-gallery-book: preview-01 -->');
+        expect(body).toContain(`[![Theme studies](${cover})](${destination})`);
+        expect(body).toContain(`[Open the illustrated release](${destination})`)
     })
 });

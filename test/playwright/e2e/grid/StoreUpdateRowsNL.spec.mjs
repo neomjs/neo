@@ -33,7 +33,7 @@ async function openMiddle(page, neuralLink) {
     const [store]     = await app.findInstances({className: 'Neo.examples.grid.bigData.MainStore'}, ['id']),
           [container] = await app.queryComponent({className: 'Neo.examples.grid.bigData.GridContainer'}, ['headerRowCount']),
           headerRows  = container.properties.headerRowCount,
-          visibleRows = async () => (await app.queryComponent({className: 'Neo.grid.Body'}, ['visibleRows']))[0].properties.visibleRows,
+          visibleRows = async () => (await app.queryComponent({className: 'Neo.grid.View'}, ['visibleRows']))[0].properties.visibleRows,
           scrollTop   = () => page.evaluate(grid => document.querySelector(`${grid} .neo-grid-view`).scrollTop, GRID),
           marked      = () => page.evaluate(() => [...window.__animatedRows].sort()),
           readRow     = index => page.evaluate(({grid, rowIndex}) => {
@@ -128,8 +128,8 @@ test.describe('Grid BigData: a store batch repaints the visible rows in place (#
         // `__forcedPass` records each step: the flight held, the rows rebuilt, the rebuild's repaint done.
         await worker.evaluate(id => {
             const grid             = Neo.get(id),
-                  {body}           = grid,
-                  {createViewData} = body,
+                  {view}           = grid,
+                  {createViewData} = view,
                   {updateBatch}    = Neo.vdom.Helper,
                   pass             = globalThis.__forcedPass = {held: false, rebuilt: false, repainted: false};
 
@@ -139,16 +139,16 @@ test.describe('Grid BigData: a store batch repaints the visible rows in place (#
             Neo.vdom.Helper.updateBatch = async function(data) {
                 const result = await updateBatch.call(this, data);
 
-                if (!pass.held && body.isVdomUpdating && JSON.stringify(data).includes('Batched')) {
+                if (!pass.held && view.isVdomUpdating && JSON.stringify(data).includes('Batched')) {
                     pass.held = true;
-                    body.createViewData(false, true);
+                    view.createViewData(false, true);
                     await new Promise(resolve => setTimeout(resolve, 120))
                 }
 
                 return result
             };
 
-            body.createViewData = function(silent, force) {
+            view.createViewData = function(silent, force) {
                 // Outside a flight, the forced pass rebuilds instead of deferring
                 const rebuild = pass.held && !pass.rebuilt && force && !this.isVdomUpdating;
 

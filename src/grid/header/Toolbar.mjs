@@ -104,6 +104,19 @@ class Toolbar extends BaseToolbar {
      * @member {Promise|null} #measureAfter=null
      */
     #measureAfter = null
+    /**
+     * Preserves a pending forced repaint when a later non-forced {@link #passSizeToBody} call
+     * supersedes an in-flight measurement on identical column widths.
+     * @member {Boolean} passSizeToBodyForceRefresh=false
+     * @protected
+     */
+    passSizeToBodyForceRefresh = false
+    /**
+     * Monotonic generation counter for {@link #passSizeToBody} so newer measurements supersede pending retries.
+     * @member {Number} passSizeToBodyGeneration=0
+     * @protected
+     */
+    passSizeToBodyGeneration = 0
 
     /**
      * @summary The grid body this toolbar drives — the single source of truth for header→body routing.
@@ -283,16 +296,10 @@ class Toolbar extends BaseToolbar {
         let me          = this,
             { mounted } = me;
 
-        me.itemDefaults.showHeaderFilter = me.showHeaderFilters;
-
-        me.items.forEach(item => {
-            if (!Object.hasOwn(item, 'sortable')) {
-                item.sortable = me.sortable
-            }
-
-            if (!Object.hasOwn(item, 'useTriStateSorting')) {
-                item.useTriStateSorting = me.useTriStateSorting
-            }
+        Object.assign(me.itemDefaults, {
+            showHeaderFilter  : me.showHeaderFilters,
+            sortable          : me.sortable,
+            useTriStateSorting: me.useTriStateSorting
         });
 
         super.createItems();
@@ -394,93 +401,157 @@ class Toolbar extends BaseToolbar {
      *
      * Each button is measured at its outermost node, the box this toolbar lays out. A header with
      * a column menu wraps its button, and that wrapper is also the button's offset parent.
-     * @param {Boolean} silent=false
+     * @param {Boolean} [silent=false]
+     * @param {Boolean} [forceRefresh=true] Pass `false` on resize echoes so bit-for-bit identical column
+     *     geometry skips redundant full-body rebuilds while any sub-pixel delta still repaints.
      * @returns {Promise<void>}
      */
-    async passSizeToBody(silent = false) {
+    async passSizeToBody(silent = false, forceRefresh = true) {
         let me              = this,
-            {body, items}   = me,
+            generation      = ++me.passSizeToBodyGeneration,
             columnPositions = [],
             currentX        = 0,
-            hasDynamicWidth = false,
-            layoutFinished  = true,
-            i               = 0,
-            len             = items.length,
-            item, rects, width;
+            hasDynamicWidth, layoutFinished, body, items, i, len, item, rects, width;
 
-        // `body` resolves nothing once the grid is gone, as a late resize delivery can find it
-        if (!body) {
-            return
+        if (forceRefresh) {
+            me.passSizeToBodyForceRefresh = true
         }
 
-        // Mid-rebuild an item can still be its config, with nothing to measure: the post-update pass measures it
-        if (items.some(item => Neo.typeOf(item) !== 'NeoInstance')) {
-            return
-        }
+        for (let attempt = 0; attempt < 20; attempt++) {
+            ({body, items} = me);
 
-        for (; i < len; i++) {
-            if (me.isMeasuredWidth(items[i])) {
-                hasDynamicWidth = true;
-                break
+            // `body` resolves nothing once the grid is gone, as a late resize delivery can find it
+            if (!body || me.isDestroyed || generation !== me.passSizeToBodyGeneration) {
+                return
             }
-        }
 
-        if (hasDynamicWidth) {
-            rects = await me.getLayoutRect(items.map(item => item.vdom.id));
+            len = items.length;
 
-            // If the css sizing is not done, columns after the first one can get x === firstX
-            for (i = 1; i < len; i++) {
-                if (rects[i].x === rects[0].x) {
-                    layoutFinished = false;
+            // Mid-rebuild an item can still be its config, with nothing to measure: the post-update pass measures it
+            if (items.some(item => Neo.typeOf(item) !== 'NeoInstance')) {
+                return
+            }
+
+            hasDynamicWidth = false;
+
+            for (i = 0; i < len; i++) {
+                if (!items[i].hidden && me.isMeasuredWidth(items[i])) {
+                    hasDynamicWidth = true;
                     break
                 }
             }
-        }
 
-        // Delay for slow connections, where the container-sizing is not done yet
-        if (!layoutFinished) {
-            await me.timeout(100);
-            await me.passSizeToBody(silent)
-        } else {
-            for (i = 0; i < len; i++) {
-                item = items[i];
+            layoutFinished = true;
 
-                // Per COLUMN, not per toolbar. A single flex column used to force every sibling's
-                // width to come from the layout read below — including columns whose width the
-                // config already owns. Those two sources agree at rest and disagree for exactly one
-                // frame after a write, which is the whole resize-drop defect: `Resizable#onDragEnd`
-                // writes the button's new width and calls this synchronously, so the rect still
-                // carried the PRE-resize width and every cell was repainted onto the geometry the
-                // drag had just replaced — while the header, whose config was set directly, kept the
-                // new one. Measure only what we do not own, and the race has nothing to bite on.
-                width = item.hidden ? 0 : (me.isMeasuredWidth(item) ? rects[i].width : parseFloat(item.width));
+            if (hasDynamicWidth) {
+                rects = await me.getLayoutRect(items.map(item => item.vdom.id));
 
-                columnPositions.push({
-                    dataField: item.dataField,
-                    width,
-                    x        : currentX
-                });
+                if (!me.body || me.isDestroyed || generation !== me.passSizeToBodyGeneration) {
+                    return
+                }
 
-                currentX += width
+                // A hidden / display:none grid measures 0x0 for every visible header (hasDynamicWidth guarantees >=1 visible column); stop polling until ResizeObserver fires.
+                if (len > 0 && items.every((col, idx) => col.hidden || (rects[idx]?.width === 0 && (rects[idx]?.height ?? 0) === 0))) {
+                    return
+                }
+
+                // If the css sizing is not done, visible columns after the first one can get x === firstVisibleX
+                let firstVisibleX = null;
+
+                for (i = 0; i < len; i++) {
+                    if (!items[i].hidden) {
+                        if (firstVisibleX === null) {
+                            firstVisibleX = rects[i].x
+                        } else if (rects[i].x === firstVisibleX) {
+                            layoutFinished = false;
+                            break
+                        }
+                    }
+                }
             }
 
-            body.columnPositions.clear();
-            body.columnPositions.add(columnPositions);
+            if (layoutFinished) {
+                break
+            }
 
-            body[silent ? 'setSilent' : 'set']({
-                availableWidth: currentX
+            if (attempt === 19) {
+                return
+            }
+
+            try {
+                await me.timeout(100)
+            } catch (err) {
+                if (err === Neo.isDestroyed) {
+                    return
+                }
+                throw err
+            }
+        }
+
+        for (i = 0; i < len; i++) {
+            item = items[i];
+
+            // Per COLUMN, not per toolbar. A single flex column used to force every sibling's
+            // width to come from the layout read below — including columns whose width the
+            // config already owns. Those two sources agree at rest and disagree for exactly one
+            // frame after a write, which is the whole resize-drop defect: `Resizable#onDragEnd`
+            // writes the button's new width and calls this synchronously, so the rect still
+            // carried the PRE-resize width and every cell was repainted onto the geometry the
+            // drag had just replaced — while the header, whose config was set directly, kept the
+            // new one. Measure only what we do not own, and the race has nothing to bite on.
+            width = item.hidden ? 0 : (me.isMeasuredWidth(item) ? rects[i].width : parseFloat(item.width));
+            if (me.gridContainer.headerMenuInstance && item.columnMenu && item.cls.includes('neo-grid-command-entry')) {
+                item.setCompactCommandEntry(width < 80)
+            }
+
+            columnPositions.push({
+                dataField: item.dataField,
+                width,
+                x        : currentX
             });
 
-            // The group cells are a projection of these positions
-            me.gridContainer.headerWrapper?.groupRow?.project();
-
-            // refreshColumns(true), not updateMountedAndVisibleColumns(): we just replaced the
-            // column geometry above, and a pure width change (a column resize) leaves the mounted
-            // range [startIndex, endIndex] equal — so neither the range side effect nor
-            // createViewData's own change-detection would repaint, and the cells would keep the
-            // geometry we just discarded. `true` marks this as a geometry change.
-            !silent && body.refreshColumns(true)
+            currentX += width
         }
+
+        let existing              = body.columnPositions,
+            effectiveForceRefresh = forceRefresh || me.passSizeToBodyForceRefresh,
+            unchanged             = !effectiveForceRefresh
+                && body.items.length > 0
+                && body.availableWidth === currentX
+                && existing.getCount() === columnPositions.length
+                && columnPositions.every((pos, index) => {
+                    let prev = existing.getAt(index);
+
+                    return prev
+                        && prev.dataField === pos.dataField
+                        && prev.width     === pos.width
+                        && prev.x         === pos.x
+                });
+
+        if (unchanged) {
+            return
+        }
+
+        if (!silent) {
+            me.passSizeToBodyForceRefresh = false
+        }
+
+        body.columnPositions.clear();
+        body.columnPositions.add(columnPositions);
+
+        body[silent ? 'setSilent' : 'set']({
+            availableWidth: currentX
+        });
+
+        // The group cells are a projection of these positions
+        me.gridContainer.headerWrapper?.groupRow?.project();
+
+        // refreshColumns(true), not updateMountedAndVisibleColumns(): we just replaced the
+        // column geometry above, and a pure width change (a column resize) leaves the mounted
+        // range [startIndex, endIndex] equal — so neither the range side effect nor
+        // createViewData's own change-detection would repaint, and the cells would keep the
+        // geometry we just discarded. `true` marks this as a geometry change.
+        !silent && body.refreshColumns(true)
     }
 
     /**
@@ -587,8 +658,10 @@ class Toolbar extends BaseToolbar {
             dirty  = false;
 
         me.items.forEach((item, index) => {
-            if (item.vdom['aria-colindex'] !== index + offset) {
-                item.vdom['aria-colindex'] = index + offset;
+            let logical = this.gridContainer?.columns?.get(item.dataField)?.ariaColumnIndex ?? index + offset;
+
+            if (item.vdom['aria-colindex'] !== logical) {
+                item.vdom['aria-colindex'] = logical;
                 dirty = true
             }
         });

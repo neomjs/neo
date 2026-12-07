@@ -38,15 +38,16 @@ test.describe('Neo.gantt.CascadeMotion', () => {
             viewportWidth  : 800,
             ...config
         });
-        gantt.body.set({availableHeight: 200, containerWidth: 1000});
+        gantt.body.containerWidth  = 1000;
+        gantt.view.availableHeight = 200;
         gantt.timelineColumn.refreshMountedRows();
         gantt.syncDependencyLayer();
         await new Promise(resolve => setTimeout(resolve))
     };
 
     /** The drawn `left` of the bar in row `index` (rows a, b, c). */
-    const barLeft = index => parseFloat(gantt.body.items[index].vdom.cn[0].cn[0].cn[0].cn[0].style.left);
-    /** The link's two ends, from its path: a's finish and b's start. */
+    const barLeft = index => parseFloat(gantt.body.items[index].vdom.cn[0].cn[0].cn[0].cn[0].style.insetInlineStart);
+    /** The link's two ends, from its path: a's finish and the entry 12 px inside b's start. */
     const link = () => {
         const points = gantt.dependencyLayer.arrows[0].d.split(' ').filter(token => !/[ML]/.test(token)).map(Number);
         return [points[0], points.at(-2)]
@@ -74,7 +75,7 @@ test.describe('Neo.gantt.CascadeMotion', () => {
 
         expect(gantt.drawnSpans.size).toBe(0);
         expect([barLeft(0), barLeft(1), barLeft(2)]).toEqual([120, 180, 300]);
-        expect(link()).toEqual([180, 180])
+        expect(link()).toEqual([180, 192])
     });
 
     test('on: the edit and its cascade start at their previous spans, the records at their final dates', async () => {
@@ -86,19 +87,19 @@ test.describe('Neo.gantt.CascadeMotion', () => {
         expect(gantt.store.get('b').startDate.toISOString()).toBe('2026-11-09T03:00:00.000Z');
         expect([...gantt.drawnSpans.keys()]).toEqual(['a', 'b']);
         expect([barLeft(0), barLeft(1), barLeft(2)]).toEqual([60, 120, 300]);
-        expect(link()).toEqual([120, 120])
+        expect(link()).toEqual([120, 132])
     });
 
     /** The commit's own repaint is final, and nothing paints a previous span after it. */
     const expectFinalOnly = async () => {
         expect(gantt.drawnSpans.size).toBe(0);
         expect([barLeft(0), barLeft(1), barLeft(2)]).toEqual([120, 180, 300]);
-        expect(link()).toEqual([180, 180]);
+        expect(link()).toEqual([180, 192]);
 
         await new Promise(resolve => setTimeout(resolve, 60));
         expect(gantt.drawnSpans.size).toBe(0);
         expect([barLeft(0), barLeft(1)]).toEqual([120, 180]);
-        expect(link()).toEqual([180, 180])
+        expect(link()).toEqual([180, 192])
     };
 
     test('a 0ms tier, reduced motion\'s, leaves the commit as the one update', async () => {
@@ -151,7 +152,7 @@ test.describe('Neo.gantt.CascadeMotion', () => {
 
         await expect.poll(() => gantt.drawnSpans.size).toBe(0);
         expect([barLeft(0), barLeft(1)]).toEqual([120, 180]);
-        expect(link()).toEqual([180, 180])
+        expect(link()).toEqual([180, 192])
     });
 
     for (const [outcome, reply] of [
@@ -169,7 +170,7 @@ test.describe('Neo.gantt.CascadeMotion', () => {
 
             await expect.poll(() => gantt.drawnSpans.size).toBe(0);
             expect([barLeft(0), barLeft(1)]).toEqual([120, 180]);
-            expect(link()).toEqual([180, 180])
+            expect(link()).toEqual([180, 192])
         })
     }
 
@@ -200,7 +201,7 @@ test.describe('Neo.gantt.CascadeMotion', () => {
         // Bars and links read the same in-flight span; a path rounds its coordinates to 0.01 px
         const [finish, start] = link();
         expect(finish).toBeCloseTo(barLeft(0) + 60, 1);
-        expect(start).toBeCloseTo(barLeft(1), 1);
+        expect(start).toBeCloseTo(barLeft(1) + 12, 1);
 
         await expect.poll(() => {
             lefts.push(barLeft(1));
@@ -209,7 +210,7 @@ test.describe('Neo.gantt.CascadeMotion', () => {
 
         lefts.forEach((left, i) => i && expect(left).toBeGreaterThanOrEqual(lefts[i - 1]));
         expect([barLeft(0), barLeft(1), barLeft(2)]).toEqual([120, 180, 300]);
-        expect(link()).toEqual([180, 180])
+        expect(link()).toEqual([180, 192])
     });
 
     test('a dragged task stays where its preview dropped it while its successor moves', async () => {
@@ -253,11 +254,11 @@ test.describe('Neo.gantt.CascadeMotion', () => {
 
             expect(gantt.drawnSpans.size).toBe(0);
             expect([barLeft(0), barLeft(1)]).toEqual([480, 540]);
-            expect(link()).toEqual([540, 540]);
+            expect(link()).toEqual([540, 552]);
 
             await new Promise(resolve => setTimeout(resolve, 60));
             expect([barLeft(0), barLeft(1)]).toEqual([480, 540]);
-            expect(link()).toEqual([540, 540])
+            expect(link()).toEqual([540, 552])
         } finally {
             gantt.destroy();
             gantt = null;

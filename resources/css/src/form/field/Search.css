@@ -13,7 +13,7 @@
 
     &.neo-textfield {
         .neo-textfield-input {
-            padding-left: 25px;
+            padding-inline-start: 25px;
         }
     }
 }

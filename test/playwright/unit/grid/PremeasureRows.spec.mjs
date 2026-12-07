@@ -17,7 +17,7 @@ import VdomHelper         from '../../../../src/vdom/Helper.mjs';
  * parity witness supplies real layout separately; these arms falsify coverage and asynchronous invalidation.
  */
 test.describe('Grid hidden row premeasurement', () => {
-    let grid, store, oldAccess, read;
+    let grid, plugin, store, oldAccess, read;
 
     const settle = async () => {
         do {
@@ -35,7 +35,8 @@ test.describe('Grid hidden row premeasurement', () => {
             bufferRowRange: 2, rowHeight: 40, contentSizedRows: true, store,
             columns       : [{dataField: 'name', text: 'Name', locked: 'start', width: 150, wrapText: true},
                 {dataField: 'id', text: 'ID', width: 80}, {dataField: 'note', text: 'Note', width: 200, wrapText: true}]});
-        grid.view.scheduleRowMeasure = () => {};
+        plugin = await grid.view.contentSizedRowsReady;
+        plugin.scheduleRowMeasure = () => {};
         oldAccess = Neo.main.DomAccess;
         read = ids => ids.map(id => {
             let target;
@@ -55,7 +56,8 @@ test.describe('Grid hidden row premeasurement', () => {
         for (let toolbar of [grid.headerWrapper.headerStart, grid.headerToolbar, grid.headerWrapper.headerEnd]) {
             toolbar && await toolbar.passSizeToBody()
         }
-        grid.view.bodies.forEach(body => body.set({availableHeight: 360, containerWidth: 600}));
+        grid.view.bodies.forEach(body => body.set({containerWidth: 600}));
+        grid.view.availableHeight = 360;
         await settle()
     });
 
@@ -68,7 +70,7 @@ test.describe('Grid hidden row premeasurement', () => {
     test('a height reset retires the hidden projection it invalidates', async () => {
         let {view} = grid;
 
-        await view.measureAheadRows();
+        await plugin.measureAheadRows();
         expect(view.bodies.some(body => body.rowMeasureVdom !== null), 'a hidden pass projected the ahead rows').toBe(true);
 
         view.resetRowHeights();
@@ -79,15 +81,15 @@ test.describe('Grid hidden row premeasurement', () => {
     test('unmounted columns and ahead rows contribute without entering the physical row pool', async () => {
         let {body, view} = grid, pool = [...body.items];
         body.mountedColumns = [0, 0];
-        body.createViewData(true, true);
-        await body.promiseUpdate();
-        await view.measureAheadRows();
+        view.createViewData(true, true);
+        await view.promiseUpdate();
+        await plugin.measureAheadRows();
         // The higher mean may shrink the normal pool; measurement identities never join it.
         expect(body.items.length).toBeLessThanOrEqual(pool.length);
         expect(body.items.every(row => pool.includes(row))).toBe(true);
         expect(body.rowMeasureVdom.style.visibility).toBe('hidden');
         expect(body.rowMeasureVdom.id).not.toBe(body.items[0].id);
-        expect(view.rowGeometry.heightAt(body.mountedRows[1] + 2)).toBe(85);
+        expect(view.rowGeometry.heightAt(view.mountedRows[1] + 2)).toBe(85);
         expect(view.rowGeometry.measuredMean).toBe(85);
         expect(view.rowGeometry.heightAt(79)).toBe(85)
     });
@@ -95,7 +97,7 @@ test.describe('Grid hidden row premeasurement', () => {
     test('a hidden cell carries the classes of its displayed cell, the region\'s last-column edge included', async () => {
         let {body, view} = grid;
 
-        await view.measureAheadRows();
+        await plugin.measureAheadRows();
 
         // `note` ends the center region: its displayed cell drops the right border, which widens its text by 1px
         let shown  = body.items[0].vdom.cn.find(cell => cell.data?.field === 'note'),
@@ -108,22 +110,22 @@ test.describe('Grid hidden row premeasurement', () => {
     test('font arrival rejects a pending batch and clears the retained fallback heights', async () => {
         let {view} = grid, release, baseRead = read;
         read = ids => new Promise(resolve => {release = () => resolve(baseRead(ids))});
-        let flight = view.measureAheadRows();
+        let flight = plugin.measureAheadRows();
         await expect.poll(() => typeof release).toBe('function');
-        view.onFontChange({windowId: view.windowId});
+        plugin.onFontChange({windowId: view.windowId});
         release();
         await flight;
         expect(view.rowGeometry.measuredMean).toBe(null);
         read = baseRead;
         await view.promiseUpdate();
-        await view.measureAheadRows();
+        await plugin.measureAheadRows();
         expect(view.rowGeometry.measuredMean).toBe(85)
     });
 
     test('a width changed during the read rejects the old layout batch', async () => {
         let {view} = grid, release, baseRead = read;
         read = ids => new Promise(resolve => {release = () => resolve(baseRead(ids))});
-        let flight = view.measureAheadRows();
+        let flight = plugin.measureAheadRows();
         await expect.poll(() => typeof release).toBe('function');
         grid.body.columnPositions.get('note').width = 250;
         release();
@@ -134,7 +136,7 @@ test.describe('Grid hidden row premeasurement', () => {
     test('a view-owned row refresh schedules measurement when it absorbs the body updates', async () => {
         const {view}    = grid;
         let   scheduled = 0, bodyUpdates = 0;
-        view.scheduleRowMeasure = () => {scheduled++};
+        plugin.scheduleRowMeasure = () => {scheduled++};
         view.bodies.forEach(body => {body.afterExecuteVdomUpdate = () => {bodyUpdates++}});
 
         expect(view.setRowHeights(new Map([[view.getRecordId(store.getAt(0)), 100]]))).toBe(true);
@@ -149,7 +151,7 @@ test.describe('Grid hidden row premeasurement', () => {
               origViewAfter                      = view.afterExecuteVdomUpdate;
         let   scheduled = 0, viewUpdates = 0, bodyUpdates = 0;
 
-        view.scheduleRowMeasure     = () => {scheduled++};
+        plugin.scheduleRowMeasure     = () => {scheduled++};
         view.afterExecuteVdomUpdate = function() {viewUpdates++; return origViewAfter?.apply(this, arguments)};
         view.bodies.forEach(body => {body.afterExecuteVdomUpdate = () => {bodyUpdates++}});
 
@@ -181,14 +183,14 @@ test.describe('Grid hidden row premeasurement', () => {
         grid.columns.items.forEach(column => {column.wrapText = false});
         view.setRowHeights(new Map([[id, 240]]));
         const height = view.rowGeometry.totalHeight;
-        view.onFontChange({windowId: view.windowId});
+        plugin.onFontChange({windowId: view.windowId});
         expect(view.rowGeometry.heightAt(0)).toBe(240);
         expect(view.rowGeometry.totalHeight).toBe(height)
     });
 
     test('font arrival retains rendered heights until the fresh nearby batch replaces heights and mean together', async () => {
         const {view} = grid, geometry = view.rowGeometry, baseRead = read;
-        await view.measureAheadRows();
+        await plugin.measureAheadRows();
         await view.promiseUpdate();
         const previous = geometry.totalHeight;
         let release;
@@ -196,10 +198,10 @@ test.describe('Grid hidden row premeasurement', () => {
             release = () => resolve(baseRead(ids).map(rect => ({...rect, height: rect.height * 2})))
         });
 
-        view.onFontChange({windowId: view.windowId});
+        plugin.onFontChange({windowId: view.windowId});
         expect(geometry.heightAt(0), 'font invalidation alone never paints the estimate').toBe(85);
         expect(geometry.measuredMean).toBe(85);
-        const flight = view.measureAheadRows();
+        const flight = plugin.measureAheadRows();
         await expect.poll(() => typeof release).toBe('function');
         expect(geometry.totalHeight, 'the old extent survives the cross-thread read').toBe(previous);
         release();
@@ -220,7 +222,7 @@ test.describe('Grid hidden row premeasurement', () => {
               initial = extents();
 
         view.isThumbDragging = true;
-        await view.measureAheadRows();
+        await plugin.measureAheadRows();
         expect(geometry.hasHeight(recordId)).toBe(false);
         expect(geometry.measuredMean).toBe(null);
         expect(geometry.estimate).toBe(40);
@@ -239,12 +241,12 @@ test.describe('Grid hidden row premeasurement', () => {
         // The same content and widths now have twice the text height: only font invalidation can renew them.
         read = ids => baseRead(ids).map(rect => ({...rect, height: rect.height * 2}));
         view.isThumbDragging = true;
-        view.onFontChange({windowId: view.windowId});
+        plugin.onFontChange({windowId: view.windowId});
         expect(geometry.hasHeight(recordId)).toBe(true);
         expect(geometry.measuredMean).toBe(85);
         expect(geometry.estimate).toBe(85);
         expect(extents()).toEqual(measured);
-        await view.measureAheadRows();
+        await plugin.measureAheadRows();
         expect(geometry.measuredMean, 'fresh font measurements do not move the dragging thumb').toBe(85);
         expect(extents()).toEqual(measured);
         view.isThumbDragging = false;
@@ -260,7 +262,7 @@ test.describe('Grid hidden row premeasurement', () => {
 
     test('a mounted view with no box publishes no hidden font batch and resumes when layout returns', async () => {
         const {view} = grid, access = Neo.main.DomAccess.getLayoutRect, baseRead = read;
-        await view.measureAheadRows();
+        await plugin.measureAheadRows();
         await view.promiseUpdate();
         let   hidden  = true, updates = 0;
         const flights = view.bodies.map(body => body.promiseUpdate);
@@ -270,13 +272,13 @@ test.describe('Grid hidden row premeasurement', () => {
         read = ids => baseRead(ids).map(rect => ({...rect, height: rect.height * 2}));
         Neo.main.DomAccess.getLayoutRect = opts => opts.id[0] === view.vdom.id && hidden ?
             Promise.resolve([{width: 0, height: 0}]) : access(opts);
-        view.onFontChange({windowId: view.windowId});
-        await view.measureAheadRows();
-        await view.measureAheadRows();
+        plugin.onFontChange({windowId: view.windowId});
+        await plugin.measureAheadRows();
+        await plugin.measureAheadRows();
         expect(updates, 'no batch completion can schedule another hidden batch').toBe(0);
         expect(view.rowGeometry.heightAt(0)).toBe(85);
         hidden = false;
-        await view.measureAheadRows();
+        await plugin.measureAheadRows();
         expect(updates).toBeGreaterThan(0);
         expect(view.rowGeometry.heightAt(0)).toBe(165)
     });
@@ -297,7 +299,7 @@ test.describe('Grid hidden row premeasurement', () => {
         };
         grid.repaintCells();
         await settle();
-        await view.measureAheadRows();
+        await plugin.measureAheadRows();
         await view.promiseUpdate();
         expect(geometry.measuredMean).toBe(85);
         expect(geometry.estimate).toBe(85);
@@ -312,7 +314,7 @@ test.describe('Grid hidden row premeasurement', () => {
             pendingRects = baseRead(ids);
             return new Promise(resolve => {release = () => resolve(pendingRects)})
         };
-        const flight = view.measureAheadRows();
+        const flight = plugin.measureAheadRows();
         await expect.poll(() => typeof release).toBe('function');
         expect(pendingRects.length).toBeGreaterThan(0);
         expect(pendingRects.every(rect => rect.width > 0 && rect.height > 0)).toBe(true);
@@ -350,7 +352,7 @@ test.describe('Grid hidden row premeasurement', () => {
             read = baseRead;
             await settle();
             expect(bodies.every(body => !body.isVdomUpdating)).toBe(true);
-            await view.measureAheadRows();
+            await plugin.measureAheadRows();
             expect(geometry.measuredMean).toBe(45);
             expect(geometry.estimate).toBe(45);
             expect(geometry.heightAt(79)).toBe(45);

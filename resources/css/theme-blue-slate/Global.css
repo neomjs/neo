@@ -276,6 +276,7 @@
     /* border: an edge that has to be seen by itself, as on an outlined field. 3:1 on canvas and on field */
     --neo-color-border-strong               : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-300));
     --neo-color-border-strong-hover         : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-200));
+    --neo-color-border-repaired             : var(--neo-color-border-strong);
     --neo-color-border-accent               : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-100));
     --neo-color-border-accent-hover         : light-dark(var(--neo-palette-accent-800),  var(--neo-palette-accent-200));
     --neo-color-border-brand                : light-dark(var(--neo-palette-brand-700),   var(--neo-palette-brand-300));
@@ -310,6 +311,12 @@
     --neo-control-height-small        : 24px;
     --neo-control-height-medium       : 32px;
     --neo-control-height-large        : 48px;
+    --neo-control-height-small-compact     : 20px;
+    --neo-control-height-medium-compact    : 26px;
+    --neo-control-height-large-compact     : 40px;
+    --neo-control-height-small-comfortable : 34px;
+    --neo-control-height-medium-comfortable: 44px;
+    --neo-control-height-large-comfortable : 60px;
     --neo-control-padding-inline-small: var(--neo-space-2);
     --neo-control-padding-inline-medium: var(--neo-space-3);
     --neo-control-padding-inline-large: var(--neo-space-4);

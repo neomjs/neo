@@ -92,10 +92,10 @@ class Button extends BaseButton {
          */
         iconCls: 'fa fa-arrow-circle-up',
         /**
-         * @member {String} iconPosition='right'
+         * @member {String} iconPosition='end'
          * @reactive
          */
-        iconPosition: 'right',
+        iconPosition: 'end',
         /**
          * True while the Store holds an effective header-owned filter (inline or picker) for this column.
          * The grid container derives it from the Store, so the header shows the state with or without a menu.
@@ -416,6 +416,26 @@ class Button extends BaseButton {
             delete this.getVdomRoot().width;
             this.wrapperStyle = {width: typeof value === 'number' ? `${value}px` : value}
         }
+    }
+
+    /**
+     * @summary Marks a routable header, including the keyboard shortcut for its menu.
+     * @param {Boolean} enabled
+     */
+    syncCommandEntry(enabled) {
+        const root = this.getVdomRoot(), width = this.parent?.body?.columnPositions.get(this.dataField)?.width ?? this.width;
+        if (enabled) root['aria-keyshortcuts'] = 'Shift+F10 ContextMenu';
+        else delete root['aria-keyshortcuts'];
+        this.toggleCls('neo-grid-command-entry', enabled);
+        this.setCompactCommandEntry(enabled && typeof width === 'number' && width < 80)
+    }
+
+    /**
+     * @summary Reclaims the filter caret and its padding together at the measured column width.
+     * @param {Boolean} compact
+     */
+    setCompactCommandEntry(compact) {
+        if (this.cls.includes('neo-grid-command-compact') !== compact) this.toggleCls('neo-grid-command-compact', compact)
     }
 
     /**

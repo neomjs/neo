@@ -1,0 +1,14 @@
+:where(.neo-theme-emmy-light, .neo-theme-emmy-dark) {
+    --neo-portal-examples-list-border-radius                  : var(--neo-radius-small) var(--neo-radius-large);
+    --neo-portal-examples-list-band-background-color          : var(--neo-color-background-inverse);
+    --neo-portal-examples-list-band-border-color              : var(--neo-color-border-brand);
+    --neo-portal-examples-list-band-color                     : var(--neo-color-text-inverse);
+    --neo-portal-examples-list-band-muted-color               : var(--neo-color-text-inverse);
+    --neo-portal-examples-list-box-shadow                     : var(--neo-elevation-1);
+    --neo-portal-examples-list-box-shadow-hover               : var(--neo-elevation-2);
+    --neo-portal-examples-list-edge-box-shadow-color          : var(--neo-color-border-default);
+    --neo-portal-examples-list-glint-core-background-color    : transparent;
+    --neo-portal-examples-list-glint-edge-background-color    : transparent;
+    --neo-portal-examples-list-glow-box-shadow-selected       : 0 2px 0 var(--neo-color-border-accent);
+    --neo-portal-examples-list-light-background-color-selected: transparent;
+}

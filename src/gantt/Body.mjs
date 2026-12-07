@@ -21,34 +21,42 @@ class Body extends GridBody {
 
     /**
      * @summary Mounts the chart's {@link Neo.gantt.DependencyLayer} after the center body's pooled rows.
+     * @param {Number} [needed=this.items.length]
+     * @returns {Boolean}
      */
-    createRowPool() {
-        super.createRowPool();
+    createRowPool(needed=this.items.length) {
+        let dirty = super.createRowPool(needed);
 
-        if (this !== this.gridContainer?.body) {
-            return
+        if (this.region !== 'center') {
+            return dirty
         }
 
         let layer  = this.gridContainer.ensureDependencyLayer(),
             rootCn = this.getVdomRoot()?.cn;
 
         if (layer && Array.isArray(rootCn) && !rootCn.some(node => node?.componentId === layer.id)) {
-            rootCn.push(layer.createVdomReference())
+            rootCn.push(layer.createVdomReference());
+            dirty = true
         }
+
+        return dirty
     }
 
     /**
      * @summary Keeps the overlay on the center body's scroll page and retires a recycled link source.
-     * @param {Boolean} [silent=false] True to suppress the final VDOM update, passed on to the grid body
-     * @param {Boolean} [force=false]  True to update rows whose record did not change, passed on to the grid body
+     * @param {Object} options Window projection parameters forwarded to {@link Neo.grid.Body#renderWindow}.
+     * @returns {Boolean}
      */
-    createViewData(silent=false, force=false) {
-        super.createViewData(silent, force);
-        let chart = this.gridContainer;
-        if (this === chart?.body) {
+    renderWindow(options) {
+        let dirty = super.renderWindow(options),
+            chart = this.gridContainer;
+
+        if (this.region === 'center' && chart) {
             chart.dependencyLayer?.syncScrollPage(this);
             chart.checkKeyboardLinkSource()
         }
+
+        return dirty
     }
 
     /**
@@ -57,7 +65,7 @@ class Body extends GridBody {
      */
     onFocusLeave(data) {
         super.onFocusLeave(data);
-        if (this === this.gridContainer?.body) this.gridContainer.cancelKeyboardLink()
+        if (this.region === 'center') this.gridContainer?.cancelKeyboardLink()
     }
 }
 

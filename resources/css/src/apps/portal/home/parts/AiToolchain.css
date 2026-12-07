@@ -26,12 +26,15 @@
     }
 
     .neo-h3 {
-        color      : var(--neo-portal-muted-color) !important;
         font-size  : 1.5rem;
         line-height: 1.5;
         margin     : 0;
         max-width  : 800px;
         text-align : center;
+
+        &:not(.portal-home-footer-container *) {
+            color: var(--neo-portal-muted-color) !important;
+        }
     }
 
     .card-container {

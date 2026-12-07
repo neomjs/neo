@@ -89,11 +89,12 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Discards the draft and ends the session. The editor's destruction returns focus to where the edit took it from.
+     * Discards the draft and ends the session. The editor's destruction returns focus to where the edit took it from,
+     * without scrolling an ancestor that clips the grid.
      *
      * No cancel is silent: the grid fires `cellEditCancel` with `{dataField, reason, record}` once the session is
      * over, so a listener may start the next edit. `reason` is `'escape'`, `'notEditable'` (the column stopped being
-     * editable), `'disabled'`, `'destroy'` (the plugin went, its grid lives on), `'projectionLoss'`
+     * editable), `'columnHidden'` (the field was hidden), `'disabled'`, `'destroy'` (the plugin went, its grid lives on), `'projectionLoss'`
      * ({@link #onBodyRender}) or `'api'` for a caller that names none; `record` is null once the store no longer
      * holds it. A grid destroyed with its plugin fires nothing: nobody is left to hear it.
      * @param {String} [reason='api']
@@ -222,7 +223,7 @@ class CellEditing extends Plugin {
             record    = view.getRecordFromLogicalId(cellId)
         } else if (rowRecord) {
             column    = columns.get(me.lastDataField);
-            dataField = (column?.editable ? column : columns.items.find(item => item.editable))?.dataField;
+            dataField = (column?.editable && !column.hidden ? column : columns.items.find(item => item.editable && !item.hidden))?.dataField;
             record    = rowRecord
         }
 
@@ -264,7 +265,7 @@ class CellEditing extends Plugin {
         let me         = this,
             {owner}    = me,
             {store}    = owner,
-            dataFields = owner.columns.items.filter(column => column.editable).map(column => column.dataField),
+            dataFields = owner.columns.items.filter(column => column.editable && !column.hidden).map(column => column.dataField),
             index      = dataFields.indexOf(session.dataField) + step,
             record     = me.getRecord(session),
             rowIndex   = record ? store.indexOf(record) : -1;
@@ -348,6 +349,13 @@ class CellEditing extends Plugin {
             editor;
 
         if (!session) {
+            return Promise.resolve()
+        }
+
+        // Holding an embodied edit out of its cell across a body swap destroys the old projection;
+        // a column that cannot suspend cancels immediately rather than waiting on a deferred render.
+        if (session.wasEmbodied && me.owner.columns.get(session.dataField)?.cancelEditOnProjectionLoss) {
+            me.cancelEdit('projectionLoss');
             return Promise.resolve()
         }
 
@@ -758,20 +766,23 @@ class CellEditing extends Plugin {
     }
 
     /**
-     * Re-renders a Row. The promise owns the render's outcome, since no caller reports it: a Row destroyed with its
+     * @summary Re-renders a Row silently and flushes it through {@link Neo.grid.View#flushRowUpdates}.
+     * The promise owns the render's outcome, since no caller reports it: a Row destroyed with its
      * grid rejects with `Neo.isDestroyed`, an expected end to this render; anything else is a failure.
      * @param {Neo.grid.Row|null} row
      * @returns {Promise<void>} settles once the render has landed
      * @protected
      */
     repaintRow(row) {
-        if (!row) {
+        let view = this.owner?.view;
+
+        if (!row || !view) {
             return Promise.resolve()
         }
 
         row.createVdom(true, false);
 
-        return row.promiseUpdate().catch(reason => {
+        return view.flushRowUpdates([row], true, {forceFullDepth: true, returnPromise: true}).catch(reason => {
             reason !== Neo.isDestroyed && console.error('grid.plugin.CellEditing: repaint failed', {id: row.id, reason})
         })
     }
@@ -826,7 +837,7 @@ class CellEditing extends Plugin {
             {session}        = me,
             editor, row;
 
-        if (me.disabled || !column?.editable) {
+        if (me.disabled || !column?.editable || column.hidden) {
             return false
         }
 
@@ -842,8 +853,9 @@ class CellEditing extends Plugin {
         }
 
         editor = Neo.create({
-            module           : TextField,
-            showPickerOnEnter: false,
+            module                  : TextField,
+            focusReturnPreventScroll: true,
+            showPickerOnEnter       : false,
             ...column.editor,
             appName  : owner.appName,
             cls      : NeoArray.union(column.editor?.cls || [], ['neo-grid-editor']),

@@ -49,7 +49,7 @@ test.describe('Grid content-sized rows with animatedRowSorting', () => {
         await page.waitForSelector(`${GRID} .neo-grid-row[data-record-id]`, {state: 'visible', timeout: 30000});
 
         expect(await page.evaluate(grid =>
-            document.querySelector(`${grid} .neo-grid-body`).classList.contains('neo-animate-rows'), GRID)).toBe(false);
+            document.querySelector(`${grid} .neo-grid-view`).classList.contains('neo-animate-rows'), GRID)).toBe(false);
 
         // Ascending, then descending by id
         const header = page.locator(`${GRID} .neo-grid-header-button`, {hasText: '#'}).first();

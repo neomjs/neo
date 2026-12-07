@@ -1,0 +1,295 @@
+/*
+ * Theme Ada, Two Pans: a balance measures nothing while one pan is loaded (#23335, Discussion #22418).
+ *
+ * Both outcomes of a check carry the same weight, the option not taken stays legible, and amber, the brass of the
+ * Engine, marks the one moment of judgment: the primary action. Everything else is teal, used as cloth and as ink.
+ * By day the ink sits on paper with a faint teal cast. At night room and page are one cloth, and a raised sheet is
+ * the next step up in lightness. Seams are hairlines rather than shadows. Every grade shares one lightness, and
+ * contrast is measured per palette, never read off the grade distance.
+ */
+:root:has(> .neo-theme-ada-light),
+.neo-theme-ada-light {--neo-color-scheme: light}
+:root:has(> .neo-theme-ada-dark),
+.neo-theme-ada-dark  {--neo-color-scheme: dark}
+
+.neo-theme-ada-light, .neo-theme-ada-dark {
+    /* ── Palette ──────────────────────────────────────────────────────────────────────────────────────────
+       grade      50    100   200   300   400   500   600   700   800   900   950
+       lightness  0.976 0.941 0.890 0.800 0.700 0.610 0.530 0.469 0.360 0.270 0.215   (OKLCH)
+       50 is the day's paper, 100 the night's linen text, 700 the day's muted ink, 900 the ink and the night's
+       raised sheet, 950 the cloth. Brand 600 is the brass of the primary action. */
+    --neo-palette-white               : oklch(0.995 0.004 190.0);
+    --neo-palette-black               : oklch(0.160 0.025 218.0);
+    /* shade is the cloth's own dark and tint the linen's light, so a veil never turns a surface grey */
+    --neo-palette-shade-1             : rgb(5 29 35 / .05);
+    --neo-palette-shade-2             : rgb(5 29 35 / .1);
+    --neo-palette-shade-3             : rgb(5 29 35 / .16);
+    --neo-palette-shade-4             : rgb(5 29 35 / .32);
+    --neo-palette-shade-5             : rgb(2 14 18 / .55);
+    --neo-palette-tint-1              : rgb(227 238 238 / .07);
+    --neo-palette-tint-2              : rgb(227 238 238 / .13);
+
+    /* neutral: paper at the light end and the coat's cloth at the dark end. The hue walks from 188 to 217 and the
+       chroma stays low, so the teal reads as a cast and never as a colour */
+    --neo-palette-neutral-50          : oklch(0.976 0.009 188.0); /* #f1f9f8 */
+    --neo-palette-neutral-100         : oklch(0.941 0.012 197.0); /* #e3eeee */
+    --neo-palette-neutral-200         : oklch(0.890 0.015 200.0); /* #d0dedf */
+    --neo-palette-neutral-300         : oklch(0.800 0.018 202.0); /* #b1c1c3 */
+    --neo-palette-neutral-400         : oklch(0.700 0.021 205.0); /* #90a2a5 */
+    --neo-palette-neutral-500         : oklch(0.610 0.024 208.0); /* #73888b */
+    --neo-palette-neutral-600         : oklch(0.530 0.026 210.0); /* #5b7074 */
+    --neo-palette-neutral-700         : oklch(0.469 0.028 213.0); /* #495f64 */
+    --neo-palette-neutral-800         : oklch(0.360 0.031 214.0); /* #2a4247 */
+    --neo-palette-neutral-900         : oklch(0.270 0.035 214.0); /* #0f2b31 */
+    --neo-palette-neutral-950         : oklch(0.215 0.032 217.0); /* #051d23 */
+
+    /* accent: ink, the neutral's teal with more dye in it. A checked box or a filled track is drawn in ink, so
+       selection never borrows the amber */
+    --neo-palette-accent-50           : oklch(0.976 0.012 205.0); /* #eefafb */
+    --neo-palette-accent-100          : oklch(0.941 0.020 207.0); /* #ddf0f2 */
+    --neo-palette-accent-200          : oklch(0.890 0.030 209.0); /* #c5e1e5 */
+    --neo-palette-accent-300          : oklch(0.800 0.042 211.0); /* #9fc6cd */
+    --neo-palette-accent-400          : oklch(0.700 0.052 212.0); /* #79a8b1 */
+    --neo-palette-accent-500          : oklch(0.610 0.058 213.0); /* #598d98 */
+    --neo-palette-accent-600          : oklch(0.530 0.060 214.0); /* #3f7581 */
+    --neo-palette-accent-700          : oklch(0.469 0.058 214.0); /* #2f636e */
+    --neo-palette-accent-800          : oklch(0.360 0.052 215.0); /* #16444e */
+    --neo-palette-accent-900          : oklch(0.270 0.044 215.0); /* #052c34 */
+    --neo-palette-accent-950          : oklch(0.215 0.036 216.0); /* #021d24 */
+
+    /* brand: the Engine's brass, amber at 300 and polished metal at 600, the primary action's fill. The hue falls
+       from 86 to 62 as the metal darkens */
+    --neo-palette-brand-50            : oklch(0.976 0.025 86.0); /* #fff6e5 */
+    --neo-palette-brand-100           : oklch(0.941 0.050 84.0); /* #fce9c6 */
+    --neo-palette-brand-200           : oklch(0.890 0.090 82.0); /* #f9d696 */
+    --neo-palette-brand-300           : oklch(0.800 0.140 78.0); /* #efb146 */
+    --neo-palette-brand-400           : oklch(0.700 0.140 75.0); /* #d0901e */
+    --neo-palette-brand-500           : oklch(0.610 0.125 72.0); /* #b17514 */
+    --neo-palette-brand-600           : oklch(0.530 0.110 70.0); /* #945f0e */
+    --neo-palette-brand-700           : oklch(0.469 0.095 68.0); /* #7d4f11 */
+    --neo-palette-brand-800           : oklch(0.360 0.075 66.0); /* #573407 */
+    --neo-palette-brand-900           : oklch(0.270 0.055 64.0); /* #392005 */
+    --neo-palette-brand-950           : oklch(0.215 0.042 62.0); /* #271404 */
+
+    /* danger: red at hue 25. It shares its chroma with success grade for grade, so neither outcome of a check
+       is louder than the other. 50 to 200 are fitted to sRGB */
+    --neo-palette-danger-50           : oklch(0.976 0.011 25.0); /* #fff4f3 */
+    --neo-palette-danger-100          : oklch(0.941 0.029 25.0); /* #ffe5e2 */
+    --neo-palette-danger-200          : oklch(0.890 0.057 25.0); /* #ffcdc8 */
+    --neo-palette-danger-300          : oklch(0.800 0.110 25.0); /* #fda19a */
+    --neo-palette-danger-400          : oklch(0.700 0.130 25.0); /* #e47c75 */
+    --neo-palette-danger-500          : oklch(0.610 0.130 25.0); /* #c5605a */
+    --neo-palette-danger-600          : oklch(0.530 0.130 25.0); /* #aa4844 */
+    --neo-palette-danger-700          : oklch(0.469 0.125 25.0); /* #943835 */
+    --neo-palette-danger-800          : oklch(0.360 0.100 25.0); /* #682321 */
+    --neo-palette-danger-900          : oklch(0.270 0.075 25.0); /* #441413 */
+    --neo-palette-danger-950          : oklch(0.215 0.060 25.0); /* #300b0a */
+
+    /* warning: hue 50, between danger and the brass, so a warning is never taken for the primary action */
+    --neo-palette-warning-50          : oklch(0.976 0.012 50.0); /* #fef5f0 */
+    --neo-palette-warning-100         : oklch(0.941 0.033 50.0); /* #ffe6d8 */
+    --neo-palette-warning-200         : oklch(0.890 0.064 50.0); /* #ffcfb6 */
+    --neo-palette-warning-300         : oklch(0.800 0.110 50.0); /* #f7a97c */
+    --neo-palette-warning-400         : oklch(0.700 0.125 50.0); /* #dc8653 */
+    --neo-palette-warning-500         : oklch(0.610 0.120 50.0); /* #bc6b3b */
+    --neo-palette-warning-600         : oklch(0.530 0.110 50.0); /* #9d562b */
+    --neo-palette-warning-700         : oklch(0.469 0.100 50.0); /* #864720 */
+    --neo-palette-warning-800         : oklch(0.360 0.080 50.0); /* #5e2f11 */
+    --neo-palette-warning-900         : oklch(0.270 0.060 50.0); /* #3d1c08 */
+    --neo-palette-warning-950         : oklch(0.215 0.048 50.0); /* #2b1204 */
+
+    /* success: green at hue 150, the other pan: danger's chroma wherever sRGB holds it (800 to 950 are fitted) */
+    --neo-palette-success-50          : oklch(0.976 0.012 150.0); /* #f2faf3 */
+    --neo-palette-success-100         : oklch(0.941 0.035 150.0); /* #dcf3df */
+    --neo-palette-success-200         : oklch(0.890 0.065 150.0); /* #bde8c4 */
+    --neo-palette-success-300         : oklch(0.800 0.110 150.0); /* #89d298 */
+    --neo-palette-success-400         : oklch(0.700 0.130 150.0); /* #5cb572 */
+    --neo-palette-success-500         : oklch(0.610 0.130 150.0); /* #3e9858 */
+    --neo-palette-success-600         : oklch(0.530 0.130 150.0); /* #218041 */
+    --neo-palette-success-700         : oklch(0.469 0.125 150.0); /* #0a6d31 */
+    --neo-palette-success-800         : oklch(0.360 0.099 150.0); /* #004b1e */
+    --neo-palette-success-900         : oklch(0.270 0.074 150.0); /* #003011 */
+    --neo-palette-success-950         : oklch(0.215 0.059 150.0); /* #002109 */
+
+    /* info: blue at hue 250, kept clear of the teal so a notice never reads as ink */
+    --neo-palette-info-50             : oklch(0.976 0.011 250.0); /* #f2f8fe */
+    --neo-palette-info-100            : oklch(0.941 0.029 250.0); /* #ddeeff */
+    --neo-palette-info-200            : oklch(0.890 0.055 250.0); /* #c0deff */
+    --neo-palette-info-300            : oklch(0.800 0.095 250.0); /* #8ec3f9 */
+    --neo-palette-info-400            : oklch(0.700 0.105 250.0); /* #6aa3dd */
+    --neo-palette-info-500            : oklch(0.610 0.105 250.0); /* #4f87c0 */
+    --neo-palette-info-600            : oklch(0.530 0.105 250.0); /* #376fa6 */
+    --neo-palette-info-700            : oklch(0.469 0.100 250.0); /* #285d90 */
+    --neo-palette-info-800            : oklch(0.360 0.090 250.0); /* #0e3f6a */
+    --neo-palette-info-900            : oklch(0.270 0.070 250.0); /* #042847 */
+    --neo-palette-info-950            : oklch(0.215 0.056 250.0); /* #021a32 */
+
+    /* ── Colour roles ─────────────────────────────────────────────────────────────────────────────────────
+       The second word is what the role paints, and it is the property a component variable ends with:
+       …-background-color binds to background, …-color to text, …-border-color to border. */
+
+    /* background: regions. One material per scheme, paper by day and cloth at night, with regions told apart by
+       hairlines. A sheet lifted off the table is white by day and the next step lighter at night */
+    --neo-color-background-canvas           : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
+    --neo-color-background-surface          : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
+    --neo-color-background-surface-raised   : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-900));
+    --neo-color-background-field            : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-950));
+    --neo-color-background-inverse          : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-neutral-100));
+    /* background: what dims the room under a modal surface, in the cloth's own dark */
+    --neo-color-background-scrim            : light-dark(var(--neo-palette-shade-4),     var(--neo-palette-shade-5));
+    /* background: a neutral control. Translucent, so one value works on linen, paper and cloth alike */
+    --neo-color-background-neutral-hover    : light-dark(var(--neo-palette-shade-1),     var(--neo-palette-tint-1));
+    --neo-color-background-neutral-active   : light-dark(var(--neo-palette-shade-2),     var(--neo-palette-tint-2));
+    --neo-color-background-disabled         : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-tint-1));
+    /* background: tracks and their handles. A track holds 3:1 on the room in its scheme. The handle is the
+       scheme's own ground, paper by day and cloth at night, so it stands out on a track and on an ink fill */
+    --neo-color-background-track            : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
+    --neo-color-background-track-hover      : light-dark(var(--neo-palette-neutral-700), var(--neo-palette-neutral-400));
+    --neo-color-background-handle           : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
+    /* background: accent is ink. By day an ink fill under paper-coloured type, at night a linen fill under cloth,
+       the way the text itself inverts. Hover and active step one grade off */
+    --neo-color-background-accent           : light-dark(var(--neo-palette-accent-900),  var(--neo-palette-accent-100));
+    --neo-color-background-accent-hover     : light-dark(var(--neo-palette-accent-800),  var(--neo-palette-accent-200));
+    --neo-color-background-accent-active    : light-dark(var(--neo-palette-accent-950),  var(--neo-palette-accent-300));
+    /* background: accent-subtle is the hover of a row or an item. One grade of cloth off the page, never a tint:
+       two cold readers saw a teal hover as louder than the selection it sits beside */
+    --neo-color-background-accent-subtle    : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-900));
+    /* background: what is selected steps one grade further than the hover, with no colour of its own.
+       selected-strong is the cell under the eye */
+    --neo-color-background-selected         : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-800));
+    --neo-color-background-selected-strong  : light-dark(var(--neo-palette-neutral-300), var(--neo-palette-neutral-700));
+    /* background: the brass. The one warm fill on screen, read by the primary button's value file. A brand fill
+       carries white type, which polished brass holds at 5.4:1 */
+    --neo-color-background-brand            : var(--neo-palette-brand-600);
+
+    /* background: tinted regions. An identity mark is a quiet ink tint, so amber stays the action's alone */
+    --neo-color-background-brand-subtle     : light-dark(var(--neo-palette-accent-50),   var(--neo-palette-accent-900));
+    --neo-color-background-danger-subtle    : light-dark(var(--neo-palette-danger-100),  var(--neo-palette-danger-900));
+    --neo-color-background-warning-subtle   : light-dark(var(--neo-palette-warning-100), var(--neo-palette-warning-900));
+    --neo-color-background-success-subtle   : light-dark(var(--neo-palette-success-100), var(--neo-palette-success-900));
+    --neo-color-background-info-subtle      : light-dark(var(--neo-palette-info-100),    var(--neo-palette-info-900));
+
+    /* text: ink on paper by day, linen on cloth at night. danger and success sit on the same grade in each
+       scheme, so the two outcomes read at one contrast. Icons and glyphs take text roles too */
+    --neo-color-text-default                : light-dark(var(--neo-palette-neutral-900), var(--neo-palette-neutral-100));
+    --neo-color-text-strong                 : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-white));
+    --neo-color-text-muted                  : light-dark(var(--neo-palette-neutral-700), var(--neo-palette-neutral-300));
+    --neo-color-text-subtle                 : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-400));
+    --neo-color-text-disabled               : light-dark(var(--neo-palette-neutral-400), var(--neo-palette-neutral-600));
+    --neo-color-text-inverse                : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
+    --neo-color-text-accent                 : light-dark(var(--neo-palette-accent-700),  var(--neo-palette-accent-300));
+    --neo-color-text-on-accent              : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
+    --neo-color-text-brand                  : light-dark(var(--neo-palette-accent-800),  var(--neo-palette-accent-200));
+    --neo-color-text-danger                 : light-dark(var(--neo-palette-danger-700),  var(--neo-palette-danger-300));
+    --neo-color-text-warning                : light-dark(var(--neo-palette-warning-700), var(--neo-palette-warning-300));
+    --neo-color-text-success                : light-dark(var(--neo-palette-success-700), var(--neo-palette-success-300));
+    --neo-color-text-info                   : light-dark(var(--neo-palette-info-700),    var(--neo-palette-info-300));
+
+    /* border: a seam is one hairline of the cloth's teal */
+    --neo-color-border-default              : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-neutral-800));
+    --neo-color-border-subtle               : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-900));
+    /* border: an edge that has to be seen by itself, as on an outlined field. 3:1 on the room and on a field */
+    --neo-color-border-strong               : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
+    --neo-color-border-strong-hover         : light-dark(var(--neo-palette-neutral-700), var(--neo-palette-neutral-400));
+    --neo-color-border-repaired             : var(--neo-color-border-strong);
+    --neo-color-border-accent               : light-dark(var(--neo-palette-accent-900),  var(--neo-palette-accent-100));
+    --neo-color-border-accent-hover         : light-dark(var(--neo-palette-accent-800),  var(--neo-palette-accent-200));
+    --neo-color-border-brand                : light-dark(var(--neo-palette-accent-800),  var(--neo-palette-accent-300));
+    --neo-color-border-danger               : light-dark(var(--neo-palette-danger-600),  var(--neo-palette-danger-400));
+    --neo-color-border-warning              : light-dark(var(--neo-palette-warning-600), var(--neo-palette-warning-400));
+    --neo-color-border-success              : light-dark(var(--neo-palette-success-600), var(--neo-palette-success-400));
+    --neo-color-border-info                 : light-dark(var(--neo-palette-info-600),    var(--neo-palette-info-400));
+
+    /* focus and shadow. The keyboard's place is drawn in ink, never in amber. A raised sheet keeps a hairline in
+       both schemes, and only a floating layer casts a shadow at all */
+    --neo-color-focus-ring                  : light-dark(var(--neo-palette-neutral-900), var(--neo-palette-neutral-100));
+    --neo-color-shadow                      : light-dark(var(--neo-palette-shade-3),     var(--neo-palette-shade-5));
+    --neo-color-shadow-ring                 : light-dark(var(--neo-palette-shade-2),     var(--neo-palette-tint-2));
+    --neo-color-shadow-strong               : light-dark(var(--neo-palette-shade-4),     var(--neo-palette-shade-5)); /* a floating layer's contact edge */
+
+    /* ── Space: step × 4px. An index survives a density change, a pixel name does not ─────────────────── */
+    --neo-space-0-5                   : 2px;
+    --neo-space-1                     : 4px;
+    --neo-space-2                     : 8px;
+    --neo-space-3                     : 12px;
+    --neo-space-4                     : 16px;
+    --neo-space-5                     : 20px;
+    --neo-space-6                     : 24px;
+    --neo-space-8                     : 32px;
+    --neo-space-10                    : 40px;
+    --neo-space-12                    : 48px;
+    --neo-space-16                    : 64px;
+    --neo-space-20                    : 80px;
+    --neo-space-24                    : 96px;
+
+    /* ── Control: one sizing family for button, field, tab, toolbar item and row.
+          A density class re-values this family and nothing else ──────────────────────────────────────── */
+    --neo-control-height-small        : 24px;
+    --neo-control-height-medium       : 32px;
+    --neo-control-height-large        : 48px;
+    --neo-control-height-small-compact     : 20px;
+    --neo-control-height-medium-compact    : 26px;
+    --neo-control-height-large-compact     : 40px;
+    --neo-control-height-small-comfortable : 34px;
+    --neo-control-height-medium-comfortable: 44px;
+    --neo-control-height-large-comfortable : 60px;
+    --neo-control-padding-inline-small: var(--neo-space-2);
+    --neo-control-padding-inline-medium: var(--neo-space-3);
+    --neo-control-padding-inline-large: var(--neo-space-4);
+    --neo-control-font-size-small     : var(--neo-font-size-caption);
+    --neo-control-font-size-medium    : var(--neo-font-size-small);
+    --neo-control-font-size-large     : var(--neo-font-size-body);
+    --neo-control-gap                 : var(--neo-space-1);
+    --neo-control-radius              : var(--neo-radius-medium);
+    --neo-control-border-width        : var(--neo-border-width-thin);
+
+    /* ── Type: Atkinson Hyperlegible Next and Mono, drawn by the Braille Institute for readers with low vision.
+          Legibility is how rigour reads as care, and a figure is never mistaken for its neighbour ─────────── */
+    --neo-font-family-sans            : 'Atkinson Hyperlegible Next', sans-serif;
+    --neo-font-family-display         : var(--neo-font-family-sans);
+    --neo-font-family-mono            : 'Atkinson Hyperlegible Mono', monospace;
+    --neo-font-smoothing              : antialiased;
+    --neo-font-weight-regular         : 400;
+    --neo-font-weight-medium          : 500;
+    --neo-font-weight-semibold        : 600;
+    --neo-font-weight-bold            : 700;
+    --neo-font-size-caption           : 0.75rem;
+    --neo-font-size-small             : 0.875rem;
+    --neo-font-size-body              : 1rem;
+    --neo-font-size-code              : 0.875rem;
+    --neo-font-size-heading-3         : 1.25rem;
+    --neo-font-size-heading-2         : 1.75rem;
+    --neo-font-size-heading-1         : 2.5rem;
+    --neo-line-height-tight           : 1.2;
+    --neo-line-height-normal          : 1.5;
+    --neo-letter-spacing-heading      : -0.02em;
+
+    /* ── Shape: 4px corners and hairlines. The focus ring stands 2px outside the edge ─────────────────── */
+    --neo-radius-none                 : 0;
+    --neo-radius-small                : 2px;
+    --neo-radius-medium               : 4px;
+    --neo-radius-large                : 4px; /* the scale ends at 4px; its two largest steps repeat it */
+    --neo-radius-extra-large          : 4px;
+    --neo-radius-full                 : 9999px;
+    --neo-border-width-thin           : 1px;
+    --neo-border-width-thick          : 2px;
+    --neo-focus-ring-width            : 2px;
+    --neo-focus-ring-offset           : 2px;
+    --neo-opacity-disabled            : 0.5;
+
+    /* ── Elevation: a hairline ring in place of a shadow. Only a floating layer adds a soft drop ──────── */
+    --neo-elevation-0                 : none;
+    --neo-elevation-1                 : 0 0 0 1px var(--neo-color-shadow-ring);
+    --neo-elevation-2                 : 0 0 0 1px var(--neo-color-shadow-ring);
+    --neo-elevation-3                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 6px 18px var(--neo-color-shadow);
+    --neo-elevation-4                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 12px 36px var(--neo-color-shadow-strong);
+
+    /* ── Motion: one settle. Hover, press and state all land in 160ms with no overshoot ─────────────────── */
+    --neo-duration-fast               : 160ms; /* hover and press */
+    --neo-duration-base               : 160ms; /* state changes: chips, badges, fills */
+    --neo-duration-panel              : 240ms; /* panels, panes, dock snaps */
+    --neo-duration-stage              : 360ms; /* window-level choreography */
+    --neo-duration-stagger            : 24ms;  /* per item of a list entrance, eight at most */
+    --neo-ease-out                    : cubic-bezier(0.25, 1, 0.5, 1);    /* settling, no overshoot */
+    --neo-ease-in                     : cubic-bezier(0.55, 0, 0.55, 0.2); /* leaving */
+}

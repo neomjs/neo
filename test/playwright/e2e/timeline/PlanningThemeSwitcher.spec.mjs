@@ -8,11 +8,11 @@ import {expect, test} from '../../fixtures.mjs';
 
 const
     THEMES = {
-        'Neo Light': 'neo-theme-neo-light',
-        'Neo Dark' : 'neo-theme-neo-dark',
-        Light      : 'neo-theme-light',
-        Dark       : 'neo-theme-dark',
-        Cyberpunk  : 'neo-theme-cyberpunk'
+        'Neo Light'    : 'neo-theme-neo-light',
+        'Neo Dark'     : 'neo-theme-neo-dark',
+        'Classic Light': 'neo-theme-light',
+        'Classic Dark' : 'neo-theme-dark',
+        Cyberpunk      : 'neo-theme-cyberpunk'
     },
     WITH_MATERIAL = {
         ...THEMES,

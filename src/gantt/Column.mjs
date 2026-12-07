@@ -25,9 +25,18 @@ class Column extends TimelineColumn {
         let record = descriptor.bar,
             grid   = context.gridContainer,
             node   = super.buildBarVdom(descriptor, context, !grid?.store?.isDerivedParent(record));
-        if (record.isLeaf === false) node.cls.push('neo-gantt-bar-summary');
+        if (record.isLeaf === false) {
+            node.cls.push('neo-gantt-bar-summary');
+            // Clip the existing progress fill to the bracket without clipping labels, handles or the link terminal.
+            let progress = node.cn.findIndex(child => child.cls?.includes('neo-timeline-bar-progress')),
+                bracket  = {id: node.id + '__bracket', cls: ['neo-gantt-summary-bracket'], 'aria-hidden': 'true'};
+            if (progress !== -1) bracket.cn = node.cn.splice(progress, 1);
+            node.cn.unshift(bracket)
+        }
         if (record.isLeaf !== false && record.milestone) {
-            let half = DependencyLayer.milestoneHalfSize(grid?.rowHeight),
+            let half = grid?.dependencyLayer?.constructor?.milestoneHalfSize?.(grid?.rowHeight)
+                    ?? grid?.dependencyLayerConfig?.module?.milestoneHalfSize?.(grid?.rowHeight)
+                    ?? DependencyLayer.milestoneHalfSize(grid?.rowHeight),
                 size = half * 2;
 
             node.cls.push('neo-gantt-bar-milestone');
@@ -36,7 +45,7 @@ class Column extends TimelineColumn {
                 '--neo-timeline-bar-left' : `${descriptor.left - half}px`,
                 '--neo-timeline-bar-width': `${size}px`,
                 height                    : `${size}px`,
-                left                      : `${descriptor.left - half}px`,
+                insetInlineStart          : `${descriptor.left - half}px`,
                 top                       : `calc(50% - ${half}px)`,
                 width                     : `${size}px`
             };
@@ -62,6 +71,7 @@ class Column extends TimelineColumn {
             ]
         }
         if (!grid) return node;
+        if (grid.taskContextMenu !== false) node.cls.push('neo-gantt-task-context-target');
         if (grid.eventDragZone?.taskPreviewRecord === record) node.cls.push('neo-gantt-task-source');
         if (grid.eventDragZone?.linkTarget === record) node.cls.push('neo-gantt-link-target');
         if (grid.canLinkTasks(context.record)) {
@@ -70,12 +80,14 @@ class Column extends TimelineColumn {
                 node.cls.push('neo-gantt-link-armed')
             }
             node['aria-keyshortcuts'] = 'L';
-            node.title ||= 'Press L on the predecessor, then L on the successor to link the tasks';
+            if (grid.barTooltip === false) {
+                node.title ||= 'Press L on the predecessor, then L on the successor to link the tasks'
+            }
             node.cn.push({
                 id           : node.id + '__link-finish',
                 cls          : ['neo-gantt-link-terminal', 'neo-draggable'],
                 data         : {linkFrom: String(descriptor.barKey)},
-                title        : grid.labels.linkTerminal,
+                ...(grid.barTooltip === false ? {title: grid.labels.linkTerminal} : {}),
                 'aria-hidden': 'true'
             });
         }

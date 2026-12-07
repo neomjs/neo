@@ -66,8 +66,7 @@
         .flip-card-front, .flip-card-back {
             position: absolute;
             width: 100%;
-            height: 100%;
-            -webkit-backface-visibility: hidden; /* Safari */
+            height             : 100%;
             backface-visibility: hidden;
         }
 
@@ -81,7 +80,7 @@
                 width: 100%;
                 font: calc(var(--neo-timer-dimension) * 0.25)/2 ubuntu mono, consolas, monaco, monospace;
                 text-align: center;
-                border-width: 0 !important;
+                border-width: 0;
 
                 &:focus {
                     outline: none;

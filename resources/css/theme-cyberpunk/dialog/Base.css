@@ -1,6 +1,6 @@
 :root .neo-theme-cyberpunk { /* .neo-dialog */
     --neo-dialog-border-color                        : var(--neo-color-border-accent);
-    --neo-dialog-box-shadow                          : 0 0 10px var(--neo-color-border-accent), 0 12px 32px rgba(0, 0, 0, .75);
+    --neo-dialog-box-shadow                          : 0 0 10px var(--neo-color-border-accent), 0 12px 32px color-mix(in srgb, var(--neo-color-background-canvas) 75%, transparent);
     --neo-dialog-footer-button-border-radius         : var(--neo-button-border-radius);
     --neo-dialog-footer-button-height                : var(--neo-button-height);
     --neo-dialog-footer-button-margin-left           : 0;
@@ -9,8 +9,8 @@
     --neo-dialog-header-color                        : var(--neo-color-text-accent);
     --neo-dialog-icon-color                          : var(--neo-color-text-accent);
     --neo-dialog-icon-color-hover                    : var(--neo-button-glyph-color-hover);
-    --neo-dialog-modal-mask-background-color         : rgba(100, 100, 100, 0.5);
-    --neo-dialog-sheet-border-radius                  : 0;
+    --neo-dialog-modal-mask-background-color         : color-mix(in srgb, var(--neo-color-background-canvas) 72%, transparent);
+    --neo-dialog-sheet-border-radius                 : 0;
     /* Unset, so the docked bars keep the released toolbar paint */
     --neo-dialog-toolbar-background-color            : initial;
 }

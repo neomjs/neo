@@ -44,7 +44,12 @@
 
         .studio-title { font-size: 16px; margin-left: 0; }
         .studio-date { font-size: 12px; order: 2; width: 100%; }
-        .studio-save-status { order: 3; }
+        .studio-save-status {
+            max-inline-size: 100%;
+            min-inline-size: 0;
+            order          : 3;
+            white-space    : normal;
+        }
         .studio-zoom { min-height: 30px; padding: 0 10px; }
     }
 }

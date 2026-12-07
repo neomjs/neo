@@ -1,0 +1,4 @@
+/* A picker's options are values that may be kept: the record's face. */
+:where(.neo-theme-clio-light, .neo-theme-clio-dark) {
+    --neo-combobox-option-font-family: var(--neo-font-family-mono);
+}

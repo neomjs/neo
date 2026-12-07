@@ -1,0 +1,43 @@
+.loom-counter {
+    background: var(--neo-color-background-canvas);
+    color: var(--neo-color-text-default);
+    display: block;
+    overflow: auto;
+    padding: 0 18px 26px;
+}
+.loom-counter-mast {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+    margin: 0 auto;
+    max-width: 520px;
+    min-height: 66px;
+}
+.loom-counter-card {
+    background: var(--neo-color-background-surface);
+    border: 1px solid var(--neo-color-border-default);
+    border-top: 4px solid var(--neo-color-border-brand);
+    display: grid;
+    gap: 10px;
+    margin-inline: auto;
+    max-width: 520px;
+    padding: clamp(20px, 6vw, 48px);
+}
+.loom-counter-card h1 {
+    font: 500 clamp(34px, 7vw, 52px)/1.1 var(--neo-font-family-display);
+    margin: 0;
+}
+.loom-pick, .loom-action-caption {color: var(--neo-color-text-muted); font: 500 16px/1.4 var(--neo-font-family-mono)}
+.loom-treadle {
+    border-top: 1px solid var(--neo-color-border-default);
+    color: var(--neo-color-text-accent);
+    font: 600 clamp(84px, 25vw, 128px)/1.05 var(--neo-font-family-display);
+    letter-spacing: -.05em;
+    margin-top: 10px;
+    padding-top: 12px;
+}
+.loom-action-caption {margin-bottom: 18px}
+.loom-counter-card .neo-button {height: 48px; margin: 0; width: 100%}
+.loom-notice {color: var(--neo-color-text-muted); font-size: 14px}
+.loom-counter-card h2 {border-top: 1px solid var(--neo-color-border-default); font-size: 18px; margin: 6px 0 0; padding-top: 12px}
+.loom-counter-tie {font: 500 14px/1.3 var(--neo-font-family-mono); white-space: pre}

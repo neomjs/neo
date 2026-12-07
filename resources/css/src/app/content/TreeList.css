@@ -4,13 +4,16 @@
 
 .neo-app-content-tree-list {
     background-color: transparent;
-    padding         : 8px 2px 8px 8px;
+    padding-block   : 8px;
+    padding-inline  : 8px 2px;
 
     &.neo-tree-list {
         .neo-list-container {
             background-color: transparent;
 
             .neo-list-item {
+                margin-inline: 0;
+
                 &:not(.neo-list-item[aria-selected=true]) {
                     background-color: transparent;
 
@@ -27,17 +30,17 @@
 
                 &.neo-list-item-leaf {
                     .neo-list-item-content:after {
-                        content: none !important;
+                        content: none;
                     }
                 }
 
                 .neo-list-item-content:before {
-                    content: unset !important;
+                    content: unset;
                 }
 
                 &.neo-list-folder {
                     .neo-list-item-content:after {
-                        content: "\f054" !important;
+                        content: "\f054";
                     }
 
                     .neo-list-item-content:before {
@@ -46,7 +49,7 @@
 
                     &.neo-folder-open {
                         .neo-list-item-content:after {
-                            content: "\f078" !important;
+                            content: "\f078";
                         }
 
                         .neo-list-item-content:before {
@@ -64,18 +67,21 @@
 
     .neo-list-container {
         padding: 3px;
+
+        .neo-list-item {
+            padding-block : 0;
+            padding-inline: calc(var(--neo-tree-list-indent-base) + (var(--neo-tree-list-level) * var(--neo-tree-list-indent-step))) 3px;
+        }
     }
 
     .neo-list-container>.neo-list-item {
-        font-size  : 18px !important;
+        font-size  : 18px;
         font-weight: 600;
     }
 
     .neo-list-item {
         border-radius   : var(--neo-app-content-tree-list-item-border-radius);
         font-size       : 16px;
-        margin-right    : 0 !important;
-        padding         : 0 3px 0 calc(var(--neo-tree-list-indent-base) + (var(--neo-tree-list-level) * var(--neo-tree-list-indent-step))) !important;
         height          : 48px;
         display         : flex;
         align-items     : center;
@@ -95,11 +101,15 @@
     }
 
     .neo-list-container ul {
-        padding: 0 !important;
+        padding: 0;
     }
 
     .neo-list-folder {
         font-weight: 500;
+
+        &:not(.neo-folder-open):dir(rtl) .neo-list-item-content:after {
+            transform: scaleX(-1);
+        }
 
         .neo-list-item-content {
             width           : 100%;
@@ -124,26 +134,26 @@
     }
 
     .release-date {
-        color       : var(--neo-app-content-treelist-meta-color, inherit);
-        font-size   : 90%;
-        margin-left : 5px;
-        position    : relative;
-        top         : -1px;
+        color              : var(--neo-app-content-treelist-meta-color, inherit);
+        font-size          : 90%;
+        margin-inline-start: 5px;
+        position           : relative;
+        top                : -1px;
     }
 
     .blog-date {
-        color       : var(--neo-app-content-treelist-meta-color, inherit);
-        font-size   : 90%;
-        margin-right: 5px;
-        position    : relative;
-        top         : -1px;
+        color            : var(--neo-app-content-treelist-meta-color, inherit);
+        font-size        : 90%;
+        margin-inline-end: 5px;
+        position         : relative;
+        top              : -1px;
     }
 
     .ticket-title {
-        color       : var(--neo-app-content-treelist-ticket-title-color, inherit);
-        font-size   : 90%;
-        margin-left : 5px;
-        position    : relative;
-        top         : -1px;
+        color              : var(--neo-app-content-treelist-ticket-title-color, inherit);
+        font-size          : 90%;
+        margin-inline-start: 5px;
+        position           : relative;
+        top                : -1px;
     }
 }

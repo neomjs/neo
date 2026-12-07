@@ -89,7 +89,7 @@ class BaseModel extends Model {
      * @member {String[]} dataFields
      */
     get dataFields() {
-        return this.view.gridContainer.columns.items.map(column => column.dataField)
+        return this.view.gridContainer.columns.items.filter(column => !column.hidden).map(column => column.dataField)
     }
 
     /**
@@ -105,17 +105,18 @@ class BaseModel extends Model {
     /**
      * @summary Writes this model's answer for one cell onto its vdom node: the selected class, `aria-selected`
      * and the classes of {@link #getCellCls}. `grid.Row` calls it for every cell it renders and the granular
-     * repaints for the cells they revisit, so both paint alike. It withdraws only what it put on the node. A
-     * model overrides the two answers it reads, not this.
+     * repaints for the cells they revisit, so both paint alike. Passing `record = null` withdraws every class
+     * and `aria-selected` this model previously applied to the node. It withdraws only what it put on the node.
+     * A model overrides the two answers it reads, not this.
      * @param {Object} cell The cell's vdom node
-     * @param {Object} record
+     * @param {Object|null} record Record backing the cell, or `null` when clearing a pooled slot
      * @param {String} dataField
      * @returns {Boolean} true if the node changed
      */
     applyCellSelection(cell, record, dataField) {
         let me      = this,
             applied = me.#cellCls.get(cell),
-            cls     = me.isSelectedCell(record, dataField) ? [me.selectedCls, ...me.getCellCls(record, dataField)] : null,
+            cls     = record && me.isSelectedCell(record, dataField) ? [me.selectedCls, ...me.getCellCls(record, dataField)] : null,
             added;
 
         // The early return compares the wanted answer, which keeps an unchanged cell out of the update; only
@@ -140,6 +141,37 @@ class BaseModel extends Model {
         }
 
         return true
+    }
+
+    /**
+     * @summary Writes this model's answer for one row onto its vdom: `selectedCls`, and `aria-selected` on the row of
+     * the ARIA lead region only. `grid.Row` calls it on every paint and {@link #updateBodyRows} on a granular repaint,
+     * so both paint alike, as {@link #applyCellSelection} does for cells. A `null` record withdraws the answer.
+     * @param {Neo.grid.Row} row    The row component
+     * @param {Object|null}  record The row's record, or null
+     * @returns {Boolean} true if the row's vdom changed
+     */
+    applyRowSelection(row, record) {
+        let me       = this,
+            {vdom}   = row,
+            body     = row.parent,
+            selected = !!record && me.isSelectedRow(body.getRecordId(record)),
+            aria     = selected && body.isAriaLeadRegion,
+            changed  = false;
+
+        vdom.cls ??= [];
+
+        if (selected !== vdom.cls.includes(me.selectedCls)) {
+            NeoArray.toggle(vdom.cls, me.selectedCls, selected);
+            changed = true
+        }
+
+        if (aria !== (vdom['aria-selected'] === true)) {
+            aria ? (vdom['aria-selected'] = true) : delete vdom['aria-selected'];
+            changed = true
+        }
+
+        return changed
     }
 
     /**
@@ -177,58 +209,47 @@ class BaseModel extends Model {
             recordIds = [recordIds]
         }
 
-        // The single View-owned model spans bodyStart/body/bodyEnd directly: each record is
-        // toggled in every body that renders it.
-        this.view.bodies.forEach(body => this.updateBodyRows(body, recordIds, silent))
+        let me        = this,
+            dirtyRows = [];
+
+        // The single View-owned model spans bodyStart/body/bodyEnd directly and flushes all
+        // touched rows across bodies in one sparse depth-2 View VDOM batch.
+        me.view.bodies.forEach(body => me.updateBodyRows(body, recordIds, true, dirtyRows));
+        !silent && me.view.flushRowUpdates(dirtyRows)
     }
 
     /**
      * Granular per-body row selection-state update — the body-scoped half of {@link #updateRows}.
      *
      * Resolves each Record ID to its `Neo.grid.Row` within the given body and toggles the selection class
-     * only when the state actually changed (O(1) VDOM traffic). The single View-owned model invokes this
-     * for each body, replacing the former per-body model fan-out.
+     * only when the state actually changed (O(1) VDOM traffic). A record the store no longer holds resolves
+     * to the pooled row still showing it, so a model that leaves before a deferred clear drains withdraws its paint.
+     * When `dirtyRows` is passed, mutated rows are collected for one View-owned batch flush instead of firing one
+     * update per body.
      *
-     * @param {Neo.grid.Body} body
+     * @param {Neo.grid.Body}    body
      * @param {Number[]|String[]} recordIds
-     * @param {Boolean} [silent=false] - If true, mutates the VDOM but suppresses the `row.update()` call.
+     * @param {Boolean}          [silent=false] - If true, mutates the VDOM without triggering a row update.
+     * @param {Neo.grid.Row[]}   [dirtyRows=null] Optional collector for multi-body View batching.
      */
-    updateBodyRows(body, recordIds, silent=false) {
+    updateBodyRows(body, recordIds, silent=false, dirtyRows=null) {
         let me        = this,
             {store}   = body,
             processed = new Set();
 
         recordIds.forEach(recordId => {
-            let hasChanged = false,
-                record, row;
+            let record, row;
 
             if (!processed.has(recordId)) {
                 processed.add(recordId);
                 record = store.get(recordId);
+                row    = record ? body.getRow(record) : body.items.find(item => item?.record && body.getRecordId(item.record) === recordId);
 
-                if (record) {
-                    row = body.getRow(record);
-
-                    if (row) {
-                        let isSelected    = me.isSelectedRow(recordId),
-                            alreadySelect = row.vdom.cls?.includes(me.selectedCls);
-
-                        if (isSelected !== alreadySelect) {
-                            // Mutate VDOM directly: Toggle selection class on the row
-                            NeoArray[isSelected ? 'add' : 'remove'](row.vdom.cls, me.selectedCls);
-
-                            if (isSelected) {
-                                row.vdom['aria-selected'] = true
-                            } else {
-                                delete row.vdom['aria-selected']
-                            }
-
-                            hasChanged = true
-                        }
-
-                        if (hasChanged && !silent) {
-                            row.update()
-                        }
+                if (row && me.applyRowSelection(row, record ?? row.record)) {
+                    if (dirtyRows) {
+                        dirtyRows.push(row)
+                    } else if (!silent) {
+                        me.view.flushRowUpdates([row])
                     }
                 }
             }
@@ -238,7 +259,7 @@ class BaseModel extends Model {
     /**
      * The cell half of {@link #updateRows}: the same granular update for logical cell IDs (`recordId__dataField`).
      * @param {String|String[]} logicalIds
-     * @param {Boolean} [silent=false] - If true, mutates the VDOM but suppresses the `row.update()` call.
+     * @param {Boolean} [silent=false] - If true, mutates the VDOM but suppresses the View batch flush.
      */
     updateCells(logicalIds, silent=false) {
         if (!logicalIds || logicalIds.length === 0) return;
@@ -247,17 +268,22 @@ class BaseModel extends Model {
             logicalIds = [logicalIds]
         }
 
-        this.view.bodies.forEach(body => this.updateBodyCells(body, logicalIds, silent))
+        let me        = this,
+            dirtyRows = [];
+
+        me.view.bodies.forEach(body => me.updateBodyCells(body, logicalIds, true, dirtyRows));
+        !silent && me.view.flushRowUpdates(dirtyRows)
     }
 
     /**
      * The body-scoped half of {@link #updateCells}: resolves each logical cell ID to its row within the given
      * body, and toggles the cell's selection class only when the state actually changed.
-     * @param {Neo.grid.Body} body
-     * @param {String[]} logicalIds
-     * @param {Boolean} [silent=false] - If true, mutates the VDOM but suppresses the `row.update()` call.
+     * @param {Neo.grid.Body}  body
+     * @param {String[]}       logicalIds
+     * @param {Boolean}        [silent=false] - If true, mutates the VDOM without triggering a row update.
+     * @param {Neo.grid.Row[]} [dirtyRows=null] Optional collector for multi-body View batching.
      */
-    updateBodyCells(body, logicalIds, silent=false) {
+    updateBodyCells(body, logicalIds, silent=false, dirtyRows=null) {
         let me        = this,
             processed = new Set();
 
@@ -272,9 +298,12 @@ class BaseModel extends Model {
                 let dataField = body.getDataField(logicalId),
                     cellNode  = row.vdom.cn.find(n => n.data?.field === dataField);
 
-                // We must trigger the update on the row to flush the VDOM change
-                if (cellNode && me.applyCellSelection(cellNode, record, dataField) && !silent) {
-                    row.update()
+                if (cellNode && me.applyCellSelection(cellNode, record, dataField)) {
+                    if (dirtyRows) {
+                        dirtyRows.push(row)
+                    } else if (!silent) {
+                        me.view.flushRowUpdates([row])
+                    }
                 }
             }
         })
@@ -326,6 +355,8 @@ class BaseModel extends Model {
     }
 
     /**
+     * @summary Clears the row selection and repaints the rows it clears, in every body, in one View batch: a single
+     * {@link #updateRows} pass, since the row writer reports only a change and a silent pass would consume it.
      * @param {Boolean} [silent=false] true to prevent a vdom update
      */
     deselectAllRows(silent=false) {
@@ -333,14 +364,8 @@ class BaseModel extends Model {
             items = [...me.selectedRows];
 
         if (items.length) {
-            items.forEach(item => {
-                me.deselectRow(item, true)
-            });
-
-            if (!silent) {
-                me.updateRows(items)
-            }
-
+            me.selectedRows.length = 0;
+            me.updateRows(items, silent);
             me.fireRowSelectionChange()
         } else if (!silent) {
             me.fire('noChange')
@@ -614,7 +639,7 @@ class BaseModel extends Model {
             count        = dataFields.length,
             fromIndex    = dataFields.indexOf(me.selectedColumns[0] ?? dataFields[0]);
 
-        me.setSelectedColumns([dataFields[((fromIndex + step) % count + count) % count]]);
+        if (count) me.setSelectedColumns([dataFields[((fromIndex + step) % count + count) % count]]);
 
         return fromIndex
     }
@@ -740,14 +765,15 @@ class BaseModel extends Model {
      * @param {Boolean} [silent=false] true to mutate the VDOM without updating the rows
      */
     updateColumns(dataFields, silent=false) {
-        let me  = this,
-            cls = me.selectedColumnCellCls || 'neo-selected';
+        let me        = this,
+            cls       = me.selectedColumnCellCls || 'neo-selected',
+            dirtyRows = [];
 
         me.view.bodies.forEach(body => {
             body.items?.forEach(row => {
                 let hasChanged = false;
 
-                row.vdom.cn?.forEach(cell => {
+                row.record && row.vdom.cn?.forEach(cell => {
                     const
                         field       = cell.data?.field,
                         shouldPaint = me.isSelectedColumn(field);
@@ -759,19 +785,21 @@ class BaseModel extends Model {
                     }
                 });
 
-                hasChanged && !silent && row.update()
+                hasChanged && dirtyRows.push(row)
             })
-        })
+        });
+
+        !silent && me.view.flushRowUpdates(dirtyRows)
     }
 
     /**
      * @summary Granular cell repaint without an id list, the cell half of {@link #updateColumns}: asks the model
-     * again for every rendered cell of every body and updates only the rows that changed. A model that selects
-     * by a rule calls it when the rule changes; the cost follows the rendered cells, not the selection's size.
+     * again for every rendered cell of every body and flushes only the changed rows in one View batch.
      * @param {Boolean} [silent=false] true to mutate the VDOM without updating the rows
      */
     updateRenderedCells(silent=false) {
-        let me = this;
+        let me        = this,
+            dirtyRows = [];
 
         me.view.bodies.forEach(body => {
             body.items?.forEach(row => {
@@ -786,9 +814,11 @@ class BaseModel extends Model {
                     }
                 });
 
-                hasChanged && !silent && row.update()
+                hasChanged && dirtyRows.push(row)
             })
-        })
+        });
+
+        !silent && me.view.flushRowUpdates(dirtyRows)
     }
 }
 

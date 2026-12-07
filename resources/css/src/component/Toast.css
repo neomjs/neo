@@ -13,7 +13,7 @@
 
         &.neo-toast-has-title {
             .neo-toast-text {
-                text-align: left;
+                text-align: start;
             }
         }
 
@@ -28,33 +28,39 @@
         }
 
         .neo-toast-icon {
-            border-right: 2px solid var(--neo-toast-color);
-            flex        : 1;
-            font-size   : 1.5em;
+            border-inline-end: 2px solid var(--neo-toast-color);
+            flex             : 1;
+            font-size        : 1.5em;
         }
 
         .neo-toast-text {
             padding   : 0.25em 1em;
             text-align: center;
 
-            .neo-toast-msg {
-                font-size: 0.8em;
+            .neo-toast-title {
+                padding-block-end: 0.2em;
+                text-transform   : uppercase;
             }
 
-            .neo-toast-title {
-                padding-bottom: 0.2em;
-                text-transform: uppercase;
+            /* A centred message that wraps keeps its lines even, so no sentence ends on a one-word tail */
+            .neo-toast-msg {
+                text-wrap: balance;
+            }
+
+            /* Under a title the message is the second line; a toast's only line keeps the toast's size */
+            .neo-toast-title + .neo-toast-msg {
+                font-size: 0.8em;
             }
         }
 
         .neo-toast-close {
-            background : transparent;
-            border     : 0;
-            color      : inherit;
-            cursor     : pointer;
-            font-size  : 1.5rem;
-            line-height: 1.5;
-            margin-left: auto;
+            background        : transparent;
+            border            : 0;
+            color             : inherit;
+            cursor            : pointer;
+            font-size         : 1.5rem;
+            line-height       : 1.5;
+            margin-inline-start: auto;
         }
 
         .neo-toast-action {
@@ -79,7 +85,7 @@
         .neo-toast-inner {
 
             .neo-toast-icon {
-                border-right: 2px solid var(--neo-toast-danger-color);
+                border-inline-end: 2px solid var(--neo-toast-danger-color);
             }
         }
     }
@@ -95,49 +101,51 @@
         .neo-toast-inner {
 
             .neo-toast-icon {
-                border-right: 2px solid var(--neo-toast-success-color);
+                border-inline-end: 2px solid var(--neo-toast-success-color);
             }
         }
     }
 }
 
 /* Toast positions */
-.neo-toast:is(.neo-toast-bl, .neo-toast-bc, .neo-toast-br) {
+.neo-toast:is(.neo-toast-bottom-start, .neo-toast-bottom-center, .neo-toast-bottom-end) {
     top: auto;
 }
 
-.neo-toast-tr {
-    right: 1rem;
-    left : auto;
-    top  : 1rem;
+.neo-toast-top-end {
+    inset-inline-end  : 1rem;
+    inset-inline-start: auto;
+    top               : 1rem;
 }
 
-.neo-toast-tc {
+.neo-toast-top-center {
     left     : 50%;
     top      : 1rem;
     transform: translateX(-50%);
 }
 
-.neo-toast-tl {
-    left: 1rem;
-    top : 1rem;
+.neo-toast-top-start {
+    inset-inline-end  : auto;
+    inset-inline-start: 1rem;
+    top               : 1rem;
 }
 
-.neo-toast-br {
-    bottom: 1rem;
-    right : 1rem;
-    left  : auto;
+.neo-toast-bottom-end {
+    bottom            : 1rem;
+    inset-inline-end  : 1rem;
+    inset-inline-start: auto;
 }
 
-.neo-toast-bc {
+.neo-toast-bottom-center {
     bottom   : 1rem;
     left     : 50%;
     transform: translateX(-50%);
 }
 
-.neo-toast-bl {
-    bottom: 1rem;
-    left  : 1rem;
+.neo-toast-bottom-start {
+    bottom            : 1rem;
+    inset-inline-end  : auto;
+    inset-inline-start: 1rem;
 }
 
 /* Toast slide-in animation */
@@ -159,7 +167,7 @@
     }
 }
 
-@keyframes neo-toast-slide-left-in {
+@keyframes neo-toast-slide-start-in {
     from {
         transform: translateX(-150%);
     }
@@ -168,7 +176,7 @@
     }
 }
 
-@keyframes neo-toast-slide-right-in {
+@keyframes neo-toast-slide-end-in {
     from {
         transform: translateX(150%);
     }
@@ -186,12 +194,20 @@
     animation: neo-toast-slide-up-in 0.25s ease-out;
 }
 
-.neo-toast-slide-left-in {
-    animation: neo-toast-slide-left-in 0.25s ease-out;
+.neo-toast-slide-start-in {
+    animation: neo-toast-slide-start-in 0.25s ease-out;
+
+    &:where(:dir(rtl)) {
+        animation-name: neo-toast-slide-end-in;
+    }
 }
 
-.neo-toast-slide-right-in {
-    animation: neo-toast-slide-right-in 0.25s ease-out;
+.neo-toast-slide-end-in {
+    animation: neo-toast-slide-end-in 0.25s ease-out;
+
+    &:where(:dir(rtl)) {
+        animation-name: neo-toast-slide-start-in;
+    }
 }
 
 /* Toast fade-out animation */

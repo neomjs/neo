@@ -83,6 +83,11 @@ class EventDragZone extends DragZone {
          */
         resizeEdge_: null,
         /**
+         * Mirrors horizontal pointer coordinates for right-to-left timelines.
+         * @member {Boolean} rtl=false
+         */
+        rtl: false,
+        /**
          * Optional store holding `eventRecord`; `doSort()` is called after a direct record update.
          * @member {Neo.data.Store|null} store_=null
          * @reactive
@@ -397,8 +402,11 @@ class EventDragZone extends DragZone {
             return
         }
 
-        const startToken  = me.#activeStart = {};
+        const
+            rtlReady   = me._pendingRtl,
+            startToken = me.#activeStart = {};
         let   pendingMove = null;
+        me._pendingRtl     = null;
         me.#pendingMoveData = null;
 
         try {
@@ -411,6 +419,15 @@ class EventDragZone extends DragZone {
                     targetPath: data.targetPath || []
                 }, signal);
                 if (signal?.aborted || me.#activeStart !== startToken) return
+            }
+
+            if (rtlReady) {
+                const resolved = await rtlReady;
+                if (signal?.aborted || me.#activeStart !== startToken) return;
+                if (resolved) {
+                    me.rtl         = resolved.rtl;
+                    me.trackOrigin = resolved.trackOrigin
+                }
             }
 
             pendingMove = me.#pendingMoveData
@@ -427,14 +444,15 @@ class EventDragZone extends DragZone {
             me.owner.focus(barId, false, true, 'pointer')
         }
 
+        const seed = me._emptyTrackSeed;
         me.initialSnapshot = {
-            startDate : DateUtil.clone(record.startDate),
-            endDate   : DateUtil.clone(record.endDate),
+            startDate : DateUtil.clone(record.startDate ?? seed?.startDate),
+            endDate   : DateUtil.clone(record.endDate ?? seed?.endDate),
             resourceId: record.resourceId
         };
 
         const
-            barStartOffset = axis.dateToOffset(record.startDate),
+            barStartOffset = axis.dateToOffset(record.startDate ?? seed?.startDate),
             rawPointer     = me.rawPointerPosition(data);
 
         // When resizing an edge, the pointer drives the active edge directly (grabOffset = 0);
@@ -572,11 +590,17 @@ class EventDragZone extends DragZone {
             return data.axisOffset
         }
 
-        const clientCoord = this.orientation === 'horizontal'
-            ? (data.clientX ?? data.x ?? 0)
-            : (data.clientY ?? data.y ?? 0);
+        const
+            me          = this,
+            clientCoord = me.orientation === 'horizontal'
+                ? (data.clientX ?? data.x ?? 0)
+                : (data.clientY ?? data.y ?? 0);
 
-        return clientCoord - (this.trackOrigin || 0)
+        if (me.orientation === 'horizontal' && me.rtl) {
+            return (me.trackOrigin || 0) - clientCoord
+        }
+
+        return clientCoord - (me.trackOrigin || 0)
     }
 
     /**
@@ -590,7 +614,8 @@ class EventDragZone extends DragZone {
         this.initialSnapshot   = null;
         this.pendingDrop       = null;
         this.grabOffset        = 0;
-        this.resizeEdge        = null
+        this.resizeEdge        = null;
+        this._emptyTrackSeed   = null
     }
 
     /**

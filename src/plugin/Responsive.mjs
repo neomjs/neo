@@ -60,11 +60,6 @@ class Responsive extends Plugin {
 
         me.addToResponsiveMap(me.defaultResponsiveConfig, me);
         me.addToResponsiveMap(owner.responsiveConfig || {}, owner);
-
-        // plugin.Base#construct calls onOwnerMounted() immediately when mounted and subscribes only when unmounted
-        if (owner.mounted) {
-            owner.on('mounted', me.onOwnerMounted, me)
-        }
     }
 
     /**

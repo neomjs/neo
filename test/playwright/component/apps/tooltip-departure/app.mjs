@@ -17,9 +17,9 @@ export const onStart = () => Neo.app({
             module: Container,
             layout: {ntype: 'hbox'},
             items : [
-                {module: Button, id: 'tooltip-departure-shared-1', text: 'Edit',   tooltip: 'Edit item'},
+                {module: Button, id: 'tooltip-departure-shared-1', text: 'Edit',   tooltip: {anchor: true, text: 'Edit item'}},
                 {module: Button, id: 'tooltip-departure-shared-2', text: 'Copy',   tooltip: 'Copy item'},
-                {module: Button, id: 'tooltip-departure-shared-3', text: 'Delete', tooltip: 'Delete item'},
+                {module: Button, id: 'tooltip-departure-shared-3', text: 'Delete', tooltip: {anchor: true, text: 'Delete item'}},
                 {module: Button, id: 'tooltip-departure-plain',    text: 'Plain',  tooltip: {hideDelay: 0, stayOnHover: false, text: 'Plain item'}},
                 {module: Button, id: 'tooltip-departure-offset',   text: 'Offset', tooltip: {align: {offset: [0, 12]}, ownInstance: true, text: 'Offset item'}}
             ]
@@ -27,7 +27,7 @@ export const onStart = () => Neo.app({
             module: Container,
             layout: {ntype: 'hbox'},
             items : [
-                {module: Button, id: 'tooltip-departure-own-1', text: 'Own one', tooltip: {ownInstance: true, text: 'Own tooltip one'}},
+                {module: Button, id: 'tooltip-departure-own-1', text: 'Own one', tooltip: {anchor: true, ownInstance: true, text: 'Own tooltip one'}},
                 {module: Button, id: 'tooltip-departure-own-2', text: 'Own two', tooltip: {ownInstance: true, text: 'Own tooltip two'}},
                 {
                     ntype: 'component',

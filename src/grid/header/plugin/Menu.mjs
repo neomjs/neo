@@ -116,7 +116,8 @@ class Menu extends Plugin {
         const grid = owner.getGridContainer();
         if (grid) {
             me.#releaseStore = me.observeConfig(grid, 'store', store => me.bindStore(store));
-            me.bindStore(grid.store)
+            me.bindStore(grid.store);
+            grid.headerMenuInstance?.refresh()
         }
         if (owner.windowId) {
             Neo.main.DomEvents.registerPreventDefaultTargets({
@@ -244,6 +245,8 @@ class Menu extends Plugin {
         const button = hintButton || this.owner,
               isHint = Boolean(hintButton);
         if (this.isDestroyed || this.isDestroying || !button || button.isDestroyed || Boolean(button.columnMenu) === isHint) return;
+        const commands = this.owner.getGridContainer()?.headerMenuInstance;
+        if (commands?.invocation) commands.unmount();
         const serial = ++this.#openSerial;
         this.closeSiblingMenus();
         await this.trap((button.parent || button).promiseUpdate());
@@ -460,11 +463,13 @@ class Menu extends Plugin {
 
     /** @param {Object} data @summary Opens on the routed context menu without changing sorting. */
     onContextMenu(data) {
+        if (this.owner.cls.includes('neo-grid-command-entry') && !data.path?.some(node => node.id === this.trigger?.id)) return;
         if (!this.isFilterFieldEvent(data)) this.open()
     }
 
     /** @param {Object} data @summary Opens on the header's context-menu keyboard gestures. */
     onHeaderKeyDown(data) {
+        if (this.owner.cls.includes('neo-grid-command-entry') && !data.path?.some(node => node.id === this.trigger?.id)) return;
         if (data.key === 'Escape') this.close();
         else if ((data.key === 'ContextMenu' || data.key === 'F10' && data.shiftKey) && !this.isFilterFieldEvent(data)) {
             this.open()

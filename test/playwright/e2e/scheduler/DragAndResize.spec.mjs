@@ -275,6 +275,85 @@ test.describe('Scheduler dragAndResize example', () => {
         })
     });
 
+    test('in RTL, start and end resize handles mirror onto the RTL time axis and resize their intended edges', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(EXAMPLE_URL);
+        await page.evaluate(() => {
+            document.documentElement.dir = 'rtl'
+        });
+
+        const stop9 = page.locator('.neo-timeline-bar[data-event-id="stop-9"]');
+        await expect(stop9).toBeVisible();
+
+        const
+            startHandle = stop9.locator('.neo-resizable-start'),
+            endHandle   = stop9.locator('.neo-resizable-end'),
+            barBox      = await stop9.boundingBox(),
+            startBox    = await startHandle.boundingBox(),
+            endBox      = await endHandle.boundingBox(),
+            barBorders  = await stop9.evaluate(bar => {
+                const style = getComputedStyle(bar);
+                return {
+                    left : parseFloat(style.borderLeftWidth),
+                    right: parseFloat(style.borderRightWidth)
+                }
+            });
+
+        expect(Math.abs((startBox.x + startBox.width) - (barBox.x + barBox.width - barBorders.right)), 'start handle aligns with physical right padding edge in RTL').toBeLessThanOrEqual(1);
+        expect(Math.abs(endBox.x - (barBox.x + barBorders.left)), 'end handle aligns with physical left padding edge in RTL').toBeLessThanOrEqual(1);
+        expect(endBox.x, 'end handle stays left of start handle in RTL').toBeLessThan(startBox.x);
+
+        const grips = await stop9.evaluate(bar => {
+            const
+                startAfter = getComputedStyle(bar.querySelector('.neo-resizable-start'), '::after'),
+                endAfter   = getComputedStyle(bar.querySelector('.neo-resizable-end'), '::after');
+
+            return {
+                endLeft   : endAfter.left,
+                startRight: startAfter.right
+            }
+        });
+        expect(grips).toEqual({endLeft: '2px', startRight: '2px'});
+
+        // Drag start handle right (+36 px at 2.2 px/min -> -15m: 08:30 -> 08:15, endDate stays 09:45)
+        const
+            sx = startBox.x + startBox.width / 2,
+            sy = barBox.y + barBox.height / 2;
+
+        await page.mouse.move(sx, sy);
+        await page.mouse.down();
+        await page.mouse.move(sx + 36, sy, {steps: 10});
+        await expect(page.locator('.depot-status-pill')).toHaveText('Resizing');
+        await expect(page.locator('.depot-status-text')).toHaveText('Stop 9 → Van 3, 08:15 to 09:45');
+        await page.mouse.up();
+
+        await expect.poll(() => readWorkerBooking(page, 'stop-9')).toMatchObject({
+            endDate   : '2026-11-20T09:45:00.000Z',
+            resourceId: 'van-3',
+            startDate : '2026-11-20T08:15:00.000Z'
+        });
+
+        // Drag end handle left (-36 px at 2.2 px/min -> +15m: 09:45 -> 10:00, startDate stays 08:15)
+        const
+            updatedBox = await stop9.boundingBox(),
+            endEdge    = await endHandle.boundingBox(),
+            ex         = endEdge.x + endEdge.width / 2,
+            ey         = updatedBox.y + updatedBox.height / 2;
+
+        await page.mouse.move(ex, ey);
+        await page.mouse.down();
+        await page.mouse.move(ex - 36, ey, {steps: 10});
+        await expect(page.locator('.depot-status-pill')).toHaveText('Resizing');
+        await expect(page.locator('.depot-status-text')).toHaveText('Stop 9 → Van 3, 08:15 to 10:00');
+        await page.mouse.up();
+
+        await expect.poll(() => readWorkerBooking(page, 'stop-9')).toMatchObject({
+            endDate   : '2026-11-20T10:00:00.000Z',
+            resourceId: 'van-3',
+            startDate : '2026-11-20T08:15:00.000Z'
+        })
+    });
+
     test('renders cleanly at 390x844 mobile and across all five shipped themes without console errors', async ({page}) => {
         const consoleErrors = [];
         page.on('console', msg => {

@@ -21,12 +21,13 @@
 
 
         @media (min-width: 1297px) {
-            margin-right: 250px;
-            padding     : 0 0 0 3rem;
+            margin-inline-end: 250px;
+            padding-block    : 0;
+            padding-inline   : 3rem 0;
         }
 
         .neo-button {
-            flex           : 1 !important;
+            flex           : 1;
             height         : 75px;
             justify-content: flex-start;
 
@@ -46,24 +47,24 @@
         }
 
         .content-bottom-toolbar-previous:before {
-            color      : var(--neo-app-content-toolbar-color); /* required for mobile */
-            content    : 'Previous Page';
-            font-family: var(--neo-app-content-toolbar-font-family, inherit);
-            left       : var(--neo-app-content-toolbar-text-inset);
-            position   : absolute;
-            top        : var(--neo-app-content-toolbar-text-inset);
+            color             : var(--neo-app-content-toolbar-color); /* required for mobile */
+            content           : 'Previous Page';
+            font-family       : var(--neo-app-content-toolbar-font-family, inherit);
+            inset-block-start : var(--neo-app-content-toolbar-text-inset);
+            inset-inline-start: var(--neo-app-content-toolbar-text-inset);
+            position          : absolute;
         }
 
         .content-bottom-toolbar-next {
             grid-column: 2/3;
 
             &:before {
-                color      : var(--neo-app-content-toolbar-color); /* required for mobile */
-                content    : 'Next Page';
-                font-family: var(--neo-app-content-toolbar-font-family, inherit);
-                position   : absolute;
-                right      : var(--neo-app-content-toolbar-text-inset);
-                top        : var(--neo-app-content-toolbar-text-inset);
+                color            : var(--neo-app-content-toolbar-color); /* required for mobile */
+                content          : 'Next Page';
+                font-family      : var(--neo-app-content-toolbar-font-family, inherit);
+                inset-block-start: var(--neo-app-content-toolbar-text-inset);
+                inset-inline-end : var(--neo-app-content-toolbar-text-inset);
+                position         : absolute;
             }
         }
     }

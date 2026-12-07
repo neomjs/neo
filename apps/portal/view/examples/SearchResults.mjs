@@ -37,6 +37,10 @@ class SearchResults extends Container {
          */
         cls: ['portal-examples-search-results'],
         /**
+         * @member {Object|null} environmentControl=null
+         */
+        environmentControl: null,
+        /**
          * Null so stage card helpers checking `card.family || 'overview'` never mistake results for a group page.
          * @member {String|null} family=null
          */
@@ -94,7 +98,10 @@ class SearchResults extends Container {
                     iconCls: 'fa fa-link',
                     text   : 'Copy search link',
                     ui     : 'secondary'
-                }, {
+                }, ...(me.environmentControl ? [{
+                    ...me.environmentControl,
+                    flex: 'none'
+                }] : []), {
                     ...me.buildControl,
                     flex: 'none'
                 }]

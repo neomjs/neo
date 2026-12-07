@@ -88,9 +88,9 @@ class DependencyStore extends Store {
 
     /**
      * @summary Drops cached predecessor and successor endpoint buckets.
-     * @private
+     * @protected
      */
-    #clearEndpointIndex() {
+    clearEndpointIndex() {
         this.#indexedCount        = -1;
         this.#indexedItems        = null;
         this.#indexedMutations    = -1;
@@ -105,23 +105,23 @@ class DependencyStore extends Store {
      */
     clearSilent(reset=true) {
         super.clearSilent(reset);
-        this.#clearEndpointIndex()
+        this.clearEndpointIndex()
     }
 
     /**
      * @summary Releases cached endpoint buckets before destroying the store.
      */
     destroy() {
-        this.#clearEndpointIndex();
+        this.clearEndpointIndex();
         super.destroy()
     }
 
     /**
      * @summary Rebuilds predecessor and successor buckets once when membership, order, or endpoints changed.
-     * @private
+     * @protected
      */
-    #ensureEndpointIndex() {
-        if (this.#hasValidEndpointIndex()) {
+    ensureEndpointIndex() {
+        if (this.hasValidEndpointIndex()) {
             return
         }
 
@@ -224,7 +224,7 @@ class DependencyStore extends Store {
      * @returns {Neo.gantt.DependencyModel[]}
      */
     getPredecessors(taskId) {
-        return this.#lookupEdges(taskId, true)
+        return this.lookupEdges(taskId, true)
     }
 
     /**
@@ -233,15 +233,15 @@ class DependencyStore extends Store {
      * @returns {Neo.gantt.DependencyModel[]}
      */
     getSuccessors(taskId) {
-        return this.#lookupEdges(taskId, false)
+        return this.lookupEdges(taskId, false)
     }
 
     /**
      * @summary Checks whether cached endpoint buckets match current store membership, order, and record epochs.
      * @returns {Boolean}
-     * @private
+     * @protected
      */
-    #hasValidEndpointIndex() {
+    hasValidEndpointIndex() {
         if (
             !this.#predecessors ||
             this.#indexedItems !== this._items ||
@@ -265,14 +265,14 @@ class DependencyStore extends Store {
      * @param {String|Number} taskId   The task whose edges are read
      * @param {Boolean}       incoming True reads the edges that end at the task, false those that start at it
      * @returns {Neo.gantt.DependencyModel[]}
-     * @private
+     * @protected
      */
-    #lookupEdges(taskId, incoming) {
+    lookupEdges(taskId, incoming) {
         if (taskId === null || taskId === undefined) {
             return []
         }
 
-        this.#ensureEndpointIndex();
+        this.ensureEndpointIndex();
         let edges = (incoming ? this.#predecessors : this.#successors).get(String(taskId));
         return edges ? edges.slice() : []
     }
@@ -284,7 +284,41 @@ class DependencyStore extends Store {
      */
     move(fromIndex, toIndex) {
         super.move(fromIndex, toIndex);
-        this.#clearEndpointIndex()
+        this.clearEndpointIndex()
+    }
+
+    /**
+     * @summary Removes every dependency edge referencing any of the removed task keys.
+     * @description Scans the unfiltered source collection when filtered so hidden orphaned edges do not survive.
+     * @param {Array<String|Number>|Set<String|Number>|String|Number} taskIds Removed task keys
+     * @returns {Neo.gantt.DependencyModel[]} The removed dependency records
+     */
+    removeForTasks(taskIds) {
+        let me      = this,
+            rawList = taskIds instanceof Set ? [...taskIds] : Array.isArray(taskIds) ? taskIds : taskIds == null ? [] : [taskIds],
+            keys    = new Set(rawList.filter(id => id !== null && id !== undefined).map(id => String(id)));
+
+        if (!keys.size) {
+            return []
+        }
+
+        let source  = me.allItems || me,
+            removed = [];
+
+        for (let i = 0, len = source.getCount(); i < len; i++) {
+            let edge = source.getAt(i);
+
+            if (edge && (keys.has(String(edge.fromId)) || keys.has(String(edge.toId)))) {
+                removed.push(edge)
+            }
+        }
+
+        if (removed.length) {
+            me.remove(removed);
+            me.clearEndpointIndex()
+        }
+
+        return removed
     }
 
     /**
@@ -293,7 +327,7 @@ class DependencyStore extends Store {
      */
     reverse() {
         let items = super.reverse();
-        this.#clearEndpointIndex();
+        this.clearEndpointIndex();
         return items
     }
 
@@ -305,7 +339,7 @@ class DependencyStore extends Store {
     sortArray(arr) {
         super.sortArray(arr);
         if (arr === this._items) {
-            this.#clearEndpointIndex()
+            this.clearEndpointIndex()
         }
     }
 
@@ -318,18 +352,18 @@ class DependencyStore extends Store {
     writeRows(rows) {
         let touchesEndpoints = rows.some(row => row?.values && (Object.hasOwn(row.values, 'fromId') || Object.hasOwn(row.values, 'toId')));
         if (touchesEndpoints) {
-            this.#clearEndpointIndex();
+            this.clearEndpointIndex();
             if (this.allItems instanceof DependencyStore) {
-                this.allItems.#clearEndpointIndex()
+                this.allItems.clearEndpointIndex()
             }
         }
         try {
             return super.writeRows(rows)
         } finally {
             if (touchesEndpoints) {
-                this.#clearEndpointIndex();
+                this.clearEndpointIndex();
                 if (this.allItems instanceof DependencyStore) {
-                    this.allItems.#clearEndpointIndex()
+                    this.allItems.clearEndpointIndex()
                 }
             }
         }

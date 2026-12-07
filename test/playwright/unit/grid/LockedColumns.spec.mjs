@@ -384,13 +384,15 @@ test.describe('Grid Locked Columns', () => {
             }]
         };
 
-        expect(grid.applyResponsiveLockPolicy({width: 480})).toBe(true);
+        const policyPlugin = await grid.responsiveLockPolicyReady;
+
+        expect(policyPlugin.apply({width: 480})).toBe(true);
         await grid.timeout(50);
 
         expect(grid.columns.get('col3').locked).toBe(null);
         expect(grid.columns.get('col5').locked).toBe('end');
 
-        expect(grid.applyResponsiveLockPolicy({width: 760})).toBe(true);
+        expect(policyPlugin.apply({width: 760})).toBe(true);
         await grid.timeout(50);
 
         expect(grid.columns.get('col3').locked).toBe('start');
@@ -402,12 +404,14 @@ test.describe('Grid Locked Columns', () => {
             holdCount    = 0,
             releaseCount = 0;
 
+        const origGetPlugin = grid.getPlugin.bind(grid);
+
         grid.columns.on('mutate', () => {mutateCount++});
         grid.getPlugin = ntype => ntype === 'grid-cell-editing' ? {
             session    : {},
             holdEdit   : async () => {holdCount++},
             releaseEdit: () => {releaseCount++}
-        } : null;
+        } : origGetPlugin(ntype);
 
         grid.responsiveLockPolicy = {
             breakpoints: [{
@@ -427,7 +431,9 @@ test.describe('Grid Locked Columns', () => {
             }]
         };
 
-        expect(grid.applyResponsiveLockPolicy({width: 480})).toBe(true);
+        const policyPlugin = await grid.responsiveLockPolicyReady;
+
+        expect(policyPlugin.apply({width: 480})).toBe(true);
 
         // Synchronous lock state updates remain visible immediately before async measurement settles
         expect(grid.columns.get('col3').locked).toBe(null);
@@ -445,7 +451,7 @@ test.describe('Grid Locked Columns', () => {
         );
 
         // Re-evaluating the same matched state is a no-op with zero rebuilds
-        expect(grid.applyResponsiveLockPolicy({width: 460})).toBe(false);
+        expect(policyPlugin.apply({width: 460})).toBe(false);
         await grid.timeout(50);
 
         expect(mutateCount).toBe(1);
@@ -453,7 +459,7 @@ test.describe('Grid Locked Columns', () => {
         expect(releaseCount).toBe(1);
 
         // Re-locking three columns across start and end batches into one rebuild
-        expect(grid.applyResponsiveLockPolicy({width: 800})).toBe(true);
+        expect(policyPlugin.apply({width: 800})).toBe(true);
         await grid.timeout(50);
 
         expect(mutateCount).toBe(2);
@@ -505,7 +511,9 @@ test.describe('Grid Locked Columns', () => {
             }]
         };
 
-        expect(grid.applyResponsiveLockPolicy({width: 480})).toBe(true);
+        const policyPlugin = await grid.responsiveLockPolicyReady;
+
+        expect(policyPlugin.apply({width: 480})).toBe(true);
         expect(grid.columns.get('col3').locked).toBe(null);
         expect(grid.columns.get('col4').locked).toBe(null);
         expect(grid.columns.get('col2').locked).toBe(null);
@@ -536,7 +544,9 @@ test.describe('Grid Locked Columns', () => {
             }]
         };
 
-        expect(grid.applyResponsiveLockPolicy(640)).toBe(true);
+        const policyPlugin = await grid.responsiveLockPolicyReady;
+
+        expect(policyPlugin.apply(640)).toBe(true);
         await grid.timeout(50);
 
         expect(col1.locked).toBe('start');
@@ -562,20 +572,22 @@ test.describe('Grid Locked Columns', () => {
             }]
         };
 
-        expect(grid.applyResponsiveLockPolicy({width: 490})).toBe(true);
+        const policyPlugin = await grid.responsiveLockPolicyReady;
+
+        expect(policyPlugin.apply({width: 490})).toBe(true);
         await grid.timeout(50);
         expect(col3.locked).toBe(null);
-        expect(grid.responsiveLockPolicyActiveMaxWidth).toBe(500);
+        expect(policyPlugin.activeMaxWidth).toBe(500);
 
-        expect(grid.applyResponsiveLockPolicy({width: 510})).toBe(false);
+        expect(policyPlugin.apply({width: 510})).toBe(false);
         await grid.timeout(50);
         expect(col3.locked).toBe(null);
-        expect(grid.responsiveLockPolicyActiveMaxWidth).toBe(500);
+        expect(policyPlugin.activeMaxWidth).toBe(500);
 
-        expect(grid.applyResponsiveLockPolicy({width: 525})).toBe(true);
+        expect(policyPlugin.apply({width: 525})).toBe(true);
         await grid.timeout(50);
         expect(col3.locked).toBe('start');
-        expect(grid.responsiveLockPolicyActiveMaxWidth).toBe(900);
+        expect(policyPlugin.activeMaxWidth).toBe(900);
     });
 
     test('onResize evaluates responsiveLockPolicy before the sizing refresh', async () => {

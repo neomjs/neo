@@ -18,10 +18,12 @@ async function attachTrace(testInfo, name, value) {
 
 /** @summary Records live row identities and computed presentation, including newly created DOM nodes. */
 async function sample(page, listId, action) {
-    await page.evaluate(id => {
-        window.membershipMotion = {started: performance.now(), samples: []};
-        const frame = () => {
-            const state = window.membershipMotion, time = performance.now() - state.started;
+    await page.evaluate(id => new Promise(resolve => {
+        window.membershipMotion = {started: null, samples: []};
+        const frame = ts => {
+            const state = window.membershipMotion;
+            state.started ??= ts;
+            const time = ts - state.started;
             state.samples.push({time, items: [...(Neo.main.DomAccess.getElement(id)?.querySelectorAll('.neo-list-item') || [])].map(node => {
                 const rect = node.getBoundingClientRect(), style = getComputedStyle(node);
                 return {id: node.id, name: node.textContent.trim().replace(/probe$/, ''), x: rect.x, y: rect.y,
@@ -31,8 +33,11 @@ async function sample(page, listId, action) {
             if (time < 1100) requestAnimationFrame(frame);
             else state.done = true
         };
-        frame()
-    }, listId);
+        requestAnimationFrame(ts => {
+            frame(ts);
+            resolve()
+        })
+    }), listId);
     await page.waitForTimeout(100);
     await action();
     await page.waitForFunction(() => window.membershipMotion.done);

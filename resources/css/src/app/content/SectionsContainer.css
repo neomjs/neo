@@ -4,16 +4,16 @@
     display         : block;
     flex-shrink     : 0;
     height          : 100%;
+    inset-inline-end: 0;
     min-width       : 250px;
     overflow        : visible;
     position        : fixed;
-    right           : 0;
     width           : 250px;
     z-index         : 1;
 
     h3 {
-        margin-bottom: .4em;
-        margin-left  : 16px;
+        margin-bottom      : .4em;
+        margin-inline-start: 16px;
     }
 
     .sections-container-button {
@@ -28,23 +28,23 @@
     @media (max-width: 1296px) {
         background-color: var(--neo-app-content-sections-background-color);
         box-shadow      : var(--neo-app-content-sections-box-shadow);
-        right           : -250px;
-        transition      : right 250ms ease-out;
+        inset-inline-end: -250px;
+        transition      : inset-inline-end 250ms ease-out;
         z-index         : 100;
 
         &.neo-expanded {
-            right: 0;
+            inset-inline-end: 0;
         }
 
         .sections-container-button {
-            background-color: var(--neo-app-content-sections-button-background-color);
-            box-shadow      : var(--neo-app-content-sections-box-shadow);
-            display         : flex;
-            height          : 35px;
-            min-width       : 35px;
-            position        : absolute;
-            left            : -42px;
-            width           : 35px;
+            background-color  : var(--neo-app-content-sections-button-background-color);
+            box-shadow        : var(--neo-app-content-sections-box-shadow);
+            display           : flex;
+            height            : 35px;
+            inset-inline-start: -42px;
+            min-width         : 35px;
+            position          : absolute;
+            width             : 35px;
 
             &.neo-disabled {
                 background-color: var(--neo-app-content-sections-button-background-color-disabled);

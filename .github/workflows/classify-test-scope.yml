@@ -553,7 +553,7 @@ jobs:
             //                                          executed by SourceMoveWorkspaceNL
             //
             // A unit arm reds when either premise stops holding. A false positive is not cheap either:
-            // one starts the engine tier's twenty shards from the org's shared runner pool.
+            // one starts the engine tier's twenty-six shards from the org's shared runner pool.
             const isPortalBlogRegistry      = file => file === 'apps/portal/resources/data/blog.json';
             const isPortalServerOnlySeoData = file =>
               file === 'apps/portal/resources/data/seo.json' ||

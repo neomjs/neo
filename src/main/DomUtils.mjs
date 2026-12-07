@@ -17,6 +17,20 @@ const focusableTags = {
  * @singleton
  */
 class DomUtils extends Base {
+    /**
+     * The mask of an edge reveal per entering edge: the gradient's direction, the axis its box moves along, and the
+     * box's position on that axis in the first and the last frame.
+     * @member {Object} revealEdges
+     * @protected
+     * @static
+     */
+    static revealEdges = {
+        bottom: {axis: 'y', direction: 'to top',    from: 0,   to: 100},
+        left  : {axis: 'x', direction: 'to right',  from: 100, to: 0},
+        right : {axis: 'x', direction: 'to left',   from: 0,   to: 100},
+        top   : {axis: 'y', direction: 'to bottom', from: 100, to: 0}
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.main.DomUtils'
@@ -44,7 +58,66 @@ class DomUtils extends Base {
     }
 
     /**
-     * @summary Builds circular-reveal effects that own both snapshot layers' compositing.
+     * @summary Builds edge-reveal effects: the new state enters from one edge behind a soft band and crosses the viewport.
+     *
+     * The new snapshot wears a mask of three stretches along the crossing: opaque, a feather, transparent. The mask's
+     * box is as long as the viewport, the feather and the viewport again, so the first frame shows none of the new
+     * state, the last frame all of it, and the whole duration is visible motion. The old snapshot stays opaque behind
+     * it, as for the circle, so at every moment a place shows one state or the band between them, never a blend of
+     * both across the screen. Every length is a percentage of the pseudo-element's own box, for the reason
+     * `createRevealAnimation()` gives. A browser that ignores a mask on the pseudo-element shows the new state at once.
+     * @param {Object} reveal
+     * @param {Number} [reveal.duration=1200]
+     * @param {String} [reveal.easing='ease-in-out']
+     * @param {String} reveal.edge                   `bottom`, `left`, `right` or `top`: where the new state enters
+     * @param {Number} [reveal.feather=0.3]          The band's length as a share of the viewport along the crossing
+     * @returns {Object|null} A new-layer `Element.animate()` payload with an `oldLayer` companion, or null for an
+     * unknown edge
+     */
+    static createEdgeRevealAnimation(reveal) {
+        const edge = DomUtils.revealEdges[reveal?.edge];
+
+        if (!edge) {
+            return null
+        }
+
+        const feather = Math.max(0, reveal.feather ?? 0.3),
+              length  = 2 + feather,
+              round   = value => Math.round(value * 1000) / 1000,
+              layer   = {mixBlendMode: 'normal', opacity: 1},
+              mask    = {
+                  ...layer,
+                  maskImage : `linear-gradient(${edge.direction}, #000 ${round(100 / length)}%, transparent ${round(100 * (1 + feather) / length)}%)`,
+                  maskRepeat: 'no-repeat',
+                  maskSize  : edge.axis === 'y' ? `100% ${round(length * 100)}%` : `${round(length * 100)}% 100%`
+              },
+              options  = {
+                  // Nullish defaults preserve an explicit zero-duration reduced-motion reveal.
+                  duration: reveal.duration ?? 1200,
+                  easing  : reveal.easing   ?? 'ease-in-out',
+                  fill    : 'both'
+              },
+              position = value => edge.axis === 'y' ? `0% ${value}%` : `${value}% 0%`;
+
+        return {
+            keyframes: [
+                {...mask, maskPosition: position(edge.from)},
+                {...mask, maskPosition: position(edge.to)}
+            ],
+            options: {
+                ...options,
+                pseudoElement: '::view-transition-new(root)'
+            },
+            oldLayer: {
+                keyframes: [layer, layer],
+                options  : {...options, pseudoElement: '::view-transition-old(root)'}
+            }
+        }
+    }
+
+    /**
+     * @summary Builds reveal effects that own both snapshot layers' compositing: a circle that grows from a point,
+     * or, for `reveal.edge`, a soft edge that crosses the viewport (`createEdgeRevealAnimation()`).
      *
      * The old snapshot stays opaque behind the growing new snapshot. Both effects override the
      * browser's cross-fade and additive blending, so consumers need no view-transition CSS.
@@ -72,6 +145,7 @@ class DomUtils extends Base {
      * @param {Object} [reveal]
      * @param {Number} [reveal.duration=500]
      * @param {String} [reveal.easing='ease-in']
+     * @param {String} [reveal.edge] An entering edge instead of an origin; it wins over `x` and `y`
      * @param {Number} [reveal.x] Viewport x coordinate to grow the new state from
      * @param {Number} [reveal.y] Viewport y coordinate to grow the new state from
      * @param {Number} [width=globalThis.innerWidth]
@@ -80,6 +154,10 @@ class DomUtils extends Base {
      * or null when there is no usable origin
      */
     static createRevealAnimation(reveal, width=globalThis.innerWidth, height=globalThis.innerHeight) {
+        if (reveal?.edge) {
+            return DomUtils.createEdgeRevealAnimation(reveal)
+        }
+
         // `x` and `y` are compared to null, not tested for truthiness: 0 is a coordinate on the
         // viewport edge, not a missing one. A zero-sized viewport is a different miss — a hidden or
         // unrendered document reports 0 for every dimension, and dividing by it yields Infinity,

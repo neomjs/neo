@@ -1,8 +1,9 @@
 .neo-grid-footer-toolbar {
-    background-color: var(--neo-grid-footer-toolbar-background-color);
-    border-top      : 1px solid var(--neo-grid-container-border-color);
-    color           : var(--neo-grid-footer-toolbar-color);
-    left            : 0;
+    --neo-toolbar-gap: 0;
+    background-color : var(--neo-grid-footer-toolbar-background-color);
+    border-top        : 1px solid var(--neo-grid-container-border-color);
+    color             : var(--neo-grid-footer-toolbar-color);
+    inset-inline-start: 0;
     min-width       : fit-content;
     padding         : var(--neo-grid-footer-toolbar-padding);
     position        : sticky;

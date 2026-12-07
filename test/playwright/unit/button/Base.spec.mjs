@@ -34,7 +34,7 @@ test.describe('Neo.button.Base VDOM (Node.js)', () => {
         button.destroy();
 
         expect(vnode.nodeName).toBe('button');
-        expect(vnode.className).toEqual(['neo-button', 'icon-left']);
+        expect(vnode.className).toEqual(['neo-button', 'icon-start']);
         expect(vnode.childNodes.length).toBe(2);
 
         const iconNode = vnode.childNodes[0];

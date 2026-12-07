@@ -41,19 +41,50 @@ class CodeCard extends Card {
          */
         className: 'Neo.examples.theme.kitchenSink.card.Code',
         /**
+         * @member {String} category='Display'
+         * @reactive
+         */
+        category: 'Display',
+        /**
+         * @member {String} docsClass='Neo.code.LivePreview'
+         * @reactive
+         */
+        docsClass: 'Neo.code.LivePreview',
+        /**
          * @member {Object} items
          * @reactive
          */
         items: {
             heading: {text: 'Code'},
-            purpose: {text: 'Edits and runs source: the editor, its tabs and the live preview.'},
+            purpose: {text: 'Edits and runs Neo.mjs component source with live preview tabs.'},
             body   : {items: [{
                 module    : LivePreview,
                 activeView: 'source',
+                height    : 340,
                 language  : 'neomjs',
                 value     : SOURCE
             }]}
-        }
+        },
+        /**
+         * @member {Boolean} lazy=true
+         * @reactive
+         */
+        lazy: true,
+        /**
+         * @member {Number} lazyHeight=340
+         * @reactive
+         */
+        lazyHeight: 340,
+        /**
+         * @member {String} span='2x1'
+         * @reactive
+         */
+        span: '2x1',
+        /**
+         * @member {String} workbenchUrl='../../code/livePreview/index.html'
+         * @reactive
+         */
+        workbenchUrl: '../../code/livePreview/index.html'
     }
 }
 

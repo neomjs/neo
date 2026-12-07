@@ -1,5 +1,8 @@
 .neo-progress-wrapper {
-    color: var(--neo-progress-label-color);
+    align-items: center;
+    color      : var(--neo-progress-label-color);
+    display    : flex;
+    gap        : var(--neo-progress-gap);
 
     progress {
         accent-color: var(--neo-progress-fill-color);

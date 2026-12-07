@@ -29,18 +29,18 @@ class Button extends Component {
     static ariaCurrentValues = ['date', 'location', 'page', 'step', 'time', 'true', null]
     /**
      * Valid values for badgePosition
-     * @member {String[]} badgePositions=['bottom-left','bottom-right','top-left','top-right']
+     * @member {String[]} badgePositions=['bottom-end','bottom-start','top-end','top-start']
      * @protected
      * @static
      */
-    static badgePositions = ['bottom-left', 'bottom-right', 'top-left', 'top-right']
+    static badgePositions = ['bottom-end', 'bottom-start', 'top-end', 'top-start']
     /**
      * Valid values for iconPosition
-     * @member {String[]} iconPositions=['top','right','bottom','left']
+     * @member {String[]} iconPositions=['bottom','end','start','top']
      * @protected
      * @static
      */
-    static iconPositions = ['top', 'right', 'bottom', 'left']
+    static iconPositions = ['bottom', 'end', 'start', 'top']
     /**
      * Valid values for size
      * @member {Array} sizes=[null,'small','medium','large']
@@ -74,10 +74,10 @@ class Button extends Component {
          */
         ariaLabel_: null,
         /**
-         * @member {String} badgePosition_='top-right'
+         * @member {'bottom-end'|'bottom-start'|'top-end'|'top-start'} badgePosition_='top-end'
          * @reactive
          */
-        badgePosition_: 'top-right',
+        badgePosition_: 'top-end',
         /**
          * @member {String|null} badgeText_=null
          * @reactive
@@ -137,11 +137,11 @@ class Button extends Component {
         iconColor_: null,
         /**
          * The position of the icon in case iconCls has a value.
-         * Valid values are: 'top', 'right', 'bottom', 'left'
-         * @member {String} iconPosition_='left'
+         * Valid values are: 'bottom', 'end', 'start', 'top'
+         * @member {'bottom'|'end'|'start'|'top'} iconPosition_='start'
          * @reactive
          */
-        iconPosition_: 'left',
+        iconPosition_: 'start',
         /**
          * An array representing the configuration of the menu items.
          *
@@ -450,7 +450,7 @@ class Button extends Component {
                 this.menuList = null
             }
         } else {
-            let ready = this.menuListReady = import('../menu/List.mjs').then(module => {
+            let ready = this.menuListReady = this.loadMenuModule().then(module => {
                 let me = this;
 
                 // Two imports of one module can settle in either order: a menu that changed meanwhile builds instead
@@ -807,6 +807,15 @@ class Button extends Component {
     destroy(...args) {
         this.menuList?.destroy(true, false);
         super.destroy(...args)
+    }
+
+    /**
+     * @summary Loads the default floating surface only when a button actually offers a menu.
+     * @returns {Promise<Object>} The module whose default export is the popup class.
+     * @protected
+     */
+    loadMenuModule() {
+        return import('../menu/List.mjs')
     }
 
     /**

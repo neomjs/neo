@@ -54,8 +54,8 @@ class MainContainer extends Container {
             items: [{
                 ntype       : 'button',
                 iconCls     : 'fa fa-home',
-                iconPosition: 'right',
-                text        : 'Right'
+                iconPosition: 'end',
+                text        : 'End'
             }, {
                 ntype       : 'button',
                 flex        : 1,

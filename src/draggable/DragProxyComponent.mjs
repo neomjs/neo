@@ -28,6 +28,8 @@ class DragProxyComponent extends Base {
          * @member {String[]} baseCls=['neo-dragproxy']
          */
         baseCls: ['neo-dragproxy'],
+        /** @member {Number|null} boundaryGestureId=null Source gesture for a popup-capable proxy. */
+        boundaryGestureId: null,
         /**
          * @member {Boolean} moveInMainThread=true
          */
@@ -44,9 +46,9 @@ class DragProxyComponent extends Base {
         super.afterSetMounted(value, oldValue);
 
         if (value && this.moveInMainThread) {
-            let {appName, id, windowId} = this;
+            let {appName, boundaryGestureId, id, windowId} = this;
 
-            Neo.main.addon.DragDrop.setDragProxyElement({appName, id, windowId})
+            Neo.main.addon.DragDrop.setDragProxyElement({appName, id, windowId, gestureId: boundaryGestureId})
         }
     }
 }

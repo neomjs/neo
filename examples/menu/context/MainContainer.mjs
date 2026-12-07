@@ -151,6 +151,20 @@ class MainContainer extends Viewport {
                 id       : 'sep-1',
                 separator: true
             }, {
+                id   : 'submenu-options',
+                text : 'Submenu options',
+                items: [{
+                    id     : 'preview',
+                    text   : 'Preview on hover',
+                    checked: true,
+                    handler: record => { me.contextMenu.showSubMenuOnHover = record.checked }
+                }, {
+                    id     : 'animate',
+                    text   : 'Animate opening',
+                    checked: false,
+                    handler: record => { me.contextMenu.animateSpawn = record.checked }
+                }]
+            }, {
                 disabled: true,
                 handler : me.onLeafAction.bind(me, 'Delete'),
                 iconCls : 'fa fa-trash',

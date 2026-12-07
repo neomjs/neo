@@ -327,6 +327,11 @@ test.describe('docs SEO generator example family routes (#20727)', () => {
 
         expect(definitions.length).toBeGreaterThan(1);
         expect(definitions[0]).toEqual({
+            family: 'new-in-preview-01',
+            route : '/examples/new-in-preview-01',
+            title : 'New in Preview 01'
+        });
+        expect(definitions[1]).toEqual({
             family: 'apps',
             route : '/examples/apps',
             title : 'Apps'

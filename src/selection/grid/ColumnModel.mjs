@@ -89,7 +89,9 @@ class ColumnModel extends BaseModel {
      * @param {Number} step
      */
     onNavKeyColumn(step) {
-        this.view.gridContainer.scrollByColumns(this.stepSelectedColumn(step), step)
+        let grid = this.view.gridContainer;
+        this.stepSelectedColumn(step);
+        if (this.selectedColumns.length) grid.scrollByColumns(grid.columns.indexOf(this.selectedColumns[0]), 0)
     }
 
     /**

@@ -93,7 +93,7 @@ test.describe('Neo.timeline.Column', () => {
         expect(barA.data.resourceId).toBe('r-1');
         expect(barA.data.lane).toBe('0');
         expect(barA.data.laneCount).toBe('2');
-        expect(barA.style.left).toBe('60px');
+        expect(barA.style.insetInlineStart).toBe('60px');
         expect(barA.style.width).toBe('120px');
         expect(barA.style.top).toBe('8%');
         expect(barA.style.height).toBe('42%');
@@ -101,7 +101,7 @@ test.describe('Neo.timeline.Column', () => {
         expect(barB.id).toBe('test-row-1__bar__ev-early-b');
         expect(barB.data.lane).toBe('1');
         expect(barB.data.laneCount).toBe('2');
-        expect(barB.style.left).toBe('120px');
+        expect(barB.style.insetInlineStart).toBe('120px');
         expect(barB.style.width).toBe('120px');
         expect(barB.style.top).toBe('50%');
         expect(barB.style.height).toBe('42%');
@@ -116,7 +116,7 @@ test.describe('Neo.timeline.Column', () => {
         const lateBars = lateCellVdom.cn[0].cn;
         expect(lateBars.length).toBe(1);
         expect(lateBars[0].data.eventId).toBe('ev-late');
-        expect(lateBars[0].style.left).toBe('1200px');
+        expect(lateBars[0].style.insetInlineStart).toBe('1200px');
         expect(lateBars[0].style.width).toBe('120px');
         expect(lateBars[0].style.top).toBe('8%');
         expect(lateBars[0].style.height).toBe('84%');
@@ -159,7 +159,7 @@ test.describe('Neo.timeline.Column', () => {
         const now  = () => col.cellRenderer({record: {id: 'r'}, row: {id: 'row'}}).cn[0].cn.filter(node => node.cls.includes('neo-timeline-now'));
 
         try {
-            expect(now().map(node => node.style.left)).toEqual(['150px']);
+            expect(now().map(node => node.style.insetInlineStart)).toEqual(['150px']);
 
             axis.now = '2026-11-09T12:00:00Z';
             expect(now()).toEqual([]);
@@ -231,7 +231,7 @@ test.describe('Neo.timeline.Column', () => {
         expect(bar.cls).toContain('neo-timeline-bar-highlighted');
         expect(bar.data.highlighted).toBe('true');
         expect(bar.id).toBe('gantt-row-1__bar__task-42');
-        expect(bar.style.left).toBe('120px');
+        expect(bar.style.insetInlineStart).toBe('120px');
         expect(bar.style.width).toBe('240px');
 
         const progressNode = bar.cn.find(child => child.cls?.includes('neo-timeline-bar-progress'));
@@ -309,10 +309,8 @@ test.describe('Neo.timeline.Column', () => {
             ]
         });
 
-        grid.body.set({
-            availableHeight: 200,
-            containerWidth : 480
-        });
+        grid.body.containerWidth  = 480;
+        grid.view.availableHeight = 200;
 
         const timelineCol    = grid.columns.get('timeline');
         const timelineHeader = grid.headerToolbar.getColumn('timeline');
@@ -339,10 +337,10 @@ test.describe('Neo.timeline.Column', () => {
         let bodyRenders   = 0;
         let headerUpdates = 0;
 
-        const origCreateViewData = grid.body.createViewData.bind(grid.body);
+        const origCreateViewData = grid.view.createViewData.bind(grid.view);
         const origHeaderUpdate   = timelineHeader.update.bind(timelineHeader);
 
-        grid.body.createViewData = (...args) => {
+        grid.view.createViewData = (...args) => {
             bodyRenders++;
             return origCreateViewData(...args);
         };
@@ -449,10 +447,8 @@ test.describe('Neo.timeline.Column', () => {
             ]
         });
 
-        grid.body.set({
-            availableHeight: 240,
-            containerWidth : 480
-        });
+        grid.body.containerWidth  = 480;
+        grid.view.availableHeight = 240;
 
         const getRowBars = resourceId => {
             const row = grid.body.items.find(item => !item.vdom.removeDom && item.record?.id === resourceId);
@@ -482,7 +478,7 @@ test.describe('Neo.timeline.Column', () => {
         expect(getRowBars('r-5').length).toBe(0);
 
         grid.headerToolbar.scrollLeft = 50;
-        grid.body.startIndex = 4;
+        grid.view.startIndex = 4;
 
         // Neither still-mounted r-5 nor newly recycled r-11 should show the 610px bar yet
         expect(getRowBars('r-5').length).toBe(0);
@@ -597,5 +593,112 @@ test.describe('Neo.timeline.Column bar accessible name', () => {
             startDate: '2026-11-09T11:00:00Z',
             endDate  : '2026-11-10T11:00:00Z'
         })).toBe('Survey the site (Nov 10)');
+    });
+
+    test('projects bars across negative RTL scrollLeft offsets', () => {
+        const axis = Neo.create(TimeAxis, {
+            start      : new Date(2026, 10, 9, 0, 0, 0, 0),
+            end        : new Date(2026, 10, 10, 0, 0, 0, 0),
+            pxPerMinute: 1
+        });
+        const eventStore = Neo.create(EventStore, {
+            data: [
+                {id: 'ev-early', resourceId: 'r-1', title: 'Early', startDate: new Date(2026, 10, 9, 1, 0, 0, 0), endDate: new Date(2026, 10, 9, 3, 0, 0, 0)},
+                {id: 'ev-late',  resourceId: 'r-1', title: 'Late',  startDate: new Date(2026, 10, 9, 20, 0, 0, 0), endDate: new Date(2026, 10, 9, 22, 0, 0, 0)}
+            ]
+        });
+        const col = Neo.create(TimelineColumn, {
+            appName,
+            bufferPx     : 60,
+            eventStore,
+            timeAxis     : axis,
+            viewportWidth: 360
+        });
+
+        try {
+            col.scrollLeft = -1080;
+            const range = col.getVisibleDateRange();
+            expect(range.minPx).toBe(1020);
+            expect(range.maxPx).toBe(1440);
+            expect(col.needsReprojection(-1080)).toBe(false);
+
+            const lateBars = col.cellRenderer({
+                record: {id: 'r-1', name: 'Generator 1'},
+                row   : {id: 'test-row-rtl'}
+            }).cn[0].cn;
+
+            expect(lateBars.length).toBe(1);
+            expect(lateBars[0].data.eventId).toBe('ev-late');
+            expect(lateBars[0].style.insetInlineStart).toBe('1200px')
+        } finally {
+            col.destroy();
+            eventStore.destroy();
+            axis.destroy()
+        }
+    });
+
+    // Unscheduled Gantt rows expose a neo-draggable empty track; scheduled Gantt rows and
+    // ordinary Timeline/Scheduler resource rows do not.
+    test('marks an unscheduled row track as neo-draggable', async () => {
+        const {default: GanttColumn} = await import('../../../../src/gantt/Column.mjs');
+        const axis                   = Neo.create(TimeAxis, {
+            start      : new Date(2026, 10, 9, 0, 0, 0, 0),
+            end        : new Date(2026, 10, 10, 0, 0, 0, 0),
+            pxPerMinute: 1
+        });
+        const col = Neo.create(GanttColumn, {
+            appName,
+            bufferPx     : 60,
+            timeAxis     : axis,
+            viewportWidth: 360
+        });
+
+        try {
+            const unscheduled = col.cellRenderer({
+                record: {id: 'r-unsched', name: 'Unscheduled'},
+                row   : {id: 'row-unsched'}
+            });
+            const scheduled = col.cellRenderer({
+                record: {
+                    id       : 'r-sched',
+                    name     : 'Scheduled',
+                    startDate: new Date(2026, 10, 9, 1, 0, 0, 0),
+                    endDate  : new Date(2026, 10, 9, 3, 0, 0, 0)
+                },
+                row: {id: 'row-sched'}
+            });
+
+            expect(unscheduled.cn[0].cls).toEqual(['neo-timeline-track', 'neo-draggable']);
+            expect(scheduled.cn[0].cls).toEqual(['neo-timeline-track'])
+        } finally {
+            col.destroy();
+            axis.destroy()
+        }
+    });
+
+    test('does not mark a Timeline resource row as neo-draggable', () => {
+        const axis = Neo.create(TimeAxis, {
+            start      : new Date(2026, 10, 9, 0, 0, 0, 0),
+            end        : new Date(2026, 10, 10, 0, 0, 0, 0),
+            pxPerMinute: 1
+        });
+        const col = Neo.create(TimelineColumn, {
+            appName,
+            bufferPx     : 60,
+            timeAxis     : axis,
+            viewportWidth: 360
+        });
+
+        try {
+            const unscheduled = col.cellRenderer({
+                record: {id: 'r-unsched', name: 'Unscheduled'},
+                row   : {id: 'row-unsched'}
+            });
+
+            expect(unscheduled.cn[0].cls).toEqual(['neo-timeline-track'])
+        } finally {
+            col.destroy();
+            axis.destroy()
+        }
     });
 });

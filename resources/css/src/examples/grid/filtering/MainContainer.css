@@ -106,7 +106,7 @@ body:has(.neo-examples-grid-filtering) .neo-dragproxy [class*=neo-theme-] .neo-g
 
             /* Icon buttons keep the count and both controls on one row; the text stays their accessible name */
             .neo-button-text {
-                clip       : rect(0 0 0 0);
+                clip-path  : inset(50%);
                 height     : 1px;
                 overflow   : hidden;
                 position   : absolute;

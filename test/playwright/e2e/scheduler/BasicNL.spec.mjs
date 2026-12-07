@@ -82,6 +82,7 @@ test('bookings move by keyboard and pointer and survive a reload', async ({page,
     await page.mouse.move(endX + 30, lowerY, {steps: 12});
     const resizing = page.locator('.neo-dragproxy');
     await expect(resizing).toBeVisible();
+    await expect.poll(async () => (await resizing.boundingBox())?.width).toBeCloseTo(fullBar.width + 30, 0);
     const resizePreview = await resizing.boundingBox();
     expect((await app.callMethod(scheduler.id, 'resolveEventRecord', ['ev-3'])).endDate).toBe('2026-11-09T08:00:00.000Z');
     await page.mouse.up();

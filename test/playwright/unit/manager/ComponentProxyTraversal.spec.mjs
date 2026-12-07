@@ -151,6 +151,8 @@ test.describe('Neo.manager.Component traversal across two keys', () => {
 
         expect(ComponentManager.down(root, {reference: 'nothing'}), 'down() terminates').toBeNull();
         expect(owned.up({reference: 'nothing'}), 'up() terminates').toBeNull();
+        expect(root.getLocaleProvider(), 'getLocaleProvider() terminates').toBeNull();
+        expect(owned.getConfigInstanceByNtype('localeProvider'), 'getConfigInstanceByNtype() terminates').toBeNull();
 
         root.parentComponent = null
     })

@@ -361,7 +361,7 @@ test.describe('Portal learn API Docs link routing (#5574)', () => {
         }
     });
 
-    test('Retained Decisions in learn/tree.json shows all 9 substantive Engine ADRs and hides the 5 moved redirect stubs (#20526)', async () => {
+    test('Retained Decisions in learn/tree.json shows all 11 substantive Engine ADRs and hides the 5 moved redirect stubs (#20526)', async () => {
         const treeData            = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'learn/tree.json'), 'utf8')).data,
               usingTheseTopics    = fs.readFileSync(path.resolve(process.cwd(), 'learn/UsingTheseTopics.md'), 'utf8'),
               visibleEngineLeaves = treeData.filter(node => node.isLeaf !== false && !node.hidden),
@@ -383,7 +383,9 @@ test.describe('Portal learn API Docs link routing (#5574)', () => {
             'agentos/decisions/0029-docking-design',
             'agentos/decisions/0031-target-architecture-composition',
             'agentos/decisions/0043-vdom-diff-placement',
-            'agentos/decisions/0045-touch-gesture-events'
+            'agentos/decisions/0045-touch-gesture-events',
+            'agentos/decisions/0046-neo-native-localization',
+            'agentos/decisions/0047-grid-ownership'
         ]);
 
         expect(hidden).toEqual([
@@ -416,6 +418,8 @@ test.describe('Portal learn API Docs link routing (#5574)', () => {
             expect(tree.getVdomChild(tree.getItemId('agentos/decisions/0004-github-content-architecture')).style.display).toBe('flex');
             expect(tree.getVdomChild(tree.getItemId('agentos/decisions/0007-agents-md-compaction-taxonomy')).style.display).toBe('flex');
             expect(tree.getVdomChild(tree.getItemId('agentos/decisions/0045-touch-gesture-events')).style.display).toBe('flex');
+            expect(tree.getVdomChild(tree.getItemId('agentos/decisions/0046-neo-native-localization')).style.display).toBe('flex');
+            expect(tree.getVdomChild(tree.getItemId('agentos/decisions/0047-grid-ownership')).style.display).toBe('flex');
             expect(tree.getVdomChild(tree.getItemId('agentos/decisions/0020-agent-harness-concept')).style.display).toBe('none');
             expect(tree.getVdomChild(tree.getItemId('agentos/decisions/0038-fm-client-topology')).style.display).toBe('none')
         } finally {

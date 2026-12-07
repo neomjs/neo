@@ -74,7 +74,8 @@ async function createGrid(store) {
 async function renderRows(grid) {
     grid.mounted = true;
     await Promise.all(grid.headerWrapper.getToolbars().map(toolbar => toolbar.passSizeToBody()));
-    [grid.bodyStart, grid.body, grid.bodyEnd].filter(Boolean).forEach(body => body.set({availableHeight: 360, containerWidth: 700}));
+    [grid.bodyStart, grid.body, grid.bodyEnd].filter(Boolean).forEach(body => body.set({containerWidth: 700}));
+    grid.view.availableHeight = 360;
     await grid.timeout(50)
 }
 
@@ -164,6 +165,27 @@ test.describe('Grid: one ARIA grid across locked regions', () => {
         bodyStart.items.filter(row => row.record).forEach(row => {
             expect(row.vdom['aria-owns']).toBe(`${rowAt(body, row.rowIndex).id} ${rowAt(bodyEnd, row.rowIndex).id}`)
         })
+    });
+
+    test('a stationary record changes its ARIA lead row when the last start column is hidden and restored', async () => {
+        grid = await createGrid(store);
+        const center      = rowAt(grid.body, 3), end = rowAt(grid.bodyEnd, 3),
+              startColumn = grid.columns.get('code');
+        grid.columns.get('id').hidden = true;
+        await grid.measureColumnRegions();
+        expect(center.vdom.role).toBe('none');
+
+        startColumn.hidden = true;
+        // A View pass can run before the asynchronous header measurements; the center's column window is unchanged.
+        grid.view.renderBodies();
+        expect(grid.bodyStart).toBeNull();
+        expect([center.vdom.role, center.vdom['aria-rowindex'], center.vdom['aria-owns']]).toEqual(['row', 5, end.id]);
+
+        startColumn.hidden = false;
+        grid.view.renderBodies();
+        expect([center.vdom.role, center.vdom['aria-rowindex'], center.vdom['aria-owns']]).toEqual(['none', undefined, undefined]);
+        expect(grid.view.scrollTop).toBe(0);
+        await grid.measureColumnRegions()
     });
 
     test('the header exposes one row: the first toolbar owns the others', async () => {

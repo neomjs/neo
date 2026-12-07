@@ -330,4 +330,55 @@ test.describe('Neo.main.DeltaUpdates — changeNodeName & updateNode rebind', ()
         expect(Object.hasOwn(textarea, 'readOnly')).toBe(false);
         expect(textarea.disabled).toBe(false)
     });
+
+    test('updateNode preserves explicit empty data-* attributes, removes them on null, and keeps value and non-data attribute semantics intact', () => {
+        const parent = createFakeElement('div'),
+              input  = createFakeElement('input');
+
+        input.setAttribute('id', 'empty-data-node');
+        input.setAttribute('data-sample', 'x');
+        input.setAttribute('data-book-flag', 'on');
+        input.setAttribute('title', 'initial');
+        input.value = 'abc';
+        parent.appendChild(input);
+        nodesById.set('empty-data-node', input);
+
+        DeltaUpdates.updateNode({
+            id        : 'empty-data-node',
+            attributes: {
+                'data-sample'   : '',
+                'data-book-flag': '',
+                title           : '',
+                value           : ''
+            }
+        });
+
+        expect(input.hasAttribute('data-sample')).toBe(true);
+        expect(input.getAttribute('data-sample')).toBe('');
+        expect(input.hasAttribute('data-book-flag')).toBe(true);
+        expect(input.getAttribute('data-book-flag')).toBe('');
+        expect(input.hasAttribute('title')).toBe(false);
+        expect(input.value).toBe('');
+
+        const renamed = DeltaUpdates.changeNodeName(input, 'textarea');
+        nodesById.set('empty-data-node', renamed);
+
+        expect(renamed.hasAttribute('data-sample')).toBe(true);
+        expect(renamed.getAttribute('data-sample')).toBe('');
+        expect(renamed.hasAttribute('data-book-flag')).toBe(true);
+        expect(renamed.getAttribute('data-book-flag')).toBe('');
+
+        DeltaUpdates.updateNode({
+            id        : 'empty-data-node',
+            attributes: {
+                'data-sample'   : null,
+                'data-book-flag': null
+            }
+        });
+
+        expect(renamed.hasAttribute('data-sample')).toBe(false);
+        expect(renamed.getAttribute('data-sample')).toBe(null);
+        expect(renamed.hasAttribute('data-book-flag')).toBe(false);
+        expect(renamed.getAttribute('data-book-flag')).toBe(null)
+    });
 });

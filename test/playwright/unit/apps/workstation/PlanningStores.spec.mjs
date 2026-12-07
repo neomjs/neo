@@ -306,7 +306,8 @@ test.describe('the planning panes', () => {
             viewportWidth: 1600
         });
 
-        pane.body.set({availableHeight: 400, containerWidth: 1600});
+        pane.view.availableHeight = 400;
+        pane.body.containerWidth  = 1600;
         pane.timelineColumn.refreshMountedRows();
 
         const record = workItems.get('wi-9'),
@@ -376,7 +377,8 @@ test.describe('the planning panes', () => {
             viewportWidth: 1600
         });
 
-        pane.body.set({availableHeight: 400, containerWidth: 1600});
+        pane.view.availableHeight = 400;
+        pane.body.containerWidth  = 1600;
         pane.timelineColumn.refreshMountedRows();
 
         const editor = board.openCardEditor('wi-9'),
@@ -406,7 +408,8 @@ test.describe('the planning panes', () => {
             viewportWidth: 1600
         });
 
-        pane.body.set({availableHeight: 400, containerWidth: 1600});
+        pane.view.availableHeight = 400;
+        pane.body.containerWidth  = 1600;
         pane.timelineColumn.refreshMountedRows();
 
         const tomRow = people.indexOf(people.get('tom')),
@@ -446,7 +449,8 @@ test.describe('the planning panes', () => {
             viewportWidth: 1600
         });
 
-        pane.body.set({availableHeight: 400, containerWidth: 1600});
+        pane.view.availableHeight = 400;
+        pane.body.containerWidth  = 1600;
         pane.timelineColumn.refreshMountedRows();
 
         const bars   = rowBars(pane, people.indexOf(people.get('tom'))),

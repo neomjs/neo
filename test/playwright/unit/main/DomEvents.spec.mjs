@@ -929,17 +929,17 @@ test.describe('Neo.main.DomEvents', () => {
 
     test('setRoute with replace=true updates hash or pathname in place, preserves search, and strips an empty hash', () => {
         withRouter({mode: 'hash', url: '/examples/button/base/index.html?theme=neo-theme-neo-dark'}, ({calls, location, owner, sent}) => {
-            owner.setRoute('badgePosition=bottom-left&width=220', true);
-            owner.setRoute('badgePosition=bottom-left&width=220', true);
+            owner.setRoute('badgePosition=bottom-start&width=220', true);
+            owner.setRoute('badgePosition=bottom-start&width=220', true);
             owner.setRoute('', true);
 
             expect(calls).toEqual([
-                ['replace', '/examples/button/base/index.html?theme=neo-theme-neo-dark#badgePosition=bottom-left&width=220'],
+                ['replace', '/examples/button/base/index.html?theme=neo-theme-neo-dark#badgePosition=bottom-start&width=220'],
                 ['replace', '/examples/button/base/index.html?theme=neo-theme-neo-dark']
             ]);
             expect(location.search).toBe('?theme=neo-theme-neo-dark');
             expect(location.hash).toBe('');
-            expect(sent).toEqual(['badgePosition=bottom-left&width=220', ''])
+            expect(sent).toEqual(['badgePosition=bottom-start&width=220', ''])
         });
 
         withRouter({base: '/docs', mode: 'pathname', url: '/docs/learn/Intro'}, ({calls, owner, sent}) => {
@@ -1314,6 +1314,53 @@ test.describe('Neo.main.DomEvents', () => {
         // Served directly at /apps/route/index.html: native browser hash navigation runs untouched
         withRouter({mode: 'hash', url: '/apps/route/index.html#/section1'}, ({owner}) => {
             expect(clickHashAnchor(owner, '#/section2', 'https://neomjs.com/apps/route/index.html')).toBe(false)
+        })
+    });
+
+    test('data-neo-worker-click prevents default only on unmodified primary clicks without pushing a pathname route', () => {
+        withRouter({mode: 'pathname', url: '/examples/component/galleryBook/index.html'}, ({calls, owner, sent}) => {
+            const clickWorkerAnchor = (eventOverrides={}) => {
+                const anchor = {
+                    attributes  : [],
+                    classList   : Object.assign([], {contains: () => false}),
+                    closest     : selector => selector === '[data-neo-worker-click]' ? anchor : null,
+                    dataset     : {neoWorkerClick: 'true'},
+                    getAttribute: name => name === 'href' ? '/examples/component/galleryBook/index.html?page=plate-9' : null,
+                    hasAttribute: name => name === 'href',
+                    href        : 'https://neomjs.com/examples/component/galleryBook/index.html?page=plate-9',
+                    id          : 'chapter-link-1',
+                    tagName     : 'A',
+                    target      : ''
+                };
+                const event = {
+                    altKey          : false,
+                    button          : 0,
+                    buttons         : 1,
+                    clientX         : 12,
+                    clientY         : 18,
+                    composedPath    : () => [anchor, documentRef.body],
+                    ctrlKey         : false,
+                    defaultPrevented: false,
+                    metaKey         : false,
+                    preventDefault() { this.defaultPrevented = true },
+                    shiftKey : false,
+                    target   : anchor,
+                    timeStamp: 1,
+                    type     : 'click',
+                    ...eventOverrides
+                };
+
+                owner.onClick(event);
+                return event.defaultPrevented
+            };
+
+            expect(clickWorkerAnchor()).toBe(true);
+            expect(calls).toEqual([]);
+            expect(sent).toEqual([]);
+
+            for (const overrides of [{ctrlKey: true}, {metaKey: true}, {shiftKey: true}, {altKey: true}, {button: 1}]) {
+                expect(clickWorkerAnchor(overrides), JSON.stringify(overrides)).toBe(false)
+            }
         })
     });
 });

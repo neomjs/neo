@@ -502,7 +502,8 @@ test.describe('Grid issues showcase', () => {
         expect(controlsOf(toolbarSibling)).toEqual([
             {name: 'Search records', role: 'textbox'},
             {name: 'Grid columns',   role: 'button'},
-            {name: 'Match case',     role: 'button'}
+            {name: 'Match case',     role: 'button'},
+            {name: 'Columns',        role: 'button'}
         ]);
 
         // AC-2: each header menu trigger sits inside its columnheader

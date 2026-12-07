@@ -11,7 +11,7 @@ test('keyboard comparison projects two linked plans, Escape restores, and the ac
     const mosaic   = page.locator(bar(gantt, 'mosaic')), stack = page.locator(bar(gantt, 'stack')),
           control  = name => page.getByRole('button', {name, exact: true}),
           activate = async name => { await control(name).focus(); await page.keyboard.press('Enter') },
-          left     = item => item.evaluate(node => Number.parseFloat(node.style.left));
+          left     = item => item.evaluate(node => Number.parseFloat(node.style.insetInlineStart));
     await expect(mosaic).toBeVisible();
     const boardBox    = await page.locator('.meridian-board').boundingBox(),
           scheduleBox = await page.locator(schedule).boundingBox();

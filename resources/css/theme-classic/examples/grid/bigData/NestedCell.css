@@ -1,12 +1,11 @@
-:root .neo-theme-light { /* .bigdata-nested-cell */
-    --examples-bigdata-nested-cell-background-color: #e3edf7;
-    --examples-bigdata-nested-cell-border-color    : #a8c1da;
-    --examples-bigdata-nested-cell-color           : #1c4a78;
+:where(.neo-theme-light) { /* .bigdata-nested-cell */
+    --examples-bigdata-nested-cell-background-color: var(--neo-color-background-accent-subtle);
+    --examples-bigdata-nested-cell-border-color    : var(--neo-color-background-selected-strong);
+    --examples-bigdata-nested-cell-color           : var(--neo-color-text-accent);
 }
 
-:root .neo-theme-dark { /* .bigdata-nested-cell */
-    /* Opaque, so the chip keeps its contrast on a selected row's #64B5F6 */
-    --examples-bigdata-nested-cell-background-color: #3a4754;
-    --examples-bigdata-nested-cell-border-color    : #4f6a83;
-    --examples-bigdata-nested-cell-color           : #d3e0ec;
+:where(.neo-theme-dark) { /* .bigdata-nested-cell */
+    --examples-bigdata-nested-cell-background-color: var(--neo-color-background-selected-strong);
+    --examples-bigdata-nested-cell-border-color    : var(--neo-color-background-accent);
+    --examples-bigdata-nested-cell-color           : var(--neo-color-text-brand);
 }

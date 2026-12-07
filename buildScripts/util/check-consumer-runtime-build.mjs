@@ -273,6 +273,11 @@ export const CONSUMER_APP_EXPECTATIONS = [{
     present: true,
     because: 'a consumer build compiles the workspace\'s own app, whatever layout the package was installed in'
 }, {
+    file   : 'src/localization/catalogs/de.mjs',
+    match  : /neo\.mjs[/\\]src[/\\]localization[/\\]catalogs[/\\]de\.mjs$/,
+    present: true,
+    because: 'the workspace app imports the installed German Engine dictionary'
+}, {
     file   : 'node_modules/neo.mjs/apps/portal/app.mjs',
     match  : /neo\.mjs[/\\]apps[/\\]portal[/\\]app\.mjs$/,
     present: false,
@@ -550,9 +555,14 @@ export function collectMainAssetPathFailures({mode, assets}, fixtureRoots, fixtu
  */
 function createFixture(workspace) {
     const files = {
-        'package.json'                       : JSON.stringify({name: 'neo-consumer-fixture', version: '1.0.0', type: 'module'}, null, 4),
-        'src/MicroLoader.mjs'                : 'export default "loader";\n',
-        'apps/probe/app.mjs'                 : 'export default class ConsumerApp {}\n',
+        'package.json'       : JSON.stringify({name: 'neo-consumer-fixture', version: '1.0.0', type: 'module'}, null, 4),
+        'src/MicroLoader.mjs': 'export default "loader";\n',
+        'apps/probe/app.mjs' : [
+            "import Catalog from '../../node_modules/neo.mjs/src/localization/Catalog.mjs';",
+            "import de from '../../node_modules/neo.mjs/src/localization/catalogs/de.mjs';",
+            "export const onStart = () => Catalog.registerEngineCatalog('de', de);",
+            ''
+        ].join('\n'),
         'apps/probe/index.html'              : '<!doctype html><html><body></body></html>\n',
         'apps/probe/neo-config.json'         : JSON.stringify({appPath: '../../apps/probe'}, null, 4),
         'apps/probe/data/ConsumerOnly.mjs'   : 'export default class ConsumerOnly {}\n',
@@ -716,7 +726,7 @@ async function buildWorker(workspace, mode, worker='data', {asConsumer = false} 
 
     const {default: configFactory} = await import(`${configUrl}?arm=${isApp ? (asConsumer ? 'consumer' : 'framework') : 'worker'}`);
 
-    const config = configFactory(isApp && !asConsumer ? {insideNeo: 'true'} : {worker, insideNeo: 'false'});
+    const config = await configFactory(isApp && !asConsumer ? {insideNeo: 'true'} : {worker, insideNeo: 'false'});
 
     config.output = {...config.output, path: path.join(workspace, 'dist', mode, worker)};
 
@@ -724,11 +734,12 @@ async function buildWorker(workspace, mode, worker='data', {asConsumer = false} 
         webpack(config, (err, result) => err ? reject(err) : resolve(result))
     });
 
-    const json = stats.toJson({modules: true, errors: true, all: false});
+    // Production can concatenate the probe entry with its locale module. Read the members' actual names.
+    const json = stats.toJson({all: false, modules: true, nestedModules: asConsumer, dependentModules: asConsumer, errors: true});
 
     return {
         mode       : `${mode}/${worker}${asConsumer ? '/consumer' : ''}`,
-        moduleNames: (json.modules || []).map(m => m.name || ''),
+        moduleNames: (json.modules || []).flatMap(m => [m.name || '', ...(m.modules || []).map(child => child.name || '')]),
         errors     : (json.errors  || []).map(e => e.message || String(e))
     }
 }
@@ -885,14 +896,14 @@ async function main() {
                         [{...MAIN_ADDON_EXPECTATION, present: false}, ...MAIN_PACKAGE_EXPECTATIONS, ...TEST_HARNESS_ABSENCE_EXPECTATIONS]
                     ));
                     failures.push(...collectMainContextFailures(result, workspace, 'absent', {packagePath}));
-                    failures.push(...collectMainAssetPathFailures(result, [workspace, fs.realpathSync(workspace)], path.basename(workspaceRoot)))
-                }
+                    failures.push(...collectMainAssetPathFailures(result, [workspace, fs.realpathSync(workspace)], path.basename(workspaceRoot)));
 
-                console.log(`check-consumer-runtime-build: [${arm}] building development App as a consumer…`);
-                failures.push(...collectConsumerBuildFailures(
-                    await buildWorker(workspace, 'development', 'app', {asConsumer: true}),
-                    CONSUMER_APP_EXPECTATIONS
-                ));
+                    console.log(`check-consumer-runtime-build: [${arm}] building ${mode} App with the installed locale dictionary…`);
+                    failures.push(...collectConsumerBuildFailures(
+                        await buildWorker(workspace, mode, 'app', {asConsumer: true}),
+                        CONSUMER_APP_EXPECTATIONS
+                    ))
+                }
 
                 console.log(`check-consumer-runtime-build: [${arm}] building development App as the framework…`);
                 failures.push(...collectConsumerBuildFailures(await buildWorker(workspace, 'development', 'app'), APP_EXPECTATIONS));

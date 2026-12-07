@@ -1,7 +1,0 @@
-:root .neo-theme-light { /* .neo-table-header-toolbar.neo-is-dragging */
-    --neo-table-header-button-dragging-opacity: 0.7;
-}
-
-:root .neo-theme-dark { /* .neo-table-header-toolbar.neo-is-dragging */
-    --neo-table-header-button-dragging-opacity: 0.3;
-}

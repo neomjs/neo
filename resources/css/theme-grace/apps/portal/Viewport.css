@@ -1,0 +1,27 @@
+/* Theme Grace's Portal: a card is a machined plate with one titanium edge, close to the canvas. Nothing glints, laps or
+   glows; the pointer darkens the edge and deepens the shadow, and the moth's cyan stays for what is found: the focus
+   ring, a link, the chosen entry. Headlines are ink. The drops are the elevation scale's without its night ring: the
+   edge is drawn once, by the border. A chip or rule inside a plate takes the default edge, which the subtle one would
+   leave unseen at night. */
+:where(.neo-theme-grace-light, .neo-theme-grace-dark) {
+    --neo-portal-content-box-headline-color             : var(--neo-color-text-strong);
+    --neo-portal-decorative-canvas-opacity              : 0.15;
+    --neo-portal-feature-headline-color                 : var(--neo-color-text-strong);
+    --neo-portal-glass-card-background-color            : var(--neo-color-background-surface-raised);
+    --neo-portal-glass-card-border                      : var(--neo-border-width-thin) solid var(--neo-color-border-default);
+    --neo-portal-glass-card-border-color-hover          : var(--neo-color-border-strong);
+    --neo-portal-glass-card-border-radius               : var(--neo-radius-large);
+    --neo-portal-glass-card-box-shadow                  : 0 1px 2px var(--neo-color-shadow);
+    --neo-portal-glass-card-box-shadow-hover            : 0 2px 8px var(--neo-color-shadow);
+    --neo-portal-glass-card-glint-core-background-color : transparent;
+    --neo-portal-glass-card-glint-edge-background-color : transparent;
+    --neo-portal-glass-card-light-background-color-hover: transparent;
+    --neo-portal-glass-card-sweep-background-color      : transparent;
+    --neo-portal-glass-card-sweep-head-background-color : transparent;
+    --neo-portal-glass-card-sweep-padding               : var(--neo-border-width-thin);
+    --neo-portal-glass-card-text-opacity                : 1;
+    --neo-portal-headline-primary-color                 : var(--neo-color-text-strong);
+    --neo-portal-main-background-image                  : none;
+    --neo-portal-scrollbar-thumb-background-color       : var(--neo-color-background-track);
+    --neo-portal-subtle-border-color                    : var(--neo-color-border-default);
+}

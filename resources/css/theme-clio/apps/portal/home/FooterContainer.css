@@ -1,0 +1,4 @@
+/* The footer is one more sheet: paper by day, the raised cloth at night. The solid loden stays an action's colour. */
+:where(.neo-theme-clio-light, .neo-theme-clio-dark) {
+    --neo-portal-footer-background-color: var(--neo-color-background-surface-raised);
+}

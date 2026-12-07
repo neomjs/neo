@@ -43,7 +43,7 @@ class CellColumnRowModel extends CellRowModel {
 
         super.onCellClick(data);
 
-        record && this.view.bodies.forEach(body => body.getRow(record)?.update())
+        record && this.view.flushRowUpdates(this.view.bodies.map(body => body.getRow(record)).filter(Boolean))
     }
 }
 

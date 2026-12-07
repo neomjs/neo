@@ -108,18 +108,18 @@
     --neo-palette-success-900         : oklch(0.200 0.045 150.0); /* #051c0a */
     --neo-palette-success-950         : oklch(0.130 0.030 150.0); /* #010a03 */
 
-    /* info: plain, close to stone */
-    --neo-palette-info-50             : oklch(0.985 0.004 240.0); /* #f8fafd */
-    --neo-palette-info-100            : oklch(0.945 0.014 240.0); /* #e5eef5 */
-    --neo-palette-info-200            : oklch(0.880 0.030 240.0); /* #c7dbea */
-    --neo-palette-info-300            : oklch(0.790 0.045 240.0); /* #a1bfd5 */
-    --neo-palette-info-400            : oklch(0.680 0.055 240.0); /* #7a9db7 */
-    --neo-palette-info-500            : oklch(0.560 0.060 240.0); /* #537994 */
-    --neo-palette-info-600            : oklch(0.480 0.059 240.0); /* #3d627c */
-    --neo-palette-info-700            : oklch(0.350 0.050 240.0); /* #203e52 */
-    --neo-palette-info-800            : oklch(0.270 0.042 240.0); /* #112939 */
-    --neo-palette-info-900            : oklch(0.200 0.032 240.0); /* #071823 */
-    --neo-palette-info-950            : oklch(0.130 0.022 240.0); /* #02080f */
+    /* info: slate. Under half the chroma it had, so a note never reads as the mark's blue */
+    --neo-palette-info-50             : oklch(0.985 0.002 240.0); /* #f9fafb */
+    --neo-palette-info-100            : oklch(0.945 0.006 240.0); /* #e9edf0 */
+    --neo-palette-info-200            : oklch(0.880 0.013 240.0); /* #d0d9df */
+    --neo-palette-info-300            : oklch(0.790 0.020 240.0); /* #b0bdc6 */
+    --neo-palette-info-400            : oklch(0.680 0.025 240.0); /* #8b9ba6 */
+    --neo-palette-info-500            : oklch(0.560 0.027 240.0); /* #677783 */
+    --neo-palette-info-600            : oklch(0.480 0.027 240.0); /* #50606c */
+    --neo-palette-info-700            : oklch(0.350 0.023 240.0); /* #303c45 */
+    --neo-palette-info-800            : oklch(0.270 0.019 240.0); /* #1e282f */
+    --neo-palette-info-900            : oklch(0.200 0.014 240.0); /* #10171c */
+    --neo-palette-info-950            : oklch(0.130 0.010 240.0); /* #05080b */
 
     /* ── Colour roles ───────────────────────────────────────────────────────────────────────────────────── */
 
@@ -128,14 +128,14 @@
     --neo-color-background-canvas           : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-neutral-950));
     --neo-color-background-surface          : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-900));
     --neo-color-background-surface-raised   : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-800));
-    /* background: a field is cut into the wall */
-    --neo-color-background-field            : light-dark(var(--neo-palette-white),       var(--neo-palette-neutral-950));
+    /* background: a field is a well: at night cut into the wall, by day a shade of the paper */
+    --neo-color-background-field            : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
     --neo-color-background-inverse          : light-dark(var(--neo-palette-neutral-800), var(--neo-palette-neutral-100));
     --neo-color-background-scrim            : light-dark(var(--neo-palette-shade-4),     var(--neo-palette-shade-5));
     --neo-color-background-neutral-hover    : light-dark(var(--neo-palette-shade-1),     var(--neo-palette-tint-1));
     --neo-color-background-neutral-active   : light-dark(var(--neo-palette-shade-2),     var(--neo-palette-tint-2));
-    /* background: a disabled control sinks at night */
-    --neo-color-background-disabled         : light-dark(var(--neo-palette-neutral-200), var(--neo-palette-shade-4));
+    /* background: a disabled control sinks: at night into the dark, by day to the wall's stone */
+    --neo-color-background-disabled         : light-dark(var(--neo-palette-neutral-100), var(--neo-palette-shade-4));
     --neo-color-background-track            : var(--neo-palette-neutral-500);
     --neo-color-background-track-hover      : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-400));
     /* background: a handle reads on a checked switch's track: stone on the lit one, white on the ink one */
@@ -164,7 +164,7 @@
     --neo-color-text-strong                 : light-dark(var(--neo-palette-neutral-950), var(--neo-palette-neutral-50));
     --neo-color-text-muted                  : light-dark(var(--neo-palette-neutral-700), var(--neo-palette-neutral-300));
     --neo-color-text-subtle                 : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-400));
-    --neo-color-text-disabled               : light-dark(var(--neo-palette-neutral-300), var(--neo-palette-neutral-500));
+    --neo-color-text-disabled               : var(--neo-palette-neutral-500);
     --neo-color-text-inverse                : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
     --neo-color-text-accent                 : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-300));
     --neo-color-text-on-accent              : light-dark(var(--neo-palette-neutral-50),  var(--neo-palette-neutral-950));
@@ -180,6 +180,7 @@
     --neo-color-border-subtle               : light-dark(var(--neo-palette-shade-1),     var(--neo-palette-neutral-800));
     --neo-color-border-strong               : light-dark(var(--neo-palette-neutral-500), var(--neo-palette-neutral-600));
     --neo-color-border-strong-hover         : light-dark(var(--neo-palette-neutral-600), var(--neo-palette-neutral-500));
+    --neo-color-border-repaired             : var(--neo-color-border-strong);
     --neo-color-border-accent               : light-dark(var(--neo-palette-accent-500),  var(--neo-palette-accent-300));
     --neo-color-border-accent-hover         : light-dark(var(--neo-palette-accent-600),  var(--neo-palette-accent-200));
     --neo-color-border-brand                : light-dark(var(--neo-palette-accent-500),  var(--neo-palette-accent-300));
@@ -213,6 +214,12 @@
     --neo-control-height-small        : 24px;
     --neo-control-height-medium       : 32px;
     --neo-control-height-large        : 48px;
+    --neo-control-height-small-compact     : 20px;
+    --neo-control-height-medium-compact    : 26px;
+    --neo-control-height-large-compact     : 40px;
+    --neo-control-height-small-comfortable : 34px;
+    --neo-control-height-medium-comfortable: 44px;
+    --neo-control-height-large-comfortable : 60px;
     --neo-control-padding-inline-small: var(--neo-space-2);
     --neo-control-padding-inline-medium: var(--neo-space-3);
     --neo-control-padding-inline-large: var(--neo-space-4);
@@ -256,12 +263,12 @@
     --neo-focus-ring-offset           : -2px; /* its readers are list and menu rows, which clip an outer ring */
     --neo-opacity-disabled            : 0.5;
 
-    /* ── Elevation: a soft shadow first. A floating layer adds its ring. ─────────────────────────────── */
+    /* ── Elevation: a contact shadow and a soft one. A floating layer adds its ring. ───────────────────── */
     --neo-elevation-0                 : none;
-    --neo-elevation-1                 : 0 1px 2px var(--neo-color-shadow);
-    --neo-elevation-2                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 4px 16px var(--neo-color-shadow);
-    --neo-elevation-3                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 12px 32px var(--neo-color-shadow);
-    --neo-elevation-4                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 16px 48px var(--neo-color-shadow-strong);
+    --neo-elevation-1                 : 0 1px 1px var(--neo-color-shadow), 0 3px 8px -2px var(--neo-color-shadow);
+    --neo-elevation-2                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 2px 4px var(--neo-color-shadow), 0 10px 24px -8px var(--neo-color-shadow-strong);
+    --neo-elevation-3                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 4px 8px var(--neo-color-shadow), 0 18px 40px -12px var(--neo-color-shadow-strong);
+    --neo-elevation-4                 : 0 0 0 1px var(--neo-color-shadow-ring), 0 8px 16px var(--neo-color-shadow), 0 28px 64px -16px var(--neo-color-shadow-strong);
 
     /* ── Motion: one 200ms ease-out with no overshoot, and no stagger ─────────────────────────────────── */
     --neo-duration-fast               : 200ms;

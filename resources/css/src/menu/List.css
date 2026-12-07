@@ -96,8 +96,9 @@
         text-transform  : var(--neo-menu-list-item-text-transform);
 
         .neo-arrow-icon {
-            color      : var(--neo-menu-list-item-icon-color);
-            margin-left: 1em;
+            /* Submenus align physically right (`edgeAlign: 'l0-r0'` in menu/List.mjs), so the cue stays unflipped */
+            color              : var(--neo-menu-list-item-icon-color);
+            margin-inline-start: 1em;
         }
 
         .neo-content {
@@ -111,8 +112,21 @@
         }
 
         .neo-menu-icon {
-            margin-right: var(--neo-menu-list-item-icon-gap);
-            width       : 1.2em;
+            margin-inline-end: var(--neo-menu-list-item-icon-gap);
+            width            : 1.2em;
+        }
+
+        .neo-menu-check {
+            align-items        : center;
+            border             : 1px solid currentColor;
+            border-radius      : calc(var(--neo-radius-small) / 2);
+            display            : inline-flex;
+            flex               : none;
+            height             : 1em;
+            justify-content    : center;
+            line-height        : 1;
+            margin-inline      : var(--neo-menu-list-item-icon-gap) .25em;
+            width              : 1em;
         }
 
         &:focus {

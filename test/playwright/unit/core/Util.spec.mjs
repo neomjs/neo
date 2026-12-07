@@ -52,9 +52,57 @@ test.describe('Neo.core.Util style helpers', () => {
         expect(Util.createStyleObject(Util.createStyles(style))).toEqual(style)
     });
 
+    test('createStyleObject keeps custom property names as written', () => {
+        const style = Util.createStyleObject('--neo-color-focus-ring: red; background-color: blue');
+
+        expect(style).toEqual({'--neo-color-focus-ring': 'red', backgroundColor: 'blue'});
+        expect(Util.createStyles(style)).toBe('--neo-color-focus-ring:red;background-color:blue;')
+    });
+
+    test('createStyles keeps distinct custom property names apart', () => {
+        const style = Util.createStyleObject('--brandTint: red; --brand-tint: blue; background-color: white');
+
+        expect(style).toEqual({'--brandTint': 'red', '--brand-tint': 'blue', backgroundColor: 'white'});
+        expect(Util.createStyles(style)).toBe('--brandTint:red;--brand-tint:blue;background-color:white;')
+    });
+
+    test('createStyleObject keeps vendor-prefixed property names as written', () => {
+        const style = Util.createStyleObject('display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical');
+
+        expect(style).toEqual({display: '-webkit-box', '-webkit-line-clamp': 2, '-webkit-box-orient': 'vertical'});
+        expect(Util.createStyles(style)).toBe('display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;')
+    });
+
     test('createStyleObject patterns are static members', () => {
         expect("a: url('x;y'); b: 1".split(Util.styleDeclarationRegEx)).toEqual(["a: url('x;y')", ' b: 1']);
         expect('a: http://x'.split(Util.stylePropertyRegEx)).toEqual(['a', ' http://x', '']);
         expect('z-index'.replace(Util.camelRegEx, (str, letter) => letter.toUpperCase())).toBe('zIndex')
+    });
+
+    test('createStyles handles camel-cased vendor-prefixed keys', () => {
+        expect(Neo.createStyles({WebkitLineClamp: 2, webkitBoxOrient: 'vertical', MozAppearance: 'none'}))
+            .toBe('-webkit-line-clamp:2;-webkit-box-orient:vertical;-moz-appearance:none;')
+    });
+
+    test('createStyles preserves dashed and custom properties', () => {
+        expect(Neo.createStyles({lineHeight: 1.2, '--my-var': 1, '-webkit-line-clamp': 2, backgroundColor: 'red'}))
+            .toBe('line-height:1.2;--my-var:1;-webkit-line-clamp:2;background-color:red;')
+    });
+
+    test('decamel and regular style keys retain their fallback behavior', () => {
+        expect(Neo.decamel('FooBar')).toBe('foo-bar');
+        expect(Neo.createStyles({Color: 'red'})).toBe('color:red;')
+    });
+
+    test('styleKeyToCssProperty handles vendor prefixes and fallback keys', () => {
+        expect(Neo.styleKeyToCssProperty('WebkitLineClamp')).toBe('-webkit-line-clamp');
+        expect(Neo.styleKeyToCssProperty('webkitBoxOrient')).toBe('-webkit-box-orient');
+        expect(Neo.styleKeyToCssProperty('MozAppearance')).toBe('-moz-appearance');
+        expect(Neo.styleKeyToCssProperty('MsUserSelect')).toBe('-ms-user-select');
+        expect(Neo.styleKeyToCssProperty('OObjectFit')).toBe('-o-object-fit');
+        expect(Neo.styleKeyToCssProperty('--my-var')).toBe('--my-var');
+        expect(Neo.styleKeyToCssProperty('-webkit-line-clamp')).toBe('-webkit-line-clamp');
+        expect(Neo.styleKeyToCssProperty('backgroundColor')).toBe('background-color');
+        expect(Neo.styleKeyToCssProperty('FooBar')).toBe('foo-bar')
     });
 });

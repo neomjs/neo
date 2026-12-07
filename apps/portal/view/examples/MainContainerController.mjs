@@ -11,6 +11,13 @@ import StringUtil  from '../../../../src/util/String.mjs';
  * @extends Neo.controller.Component
  */
 class MainContainerController extends Component {
+    /**
+     * LocalStorage key persisting the visitor's chosen device-environment filter across sessions.
+     * @member {String} environmentStorageKey='portalExamplesEnvironmentFilter'
+     * @static
+     */
+    static environmentStorageKey = 'portalExamplesEnvironmentFilter'
+
     static config = {
         /**
          * @member {String} className='Portal.view.examples.MainContainerController'
@@ -38,6 +45,11 @@ class MainContainerController extends Component {
      */
     catalogLoadPromise = null
     /**
+     * Precedence owner of the active device-environment filter: `'default' | 'storage' | 'url' | 'user'`.
+     * @member {String} environmentFilterSource='default'
+     */
+    environmentFilterSource = 'default'
+    /**
      * Routes requested by the side nav (`walk` or `enterCards`) still awaiting settlement.
      * @member {String[]} indexRoutes=[]
      */
@@ -58,6 +70,53 @@ class MainContainerController extends Component {
      * @member {Number} shareGeneration=0
      */
     shareGeneration = 0
+
+    /**
+     * @summary Announces the post-filter example count visible in the active Examples view (Find results, open group page, or Overview) in the hoisted polite live region after a user-initiated filter change.
+     * @param {String} value Active device-environment filter id
+     * @protected
+     */
+    announceEnvironmentFilter(value) {
+        const me     = this,
+              view   = me.component,
+              status = view.down({reference: 'environment-status'});
+
+        if (!status) {
+            return
+        }
+
+        const terms = Example.tokenizeSearchText(view.findQuery);
+        let text;
+
+        if (terms.length > 0) {
+            const groupTitles = Object.fromEntries(view.familyDefinitions.map(definition => [definition.family, definition.title])),
+                  published   = view.getCatalogStore().items.filter(record =>
+                      Example.publishes(record, view.catalogMode) && Example.matchesEnvironment(record, value)
+                  ),
+                  totalMatches = published.filter(record => Example.matchesQuery(record, terms, groupTitles)).length,
+                  noun         = totalMatches === 1 ? 'example' : 'examples';
+
+            text = value === 'phone'   ? `Showing ${totalMatches} matching phone-ready ${noun}`
+                 : value === 'desktop' ? `Showing ${totalMatches} matching desktop-only ${noun}`
+                 : `Showing ${totalMatches} matching ${noun}`
+        } else {
+            const activeGroup = me.openFamily ? view.getGroupStore().get(me.openFamily) : null,
+                  count       = activeGroup
+                      ? activeGroup.count + activeGroup.crossCount
+                      : (me.getStateProvider().getData('filteredCount') ?? 0),
+                  noun        = count === 1 ? 'example' : 'examples',
+                  scope       = activeGroup?.title ? ` in ${activeGroup.title}` : '';
+
+            text = value === 'phone'   ? `Showing ${count} phone-ready ${noun}${scope}`
+                 : value === 'desktop' ? `Showing ${count} desktop-only ${noun}${scope}`
+                 : `Showing all ${count} ${noun}${scope}`
+        }
+
+        if (status.vdom.text !== text) {
+            status.vdom.text = text;
+            status.update()
+        }
+    }
 
     /**
      * @summary Filters published catalog entries across titles, captions, component, group titles and `keywords`,
@@ -81,10 +140,12 @@ class MainContainerController extends Component {
             return
         }
 
-        const {catalogMode, familyDefinitions} = view,
-              groupTitles                      = Object.fromEntries(familyDefinitions.map(definition => [definition.family, definition.title])),
-              published                        = view.getCatalogStore().items.filter(record => Example.publishes(record, catalogMode)),
-              matched                          = published.filter(record => Example.matchesQuery(record, terms, groupTitles)),
+        const {catalogMode, environmentFilter, familyDefinitions} = view,
+              groupTitles                                         = Object.fromEntries(familyDefinitions.map(definition => [definition.family, definition.title])),
+              published                                           = view.getCatalogStore().items.filter(record =>
+                  Example.publishes(record, catalogMode) && Example.matchesEnvironment(record, environmentFilter)
+              ),
+              matched     = published.filter(record => Example.matchesQuery(record, terms, groupTitles)),
               featuredMatches                  = matched.filter(record => record.featured).length,
               matchCounts                      = new Map(),
               resultGroups                     = [];
@@ -212,6 +273,12 @@ class MainContainerController extends Component {
             url.searchParams.set('catalogMode', view.catalogMode)
         }
 
+        if (view.environmentFilter !== 'all') {
+            url.searchParams.set('env', view.environmentFilter)
+        } else {
+            url.searchParams.delete('env')
+        }
+
         const text   = url.href;
         let   copied = false;
 
@@ -235,13 +302,17 @@ class MainContainerController extends Component {
     }
 
     /**
-     * @summary Publishes the groups once the canonical catalog has loaded, and again on every later load.
+     * @summary Publishes the groups once the canonical catalog has loaded, and again on every later load,
+     * and restores any persisted environment filter if no higher-priority source already claimed it.
      */
     onComponentConstructed() {
-        const store = this.component.getCatalogStore();
+        const me    = this,
+              store = me.component.getCatalogStore();
 
-        store.on('load', this.publishGroups, this);
-        store.getCount() && this.publishGroups()
+        store.on('load', me.publishGroups, me);
+        store.getCount() && me.publishGroups();
+        me.onViewportSizeChange(me.component.viewportSize);
+        me.restoreEnvironmentFilter()
     }
 
     /**
@@ -258,14 +329,24 @@ class MainContainerController extends Component {
               store      = view.getCatalogStore(),
               search     = new URLSearchParams(entry.search || ''),
               findQuery  = search.get('find'),
+              envParam   = search.get('env'),
               shareMode  = findQuery === null ? null : view.buildModes.find(mode => mode.id === search.get('catalogMode')),
               mode       = shareMode || legacyMode || (findQuery !== null ? view.buildModes[0] : null),
-              route      = !legacyMode && params.itemId ? '/examples/' + params.itemId : null;
+              route      = !legacyMode && params.itemId ? '/examples/' + params.itemId : null,
+              nextData   = {findQuery: findQuery ?? '', ...(mode ? {catalogMode: mode.id} : {})};
+
+        if (Example.environmentFilters.includes(envParam)) {
+            me.environmentFilterSource = 'url';
+            nextData.environmentFilter = envParam
+        } else if (findQuery !== null) {
+            me.environmentFilterSource = 'url';
+            nextData.environmentFilter = 'all'
+        }
 
         me.openFamily = route && view.familyDefinitions.find(definition => definition.route === route)?.family || null;
         me.shareGeneration++;
         view.getSearchResults().setShareFeedback();
-        me.getStateProvider().setData({findQuery: findQuery ?? '', ...(mode ? {catalogMode: mode.id} : {})});
+        me.getStateProvider().setData(nextData);
 
         if (!store.isLoaded) {
             me.catalogLoadPromise ||= store.load().finally(() => {me.catalogLoadPromise = null});
@@ -372,6 +453,42 @@ class MainContainerController extends Component {
     }
 
     /**
+     * @summary Applies a device-environment selection from the desktop segmented radiogroup.
+     * @param {Object} data Button click payload
+     */
+    onSelectEnvironment(data) {
+        this.setEnvironmentFilter(data.component.environmentValue, 'user', {announce: true})
+    }
+
+    /**
+     * @summary Applies a device-environment selection from the phone dropdown menu.
+     * @param {Object} record Selected menu item record
+     */
+    onSelectEnvironmentMenu(record) {
+        this.setEnvironmentFilter(record.id, 'user', {announce: true})
+    }
+
+    /**
+     * @summary Resets the device-environment filter to `'all'` from a zero-match group empty state.
+     */
+    onShowAllEnvironments() {
+        this.setEnvironmentFilter('all', 'user', {announce: true})
+    }
+
+    /**
+     * @summary Applies the responsive viewport default (`'phone'` on `'x-small'`, `'all'` otherwise) while no
+     * explicit storage, URL, or user choice owns the device filter.
+     * @param {String|null} size
+     */
+    onViewportSizeChange(size) {
+        if (size && this.environmentFilterSource === 'default') {
+            this.getStateProvider().setData({
+                environmentFilter: size === 'x-small' ? 'phone' : 'all'
+            })
+        }
+    }
+
+    /**
      * @summary Writes a route the side nav asks for, and the route handler opens its page. Asking for the open page under
      * a filter exits the filter, as following its link does.
      * @param {String}  route
@@ -399,27 +516,32 @@ class MainContainerController extends Component {
      * build selection.
      */
     publishGroups() {
-        const view                             = this.component,
-              {catalogMode, familyDefinitions} = view,
-              stage                            = view.getStage(),
-              published                        = view.getCatalogStore().items.filter(record => Example.publishes(record, catalogMode)),
-              groupStore                       = view.getGroupStore(),
-              groups                           = [];
+        const view                                                = this.component,
+              {catalogMode, environmentFilter, familyDefinitions} = view,
+              stage                                               = view.getStage(),
+              published                                           = view.getCatalogStore().items.filter(record => Example.publishes(record, catalogMode)),
+              filtered                                            = published.filter(record => Example.matchesEnvironment(record, environmentFilter)),
+              groupStore                                          = view.getGroupStore(),
+              groups                                              = [];
 
         familyDefinitions.forEach(definition => {
-            const {family} = definition,
-                  home     = published.filter(record => record.family === family),
-                  cross    = published.filter(record => record.alsoIn?.includes(family)),
-                  tiles    = [...home, ...cross].filter(record => record.kind === 'component');
+            const {family}       = definition,
+                  homePublished  = published.filter(record => record.family === family),
+                  crossPublished = published.filter(record => record.alsoIn?.includes(family));
 
-            if (home.length + cross.length > 0) {
+            if (homePublished.length + crossPublished.length > 0) {
+                const home  = homePublished.filter(record => Example.matchesEnvironment(record, environmentFilter)),
+                      cross = crossPublished.filter(record => Example.matchesEnvironment(record, environmentFilter)),
+                      tiles = [...home, ...cross].filter(record => record.kind === 'component');
+
                 groups.push({...definition, count: home.length, crossCount: cross.length, tileCount: tiles.length})
             }
         });
 
         groupStore.data = groups;
         this.getStateProvider().setData({
-            featuredCount : published.filter(record => record.featured).length,
+            featuredCount : filtered.filter(record => record.featured).length,
+            filteredCount : filtered.length,
             publishedCount: published.length
         });
 
@@ -437,6 +559,65 @@ class MainContainerController extends Component {
             this.applyFindQuery(view.findQuery)
         } else {
             this.showOpenGroup()
+        }
+    }
+
+    /**
+     * @summary Reads any saved device-environment preference from LocalStorage without overriding URL or user choices.
+     * @returns {Promise<void>}
+     */
+    async restoreEnvironmentFilter() {
+        const me = this;
+
+        try {
+            const result = await Neo.main.addon.LocalStorage?.readLocalStorageItem?.({
+                key     : MainContainerController.environmentStorageKey,
+                windowId: me.component.windowId
+            });
+
+            const value = result?.value;
+
+            if (!me.isDestroyed && me.environmentFilterSource === 'default' && Example.environmentFilters.includes(value)) {
+                me.setEnvironmentFilter(value, 'storage')
+            }
+        } catch {
+            // LocalStorage addon is unavailable in unit-test or mainless contexts.
+        }
+    }
+
+    /**
+     * @summary Sets the active device-environment filter, records its precedence source, persists user selections,
+     * and optionally announces the resulting count.
+     * @param {String} value
+     * @param {String} source
+     * @param {Object} [options={}]
+     * @param {Boolean} [options.announce=false]
+     */
+    setEnvironmentFilter(value, source, {announce=false}={}) {
+        const me   = this,
+              view = me.component;
+
+        if (!Example.environmentFilters.includes(value)) {
+            return
+        }
+
+        me.environmentFilterSource = source;
+        me.getStateProvider().setData({environmentFilter: value});
+
+        if (source === 'user') {
+            try {
+                Neo.main.addon.LocalStorage?.updateLocalStorageItem?.({
+                    key     : MainContainerController.environmentStorageKey,
+                    value,
+                    windowId: view.windowId
+                })
+            } catch {
+                // Ignore storage write errors in contexts without LocalStorage addon.
+            }
+        }
+
+        if (announce) {
+            me.announceEnvironmentFilter(value)
         }
     }
 

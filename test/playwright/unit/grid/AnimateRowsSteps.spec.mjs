@@ -64,34 +64,36 @@ function createStore(count) {
 async function createGrid(store) {
     let grid = Neo.create(GridContainer, {
         appName       : 'GridAnimateRowsStepsTest',
-        body          : {animatedRowSorting: true, pluginAnimateRowsConfig: {transitionDuration: duration}},
         bufferRowRange: 2,
         columns       : [{dataField: 'id', text: 'ID', width: 100}, {dataField: 'name', text: 'Name', width: 200}],
         height        : 400,
         rowHeight,
         store,
+        view          : {animatedRowSorting: true, pluginAnimateRowsConfig: {transitionDuration: duration}},
         width         : 600
     });
 
     await grid.initVnode();
     grid.mounted = true;
     await grid.headerToolbar.passSizeToBody();
-    grid.body.set({availableHeight: viewport, containerWidth: 600});
+    grid.body.containerWidth  = 600;
+    grid.view.availableHeight = viewport;
     await grid.timeout(50);
 
-    // The body imports the plugin on demand
-    await expect.poll(() => !!grid.body.getPlugin('grid-animate-rows')).toBe(true);
+    // The view imports the plugin on demand
+    await expect.poll(() => !!grid.view.getPlugin('grid-animate-rows')).toBe(true);
 
     return grid
 }
 
 /**
- * The offset a row's vdom transform puts it at
+ * The offset a row's vdom or vnode transform puts it at
  * @param {Neo.grid.Row} row
+ * @param {'vdom'|'vnode'} [tree='vdom']
  * @returns {Number}
  */
-function offsetOf(row) {
-    return parseFloat(/calc\((-?[\d.]+)px/.exec(row.vdom.style.transform)[1])
+function offsetOf(row, tree='vdom') {
+    return parseFloat(/calc\((-?[\d.]+)px/.exec(row[tree].style.transform)[1])
 }
 
 /**
@@ -117,7 +119,7 @@ function expectSettled(body) {
             .toEqual({offset: row.rowIndex * rowHeight, opacity: null})
     });
 
-    expect(body.cls).not.toContain('neo-animate-rows-moving')
+    expect(body.view.cls).not.toContain('neo-animate-rows-moving')
 }
 
 test.describe('Grid AnimateRows: the two steps of a move', () => {
@@ -141,9 +143,9 @@ test.describe('Grid AnimateRows: the two steps of a move', () => {
     test('the first step shows each record where it was, the second moves it, and the pool keeps its rows', async () => {
         grid = await createGrid(store);
 
-        let {body} = grid,
-            pool   = body.items.map(row => row.id),
-            refs   = body.getVdomRoot().cn.map(node => node.componentId);
+        let {body, view} = grid,
+            pool         = body.items.map(row => row.id),
+            refs         = body.getVdomRoot().cn.map(node => node.componentId);
 
         store.sort({direction: 'ASC', property: 'name'});
 
@@ -152,15 +154,15 @@ test.describe('Grid AnimateRows: the two steps of a move', () => {
         expect(offsetOf(rowOf(body, 10))).toBe(10 * rowHeight);
         expect(rowOf(body, 100).vdom.style.opacity).toBe(0);
         expect(offsetOf(rowOf(body, 1))).toBe(rowHeight);
-        expect(body.cls).not.toContain('neo-animate-rows-moving');
+        expect(view.cls).not.toContain('neo-animate-rows-moving');
 
         // Second step: the class and the new offsets arrive together
-        await expect.poll(() => body.cls.includes('neo-animate-rows-moving'), often).toBe(true);
+        await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(true);
         expect(offsetOf(rowOf(body, 10))).toBe(2 * rowHeight);
         expect(rowOf(body, 100).vdom.style.opacity ?? null).toBe(null);
 
         // The transition ends on its own, and the pool is the same rows in the same order
-        await expect.poll(() => body.cls.includes('neo-animate-rows-moving'), often).toBe(false);
+        await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(false);
         expectSettled(body);
         expect(body.items.map(row => row.id)).toEqual(pool);
         expect(body.getVdomRoot().cn.map(node => node.componentId)).toEqual(refs);
@@ -170,10 +172,10 @@ test.describe('Grid AnimateRows: the two steps of a move', () => {
     test('a scroll between the steps settles the rows, and the late second step changes nothing', async () => {
         grid = await createGrid(store);
 
-        let {body} = grid;
+        let {body, view} = grid;
 
         store.sort({direction: 'ASC', property: 'name'});
-        body.isScrolling = true;
+        view.setBodiesScrolling(true);
 
         expectSettled(body);
         await grid.timeout(duration * 2);
@@ -184,7 +186,7 @@ test.describe('Grid AnimateRows: the two steps of a move', () => {
     test('a store change between the steps starts from settled rows', async () => {
         grid = await createGrid(store);
 
-        let {body} = grid;
+        let {body, view} = grid;
 
         store.sort({direction: 'ASC', property: 'name'});
 
@@ -192,7 +194,7 @@ test.describe('Grid AnimateRows: the two steps of a move', () => {
         store.filters = [{property: 'id', operator: '<', value: 150}];
         expect(rowOf(body, 10).rowIndex).toBe(2);
 
-        await expect.poll(() => body.cls.includes('neo-animate-rows-moving'), often).toBe(false);
+        await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(false);
         await grid.timeout(duration * 2);
         expectSettled(body);
         expect(errors).toEqual([])
@@ -212,7 +214,7 @@ test.describe('Grid AnimateRows: the two steps of a move', () => {
         await grid.timeout(duration * 2);
         console.warn = warn;
 
-        expect(body.cls).not.toContain('neo-animate-rows-moving');
+        expect(view.cls).not.toContain('neo-animate-rows-moving');
 
         body.items.filter(row => row.record).forEach(row => {
             expect(offsetOf(row), `record ${row.record.id}`).toBe(view.rowGeometry.offsetAt(row.rowIndex))
@@ -251,11 +253,11 @@ test.describe('Grid AnimateRows: the two steps of a move', () => {
     test('a rejected first step settles the rows and still reports the failure', async () => {
         grid = await createGrid(store);
 
-        let {body} = grid;
+        let {body, view} = grid;
 
-        body.promiseUpdate = () => Promise.reject(new Error('test-injected first-step failure'));
+        view.promiseUpdate = () => Promise.reject(new Error('test-injected first-step failure'));
         store.sort({direction: 'ASC', property: 'name'});
-        delete body.promiseUpdate;
+        delete view.promiseUpdate;
 
         await expect.poll(() => errors.length, often).toBe(1);
         expect(String(errors[0][1])).toContain('test-injected first-step failure');
@@ -265,22 +267,177 @@ test.describe('Grid AnimateRows: the two steps of a move', () => {
     test('a late rejection of a superseded first step leaves the newer move alone', async () => {
         grid = await createGrid(store);
 
-        let {body} = grid,
+        let {body, view} = grid,
             reject;
 
         // The first change's first step hangs until the test rejects it
-        body.promiseUpdate = () => new Promise((resolve, rejectFn) => {reject = rejectFn});
+        view.promiseUpdate = () => new Promise((resolve, rejectFn) => {reject = rejectFn});
         store.sort({direction: 'ASC', property: 'name'});
-        delete body.promiseUpdate;
+        delete view.promiseUpdate;
 
         store.sort({direction: 'DESC', property: 'name'});
-        await expect.poll(() => body.cls.includes('neo-animate-rows-moving'), often).toBe(true);
+        await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(true);
 
         reject(new Error('test-injected late failure'));
         await expect.poll(() => errors.length, often).toBe(1);
-        expect(body.cls).toContain('neo-animate-rows-moving');
+        expect(view.cls).toContain('neo-animate-rows-moving');
 
-        await expect.poll(() => body.cls.includes('neo-animate-rows-moving'), often).toBe(false);
+        await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(false);
         expectSettled(body)
+    });
+
+    test('the second step waits for the paint-frame barrier, and a scroll during that wait cancels it', async () => {
+        grid = await createGrid(store);
+
+        let {body, view} = grid,
+            originalFn   = Neo.main.DomAccess.waitForNextFrame,
+            releaseFrame;
+
+        Neo.main.DomAccess.waitForNextFrame = () => new Promise(resolve => {releaseFrame = resolve});
+
+        try {
+            store.sort({direction: 'ASC', property: 'name'});
+            await expect.poll(() => typeof releaseFrame, often).toBe('function');
+
+            // Step 1 landed, but Step 2 stays held until the browser frame commits
+            expect(view.cls).not.toContain('neo-animate-rows-moving');
+            expect(offsetOf(rowOf(body, 10))).toBe(10 * rowHeight);
+
+            releaseFrame(true);
+            await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(true);
+            expect(offsetOf(rowOf(body, 10))).toBe(2 * rowHeight);
+
+            await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(false);
+            await expect.poll(() => !view.isVdomUpdating, often).toBe(true);
+            expectSettled(body);
+
+            // A scroll settling while waitForNextFrame is pending cancels Step 2 cleanly
+            releaseFrame = null;
+            store.sort({direction: 'DESC', property: 'name'});
+            await expect.poll(() => typeof releaseFrame, often).toBe('function');
+
+            view.setBodiesScrolling(true);
+            expectSettled(body);
+
+            releaseFrame(true);
+            await grid.timeout(duration * 2);
+            expectSettled(body);
+            expect(errors).toEqual([])
+        } finally {
+            Neo.main.DomAccess.waitForNextFrame = originalFn
+        }
+    });
+
+    test('a false paint-frame result settles the rows without starting a transition and leaves a superseded move alone', async () => {
+        grid = await createGrid(store);
+
+        let {body, view} = grid,
+            plugin       = view.getPlugin('grid-animate-rows'),
+            originalAdd  = view.addCls.bind(view),
+            originalFn   = Neo.main.DomAccess.waitForNextFrame,
+            movingAdded  = false,
+            releases     = [];
+
+        view.addCls = value => {
+            if (value === 'neo-animate-rows-moving' || (Array.isArray(value) && value.includes('neo-animate-rows-moving'))) {
+                movingAdded = true
+            }
+
+            return originalAdd(value)
+        };
+        Neo.main.DomAccess.waitForNextFrame = () => new Promise(resolve => {
+            releases.push(resolve)
+        });
+
+        try {
+            // 1. Current move: frame timeout settles rows directly to target offsets without neo-animate-rows-moving
+            store.sort({direction: 'ASC', property: 'name'});
+            await expect.poll(() => releases.length, often).toBe(1);
+            expect(offsetOf(rowOf(body, 10), 'vnode')).toBe(10 * rowHeight);
+            expect(rowOf(body, 100).vnode.style.opacity).toBe(0);
+
+            releases[0](false);
+            await expect.poll(() => !view.isVdomUpdating && !view.needsVdomUpdate && offsetOf(rowOf(body, 10), 'vnode') === 2 * rowHeight, often).toBe(true);
+
+            expect(movingAdded).toBe(false);
+            expectSettled(body);
+            body.items.filter(row => row.record).forEach(row => {
+                expect({offset: offsetOf(row, 'vnode'), opacity: row.vnode.style.opacity ?? null}, `vnode record ${row.record.id}`)
+                    .toEqual({offset: row.rowIndex * rowHeight, opacity: null})
+            });
+
+            // 2. Superseded move: a late false frame for the earlier move does not settle or disturb the newer move
+            store.sort({direction: 'DESC', property: 'name'});
+            await expect.poll(() => releases.length, often).toBe(2);
+
+            store.sort({direction: 'ASC', property: 'id'});
+            await expect.poll(() => releases.length, often).toBe(3);
+
+            let newerChange = plugin.getChangeId();
+
+            releases[1](false);
+            await grid.timeout(20);
+            expect(plugin.getChangeId()).toBe(newerChange);
+            expect(view.cls).not.toContain('neo-animate-rows-moving');
+
+            releases[2](true);
+            await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(true);
+            await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(false);
+            await expect.poll(() => !view.isVdomUpdating && !view.needsVdomUpdate, often).toBe(true);
+
+            expectSettled(body);
+            body.items.filter(row => row.record).forEach(row => {
+                expect({id: row.record.id, offset: offsetOf(row, 'vnode'), opacity: row.vnode.style.opacity ?? null})
+                    .toEqual({id: row.rowIndex, offset: row.rowIndex * rowHeight, opacity: null})
+            });
+            expect(errors).toEqual([])
+        } finally {
+            view.addCls                         = originalAdd;
+            Neo.main.DomAccess.waitForNextFrame = originalFn
+        }
+    });
+
+    test('a refreshColumns / createViewData pass during the paint-frame wait keeps held Step 1 transforms intact without monkey-patching', async () => {
+        grid = await createGrid(store);
+
+        let {body, view}  = grid,
+            plugin        = view.getPlugin('grid-animate-rows'),
+            originalFn    = Neo.main.DomAccess.waitForNextFrame,
+            originalProto = Object.getPrototypeOf(view).createViewData,
+            releaseFrame;
+
+        Neo.main.DomAccess.waitForNextFrame = () => new Promise(resolve => {releaseFrame = resolve});
+
+        try {
+            expect(view.createViewData).toBe(originalProto);
+
+            store.sort({direction: 'ASC', property: 'name'});
+            await expect.poll(() => typeof releaseFrame, often).toBe('function');
+
+            // A non-store full rebuild during the Step 1 -> Step 2 paint-frame wait must preserve held offsets & opacity
+            body.refreshColumns(true);
+            await expect.poll(() => !view.isVdomUpdating && !view.needsVdomUpdate, often).toBe(true);
+
+            expect(view.cls).not.toContain('neo-animate-rows-moving');
+            expect(offsetOf(rowOf(body, 10), 'vdom')).toBe(10 * rowHeight);
+            expect(offsetOf(rowOf(body, 10), 'vnode')).toBe(10 * rowHeight);
+            expect(rowOf(body, 100).vdom.style.opacity).toBe(0);
+            expect(rowOf(body, 100).vnode.style.opacity).toBe(0);
+
+            releaseFrame(true);
+            await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(true);
+            expect(offsetOf(rowOf(body, 10), 'vdom')).toBe(2 * rowHeight);
+            expect(rowOf(body, 100).vdom.style.opacity ?? null).toBe(null);
+
+            await expect.poll(() => view.cls.includes('neo-animate-rows-moving'), often).toBe(false);
+            await expect.poll(() => !view.isVdomUpdating && !view.needsVdomUpdate, often).toBe(true);
+            expectSettled(body);
+
+            plugin.destroy();
+            expect(view.createViewData).toBe(originalProto);
+            expect(errors).toEqual([])
+        } finally {
+            Neo.main.DomAccess.waitForNextFrame = originalFn
+        }
     })
 });

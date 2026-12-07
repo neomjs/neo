@@ -1,0 +1,13 @@
+/* An invalid value is struck at its leading edge: a strip of crossed hairlines in the danger role, which reads as a
+   ✗ in colour and in grayscale alike. A red edge alone would not, since every grade of this palette shares one
+   lightness and the danger edge weighs what a plain edge weighs. A focused field is ringed by a dotted line of
+   ink, a row of punched holes, outside its edge. The wrapped input stays transparent, so the strip also shows on a
+   field with triggers. */
+:where(.neo-theme-ada-light, .neo-theme-ada-dark) {
+    --neo-textfield-outline-active                        : var(--neo-focus-ring-width) dotted var(--neo-color-focus-ring);
+    --neo-textfield-input-background-invalid              :
+        repeating-linear-gradient(45deg,  var(--neo-color-border-danger) 0 1px, transparent 1px 4px) left / 6px 100% no-repeat,
+        repeating-linear-gradient(-45deg, var(--neo-color-border-danger) 0 1px, transparent 1px 4px) left / 6px 100% no-repeat,
+        var(--neo-textfield-input-background-color);
+    --neo-textfield-wrapped-input-background-color-invalid: transparent;
+}

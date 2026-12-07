@@ -21,7 +21,7 @@ function sampleBarLefts(page, ids, durationMs) {
                 const snap = {};
                 for (const id of ids) {
                     const bar = document.querySelector(`.neo-timeline-bar[data-event-id="${id}"]`);
-                    snap[id] = bar ? parseFloat(bar.style.left) : null
+                    snap[id] = bar ? parseFloat(bar.style.insetInlineStart) : null
                 }
                 frames.push(snap);
                 performance.now() - t0 < durationMs ? requestAnimationFrame(tick) : resolve(frames)
@@ -40,7 +40,7 @@ function sampleBarLefts(page, ids, durationMs) {
 function readBarLefts(page, ids) {
     return page.evaluate(ids => Object.fromEntries(ids.map(id => {
         const bar = document.querySelector(`.neo-timeline-bar[data-event-id="${id}"]`);
-        return [id, bar ? parseFloat(bar.style.left) : null]
+        return [id, bar ? parseFloat(bar.style.insetInlineStart) : null]
     })), ids)
 }
 
@@ -217,6 +217,21 @@ test.describe('Gantt office-move cascade example', () => {
         await page.getByRole('button', {name: 'Reset'}).click();
         await expect(page.locator('.cascade-move-pill')).toHaveText('Move day: Mon 16 Nov');
 
+        // Manually scheduled mid-chain task stays put when upstream moves, while direct edits cascade onward
+        const badgesSeed = await readTask('badges');
+        const cratesSeed = await readTask('crates');
+        await app.callMethod(ganttId, 'moveTask', ['badges', {fields: {manuallyScheduled: true}}]);
+        await app.callMethod(ganttId, 'moveTask', ['screens', {startDate: '2026-11-14T00:00:00Z', endDate: '2026-11-16T00:00:00Z'}]);
+        expect((await readTask('screens')).startDate).toBe('2026-11-14T00:00:00.000Z');
+        expect((await readTask('badges')).startDate).toBe(badgesSeed.startDate);
+        expect((await readTask('crates')).startDate).toBe(cratesSeed.startDate);
+        await app.callMethod(ganttId, 'moveTask', ['badges', {startDate: '2026-11-15T00:00:00Z', endDate: '2026-11-16T00:00:00Z'}]);
+        expect((await readTask('crates')).startDate).toBe('2026-11-16T00:00:00.000Z');
+        await expect(page.locator('.cascade-move-pill')).toHaveText('Move day: Mon 16 Nov to Tue 17 Nov (+1d)');
+        await app.callMethod(ganttId, 'moveTask', ['badges', {fields: {manuallyScheduled: false}}]);
+        await page.getByRole('button', {name: 'Reset'}).click();
+        await expect(page.locator('.cascade-move-pill')).toHaveText('Move day: Mon 16 Nov');
+
         // Phone viewport (390 × 844) + switch through all 5 configured themes
         await page.setViewportSize({width: 390, height: 844});
         await expect(page.locator('.cascade-viewport.cascade-is-compact')).toBeVisible();
@@ -226,8 +241,8 @@ test.describe('Gantt office-move cascade example', () => {
             switcher = page.locator('.neo-themeswitcher').first(),
             menu     = page.getByRole('menu'),
             themes   = [
-                ['Light',     'neo-theme-light'],
-                ['Dark',      'neo-theme-dark'],
+                ['Classic Light', 'neo-theme-light'],
+                ['Classic Dark',  'neo-theme-dark'],
                 ['Cyberpunk', 'neo-theme-cyberpunk'],
                 ['Neo Light', 'neo-theme-neo-light'],
                 ['Neo Dark',  'neo-theme-neo-dark']

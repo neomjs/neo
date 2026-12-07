@@ -1,0 +1,7 @@
+/* Campanile file upload: Romanesque control corners, plum-iris focus edge, and terracotta progress. */
+:where(.neo-theme-julia-light, .neo-theme-julia-dark) {
+    --neo-fileuploadfield-border-color-focus : var(--neo-color-focus-ring);
+    --neo-fileuploadfield-border-radius      : var(--neo-control-radius);
+    --neo-fileuploadfield-border-radius-focus: var(--neo-control-radius);
+    --neo-fileuploadfield-progress-color     : var(--neo-color-text-brand);
+}

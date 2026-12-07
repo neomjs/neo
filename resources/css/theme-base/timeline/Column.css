@@ -16,6 +16,7 @@
     --neo-timeline-bar-border-radius       : var(--neo-radius-small);
     --neo-timeline-bar-box-shadow          : var(--neo-elevation-1);
     --neo-timeline-bar-color               : var(--neo-color-text-default);
+    --neo-timeline-bar-label-font-family   : var(--neo-grid-cell-font-family);
     --neo-timeline-bar-progress-background : color-mix(in srgb, var(--neo-color-background-accent) 20%, transparent);
     --neo-timeline-outline-color-focus     : var(--neo-color-focus-ring);
 }

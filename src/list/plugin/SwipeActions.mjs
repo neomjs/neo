@@ -246,7 +246,7 @@ class SwipeActions extends Base {
                 action  : {text: 'Undo', handler: receipt.undo},
                 appName : owner.appName,
                 msg     : receipt.message || 'Action applied',
-                position: 'bc',
+                position: 'bottom-center',
                 windowId: owner.windowId
             })
         }
