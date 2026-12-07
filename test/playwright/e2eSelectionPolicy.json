@@ -212,6 +212,7 @@
         "gantt/CascadeNL.spec.mjs",
         "gantt/StripedRowsNL.spec.mjs",
         "gantt/TaskTreeNL.spec.mjs",
+        "gantt/UnscheduledDragCreateNL.spec.mjs",
         "gantt/CascadeTransitionNL.spec.mjs",
         "grid/AnimateRowsRecordChangeNL.spec.mjs",
         "grid/BigDataMultiBodyNL.spec.mjs",
