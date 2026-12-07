@@ -67,9 +67,17 @@ class GalleryBook extends Component {
         coverStyle_: 'cloth',
         /**
          * Shows the fullscreen reading control. Markdown enables it for books embedded in an article.
-         * @member {Boolean} enableFullscreen=false
+         * Disabling it returns an expanded book to the article.
+         * @member {Boolean} enableFullscreen_=false
+         * @reactive
          */
-        enableFullscreen: false,
+        enableFullscreen_: false,
+        /**
+         * Expands the current spread to the viewport when fullscreen reading is enabled.
+         * @member {Boolean} fullscreen_=false
+         * @reactive
+         */
+        fullscreen_: false,
         /**
          * Stable selected page id, or `GalleryBook.contentsPageId` for a chaptered edition's opening contents spread.
          * A desktop spread can contain two independently addressable picture pages.
@@ -192,9 +200,28 @@ class GalleryBook extends Component {
         }
     }
 
-    /** @summary Retires gestures and queued frames when the owning DOM departs. */
+    /**
+     * @summary Refreshes the fullscreen control, exiting first if the host withdraws it.
+     * @param {Boolean} value
+     * @protected
+     */
+    afterSetEnableFullscreen(value) {
+        if (!this.isConstructed) return;
+        if (!value && this.fullscreen) this.fullscreen = false;
+        else this.renderBook()
+    }
+
+    /** @summary Projects a fullscreen change made by the host or the navigation button. */
+    afterSetFullscreen() {
+        if (!this.isConstructed) return;
+        this.renderBook();
+        if (this.mounted) this.syncFullscreenFocus()
+    }
+
+    /** @summary Applies an initially expanded book's focus trap on mount and retires gestures on departure. */
     afterSetMounted(value, oldValue) {
         super.afterSetMounted(value, oldValue);
+        if (value && this.fullscreen) this.syncFullscreenFocus();
         if (!value && oldValue) this.resetBook()
     }
 
@@ -266,6 +293,16 @@ class GalleryBook extends Component {
         let normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
 
         return this.constructor.coverStyles.includes(normalized) ? normalized : 'cloth'
+    }
+
+    /**
+     * @summary A host must enable fullscreen reading before the book can expand.
+     * @param {Boolean} value
+     * @returns {Boolean}
+     * @protected
+     */
+    beforeSetFullscreen(value) {
+        return Boolean(value && this.enableFullscreen)
     }
 
     /**
@@ -660,22 +697,13 @@ class GalleryBook extends Component {
             case 'Home':       return me.goToPage(null);
             case 'End':        return me.goToPage(me.pages?.at(-1)?.id);
             case 'Escape':
-                if (me.fullscreen) return me.toggleFullscreen();
                 if (me.contentsOpen) {
                     me.focus(me.id + '-contents', false, true)
+                } else if (me.fullscreen) {
+                    return me.toggleFullscreen()
                 }
                 return me.goToPage(me.pageId)
         }
-    }
-
-    /** @summary Expands the existing book in place, retaining its page and component identity. */
-    toggleFullscreen() {
-        let me = this;
-
-        me.fullscreen = !me.fullscreen;
-        me.renderBook();
-        Neo.main.DomAccess.trapFocus({id: me.id, trap: me.fullscreen, windowId: me.windowId});
-        me.focus(me.id + '-fullscreen', false, true)
     }
 
     /** @summary Fits the reading mode to the actual embed width, preserving committed chapter targets on resize. */
@@ -1472,6 +1500,30 @@ class GalleryBook extends Component {
         let i = this.pages?.findIndex(page => page.id === this.pageId) ?? -1;
 
         return i < 0 || this.compact ? i : i - i % 2
+    }
+
+    /**
+     * @summary Traps or releases focus after the navigation DOM lands. A host may enable the button and
+     * enter fullscreen in the same config batch, or change mode again before the button is painted.
+     * @protected
+     */
+    async syncFullscreenFocus() {
+        let me = this, {id, fullscreen, windowId} = me;
+
+        try {
+            await me.promiseUpdate();
+            if (!me.mounted || me.windowId !== windowId || me.fullscreen !== fullscreen) return;
+
+            Neo.main.DomAccess.trapFocus({id, trap: fullscreen, windowId});
+            me.focus(me.enableFullscreen ? id + '-fullscreen' : id, false, true)
+        } catch (error) {
+            if (error !== Neo.isDestroyed && !Neo.currentWorker.isDeparture(error, windowId)) throw error
+        }
+    }
+
+    /** @summary Toggles fullscreen reading in place while preserving the selected page. */
+    toggleFullscreen() {
+        if (this.enableFullscreen) this.fullscreen = !this.fullscreen
     }
 
     /**

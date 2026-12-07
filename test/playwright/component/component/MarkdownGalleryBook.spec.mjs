@@ -158,6 +158,76 @@ test.describe('Neo.component.Markdown linked-cover GalleryBook enhancement (#231
         });
         expect(scrollAfter).toEqual(scrollBefore)
     });
+
+    test('dismisses Contents before exiting fullscreen with Escape', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.goto(EMPTY_URL);
+        await page.locator('#component-test-viewport').waitFor();
+        await mountMarkdown(page, {id: 'article', value: articleFragment()});
+
+        const book = page.locator('#article .neo-gallery-book');
+
+        await book.getByRole('button', {name: 'Open book'}).click();
+        await book.getByRole('button', {name: 'Fullscreen', exact: true}).click();
+        await book.getByRole('button', {name: 'Contents'}).click();
+        await expect(book.locator('.neo-book-contents')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(book.locator('.neo-book-contents')).toBeHidden();
+        await expect(book.getByRole('button', {name: 'Contents'})).toBeFocused();
+        await expect(book).toHaveAttribute('data-book-fullscreen', 'true');
+        await expect(book.locator('.neo-focus-trap[tabindex="0"]')).toHaveCount(2);
+        await page.keyboard.press('Escape');
+        await expect(book).not.toHaveAttribute('data-book-fullscreen', 'true');
+        await expect(book.getByRole('button', {name: 'Fullscreen', exact: true})).toBeFocused();
+        await expect(book.locator('.neo-focus-trap[tabindex="0"]')).toHaveCount(0)
+    });
+
+    test('applies mounted fullscreen config changes without losing the current page', async ({page}) => {
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.goto(EMPTY_URL);
+        await page.locator('#component-test-viewport').waitFor();
+        await mountMarkdown(page, {id: 'article', value: articleFragment()});
+
+        const book = page.locator('#article .neo-gallery-book');
+
+        await book.getByRole('button', {name: 'Open book'}).click();
+        await book.locator('.neo-book-contents-page a.neo-book-chapter-link').first().click();
+        await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
+        const id = await book.getAttribute('id');
+
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, enableFullscreen: false}), id);
+        await expect(book.getByRole('button', {name: 'Fullscreen', exact: true})).toHaveCount(0);
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, enableFullscreen: true, fullscreen: true}), id);
+        await expect(book).toHaveAttribute('data-book-fullscreen', 'true');
+        await expect(book.getByRole('button', {name: 'Exit fullscreen'})).toBeFocused();
+        await expect(book.locator('.neo-focus-trap[tabindex="0"]')).toHaveCount(2);
+        await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6');
+        await page.evaluate(id => Neo.worker.App.setConfigs({id, enableFullscreen: false}), id);
+        await expect(book).not.toHaveAttribute('data-book-fullscreen', 'true');
+        await expect(book.getByRole('button', {name: /fullscreen/i})).toHaveCount(0);
+        await expect(book).toBeFocused();
+        await expect(book.locator('.neo-focus-trap[tabindex="0"]')).toHaveCount(0);
+        await expect(book.locator('.neo-book-folio')).toHaveText('1–2 / 6')
+    });
+
+    test('mounts an initially expanded enabled book with focus trapped', async ({page}) => {
+        await page.goto(EMPTY_URL);
+        await page.locator('#component-test-viewport').waitFor();
+        const result = await page.evaluate(() => Neo.worker.App.createNeoInstance({
+            importPath: '../component/GalleryBook.mjs', ntype: 'gallery-book', id: 'initial-book',
+            parentId  : 'component-test-viewport', enableFullscreen: true, fullscreen: true,
+            cover     : {title: 'Initial book'}, pages: []
+        }));
+        expect(result.success, JSON.stringify(result)).toBe(true);
+        const book = page.locator('#initial-book');
+        await expect(book).toHaveAttribute('data-book-fullscreen', 'true');
+        await expect(book.getByRole('button', {name: 'Exit fullscreen'})).toBeFocused();
+        await expect(book.locator('.neo-focus-trap[tabindex="0"]')).toHaveCount(2);
+        await page.evaluate(() => Neo.worker.App.setConfigs({id: 'initial-book', fullscreen: false}));
+        await expect(book.getByRole('button', {name: 'Fullscreen', exact: true})).toBeFocused();
+        await expect(book.locator('.neo-focus-trap[tabindex="0"]')).toHaveCount(0)
+    });
+
     test('upgrades an explicitly marked linked cover into a real GalleryBook, updates its spread link, and launches the first pictured example', async ({page}) => {
         const errors = [];
 
