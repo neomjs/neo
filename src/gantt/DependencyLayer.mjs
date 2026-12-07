@@ -700,8 +700,7 @@ class DependencyLayer extends Component {
             return []
         }
 
-        let taskCount  = taskStore.getCount(),
-            depCount   = depStore.getCount(),
+        let depCount   = depStore.getCount(),
             rowHeight  = Math.max(1, me.rowHeight),
             marginPct  = Math.min(45, Math.max(0, Number(me.barMarginPct) || 0)),
             halfBar    = rowHeight * (50 - marginPct) / 100,
@@ -784,23 +783,16 @@ class DependencyLayer extends Component {
                 !fromMilestone && !toMilestone && fromTask.isLeaf !== false && toTask.isLeaf !== false) {
                 let width = Math.min(totalWidth, axis.dateToOffset(toSpan?.[1] ?? toEnd)) - x2;
                 if (width >= ARROW_STUB_PX) {
-                    entry = {x:x2 + Math.min(ARROW_STUB_PX, width / 2), offsetY:Math.sign(fromIndex - toIndex) * halfBar}
+                    entry = {x: x2 + Math.min(ARROW_STUB_PX, width / 2), offsetY: Math.sign(fromIndex - toIndex) * halfBar}
                 }
             }
 
-            let id     = edge.id ?? `${fromId}-${toId}-${i}`,
-                // Selection and removal address the record by the store's key, which need not be `id`
-                hitKey = DependencyLayer.typedKey(depStore.getKey(edge) ?? id),
-                titles = {from: fromTask[me.titleField] ?? fromId, to: toTask[me.titleField] ?? toId},
-                // One pass, so a title reading `{to}` stays as written
-                name   = String(me.labels?.dependencyLink ?? '').replace(/\{(from|to)\}/g, (match, end) => String(titles[end]));
-
             candidates.push({
-                entry, fork: null, fromIndex, fromMilestone, hitKey, key: String(id), fromId, toId, toIndex,
+                edge, entry, fork: null, fromId, fromIndex, fromMilestone, fromTask, index: i,
                 isLeafPair: fromTask.isLeaf !== false && toTask.isLeaf !== false && !fromMilestone && !toMilestone,
-                lag: me.formatLag(edge.lag, edge.lagUnit), name, type, x1, x2,
-                y1 : fromIndex * rowHeight + rowHeight / 2,
-                y2 : toIndex   * rowHeight + rowHeight / 2
+                toId, toIndex, toTask, type, x1, x2,
+                y1: fromIndex * rowHeight + rowHeight / 2,
+                y2: toIndex   * rowHeight + rowHeight / 2
             })
         }
 
@@ -851,13 +843,13 @@ class DependencyLayer extends Component {
                     gap      = x2 - x1,
                     wideGap  = gap >= ARROW_STUB_PX * 2,
                     stemX    = wideGap ? (x1 + x2) / 2 : x2 - ARROW_STUB_PX,
-                    forkSpec = wideGap ? {stemX} : {stemX, outX: x1 + ARROW_STUB_PX};
+                    forkSpec = wideGap ? {stemX} : {stemX, outX: x1 + ARROW_STUB_PX},
+                    fromRow  = aligned[0].fromIndex,
+                    lastRow  = aligned[aligned.length - 1].toIndex,
+                    blocked  = false;
 
-                let minRow  = Math.min(aligned[0].fromIndex, aligned[aligned.length - 1].toIndex),
-                    maxRow  = Math.max(aligned[0].fromIndex, aligned[aligned.length - 1].toIndex),
-                    blocked = false;
-
-                for (let rowIdx = minRow + 1; rowIdx <= maxRow; rowIdx++) {
+                // Scan spanned rows in direction `dir`, excluding `fromRow` (the predecessor's own bar)
+                for (let rowIdx = fromRow + dir; rowIdx !== lastRow + dir; rowIdx += dir) {
                     let rowTask = taskStore.getAt(rowIdx);
                     if (!rowTask) {
                         continue
@@ -1147,9 +1139,11 @@ class DependencyLayer extends Component {
      * @returns {Object[]} Projected path descriptors.
      * @protected
      */
+    
     renderRoutes() {
         let me                = this,
             {vdom}            = me,
+            depStore          = me.dependencyStore,
             rowHeight         = Math.max(1, me.rowHeight),
             totalHeight       = Math.min(me.#pageHeight, Math.max(rowHeight, me.taskStore.getCount() * rowHeight)),
             totalWidth        = Math.max(1, me.timeAxis.totalSize || 1),
@@ -1159,11 +1153,22 @@ class DependencyLayer extends Component {
             round             = value => Math.round(value * 100) / 100,
             // Labels of links arriving at the same point, counted to stack them instead of drawing one over another
             lagAnchors        = new Map(),
-            paths             = me.#routes.map(({entry, fork, fromMilestone, hitKey, key, fromId, lag, name, toId, type, x1, y1, x2, y2, startOffsetY}) => {
-                let highlighted = me.#highlightedDependencySet.has(key),
+            paths             = me.#routes.map(({edge, entry, fork, fromId, fromMilestone, fromTask, index, startOffsetY, toId, toTask, type, x1, y1, x2, y2}) => {
+                let id          = edge.id ?? `${fromId}-${toId}-${index}`,
+                    key         = String(id),
+                    // Selection and removal address the record by the store's key, which need not be `id`
+                    hitKey      = DependencyLayer.typedKey(depStore?.getKey(edge) ?? id),
+                    titles      = {from: fromTask[me.titleField] ?? fromId, to: toTask[me.titleField] ?? toId},
+                    // One pass, so a title reading `{to}` stays as written
+                    name        = String(me.labels?.dependencyLink ?? '').replace(/\{(from|to)\}/g, (match, end) => String(titles[end])),
+                    lag         = me.formatLag(edge.lag, edge.lagUnit),
+                    highlighted = me.#highlightedDependencySet.has(key),
                     selected    = me.#selectedDependencySet.has(hitKey),
                     cls         = ['neo-gantt-dependency-arrow', `neo-type-${type.toLowerCase()}`],
+                    ry2         = round(y2 - me.#pageOffset),
                     d           = me.buildPathD(x1, y1 - me.#pageOffset, x2, y2 - me.#pageOffset, type, fromMilestone, startOffsetY, entry, fork),
+                    // Keep shared fork stems purely visual; only each branch's own horizontal segment takes pointer hits
+                    hitSourceD  = fork ? `M ${round(fork.stemX)} ${ry2} L ${round(x2)} ${ry2}` : d,
                     hitD,
                     lagLabel    = null;
 
@@ -1189,7 +1194,7 @@ class DependencyLayer extends Component {
                 }
 
                 // The hit path's band stays off the finish dots it passes, so each dot keeps the pointer
-                hitD = DependencyLayer.clipPathD(d, me.terminalBoxes(d), HIT_HALF_PX);
+                hitD = DependencyLayer.clipPathD(hitSourceD, me.terminalBoxes(hitSourceD), HIT_HALF_PX);
 
                 if (highlighted) cls.push('neo-gantt-dependency-arrow-highlighted');
 
