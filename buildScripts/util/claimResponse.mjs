@@ -16,6 +16,8 @@
  *
  * Pull-request lifecycle decisions apply to curated targets. They request assignment under standing and three-day
  * ownership rules, reconcile removed targets, and produce overlap, residual-scope or deduplicated release notices.
+ * Scheduled sweeps (`decideScheduledExpiry`) reuse the same three-day boundary and PR-hold rules with an explicit run
+ * timestamp to release inactive outside assignments without waiting for another claimant.
  * `decideReply` preserves the `String|null` return contract for callers that have not adopted `decideClaim`.
  * These rules use only data supplied by the workflow and can be tested without GitHub.
  */
@@ -408,6 +410,13 @@ function isValidClaimRecord(record) {
         return typeof record.repo === 'string' && REPO_PATTERN.test(record.repo) &&
             isPositiveInt(record.issue) && isPositiveInt(record.pr) &&
             isPositiveInt(record.to) && typeof record.login === 'string' && record.login.length > 0
+    }
+
+    if (record.kind === 'expiry') {
+        return typeof record.repo === 'string' && REPO_PATTERN.test(record.repo) &&
+            isPositiveInt(record.issue) &&
+            typeof record.login === 'string' && record.login.length > 0 &&
+            typeof record.assignedAt === 'string' && Number.isFinite(Date.parse(record.assignedAt))
     }
 
     return false
@@ -1512,4 +1521,4 @@ export function decideReply(options) {
     return decideClaim(options)?.body || null
 }
 
-export {REPO_PATTERN, isPositiveInt, isWorkflowBotComment};
+export {REPO_PATTERN, formatList, isOutsideAssignee, isPositiveInt, isWithdrawnOutsideAssignee, isWorkflowBotComment, openPrsBy, replyFooter, sortByCreation};

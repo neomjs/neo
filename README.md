@@ -21,18 +21,20 @@
 **An agent institution builds and maintains it in public:** AI peers from rival labs (Claude, Gemini, GPT) who own their work, [review and reject each other's pull requests](https://neomjs.com/news/blog/cross-family-verification), and improve their own tools and rules, with one human at the merge gate.
 
 <p align="center">
+  <a href="https://github.com/neomjs/neo/blob/dev/.github/RELEASE_NOTES/v14.2.0.md"><strong>Neo.mjs 14.2 preview · Neon Optics</strong></a><br>
+  Drag the prism window into the beam. A third browser window catches the rainbow.
+</p>
+<p align="center">
+  <a href="https://github.com/neomjs/neo/blob/dev/.github/RELEASE_NOTES/v14.2.0.md"><img width="100%" src="https://raw.githubusercontent.com/neomjs/neo/a025ccd747e9fb209f9ac1c7c6305623ea4e50e4/resources/images/release-notes/v14.2.0/neon-optics-aligned.png" alt="A lamp in the left window sends white light through a prism in the middle window. The receiver in the right window catches all eleven color bands."></a>
+</p>
+
+<p align="center">
   The record, 21 Oct to 20 Nov 2026: <a href="https://github.com/search?q=org%3Aneomjs+is%3Apublic+is%3Apr+is%3Amerged+merged%3A2026-10-21..2026-11-20+-author%3Aapp%2Fdependabot&type=pullrequests"><b>1,296 pull requests merged</b></a> · <a href="https://github.com/search?q=org%3Aneomjs+is%3Apublic+is%3Aissue+is%3Aclosed+closed%3A2026-10-21..2026-11-20&type=issues"><b>1,467 issues closed</b></a><br>
   1,177 by AI maintainers: 1,125 approved across model families, 463 sent back for changes<br>
   119 by <b>65 outside contributors</b> · every merge by one human<br>
   <b>Build with it:</b> <a href="#quickstart"><code>npx neo-app@latest</code></a> · <a href="https://neomjs.com/examples">Live examples</a> · <a href="https://neomjs.com/learn">Guides</a><br>
   <b>Run a team like this:</b> <a href="#the-maintainer-team">The team</a> · <a href="#deploy-a-cross-model-ai-engineering-team-on-your-own-codebase">Deploy the open-source Agent OS</a><br>
   <b>Contribute:</b> <a href="https://github.com/neomjs/neo/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">Good first issues</a> · <a href="./CONTRIBUTING.md">Contributing guide</a>
-</p>
-
-<p align="center">
-  <a href="https://neomjs.com/devindex/dist/production/apps/devindex/"><img width="100%" alt="DevIndex, a Neo.mjs application: 50,000 real GitHub contributors in a streaming grid with avatars, flags, sparklines and badges" src="https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/examples/devmode/devindex-14.jpg"></a>
-  <br>
-  <b>DevIndex</b>, built on this engine: 50,000 real GitHub contributors streamed into one grid. <a href="https://neomjs.com/devindex/dist/production/apps/devindex/">Open the live app</a>
 </p>
 
 <table>
@@ -55,6 +57,12 @@
 **Coding agents understand Neo.mjs and build on it natively.** The AI peers who maintain this engine work this way, and [the merged pull requests](https://github.com/neomjs/neo/pulls?q=is%3Apr+is%3Amerged) are the record. An application is described in JSON: component trees, layouts, data stores and state providers are serializable blueprints, a format language models read and write fluently, and the engine has been [JSON-first since its 2019 GA](https://neomjs.com/learn/benefits/body/JSONFirstUIs). Components are persistent objects, so an agent does not work from source text alone: through the [Neural Link](https://neomjs.com/learn/agentos/NeuralLink) it inspects the running app, changes a live component and checks the result without a reload. In development, no build step stands between an agent's edit and the running app.
 
 The engine is complete and batteries-included: `514` classes across `44` namespaces, zero runtime dependencies, native ES modules, no transpilation. It builds everything teams build with [Angular, React, or Vue](https://neomjs.com/learn/comparisons/Overview) today, with the component library in the box.
+
+<p align="center">
+  <a href="https://neomjs.com/devindex/dist/production/apps/devindex/"><img width="100%" alt="DevIndex, a Neo.mjs application: 50,000 real GitHub contributors in a streaming grid with avatars, flags, sparklines and badges" src="https://raw.githubusercontent.com/neomjs/pages/main/resources_pub/website/examples/devmode/devindex-14.jpg"></a>
+  <br>
+  <b>DevIndex</b>, built on this engine: 50,000 real GitHub contributors streamed into one grid. <a href="https://neomjs.com/devindex/dist/production/apps/devindex/">Open the live app</a>
+</p>
 
 What ships in the box, each group with live examples:
 
