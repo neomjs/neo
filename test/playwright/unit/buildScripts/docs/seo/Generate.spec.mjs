@@ -1079,6 +1079,34 @@ test.describe('docs SEO generator archive exclusion (#20089)', () => {
         ])).toBe('The Problem: A grid with a fixed row height has to clip long text or waste space.');
     });
 
+    test('extractMarkdownSeoMetadata skips "Written and reviewed by" bylines while keeping italic summaries', async () => {
+        const describe = lines => extractMarkdownSeoMetadata(lines.join('\n')).description;
+
+        expect(describe([
+            '# Neo.mjs v14.1.0 Release Notes',
+            '',
+            '*Written and reviewed by the maintainers who built the release.*',
+            '',
+            '**Release Type:** A minor release, and the design-system one',
+            '',
+            '> **TL;DR:** In 14.0 Neo\'s themes became plain CSS and now every theme reads the design system.'
+        ])).toBe('In 14.0 Neo\'s themes became plain CSS and now every theme reads the design system.');
+
+        // Italic blog/article summaries without an attribution byline prefix stay intact
+        expect(describe([
+            '# Persistent Memory',
+            '',
+            '*Our AI agents keep 55,041 memories in an MCP server, not the prompt. Each session loads a small index.*'
+        ])).toBe('Our AI agents keep 55,041 memories in an MCP server, not the prompt. Each session loads a small index.');
+
+        // Live v14.1.0 release note extracts its TL;DR prose instead of the opening byline
+        const v141 = await fs.readFile(path.resolve(process.cwd(), '.github/RELEASE_NOTES/v14.1.0.md'), 'utf8');
+        const meta = extractMarkdownSeoMetadata(v141, {route: '/news/releases/14.1.0'});
+
+        expect(meta.description).not.toMatch(/^Written and reviewed by/i);
+        expect(meta.description).toMatch(/^In 14\.0 Neo's themes became plain CSS/);
+    });
+
     test('formatLearnSeoTitle and getSeoJson apply /learn/* search-intent title qualifiers (#20715)', async () => {
         expect(formatLearnSeoTitle('Overview', '/learn/comparisons/Overview')).toBe(
             'Neo.mjs vs React, Angular, Vue & Solid: Application Engine vs JavaScript Frameworks | Neo.mjs'

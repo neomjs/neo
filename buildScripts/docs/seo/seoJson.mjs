@@ -345,7 +345,7 @@ const PAGE_METADATA_FIELD = /^\*\*(?:release type|stability|breaking changes|upg
 /**
  * @summary Extracts a route-specific `title` and `description` from a Markdown document, honoring explicit
  * YAML frontmatter `seoTitle` and `seoDescription` overrides before falling back to `<h1>` and body prose.
- * Body prose starts after any `PAGE_METADATA_FIELD` blocks, and a leading `TL;DR:` label is dropped.
+ * Body prose starts after any leading italic bylines or `PAGE_METADATA_FIELD` blocks, and a leading `TL;DR:` label is dropped.
  * @param {String} rawContent
  * @param {Object} [options={}]
  * @param {String} [options.basePath=DEFAULT_BASE_PATH]
@@ -407,7 +407,7 @@ export function extractMarkdownSeoMetadata(rawContent='', options={}) {
             /^<[^>]+>/.test(block) ||
             /^\|/.test(block) ||
             /^!\[/.test(block) ||
-            /^\*(?:Written by|Cover of)\b/i.test(block) ||
+            /^\*(?:Written(?:\s+and\s+reviewed)?\s+by|Cover of)\b/i.test(block) ||
             /^\*\*\[▶/.test(block) ||
             /^todo:/i.test(block) ||
             PAGE_METADATA_FIELD.test(block)
