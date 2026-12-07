@@ -582,7 +582,8 @@ class GridContainer extends BaseContainer {
             } finally {
                 wrapper.syncingColumnMenuState = false
             }
-            wrapper.syncColumnMenuState()
+            wrapper.syncColumnMenuState();
+            this.headerMenuInstance?.refresh()
         }
     }
 

@@ -152,12 +152,14 @@ class HeaderMenu extends MenuList {
         me.destroySubMenus();
         me.opening++;
         me.invocation = {button, column, field: column?.dataField, store: grid.store};
-        me.theme = grid.getTheme();
         const rtl = (grid.dir || me.getLocaleProvider()?.getEffectiveDir()) === 'rtl';
-        me.dir = grid.dir;
-        me.align = {edgeAlign: (button ? rtl : !rtl) ? 't100-b100' : 't0-b0', axisLock: true,
-            constrainTo: 'document.body', target: anchor.id};
-        me.control.changeVdomRootKey('aria-expanded', String(!button));
+        me.set({
+            theme: grid.getTheme(),
+            dir  : grid.dir,
+            align: {edgeAlign: (button ? rtl : !rtl) ? 't100-b100' : 't0-b0', axisLock: true,
+                constrainTo: 'document.body', target: anchor.id}
+        });
+        me.control?.changeVdomRootKey('aria-expanded', String(!button));
         me.changeVdomRootKey('aria-label', button?.text || me.t('neo.grid.headerMenu.columns'));
         me.refresh();
         if (me.hidden) me.hidden = false;
@@ -212,7 +214,7 @@ class HeaderMenu extends MenuList {
     getActionItems(ctx) {
         const me   = this, defaults = me.constructor.defaultActions, overrides = me.actions || {},
               keys = new Set([...Object.keys(defaults), ...Object.keys(overrides)]);
-        const commands = [...keys].filter(key => overrides[key] !== null)
+        const commands = [...keys].filter(key => overrides[key] === undefined ? defaults[key] : overrides[key])
             .map(key => ({...defaults[key], ...overrides[key], key}))
             .sort((a, b) => (a.weight ?? 0) - (b.weight ?? 0))
             .flatMap(action => me.createActionItems(action, ctx));

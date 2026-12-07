@@ -54,8 +54,14 @@ test('right-click, keyboard and persistent Columns control share one live grid m
     const typeButton = await app.callMethod(grid.id, 'getButton', ['type']);
     await page.locator(`[id="${typeButton.id}"]`).focus();
     await page.keyboard.press('Shift+F10');
-    await expect(popup.getByRole('menuitem', {name: 'Filter values…'})).toBeVisible();
-    await popup.getByRole('menuitem', {name: 'Filter values…'}).click();
+    const filterValues = popup.getByRole('menuitem', {name: 'Filter values…'});
+    await expect(filterValues).toBeVisible();
+    await app.setProperties(grid.id, {columnMenu: false});
+    await expect(popup).toBeVisible();
+    await expect(filterValues).toHaveCount(0);
+    await app.setProperties(grid.id, {columnMenu: true});
+    await expect(filterValues).toBeVisible();
+    await filterValues.click();
     await expect(page.locator('.neo-grid-column-menu:visible')).toHaveCount(1);
     await expect(popup).toHaveCount(0)
 });

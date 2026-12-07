@@ -12,9 +12,18 @@ import VdomHelper      from '../../../../src/vdom/Helper.mjs';
 import Grid            from '../../../../src/grid/Container.mjs';
 import Store           from '../../../../src/data/Store.mjs';
 import Filter          from '../../../../src/collection/Filter.mjs';
+import HeaderMenu      from '../../../../src/grid/header/Menu.mjs';
 import Menu            from '../../../../src/grid/header/plugin/Menu.mjs';
 import NumberContainer from '../../../../src/filter/NumberContainer.mjs';
 import VNodeUtil       from '../../../../src/util/VNode.mjs';
+
+class ReducedMenu extends HeaderMenu {
+    static config = {className: 'Neo.tests.grid.header.ReducedCommands'}
+    static defaultActions = {...HeaderMenu.defaultActions, sortDesc: null, archivedCommand: null}
+
+    placeControl() {}
+}
+Neo.setupClass(ReducedMenu);
 
 /** @summary Real host composition, typed ownership and source projection before browser input evidence. */
 test.describe('Grid header value menu', () => {
@@ -75,6 +84,24 @@ test.describe('Grid header value menu', () => {
         grid.columnMenu = false;
         expect(menu.isDestroyed).toBe(true);
         expect(header.getPlugin('plugin-grid-header-menu')).toBeNull()
+    });
+
+    test('a subclass can remove default commands and open on a header without a toolbar control', async () => {
+        const grid   = gridFor(storeFor(), {headerMenu: {module: ReducedMenu}}),
+              menu   = await grid.headerMenuReady,
+              button = grid.getButton('status'),
+              ctx    = {button, column: grid.columns.get('status'), store: grid.store},
+              ids    = context => menu.getActionItems(context).map(row => row.id);
+        expect(ids(ctx)).toContain('0-action-sortAsc');
+        expect(ids(ctx)).not.toContain('0-action-sortDesc');
+        expect(ids({store: grid.store})).not.toContain('0-action-archivedCommand');
+        menu.actions = {sortDesc: {text: 'Restored', handler: 'sortDescending'}};
+        expect(ids(ctx)).toContain('0-action-sortDesc');
+        expect(menu.control).toBeNull();
+        menu.alignTo = async () => {}; // No main-thread layout in the unit runtime.
+        menu.openFor(button);
+        expect(menu.invocation.button).toBe(button);
+        expect(menu.align.target).toBe(button.id)
     });
 
     test('rapid headerMenu toggles install one recovery control and disabling retires it', async () => {
