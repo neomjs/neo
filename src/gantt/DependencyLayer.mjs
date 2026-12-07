@@ -930,6 +930,52 @@ class DependencyLayer extends Component {
     }
 
     /**
+     * @summary Reads the fields {@link #indexTerminals} needs (`startField`, `endField`, `milestone`) without
+     * materializing a raw row whose model declares them as plain, non-calculated fields.
+     * @param {Neo.gantt.TaskStore} store       The task store that holds the row
+     * @param {Number}              index       Visible row index
+     * @param {String}              startField  Name of the task start-date field
+     * @param {String}              endField    Name of the task end-date field
+     * @param {Map}                 plainFields Per-projection cache by row model
+     * @returns {Object|null} Hydrated record or plain field view `{[startField], [endField], milestone}`
+     * @protected
+     */
+    static projectedTerminalFields(store, index, startField, endField, plainFields) {
+        let row = store.items[index];
+
+        if (!row || RecordFactory.isRecord(row)) {
+            return row || null
+        }
+
+        let model = store.modelOf(row);
+
+        if (!plainFields.has(model)) {
+            let names  = [startField, endField, 'milestone'],
+                fields = names.map(name => model.getField(name)),
+                plain  = names.every((name, i) => {
+                    let field = fields[i];
+                    return !name.includes('.') && (!field || (!field.calculate && !field.convert && !field.mapping && typeof field.defaultValue !== 'function'))
+                });
+
+            plainFields.set(model, plain ? fields : null)
+        }
+
+        let fields = plainFields.get(model);
+
+        if (!fields) {
+            return store.getAt(index)
+        }
+
+        let own = RecordFactory.restoreOwnValues({...row});
+
+        return {
+            [startField]: own[startField] !== undefined ? own[startField] : fields[0]?.defaultValue,
+            [endField]  : own[endField]   !== undefined ? own[endField]   : fields[1]?.defaultValue,
+            milestone   : own.milestone   !== undefined ? own.milestone   : fields[2]?.defaultValue
+        }
+    }
+
+    /**
      * @summary The corners of a route, as straight runs: a rounded corner becomes the two runs through its control
      * point, at most a pixel off the curve.
      * @param {String} d An `M`, `L` and `Q` path from {@link #buildPathD}
@@ -1006,32 +1052,34 @@ class DependencyLayer extends Component {
      * @summary Indexes the finish terminals the chart draws, by row and by stretch of the axis, for
      * {@link #terminalBoxes}. A terminal sits at its bar's drawn finish: the span clamped to the axis and widened to
      * `minBarWidthPx`, as `Neo.timeline.Column` draws the bar, or a milestone diamond's far point; a bar off the axis is
-     * not drawn and has none. A task has one when `dependencyCreation` lets it start a link, the rule of
-     * `Neo.gantt.Container#canLinkTasks`.
+     * not drawn and has none. Reads plain fields via {@link #projectedTerminalFields} so lazy stores stay unmaterialized;
+     * function predicates on `dependencyCreation` are evaluated lazily per candidate row in {@link #terminalBoxes}.
      * @param {String[]} idByIndex The projected task id of each row
      * @param {Number}   rowHeight Row height in pixels
      * @param {Number}   half      Half the milestone diamond's diagonal
-     * @returns {Object} `{byRow: Map<Number, Number[]>, byBucket: Map<Number, Number[]>}`
+     * @returns {Object} `{allowed: Map<Number, Boolean>, byRow: Map<Number, Number[]>, byBucket: Map<Number, Number[]>}`
      * @protected
      */
     indexTerminals(idByIndex, rowHeight, half) {
-        let me        = this,
-            allowed   = me.dependencyCreation,
-            axis      = me.timeAxis,
-            axisStart = axis.start.getTime(),
-            axisEnd   = axis.end.getTime(),
-            minWidth  = Math.max(1, Number(me.minBarWidthPx) || 4),
-            byRow     = new Map(),
-            byBucket  = new Map(),
-            time      = value => value instanceof Date ? value.getTime() : new Date(value).getTime();
+        let me          = this,
+            axis        = me.timeAxis,
+            axisStart   = axis.start.getTime(),
+            axisEnd     = axis.end.getTime(),
+            minWidth    = Math.max(1, Number(me.minBarWidthPx) || 4),
+            startField  = me.startDateField,
+            endField    = me.endDateField,
+            plainFields = new Map(),
+            byRow       = new Map(),
+            byBucket    = new Map(),
+            time        = value => value instanceof Date ? value.getTime() : new Date(value).getTime();
 
         idByIndex.forEach((id, index) => {
-            let task  = me.taskStore.getAt(index),
+            let task  = me.constructor.projectedTerminalFields(me.taskStore, index, startField, endField, plainFields),
                 span  = me.drawnSpans?.get(id),
-                start = span?.[0] ?? task?.[me.startDateField],
-                end   = span?.[1] ?? task?.[me.endDateField];
+                start = span?.[0] ?? task?.[startField],
+                end   = span?.[1] ?? task?.[endField];
 
-            if (!task || start == null || end == null || !(allowed === true || typeof allowed === 'function' && allowed(task, null))) return;
+            if (!task || start == null || end == null) return;
 
             start = time(start);
             end   = time(end);
@@ -1052,7 +1100,7 @@ class DependencyLayer extends Component {
             byBucket.has(bucket) ? byBucket.get(bucket).push(index) : byBucket.set(bucket, [index])
         });
 
-        return {byRow, byBucket}
+        return {allowed: new Map(), byRow, byBucket}
     }
 
     /**
@@ -1093,7 +1141,16 @@ class DependencyLayer extends Component {
             }
         }
 
-        return [...rows].map(row => {
+        let allowed   = me.dependencyCreation,
+            isAllowed = typeof allowed === 'function' ? row => {
+                if (!terminals.allowed.has(row)) {
+                    let task = me.taskStore.getAt(row);
+                    terminals.allowed.set(row, Boolean(task && allowed(task, null)))
+                }
+                return terminals.allowed.get(row)
+            } : null;
+
+        return [...rows].filter(row => !isAllowed || isAllowed(row)).map(row => {
             let [x, y] = terminals.byRow.get(row);
             return {x0: x - TERMINAL_DOT.before, x1: x + TERMINAL_DOT.after, y0: y - offset - TERMINAL_DOT.half, y1: y - offset + TERMINAL_DOT.half}
         })
@@ -1139,7 +1196,6 @@ class DependencyLayer extends Component {
      * @returns {Object[]} Projected path descriptors.
      * @protected
      */
-    
     renderRoutes() {
         let me                = this,
             {vdom}            = me,
