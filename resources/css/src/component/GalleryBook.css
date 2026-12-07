@@ -251,7 +251,7 @@
         min-width: 0;
         place-items: center;
 
-        img {border: 1px solid var(--neo-gallery-book-rule); box-sizing: border-box; display: block; height: auto; max-height: 100%; max-width: 100%; object-fit: contain; width: auto;}
+        img {border: 1px solid var(--neo-gallery-book-rule); box-sizing: border-box; display: block; height: 100%; min-height: 0; max-width: 100%; object-fit: contain; width: 100%;}
     }
 
     .neo-book-paper.neo-book-has-caption {

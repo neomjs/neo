@@ -34,6 +34,44 @@ async function assertNoEmptyAnchors(locator) {
 }
 
 test.describe('Neo.component.Markdown linked-cover GalleryBook enhancement (#23174)', () => {
+    test('keeps release Controls images inside their plates at inline, fullscreen and phone sizes', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 1000});
+        await page.emulateMedia({reducedMotion: 'reduce'});
+        await page.goto(EMPTY_URL);
+        await page.locator('#component-test-viewport').waitFor();
+        await mountMarkdown(page, {id: 'article', value: articleFragment('engine-14-2')});
+
+        const book = page.locator('#article .neo-gallery-book');
+        await book.waitFor();
+        await book.evaluate(el => {el.style.width = '785px'});
+        await book.getByRole('button', {name: 'Open book'}).click();
+        await book.locator('.neo-book-chapter-link').filter({hasText: 'Controls'}).first().click();
+        await expect(book.getByText('One thumb, two thumbs, three faders')).toBeVisible();
+
+        const check = async () => {
+            const pages = book.locator('.neo-book-resting .neo-book-paper');
+            for (const paper of await pages.all()) {
+                const result = await paper.evaluate(el => {
+                    const nodes = [...el.querySelectorAll('h3, .neo-book-plate img, .neo-book-caption, .neo-book-page-footer')],
+                          rects = nodes.map(node => node.getBoundingClientRect());
+                    return {ordered: rects.every((rect, i) => !i || rect.top >= rects[i - 1].bottom - 1),
+                        visible: nodes.every(node => node.scrollHeight <= node.clientHeight + 1)}
+                });
+                expect(result).toEqual({ordered: true, visible: true})
+            }
+        };
+
+        await check();
+        await book.evaluate(el => {el.style.width = ''});
+        await book.getByRole('button', {name: 'Fullscreen', exact: true}).click();
+        await expect(book.getByRole('button', {name: 'Exit fullscreen'})).toBeFocused();
+        await check();
+        await book.getByRole('button', {name: 'Exit fullscreen'}).click();
+        await page.setViewportSize({width: 390, height: 844});
+        await book.evaluate(el => {el.style.width = ''});
+        await expect(book.locator('.neo-book-stage')).toHaveClass(/neo-book-single/);
+        await check()
+    });
     test('expands the same book, keeps its page and controls usable, and exits with Escape on a narrow viewport', async ({page}) => {
         await page.setViewportSize({width: 390, height: 700});
         await page.emulateMedia({reducedMotion: 'reduce'});
