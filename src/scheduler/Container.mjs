@@ -1289,8 +1289,6 @@ class Container extends GridContainer {
         // Seed min-duration provisional dates only after the gesture is confirmed
         if (!barNode) {
             const
-                startField = me.startDateField,
-                endField   = me.endDateField,
                 axis       = me.timeAxis,
                 isRtl      = me.vdom?.dir === 'rtl' || me.isRtlDirection,
                 origin     = isRtl
@@ -1305,13 +1303,7 @@ class Container extends GridContainer {
                 offset     = Math.max(0, isRtl ? origin - clientX : clientX - origin),
                 startDate  = axis.snap(axis.offsetToDate(offset)),
                 endDate    = new Date(startDate.getTime() + me.getMinimumDurationMs());
-            if (typeof record.set === 'function') {
-                record.set({[startField]: startDate, [endField]: endDate})
-            } else {
-                record[startField] = startDate;
-                record[endField]   = endDate
-            }
-            zone._clearDatesOnCancel = {startField, endField}
+            zone._emptyTrackSeed = {startDate, endDate}
         }
 
         const
