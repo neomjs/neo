@@ -9,6 +9,15 @@ import Container   from '../../../../src/container/Base.mjs';
 import Card        from './Base.mjs';
 import Row         from './Row.mjs';
 
+/**
+ * @summary Builds a Kitchen Sink display-category card blueprint.
+ * @param {String}      title
+ * @param {String}      purpose
+ * @param {String}      docsClass
+ * @param {String|null} workbenchUrl
+ * @param {Object[]}    items
+ * @returns {Object}
+ */
 function makeCard(title, purpose, docsClass, workbenchUrl, items) {
     return {
         module  : Card,

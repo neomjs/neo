@@ -19,7 +19,7 @@ const expectedStates = Object.freeze([
  * @type {Object[]}
  */
 export const relays = Object.freeze(expectedStates.map((expected, index) => {
-    const relay = 61 + index;
+    let relay = 61 + index;
 
     return {expected, id: relay, measured: relay === 70 ? 'open' : expected, relay}
 }));

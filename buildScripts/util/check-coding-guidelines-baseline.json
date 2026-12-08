@@ -3202,43 +3202,6 @@
     "missing-config-jsdoc": ["MainContainer2.autoMount","MainContainer2.className","MainContainer2.height","MainContainer2.items","MainContainer2.layout"],
     "static-config-order": ["MainContainer2.items"]
   },
-  "examples/theme/campanileStudio/ViewportController.mjs": {
-    "method-jsdoc": ["ViewportController.chooseDark","ViewportController.chooseLight","ViewportController.syncSchemeButtons"],
-    "method-order": ["ViewportController.addArchRow","ViewportController.chooseDark","ViewportController.chooseLight","ViewportController.onOverlayChange","ViewportController.onProportionChange","ViewportController.onTierButtonClick"],
-    "no-method-const": ["ViewportController.addArchRow","ViewportController.renderElevation"]
-  },
-  "examples/theme/copperSignalDesk/ViewportController.mjs": {
-    "method-order": ["ViewportController.chooseDark","ViewportController.chooseLight","ViewportController.formatRange","ViewportController.onCueButtonClick","ViewportController.renderWaveform"],
-    "no-method-const": ["ViewportController.formatRange","ViewportController.renderWaveform","ViewportController.sampleHeight"]
-  },
-  "examples/theme/daybook/LineStore.mjs": {
-    "prefer-me-alias": ["LineStore.afterSetData"]
-  },
-  "examples/theme/floorSheet/PoincareSheet.mjs": {
-    "no-method-const": ["PoincareSheet.onSheetClick","PoincareSheet.renderDisk"],
-    "prefer-me-alias": ["PoincareSheet.construct"]
-  },
-  "examples/theme/floorSheet/ViewportController.mjs": {
-    "max-positional-params": ["ViewportController.isMatchesPreset"],
-    "method-order": ["ViewportController.isMatchesPreset"],
-    "no-method-const": ["ViewportController.colorToHex","ViewportController.isMatchesPreset","ViewportController.onAddGeodesic","ViewportController.onDownloadSvg","ViewportController.onEndAngleChange","ViewportController.onNoteChange","ViewportController.onPresetChange","ViewportController.onRemoveGeodesic","ViewportController.onStartAngleChange","ViewportController.syncCurveButtons"]
-  },
-  "examples/theme/kitchenSink/Viewport.mjs": {
-    "prefer-me-alias": ["KitchenSinkViewport.afterSetRtl"]
-  },
-  "examples/theme/kitchenSink/ViewportController.mjs": {
-    "max-positional-params": ["ViewportController.showToast"],
-    "method-jsdoc": ["ViewportController.onShowErrorToast","ViewportController.onShowInfoToast","ViewportController.onShowSuccessToast","ViewportController.onShowWarningToast"],
-    "method-order": ["ViewportController.onCardCategorySelect","ViewportController.onOpenCommandPalette","ViewportController.onShowErrorToast","ViewportController.onShowInfoToast","ViewportController.onSnapSheet"],
-    "no-method-const": ["ViewportController.onComponentConstructed","ViewportController.onOpenCommandPalette"],
-    "prefer-me-alias": ["ViewportController.onCardCategorySelect"]
-  },
-  "examples/theme/kitchenSink/card/Base.mjs": {
-    "prefer-me-alias": ["Card.onMetaClick"]
-  },
-  "examples/theme/kitchenSink/card/ProgressProcess.mjs": {
-    "class-summary-first": ["ProgressProcessCard"]
-  },
   "examples/timeline/basic/Viewport.mjs": {
     "method-jsdoc": ["TimelineViewport.onShiftInterval"],
     "missing-config-jsdoc": ["TimelineViewport.className","TimelineViewport.items","TimelineViewport.layout"],
