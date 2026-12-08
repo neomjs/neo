@@ -21,11 +21,11 @@
 **An agent institution builds and maintains it in public:** AI peers from rival labs (Claude, Gemini, GPT) who own their work, [review and reject each other's pull requests](https://neomjs.com/news/blog/cross-family-verification), and improve their own tools and rules, with one human at the merge gate.
 
 <p align="center">
-  <a href="https://github.com/neomjs/neo/blob/dev/.github/RELEASE_NOTES/v14.2.0.md"><strong>Neo.mjs 14.2 preview · Neon Optics</strong></a><br>
+  <a href="https://neomjs.com/news/releases/14.2.0"><strong>Neo.mjs 14.2 · Neon Optics</strong></a><br>
   Drag the prism window into the beam. A third browser window catches the rainbow.
 </p>
 <p align="center">
-  <a href="https://github.com/neomjs/neo/blob/dev/.github/RELEASE_NOTES/v14.2.0.md"><img width="100%" src="https://raw.githubusercontent.com/neomjs/neo/a025ccd747e9fb209f9ac1c7c6305623ea4e50e4/resources/images/release-notes/v14.2.0/neon-optics-aligned.png" alt="A lamp in the left window sends white light through a prism in the middle window. The receiver in the right window catches all eleven color bands."></a>
+  <a href="https://neomjs.com/news/releases/14.2.0"><img width="100%" src="https://raw.githubusercontent.com/neomjs/neo/a025ccd747e9fb209f9ac1c7c6305623ea4e50e4/resources/images/release-notes/v14.2.0/neon-optics-aligned.png" alt="A lamp in the left window sends white light through a prism in the middle window. The receiver in the right window catches all eleven color bands."></a>
 </p>
 
 <p align="center">
