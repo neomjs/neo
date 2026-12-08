@@ -34,11 +34,8 @@ class BenchCanvas extends SharedCanvas {
         /**
          * @member {Object} _vdom
          */
-        _vdom: {
-            tag         : 'canvas',
-            tabIndex    : 0,
-            'aria-label': 'Neon Optics interactive optical bench'
-        }
+        _vdom:
+        {tag: 'canvas', 'aria-label': 'Neon Optics interactive optical bench', tabIndex: 0}
     }
 
     /**
@@ -48,16 +45,16 @@ class BenchCanvas extends SharedCanvas {
      */
     dragState = null
     /**
+     * @member {Boolean} pendingAutoSweep=true
+     * @protected
+     */
+    pendingAutoSweep = true
+    /**
      * Last pushed scene snapshot so a newly mounted or transferred window paints immediately.
      * @member {Object|null} pendingScene=null
      * @protected
      */
     pendingScene = null
-    /**
-     * @member {Boolean} pendingAutoSweep=true
-     * @protected
-     */
-    pendingAutoSweep = true
 
     /**
      * @param {Object} config
@@ -65,7 +62,7 @@ class BenchCanvas extends SharedCanvas {
     construct(config) {
         super.construct(config);
 
-        const me = this;
+        let me = this;
 
         me.addDomListeners([{
             keydown   : me.onKeyDown,
@@ -88,7 +85,8 @@ class BenchCanvas extends SharedCanvas {
         super.afterSetIsCanvasReady(value, oldValue);
 
         if (value) {
-            const me = this;
+            let me = this,
+                drawn;
 
             await me.renderer.setAutoSweep({canvasId: me.getCanvasId(), enabled: me.pendingAutoSweep, windowId: me.windowId});
 
@@ -96,7 +94,7 @@ class BenchCanvas extends SharedCanvas {
                 await me.pushScene(me.pendingScene.elements, me.pendingScene.selectedId)
             }
 
-            const drawn = await me.renderer.whenDrawn({canvasId: me.getCanvasId(), windowId: me.windowId});
+            drawn = await me.renderer.whenDrawn({canvasId: me.getCanvasId(), windowId: me.windowId});
 
             if (!me.isDestroyed && me.isCanvasReady) {
                 me.drawn = drawn
@@ -106,37 +104,39 @@ class BenchCanvas extends SharedCanvas {
 
     /**
      * @summary Announces an intentional main-thread freeze to the Canvas Worker renderer.
-     * @param {Number} duration
+     * @param {Number} duration Block duration in milliseconds
      * @returns {Promise<void>}
      */
     announceBlock(duration) {
-        return this.renderer.announceBlock({canvasId: this.getCanvasId(), duration, windowId: this.windowId})
+        let me = this;
+
+        return me.renderer.announceBlock({canvasId: me.getCanvasId(), duration, windowId: me.windowId})
     }
 
     /**
      * @summary Converts a canvas-local CSS pixel point `{x, y}` into canonical `1000 × 620` mm bench coordinates.
-     * @param {{x: Number, y: Number}|null} pt
+     * @param {{x: Number, y: Number}|null} pt Canvas-local CSS point
      * @returns {{x: Number, y: Number}|null}
      * @protected
      */
     cssToBench(pt) {
-        const rect = this.canvasRect;
+        let rect = this.canvasRect,
+            availH, availW, bh, bw, bx, by, h, pad, scale, w;
 
         if (!pt || !rect || !rect.width || !rect.height) {
             return null
         }
 
-        const
-            w      = rect.width,
-            h      = rect.height,
-            pad    = Math.min(w, h) * 0.024,
-            availW = Math.max(1, w - pad * 2),
-            availH = Math.max(1, h - pad * 2),
-            scale  = Math.min(availW / BENCH_WIDTH, availH / BENCH_HEIGHT),
-            bw     = BENCH_WIDTH * scale,
-            bh     = BENCH_HEIGHT * scale,
-            bx     = (w - bw) * 0.5,
-            by     = (h - bh) * 0.5;
+        w      = rect.width;
+        h      = rect.height;
+        pad    = Math.min(w, h) * 0.024;
+        availW = Math.max(1, w - pad * 2);
+        availH = Math.max(1, h - pad * 2);
+        scale  = Math.min(availW / BENCH_WIDTH, availH / BENCH_HEIGHT);
+        bw     = BENCH_WIDTH * scale;
+        bh     = BENCH_HEIGHT * scale;
+        bx     = (w - bw) * 0.5;
+        by     = (h - bh) * 0.5;
 
         return {
             x: ((pt.x - bx) / bw) * BENCH_WIDTH,
@@ -149,17 +149,116 @@ class BenchCanvas extends SharedCanvas {
      * @returns {Promise<Object>}
      */
     getStats() {
-        return this.renderer.getStats({canvasId: this.getCanvasId(), windowId: this.windowId})
+        let me = this;
+
+        return me.renderer.getStats({canvasId: me.getCanvasId(), windowId: me.windowId})
+    }
+
+    /**
+     * @summary Starts dragging or rotating the hit-tested optical element.
+     * @param {Object} data Pointer down payload
+     * @protected
+     */
+    onBenchMouseDown(data) {
+        let me    = this,
+            local = me.getPointerPosition(data),
+            pt    = me.cssToBench(local),
+            scene = me.pendingScene,
+            hit, target;
+
+        if (!pt || !scene) {
+            return
+        }
+
+        hit = hitTestElement(scene.elements, pt.x, pt.y, scene.selectedId);
+
+        if (!hit) {
+            return
+        }
+
+        target = scene.elements.find(e => e.id === hit.id);
+
+        if (!target) {
+            return
+        }
+
+        me.dragState = {
+            id     : hit.id,
+            offsetX: target.x - pt.x,
+            offsetY: target.y - pt.y,
+            part   : hit.part
+        };
+
+        me.fire('benchSelect', {id: hit.id})
+    }
+
+    /**
+     * @summary Updates element position or angle continuously during a pointer drag.
+     * @param {Object} data Pointer move payload
+     * @protected
+     */
+    onBenchMouseMove(data) {
+        let me   = this,
+            drag = me.dragState,
+            angle, local, pt, target, x, y;
+
+        if (!drag) {
+            return
+        }
+
+        local = me.getPointerPosition(data);
+        pt    = me.cssToBench(local);
+
+        if (!pt) {
+            return
+        }
+
+        if (drag.part === 'rotate') {
+            target = me.pendingScene?.elements.find(e => e.id === drag.id);
+
+            if (target) {
+                angle = Math.round((Math.atan2(pt.y - target.y, pt.x - target.x) * 180 / Math.PI) * 10) / 10;
+                me.fire('benchElementEdit', {id: drag.id, patch: {angle}})
+            }
+        } else {
+            x = Math.round(Math.max(24, Math.min(BENCH_WIDTH - 24, pt.x + drag.offsetX)));
+            y = Math.round(Math.max(24, Math.min(BENCH_HEIGHT - 24, pt.y + drag.offsetY)));
+
+            me.fire('benchElementEdit', {id: drag.id, patch: {x, y}})
+        }
+    }
+
+    /**
+     * @summary Finishes an active pointer drag and notifies the workspace to sync the share URL.
+     * @protected
+     */
+    onBenchMouseUp() {
+        let me = this;
+
+        if (me.dragState) {
+            me.dragState = null;
+            me.fire('benchDragEnd')
+        }
+    }
+
+    /**
+     * @summary Rotates the currently selected optical element smoothly on mouse wheel.
+     * @param {Object} data Wheel event payload
+     * @protected
+     */
+    onBenchWheel(data) {
+        let delta = data.deltaY > 0 ? 3 : -3;
+
+        this.fire('benchRotate', {deltaDeg: delta})
     }
 
     /**
      * @summary Handles arrow-key nudging (`Shift` for 25 mm) and `[` / `]` rotation on the selected element.
-     * @param {Object} data
+     * @param {Object} data Keyboard event payload
      * @protected
      */
     onKeyDown(data) {
-        const
-            me   = this,
+        let me   = this,
             key  = data.key,
             step = data.shiftKey ? 25 : 8;
 
@@ -179,111 +278,13 @@ class BenchCanvas extends SharedCanvas {
     }
 
     /**
-     * @summary Starts dragging or rotating the hit-tested optical element.
-     * @param {Object} data
-     * @protected
-     */
-    onBenchMouseDown(data) {
-        const
-            me    = this,
-            local = me.getPointerPosition(data),
-            pt    = me.cssToBench(local),
-            scene = me.pendingScene;
-
-        if (!pt || !scene) {
-            return
-        }
-
-        const hit = hitTestElement(scene.elements, pt.x, pt.y, scene.selectedId);
-
-        if (!hit) {
-            return
-        }
-
-        const target = scene.elements.find(e => e.id === hit.id);
-
-        if (!target) {
-            return
-        }
-
-        me.dragState = {
-            id     : hit.id,
-            part   : hit.part,
-            offsetX: target.x - pt.x,
-            offsetY: target.y - pt.y
-        };
-
-        me.fire('benchSelect', {id: hit.id})
-    }
-
-    /**
-     * @summary Updates element position or angle continuously during a pointer drag.
-     * @param {Object} data
-     * @protected
-     */
-    onBenchMouseMove(data) {
-        const
-            me   = this,
-            drag = me.dragState;
-
-        if (!drag) {
-            return
-        }
-
-        const
-            local = me.getPointerPosition(data),
-            pt    = me.cssToBench(local);
-
-        if (!pt) {
-            return
-        }
-
-        if (drag.part === 'rotate') {
-            const target = me.pendingScene?.elements.find(e => e.id === drag.id);
-            if (target) {
-                const angle = Math.round((Math.atan2(pt.y - target.y, pt.x - target.x) * 180 / Math.PI) * 10) / 10;
-                me.fire('benchElementEdit', {id: drag.id, patch: {angle}})
-            }
-        } else {
-            const
-                x = Math.round(Math.max(24, Math.min(BENCH_WIDTH - 24, pt.x + drag.offsetX))),
-                y = Math.round(Math.max(24, Math.min(BENCH_HEIGHT - 24, pt.y + drag.offsetY)));
-
-            me.fire('benchElementEdit', {id: drag.id, patch: {x, y}})
-        }
-    }
-
-    /**
-     * @summary Finishes an active pointer drag and notifies the workspace to sync the share URL.
-     * @protected
-     */
-    onBenchMouseUp() {
-        const me = this;
-
-        if (me.dragState) {
-            me.dragState = null;
-            me.fire('benchDragEnd')
-        }
-    }
-
-    /**
-     * @summary Rotates the currently selected optical element smoothly on mouse wheel.
-     * @param {Object} data
-     * @protected
-     */
-    onBenchWheel(data) {
-        const delta = data.deltaY > 0 ? 3 : -3;
-        this.fire('benchRotate', {deltaDeg: delta})
-    }
-
-    /**
      * @summary Pushes the latest optical elements and selection into the WebGL2 Canvas Worker.
-     * @param {Object[]} elements
-     * @param {String|null} selectedId
+     * @param {Object[]}    elements   Optical elements array
+     * @param {String|null} selectedId Selected element id
      * @returns {Promise<void>|undefined}
      */
     pushScene(elements, selectedId) {
-        const me = this;
+        let me = this;
 
         me.pendingScene = {elements, selectedId};
 
@@ -298,23 +299,12 @@ class BenchCanvas extends SharedCanvas {
     }
 
     /**
-     * @summary Sends the App Worker's clock string straight to the Canvas Worker renderer to measure arrival gaps during a main-thread block.
-     * @param {String} text
-     * @returns {Promise<void>|undefined}
-     */
-    setClock(text) {
-        if (this.isCanvasReady) {
-            return this.renderer.setClock({canvasId: this.getCanvasId(), text, windowId: this.windowId})
-        }
-    }
-
-    /**
      * @summary Enables or pauses continuous Canvas-Worker prism/well oscillation.
-     * @param {Boolean} enabled
+     * @param {Boolean} enabled True to enable smooth sweep animation
      * @returns {Promise<void>|undefined}
      */
     setAutoSweep(enabled) {
-        const me = this;
+        let me = this;
 
         me.pendingAutoSweep = Boolean(enabled);
 
@@ -324,6 +314,19 @@ class BenchCanvas extends SharedCanvas {
                 enabled : me.pendingAutoSweep,
                 windowId: me.windowId
             })
+        }
+    }
+
+    /**
+     * @summary Sends the App Worker's clock string straight to the Canvas Worker renderer to measure arrival gaps during a main-thread block.
+     * @param {String} text Formatted app clock text
+     * @returns {Promise<void>|undefined}
+     */
+    setClock(text) {
+        let me = this;
+
+        if (me.isCanvasReady) {
+            return me.renderer.setClock({canvasId: me.getCanvasId(), text, windowId: me.windowId})
         }
     }
 }

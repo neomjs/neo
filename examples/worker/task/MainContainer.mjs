@@ -10,6 +10,10 @@ import Viewport                from '../../../src/container/Viewport.mjs';
 
 /**
  * @summary Compares how the same calculation affects the UI in two different workers.
+ *
+ * Runs identical prime-counting workloads in the Task Worker and the App Worker beside a live
+ * heartbeat bar and text input so visitors can feel main-app responsiveness directly.
+ *
  * @class Neo.examples.worker.task.MainContainer
  * @extends Neo.container.Viewport
  */
@@ -22,6 +26,7 @@ class MainContainer extends Viewport {
         className: 'Neo.examples.worker.task.MainContainer',
         /**
          * @member {String[]} cls=['neo-task-worker-example']
+         * @reactive
          */
         cls: ['neo-task-worker-example'],
         /**
@@ -30,16 +35,8 @@ class MainContainer extends Viewport {
          */
         controller: MainContainerController,
         /**
-         * @member {Object} layout
-         * @reactive
-         */
-        layout: {ntype: 'vbox', align: 'stretch'},
-        /**
-         * @member {Object} listeners
-         */
-        listeners: {mounted: 'onMounted'},
-        /**
          * @member {Object[]} items
+         * @reactive
          */
         items: [{
             module: Container,
@@ -65,10 +62,16 @@ class MainContainer extends Viewport {
             cls   : ['neo-task-worker-lanes'],
             flex  : 1,
             layout: null,
-            items : [
-                {name: 'Task Worker', prefix: 'task', handler: 'onRunTaskButtonClick', stoppable: true},
-                {name: 'App Worker', prefix: 'app', handler: 'onRunAppButtonClick'}
-            ].map(({name, prefix, handler, stoppable}) => ({
+            items : [{
+                handler  : 'onRunTaskButtonClick',
+                name     : 'Task Worker',
+                prefix   : 'task',
+                stoppable: true
+            }, {
+                handler: 'onRunAppButtonClick',
+                name   : 'App Worker',
+                prefix : 'app'
+            }].map(({name, prefix, handler, stoppable}) => ({
                 module: Container,
                 cls   : ['neo-task-worker-card', 'neo-task-worker-lane'],
                 layout: {ntype: 'vbox', align: 'stretch'},
@@ -136,7 +139,16 @@ class MainContainer extends Viewport {
                 reference: 'echo',
                 text     : 'App Worker received 0 characters.'
             }]
-        }]
+        }],
+        /**
+         * @member {Object} layout
+         * @reactive
+         */
+        layout: {ntype: 'vbox', align: 'stretch'},
+        /**
+         * @member {Object} listeners
+         */
+        listeners: {mounted: 'onMounted'}
     }
 }
 

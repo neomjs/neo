@@ -2,20 +2,28 @@
  * @module examples/worker/paperMusicBox/roll
  * @summary One byte per column of punched paper. The clock, comb, score editor and MIDI writer read the same holes.
  */
-export const columns = 24,
-    pitches = [60, 64, 67, 69, 72, 74, 76, 79],
-    pitchNames = ['C4', 'E4', 'G4', 'A4', 'C5', 'D5', 'E5', 'G5'],
-    bpm = 104,
+export const
+    columns      = 24,
+    pitches      = [60, 64, 67, 69, 72, 74, 76, 79],
+    pitchNames   = ['C4', 'E4', 'G4', 'A4', 'C5', 'D5', 'E5', 'G5'],
+    bpm          = 104,
     stepsPerTurn = 8;
 
-/** @summary The original four-bar waltz, including rests and simultaneous bass and treble notes. */
+/**
+ * @summary The original four-bar waltz, including rests and simultaneous bass and treble notes.
+ * @returns {Number[]}
+ */
 export function openingRoll() {
-    return [17, 0, 4, 64, 0, 32, 10, 0, 16, 8, 0, 4, 65, 0, 128, 64, 32, 0, 20, 8, 2, 17, 0, 4];
+    return [17, 0, 4, 64, 0, 32, 10, 0, 16, 8, 0, 4, 65, 0, 128, 64, 32, 0, 20, 8, 2, 17, 0, 4]
 }
 
-/** @param {Number} step Signed tooth number on a repeating strip. @returns {Number} Column on the paper. */
+/**
+ * @summary Wraps a signed tooth index onto a valid column index in `[0, columns - 1]`.
+ * @param {Number} step Signed tooth number on a repeating strip.
+ * @returns {Number} Column on the paper.
+ */
 export function columnAt(step) {
-    return ((step % columns) + columns) % columns;
+    return ((step % columns) + columns) % columns
 }
 
 /**
@@ -32,36 +40,54 @@ export function strikesBetween(roll, from, to) {
         first     = forward ? Math.floor(from) + 1 : Math.ceil(from) - 1,
         last      = forward ? Math.floor(to) : Math.ceil(to);
 
-    if (from === to || !Number.isSafeInteger(first) || !Number.isSafeInteger(last) || Math.abs(to - from) > columns)
-        return events;
+    if (from === to || !Number.isSafeInteger(first) || !Number.isSafeInteger(last) || Math.abs(to - from) > columns) {
+        return events
+    }
     for (let tooth = first; forward ? tooth <= last : tooth >= last; tooth += direction) {
         let column = columnAt(tooth),
             mask   = roll[column];
-        if (mask) events.push({column, mask, fraction: (tooth - from) / (to - from)});
+
+        if (mask) {
+            events.push({column, mask, fraction: (tooth - from) / (to - from)})
+        }
     }
-    return events;
+    return events
 }
 
-/** @param {Number[]} roll Twenty-four punched columns. @returns {String} Portable URL-safe score. */
+/**
+ * @summary Encodes a 24-column roll into a URL-safe base64 string.
+ * @param {Number[]} roll Twenty-four punched columns.
+ * @returns {String} Portable URL-safe score.
+ */
 export function encodeRoll(roll) {
     return btoa(String.fromCharCode(...roll))
         .replaceAll('+', '-')
-        .replaceAll('/', '_');
+        .replaceAll('/', '_')
 }
 
-/** @param {String|null} code Shared edition from the URL. @returns {Number[]} Independent, editable roll. */
+/**
+ * @summary Decodes a shared URL roll string or falls back to the opening waltz.
+ * @param {String|null} code Shared edition from the URL.
+ * @returns {Number[]} Independent, editable roll.
+ */
 export function decodeRoll(code) {
     return typeof code === 'string' && /^[A-Za-z0-9_-]{32}$/.test(code)
         ? Array.from(atob(code.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0))
-        : openingRoll();
+        : openingRoll()
 }
 
-/** @summary Encodes a nonnegative delta in MIDI's big-endian seven-bit groups.
- * @param {Number} ticks Time since the preceding event. */
+/**
+ * @summary Encodes a nonnegative delta in MIDI's big-endian seven-bit groups.
+ * @param {Number} ticks Time since the preceding event.
+ * @returns {Number[]}
+ */
 function delta(ticks) {
     let bytes = [ticks & 127];
-    while ((ticks = Math.floor(ticks / 128))) bytes.unshift((ticks & 127) | 128);
-    return bytes;
+
+    while ((ticks = Math.floor(ticks / 128))) {
+        bytes.unshift((ticks & 127) | 128)
+    }
+    return bytes
 }
 
 /**

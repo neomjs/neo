@@ -96,24 +96,31 @@ class DeskCanvas extends SharedCanvas {
      * @returns {Promise<Object|null>}
      */
     getDeskStats() {
-        return this.renderer?.getDeskStats({canvasId: this.getCanvasId(), windowId: this.windowId})
+        let me = this;
+
+        return me.renderer?.getDeskStats({canvasId: me.getCanvasId(), windowId: me.windowId})
     }
 
     /**
      * @summary Starts dragging or rotating this window's local optical element.
-     * @param {Object} data
+     * @param {Object} data Pointer down payload
      * @protected
      */
     onDeskMouseDown(data) {
         let me = this,
             pt = me.getPointerPosition(data),
-            el = me.localElement;
+            el = me.localElement,
+            hit;
 
-        if (!pt || !el) return;
+        if (!pt || !el) {
+            return
+        }
 
-        let hit = hitTestElement([el], pt.x, pt.y, el.id);
+        hit = hitTestElement([el], pt.x, pt.y, el.id);
 
-        if (!hit) return;
+        if (!hit) {
+            return
+        }
 
         me.dragState = {
             id     : el.id,
@@ -125,28 +132,33 @@ class DeskCanvas extends SharedCanvas {
 
     /**
      * @summary Continuously updates local element position or angle while dragging inside this window.
-     * @param {Object} data
+     * @param {Object} data Pointer move payload
      * @protected
      */
     onDeskMouseMove(data) {
         let me   = this,
             drag = me.dragState,
-            el   = me.localElement;
+            el   = me.localElement,
+            angle, pt, rect, x, y;
 
-        if (!drag || !el) return;
+        if (!drag || !el) {
+            return
+        }
 
-        let pt = me.getPointerPosition(data);
+        pt = me.getPointerPosition(data);
 
-        if (!pt) return;
+        if (!pt) {
+            return
+        }
 
         if (drag.part === 'rotate') {
-            let angle = Math.round((Math.atan2(pt.y - el.y, pt.x - el.x) * 180 / Math.PI) * 10) / 10;
+            angle = Math.round((Math.atan2(pt.y - el.y, pt.x - el.x) * 180 / Math.PI) * 10) / 10;
 
             me.fire('deskElementMutate', {patch: {angle}})
         } else {
-            let rect = me.canvasRect || {height: 320, width: 360},
-                x    = Math.round(Math.max(24, Math.min(rect.width  - 24, pt.x + drag.offsetX))),
-                y    = Math.round(Math.max(24, Math.min(rect.height - 24, pt.y + drag.offsetY)));
+            rect = me.canvasRect || {height: 320, width: 360};
+            x    = Math.round(Math.max(24, Math.min(rect.width  - 24, pt.x + drag.offsetX)));
+            y    = Math.round(Math.max(24, Math.min(rect.height - 24, pt.y + drag.offsetY)));
 
             me.fire('deskElementMutate', {localX: x, localY: y})
         }
@@ -202,7 +214,7 @@ class DeskCanvas extends SharedCanvas {
      * @param {Object|null} [pointerRect=rect]
      * @returns {Promise<void>}
      */
-    async updateSize(rect, pointerRect = rect) {
+    async updateSize(rect, pointerRect=rect) {
         let me = this;
 
         await super.updateSize(rect, pointerRect);

@@ -278,15 +278,15 @@ class BenchRenderer extends Base {
      */
     lastBlockFrames = 0
     /**
-     * @member {Object|null} lastTrace=null
-     * @protected
-     */
-    lastTrace = null
-    /**
      * @member {Number} lastFrameMs=0
      * @protected
      */
     lastFrameMs = 0
+    /**
+     * @member {Object|null} lastTrace=null
+     * @protected
+     */
+    lastTrace = null
     /**
      * @member {Number} rafId=0
      * @protected
@@ -331,10 +331,12 @@ class BenchRenderer extends Base {
      * @protected
      */
     afterSetTheme(value, oldValue) {
+        let me = this;
+
         super.afterSetTheme(value, oldValue);
 
-        if (this.context && this.canvas) {
-            this.renderFrame(performance.now())
+        if (me.context && me.canvas) {
+            me.renderFrame(performance.now())
         }
     }
 
@@ -345,14 +347,119 @@ class BenchRenderer extends Base {
      * @param {Number} data.duration Duration in ms
      */
     announceBlock({duration}) {
-        const
+        let me  = this,
             now = performance.now(),
             dur = Math.max(200, duration || 3000);
 
-        this.blockWindow     = {duration: dur, end: now + dur, frames: 0, start: now};
-        this.lastBlockFrames = 0;
-        Object.assign(this.clock, {end: now + dur, gap: 0, last: now});
-        this.startLoop()
+        me.set({
+            blockWindow    : {duration: dur, end: now + dur, frames: 0, start: now},
+            lastBlockFrames: 0
+        });
+        Object.assign(me.clock, {end: now + dur, gap: 0, last: now});
+        me.startLoop()
+    }
+
+    /**
+     * @summary Builds the flat vertex buffer for all optical elements, geodesic rings, and selection handles.
+     * @param {Object[]} activeElements
+     * @returns {Float32Array}
+     * @protected
+     */
+    buildShapeVertices(activeElements) {
+        let me      = this,
+            verts   = [],
+            selRing = [0.32, 0.90, 1.00, 0.98];
+
+        for (let el of activeElements) {
+            let selected = el.id === me.selectedId,
+                dim      = el.active === false ? 0.35 : 1.0;
+
+            if (el.kind === 'prism' || el.kind === 'lens') {
+                let poly    = el.kind === 'prism' ? getPrismVertices(el) : getLensPolygon(el),
+                    fillCol = [0.24, 0.74, 0.98, 0.14 * dim],
+                    rimCol  = selected ? selRing : [0.46, 0.88, 1.00, 0.88 * dim],
+                    cx      = 0,
+                    cy      = 0;
+
+                // Centroid fan fill
+                for (let p of poly) {
+                    cx += p.x;
+                    cy += p.y
+                }
+                cx /= poly.length;
+                cy /= poly.length;
+
+                for (let i = 0; i < poly.length; i++) {
+                    let p0 = poly[i],
+                        p1 = poly[(i + 1) % poly.length];
+
+                    verts.push(
+                        cx, cy, fillCol[0], fillCol[1], fillCol[2], fillCol[3],
+                        p0.x, p0.y, fillCol[0], fillCol[1], fillCol[2], fillCol[3],
+                        p1.x, p1.y, fillCol[0], fillCol[1], fillCol[2], fillCol[3]
+                    );
+                    me.pushRibbon({a: p0, b: p1, out: verts, rgba: rimCol, width: selected ? 3.4 : 2.2})
+                }
+            } else if (el.kind === 'mirror' || el.kind === 'splitter') {
+                let pts     = getMirrorGeometry(el).points,
+                    isSplit = el.kind === 'splitter',
+                    mainCol = selected
+                        ? selRing
+                        : isSplit
+                            ? [0.86, 0.52, 1.00, 0.90 * dim]
+                            : [0.88, 0.96, 1.00, 0.96 * dim],
+                    backCol = [0.24, 0.78, 1.00, 0.34 * dim];
+
+                for (let i = 0; i < pts.length - 1; i++) {
+                    me.pushRibbon({a: pts[i], b: pts[i + 1], out: verts, rgba: backCol, width: selected ? 5.6 : 4.4});
+                    me.pushRibbon({a: pts[i], b: pts[i + 1], out: verts, rgba: mainCol, width: selected ? 3.2 : 2.3})
+                }
+            } else if (el.kind === 'well') {
+                let R = el.size || 135;
+
+                // Concentric hyperbolic geodesic manifold rings (Mirzakhani compass aesthetic)
+                for (let ring = 5; ring >= 1; ring--) {
+                    let frac   = ring / 5,
+                        alpha  = (0.04 + (1 - frac) * 0.14) * dim,
+                        fill   = [0.16 + (1 - frac) * 0.32, 0.56 + (1 - frac) * 0.26, 0.96, alpha],
+                        stroke = selected && ring === 5
+                            ? selRing
+                            : [0.98 * (1 - frac) + 0.22 * frac, 0.78 * (1 - frac) + 0.84 * frac, 0.34 * (1 - frac) + 1.0 * frac, (0.28 + (1 - frac) * 0.45) * dim];
+
+                    me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: R * frac, rgba: fill, ring: false, segments: 40});
+                    me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: R * frac, rgba: stroke, ring: true, ringWidth: ring === 5 && selected ? 3.0 : 1.6, segments: 44})
+                }
+                me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: 6, rgba: [1.0, 0.86, 0.38, 0.98], ring: false, segments: 16})
+            } else if (el.kind === 'emitter') {
+                let rad  = (el.angle || 0) * Math.PI / 180,
+                    cos  = Math.cos(rad),
+                    sin  = Math.sin(rad),
+                    body = [0.16, 0.22, 0.34, 0.96],
+                    rim  = selected ? selRing : [1.0, 0.82, 0.32, 0.96],
+                    tip  = {x: el.x + cos * 20, y: el.y + sin * 20},
+                    back = {x: el.x - cos * 16, y: el.y - sin * 16};
+
+                me.pushRibbon({a: back, b: tip, out: verts, rgba: body, width: 22});
+                me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: 15, rgba: body, ring: false, segments: 24});
+                me.pushCircle({cx: el.x, cy: el.y, out: verts, radius: 15, rgba: rim, ring: true, ringWidth: selected ? 3.0 : 2.2, segments: 24});
+                me.pushCircle({cx: tip.x, cy: tip.y, out: verts, radius: 5.5, rgba: [1.0, 0.96, 0.82, 1.0], ring: false, segments: 16})
+            }
+
+            // Draw interactive rotation handle on the selected rotatable element
+            if (selected && el.kind !== 'well') {
+                let h = getRotateHandle(el);
+
+                me.pushRibbon({a: {x: el.x, y: el.y}, b: h, out: verts, rgba: [selRing[0], selRing[1], selRing[2], 0.45], width: 1.4});
+                me.pushCircle({cx: h.x, cy: h.y, out: verts, radius: 8.5, rgba: [0.06, 0.10, 0.18, 0.95], ring: false, segments: 20});
+                me.pushCircle({cx: h.x, cy: h.y, out: verts, radius: 8.5, rgba: selRing, ring: true, ringWidth: 2.5, segments: 20})
+            }
+        }
+
+        if (!me.shapeVertsBuf || me.shapeVertsBuf.length < verts.length) {
+            me.shapeVertsBuf = new Float32Array(Math.max(verts.length, 2048))
+        }
+        me.shapeVertsBuf.set(verts);
+        return me.shapeVertsBuf.subarray(0, verts.length)
     }
 
     /**
@@ -360,14 +467,16 @@ class BenchRenderer extends Base {
      * @param {Object} [data]
      */
     clearGraph(data) {
-        const me = this;
+        let me = this;
 
         me.stopLoop();
-        me.glPrograms      = null;
-        me.drawn           = false;
-        me.blockWindow     = null;
-        me.lastBlockFrames = 0;
-        me.shapeVertsBuf   = null;
+        me.set({
+            blockWindow    : null,
+            drawn          : false,
+            glPrograms     : null,
+            lastBlockFrames: 0,
+            shapeVertsBuf  : null
+        });
         Object.assign(me.clock, {end: 0, gap: 0, last: 0, text: null});
         me.resolveWaiters(false);
         super.clearGraph(data)
@@ -375,27 +484,27 @@ class BenchRenderer extends Base {
 
     /**
      * @summary Compiles and links a WebGL2 vertex + fragment shader pair.
-     * @param {WebGL2RenderingContext} gl
-     * @param {String} vsSrc
-     * @param {String} fsSrc
+     * @param {Object} data
+     * @param {String} data.fsSrc
+     * @param {WebGL2RenderingContext} data.gl
+     * @param {String} data.vsSrc
      * @returns {WebGLProgram}
      * @protected
      */
-    compileProgram(gl, vsSrc, fsSrc) {
-        const compile = (type, src) => {
-            const s = gl.createShader(type);
-            gl.shaderSource(s, src);
-            gl.compileShader(s);
-            if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-                throw new Error(`Shader compile failed: ${gl.getShaderInfoLog(s)}`)
-            }
-            return s
-        };
+    compileProgram({fsSrc, gl, vsSrc}) {
+        let compile = (type, src) => {
+                let s = gl.createShader(type);
 
-        const
-            vs   = compile(gl.VERTEX_SHADER, vsSrc),
-            fs   = compile(gl.FRAGMENT_SHADER, fsSrc),
-            prog = gl.createProgram();
+                gl.shaderSource(s, src);
+                gl.compileShader(s);
+                if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+                    throw new Error(`Shader compile failed: ${gl.getShaderInfoLog(s)}`)
+                }
+                return s
+            },
+            vs      = compile(gl.VERTEX_SHADER, vsSrc),
+            fs      = compile(gl.FRAGMENT_SHADER, fsSrc),
+            prog    = gl.createProgram();
 
         gl.attachShader(prog, vs);
         gl.attachShader(prog, fs);
@@ -418,8 +527,7 @@ class BenchRenderer extends Base {
      * @protected
      */
     computeBenchRect(width, height) {
-        const
-            pad    = Math.min(width, height) * 0.024,
+        let pad    = Math.min(width, height) * 0.024,
             availW = Math.max(1, width - pad * 2),
             availH = Math.max(1, height - pad * 2),
             scale  = Math.min(availW / BENCH_WIDTH, availH / BENCH_HEIGHT),
@@ -430,12 +538,45 @@ class BenchRenderer extends Base {
     }
 
     /**
+     * @summary Returns the live elements array with smooth Canvas-Worker-driven auto-sweep modulation applied
+     * to the primary optical element when `autoSweep` or `blockWindow` is active.
+     * @returns {Object[]}
+     * @protected
+     */
+    getAnimatedElements() {
+        let me        = this,
+            isBlocked = Boolean(me.blockWindow);
+
+        if (!me.autoSweep && !isBlocked) {
+            return me.elements
+        }
+
+        let amp       = isBlocked ? 14 : 6.5,
+            deltaDeg  = Math.sin(me.sweepPhase) * amp,
+            targetIdx = me.elements.findIndex(e => e.active !== false && (e.kind === 'prism' || e.kind === 'lens' || e.kind === 'well' || e.kind === 'mirror'));
+
+        if (targetIdx < 0) {
+            return me.elements
+        }
+
+        return me.elements.map((el, idx) => {
+            if (idx !== targetIdx) {
+                return el
+            }
+            if (el.kind === 'well') {
+                return {...el, y: el.y + Math.sin(me.sweepPhase) * (isBlocked ? 38 : 18)}
+            }
+            return {...el, angle: (el.angle || 0) + deltaDeg}
+        })
+    }
+
+    /**
      * @summary Returns the longest gap (ms) between App-Worker clock arrivals during the last announced block.
      * @returns {Number}
      * @protected
      */
     getClockGap() {
-        const {end, gap, last} = this.clock;
+        let {end, gap, last} = this.clock;
         return Math.round(last && last < end ? Math.max(gap, Math.min(performance.now(), end) - last) : gap)
     }
 
@@ -444,7 +585,7 @@ class BenchRenderer extends Base {
      * @returns {Object}
      */
     getStats() {
-        const me = this;
+        let me = this;
 
         return {
             autoSweep  : me.autoSweep,
@@ -458,24 +599,11 @@ class BenchRenderer extends Base {
     }
 
     /**
-     * @summary Compiles WebGL2 programs and starts the render loop once `Base#waitForCanvas` acquires the context.
-     * @protected
-     */
-    onGraphMounted() {
-        const me = this;
-
-        me.initGlResources();
-        me.traceDirty = true;
-        me.startLoop()
-    }
-
-    /**
      * @summary Allocates WebGL2 shader programs and reusable GPU buffers on the active context.
      * @protected
      */
     initGlResources() {
-        const
-            me = this,
+        let me = this,
             gl = me.context;
 
         if (!gl) {
@@ -483,8 +611,7 @@ class BenchRenderer extends Base {
         }
 
         // 1. Background fullscreen quad
-        const
-            bgProg = me.compileProgram(gl, BG_SHADERS.vertex, BG_SHADERS.fragment),
+        let bgProg = me.compileProgram({fsSrc: BG_SHADERS.fragment, gl, vsSrc: BG_SHADERS.vertex}),
             bgVao  = gl.createVertexArray(),
             bgBuf  = gl.createBuffer();
 
@@ -495,8 +622,7 @@ class BenchRenderer extends Base {
         gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
         // 2. Instanced glowing beam quads
-        const
-            beamProg        = me.compileProgram(gl, BEAM_SHADERS.vertex, BEAM_SHADERS.fragment),
+        let beamProg        = me.compileProgram({fsSrc: BEAM_SHADERS.fragment, gl, vsSrc: BEAM_SHADERS.vertex}),
             beamVao         = gl.createVertexArray(),
             beamCornerBuf   = gl.createBuffer(),
             beamInstanceBuf = gl.createBuffer();
@@ -516,8 +642,7 @@ class BenchRenderer extends Base {
         gl.vertexAttribDivisor(2, 1);
 
         // 3. Flat-shaded optical elements & handles
-        const
-            shapeProg = me.compileProgram(gl, SHAPE_SHADERS.vertex, SHAPE_SHADERS.fragment),
+        let shapeProg = me.compileProgram({fsSrc: SHAPE_SHADERS.fragment, gl, vsSrc: SHAPE_SHADERS.vertex}),
             shapeVao  = gl.createVertexArray(),
             shapeBuf  = gl.createBuffer();
 
@@ -558,24 +683,15 @@ class BenchRenderer extends Base {
     }
 
     /**
-     * @summary Resizes the WebGL2 drawing buffer at full device pixel ratio and repaints immediately.
-     * @param {Object} size
+     * @summary Compiles WebGL2 programs and starts the render loop once `Base#waitForCanvas` acquires the context.
+     * @protected
      */
-    updateSize(size) {
-        const
-            me     = this,
-            canvas = me.canvas,
-            dpr    = Math.min(2, size.devicePixelRatio || 1);
+    onGraphMounted() {
+        let me = this;
 
-        me.canvasSize = size;
-
-        if (!canvas || !size.width || !size.height) {
-            return
-        }
-
-        canvas.width  = Math.max(1, Math.round(size.width * dpr));
-        canvas.height = Math.max(1, Math.round(size.height * dpr));
-        me.renderFrame(performance.now())
+        me.initGlResources();
+        me.traceDirty = true;
+        me.startLoop()
     }
 
     /**
@@ -586,17 +702,51 @@ class BenchRenderer extends Base {
     }
 
     /**
-     * @summary Appends a ribbon stroke (as two triangles) to a vertex buffer `[x, y, r, g, b, a]`.
-     * @param {Number[]} out
-     * @param {{x: Number, y: Number}} a
-     * @param {{x: Number, y: Number}} b
-     * @param {Number} width
-     * @param {Number[]} rgba
+     * @summary Appends a regular filled circle fan or ring to the flat-shaded vertex array.
+     * @param {Object} data
+     * @param {Number} data.cx
+     * @param {Number} data.cy
+     * @param {Number[]} data.out
+     * @param {Number} data.radius
+     * @param {Number[]} data.rgba
+     * @param {Boolean} [data.ring=false]
+     * @param {Number} [data.ringWidth=2]
+     * @param {Number} data.segments
      * @protected
      */
-    pushRibbon(out, a, b, width, rgba) {
-        const
-            dx             = b.x - a.x,
+    pushCircle({cx, cy, out, radius, rgba, ring=false, ringWidth=2, segments}) {
+        let [r, g, b, a] = rgba;
+
+        for (let i = 0; i < segments; i++) {
+            let a0 = (i / segments) * Math.PI * 2,
+                a1 = ((i + 1) / segments) * Math.PI * 2,
+                p0 = {x: cx + Math.cos(a0) * radius, y: cy + Math.sin(a0) * radius},
+                p1 = {x: cx + Math.cos(a1) * radius, y: cy + Math.sin(a1) * radius};
+
+            if (ring) {
+                this.pushRibbon({a: p0, b: p1, out, rgba, width: ringWidth})
+            } else {
+                out.push(
+                    cx, cy, r, g, b, a,
+                    p0.x, p0.y, r, g, b, a,
+                    p1.x, p1.y, r, g, b, a
+                )
+            }
+        }
+    }
+
+    /**
+     * @summary Appends a ribbon stroke (as two triangles) to a vertex buffer `[x, y, r, g, b, a]`.
+     * @param {Object} data
+     * @param {{x: Number, y: Number}} data.a
+     * @param {{x: Number, y: Number}} data.b
+     * @param {Number[]} data.out
+     * @param {Number[]} data.rgba
+     * @param {Number} data.width
+     * @protected
+     */
+    pushRibbon({a, b, out, rgba, width}) {
+        let dx             = b.x - a.x,
             dy             = b.y - a.y,
             len            = Math.hypot(dx, dy) || 1,
             nx             = (-dy / len) * (width * 0.5),
@@ -614,186 +764,13 @@ class BenchRenderer extends Base {
     }
 
     /**
-     * @summary Appends a regular filled circle fan or ring to the flat-shaded vertex array.
-     * @param {Number[]} out
-     * @param {Number} cx
-     * @param {Number} cy
-     * @param {Number} radius
-     * @param {Number} segments
-     * @param {Number[]} rgba
-     * @param {Boolean} [ring=false]
-     * @param {Number} [ringWidth=2]
-     * @protected
-     */
-    pushCircle(out, cx, cy, radius, segments, rgba, ring = false, ringWidth = 2) {
-        const [r, g, b, a] = rgba;
-
-        for (let i = 0; i < segments; i++) {
-            const
-                a0 = (i / segments) * Math.PI * 2,
-                a1 = ((i + 1) / segments) * Math.PI * 2,
-                p0 = {x: cx + Math.cos(a0) * radius, y: cy + Math.sin(a0) * radius},
-                p1 = {x: cx + Math.cos(a1) * radius, y: cy + Math.sin(a1) * radius};
-
-            if (ring) {
-                this.pushRibbon(out, p0, p1, ringWidth, rgba)
-            } else {
-                out.push(
-                    cx, cy, r, g, b, a,
-                    p0.x, p0.y, r, g, b, a,
-                    p1.x, p1.y, r, g, b, a
-                )
-            }
-        }
-    }
-
-    /**
-     * @summary Builds the flat vertex buffer for all optical elements, geodesic rings, and selection handles.
-     * @param {Object[]} activeElements
-     * @returns {Float32Array}
-     * @protected
-     */
-    buildShapeVertices(activeElements) {
-        const
-            me      = this,
-            verts   = [],
-            selRing = [0.32, 0.90, 1.00, 0.98];
-
-        for (const el of activeElements) {
-            const
-                selected = el.id === me.selectedId,
-                dim      = el.active === false ? 0.35 : 1.0;
-
-            if (el.kind === 'prism' || el.kind === 'lens') {
-                const
-                    poly    = el.kind === 'prism' ? getPrismVertices(el) : getLensPolygon(el),
-                    fillCol = [0.24, 0.74, 0.98, 0.14 * dim],
-                    rimCol  = selected ? selRing : [0.46, 0.88, 1.00, 0.88 * dim];
-
-                // Centroid fan fill
-                let cx = 0, cy = 0;
-                for (const p of poly) { cx += p.x; cy += p.y }
-                cx /= poly.length;
-                cy /= poly.length;
-
-                for (let i = 0; i < poly.length; i++) {
-                    const p0 = poly[i], p1 = poly[(i + 1) % poly.length];
-                    verts.push(
-                        cx, cy, fillCol[0], fillCol[1], fillCol[2], fillCol[3],
-                        p0.x, p0.y, fillCol[0], fillCol[1], fillCol[2], fillCol[3],
-                        p1.x, p1.y, fillCol[0], fillCol[1], fillCol[2], fillCol[3]
-                    );
-                    me.pushRibbon(verts, p0, p1, selected ? 3.4 : 2.2, rimCol)
-                }
-            } else if (el.kind === 'mirror' || el.kind === 'splitter') {
-                const
-                    pts     = getMirrorGeometry(el).points,
-                    isSplit = el.kind === 'splitter',
-                    mainCol = selected
-                        ? selRing
-                        : isSplit
-                            ? [0.86, 0.52, 1.00, 0.90 * dim]
-                            : [0.88, 0.96, 1.00, 0.96 * dim],
-                    backCol = [0.24, 0.78, 1.00, 0.34 * dim];
-
-                for (let i = 0; i < pts.length - 1; i++) {
-                    me.pushRibbon(verts, pts[i], pts[i + 1], selected ? 5.6 : 4.4, backCol);
-                    me.pushRibbon(verts, pts[i], pts[i + 1], selected ? 3.2 : 2.3, mainCol)
-                }
-            } else if (el.kind === 'well') {
-                const R = el.size || 135;
-                // Concentric hyperbolic geodesic manifold rings (Mirzakhani compass aesthetic)
-                for (let ring = 5; ring >= 1; ring--) {
-                    const
-                        frac  = ring / 5,
-                        alpha = (0.04 + (1 - frac) * 0.14) * dim,
-                        fill  = [0.16 + (1 - frac) * 0.32, 0.56 + (1 - frac) * 0.26, 0.96, alpha];
-
-                    me.pushCircle(verts, el.x, el.y, R * frac, 40, fill, false);
-
-                    const stroke = selected && ring === 5
-                        ? selRing
-                        : [0.98 * (1 - frac) + 0.22 * frac, 0.78 * (1 - frac) + 0.84 * frac, 0.34 * (1 - frac) + 1.0 * frac, (0.28 + (1 - frac) * 0.45) * dim];
-
-                    me.pushCircle(verts, el.x, el.y, R * frac, 44, stroke, true, ring === 5 && selected ? 3.0 : 1.6)
-                }
-                me.pushCircle(verts, el.x, el.y, 6, 16, [1.0, 0.86, 0.38, 0.98], false)
-            } else if (el.kind === 'emitter') {
-                const
-                    rad  = (el.angle || 0) * Math.PI / 180,
-                    cos  = Math.cos(rad),
-                    sin  = Math.sin(rad),
-                    body = [0.16, 0.22, 0.34, 0.96],
-                    rim  = selected ? selRing : [1.0, 0.82, 0.32, 0.96],
-                    tip  = {x: el.x + cos * 20, y: el.y + sin * 20},
-                    back = {x: el.x - cos * 16, y: el.y - sin * 16};
-
-                me.pushRibbon(verts, back, tip, 22, body);
-                me.pushCircle(verts, el.x, el.y, 15, 24, body, false);
-                me.pushCircle(verts, el.x, el.y, 15, 24, rim, true, selected ? 3.0 : 2.2);
-                me.pushCircle(verts, tip.x, tip.y, 5.5, 16, [1.0, 0.96, 0.82, 1.0], false)
-            }
-
-            // Draw interactive rotation handle on the selected rotatable element
-            if (selected && el.kind !== 'well') {
-                const h = getRotateHandle(el);
-                me.pushRibbon(verts, {x: el.x, y: el.y}, h, 1.4, [selRing[0], selRing[1], selRing[2], 0.45]);
-                me.pushCircle(verts, h.x, h.y, 8.5, 20, [0.06, 0.10, 0.18, 0.95], false);
-                me.pushCircle(verts, h.x, h.y, 8.5, 20, selRing, true, 2.5)
-            }
-        }
-
-        if (!me.shapeVertsBuf || me.shapeVertsBuf.length < verts.length) {
-            me.shapeVertsBuf = new Float32Array(Math.max(verts.length, 2048))
-        }
-        me.shapeVertsBuf.set(verts);
-        return me.shapeVertsBuf.subarray(0, verts.length)
-    }
-
-    /**
-     * @summary Returns the live elements array with smooth Canvas-Worker-driven auto-sweep modulation applied
-     * to the primary optical element when `autoSweep` or `blockWindow` is active.
-     * @returns {Object[]}
-     * @protected
-     */
-    getAnimatedElements() {
-        const
-            me        = this,
-            isBlocked = Boolean(me.blockWindow);
-
-        if (!me.autoSweep && !isBlocked) {
-            return me.elements
-        }
-
-        const
-            amp       = isBlocked ? 14 : 6.5,
-            deltaDeg  = Math.sin(me.sweepPhase) * amp,
-            targetIdx = me.elements.findIndex(e => e.active !== false && (e.kind === 'prism' || e.kind === 'lens' || e.kind === 'well' || e.kind === 'mirror'));
-
-        if (targetIdx < 0) {
-            return me.elements
-        }
-
-        return me.elements.map((el, idx) => {
-            if (idx !== targetIdx) {
-                return el
-            }
-            if (el.kind === 'well') {
-                return {...el, y: el.y + Math.sin(me.sweepPhase) * (isBlocked ? 38 : 18)}
-            }
-            return {...el, angle: (el.angle || 0) + deltaDeg}
-        })
-    }
-
-    /**
      * @summary Paints one complete WebGL2 frame: breadboard grid, optical glass bodies, and additive spectral caustics.
      * @param {Number} now High-resolution timestamp
      * @param {Boolean} [isLoopTick=false] True only when called from the worker rAF loop (isolates block frame counts from resize/scene/theme repaints)
      * @protected
      */
-    renderFrame(now, isLoopTick = false) {
-        const
-            me     = this,
+    renderFrame(now, isLoopTick=false) {
+        let me     = this,
             gl     = me.context,
             canvas = me.canvas,
             progs  = me.glPrograms;
@@ -802,16 +779,16 @@ class BenchRenderer extends Base {
             return
         }
 
-        const dt = me.lastFrameMs ? Math.min(0.1, (now - me.lastFrameMs) / 1000) : 0.016;
+        let dt = me.lastFrameMs ? Math.min(0.1, (now - me.lastFrameMs) / 1000) : 0.016;
         me.lastFrameMs = now;
         if (dt > 0) {
-            const instFps = 1 / dt;
+            let instFps = 1 / dt;
             me.fps = me.fps ? me.fps * 0.88 + instFps * 0.12 : instFps
         }
 
         let blockRatio = 0;
         if (me.blockWindow) {
-            const elapsed = now - me.blockWindow.start;
+            let elapsed = now - me.blockWindow.start;
             if (elapsed >= me.blockWindow.duration) {
                 me.lastBlockFrames = me.blockWindow.frames;
                 me.blockWindow     = null
@@ -828,15 +805,14 @@ class BenchRenderer extends Base {
             me.traceDirty  = true
         }
 
-        const animated = me.getAnimatedElements();
+        let animated = me.getAnimatedElements();
 
         if (me.traceDirty || !me.lastTrace) {
             me.lastTrace  = traceBench(animated);
             me.traceDirty = false
         }
 
-        const
-            w         = canvas.width,
+        let w         = canvas.width,
             h         = canvas.height,
             benchRect = me.computeBenchRect(w, h),
             lightMode = me.theme === 'light' ? 1.0 : 0.0;
@@ -854,7 +830,7 @@ class BenchRenderer extends Base {
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
         // Pass 2: Optical glass bodies, mirrors, GRIN manifold rings, and handles
-        const shapeVerts = me.buildShapeVertices(animated);
+        let shapeVerts = me.buildShapeVertices(animated);
         if (shapeVerts.length > 0) {
             gl.enable(gl.BLEND);
             gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -868,7 +844,7 @@ class BenchRenderer extends Base {
         }
 
         // Pass 3: Additive glowing spectral beams & caustics
-        const {segments, segmentCount} = me.lastTrace;
+        let {segments, segmentCount} = me.lastTrace;
         if (segmentCount > 0) {
             gl.enable(gl.BLEND);
             gl.blendEquation(gl.FUNC_ADD);
@@ -899,9 +875,9 @@ class BenchRenderer extends Base {
      * @protected
      */
     resolveWaiters(value) {
-        const waiters = this.waiters;
+        let waiters = this.waiters;
         this.waiters = [];
-        for (const resolve of waiters) {
+        for (let resolve of waiters) {
             resolve(value)
         }
     }
@@ -919,9 +895,12 @@ class BenchRenderer extends Base {
      * @param {Boolean} data.enabled
      */
     setAutoSweep({enabled}) {
-        const me = this;
-        me.autoSweep  = Boolean(enabled);
-        me.traceDirty = true;
+        let me = this;
+
+        me.set({
+            autoSweep : Boolean(enabled),
+            traceDirty: true
+        });
 
         if (me.autoSweep) {
             me.startLoop()
@@ -936,8 +915,7 @@ class BenchRenderer extends Base {
      * @param {String} data.text
      */
     setClock({text}) {
-        const
-            {clock} = this,
+        let {clock} = this,
             now     = performance.now();
 
         if (clock.last && clock.last < clock.end) {
@@ -953,12 +931,14 @@ class BenchRenderer extends Base {
      * @param {Object[]} data.elements
      * @param {String|null} [data.selectedId=null]
      */
-    setScene({elements, selectedId = null}) {
-        const me = this;
+    setScene({elements, selectedId=null}) {
+        let me = this;
 
-        me.elements   = Array.isArray(elements) ? elements : [];
-        me.selectedId = selectedId;
-        me.traceDirty = true;
+        me.set({
+            elements  : Array.isArray(elements) ? elements : [],
+            selectedId,
+            traceDirty: true
+        });
 
         if (me.context && me.canvas) {
             me.renderFrame(performance.now())
@@ -970,7 +950,7 @@ class BenchRenderer extends Base {
      * @protected
      */
     startLoop() {
-        const me = this;
+        let me = this;
 
         if (me.running || !me.context) {
             return
@@ -978,7 +958,7 @@ class BenchRenderer extends Base {
 
         me.running = true;
 
-        const tick = now => {
+        let tick = now => {
             if (!me.running) {
                 return
             }
@@ -988,8 +968,10 @@ class BenchRenderer extends Base {
             if (me.autoSweep || me.blockWindow) {
                 me.rafId = hasRaf ? requestAnimationFrame(tick) : setTimeout(() => tick(performance.now()), 16)
             } else {
-                me.running = false;
-                me.rafId   = 0
+                me.set({
+                    rafId  : 0,
+                    running: false
+                })
             }
         };
 
@@ -1001,7 +983,7 @@ class BenchRenderer extends Base {
      * @protected
      */
     stopLoop() {
-        const me = this;
+        let me = this;
 
         me.running = false;
         if (me.rafId) {
@@ -1012,6 +994,26 @@ class BenchRenderer extends Base {
             }
             me.rafId = 0
         }
+    }
+
+    /**
+     * @summary Resizes the WebGL2 drawing buffer at full device pixel ratio and repaints immediately.
+     * @param {Object} size
+     */
+    updateSize(size) {
+        let me     = this,
+            canvas = me.canvas,
+            dpr    = Math.min(2, size.devicePixelRatio || 1);
+
+        me.canvasSize = size;
+
+        if (!canvas || !size.width || !size.height) {
+            return
+        }
+
+        canvas.width  = Math.max(1, Math.round(size.width * dpr));
+        canvas.height = Math.max(1, Math.round(size.height * dpr));
+        me.renderFrame(performance.now())
     }
 
     /**
