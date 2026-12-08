@@ -101,26 +101,25 @@ class Chip extends ComboBox {
      * @returns {Boolean}
      */
     get isDirty() {
-        let me       = this,
-            original = me.originalConfig.value,
-            values   = original === null || original === undefined
+        let me         = this,
+            original   = me.originalConfig.value,
+            values     = original === null || original === undefined
                 ? []
                 : Array.isArray(original) ? original : [original],
-            source   = me.store?.allItems || me.store;
+            source     = me.store?.allItems || me.store,
+            normalized = values.map(item => {
+                let record = me.resolveValueRecord(item, source);
 
-        const normalized = values.map(item => {
-            const record = me.resolveValueRecord(item, source);
+                if (record) {
+                    return record[me.valueField]
+                }
 
-            if (record) {
-                return record[me.valueField]
-            }
+                if (Neo.isObject(item)) {
+                    return item[me.valueField] ?? item[me.store?.getKeyProperty()]
+                }
 
-            if (Neo.isObject(item)) {
-                return item[me.valueField] ?? item[me.store?.getKeyProperty()]
-            }
-
-            return item
-        });
+                return item
+            });
 
         return !Neo.isEqual(me.getSubmitValue(), normalized)
     }
@@ -191,19 +190,22 @@ class Chip extends ComboBox {
     afterSetStore(value, oldValue) {
         super.afterSetStore(value, oldValue);
 
-        value?.on('mutate', this.onValueStoreMutate, this);
+        let me = this,
+            keys;
 
-        if (this.valueList) {
-            this.valueList.store = value;
+        value?.on('mutate', me.onValueStoreMutate, me);
+
+        if (me.valueList) {
+            me.valueList.store = value;
         }
 
-        if (oldValue && this.storeReplacementKeys) {
-            const keys = this.storeReplacementKeys;
+        if (oldValue && me.storeReplacementKeys) {
+            keys = me.storeReplacementKeys;
 
-            this.storeReplacementKeys = null;
-            this.value = keys
+            me.storeReplacementKeys = null;
+            me.value = keys
         } else {
-            this.syncValueList()
+            me.syncValueList()
         }
     }
 
@@ -331,16 +333,16 @@ class Chip extends ComboBox {
             return []
         }
 
-        const
-            source  = store.allItems || store,
+        let source  = store.allItems || store,
             seen    = new Set(),
-            records = [];
+            records = [],
+            key, record;
 
         values.forEach(item => {
-            const record = me.resolveValueRecord(item, source);
+            record = me.resolveValueRecord(item, source);
 
             if (record) {
-                const key = store.getKey(record);
+                key = store.getKey(record);
 
                 if (!seen.has(key)) {
                     seen.add(key);
@@ -357,7 +359,7 @@ class Chip extends ComboBox {
      * @returns {Neo.list.Base}
      */
     createPickerComponent() {
-        const list = super.createPickerComponent();
+        let list = super.createPickerComponent();
 
         list.getVdomRoot()['aria-multiselectable'] = true;
         this.syncPickerSelection(this.value);
@@ -368,6 +370,7 @@ class Chip extends ComboBox {
     /**
      * @summary Detaches from the store and destroys the chip projection. The store itself is ComboBox's to destroy,
      * and only when the field built it: a store the field was handed outlives it.
+     * @param {...*} args
      */
     destroy(...args) {
         let me          = this,
@@ -413,16 +416,6 @@ class Chip extends ComboBox {
     }
 
     /**
-     * @summary Returns the Store keys backing the selected-value projection.
-     * @param {Object[]} value=this.value
-     * @param {Neo.data.Store|null} store=this.store
-     * @returns {Array}
-     */
-    getValueKeys(value=this.value, store=this.store) {
-        return store ? (value || []).map(record => store.getKey(record)) : []
-    }
-
-    /**
      * @summary Submits one value-field entry per selected record.
      * @returns {Array}
      */
@@ -430,6 +423,16 @@ class Chip extends ComboBox {
         let me = this;
 
         return (me.value || []).map(record => record[me.valueField])
+    }
+
+    /**
+     * @summary Returns the Store keys backing the selected-value projection.
+     * @param {Object[]} value=this.value
+     * @param {Neo.data.Store|null} store=this.store
+     * @returns {Array}
+     */
+    getValueKeys(value=this.value, store=this.store) {
+        return store ? (value || []).map(record => store.getKey(record)) : []
     }
 
     /**
@@ -499,7 +502,7 @@ class Chip extends ComboBox {
                     return item
                 }
 
-                const key = typeof item === 'string' ? list.getItemRecordId(item) : item;
+                let key = typeof item === 'string' ? list.getItemRecordId(item) : item;
 
                 return source.get(key)
             }).filter(Boolean),
@@ -534,18 +537,19 @@ class Chip extends ComboBox {
      */
     onStoreLoad(data) {
         let me      = this,
-            pending = me.preStoreLoadValue;
+            pending = me.preStoreLoadValue,
+            token;
 
         if (pending !== null && !data?.isLoading) {
-            const token = {};
+            token = {};
 
-            me.preStoreLoadValue   = null;
+            me.preStoreLoadValue    = null;
             me.storeLoadReplayToken = token;
 
             me.trap(Promise.resolve()).then(() => {
                 if (me.storeLoadReplayToken === token) {
-                    me.storeLoadReplayToken = null;
-                    me._value               = undefined;
+                    me.storeLoadReplayToken    = null;
+                    me._value                  = undefined;
                     me.resolvingStoreLoadValue = true;
 
                     try {
@@ -565,8 +569,10 @@ class Chip extends ComboBox {
      * @protected
      */
     onValueRemove({value}) {
-        if (!this.disabled && !this.readOnly) {
-            this.value = (this.value || []).filter(record => this.store.getKey(record) !== value)
+        let me = this;
+
+        if (!me.disabled && !me.readOnly) {
+            me.value = (me.value || []).filter(record => me.store.getKey(record) !== value)
         }
     }
 
@@ -589,16 +595,29 @@ class Chip extends ComboBox {
     }
 
     /**
+     * @summary Resets to an array value; `null` means an empty selection.
+     * @param {Array|Number|Object|String|null} value=[]
+     */
+    reset(value=[]) {
+        super.reset(value === null ? [] : value)
+    }
+
+    /**
      * @summary Resolves one accepted value input through the Store's canonical key domain first.
      * @param {*} item
-     * @param {Neo.collection.Base|Neo.data.Store} [source=this.store.allItems||this.store]
+     * @param {Neo.collection.Base|Neo.data.Store} [source]
      * @returns {Neo.data.Model|null}
      * @protected
      */
-    resolveValueRecord(item, source=this.store?.allItems || this.store) {
-        let me          = this,
-            {store}     = me,
-            keyProperty = store?.getKeyProperty(),
+    resolveValueRecord(item, source) {
+        let me      = this,
+            {store} = me;
+
+        if (source === undefined) {
+            source = store?.allItems || store
+        }
+
+        let keyProperty = store?.getKeyProperty(),
             isFullShape = Neo.isRecord(item) || Neo.isObject(item),
             lookup      = isFullShape ? store?.getKey(item) : item,
             items       = source?.items || [],
@@ -632,20 +651,12 @@ class Chip extends ComboBox {
     }
 
     /**
-     * @summary Resets to an array value; `null` means an empty selection.
-     * @param {Array|Number|Object|String|null} value=[]
-     */
-    reset(value=[]) {
-        super.reset(value === null ? [] : value)
-    }
-
-    /**
      * @summary Aligns the picker model to the exact field value without creating a feedback event.
      * @param {Object[]} value=this.value
      * @protected
      */
     syncPickerSelection(value=this.value) {
-        const model = this.list?.selectionModel;
+        let model = this.list?.selectionModel;
 
         if (model) {
             model.suspendEvents = true;
@@ -665,7 +676,9 @@ class Chip extends ComboBox {
      * @protected
      */
     syncValueList(value=this.value) {
-        this.valueList && (this.valueList.selectedKeys = this.getValueKeys(value))
+        let me = this;
+
+        me.valueList && (me.valueList.selectedKeys = me.getValueKeys(value))
     }
 
     /**
@@ -673,7 +686,9 @@ class Chip extends ComboBox {
      * @protected
      */
     syncValueListRemovable() {
-        this.valueList && (this.valueList.removable = !this.disabled && !this.readOnly)
+        let me = this;
+
+        me.valueList && (me.valueList.removable = !me.disabled && !me.readOnly)
     }
 
     /**

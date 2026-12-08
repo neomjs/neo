@@ -4,10 +4,6 @@
     "compact-jsdoc-loss": ["Container.fieldDefaults_","Container.vdom"],
     "max-positional-params": ["Container.adjustTreeLeaves","Container.createItem"]
   },
-  "src/form/Fieldset.mjs": {
-    "class-summary-first": ["Fieldset"],
-    "compact-jsdoc-loss": ["Fieldset.iconClsChecked_","Fieldset.iconClsUnchecked_"]
-  },
   "src/form/field/Base.mjs": {
     "class-summary-first": ["Field"],
     "max-positional-params": ["Field.changeInputElKey","Field.doFireChangeEvent"],
@@ -22,12 +18,6 @@
     "max-positional-params": ["CheckBox.updateError"],
     "method-order": ["CheckBox.afterSetInputType","CheckBox.toJSON"],
     "no-method-const": ["CheckBox.getGroupItems","CheckBox.getGroupValue","CheckBox.validate"]
-  },
-  "src/form/field/Chip.mjs": {
-    "method-jsdoc": ["Chip.destroy"],
-    "method-order": ["Chip.getSubmitValue","Chip.reset"],
-    "no-method-const": ["Chip.afterSetStore","Chip.beforeSetValue","Chip.createPickerComponent","Chip.get isDirty","Chip.onListItemSelectionChange","Chip.onStoreLoad","Chip.syncPickerSelection"],
-    "prefer-me-alias": ["Chip.afterSetStore","Chip.onValueRemove","Chip.resolveValueRecord","Chip.syncValueList","Chip.syncValueListRemovable"]
   },
   "src/form/field/Color.mjs": {
     "class-summary-first": ["Color"],
@@ -46,16 +36,8 @@
   "src/form/field/Currency.mjs": {
     "class-summary-first": ["Currency"]
   },
-  "src/form/field/Date.mjs": {
-    "compact-jsdoc-loss": ["DateField.errorTextInvalidDate","DateField.triggers"],
-    "prefer-me-alias": ["DateField.getSubmitValue"]
-  },
   "src/form/field/Display.mjs": {
     "class-summary-first": ["Display"]
-  },
-  "src/form/field/Email.mjs": {
-    "class-summary-first": ["Email"],
-    "compact-jsdoc-loss": ["Email.errorTextValidEmail"]
   },
   "src/form/field/FileUpload.mjs": {
     "class-summary-first": ["FileUpload"],
@@ -92,23 +74,8 @@
     "no-method-const": ["Picker.afterSetTheme","Picker.applyParentTheme","Picker.createPicker","Picker.isInteractionPath","Picker.onPickerHiddenChange","Picker.syncPickerTheme"],
     "prefer-me-alias": ["Picker.afterSetMounted","Picker.afterSetTheme","Picker.applyParentTheme","Picker.onAppMouseDown","Picker.onKeyDownEnter"]
   },
-  "src/form/field/Range.mjs": {
-    "class-summary-first": ["Range"],
-    "method-order": ["Range.addValueToLabel"]
-  },
   "src/form/field/Search.mjs": {
     "class-summary-first": ["Search"]
-  },
-  "src/form/field/Select.mjs": {
-    "compact-jsdoc-loss": ["Select.errorTextMissing"],
-    "method-jsdoc": ["Select.afterSetValue","Select.destroy"],
-    "method-order": ["Select.afterSetCustomizable"],
-    "no-method-const": ["Select.beforeSetStore","Select.destroy","Select.ensureStableIds","Select.getOptionToken","Select.getSelectedRecord","Select.onInputValueChange","Select.refreshOptions","Select.syncLabelWidth","Select.updateError","Select.validate"],
-    "prefer-me-alias": ["Select.afterSetDisabled","Select.afterSetError","Select.afterSetHideLabel","Select.afterSetStore","Select.afterSetValue","Select.construct","Select.destroy","Select.refreshOptions","Select.syncLabel"]
-  },
-  "src/form/field/Switch.mjs": {
-    "class-summary-first": ["Switch"],
-    "compact-jsdoc-loss": ["Switch.baseCls"]
   },
   "src/form/field/Text.mjs": {
     "compact-jsdoc-loss": ["Text.labelIdSeparator_","Text.labelOptionalText_"],
@@ -118,16 +85,6 @@
     "no-method-const": ["Text.afterSetShowCharacterCount","Text.getInputElValue","Text.onInputValueChange","Text.syncCharacterCount"],
     "prefer-me-alias": ["Text.afterSetError","Text.afterSetMaxLength"]
   },
-  "src/form/field/TextArea.mjs": {
-    "class-summary-first": ["TextArea"],
-    "compact-jsdoc-loss": ["TextArea.wrapValues"],
-    "local-reactive-tag": ["TextArea.autoGrow_"]
-  },
-  "src/form/field/Time.mjs": {
-    "compact-jsdoc-loss": ["Time.triggers"],
-    "no-method-const": ["Time.createCollectionItems","Time.formatTime"],
-    "prefer-me-alias": ["Time.afterSetPickerIsMounted"]
-  },
   "src/form/field/Url.mjs": {
     "class-summary-first": ["Url"]
   },
@@ -135,33 +92,6 @@
     "class-summary-first": ["ZipCode"],
     "method-order": ["ZipCode.beforeSetCountryCode"],
     "no-private-methods": ["ZipCode.#detachCountryField"]
-  },
-  "src/form/field/chip/ValueList.mjs": {
-    "method-jsdoc": ["ValueList.destroy"],
-    "method-order": ["ValueList.afterSetRemovable","ValueList.afterSetStore","ValueList.destroy","ValueList.detachStore","ValueList.onChipCloseClick","ValueList.onChipRemove","ValueList.onStoreMutate"],
-    "no-method-const": ["ValueList.getItemId","ValueList.onChipCloseClick"],
-    "prefer-me-alias": ["ValueList.afterSetStore","ValueList.construct","ValueList.destroy","ValueList.detachStore","ValueList.getItemId"]
-  },
-  "src/form/field/fileUpload/Transport.mjs": {
-    "class-summary-first": ["Transport"],
-    "method-order": ["Transport.abort","Transport.checkDocumentStatus"]
-  },
-  "src/form/field/fileUpload/Xhr.mjs": {
-    "class-summary-first": ["Xhr"],
-    "method-order": ["Xhr.abort","Xhr.checkDocumentStatus"],
-    "no-method-const": ["Xhr.checkDocumentStatus","Xhr.deleteDocument","Xhr.getRequestHeaders","Xhr.resolveDocumentUrl","Xhr.upload"],
-    "prefer-me-alias": ["Xhr.checkDocumentStatus","Xhr.deleteDocument"]
-  },
-  "src/form/field/trigger/Base.mjs": {
-    "class-summary-first": ["Base"],
-    "compact-jsdoc-loss": ["Base.alignValues"],
-    "local-reactive-tag": ["Base.field_"]
-  },
-  "src/form/field/trigger/Clear.mjs": {
-    "class-summary-first": ["Clear"],
-    "compact-jsdoc-loss": ["Clear.iconCls"],
-    "method-jsdoc": ["Clear.destroy"],
-    "method-order": ["Clear.onConstructed"]
   },
   "src/form/field/trigger/CopyToClipboard.mjs": {
     "class-summary-first": ["CopyToClipboard"],
@@ -186,10 +116,6 @@
   "src/form/field/trigger/SpinUp.mjs": {
     "class-summary-first": ["SpinUp"],
     "compact-jsdoc-loss": ["SpinUp.iconCls"]
-  },
-  "src/form/field/trigger/SpinUpDown.mjs": {
-    "class-summary-first": ["SpinUpDown"],
-    "compact-jsdoc-loss": ["SpinUpDown.spinButtonDownIconCls","SpinUpDown.spinButtonUpIconCls"]
   },
   "src/form/field/trigger/Time.mjs": {
     "class-summary-first": ["Time"]
