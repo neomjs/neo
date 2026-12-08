@@ -81,9 +81,11 @@ class ViewportController extends Controller {
         let me = this;
 
         me.releaseControlsTheme?.();
-        me.releaseControlsTheme = null;
-        me.controlsView         = null;
-        me.controlsWindowId     = null;
+        me.set({
+            controlsView        : null,
+            controlsWindowId    : null,
+            releaseControlsTheme: null
+        });
 
         Neo.currentWorker.un({
             connect   : me.onAppConnect,
@@ -165,9 +167,11 @@ class ViewportController extends Controller {
 
         if (appName === 'GalleryControls' && windowId === me.controlsWindowId) {
             me.releaseControlsTheme?.();
-            me.releaseControlsTheme = null;
-            me.controlsView         = null;
-            me.controlsWindowId     = null;
+            me.set({
+                controlsView        : null,
+                controlsWindowId    : null,
+                releaseControlsTheme: null
+            });
             me.component.add(me.getReference('controls-panel'));
             me.getReference('maximise-button').hidden = false
         }

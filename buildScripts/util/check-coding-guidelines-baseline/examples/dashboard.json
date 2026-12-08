@@ -101,9 +101,6 @@
   "examples/dashboard/dock/ReloadablePane.mjs": {
     "prefer-me-alias": ["ReloadablePane.dockReload"]
   },
-  "examples/dashboard/glassHouse/ViewportController.mjs": {
-    "prefer-batch-set": ["ViewportController.initStudio"]
-  },
   "examples/dashboard/planning/Board.mjs": {
     "missing-config-jsdoc": ["PlanningBoard.ariaLabel","PlanningBoard.cardEditorConfig","PlanningBoard.cardItems","PlanningBoard.className","PlanningBoard.cls","PlanningBoard.columns","PlanningBoard.columnsResortable"]
   },

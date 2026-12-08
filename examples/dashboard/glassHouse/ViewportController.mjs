@@ -322,9 +322,11 @@ class ViewportController extends Component {
             projector: me.projector
         });
 
-        me.steps        = PossessionScenario.createDefaultSteps({idPrefix: 'gh-studio', rowCount: 2000, surfaceId: 'ops'});
-        me.stepIndex    = 0;
-        me.remountCount = 0;
+        me.set({
+            remountCount: 0,
+            stepIndex   : 0,
+            steps       : PossessionScenario.createDefaultSteps({idPrefix: 'gh-studio', rowCount: 2000, surfaceId: 'ops'})
+        });
 
         let editor = me.getPaneControl('stream', 'jsonl-editor');
         editor && (editor.value = DEFAULT_PATCH_JSONL);
