@@ -458,9 +458,10 @@ class Row extends Component {
             ariaColumnOffset   = gridContainer.getAriaColumnOffset(gridBody.region),
             ariaRow            = gridBody.isAriaLeadRegion,
             cache              = {ariaColumnOffset, cellSelectionModel, colspanField, columnPositions, editSession, editsCells, gridBody, gridContainer, highlightModifiedCells, selectionModel, store},
-            rowHeight          = me.getRowHeight(rowIndex) + 'px';
+            rowHeight;
 
         me.renderedPageOffset = gridBody.pageOffset;
+        rowHeight             = me.getRowHeight(rowIndex) + 'px';
 
         Object.assign(vdom, {
             data : {recordId, rowId: rowIndex},
