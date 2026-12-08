@@ -363,6 +363,17 @@
         padding  : 10px 12px;
     }
 
+    /* Establish a containing block so the fixed FloatingAction button stays staged inside its preview card */
+    .neo-kitchen-sink-fab-stage {
+        border       : 1px dashed var(--neo-kitchen-sink-card-border-color);
+        border-radius: var(--neo-kitchen-sink-card-border-radius);
+        contain      : layout;
+        min-height   : 108px;
+        position     : relative;
+        transform    : translateZ(0);
+        width        : 100%;
+    }
+
     .neo-kitchen-sink-empty {
         grid-column : 1 / -1;
         justify-self: center;
