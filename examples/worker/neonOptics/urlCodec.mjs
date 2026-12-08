@@ -19,7 +19,7 @@ const
  * @returns {Number}
  */
 function clampNumber(value, min, max, fallback) {
-    const n = Number(value);
+    let n = Number(value);
     return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback
 }
 
@@ -29,8 +29,7 @@ function clampNumber(value, min, max, fallback) {
  * @returns {String}
  */
 function toBase64Url(text) {
-    const
-        bytes = new TextEncoder().encode(text),
+    let bytes = new TextEncoder().encode(text),
         chars = Array.from(bytes, b => String.fromCharCode(b)).join('');
 
     return btoa(chars).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
@@ -42,8 +41,7 @@ function toBase64Url(text) {
  * @returns {String}
  */
 function fromBase64Url(encoded) {
-    const
-        padded = encoded.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(encoded.length / 4) * 4, '='),
+    let padded = encoded.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(encoded.length / 4) * 4, '='),
         binary = atob(padded),
         bytes  = Uint8Array.from(binary, ch => ch.charCodeAt(0));
 
@@ -55,8 +53,8 @@ function fromBase64Url(encoded) {
  * @param {{presetId: String, elements: Object[]}} state
  * @returns {String}
  */
-export function encodeBenchHash({presetId = 'custom', elements = []}) {
-    const compact = {
+export function encodeBenchHash({presetId='custom', elements=[]}) {
+    let compact = {
         p: String(presetId).slice(0, 40),
         e: elements.slice(0, 24).map(el => ({
             i : String(el.id || 'el').slice(0, 32),
@@ -84,27 +82,28 @@ export function encodeBenchHash({presetId = 'custom', elements = []}) {
 
 /**
  * @summary Decodes and validates a `#bench=...` hash string, returning `null` when absent or malformed.
- * @param {String} hash
+ * @param {String} [hash='']
  * @returns {{presetId: String, elements: Object[]}|null}
  */
-export function decodeBenchHash(hash = '') {
-    const raw = String(hash || '').replace(/^#/, '');
+export function decodeBenchHash(hash='') {
+    let raw = String(hash || '').replace(/^#/, '');
 
     if (!raw.startsWith(HASH_PREFIX)) {
         return null
     }
 
     try {
-        const parsed = JSON.parse(fromBase64Url(raw.slice(HASH_PREFIX.length)));
+        let parsed = JSON.parse(fromBase64Url(raw.slice(HASH_PREFIX.length)));
 
         if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.e) || parsed.e.length === 0) {
             return null
         }
 
-        const elements = [];
+        let elements = [];
 
         for (let idx = 0; idx < Math.min(24, parsed.e.length); idx++) {
-            const item = parsed.e[idx];
+            let item = parsed.e[idx];
+
             if (!item || !ALLOWED_KINDS.has(item.k)) {
                 continue
             }

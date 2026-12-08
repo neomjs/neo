@@ -6,6 +6,9 @@ const alternateSize = {height: 180, width: 380},
 
 /**
  * @summary Coordinates the armed hidden-tab resize, visible control, and window-scoped visibility tracking.
+ *
+ * Records ResizeObserver receipts with their apply-time and delivery-time visibility states.
+ *
  * @class Neo.examples.worker.hiddenResize.MainContainerController
  * @extends Neo.controller.Component
  */
@@ -50,32 +53,48 @@ class MainContainerController extends Controller {
     isHidden = false
 
     /**
+     * @summary Cleans up pending timers and window-scoped visibility listeners.
+     */
+    destroy() {
+        let me = this;
+
+        clearTimeout(me.armTimer);
+        me.armTimer = null;
+
+        Neo.apps[me.windowId]?.un('visibilitychange', me.onWindowVisibilityChange, me);
+        super.destroy()
+    }
+
+    /**
      * @summary Applies the next target size from the App Worker and records the visibility state at mutation time.
      * @param {'armed'|'visible'} mode
      * @protected
      */
     applyNextSize(mode) {
-        let me = this;
+        let me = this,
+            appliedWhileHidden, armButton, next, status, target;
 
         if (me.isDestroyed) {
             return
         }
 
-        const next               = me.currentSize.width === initialSize.width ? alternateSize : initialSize,
-              appliedWhileHidden = me.isHidden,
-              target             = me.getReference('resize-target'),
-              status             = me.getReference('status'),
-              armButton          = me.getReference('arm-resize');
+        next               = me.currentSize.width === initialSize.width ? alternateSize : initialSize;
+        appliedWhileHidden = me.isHidden;
+        target             = me.getReference('resize-target');
+        status             = me.getReference('status');
+        armButton          = me.getReference('arm-resize');
 
         // A reset may have been coalesced without a callback. This request now owns the next matching size.
-        me.ignoringResetSize = null;
-        me.currentSize       = {...next};
-        me.appliedRun        = {
-            appliedWhileHidden,
-            mode,
-            targetHeight: next.height,
-            targetWidth : next.width
-        };
+        me.set({
+            appliedRun: {
+                appliedWhileHidden,
+                mode,
+                targetHeight: next.height,
+                targetWidth : next.width
+            },
+            currentSize      : {...next},
+            ignoringResetSize: null
+        });
 
         target?.set({
             style: {height: `${next.height}px`, width: `${next.width}px`},
@@ -95,19 +114,6 @@ class MainContainerController extends Controller {
         if (armButton) {
             armButton.disabled = false
         }
-    }
-
-    /**
-     * @summary Cleans up pending timers and window-scoped visibility listeners.
-     */
-    destroy() {
-        let me = this;
-
-        clearTimeout(me.armTimer);
-        me.armTimer = null;
-
-        Neo.apps[me.windowId]?.un('visibilitychange', me.onWindowVisibilityChange, me);
-        super.destroy()
     }
 
     /**
@@ -159,17 +165,21 @@ class MainContainerController extends Controller {
             historyList  = me.getReference('history-list');
 
         clearTimeout(me.armTimer);
-        me.armTimer   = null;
-        me.appliedRun = null;
-        me.history    = [];
+        me.set({
+            appliedRun: null,
+            armTimer  : null,
+            history   : []
+        });
 
         if (armButton) {
             armButton.disabled = false
         }
 
         if (me.currentSize.width !== initialSize.width || me.currentSize.height !== initialSize.height) {
-            me.currentSize       = {...initialSize};
-            me.ignoringResetSize = {...initialSize};
+            me.set({
+                currentSize      : {...initialSize},
+                ignoringResetSize: {...initialSize}
+            });
 
             target?.set({
                 style: {height: `${initialSize.height}px`, width: `${initialSize.width}px`},
@@ -220,7 +230,8 @@ class MainContainerController extends Controller {
             return
         }
 
-        const run = me.appliedRun;
+        let run = me.appliedRun,
+            observedWhileHidden, outcome;
 
         if (!run) {
             if (summary && me.history.length === 0) {
@@ -233,11 +244,8 @@ class MainContainerController extends Controller {
             return
         }
 
-        me.appliedRun = null;
-
-        const observedWhileHidden = me.isHidden;
-
-        let outcome;
+        me.appliedRun       = null;
+        observedWhileHidden = me.isHidden;
 
         if (run.appliedWhileHidden && observedWhileHidden) {
             outcome = 'Delivered while hidden'
@@ -248,11 +256,11 @@ class MainContainerController extends Controller {
         }
 
         me.history.push({
-            appliedWhileHidden : run.appliedWhileHidden,
+            appliedWhileHidden: run.appliedWhileHidden,
             height,
             observedWhileHidden,
             outcome,
-            seq                : me.history.length + 1,
+            seq               : me.history.length + 1,
             width
         });
 
@@ -304,7 +312,7 @@ class MainContainerController extends Controller {
      * @protected
      */
     updateVisibilityReadout() {
-        const readout = this.getReference('visibility-readout');
+        let readout = this.getReference('visibility-readout');
 
         if (readout) {
             readout.text = `Window visibility: ${this.isHidden ? 'hidden' : 'visible'}`

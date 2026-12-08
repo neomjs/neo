@@ -1843,50 +1843,6 @@
     "missing-config-jsdoc": ["MainContainer.className","MainContainer.itemDefaults","MainContainer.items","MainContainer.layout","MainContainer.style"],
     "static-config-order": ["MainContainer.itemDefaults"]
   },
-  "examples/worker/canvas/PointsCanvas.mjs": {
-    "prefer-me-alias": ["PointsCanvas.announceBlock","PointsCanvas.getStats","PointsCanvas.setClock"]
-  },
-  "examples/worker/neonOptics/BenchCanvas.mjs": {
-    "prefer-me-alias": ["BenchCanvas.announceBlock","BenchCanvas.getStats","BenchCanvas.setClock"]
-  },
-  "examples/worker/neonOptics/DeskCanvas.mjs": {
-    "prefer-me-alias": ["DeskCanvas.getDeskStats"]
-  },
-  "examples/worker/neonOptics/DeskCoordinator.mjs": {
-    "max-positional-params": ["DeskCoordinator.nudgeVirtualOffset"],
-    "prefer-me-alias": ["DeskCoordinator.setWindowRole"]
-  },
-  "examples/worker/neonOptics/ElementsPane.mjs": {
-    "prefer-me-alias": ["ElementsPane.onDeleteClick"]
-  },
-  "examples/worker/neonOptics/Workspace.mjs": {
-    "max-positional-params": ["OpticsWorkspace.mutateElement","OpticsWorkspace.syncRenderers"]
-  },
-  "examples/worker/neonOptics/canvas/BenchRenderer.mjs": {
-    "max-positional-params": ["BenchRenderer.compileProgram","BenchRenderer.pushCircle","BenchRenderer.pushRibbon"],
-    "prefer-me-alias": ["BenchRenderer.afterSetTheme","BenchRenderer.announceBlock"]
-  },
-  "examples/worker/neonOptics/canvas/DeskRenderer.mjs": {
-    "max-positional-params": ["DeskRenderer.buildShapeVertices","DeskRenderer.compileProgram","DeskRenderer.pushCircle","DeskRenderer.pushReceiverGeometry","DeskRenderer.pushRibbon","DeskRenderer.waitForSurface"]
-  },
-  "examples/worker/paperMusicBox/Mechanism.mjs": {
-    "prefer-me-alias": ["Mechanism.onDomResize"]
-  },
-  "examples/worker/paperMusicBox/PunchStrip.mjs": {
-    "prefer-me-alias": ["PunchStrip.setBar"]
-  },
-  "examples/worker/task/MainContainer.mjs": {
-    "static-config-order": ["MainContainer.items"]
-  },
-  "examples/worker/task/MainContainerController.mjs": {
-    "prefer-me-alias": ["MainContainerController.onMounted"]
-  },
-  "examples/worker/threeShadows/CarvingDesk.mjs": {
-    "max-positional-params": ["CarvingDesk.button"]
-  },
-  "examples/worker/threeShadows/HuntDesk.mjs": {
-    "max-positional-params": ["HuntDesk.start","HuntDesk.turn"]
-  },
   "src/Main.mjs": {
     "max-positional-params": ["Main.#moveWindow","Main.#resizeWindow"],
     "no-private-methods": ["Main.#focusWindow","Main.#getNativeWindowRoute","Main.#getNativeWindowRouteDocument","Main.#invalidateNativeWindowEntry","Main.#moveWindow","Main.#publishWindowGeometry","Main.#resizeWindow","Main.#stageNativeWindowRoute"],

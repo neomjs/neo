@@ -8,6 +8,10 @@ import Viewport                from '../../../src/container/Viewport.mjs';
 
 /**
  * @summary Demonstrates ResizeObserver delivery in a hidden browser tab driven by HiddenTick.
+ *
+ * Mounts an observed resize target alongside a delivery history log so visitors can trigger armed
+ * hidden-tab resizes and immediate visible resizes.
+ *
  * @class Neo.examples.worker.hiddenResize.MainContainer
  * @extends Neo.container.Viewport
  */
@@ -20,6 +24,7 @@ class MainContainer extends Viewport {
         className: 'Neo.examples.worker.hiddenResize.MainContainer',
         /**
          * @member {String[]} cls=['neo-hidden-resize-example']
+         * @reactive
          */
         cls: ['neo-hidden-resize-example'],
         /**
@@ -29,6 +34,7 @@ class MainContainer extends Viewport {
         controller: MainContainerController,
         /**
          * @member {Object[]} items
+         * @reactive
          */
         items: [{
             module: Container,

@@ -1,5 +1,5 @@
-import {resolveStartTheme} from '../../../src/util/Theme.mjs';
 import OpticsViewport      from './Viewport.mjs';
+import {resolveStartTheme} from '../../../src/util/Theme.mjs';
 
 /**
  * @summary Boots Neon Optics in the requested `?theme=` (defaulting to Neo Dark for incandescent caustic contrast).

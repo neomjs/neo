@@ -44,6 +44,7 @@ class DeskWindow extends Container {
         deskRole_: 'prism',
         /**
          * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         * @reactive
          */
         layout: {ntype: 'vbox', align: 'stretch'}
     }
@@ -54,6 +55,103 @@ class DeskWindow extends Container {
      * @protected
      */
     spawnedCount = 0
+
+    /**
+     * @summary Unregisters this window from `DeskCoordinator` when destroyed.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        DeskCoordinator.unregisterWindow(this.windowId);
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Updates the HUD status, receiver spectral indicator strip, and whitebox capture attributes.
+     * @param {Object} data
+     * @protected
+     */
+    onCaptureUpdate({capture, role, sameOriginDetected, viewRect, windowCount}) {
+        let me = this;
+
+        if (me.isDestroyed) {
+            return
+        }
+
+        let status      = me.getReference('capture-status'),
+            bandStrip   = me.getReference('band-strip'),
+            offsetRow   = me.getReference('offset-row'),
+            offsetLabel = me.getReference('offset-label'),
+            lit         = false,
+            text;
+
+        if (role === 'receiver' && capture?.receiver) {
+            let rec = capture.receiver;
+
+            lit  = rec.capturedBands > 0;
+            text = lit
+                ? `${rec.capturedBands}/${SPECTRAL_BANDS.length} bands · ${rec.wavelengths[0]}–${rec.wavelengths[rec.wavelengths.length - 1]} nm`
+                : 'DARK — slide into rainbow';
+
+            if (bandStrip) {
+                bandStrip.hidden = false;
+                let nodes = bandStrip.vdom.cn || [];
+
+                for (let i = 0; i < nodes.length; i++) {
+                    let active = (rec.bands[i] || 0) > 0.01;
+
+                    nodes[i].cls = active ? ['neon-optics-band-pip', 'neon-optics-band-lit'] : ['neon-optics-band-pip']
+                }
+                bandStrip.update()
+            }
+        } else {
+            if (bandStrip) {
+                bandStrip.hidden = true
+            }
+
+            if (role === 'lamp') {
+                let returning = capture?.leftwardBeams || 0;
+
+                lit  = true;
+                text = returning > 0
+                    ? `${windowCount} windows · ${returning} return rays`
+                    : `${windowCount} desk window${windowCount === 1 ? '' : 's'} linked${sameOriginDetected ? ' (same origin)' : ''}`
+            } else {
+                let hits = capture?.beamsInWindow || 0;
+
+                lit  = hits > 0;
+                text = lit
+                    ? `CAUGHT BEAM · ${hits} rays`
+                    : 'DARK — drag into the beam'
+            }
+        }
+
+        if (status) {
+            status.text = text
+        }
+
+        if (offsetRow) {
+            let entry = DeskCoordinator.windows.get(me.windowId),
+                vo    = entry?.virtualOffset;
+
+            offsetRow.hidden = !sameOriginDetected;
+
+            if (offsetLabel && vo) {
+                offsetLabel.text = `Virtual offset: ${vo.x}, ${vo.y}`
+            }
+        }
+
+        me.vdom['data-desk-role']    = role;
+        me.vdom['data-desk-lit']     = String(lit);
+        me.vdom['data-desk-capture'] = JSON.stringify({
+            beamsInWindow: capture?.beamsInWindow || 0,
+            entryPoints  : capture?.entryPoints?.slice(0, 6) || [],
+            leftwardBeams: capture?.leftwardBeams || 0,
+            receiver     : capture?.receiver || null,
+            viewRect
+        });
+        me.toggleCls('neon-optics-desk-lit', lit);
+        me.update()
+    }
 
     /**
      * @summary Builds the role-specific slim instrument bar and full-bleed `DeskCanvas`, then registers with `DeskCoordinator`.
@@ -106,8 +204,7 @@ class DeskWindow extends Container {
                     handler: 'up.onRoleSwitchClick',
                     roleArg: r.id,
                     text   : r.label
-                })),
-                {
+                })), {
                     module : Button,
                     cls    : ['neon-optics-mini-btn'],
                     flex   : 'none',
@@ -119,8 +216,7 @@ class DeskWindow extends Container {
                     flex   : 'none',
                     handler: 'up.onRotateRightClick',
                     text   : '+5°'
-                }
-            ]
+                }]
         }
 
         me.add([{
@@ -258,101 +354,6 @@ class DeskWindow extends Container {
     }
 
     /**
-     * @summary Unregisters this window from `DeskCoordinator` when destroyed.
-     * @param {...*} args
-     */
-    destroy(...args) {
-        DeskCoordinator.unregisterWindow(this.windowId);
-        super.destroy(...args)
-    }
-
-    /**
-     * @summary Updates the HUD status, receiver spectral indicator strip, and whitebox capture attributes.
-     * @param {Object} data
-     * @protected
-     */
-    onCaptureUpdate({capture, role, sameOriginDetected, viewRect, windowCount}) {
-        let me = this;
-
-        if (me.isDestroyed) return;
-
-        let status      = me.getReference('capture-status'),
-            bandStrip   = me.getReference('band-strip'),
-            offsetRow   = me.getReference('offset-row'),
-            offsetLabel = me.getReference('offset-label'),
-            lit         = false,
-            text;
-
-        if (role === 'receiver' && capture?.receiver) {
-            let rec = capture.receiver;
-
-            lit  = rec.capturedBands > 0;
-            text = lit
-                ? `${rec.capturedBands}/${SPECTRAL_BANDS.length} bands · ${rec.wavelengths[0]}–${rec.wavelengths[rec.wavelengths.length - 1]} nm`
-                : 'DARK — slide into rainbow';
-
-            if (bandStrip) {
-                bandStrip.hidden = false;
-                let nodes = bandStrip.vdom.cn || [];
-
-                for (let i = 0; i < nodes.length; i++) {
-                    let active = (rec.bands[i] || 0) > 0.01;
-
-                    nodes[i].cls = active ? ['neon-optics-band-pip', 'neon-optics-band-lit'] : ['neon-optics-band-pip']
-                }
-                bandStrip.update()
-            }
-        } else {
-            if (bandStrip) {
-                bandStrip.hidden = true
-            }
-
-            if (role === 'lamp') {
-                let returning = capture?.leftwardBeams || 0;
-
-                lit  = true;
-                text = returning > 0
-                    ? `${windowCount} windows · ${returning} return rays`
-                    : `${windowCount} desk window${windowCount === 1 ? '' : 's'} linked${sameOriginDetected ? ' (same origin)' : ''}`
-            } else {
-                let hits = capture?.beamsInWindow || 0;
-
-                lit  = hits > 0;
-                text = lit
-                    ? `CAUGHT BEAM · ${hits} rays`
-                    : 'DARK — drag into the beam'
-            }
-        }
-
-        if (status) {
-            status.text = text
-        }
-
-        if (offsetRow) {
-            let entry = DeskCoordinator.windows.get(me.windowId),
-                vo    = entry?.virtualOffset;
-
-            offsetRow.hidden = !sameOriginDetected;
-
-            if (offsetLabel && vo) {
-                offsetLabel.text = `Virtual offset: ${vo.x}, ${vo.y}`
-            }
-        }
-
-        me.vdom['data-desk-role']    = role;
-        me.vdom['data-desk-lit']     = String(lit);
-        me.vdom['data-desk-capture'] = JSON.stringify({
-            beamsInWindow: capture?.beamsInWindow || 0,
-            entryPoints  : capture?.entryPoints?.slice(0, 6) || [],
-            leftwardBeams: capture?.leftwardBeams || 0,
-            receiver     : capture?.receiver || null,
-            viewRect
-        });
-        me.toggleCls('neon-optics-desk-lit', lit);
-        me.update()
-    }
-
-    /**
      * @summary Registers this window's canvas with `DeskCoordinator` once its `OffscreenCanvas` is admitted.
      * @param {Object|null} rect
      * @protected
@@ -361,7 +362,9 @@ class DeskWindow extends Container {
         let me     = this,
             canvas = me.getReference('desk-canvas');
 
-        if (!canvas || me.isDestroyed) return;
+        if (!canvas || me.isDestroyed) {
+            return
+        }
 
         if (rect) {
             canvas.canvasRect = rect
@@ -387,28 +390,28 @@ class DeskWindow extends Container {
      * @summary Nudges this window's virtual desktop offset downward (same-origin fallback such as Wayland).
      */
     onOffsetDownClick() {
-        DeskCoordinator.nudgeVirtualOffset(this.windowId, 0, 40)
+        DeskCoordinator.nudgeVirtualOffset({dx: 0, dy: 40, windowId: this.windowId})
     }
 
     /**
      * @summary Nudges this window's virtual desktop offset left (same-origin fallback such as Wayland).
      */
     onOffsetLeftClick() {
-        DeskCoordinator.nudgeVirtualOffset(this.windowId, -40, 0)
+        DeskCoordinator.nudgeVirtualOffset({dx: -40, dy: 0, windowId: this.windowId})
     }
 
     /**
      * @summary Nudges this window's virtual desktop offset right (same-origin fallback such as Wayland).
      */
     onOffsetRightClick() {
-        DeskCoordinator.nudgeVirtualOffset(this.windowId, 40, 0)
+        DeskCoordinator.nudgeVirtualOffset({dx: 40, dy: 0, windowId: this.windowId})
     }
 
     /**
      * @summary Nudges this window's virtual desktop offset upward (same-origin fallback such as Wayland).
      */
     onOffsetUpClick() {
-        DeskCoordinator.nudgeVirtualOffset(this.windowId, 0, -40)
+        DeskCoordinator.nudgeVirtualOffset({dx: 0, dy: -40, windowId: this.windowId})
     }
 
     /**
@@ -423,7 +426,9 @@ class DeskWindow extends Container {
             ctrlBar = me.getReference('desk-controls'),
             badge   = me.getReference('role-badge');
 
-        if (!roleDef) return;
+        if (!roleDef) {
+            return
+        }
 
         me.deskRole = next;
         if (badge) {

@@ -14,20 +14,30 @@ function label(button, enabled) {
 
 // The audio sink owns both ARIA attributes, including each newly mounted toggle's initial state.
 new MutationObserver(records => {
-    for (let record of records) for (let node of record.addedNodes) {
-        if (node.nodeType !== 1) continue;
-        let button = node.matches('[data-shadow-audio]') ? node : node.querySelector('[data-shadow-audio]');
-        if (button && !button.hasAttribute('aria-pressed')) label(button, !!instrument && instrument.id === button.id);
+    for (let record of records) {
+        for (let node of record.addedNodes) {
+            if (node.nodeType !== 1) {
+                continue
+            }
+            let button = node.matches('[data-shadow-audio]') ? node : node.querySelector('[data-shadow-audio]');
+            if (button && !button.hasAttribute('aria-pressed')) {
+                label(button, !!instrument && instrument.id === button.id)
+            }
+        }
     }
 }).observe(document.documentElement, {subtree: true, childList: true});
 
 function silence() {
-    if (!instrument) return;
+    if (!instrument) {
+        return
+    }
     let {audio, button, observer} = instrument;
     instrument = null;
     observer.disconnect();
     label(button, false);
-    if (audio.state !== 'closed') audio.close().catch(() => {});
+    if (audio.state !== 'closed') {
+        audio.close().catch(() => {})
+    }
 }
 
 /**
@@ -77,25 +87,37 @@ function strike({audio, master}, round) {
 
 function sync() {
     let active = instrument;
-    if (!active) return;
+    if (!active) {
+        return
+    }
     let button = document.getElementById(active.id);
-    if (!button || !button.isConnected) return silence();
+    if (!button || !button.isConnected) {
+        return silence()
+    }
     if (button !== active.button) {
         active.button = button;
-        label(button, true);
+        label(button, true)
     }
     let fit   = Number(button.dataset.fit),
         round = Number(button.dataset.round);
-    if (round > active.round) strike(active, round);
-    if (fit !== active.fit) resonate(active, fit);
-    active.fit = fit;
-    active.round = round;
+    if (round > active.round) {
+        strike(active, round)
+    }
+    if (fit !== active.fit) {
+        resonate(active, fit)
+    }
+    active.fit   = fit;
+    active.round = round
 }
 
-document.addEventListener('click', async (event) => {
+document.addEventListener('click', async event => {
     let button = event.target.closest?.('[data-shadow-audio]');
-    if (!button) return;
-    if (instrument) return silence();
+    if (!button) {
+        return
+    }
+    if (instrument) {
+        return silence()
+    }
     try {
         let audio    = new AudioContext(),
             master   = audio.createGain(),
@@ -122,7 +144,9 @@ document.addEventListener('click', async (event) => {
             active.notes.push({source, gain});
         }
         await audio.resume();
-        if (instrument !== active) return;
+        if (instrument !== active) {
+            return
+        }
         label(button, true);
         observer.observe(document.body, {
             subtree        : true,
@@ -138,6 +162,8 @@ document.addEventListener('click', async (event) => {
     }
 });
 document.addEventListener('visibilitychange', () => {
-    if (document.hidden) silence();
+    if (document.hidden) {
+        silence()
+    }
 });
 window.addEventListener('pagehide', silence);
