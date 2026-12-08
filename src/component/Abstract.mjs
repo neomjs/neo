@@ -986,25 +986,22 @@ class Abstract extends Base {
      * `Neo.localization.Catalog` when unattached), applying this component's `i18nOverrides` (Level 1)
      * and owning class `static i18n` defaults (Level 6). Opts this component into provider notifications.
      * @param {String} key               Message identifier
-     * @param {Object} [paramsOrOptions] Named `{param}` map or full resolution options object
-     * @param {Object} [options]         Additional resolution options when `paramsOrOptions` is a params map
+     * @param {Object} [paramsOrOptions] Named `{param}` map or full resolution options object (e.g. `{count, default, overrides, params}`)
      * @returns {String}
      */
-    t(key, paramsOrOptions, options) {
+    t(key, paramsOrOptions) {
         let me           = this,
             provider     = me.getLocaleProvider(),
-            resolvedOpts = options !== undefined
-                ? {...options, params: paramsOrOptions}
-                : (Neo.isObject(paramsOrOptions) && (
-                    Object.hasOwn(paramsOrOptions, 'params') ||
-                    Object.hasOwn(paramsOrOptions, 'default') ||
-                    Object.hasOwn(paramsOrOptions, 'override') ||
-                    Object.hasOwn(paramsOrOptions, 'overrides') ||
-                    Object.hasOwn(paramsOrOptions, 'ownerDefaults') ||
-                    Object.hasOwn(paramsOrOptions, 'fallback')
-                ))
-                    ? {...paramsOrOptions}
-                    : {params: paramsOrOptions ?? null},
+            resolvedOpts = Neo.isObject(paramsOrOptions) && (
+                Object.hasOwn(paramsOrOptions, 'params') ||
+                Object.hasOwn(paramsOrOptions, 'default') ||
+                Object.hasOwn(paramsOrOptions, 'override') ||
+                Object.hasOwn(paramsOrOptions, 'overrides') ||
+                Object.hasOwn(paramsOrOptions, 'ownerDefaults') ||
+                Object.hasOwn(paramsOrOptions, 'fallback')
+            )
+                ? {...paramsOrOptions}
+                : {params: paramsOrOptions ?? null},
             overrides    = me.i18nOverrides || resolvedOpts.overrides
                 ? {...me.i18nOverrides, ...resolvedOpts.overrides}
                 : null;

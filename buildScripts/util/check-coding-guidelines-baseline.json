@@ -1944,10 +1944,6 @@
   "examples/data/pipeline/StageList.mjs": {
     "no-method-const": ["StageList.createItemContent"]
   },
-  "examples/date/rangeSelector/MainContainer.mjs": {
-    "method-jsdoc": ["MainContainer.onConstructed","MainContainer.refreshLocale","MainContainer.refreshSummary"],
-    "no-method-const": ["MainContainer.onLanguageChange","MainContainer.onSelectionChange","MainContainer.refreshLocale","MainContainer.refreshSummary","MainContainer.toggleDirection"]
-  },
   "examples/date/selectorContainer/MainContainer.mjs": {
     "class-summary-first": ["MainContainer"],
     "compact-jsdoc-loss": ["MainContainer.createExampleComponent"],
@@ -3742,7 +3738,7 @@
   "src/component/Abstract.mjs": {
     "class-summary-first": ["Abstract"],
     "compact-jsdoc-loss": ["Abstract.mixins"],
-    "max-positional-params": ["Abstract.afterSetConfig","Abstract.t"],
+    "max-positional-params": ["Abstract.afterSetConfig"],
     "no-method-const": ["Abstract.afterSetMounted","Abstract.afterSetWindowId","Abstract.destroy","Abstract.set"],
     "prefer-me-alias": ["Abstract.destroy"]
   },
@@ -5110,9 +5106,6 @@
     "method-order": ["SwipeActions.checkPreview","SwipeActions.getBinding","SwipeActions.onPanCancel","SwipeActions.onPanEnd","SwipeActions.onPanMove"],
     "no-method-const": ["SwipeActions.commit","SwipeActions.destroy","SwipeActions.getBinding","SwipeActions.getBoundRecord","SwipeActions.onOwnerConstructed","SwipeActions.onPanEnd","SwipeActions.onPanStart"],
     "prefer-me-alias": ["SwipeActions.checkPreview","SwipeActions.clearPreview","SwipeActions.commit","SwipeActions.destroy","SwipeActions.getBoundRecord","SwipeActions.onOwnerConstructed","SwipeActions.onPanEnd","SwipeActions.onPanMove","SwipeActions.onPanStart"]
-  },
-  "src/localization/Provider.mjs": {
-    "max-positional-params": ["Provider.t"]
   },
   "src/main/DeltaUpdates.mjs": {
     "class-summary-first": ["DeltaUpdates"],

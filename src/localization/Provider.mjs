@@ -963,18 +963,13 @@ class Provider extends Base {
     }
 
     /**
-     * Convenience shorthand for translating `key` with optional parameters and resolution options.
+     * Convenience shorthand for translating `key` with optional parameters or resolution options.
      * @param {String} key               Message identifier
-     * @param {Object} [paramsOrOptions] Named `{param}` values (or options object when `options` is omitted and keys match option fields)
-     * @param {Object} [options]         Explicit resolution options (`count`, `default`, `overrides`, `owner`, `ownerDefaults`)
+     * @param {Object} [paramsOrOptions] Named `{param}` values, or a resolution options object (`{count, default, overrides, owner, ownerDefaults, params}`)
      * @returns {String}
      */
-    t(key, paramsOrOptions, options) {
+    t(key, paramsOrOptions) {
         let me = this;
-
-        if (options !== undefined) {
-            return me.format(key, {...options, params: paramsOrOptions})
-        }
 
         if (Neo.isObject(paramsOrOptions) && (
             Object.hasOwn(paramsOrOptions, 'params') ||
