@@ -1,16 +1,16 @@
 import {test, expect} from '../../fixtures.mjs';
 
 const statuses = ['discovery', 'proposal', 'negotiation', 'won'],
-    themes   = ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-light', 'neo-theme-dark', 'neo-theme-cyberpunk'],
-    money    = value => new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD', maximumFractionDigits: 0}).format(value),
-    asArray  = value => Array.isArray(value) ? value : value ? [value] : [];
+   	themes   = ['neo-theme-neo-light', 'neo-theme-neo-dark', 'neo-theme-light', 'neo-theme-dark', 'neo-theme-cyberpunk'],
+   	money    = value => new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD', maximumFractionDigits: 0}).format(value),
+   	asArray  = value => Array.isArray(value) ? value : value ? [value] : [];
 
 /** @summary Opens the real example and reads its public board projection through Neural Link. */
 async function open(page, neuralLink, theme='neo-theme-neo-dark') {
     await page.goto(`/examples/board/salesPipeline/index.html?theme=${theme}`);
     await expect(page.locator('.sales-pipeline-board .neo-board-card').first()).toBeVisible();
     const app   = await neuralLink.connectToApp('BoardSalesPipeline'),
-        board = asArray(await app.findInstances({className: 'Neo.board.Container'}, ['id']))[0];
+       	board = asArray(await app.findInstances({className: 'Neo.board.Container'}, ['id']))[0];
     expect(board?.id).toBeTruthy();
     const boardId = board.id;
     return {
@@ -34,10 +34,11 @@ async function expectTotals(view) {
 test.describe('Sales pipeline example', () => {
     test('keyboard advance and reset move Harbor and reconcile each stage total', async ({page, neuralLink}) => {
         await page.setViewportSize({width: 1440, height: 900});
-        const view   = await open(page, neuralLink), initial = await expectTotals(view),
-            proposal = await view.records('proposal'), negotiation = await view.records('negotiation'),
-            advance  = page.getByRole('button', {name: 'Advance Harbor Museum'}),
-            reset    = page.getByRole('button', {name: 'Reset', exact: true});
+       	const view   = await open(page, neuralLink), initial = await expectTotals(view),
+           	proposal = await view.records('proposal'), negotiation = await view.records('negotiation'),
+           	advance  = page.getByRole('button', {name: 'Advance Harbor Museum'}),
+           	reset    = page.getByRole('button', {name: 'Reset', exact: true});
+
         expect(initial).toEqual({discovery: 25000, proposal: 30000, negotiation: 34000, won: 36000});
         expect(proposal.find(record => record.id === 'harbor-museum')).toMatchObject({amount: 18000, status: 'proposal'});
         await expect(advance).toBeEnabled();
@@ -64,9 +65,9 @@ test.describe('Sales pipeline example', () => {
 
     test('pointer drag moves a deal and both stage totals', async ({page, neuralLink}) => {
         await page.setViewportSize({width: 1440, height: 900});
-        const view = await open(page, neuralLink), initial = await expectTotals(view),
-            from   = await view.card('harbor-museum').boundingBox(),
-            target = await view.column('negotiation').boundingBox();
+       	const view = await open(page, neuralLink), initial = await expectTotals(view),
+           	from   = await view.card('harbor-museum').boundingBox(),
+           	target = await view.column('negotiation').boundingBox();
         expect(from).toBeTruthy();
         expect(target).toBeTruthy();
         await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
