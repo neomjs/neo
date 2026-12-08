@@ -268,6 +268,56 @@ test('Escape and a click beside the links clear the selection, and Delete then r
     expect(await links(page)).toEqual(SEED)
 });
 
+test('the status line names the selected link, and returns to the hint when Escape, Delete or Reset clears it', async ({page}) => {
+    await openPlan(page);
+    const status = page.locator('.launch-status'),
+          hit    = id => page.locator(`[data-dependency-hit="string:${id}"]`),
+          select = async id => {
+              await clickLink(page, hit(id));
+              await expect(page.locator(`.neo-gantt-dependency-arrow[data-dependency-id="${id}"]`)).toHaveAttribute('data-selected', 'true')
+          };
+
+    await expect(status).toHaveAttribute('role', 'status');
+
+    // The two links from the video to the landing page share a name: the status line tells them apart by type, and
+    // keeps saying so once the pointer leaves the link
+    await select('video-landing-ss');
+    await page.mouse.move(1, 1);
+    await expect(status).toHaveText('Selected link: “Shoot the video” to “Build landing page”, start to start. Press Delete to remove it.');
+    await select('video-landing-ff');
+    await expect(status).toHaveText('Selected link: “Shoot the video” to “Build landing page”, finish to finish. Press Delete to remove it.');
+    await select('bugs-submit');
+    await expect(status).toHaveText('Selected link: “Fix the beta bugs” to “Submit to stores”, finish to start, with a 1-day lag. Press Delete to remove it.');
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-selected="true"]')).toHaveCount(0);
+    await expect(status).toContainText('Drag the dot at a task');
+
+    await select('bugs-submit');
+    await page.keyboard.press('Delete');
+    await expect(page.locator('[data-dependency-id="bugs-submit"]')).toHaveCount(0);
+    await expect(status).toContainText('Drag the dot at a task');
+
+    await page.getByRole('button', {name: 'Reset', exact: true}).click();
+    await expect.poll(() => links(page)).toEqual(SEED);
+    await select('video-landing-ss');
+    await page.getByRole('button', {name: 'Reset', exact: true}).click();
+    await expect(page.locator('[data-selected="true"]')).toHaveCount(0);
+    await expect(status).toContainText('Drag the dot at a task');
+
+    // A link added while another is selected is confirmed as before, and clearing the selection afterwards keeps
+    // the confirmation
+    await select('freeze-bugs');
+    await bar(page, 'press').focus();
+    await page.keyboard.press('l');
+    await bar(page, 'retro').focus();
+    await page.keyboard.press('l');
+    await expect(status).toHaveText('Linked “Brief the press” to “Retrospective”, finish to start.');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-selected="true"]')).toHaveCount(0);
+    await expect(status).toHaveText('Linked “Brief the press” to “Retrospective”, finish to start.')
+});
+
 test.describe('on a touch screen, without hover', () => {
     test.use({hasTouch: true, isMobile: true});
 
