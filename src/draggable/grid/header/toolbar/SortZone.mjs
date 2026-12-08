@@ -247,7 +247,7 @@ class SortZone extends BaseSortZone {
         if (dragUnit) {
             let [head] = config.vdom.cn;
 
-            head.style = {...head.style, left: 0, width: '100%'};
+            head.style = {...head.style, insetInlineStart: 0, width: '100%'};
 
             header = [
                 {cls: ['neo-grid-header-group-row'], style: {display: 'block'}, cn: [{cls: ['neo-grid-header-group-part'], cn: [head]}]},
