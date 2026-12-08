@@ -142,6 +142,7 @@
             {"name": "Neural Fabric (2.5D Projection)",                "parentId": "guides/advanced",                                     "id": "guides/advanced/NeuralFabric"},
             {"name": "Portal App",                                     "parentId": "guides/advanced",                                     "id": "guides/specificfeatures/PortalApp"},
     {"name": "Tutorials",                                              "parentId": null,                                 "isLeaf": false, "id": "Tutorials",  "collapsed": true},
+        {"name": "Build and Publish a Portfolio",                      "parentId": "Tutorials",                                           "id": "tutorials/Portfolio"},
         {"name": "Earthquakes",                                        "parentId": "Tutorials",                                           "id": "tutorials/Earthquakes"},
         {"name": "Build an Order-Review Desk",                         "parentId": "Tutorials",                                           "id": "tutorials/EnterpriseGrid"},
         {"name": "Todo List",                                          "parentId": "Tutorials",                                           "id": "tutorials/TodoList"},
