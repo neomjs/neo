@@ -15,6 +15,17 @@ import Paging         from '../../../../src/toolbar/Paging.mjs';
 import Card           from './Base.mjs';
 import Row            from './Row.mjs';
 
+/**
+ * @summary Builds a Kitchen Sink showcase card blueprint with optional lazy hydration.
+ * @param {String}      title
+ * @param {String}      purpose
+ * @param {String}      category
+ * @param {String}      docsClass
+ * @param {String|null} workbenchUrl
+ * @param {Object[]}    items
+ * @param {String}      [span='1x1']
+ * @returns {Object}
+ */
 function makeCard(title, purpose, category, docsClass, workbenchUrl, items, span = '1x1') {
     return {
         module: Card,

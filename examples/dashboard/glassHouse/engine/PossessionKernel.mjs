@@ -93,49 +93,50 @@ class PossessionKernel extends Base {
      *
      * Never swallows unexpected shapes silently; when `WriteGuard` denies an overlapping write, returns
      * `{ok: false, blocked: true, error, heldLocks}` as a genuine contention receipt.
-     * @param {String} writerKey
-     * @param {String} method
-     * @param {Object} [params={}]
+     * @param {Object} data
+     * @param {String} data.method
+     * @param {Object} [data.params={}]
+     * @param {String} data.writerKey
      * @returns {Promise<Object>}
      */
-    async executeRpc(writerKey, method, params={}) {
+    async executeRpc({method, params={}, writerKey}) {
         let me      = this,
             writer  = me.resolveWriter(writerKey),
             context = {agentId: writer.agentId, sessionId: writer.sessionId};
 
         try {
-            const result = await me.aiClient.handleRequest(method, params, context);
-            const entry  = {
-                blocked  : false,
-                heldLocks: me.getHeldLocks(),
-                kind     : 'rpc',
-                method,
-                ok       : true,
-                params,
-                result,
-                timestamp: Date.now(),
-                writer   : context,
-                writerKey
-            };
+            let result = await me.aiClient.handleRequest(method, params, context),
+                entry  = {
+                    blocked  : false,
+                    heldLocks: me.getHeldLocks(),
+                    kind     : 'rpc',
+                    method,
+                    ok       : true,
+                    params,
+                    result,
+                    timestamp: Date.now(),
+                    writer   : context,
+                    writerKey
+                };
 
             me.eventLog.push(entry);
             return entry
         } catch (error) {
-            const message = error?.message || String(error);
-            const blocked = message.includes('Write denied');
-            const entry   = {
-                blocked,
-                error    : message,
-                heldLocks: me.getHeldLocks(),
-                kind     : 'rpc',
-                method,
-                ok       : false,
-                params,
-                result   : null,
-                timestamp: Date.now(),
-                writer   : context,
-                writerKey
-            };
+            let message = error?.message || String(error),
+                blocked = message.includes('Write denied'),
+                entry   = {
+                    blocked,
+                    error    : message,
+                    heldLocks: me.getHeldLocks(),
+                    kind     : 'rpc',
+                    method,
+                    ok       : false,
+                    params,
+                    result   : null,
+                    timestamp: Date.now(),
+                    writer   : context,
+                    writerKey
+                };
 
             me.eventLog.push(entry);
             return entry
@@ -164,7 +165,7 @@ class PossessionKernel extends Base {
      * @returns {Promise<Object>}
      */
     async listTransactions(writerKey) {
-        const writer = this.resolveWriter(writerKey);
+        let writer = this.resolveWriter(writerKey);
         return this.aiClient.handleRequest('list_transactions', {}, {
             agentId  : writer.agentId,
             sessionId: writer.sessionId
@@ -177,7 +178,7 @@ class PossessionKernel extends Base {
      * @returns {Promise<Object>}
      */
     async redo(writerKey) {
-        return this.executeRpc(writerKey, 'redo', {})
+        return this.executeRpc({method: 'redo', params: {}, writerKey})
     }
 
     /**
@@ -228,7 +229,7 @@ class PossessionKernel extends Base {
      * @protected
      */
     resolveWriter(writerKey) {
-        const writer = this.writers?.[writerKey];
+        let writer = this.writers?.[writerKey];
 
         if (!writer) {
             throw new Error(`PossessionKernel: unknown writer '${writerKey}'`)
@@ -246,7 +247,7 @@ class PossessionKernel extends Base {
         let me      = this,
             results = [];
 
-        for (const step of steps) {
+        for (let step of steps) {
             results.push(await me.runStep(step))
         }
 
@@ -271,8 +272,11 @@ class PossessionKernel extends Base {
 
             case 'neural-link':
                 return {
-                    outcome: await me.runTransaction(step.writerKey, step.txName || step.id, step.ops || [], {
-                        releaseAfter: step.releaseAfter === true
+                    outcome: await me.runTransaction({
+                        name        : step.txName || step.id,
+                        ops         : step.ops || [],
+                        releaseAfter: step.releaseAfter === true,
+                        writerKey   : step.writerKey
                     }),
                     stepId : step.id,
                     summary: step.summary
@@ -280,7 +284,11 @@ class PossessionKernel extends Base {
 
             case 'collision':
                 return {
-                    outcome: await me.executeRpc(step.writerKey, step.method, step.params || {}),
+                    outcome: await me.executeRpc({
+                        method   : step.method,
+                        params   : step.params || {},
+                        writerKey: step.writerKey
+                    }),
                     stepId : step.id,
                     summary: step.summary
                 };
@@ -302,18 +310,19 @@ class PossessionKernel extends Base {
      *
      * Aborts the open transaction if any op fails; optionally retains the `WriteGuard` lease when
      * `releaseAfter` is `false` so downstream writers observe genuine subtree lock contention.
-     * @param {String} writerKey
-     * @param {String} name
-     * @param {Object[]} ops
-     * @param {Object} [options={}]
-     * @param {Boolean} [options.releaseAfter=false]
+     * @param {Object}   data
+     * @param {String}   data.name
+     * @param {Object[]} [data.ops=[]]
+     * @param {Boolean}  [data.releaseAfter=false]
+     * @param {String}   data.writerKey
      * @returns {Promise<Object>}
      */
-    async runTransaction(writerKey, name, ops=[], {releaseAfter=false}={}) {
+    async runTransaction({name, ops=[], releaseAfter=false, writerKey}) {
         let me         = this,
-            beginEntry = await me.executeRpc(writerKey, 'begin_transaction', {name}),
+            beginEntry = await me.executeRpc({method: 'begin_transaction', params: {name}, writerKey}),
             opEntries  = [],
-            failed     = false;
+            failed     = false,
+            commitEntry;
 
         if (!beginEntry.ok || beginEntry.result?.opened !== true) {
             return {
@@ -326,8 +335,8 @@ class PossessionKernel extends Base {
             }
         }
 
-        for (const op of ops) {
-            const entry = await me.executeRpc(writerKey, op.method, op.params || {});
+        for (let op of ops) {
+            let entry = await me.executeRpc({method: op.method, params: op.params || {}, writerKey});
             opEntries.push(entry);
 
             if (!entry.ok) {
@@ -337,12 +346,12 @@ class PossessionKernel extends Base {
         }
 
         if (failed) {
-            await me.executeRpc(writerKey, 'abort_transaction', {});
+            await me.executeRpc({method: 'abort_transaction', params: {}, writerKey});
             releaseAfter && me.releaseWriterLocks(writerKey);
             return {committed: false, name, opEntries, writerKey}
         }
 
-        const commitEntry = await me.executeRpc(writerKey, 'commit_transaction', {});
+        commitEntry = await me.executeRpc({method: 'commit_transaction', params: {}, writerKey});
         releaseAfter && me.releaseWriterLocks(writerKey);
 
         return {
@@ -360,7 +369,7 @@ class PossessionKernel extends Base {
      * @returns {Promise<Object>}
      */
     async undo(writerKey) {
-        return this.executeRpc(writerKey, 'undo', {})
+        return this.executeRpc({method: 'undo', params: {}, writerKey})
     }
 }
 

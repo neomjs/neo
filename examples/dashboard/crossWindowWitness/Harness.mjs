@@ -3,9 +3,6 @@ import Neo       from '../../../src/Neo.mjs';
 import Viewport  from '../../../src/container/Viewport.mjs';
 
 /**
- * @class Neo.examples.dashboard.crossWindowWitness.Harness
- * @extends Neo.container.Viewport
- *
  * @summary Cross-window drag safety verification harness — verification-only, not a product demo.
  *
  * The dock product example is single-workspace, so it cannot produce the two-window cross-window
@@ -20,6 +17,8 @@ import Viewport  from '../../../src/container/Viewport.mjs';
  * The node's text is the whole result, which also records where the transfer is decided: the
  * coordinator's warmth at the first move, its claim decisions, the engaged target and the preview at
  * the release.
+ * @class Neo.examples.dashboard.crossWindowWitness.Harness
+ * @extends Neo.container.Viewport
  */
 class Harness extends Viewport {
     static config = {
@@ -29,10 +28,6 @@ class Harness extends Viewport {
          */
         className: 'Neo.examples.dashboard.crossWindowWitness.Harness',
         /**
-         * @member {Object} layout={ntype:'fit'}
-         */
-        layout: {ntype: 'fit'},
-        /**
          * @member {Object[]} items
          */
         items: [{
@@ -40,7 +35,11 @@ class Harness extends Viewport {
             id       : 'witness-result',
             reference: 'result',
             vdom     : {'data-status': 'running', style: {font: '16px monospace', padding: '20px', whiteSpace: 'pre-wrap'}, text: 'running the #15065 cross-window witness…'}
-        }]
+        }],
+        /**
+         * @member {Object} layout={ntype:'fit'}
+         */
+        layout: {ntype: 'fit'}
     }
 
     /**
@@ -87,26 +86,28 @@ class Harness extends Viewport {
             DockTabSortZone = (await import('../../../src/dashboard/dock/interaction/TabSortZone.mjs')).default,
             // read-only: the coordinator's decisions go into the result. Participation's static imports
             // loaded this module already, so reading it warms nothing the cold gesture depends on
-            DragCoordinator = (await import('../../../src/manager/DragCoordinator.mjs')).default;
-
-        const sourceDoc = () => ({
-            schema: 'neo.dock.zone.v1', root: 'root',
-            items : {strategy: {title: 'Strategy'}, terminal: {title: 'Terminal'}},
-            nodes : {root: {type: 'edge-zone', zones: {center: {nodeId: 'main-tabs'}, right: {nodeId: 'side-tabs'}}}, 'main-tabs': {type: 'tabs', items: ['strategy'], activeItemId: 'strategy'}, 'side-tabs': {type: 'tabs', items: ['terminal'], activeItemId: 'terminal'}}
-        });
-        const targetDoc = () => ({
-            schema: 'neo.dock.zone.v1', root: 'root',
-            items : {alpha: {title: 'Alpha'}},
-            nodes : {root: {type: 'edge-zone', zones: {center: {nodeId: 'main-tabs'}}}, 'main-tabs': {type: 'tabs', items: ['alpha'], activeItemId: 'alpha'}}
-        });
-
-        const transfers = [], fires = [];
+            DragCoordinator = (await import('../../../src/manager/DragCoordinator.mjs')).default,
+            sourceDoc       = () => ({
+                schema: 'neo.dock.zone.v1', root: 'root',
+                items : {strategy: {title: 'Strategy'}, terminal: {title: 'Terminal'}},
+                nodes : {root: {type: 'edge-zone', zones: {center: {nodeId: 'main-tabs'}, right: {nodeId: 'side-tabs'}}}, 'main-tabs': {type: 'tabs', items: ['strategy'], activeItemId: 'strategy'}, 'side-tabs': {type: 'tabs', items: ['terminal'], activeItemId: 'terminal'}}
+            }),
+            targetDoc       = () => ({
+                schema: 'neo.dock.zone.v1', root: 'root',
+                items : {alpha: {title: 'Alpha'}},
+                nodes : {root: {type: 'edge-zone', zones: {center: {nodeId: 'main-tabs'}}}, 'main-tabs': {type: 'tabs', items: ['alpha'], activeItemId: 'alpha'}}
+            }),
+            transfers       = [],
+            fires           = [],
+            participation, sourceParticipation, foreign, foreignDocs, foreignSnap, foreignParticipations, zone,
+            coordinatorWarmAtGesture, traceStart, foreignProxyHidden, engagedTarget, previewAtRelease, claims,
+            dropFires, foreignDocsIntact, foreignUntouched, results;
 
         WindowManager.register({id: 'cw-win-a', innerRect: new Rectangle(0, 0, 800, 600),    outerRect: new Rectangle(0, 0, 800, 600)});
         WindowManager.register({id: 'cw-win-b', innerRect: new Rectangle(1000, 0, 800, 600), outerRect: new Rectangle(1000, 0, 800, 600)});
 
         // registered remote target in window B — no dragCoordinator injected → the REAL singleton
-        const participation = Neo.create(Participation, {
+        participation = Neo.create(Participation, {
             commitLocal       : () => { throw new Error('a remote drop must never ride the local seam') },
             commitTransfer    : published => transfers.push(published),
             getDocument       : () => targetDoc(),
@@ -122,7 +123,7 @@ class Harness extends Viewport {
 
         // window A's own registered surface: the source zone below drags under ITS ownership (docking design record §2.3),
         // exactly as a dock window's header drags under the participation its workspace registered
-        const sourceParticipation = Neo.create(Participation, {
+        sourceParticipation = Neo.create(Participation, {
             getDocument       : () => sourceDoc(),
             resolveOwnershipId: () => 'cw-group',
             sortGroup         : 'cw-witness',
@@ -133,15 +134,14 @@ class Harness extends Viewport {
         // A SECOND root on the same heap, with the same bare workspace ids 'A' and 'B' but its own commit
         // authority. Its windows sit below root A's; the gesture crosses its popup before it reaches the
         // real target, and nothing here may preview, stage or commit (docking design record §2.3).
-        const
-            foreign     = {previews: 0, transfers: 0, localCommits: 0},
-            foreignDocs = {A: sourceDoc(), B: targetDoc()},
-            foreignSnap = JSON.stringify(foreignDocs);
+        foreign     = {previews: 0, transfers: 0, localCommits: 0};
+        foreignDocs = {A: sourceDoc(), B: targetDoc()};
+        foreignSnap = JSON.stringify(foreignDocs);
 
         WindowManager.register({id: 'cw-root-b-main',  innerRect: new Rectangle(0, 700, 800, 600),    outerRect: new Rectangle(0, 700, 800, 600)});
         WindowManager.register({id: 'cw-root-b-popup', innerRect: new Rectangle(1000, 700, 800, 600), outerRect: new Rectangle(1000, 700, 800, 600)});
 
-        const foreignParticipations = [['A', 'cw-root-b-main'], ['B', 'cw-root-b-popup']].map(([workspaceId, windowId]) => Neo.create(Participation, {
+        foreignParticipations = [['A', 'cw-root-b-main'], ['B', 'cw-root-b-popup']].map(([workspaceId, windowId]) => Neo.create(Participation, {
             commitLocal       : () => { foreign.localCommits++; return null },
             commitTransfer    : () => { foreign.transfers++; return true },
             getDocument       : () => foreignDocs[workspaceId],
@@ -156,7 +156,7 @@ class Harness extends Viewport {
         }));
 
         // COLD source zone in window A — construct() kicks off the coordinator preload; we NEVER await it
-        const zone = Neo.create(DockTabSortZone, {
+        zone = Neo.create(DockTabSortZone, {
             dockItemIds     : ['terminal'],
             dockSourceNodeId: 'side-tabs',
             dockWorkspaceId : 'A',
@@ -175,47 +175,47 @@ class Harness extends Viewport {
 
         // Read where the transfer is decided, so a red run explains itself. The witness is its App
         // Worker's only gesture, so the claim decisions from here on are this gesture's.
-        const coordinatorWarmAtGesture = !!zone.dragCoordinator,
-              traceStart               = DragCoordinator.claimTrace.length;
+        coordinatorWarmAtGesture = !!zone.dragCoordinator;
+        traceStart               = DragCoordinator.claimTrace.length;
 
         // ONE gesture: first over the other root's popup (same bare id 'B', another authority — must
         // preview nothing and hide no proxy), then over root A's own target, where it commits once.
         await zone.onDragMove({clientX: 60, clientY: 20, offsetX: 8, offsetY: 8, proxyRect: {width: 120, height: 32}, screenX: 1400, screenY: 1000});
 
-        const foreignProxyHidden = zone.dragProxy.hidden === true;
+        foreignProxyHidden = zone.dragProxy.hidden === true;
 
         await zone.onDragMove({clientX: 60, clientY: 20, offsetX: 8, offsetY: 8, proxyRect: {width: 120, height: 32}, screenX: 1400, screenY: 300});
 
-        const engagedTarget    = DragCoordinator.activeTargetZone?.windowId ?? null,
-              previewAtRelease = participation.target?.currentPreview != null;
+        engagedTarget    = DragCoordinator.activeTargetZone?.windowId ?? null;
+        previewAtRelease = participation.target?.currentPreview != null;
 
         await zone.processDragEnd({clientX: 60, clientY: 20});
 
-        const claims = DragCoordinator.claimTrace.slice(traceStart).map(({candidates, claimedStableId, outcome}) => ({
+        claims = DragCoordinator.claimTrace.slice(traceStart).map(({candidates, claimedStableId, outcome}) => ({
             outcome,
             claimedStableId,
             candidates: candidates.map(({accepts, intersects, skipped, windowId}) =>
                 skipped ? `${windowId} skipped: ${skipped}` : `${windowId} intersects: ${intersects}, accepts: ${accepts}`)
         }));
 
-        const dropFires         = fires.filter(([name]) => name === 'dockCrossZoneDrop').length,
-              foreignDocsIntact = JSON.stringify(foreignDocs) === foreignSnap,
-              foreignUntouched  = foreign.previews === 0 && foreign.transfers === 0 && foreign.localCommits === 0 && !foreignProxyHidden && foreignDocsIntact,
-              results           = {
-                  transferCount      : transfers.length,
-                  dropFires,
-                  remoteDropCommitted: zone.remoteDropCommitted,
-                  coordinatorWarmed  : !!zone.dragCoordinator,
-                  foreignPreviews    : foreign.previews,
-                  foreignTransfers   : foreign.transfers + foreign.localCommits,
-                  foreignProxyHidden,
-                  foreignDocsIntact,
-                  coordinatorWarmAtGesture,
-                  engagedTarget,
-                  previewAtRelease,
-                  claims,
-                  pass               : transfers.length === 1 && dropFires === 0 && zone.remoteDropCommitted === false && !!zone.dragCoordinator && foreignUntouched
-              };
+        dropFires         = fires.filter(([name]) => name === 'dockCrossZoneDrop').length;
+        foreignDocsIntact = JSON.stringify(foreignDocs) === foreignSnap;
+        foreignUntouched  = foreign.previews === 0 && foreign.transfers === 0 && foreign.localCommits === 0 && !foreignProxyHidden && foreignDocsIntact;
+        results           = {
+            transferCount      : transfers.length,
+            dropFires,
+            remoteDropCommitted: zone.remoteDropCommitted,
+            coordinatorWarmed  : !!zone.dragCoordinator,
+            foreignPreviews    : foreign.previews,
+            foreignTransfers   : foreign.transfers + foreign.localCommits,
+            foreignProxyHidden,
+            foreignDocsIntact,
+            coordinatorWarmAtGesture,
+            engagedTarget,
+            previewAtRelease,
+            claims,
+            pass               : transfers.length === 1 && dropFires === 0 && zone.remoteDropCommitted === false && !!zone.dragCoordinator && foreignUntouched
+        };
 
         participation.destroy();
         sourceParticipation.destroy();

@@ -55,24 +55,21 @@ class GroupRow extends Component {
     }
 
     /**
+     * True once the first projection has reached the DOM and the centre part has taken the grid's scroll position
+     * @member {Boolean} #aligned=false
+     */
+    #aligned = false
+    /**
      * The group, region and leaf count of each rendered group cell, by the cell's id. A drag resolves its group here.
      * @member {Map<String, {groupId: String, length: Number, region: String}>} cellGroups
      * @protected
      */
     cellGroups = new Map()
-
-    /**
-     * True once the first projection has reached the DOM and the centre part has taken the grid's scroll position
-     * @member {Boolean} #aligned=false
-     */
-    #aligned = false
-
     /**
      * The drag zone each region part is registered under with the main thread, by part id
      * @member {Map<String, String>} #parts
      */
     #parts = new Map()
-
     /**
      * The part ids whose registration is on its way to the main thread
      * @member {Set<String>} #partsPending
@@ -151,35 +148,6 @@ class GroupRow extends Component {
             head   : VDomUtil.find(me.vdom, cell.id)?.vdom,
             length : group.length
         })
-    }
-
-    /**
-     * @summary Registers a region's part with the main thread under its toolbar's drag zone, so a group cell's gesture
-     * resolves to that zone from its first frame on: Escape reaches it even while the drag's start is pending. The
-     * part's cells turn draggable once the registration has landed.
-     * @param {String}                 partId
-     * @param {Neo.draggable.DragZone} zone
-     * @returns {Promise<void>}
-     */
-    async registerPart(partId, zone) {
-        let me = this;
-
-        me.#partsPending.add(partId);
-
-        // Optional like the zones' own registration: a worker without the main-thread addon registers nothing
-        await Neo.main.addon.DragDrop?.registerZone?.({
-            appName          : me.appName,
-            dragElementRootId: partId,
-            dragZoneId       : zone.id,
-            windowId         : me.windowId
-        });
-
-        me.#partsPending.delete(partId);
-
-        if (!me.isDestroyed) {
-            me.#parts.set(partId, zone.id);
-            me.project()
-        }
     }
 
     /**
@@ -276,6 +244,35 @@ class GroupRow extends Component {
                 })
             }
         })
+    }
+
+    /**
+     * @summary Registers a region's part with the main thread under its toolbar's drag zone, so a group cell's gesture
+     * resolves to that zone from its first frame on: Escape reaches it even while the drag's start is pending. The
+     * part's cells turn draggable once the registration has landed.
+     * @param {String}                 partId
+     * @param {Neo.draggable.DragZone} zone
+     * @returns {Promise<void>}
+     */
+    async registerPart(partId, zone) {
+        let me = this;
+
+        me.#partsPending.add(partId);
+
+        // Optional like the zones' own registration: a worker without the main-thread addon registers nothing
+        await Neo.main.addon.DragDrop?.registerZone?.({
+            appName          : me.appName,
+            dragElementRootId: partId,
+            dragZoneId       : zone.id,
+            windowId         : me.windowId
+        });
+
+        me.#partsPending.delete(partId);
+
+        if (!me.isDestroyed) {
+            me.#parts.set(partId, zone.id);
+            me.project()
+        }
     }
 }
 

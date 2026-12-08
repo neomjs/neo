@@ -129,6 +129,16 @@ class WatchTimeline extends GridContainer {
     }
 
     /**
+     * @summary Whether the ship's clock has reached a time: a check planned for it is due.
+     * @param {String} time  `HH:MM`, or empty when nothing is planned
+     * @param {String} clock `HH:MM`
+     * @returns {Boolean}
+     */
+    static isDue(time, clock) {
+        return !!time && +WatchTimeline.at(time) <= +WatchTimeline.at(clock)
+    }
+
+    /**
      * @summary The id of the thread whose bar a DOM event happened on.
      * @param {Object}   data
      * @param {Object[]} data.path
@@ -155,25 +165,6 @@ class WatchTimeline extends GridContainer {
     }
 
     /**
-     * @summary Whether the ship's clock has reached a time: a check planned for it is due.
-     * @param {String} time  `HH:MM`, or empty when nothing is planned
-     * @param {String} clock `HH:MM`
-     * @returns {Boolean}
-     */
-    static isDue(time, clock) {
-        return !!time && +WatchTimeline.at(time) <= +WatchTimeline.at(clock)
-    }
-
-    /**
-     * @summary Moves the time axis's now to a time on the ship's clock. The watch's last minute, 04:00, lies past
-     * the axis, so the handed-over watch shows no now line and no hours still to stand.
-     * @param {String} time `HH:MM`
-     */
-    setClock(time) {
-        this.columns.get('timeline').timeAxis.now = WatchTimeline.at(time)
-    }
-
-    /**
      * @summary Reports the thread whose bar was clicked with a `barPick` event.
      * @param {Object} data
      * @protected
@@ -192,6 +183,15 @@ class WatchTimeline extends GridContainer {
      */
     onBarKeyDown(data) {
         (data.key === 'Enter' || data.key === ' ') && this.onBarClick(data)
+    }
+
+    /**
+     * @summary Moves the time axis's now to a time on the ship's clock. The watch's last minute, 04:00, lies past
+     * the axis, so the handed-over watch shows no now line and no hours still to stand.
+     * @param {String} time `HH:MM`
+     */
+    setClock(time) {
+        this.columns.get('timeline').timeAxis.now = WatchTimeline.at(time)
     }
 }
 

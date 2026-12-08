@@ -112,10 +112,11 @@ class WorkshopColumn extends Column {
             id : `${id}__over-banner`,
             cls: ['workshop-wip-over-banner'],
             cn : [{
-                tag : 'span',
-                id  : `${id}__over-glyph`,
-                cls : ['workshop-wip-over-glyph'],
-                text: '▲'
+                tag          : 'span',
+                id           : `${id}__over-glyph`,
+                cls          : ['workshop-wip-over-glyph'],
+                'aria-hidden': 'true',
+                text         : '▲'
             }, {
                 tag : 'span',
                 id  : `${id}__over-text`,

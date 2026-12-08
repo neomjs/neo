@@ -87,17 +87,18 @@ class Viewport extends BaseViewport {
                     tag   : 'h2',
                     bind  : {
                         text: data => {
-                            const base   = PRESETS[data.preset],
-                                  edited = !base
-                                      || base.note !== data.note
-                                      || base.geodesics.length !== data.geodesics.length
-                                      || base.geodesics.some((item, index) => {
-                                          const current = data.geodesics[index];
-                                          return !current
-                                              || current.start !== item.start
-                                              || current.end !== item.end
-                                              || Boolean(current.pinned) !== Boolean(item.pinned)
-                                      });
+                            let base   = PRESETS[data.preset],
+                                edited = !base
+                                    || base.note !== data.note
+                                    || base.geodesics.length !== data.geodesics.length
+                                    || base.geodesics.some((item, index) => {
+                                        let current = data.geodesics[index];
+
+                                        return !current
+                                            || current.start !== item.start
+                                            || current.end !== item.end
+                                            || Boolean(current.pinned) !== Boolean(item.pinned)
+                                    });
 
                             return (edited ? 'Edited · ' : '') + (base?.name || '')
                         }
@@ -159,11 +160,13 @@ class Viewport extends BaseViewport {
                         module: Chip,
                         bind  : {
                             cls : data => {
-                                const {crossings} = analyzeSheet(data.geodesics);
+                                let {crossings} = analyzeSheet(data.geodesics);
+
                                 return ['floor-topology-chip', crossings.length === 0 ? 'is-simple' : 'is-crossing']
                             },
                             text: data => {
-                                const {crossings} = analyzeSheet(data.geodesics);
+                                let {crossings} = analyzeSheet(data.geodesics);
+
                                 return crossings.length === 0
                                     ? 'Simple · 0 crossings'
                                     : `${crossings.length} ${crossings.length === 1 ? 'crossing' : 'crossings'}`
@@ -175,8 +178,8 @@ class Viewport extends BaseViewport {
                         module: Chip,
                         bind  : {
                             text: data => {
-                                const {curves} = analyzeSheet(data.geodesics),
-                                      active   = curves.find(curve => curve.id === data.selectedId) || curves[0];
+                                let {curves} = analyzeSheet(data.geodesics),
+                                    active   = curves.find(curve => curve.id === data.selectedId) || curves[0];
 
                                 return active
                                     ? `d(0, ${active.label}) = ${active.distanceFromOrigin.toFixed(2)} · Δ ${active.spanDeg}°`
@@ -274,12 +277,14 @@ class Viewport extends BaseViewport {
                         module: Button,
                         bind  : {
                             disabled: data => {
-                                const base = PRESETS[data.preset];
+                                let base = PRESETS[data.preset];
+
                                 return Boolean(base)
                                     && base.note === data.note
                                     && base.geodesics.length === data.geodesics.length
                                     && base.geodesics.every((item, index) => {
-                                        const current = data.geodesics[index];
+                                        let current = data.geodesics[index];
+
                                         return current
                                             && current.start === item.start
                                             && current.end === item.end

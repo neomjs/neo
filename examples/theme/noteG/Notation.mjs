@@ -42,7 +42,7 @@ class Notation extends Base {
             nodes = [],
             run   = null;
 
-        for (const char of text || '') {
+        for (let char of text || '') {
             let sup   = me.superscripts.indexOf(char),
                 sub   = me.subscripts.indexOf(char),
                 tag   = sup > -1 ? 'sup' : sub > -1 ? 'sub' : 'span',

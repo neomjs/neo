@@ -2,6 +2,8 @@ import ComponentColumn    from './Component.mjs';
 import SparklineComponent from '../../component/Sparkline.mjs';
 
 /**
+ * @summary Renders a pooled sparkline chart inside a grid cell bound to record data arrays.
+ *
  * @class Neo.grid.column.Sparkline
  * @extends Neo.grid.column.Component
  */
@@ -36,18 +38,6 @@ class Sparkline extends ComponentColumn {
 
     /**
      * @param {Object} config
-     * @param {Record} record
-     * @returns {Object}
-     */
-    applyRecordConfigs(config, record) {
-        return {
-            values: this.getRecordValue(record),
-            ...config
-        }
-    }
-
-    /**
-     * @param {Object} config
      */
     construct(config) {
         super.construct(config);
@@ -60,6 +50,18 @@ class Sparkline extends ComponentColumn {
                 rendererClassName : me.rendererClassName,
                 rendererImportPath: me.rendererImportPath
             }
+        }
+    }
+
+    /**
+     * @param {Object} config
+     * @param {Record} record
+     * @returns {Object}
+     */
+    applyRecordConfigs(config, record) {
+        return {
+            values: this.getRecordValue(record),
+            ...config
         }
     }
 }

@@ -65,36 +65,6 @@ class BarTooltip extends Base {
     }
 
     /**
-     * @summary Creates the single delegated tooltip for the chart's current configuration.
-     * @protected
-     */
-    syncBarTooltip() {
-        let me = this;
-
-        me.destroyBarTooltip();
-        if (me.barTooltip === false) return;
-
-        let {renderer, ...config} = me.barTooltip || {};
-
-        me.barTooltipInstance = Neo.create(Tooltip, {
-            anchor     : false,
-            appName    : me.appName,
-            componentId: me.id,
-            delegate   : '.neo-timeline-bar',
-            height     : 'auto',
-            showDelay  : 300,
-            stayOnHover: false,
-            windowId   : me.windowId,
-            ...config
-        });
-
-        me.barTooltipInstance.on({
-            scope     : me,
-            targetOver: ({data}) => me.onBarTooltipTargetOver(data, renderer)
-        })
-    }
-
-    /**
      * @summary Resolves the hovered VDOM bar key through the task store.
      * @param {Object} data Delegated event data.
      * @param {Function} [renderer] Custom task renderer.
@@ -138,6 +108,36 @@ class BarTooltip extends Base {
             `${labels.tooltipDuration}: ${StringUtil.escapeHtml(duration)}`,
             `${labels.tooltipProgress}: ${task[me.percentDoneField] ?? 0}%`
         ].join('<br>')
+    }
+
+    /**
+     * @summary Creates the single delegated tooltip for the chart's current configuration.
+     * @protected
+     */
+    syncBarTooltip() {
+        let me = this;
+
+        me.destroyBarTooltip();
+        if (me.barTooltip === false) return;
+
+        let {renderer, ...config} = me.barTooltip || {};
+
+        me.barTooltipInstance = Neo.create(Tooltip, {
+            anchor     : false,
+            appName    : me.appName,
+            componentId: me.id,
+            delegate   : '.neo-timeline-bar',
+            height     : 'auto',
+            showDelay  : 300,
+            stayOnHover: false,
+            windowId   : me.windowId,
+            ...config
+        });
+
+        me.barTooltipInstance.on({
+            scope     : me,
+            targetOver: ({data}) => me.onBarTooltipTargetOver(data, renderer)
+        })
     }
 }
 

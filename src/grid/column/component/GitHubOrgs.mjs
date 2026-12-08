@@ -31,10 +31,12 @@ class GitHubOrgs extends Component {
         baseCls: ['neo-github-orgs'],
         /**
          * @member {Number} maxItems_=5
+         * @reactive
          */
         maxItems_: 5,
         /**
          * @member {Object[]|null} orgs_=null
+         * @reactive
          */
         orgs_: null,
         /**
@@ -42,6 +44,7 @@ class GitHubOrgs extends Component {
          * Unused nodes will be hidden via `visibility: hidden` but will still occupy layout space.
          * Use this setting for Grids to prevent layout thrashing during scrolling.
          * @member {Boolean} renderFullPool_=false
+         * @reactive
          */
         renderFullPool_: false,
         /**

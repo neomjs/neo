@@ -73,8 +73,7 @@ class PossessionScenario extends Base {
      * @returns {Object[]}
      */
     static createDefaultSteps({idPrefix='gh-surface', rowCount=2000, surfaceId='ops'}={}) {
-        const
-            headlineId = `${idPrefix}-${surfaceId}-headline`,
+        let headlineId = `${idPrefix}-${surfaceId}-headline`,
             summaryId  = `${idPrefix}-${surfaceId}-summary-text`,
             badgeId    = `${idPrefix}-${surfaceId}-status-badge`,
             sparkId    = `${idPrefix}-${surfaceId}-latency-spark`,
@@ -366,11 +365,10 @@ class PossessionScenario extends Base {
      * @returns {Object[]}
      */
     static createTelemetryRows(count=2000, {stabilized=false}={}) {
-        const rows = [];
+        let rows = [];
 
         for (let i = 0; i < count; i++) {
-            const
-                service    = SERVICES[i % SERVICES.length],
+            let service    = SERVICES[i % SERVICES.length],
                 region     = REGIONS[(i * 3) % REGIONS.length],
                 latencyMs  = stabilized ? 7 + ((i * 5) % 11) : 8 + ((i * 17) % 44),
                 errorRate  = stabilized ? Number((((i * 3) % 4) * 0.01).toFixed(2)) : Number((((i * 7) % 19) * 0.05).toFixed(2)),

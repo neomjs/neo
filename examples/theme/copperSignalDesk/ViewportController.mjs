@@ -51,6 +51,46 @@ class ViewportController extends ComponentController {
     activeCue = 2
 
     /**
+     * @summary Selects the current family's dark scheme.
+     */
+    chooseDark() {
+        this.chooseScheme('dark')
+    }
+
+    /**
+     * @summary Selects the current family's light scheme.
+     */
+    chooseLight() {
+        this.chooseScheme('light')
+    }
+
+    /**
+     * @summary Changes the mounted viewport's scheme without writing chart or editor state.
+     * @param {String} scheme The requested scheme.
+     */
+    chooseScheme(scheme) {
+        let me    = this,
+            theme = me.component.getTheme(),
+            pair  = theme === 'neo-theme-sophie-light' || theme === 'neo-theme-sophie-dark'
+                ? {light: 'neo-theme-sophie-light', dark: 'neo-theme-sophie-dark'}
+                : {light: 'neo-theme-neo-light', dark: 'neo-theme-neo-dark'};
+
+        me.component.theme = pair[scheme];
+        me.syncSchemeButtons()
+    }
+
+    /**
+     * @summary Formats a timed range for both the cue list and note editor.
+     * @param {Object} cue The recording range.
+     * @returns {String}
+     */
+    formatRange(cue) {
+        let stamp = seconds => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+
+        return stamp(cue.start) + '–' + stamp(cue.end)
+    }
+
+    /**
      * @summary Builds persistent native cue controls and selects the first review target.
      */
     initializeDesk() {
@@ -79,36 +119,6 @@ class ViewportController extends ComponentController {
     }
 
     /**
-     * @summary Formats a timed range for both the cue list and note editor.
-     * @param {Object} cue The recording range.
-     * @returns {String}
-     */
-    formatRange(cue) {
-        const stamp = seconds => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-
-        return stamp(cue.start) + '–' + stamp(cue.end)
-    }
-
-    /**
-     * @summary Projects the selected range and its draft into existing controls.
-     * @param {Number} index The cue's position in the recording.
-     */
-    selectCue(index) {
-        let me  = this,
-            cue = me.cues[index];
-
-        me.activeCue = index;
-        me.getReference('cueList').items.forEach((row, i) => {
-            row.items[0].pressed = i === index
-        });
-        me.getReference('cueTitle').text = cue.name;
-        me.getReference('cueMeta').text  = me.formatRange(cue) + ' · Cue ' + (index + 1) + ' of ' + me.cues.length;
-        me.getReference('notes').value  = me.drafts.get(index) ?? cue.note;
-        me.syncNoteStatus();
-        me.renderWaveform(cue)
-    }
-
-    /**
      * @summary Selects the cue associated with the activated button.
      * @param {Object} data The button click event.
      */
@@ -127,29 +137,6 @@ class ViewportController extends ComponentController {
             me.drafts.set(me.activeCue, data.value);
             me.syncNoteStatus()
         }
-    }
-
-    /**
-     * @summary Commits the current note without replacing the editor.
-     */
-    saveNote() {
-        let me = this;
-
-        me.cues[me.activeCue].note = me.getReference('notes').value;
-        me.drafts.delete(me.activeCue);
-        me.syncNoteStatus()
-    }
-
-    /**
-     * @summary Keeps the save action and its status consistent with the cue's draft.
-     */
-    syncNoteStatus() {
-        let me    = this,
-            draft = me.drafts.get(me.activeCue),
-            dirty = draft !== undefined && draft !== me.cues[me.activeCue].note;
-
-        me.getReference('save').disabled = !dirty;
-        me.getReference('status').text   = dirty ? 'Unsaved changes' : 'Saved in this session'
     }
 
     /**
@@ -172,7 +159,8 @@ class ViewportController extends ComponentController {
             style        : {'--neo-signal-sample-count': count},
             'aria-hidden': true,
             cn           : Array.from({length: count}, (_, i) => {
-                const time = i / (count - 1) * me.duration;
+                let time = i / (count - 1) * me.duration;
+
                 return {
                     tag  : 'span',
                     cls  : ['signal-wave-bar', ...(time >= cue.start && time < cue.end ? ['signal-wave-bar-active'] : [])],
@@ -189,41 +177,54 @@ class ViewportController extends ComponentController {
      * @returns {Number} Height as a percentage of the plot.
      */
     sampleHeight(time) {
-        const wind   = 0.06 + 0.1 * (0.5 + 0.5 * Math.sin(time * 0.78)),
-              wake   = 0.72 * Math.exp(-Math.pow((time - 37) / 8.5, 2)),
-              ticks  = 0.38 * Math.exp(-Math.pow((time - 19) / 0.77, 2)) + 0.44 * Math.exp(-Math.pow((time - 22) / 0.85, 2)),
-              detail = 0.23 + 0.77 * Math.abs(Math.sin(time * 5.2) * Math.cos(time * 2.8));
+        let wind   = 0.06 + 0.1 * (0.5 + 0.5 * Math.sin(time * 0.78)),
+            wake   = 0.72 * Math.exp(-Math.pow((time - 37) / 8.5, 2)),
+            ticks  = 0.38 * Math.exp(-Math.pow((time - 19) / 0.77, 2)) + 0.44 * Math.exp(-Math.pow((time - 22) / 0.85, 2)),
+            detail = 0.23 + 0.77 * Math.abs(Math.sin(time * 5.2) * Math.cos(time * 2.8));
 
         return Math.max(4, Math.min(93, (wind + wake + ticks) * detail * 100))
     }
 
     /**
-     * @summary Selects the current family's light scheme.
+     * @summary Commits the current note without replacing the editor.
      */
-    chooseLight() {
-        this.chooseScheme('light')
+    saveNote() {
+        let me = this;
+
+        me.cues[me.activeCue].note = me.getReference('notes').value;
+        me.drafts.delete(me.activeCue);
+        me.syncNoteStatus()
     }
 
     /**
-     * @summary Selects the current family's dark scheme.
+     * @summary Projects the selected range and its draft into existing controls.
+     * @param {Number} index The cue's position in the recording.
      */
-    chooseDark() {
-        this.chooseScheme('dark')
+    selectCue(index) {
+        let me  = this,
+            cue = me.cues[index];
+
+        me.activeCue = index;
+        me.getReference('cueList').items.forEach((row, i) => {
+            row.items[0].pressed = i === index
+        });
+        me.getReference('cueTitle').text = cue.name;
+        me.getReference('cueMeta').text  = me.formatRange(cue) + ' · Cue ' + (index + 1) + ' of ' + me.cues.length;
+        me.getReference('notes').value   = me.drafts.get(index) ?? cue.note;
+        me.syncNoteStatus();
+        me.renderWaveform(cue)
     }
 
     /**
-     * @summary Changes the mounted viewport's scheme without writing chart or editor state.
-     * @param {String} scheme The requested scheme.
+     * @summary Keeps the save action and its status consistent with the cue's draft.
      */
-    chooseScheme(scheme) {
+    syncNoteStatus() {
         let me    = this,
-            theme = me.component.getTheme(),
-            pair  = theme === 'neo-theme-sophie-light' || theme === 'neo-theme-sophie-dark'
-                ? {light: 'neo-theme-sophie-light', dark: 'neo-theme-sophie-dark'}
-                : {light: 'neo-theme-neo-light', dark: 'neo-theme-neo-dark'};
+            draft = me.drafts.get(me.activeCue),
+            dirty = draft !== undefined && draft !== me.cues[me.activeCue].note;
 
-        me.component.theme = pair[scheme];
-        me.syncSchemeButtons()
+        me.getReference('save').disabled = !dirty;
+        me.getReference('status').text   = dirty ? 'Unsaved changes' : 'Saved in this session'
     }
 
     /**

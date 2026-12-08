@@ -82,9 +82,11 @@ class PoincareSheet extends Component {
     construct(config) {
         super.construct(config);
 
-        this.addDomListeners({
-            click: this.onSheetClick,
-            scope: this
+        let me = this;
+
+        me.addDomListeners({
+            click: me.onSheetClick,
+            scope: me
         })
     }
 
@@ -138,7 +140,7 @@ class PoincareSheet extends Component {
      * @protected
      */
     onSheetClick(data) {
-        const hit = data.path?.find(node => node.data?.geodesicId);
+        let hit = data.path?.find(node => node.data?.geodesicId);
 
         if (hit) {
             this.fire('selectGeodesic', {id: hit.data.geodesicId})
@@ -185,13 +187,13 @@ class PoincareSheet extends Component {
         });
 
         // Optional hyperbolic distance rings r = tanh(d / 2), labelled along the open 240° ray
-        const ringLabels = [],
-              labelRad   = 240 * Math.PI / 180;
+        let ringLabels = [],
+            labelRad   = 240 * Math.PI / 180;
 
         if (me.showRings) {
-            for (const distance of DISTANCE_RINGS) {
-                const ringRadius = Number((Math.tanh(distance / 2) * DISK_RADIUS).toFixed(2)),
-                      labelPos   = toSvgPoint(Math.cos(labelRad), Math.sin(labelRad), DISK_CENTER, ringRadius - 11);
+            for (let distance of DISTANCE_RINGS) {
+                let ringRadius = Number((Math.tanh(distance / 2) * DISK_RADIUS).toFixed(2)),
+                    labelPos   = toSvgPoint(Math.cos(labelRad), Math.sin(labelRad), DISK_CENTER, ringRadius - 11);
 
                 children.push({
                     tag : 'circle',
@@ -213,10 +215,10 @@ class PoincareSheet extends Component {
         }
 
         // Compass ticks and degree labels along the ideal boundary
-        for (const tick of COMPASS_TICKS) {
-            const rad   = tick.deg * Math.PI / 180,
-                  inner = toSvgPoint(Math.cos(rad), Math.sin(rad), DISK_CENTER, DISK_RADIUS - 5),
-                  outer = toSvgPoint(Math.cos(rad), Math.sin(rad), DISK_CENTER, DISK_RADIUS + 5);
+        for (let tick of COMPASS_TICKS) {
+            let rad   = tick.deg * Math.PI / 180,
+                inner = toSvgPoint(Math.cos(rad), Math.sin(rad), DISK_CENTER, DISK_RADIUS - 5),
+                outer = toSvgPoint(Math.cos(rad), Math.sin(rad), DISK_CENTER, DISK_RADIUS + 5);
 
             children.push({
                 tag: 'line',
@@ -228,7 +230,7 @@ class PoincareSheet extends Component {
             });
 
             if (tick.label) {
-                const labelPos = toSvgPoint(Math.cos(rad), Math.sin(rad), DISK_CENTER, DISK_RADIUS + 26);
+                let labelPos = toSvgPoint(Math.cos(rad), Math.sin(rad), DISK_CENTER, DISK_RADIUS + 26);
 
                 children.push({
                     tag : 'text',
@@ -250,11 +252,11 @@ class PoincareSheet extends Component {
         });
 
         // Geodesic arcs (unselected first so selected paints cleanly on top)
-        const ordered = [...curves].sort((a, b) => Number(a.id === me.selectedId) - Number(b.id === me.selectedId));
+        let ordered = [...curves].sort((a, b) => Number(a.id === me.selectedId) - Number(b.id === me.selectedId));
 
-        for (const curve of ordered) {
-            const isSelected = curve.id === me.selectedId,
-                  cls        = ['floor-geodesic-arc'];
+        for (let curve of ordered) {
+            let isSelected = curve.id === me.selectedId,
+                cls        = ['floor-geodesic-arc'];
 
             curve.pinned && cls.push('is-pinned');
             isSelected   && cls.push('is-selected');
@@ -274,8 +276,8 @@ class PoincareSheet extends Component {
                 data: {geodesicId: curve.id, pinned: String(Boolean(curve.pinned)), selected: String(isSelected)}
             });
 
-            for (const endpoint of [curve.svgStart, curve.svgEnd]) {
-                const dotCls = ['floor-geodesic-endpoint'];
+            for (let endpoint of [curve.svgStart, curve.svgEnd]) {
+                let dotCls = ['floor-geodesic-endpoint'];
                 curve.pinned && dotCls.push('is-pinned');
                 isSelected   && dotCls.push('is-selected');
 
@@ -302,7 +304,7 @@ class PoincareSheet extends Component {
         }
 
         // Burnt Sienna crossing markers
-        for (const hit of crossings) {
+        for (let hit of crossings) {
             children.push({
                 tag: 'circle',
                 cls: ['floor-crossing-halo'],

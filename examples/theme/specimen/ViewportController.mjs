@@ -30,7 +30,7 @@ class ViewportController extends ComponentController {
      * @summary Places the floating toast in the specimen's current theme.
      */
     showToast() {
-        const {appName, windowId} = this.component;
+        let {appName, windowId} = this.component;
 
         Neo.toast({appName, windowId, msg: 'Specimen notification', closable: true})
     }

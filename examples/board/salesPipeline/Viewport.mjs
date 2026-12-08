@@ -56,6 +56,16 @@ class SalesPipelineViewport extends Viewport {
         }]
     }
 
+    /**
+     * @summary Formats the summed deal amounts of one stage as a currency total.
+     * @param {Neo.board.Container} board  The board whose column records are summed
+     * @param {String}              status The stage whose deal amounts are summed
+     * @returns {String} The formatted currency total for the stage
+     */
+    formatStageTotal(board, status) {
+        return currency.format(board.getColumnRecords(status).reduce((sum, record) => sum + record.amount, 0))
+    }
+
     /** @summary Tracks the real deal state after both drag and programmatic moves. */
     onConstructed() {
         super.onConstructed();
@@ -68,16 +78,6 @@ class SalesPipelineViewport extends Viewport {
             this.getReference('advance-button').disabled = record.status !== 'proposal'
         }
         this.getReference('reset-button').disabled = false
-    }
-
-    /**
-     * @summary Formats the summed deal amounts of one stage as a currency total.
-     * @param {Neo.board.Container} board  The board whose column records are summed
-     * @param {String}              status The stage whose deal amounts are summed
-     * @returns {String} The formatted currency total for the stage
-     */
-    formatStageTotal(board, status) {
-        return currency.format(board.getColumnRecords(status).reduce((sum, record) => sum + record.amount, 0))
     }
 
     /** @summary Moves Harbor Museum through the same board operation as dragging, announces the new stage totals, and hands focus to Reset. */

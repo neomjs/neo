@@ -87,7 +87,7 @@ test('a cascade uses task keys and scans the dependency population once', () => 
     };
     const cascade = Neo.create(Cascade, {chart: owner});
     try {
-        const changed = cascade.runDependencyCascade(tasks.get('key-0'));
+        const changed = cascade.runDependencyCascade({rootRecord: tasks.get('key-0')});
         expect(changed).toHaveLength(count - 1);
         expect(reads).toBe(count - 1);
         expect(tasks.get('key-1').startDate.getTime()).toBe(epoch + 6 * 60_000);

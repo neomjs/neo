@@ -125,10 +125,9 @@ class ResponsiveLockPolicy extends Base {
      * @protected
      */
     getBreakpoint(width, breakpoints, hysteresis) {
-        let me             = this,
-            activeMaxWidth = me.activeMaxWidth,
-            active         = breakpoints.find(breakpoint => breakpoint.maxWidth === activeMaxWidth),
-            candidate      = breakpoints.find(breakpoint => width <= breakpoint.maxWidth) || null;
+        let {activeMaxWidth} = this,
+            active           = breakpoints.find(breakpoint => breakpoint.maxWidth === activeMaxWidth),
+            candidate        = breakpoints.find(breakpoint => width <= breakpoint.maxWidth) || null;
 
         if (active && (!candidate || candidate.maxWidth > active.maxWidth) && width <= active.maxWidth + hysteresis) {
             return active

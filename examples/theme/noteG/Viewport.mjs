@@ -338,9 +338,10 @@ class NoteG extends Viewport {
      * @summary Reads the next card.
      */
     stepOnce() {
-        let step = this.getStateProvider().getData('step');
+        let me   = this,
+            step = me.getStateProvider().getData('step');
 
-        step < this.trace.length && this.showStep(step + 1)
+        step < me.trace.length && me.showStep(step + 1)
     }
 }
 
