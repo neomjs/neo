@@ -301,4 +301,91 @@ test.describe('Board WIP limits example (#21628)', () => {
 
         expect(errors).toEqual([])
     });
+
+    test('exposes overload status and announces every WIP limit step to assistive technology (#23694)', async ({page}) => {
+        const errors = [];
+
+        page.on('console', msg => {
+            if (msg.type() === 'error') {
+                errors.push(msg.text())
+            }
+        });
+        page.on('pageerror', err => errors.push(err.message));
+        page.on('response', res => {
+            if (res.status() === 404) {
+                errors.push(`404: ${res.url()}`)
+            }
+        });
+
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.goto(`${EXAMPLE_URL}?theme=neo-theme-neo-dark`);
+
+        const
+            benchCol     = page.locator('.neo-board-column[id$="__col__bench"]'),
+            testingCol   = page.locator('.neo-board-column[id$="__col__testing"]'),
+            overloadPill = page.locator('.workshop-overload-pill'),
+            liveRegion   = page.locator('[id$="__live"]');
+
+        await expect(benchCol).toBeVisible();
+        await expect(benchCol.locator('.neo-board-column-count')).toHaveText('4/3');
+
+        // The overload pill is a polite, atomic status region from first paint
+        await expect(overloadPill).toHaveAttribute('role', 'status');
+        await expect(overloadPill).toHaveAttribute('aria-live', 'polite');
+        await expect(overloadPill).toHaveAttribute('aria-atomic', 'true');
+
+        // Decorative glyphs are hidden from assistive technology
+        for (const selector of ['.workshop-overload-dot', '.workshop-stage-chip-mark', '.workshop-wip-over-glyph']) {
+            const glyphs = page.locator(selector);
+
+            await expect(glyphs.first()).toBeAttached();
+
+            for (const glyph of await glyphs.all()) {
+                await expect(glyph).toHaveAttribute('aria-hidden', 'true');
+            }
+        }
+
+        // Observe main-thread delta updates for id-less insertNode regressions
+        await page.evaluate(() => {
+            Neo.config.logDeltaUpdates = true;
+            window.__idlessInserts     = 0;
+
+            const orig = console.log.bind(console);
+            console.log = (...args) => {
+                if (typeof args[0] === 'string' && args[0].startsWith('update ')) {
+                    const
+                        data   = args[3],
+                        deltas = Array.isArray(data) ? data : (data?.deltas || []);
+
+                    window.__idlessInserts += deltas.filter(d => d.action === 'insertNode' && !d.id && !d.vnode?.id).length
+                }
+                orig(...args)
+            }
+        });
+
+        // Raising Testing 2 -> 3 leaves the overload pill unchanged, but the step is still announced
+        await testingCol.locator('[id$="__stepper-inc"]').click();
+        await expect(testingCol.locator('.neo-board-column-count')).toHaveText('2/3');
+        await expect(overloadPill).toContainText('1 stage over limit · On the bench (4/3)');
+        await expect(liveRegion).toHaveText('Testing limit set to 3 (2 of 3, within limit)');
+
+        // Raising On the bench 3 -> 4 clears the overload pill and announces the at-limit state
+        await benchCol.locator('[id$="__stepper-inc"]').click();
+        await expect(benchCol.locator('.neo-board-column-count')).toHaveText('4/4');
+        await expect(overloadPill).toContainText('All stages within WIP limits');
+        await expect(liveRegion).toHaveText('On the bench limit set to 4 (4 of 4, at limit)');
+
+        // Lowering On the bench 4 -> 3 announces the over-limit state
+        await benchCol.locator('[id$="__stepper-dec"]').click();
+        await expect(benchCol.locator('.neo-board-column-count')).toHaveText('4/3');
+        await expect(overloadPill).toContainText('1 stage over limit');
+        await expect(liveRegion).toHaveText('On the bench limit set to 3 (4 of 3, over limit by 1)');
+
+        // Glyphs re-rendered by the steps stay hidden
+        await expect(overloadPill.locator('.workshop-overload-dot')).toHaveAttribute('aria-hidden', 'true');
+        await expect(benchCol.locator('.workshop-wip-over-glyph')).toHaveAttribute('aria-hidden', 'true');
+
+        expect(await page.evaluate(() => window.__idlessInserts)).toBe(0);
+        expect(errors).toEqual([])
+    });
 });
