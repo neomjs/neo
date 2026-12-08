@@ -734,9 +734,11 @@ class Container extends GridContainer {
         this.eventEditor?.destroy();
         this.eventEditor    = null;
         this.eventDragZone?.destroy();
-        this.eventDragZone     = null;
-        this.keyboardMoveQueue = null;
-        this.timelineColumn    = null;
+        this.setSilent({
+            eventDragZone    : null,
+            keyboardMoveQueue: null,
+            timelineColumn   : null
+        });
 
         super.destroy(...args);
         if (axis && this.#ownedAxes.has(axis)) axis.destroy();

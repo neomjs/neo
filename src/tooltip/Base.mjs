@@ -646,9 +646,11 @@ class Tooltip extends Container {
 
         // If it's an internal move within the delegate, do nothing
         if (currentTarget !== me.activeTargetId) {
-            me.activeTargetId   = currentTarget;
-            me.activeTarget     = Neo.get(currentTarget) || null;
-            me.activeTargetPath = data?.path || null;
+            me.setSilent({
+                activeTarget    : Neo.get(currentTarget) || null,
+                activeTargetId  : currentTarget,
+                activeTargetPath: data?.path || null
+            });
 
             // Allow listeners (eg the Tooltip singleton) which is shared between all Components
             // listens for this in order to reconfigure itself from the activeTarget.
@@ -693,9 +695,11 @@ class Tooltip extends Container {
                 data
             });
 
-            me.activeTarget     = null;
-            me.activeTargetId   = null;
-            me.activeTargetPath = null;
+            me.setSilent({
+                activeTarget    : null,
+                activeTargetId  : null,
+                activeTargetPath: null
+            });
             // a show still pending would fire after the leave and cancel the hide
             me.clearTimeout('show');
 

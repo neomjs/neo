@@ -3,6 +3,6 @@
     "max-positional-params": ["Tooltip.addTimeout"],
     "method-jsdoc": ["Tooltip.delegateFilter"],
     "method-order": ["Tooltip.hideDelayed","Tooltip.isNodeInTarget","Tooltip.onMouseEnter"],
-    "prefer-batch-set": ["Tooltip.onDelegateMouseEnter","Tooltip.onDelegateMouseLeave","Tooltip.retire"]
+    "prefer-batch-set": ["Tooltip.retire"]
   }
 }

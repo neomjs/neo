@@ -416,9 +416,11 @@ class RangeSelector extends Container {
         let me     = this,
             locale = me.locale ?? me.getLocaleProvider()?.getLocale() ?? 'en-US';
 
-        me.dayFormatter     = new Intl.DateTimeFormat(locale, {dateStyle: 'full'});
-        me.monthFormatter   = new Intl.DateTimeFormat(locale, {month: 'long', year: 'numeric'});
-        me.weekdayFormatter = new Intl.DateTimeFormat(locale, {weekday: 'short'})
+        me.setSilent({
+            dayFormatter    : new Intl.DateTimeFormat(locale, {dateStyle: 'full'}),
+            monthFormatter  : new Intl.DateTimeFormat(locale, {month: 'long', year: 'numeric'}),
+            weekdayFormatter: new Intl.DateTimeFormat(locale, {weekday: 'short'})
+        })
     }
 
     /**
@@ -638,9 +640,11 @@ class RangeSelector extends Container {
             key   = DateUtil.convertToyyyymmdd(date);
 
         if (me.parseDate(key) && me.parseDate(DateUtil.convertToyyyymmdd(me.shiftMonth({date: month, day: 1, step: me.visibleMonths - 1})))) {
-            me.firstMonth       = month;
-            me.activeDate       = key;
-            me.navigationSource = null;
+            me.setSilent({
+                activeDate      : key,
+                firstMonth      : month,
+                navigationSource: null
+            });
             me.syncMonths()
         }
     }

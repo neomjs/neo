@@ -1,7 +1,4 @@
 {
-  "src/grid/Columns.mjs": {
-    "prefer-batch-set": ["Columns.refreshRegions"]
-  },
   "src/grid/Container.mjs": {
     "max-positional-params": ["GridContainer.createOrUpdateSubGrids"],
     "prefer-batch-set": ["GridContainer.construct"]
