@@ -27,9 +27,11 @@ function makeCard(title, purpose, category, docsClass, workbenchUrl, items, span
     }
 }
 
-export const FloatingActionCard = makeCard('FloatingAction', 'Keeps a primary action within easy reach.', 'Actions', 'Neo.button.FloatingAction', '../../button/floatingAction/index.html', [
-    {module: FloatingAction, extended: true, iconCls: 'fa fa-plus', position: 'end', text: 'Create'}
-]);
+export const FloatingActionCard = makeCard('FloatingAction', 'Keeps a primary action within easy reach.', 'Actions', 'Neo.button.FloatingAction', '../../button/floatingAction/index.html', [{
+    module: Container,
+    cls   : ['neo-kitchen-sink-fab-stage'],
+    items : [{module: FloatingAction, extended: true, iconCls: 'fa fa-plus', position: 'end', text: 'Create'}]
+}]);
 export const CommandPaletteCard = makeCard('CommandPalette', 'Opens searchable sample commands from a keyboard-ready palette.', 'Actions', 'Neo.dialog.CommandPalette', null, [
     {module: Button, handler: 'onOpenCommandPalette', text: 'Open command palette'}
 ]);
