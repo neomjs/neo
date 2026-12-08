@@ -172,3 +172,5 @@ In this example, the `Viewport` has two children:
 The layout change matters. A `fit` layout gives its whole area to one child, which suits the generated viewport with its single tab container. With two children, a `vbox` layout stacks them vertically, and `align: 'start'` keeps each at its own width.
 
 The view is a declarative description: classes, configs and nested `items`. Neo builds the components from it in the App Worker and sends the resulting DOM to the main thread. The same description is easy for a coding agent to read and write, which is why the `AGENTS.md` route above works.
+
+Ready to publish a live personal site you can share? Continue with [Build and Publish a Portfolio](../tutorials/Portfolio.md) to scaffold the portfolio starter and deploy it to GitHub Pages.
