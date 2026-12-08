@@ -4859,6 +4859,9 @@
   "src/grid/ScrollPages.mjs": {
     "prefer-me-alias": ["ScrollPages.get pageCount","ScrollPages.get pageStep"]
   },
+  "src/grid/VerticalScrollbar.mjs": {
+    "class-summary-first": ["VerticalScrollbar"]
+  },
   "src/grid/View.mjs": {
     "class-summary-first": ["View"],
     "compact-jsdoc-loss": ["View.baseCls","View.layout"],
@@ -4873,7 +4876,6 @@
     "static-config-order": ["AnimatedCurrency.compareField"]
   },
   "src/grid/column/Component.mjs": {
-    "class-summary-first": ["Component"],
     "max-positional-params": ["Component.applyRecordConfigs"]
   },
   "src/grid/column/Currency.mjs": {
@@ -4886,9 +4888,6 @@
   "src/grid/header/Button.mjs": {
     "max-positional-params": ["Button.getVdomUpdatePayload"]
   },
-  "src/grid/header/GroupRow.mjs": {
-    "method-order": ["GroupRow.project"]
-  },
   "src/grid/header/Menu.mjs": {
     "max-positional-params": ["HeaderMenu.showSubMenu"],
     "method-jsdoc": ["HeaderMenu.afterSetActions","HeaderMenu.refresh"],
@@ -4899,8 +4898,17 @@
   "src/grid/header/Wrapper.mjs": {
     "max-positional-params": ["Wrapper.applyColumnButtonOrder","Wrapper.updateHeaders"]
   },
+  "src/grid/plugin/AnimateRows.mjs": {
+    "max-positional-params": ["AnimateRows.runStep2"]
+  },
   "src/grid/plugin/CellEditing.mjs": {
     "max-positional-params": ["CellEditing.startEdit","CellEditing.writeEdit"]
+  },
+  "src/grid/plugin/ContentSizedRows.mjs": {
+    "max-positional-params": ["ContentSizedRows.rememberMeasuredCell"]
+  },
+  "src/grid/plugin/ResponsiveLockPolicy.mjs": {
+    "max-positional-params": ["ResponsiveLockPolicy.getBreakpoint"]
   },
   "src/layout/Base.mjs": {
     "class-summary-first": ["Layout"],
