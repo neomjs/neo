@@ -23,7 +23,8 @@ class Clock extends Component {
          */
         baseCls: ['neo-clock'],
         /**
-         * Value in px
+         * Value in px. When a numeric `size` is configured at construction without an explicit `fontSize`,
+         * `afterSetSize` scales the default proportionally (`size / 25`, yielding `20` at `size: 500`).
          * @member {Number} fontSize_=20
          * @reactive
          */
@@ -83,23 +84,29 @@ class Clock extends Component {
     }
 
     /**
-     * @summary Applies numeric dimensions or clears them through explicit null style overrides.
+     * @summary Applies numeric dimensions (scaling default `fontSize` proportionally when omitted at construction)
+     * or clears them through explicit null style overrides.
      * @param {Number|String|null} value
      * @param {Number|String|null} oldValue
      * @protected
      */
     afterSetSize(value, oldValue) {
-        let {style} = this;
+        let me      = this,
+            {style} = me;
 
         if (Neo.isNumber(value)) {
             style.height = `${value}px`;
-            style.width  = `${value}px`;
+            style.width  = `${value}px`
         } else {
             style.height = null;
             style.width  = null
         }
 
-        this.style = style
+        me.style = style;
+
+        if (oldValue === undefined && Neo.isNumber(value) && !('fontSize' in (me.originalConfig || {}))) {
+            me.fontSize = Number((value / 25).toFixed(2))
+        }
     }
 
     /**
