@@ -158,7 +158,7 @@ class Paging extends Toolbar {
     }
 
     /**
-     * @summary Syncs labels and navigation buttons immediately when bound to an already-loaded store.
+     * @summary Syncs labels and navigation buttons immediately when bound to a loaded or local store.
      * @param {Neo.data.Store|null} value
      * @param {Neo.data.Store|null} oldValue
      * @protected
@@ -166,7 +166,7 @@ class Paging extends Toolbar {
     afterSetStore(value, oldValue) {
         let me = this;
 
-        if (me.isConstructed && value?.isLoaded) {
+        if (me.isConstructed && value && (value.isLoaded || !value.hasDataSource())) {
             me.onStoreLoad()
         }
     }
@@ -230,14 +230,15 @@ class Paging extends Toolbar {
     }
 
     /**
-     * @summary Syncs initial page labels and navigation buttons when bound to an already-loaded store.
+     * @summary Syncs initial page labels and navigation buttons when bound to a loaded or local store.
      */
     onConstructed() {
         super.onConstructed();
 
-        let me = this;
+        let me      = this,
+            {store} = me;
 
-        if (me.store?.isLoaded) {
+        if (store && (store.isLoaded || !store.hasDataSource())) {
             me.onStoreLoad()
         }
     }

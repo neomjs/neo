@@ -1095,8 +1095,8 @@ class Store extends Collection {
 
     /**
      * @summary Returns true when the store has a configured load source (`api`, `url`, or a readable `pipeline`).
-     * Intentionally ignores `Pipeline.globalInterceptorChain`: counting global auth/logging interceptors would treat
-     * every connectionless local store as remote and clear its records on `load()` or page changes.
+     * Intentionally ignores `Pipeline.globalInterceptorChain` and transform-only `pipeline.normalizer` configs:
+     * neither supplies upstream records on its own, so counting them would clear local records on `load()` or page changes.
      * @param {Object} [opts={}]
      * @returns {Boolean}
      * @protected
@@ -1108,7 +1108,7 @@ class Store extends Collection {
         return Boolean(
             me.api || me.url || opts.url || me.urlPipelinePromise ||
             pipeline && (
-                pipeline.connection || pipeline.parser || pipeline.normalizer ||
+                pipeline.connection || pipeline.parser ||
                 pipeline.workerExecution === 'data' || pipeline.read !== Pipeline.prototype.read
             )
         )
