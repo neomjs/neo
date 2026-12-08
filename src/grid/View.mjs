@@ -657,11 +657,12 @@ class View extends Base {
      *
      * Brackets reactive writes with {@link #sizingBodies} so `containerWidth`, `availableHeight`, and `availableRows`
      * observers stay coherent while coalescing all body repaints into one View flush when `silent` is false.
-     * @param {Number}  containerWidth Measured width of the owning grid container in px
-     * @param {Number}  availableHeight Measured height of this View in px
-     * @param {Boolean} [silent=false] True applies dimensions silently without syncing column windows or repainting
+     * @param {Object}  data
+     * @param {Number}  data.availableHeight Measured height of this View in px
+     * @param {Number}  data.containerWidth  Measured width of the owning grid container in px
+     * @param {Boolean} [data.silent=false]  True applies dimensions silently without syncing column windows or repainting
      */
-    applyContainerSize(containerWidth, availableHeight, silent=false) {
+    applyContainerSize({availableHeight, containerWidth, silent=false}) {
         let me     = this,
             setter = silent ? 'setSilent' : 'set';
 
@@ -923,14 +924,14 @@ class View extends Base {
      * editor widen to `updateDepth = -1` so they emit as their own full-depth root inside the same batch.
      * When a multi-row batch mutates more component-cell rows than the grid has bodies (e.g. a streaming
      * feed tick), collapsing to one dense View flight avoids fragmenting the batch into `1 + N` separate roots.
-     * @param {Neo.grid.Row[]} rows
-     * @param {Boolean}        [includeComponents=false] True when row cell components may have been mutated silently.
-     * @param {Object}         [options]
-     * @param {Boolean}        [options.forceFullDepth=false] True to force `updateDepth = -1` on every flushed row.
-     * @param {Boolean}        [options.returnPromise=false] True to return a promise settling once the View flush lands.
+     * @param {Object}         [data={}]
+     * @param {Boolean}        [data.forceFullDepth=false]    True to force `updateDepth = -1` on every flushed row.
+     * @param {Boolean}        [data.includeComponents=false] True when row cell components may have been mutated silently.
+     * @param {Boolean}        [data.returnPromise=false]     True to return a promise settling once the View flush lands.
+     * @param {Neo.grid.Row[]} data.rows                      Rows to include in the flushed View batch.
      * @returns {Promise<void>|undefined}
      */
-    flushRowUpdates(rows, includeComponents=false, {forceFullDepth=false, returnPromise=false}={}) {
+    flushRowUpdates({forceFullDepth=false, includeComponents=false, returnPromise=false, rows}={}) {
         let me = this;
 
         if (!rows?.length) {
@@ -1123,13 +1124,14 @@ class View extends Base {
 
     /**
      * @summary Returns the row CSS class list for a region's hidden measurement row.
-     * @param {String} regionId
-     * @param {Neo.data.Record} record
-     * @param {Number} rowIndex
+     * @param {Object}          data
+     * @param {Neo.data.Record} data.record   Record rendered in the measurement row
+     * @param {String}          data.regionId Owning grid body region id
+     * @param {Number}          data.rowIndex Logical row index within the store
      * @returns {String[]}
      * @protected
      */
-    getMeasureRowClass(regionId, record, rowIndex) {
+    getMeasureRowClass({record, regionId, rowIndex}) {
         let body = this.bodies.find(item => item.id === regionId);
 
         return body ? body.getRowClass(record, rowIndex) : []
@@ -1337,7 +1339,7 @@ class View extends Base {
         });
 
         if (me.vnodeInitialized && rows.length) {
-            me.flushRowUpdates(rows, true)
+            me.flushRowUpdates({includeComponents: true, rows})
         } else if (!targetBody) {
             super.onLocaleChange(payload)
         }
@@ -1444,7 +1446,7 @@ class View extends Base {
                 }
             });
 
-            me.flushRowUpdates(rows)
+            me.flushRowUpdates({rows})
         }
     }
 
@@ -1490,7 +1492,7 @@ class View extends Base {
             });
 
             me.getPlugin('grid-animate-rows')?.holdPending();
-            me.flushRowUpdates(rows, true)
+            me.flushRowUpdates({includeComponents: true, rows})
         }
     }
 
@@ -1527,7 +1529,7 @@ class View extends Base {
 
             if (rows.length) {
                 me.getPlugin('grid-animate-rows')?.holdPending();
-                me.flushRowUpdates(rows, true)
+                me.flushRowUpdates({includeComponents: true, rows})
             }
         }
     }
@@ -1700,19 +1702,19 @@ class View extends Base {
 
     /**
      * @summary Renders a single text cell for the hidden measurement projection in a region's context.
-     * @param {String} regionId
-     * @param {Neo.grid.Row} projector
-     * @param {Object} data
-     * @param {String} data.cellId
-     * @param {Neo.grid.column.Base} data.column
-     * @param {Number} data.columnIndex
-     * @param {Boolean} data.isLastColumn
-     * @param {Neo.data.Record} data.record
-     * @param {Number} data.rowIndex
+     * @param {Object}               data
+     * @param {String}               data.cellId       Transient VDOM id for the measured cell
+     * @param {Neo.grid.column.Base} data.column       Column definition providing the cell renderer
+     * @param {Number}               data.columnIndex  Logical column index in the region
+     * @param {Boolean}              data.isLastColumn True when the column is the rightmost in its region
+     * @param {Neo.grid.Row}         data.projector    Reusable measurement row instance
+     * @param {Neo.data.Record}      data.record       Record whose cell value is being projected
+     * @param {String}               data.regionId     Owning grid body region id
+     * @param {Number}               data.rowIndex     Logical row index within the store
      * @returns {Object|null}
      * @protected
      */
-    renderMeasureCell(regionId, projector, {cellId, column, columnIndex, isLastColumn, record, rowIndex}) {
+    renderMeasureCell({cellId, column, columnIndex, isLastColumn, projector, record, regionId, rowIndex}) {
         let me   = this,
             body = me.bodies.find(item => item.id === regionId);
 

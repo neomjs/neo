@@ -769,12 +769,14 @@ class ContentSizedRows extends Base {
 
                 // The region's last column drops its right border, as in Row#createVdom: 1px of text width
                 let cellId = `${projector.id}__measure_${generation}_${index}_${columnIndex}`,
-                    cell   = owner.renderMeasureCell(regionId, projector, {
+                    cell   = owner.renderMeasureCell({
                         cellId,
                         column,
                         columnIndex,
                         isLastColumn,
+                        projector,
                         record,
+                        regionId,
                         rowIndex: index
                     });
 
@@ -790,7 +792,7 @@ class ContentSizedRows extends Base {
                 if (!row) {
                     row = {
                         id   : `${projector.id}__measure_${generation}_${index}`,
-                        cls  : owner.getMeasureRowClass(regionId, record, index),
+                        cls  : owner.getMeasureRowClass({record, regionId, rowIndex: index}),
                         data : {measureIndex: index},
                         style: {height: `${rowHeight}px`},
                         cn   : []
