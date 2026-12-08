@@ -1,9 +1,9 @@
 import Controller from '../../../src/controller/Component.mjs';
 
 /**
+ * @summary Dispatches physical tools and commits from this workbench to its desk provider.
  * @class Umbra.view.StudioController
  * @extends Neo.controller.Component
- * @summary Dispatches physical tools and commits from this workbench to its desk provider.
  */
 class StudioController extends Controller {
     static config = {

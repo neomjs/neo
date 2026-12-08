@@ -1,10 +1,10 @@
 import Controller from '../../../src/controller/Component.mjs';
 
 /**
- * @class Umbra.view.ProjectionController
- * @extends Neo.controller.Component
  * @summary The instrument owns its display choice; the shared turntable always belongs to
  * its original desk, including after the instrument moves into a different browser window.
+ * @class Umbra.view.ProjectionController
+ * @extends Neo.controller.Component
  */
 class ProjectionController extends Controller {
     static config = {

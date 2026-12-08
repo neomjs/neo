@@ -25,7 +25,7 @@ class MainContainer extends Container {
          */
         ntype: 'portal-home-maincontainer',
         /**
-         * @member {String[]} cls=['portal-home-maincontainer', 'portal-shared-background']
+         * @member {String[]} cls=['portal-home-maincontainer','portal-shared-background']
          * @reactive
          */
         cls: ['portal-home-maincontainer', 'portal-shared-background'],
@@ -120,7 +120,7 @@ class MainContainer extends Container {
      * on a phone the document scrolls the home.
      */
     async saveDocumentScroll() {
-        const {scrollY} = await Neo.main.DomAccess.getAttributes({attributes: 'scrollY', id: 'window', windowId: this.windowId});
+        let {scrollY} = await Neo.main.DomAccess.getAttributes({attributes: 'scrollY', id: 'window', windowId: this.windowId});
 
         this.documentScrollTop = scrollY
     }
@@ -131,7 +131,7 @@ class MainContainer extends Container {
      * @returns {Promise<any>|undefined}
      */
     scrollToPart(reference) {
-        const target = this.getItem(reference);
+        let target = this.getItem(reference);
 
         if (target) {
             return Neo.main.DomAccess.scrollIntoView({

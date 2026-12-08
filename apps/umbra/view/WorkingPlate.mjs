@@ -1,10 +1,10 @@
 import Image from '../../../src/component/Image.mjs';
 
 /**
- * @class Umbra.view.WorkingPlate
- * @extends Neo.component.Image
  * @summary Clicking the working plate places the blade tip in physical stock coordinates.
  * The adjacent sliders offer the same placement with a keyboard.
+ * @class Umbra.view.WorkingPlate
+ * @extends Neo.component.Image
  */
 class WorkingPlate extends Image {
     static config = {

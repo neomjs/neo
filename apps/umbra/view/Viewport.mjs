@@ -11,9 +11,9 @@ import ToolTrials         from './ToolTrials.mjs';
 import ViewportController from './ViewportController.mjs';
 
 /**
+ * @summary A routed atelier, with independent studio state for every originating window.
  * @class Umbra.view.Viewport
  * @extends Neo.container.Viewport
- * @summary A routed atelier, with independent studio state for every originating window.
  */
 class Viewport extends BaseViewport {
     static config = {

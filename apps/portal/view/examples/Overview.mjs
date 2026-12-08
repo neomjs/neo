@@ -24,6 +24,15 @@ class Overview extends Container {
          */
         className: 'Portal.view.examples.Overview',
         /**
+         * The action that tests the headline's first claim, and the one beside it: a catalog record each, opened in the
+         * selected build.
+         * @member {Object[]} actions
+         */
+        actions: [
+            {record: 'workstation',  text: 'Open Workstation',   iconCls: 'fa fa-play',        iconPosition: 'start', ui: 'primary'},
+            {record: 'gallery-book', text: 'Open Gallery Book', iconCls: 'fa fa-arrow-right', iconPosition: 'end',   ui: 'tertiary'}
+        ],
+        /**
          * @member {Object} bind
          */
         bind: {
@@ -99,16 +108,7 @@ class Overview extends Container {
          * card starts by the middle of the first screen.
          * @member {String} phoneLead
          */
-        phoneLead: 'Turn the pages of Gallery Book or explore GitHub contributors in DevIndex.',
-        /**
-         * The action that tests the headline's first claim, and the one beside it: a catalog record each, opened in the
-         * selected build.
-         * @member {Object[]} actions
-         */
-        actions: [
-            {record: 'workstation',  text: 'Open Workstation',   iconCls: 'fa fa-play',        iconPosition: 'start', ui: 'primary'},
-            {record: 'gallery-book', text: 'Open Gallery Book', iconCls: 'fa fa-arrow-right', iconPosition: 'end',   ui: 'tertiary'}
-        ]
+        phoneLead: 'Turn the pages of Gallery Book or explore GitHub contributors in DevIndex.'
     }
 
     /**
@@ -119,10 +119,11 @@ class Overview extends Container {
      */
     afterSetCompactLead(value, oldValue) {
         if (oldValue !== undefined) {
-            const intro = this.down({reference: 'overview-intro'});
+            let me    = this,
+                intro = me.down({reference: 'overview-intro'});
 
             if (intro) {
-                intro.vdom.cn[1].text = value ? this.phoneLead : this.lead;
+                intro.vdom.cn[1].text = value ? me.phoneLead : me.lead;
                 intro.update()
             }
         }
@@ -139,13 +140,24 @@ class Overview extends Container {
     }
 
     /**
+     * @summary Recomputes the native edition URL when the overview moves to another router window.
+     * @param {Number|String|null} value
+     * @param {Number|String|null} oldValue
+     * @protected
+     */
+    afterSetWindowId(value, oldValue) {
+        super.afterSetWindowId(value, oldValue);
+        if (value != null && oldValue != null && value !== oldValue) this.syncEditionLink()
+    }
+
+    /**
      * @summary Creates the intro, actions, `"Start here"` header with build control, featured demonstration cards,
      * and the mobile-only banded index below them, keeping `List` a direct child so `Overview` is its scroll root.
      * @protected
      */
     createItems() {
-        const me                                      = this,
-              {catalogMode, catalogStore, groupStore} = me;
+        let me                                      = this,
+            {catalogMode, catalogStore, groupStore} = me;
 
         me.items = [{
             module: Container,
@@ -252,7 +264,9 @@ class Overview extends Container {
      * @summary Stops following the groups store.
      */
     destroy() {
-        this.groupStore?.un('load', this.onGroupsLoad, this);
+        let me = this;
+
+        me.groupStore?.un('load', me.onGroupsLoad, me);
         super.destroy()
     }
 
@@ -275,17 +289,17 @@ class Overview extends Container {
      * and points the actions at the selected build.
      */
     onGroupsLoad() {
-        const me                = this,
-              {groupStore}      = me,
-              intro             = me.down({reference: 'overview-intro'}),
-              indexHeading      = me.down({reference: 'overview-index-heading'}),
-              groups            = groupStore.getCount(),
-              environmentFilter = me.getStateProvider()?.getData('environmentFilter') || me.environmentFilter || 'all',
-              scope             = environmentFilter === 'phone'   ? 'phone-ready'
-                                : environmentFilter === 'desktop' ? 'desktop-only'
-                                : 'live';
-        let examples       = 0,
-            matchingGroups = 0;
+        let me                = this,
+            {groupStore}      = me,
+            intro             = me.down({reference: 'overview-intro'}),
+            indexHeading      = me.down({reference: 'overview-index-heading'}),
+            groups            = groupStore.getCount(),
+            environmentFilter = me.getStateProvider()?.getData('environmentFilter') || me.environmentFilter || 'all',
+            scope             = environmentFilter === 'phone'   ? 'phone-ready'
+                              : environmentFilter === 'desktop' ? 'desktop-only'
+                              : 'live',
+            examples          = 0,
+            matchingGroups    = 0;
 
         groupStore.forEach(group => {
             examples += group.count;
@@ -304,28 +318,25 @@ class Overview extends Container {
         me.updateActions()
     }
 
-    /** @summary Keeps the edition's group link in step with the published examples and active device filter. */
+    /**
+     * @summary Keeps the edition's group link in step with the published examples and active device filter.
+     */
     syncEditionLink() {
-        const heading = this.down({reference: 'start-heading'}),
-              group   = this.groupStore?.get(editionFamily);
+        let me      = this,
+            heading = me.down({reference: 'start-heading'}),
+            group   = me.groupStore?.get(editionFamily),
+            preview;
 
         if (!heading) return;
 
-        const preview = heading.vdom.cn[2];
-
+        preview           = heading.vdom.cn[2];
         preview.removeDom = !group || group.count + group.crossCount === 0;
         if (!preview.removeDom) {
-            preview.href = StringUtil.toRouteHref(group.route, this.windowId);
+            preview.href = StringUtil.toRouteHref(group.route, me.windowId);
             preview.text = group.title
         }
 
         heading.update()
-    }
-
-    /** @summary Recomputes the native edition URL when the overview moves to another router window. */
-    afterSetWindowId(value, oldValue) {
-        super.afterSetWindowId(value, oldValue);
-        if (value != null && oldValue != null && value !== oldValue) this.syncEditionLink()
     }
 
     /**
@@ -334,18 +345,18 @@ class Overview extends Container {
      * to primary styling with its `soloText`.
      */
     updateActions() {
-        const me                = this,
-              provider          = me.getStateProvider(),
-              catalogMode       = provider.getData('catalogMode'),
-              environmentFilter = provider.getData('environmentFilter') || me.environmentFilter || 'all',
-              catalog           = provider.getStore('catalog'),
-              entries           = me.actions.map(action => {
-                  const item    = catalog.get(action.record),
-                        visible = Boolean(item && Example.publishes(item, catalogMode) && Example.matchesEnvironment(item, environmentFilter));
+        let me                = this,
+            provider          = me.getStateProvider(),
+            catalogMode       = provider.getData('catalogMode'),
+            environmentFilter = provider.getData('environmentFilter') || me.environmentFilter || 'all',
+            catalog           = provider.getStore('catalog'),
+            entries           = me.actions.map(action => {
+                let item    = catalog.get(action.record),
+                    visible = Boolean(item && Example.publishes(item, catalogMode) && Example.matchesEnvironment(item, environmentFilter));
 
-                  return {action, item, visible}
-              }),
-              isSolo            = entries.filter(entry => entry.visible).length === 1;
+                return {action, item, visible}
+            }),
+            isSolo            = entries.filter(entry => entry.visible).length === 1;
 
         entries.forEach(({action, item, visible}) => {
             me.down({reference: 'overview-action-' + action.record}).set({

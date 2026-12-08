@@ -4,9 +4,9 @@ import Container from '../../../src/container/Base.mjs';
 import Grid      from '../../../src/grid/Container.mjs';
 
 /**
+ * @summary Shows reproducible comparisons, including failed transfers, from a real saved demonstration.
  * @class Umbra.view.ToolTrials
  * @extends Neo.container.Base
- * @summary Shows reproducible comparisons, including failed transfers, from a real saved demonstration.
  */
 class ToolTrials extends Container {
     static config = {
