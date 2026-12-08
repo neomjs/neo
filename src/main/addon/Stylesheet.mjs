@@ -452,8 +452,8 @@ class Stylesheet extends Base {
         let computed = window.getComputedStyle(node),
             probes   = [];
 
-        for (const name of values) {
-            const raw = computed.getPropertyValue(name).trim();
+        for (let name of values) {
+            let raw = computed.getPropertyValue(name).trim();
 
             if (raw) {
                 result.values[name] = raw
@@ -461,13 +461,13 @@ class Stylesheet extends Base {
         }
 
         if (colors.length > 0) {
-            const holder = document.createElement('span');
+            let holder = document.createElement('span');
 
             holder.style.display = 'none';
 
-            for (const name of colors) {
+            for (let name of colors) {
                 if (computed.getPropertyValue(name).trim()) {
-                    const probe = document.createElement('span');
+                    let probe = document.createElement('span');
 
                     probe.style.color = `var(${name})`;
                     holder.appendChild(probe);
@@ -478,8 +478,8 @@ class Stylesheet extends Base {
             if (probes.length > 0) {
                 node.appendChild(holder);
 
-                for (const [name, probe] of probes) {
-                    const resolved = window.getComputedStyle(probe).color;
+                for (let [name, probe] of probes) {
+                    let resolved = window.getComputedStyle(probe).color;
 
                     if (resolved) {
                         result.colors[name] = resolved

@@ -78,6 +78,19 @@ class GridHorizontalScrollSync extends Base {
     }
 
     /**
+     * @summary Reads the current centre scrollbar offset for a registered Grid view.
+     * @param {HTMLElement} target
+     * @returns {Number|undefined}
+     */
+    getViewScrollLeft(target) {
+        let node = this.nodes.get(DomAccess.getNodeId(target));
+
+        if (node?.role === 'view' && node.registration.viewId) {
+            return DomAccess.getElement(node.registration.scrollerId)?.scrollLeft
+        }
+    }
+
+    /**
      * @summary Routes the scroll of a registered scrollbar to {@link #onScroll} and that of a registered centre header
      * to {@link #onHeaderScroll}.
      * @param {Event} event
@@ -89,19 +102,6 @@ class GridHorizontalScrollSync extends Base {
             this.onScroll(node.registration, event)
         } else if (node?.role === 'header') {
             this.onHeaderScroll(node.registration, event)
-        }
-    }
-
-    /**
-     * @summary Reads the current centre scrollbar offset for a registered Grid view.
-     * @param {HTMLElement} target
-     * @returns {Number|undefined}
-     */
-    getViewScrollLeft(target) {
-        const node = this.nodes.get(DomAccess.getNodeId(target));
-
-        if (node?.role === 'view' && node.registration.viewId) {
-            return DomAccess.getElement(node.registration.scrollerId)?.scrollLeft
         }
     }
 

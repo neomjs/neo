@@ -1070,15 +1070,18 @@ class Animate extends Base {
      * @protected
      */
     async updateTransitionDetails(deleteRule=false) {
-        if (this.useOwnerStyles) {
-            this.owner.addStyle({
-                '--neo-list-animate-duration': this.transitionDuration + 'ms',
-                '--neo-list-animate-easing'  : this.transitionEasing
+        let me = this,
+            selector;
+
+        if (me.useOwnerStyles) {
+            me.owner.addStyle({
+                '--neo-list-animate-duration': me.transitionDuration + 'ms',
+                '--neo-list-animate-easing'  : me.transitionEasing
             });
             return
         }
-        let me       = this,
-            selector = me.ownerSelector;
+
+        selector = me.ownerSelector;
 
         if (deleteRule) {
             await CssUtil.deleteRules(me.windowId, [selector, `${selector} .neo-list-item`])

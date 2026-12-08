@@ -32,13 +32,13 @@ class Style extends Base {
             oldStyle = Neo.createStyleObject(oldStyle)
         }
 
-        const normalize = style => {
+        let normalize = style => {
             if (!style) {
                 return style
             }
 
             return Object.entries(style).reduce((normalized, [key, value]) => {
-                const cssKey = Neo.styleKeyToCssProperty(key);
+                let cssKey = Neo.styleKeyToCssProperty(key);
 
                 normalized[cssKey.startsWith('-') ? cssKey : key] = value;
                 return normalized

@@ -124,8 +124,8 @@ class NeoIntersectionObserver extends Base {
         entries.forEach(entry => {
             if (!entry.isIntersecting) return;
 
-            const rootHeight = entry.rootBounds?.height || 0,
-                  fillsRoot  = rootHeight > 0 && entry.intersectionRect.height >= rootHeight * 0.6;
+            let rootHeight = entry.rootBounds?.height || 0,
+                fillsRoot  = rootHeight > 0 && entry.intersectionRect.height >= rootHeight * 0.6;
 
             if (entry.intersectionRatio >= 0.6 || fillsRoot) {
                 target = entry.target;

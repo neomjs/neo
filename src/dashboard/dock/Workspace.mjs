@@ -1693,10 +1693,10 @@ class Workspace extends Container {
         let {cls} = config;
 
         if (cls === undefined) {
-            const className = typeof config.className === 'string'
+            let className = typeof config.className === 'string'
                     ? config.className
                     : typeof config.ntype === 'string' ? Neo.ntypeMap[config.ntype] : null,
-                  ctor = typeof config.module === 'function' ? config.module : className ? Neo.ns(className, false) : null;
+                ctor      = typeof config.module === 'function' ? config.module : className ? Neo.ns(className, false) : null;
 
             cls = ctor?.config?.cls
         }

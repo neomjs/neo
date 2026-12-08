@@ -1106,7 +1106,7 @@ class DomEvents extends Base {
         };
 
         // A view event can precede its horizontal scrollbar event after both native offsets moved.
-        const gridScrollLeft = Neo.main.addon?.GridHorizontalScrollSync?.getViewScrollLeft(event.target);
+        let gridScrollLeft = Neo.main.addon?.GridHorizontalScrollSync?.getViewScrollLeft(event.target);
         if (Number.isFinite(gridScrollLeft)) data.gridScrollLeft = gridScrollLeft;
 
         if (firstTouch) {

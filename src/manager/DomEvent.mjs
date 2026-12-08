@@ -838,7 +838,8 @@ class DomEvent extends Base {
      * @protected
      */
     parseCompoundSelector(token) {
-        let compound = {attributes: [], classes: [], id: null, invalid: [], nots: [], tag: null},
+        let me       = this,
+            compound = {attributes: [], classes: [], id: null, invalid: [], nots: [], tag: null},
             i        = 0,
             len      = token.length,
             readName = () => {
@@ -904,15 +905,12 @@ class DomEvent extends Base {
                     if (token[end] === '"' || token[end] === "'") {
                         // A quoted attribute value is data: a parenthesis inside it
                         // does not close the :not() argument
-                        end = this.skipQuotedString(token, end);
+                        end = me.skipQuotedString(token, end);
                         continue
                     }
 
-                    if (token[end] === '(') {
-                        depth++
-                    } else if (token[end] === ')') {
-                        depth--
-                    }
+                    if (token[end] === '(')      depth++;
+                    else if (token[end] === ')') depth--;
 
                     end++
                 }
@@ -932,7 +930,7 @@ class DomEvent extends Base {
                         if (inner[k] === '"' || inner[k] === "'") {
                             // A quoted attribute value is data: brackets and commas
                             // inside it do not split the argument list
-                            k = this.skipQuotedString(inner, k) - 1;
+                            k = me.skipQuotedString(inner, k) - 1;
                             continue
                         }
 
@@ -958,7 +956,7 @@ class DomEvent extends Base {
                     }
 
                     args.forEach(arg => {
-                        let parsed = this.parseCompoundSelector(arg);
+                        let parsed = me.parseCompoundSelector(arg);
 
                         compound.nots.push(parsed);
                         compound.invalid.push(...parsed.invalid)

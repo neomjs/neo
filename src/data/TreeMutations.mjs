@@ -88,12 +88,13 @@ class TreeMutations extends Base {
      * @summary Moves an existing node and its subtree under `targetParentId` at an optional sibling position.
      * @description Refuses unknown targets and cyclic moves (moving a node into itself or one of its descendants).
      * Recursively recomputes `depth` across the moved subtree and updates projection order in one `splice()` pass.
-     * @param {String|Number|Object|Neo.data.Record} nodeOrKey               Node or key to move
-     * @param {String|Number|null}                   [targetParentId='root'] Target parent key (`null` or `'root'` for root level)
-     * @param {Object}                               [options={}]            Placement options (`afterId`, `beforeId`, `index`, `silent`)
+     * @param {Object}                               data
+     * @param {String|Number|Object|Neo.data.Record} data.nodeOrKey               Node or key to move
+     * @param {Object}                               [data.options={}]            Placement options (`afterId`, `beforeId`, `index`, `silent`)
+     * @param {String|Number|null}                   [data.targetParentId='root'] Target parent key (`null` or `'root'` for root level)
      * @returns {Neo.data.Record|Object|null} The moved node, or `null` when refused
      */
-    moveNode(nodeOrKey, targetParentId='root', options={}) {
+    moveNode({nodeOrKey, options={}, targetParentId='root'}={}) {
         let me   = this,
             node = me.isItem(nodeOrKey)
                 ? (me.getRow(me.getKey(nodeOrKey)) === nodeOrKey ? nodeOrKey : null)
@@ -216,12 +217,13 @@ class TreeMutations extends Base {
 
     /**
      * @summary Recursively synchronizes `depth` on all descendants of `node` after a reparent.
-     * @param {Object|Neo.data.Record} node
-     * @param {Number}                 parentDepth
-     * @param {Boolean}                [silent=false]
+     * @param {Object}                 data
+     * @param {Object|Neo.data.Record} data.node
+     * @param {Number}                 data.parentDepth
+     * @param {Boolean}                [data.silent=false]
      * @protected
      */
-    syncSubtreeDepth(node, parentDepth, silent=false) {
+    syncSubtreeDepth({node, parentDepth, silent=false}={}) {
         let me       = this,
             key      = me.getKey(node),
             children = me.getRawChildren(key);
@@ -249,7 +251,7 @@ class TreeMutations extends Base {
                 }
             }
 
-            me.syncSubtreeDepth(child, childDepth, silent)
+            me.syncSubtreeDepth({node: child, parentDepth: childDepth, silent})
         }
     }
 }

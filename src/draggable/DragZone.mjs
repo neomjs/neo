@@ -331,13 +331,15 @@ class DragZone extends Base {
     }
 
     /**
-     * @param {Object}  data
-     * @param {Boolean} createComponent=true
-     * @param {AbortSignal} [signal] Cancels setup of a proxy and its placeholder.
-     * @param {Number} [boundaryGestureId] Physical gesture whose popup boundary depends on this particular proxy.
+     * @param {Object}      data
+     * @param {Number|null} [data.boundaryGestureId] Physical gesture whose popup boundary depends on this particular proxy.
+     * @param {AbortSignal} [data.signal]            Cancels setup of a proxy and its placeholder.
+     * @param {Boolean}     [createComponent=true]
      * @returns {Object|Neo.draggable.DragProxyComponent}
      */
-    async createDragProxy(data, createComponent=true, signal, boundaryGestureId) {
+    async createDragProxy(data, createComponent=true) {
+        let {boundaryGestureId=null, signal} = data || {};
+
         if (signal?.aborted) return;
         let me          = this,
             component   = Neo.getComponent(me.getDragElementRoot().id) || me.owner,
@@ -354,7 +356,7 @@ class DragZone extends Base {
             windowId        : me.windowId,
 
             ...proxyConfig,
-            boundaryGestureId: boundaryGestureId ?? null
+            boundaryGestureId
         };
 
         if (isContainer) {
@@ -583,7 +585,12 @@ class DragZone extends Base {
         });
 
         if (me.useProxy) {
-            await me.createDragProxy(rect, true, signal, me.enableProxyToPopup ? data.gestureId : undefined);
+            let boundaryGestureId = me.enableProxyToPopup && data.gestureId != null ? data.gestureId : null,
+                proxyData         = signal || boundaryGestureId !== null
+                    ? {...rect, ...(signal ? {signal} : {}), ...(boundaryGestureId !== null ? {boundaryGestureId} : {})}
+                    : rect;
+
+            await me.createDragProxy(proxyData, true);
             if (signal?.aborted) return
         }
 

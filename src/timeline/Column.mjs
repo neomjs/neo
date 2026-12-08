@@ -1191,15 +1191,16 @@ class Column extends BaseColumn {
      * @summary Forces the owning `Neo.grid.Body` to re-run `cellRenderer` across mounted rows (`force = true`).
      */
     refreshMountedRows() {
-        const body = this.parent?.body;
+        let me   = this,
+            body = me.parent?.body;
 
-        this.recordProjectedWindow();
+        me.recordProjectedWindow();
 
         if (body?.store?.getCount() > 0 && body.columnPositions?.getCount() > 0) {
             if (body.cellPoolSize === null) {
                 body.refreshColumns(true)
             } else {
-                this.parent?.repaintCells()
+                me.parent?.repaintCells()
             }
         }
     }

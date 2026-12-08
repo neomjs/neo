@@ -277,6 +277,21 @@ class SharedCanvas extends Canvas {
     }
 
     /**
+     * @summary Returns the nearest ancestor (or self) whose explicit `theme` owns this canvas's theme class.
+     * @returns {Neo.component.Base}
+     * @protected
+     */
+    getThemeOwner() {
+        let node = this;
+
+        while (node && !(node.theme && node.ownsTheme !== false) && node.parent) {
+            node = node.parent
+        }
+
+        return node
+    }
+
+    /**
      * Resolves the SharedWorker singleton instance from the rendererClassName config.
      * @returns {Object} The renderer singleton
      */
@@ -583,21 +598,6 @@ class SharedCanvas extends Canvas {
     async onDomResize(data) {
         super.onDomResize(data);
         await this.updateSize(data.contentRect, data.rect)
-    }
-
-    /**
-     * @summary Returns the nearest ancestor (or self) whose explicit `theme` owns this canvas's theme class.
-     * @returns {Neo.component.Base}
-     * @protected
-     */
-    getThemeOwner() {
-        let node = this;
-
-        while (node && !(node.theme && node.ownsTheme !== false) && node.parent) {
-            node = node.parent
-        }
-
-        return node
     }
 
     /**
