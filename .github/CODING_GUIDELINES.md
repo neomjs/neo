@@ -485,7 +485,7 @@ adjustTotalHeight(data, silent=false) {
 * (29c) Keep replaceable or hot-path behavior on class methods rather than inline functions or closures (whether `function` or `=>`).
   + **Why:** Inline closures cannot be overridden by subclasses, patched via `Neo.overwrites`, or inspected/hot-patched through Neural Link (`get_method_source`, `patch_code`), and they allocate a fresh closure per call on hot paths.
   + **Boundary:** Trivial callbacks (`items.map(item => item.id)`) and small leaf handlers in `examples/` (e.g. a button incrementing a counter) are fine inline for simplicity. In `src/` and `apps/` (apps are live Neural Link targets, not leaf examples), put non-trivial handlers, multi-line helpers, and hot-path logic on class methods — and in `static config`, prefer declarative `handler: 'up.on...'` (`this` there is the class constructor, not the instance).
-  + **Never:** Runtime monkey-patching of another instance's methods (`other.onFoo = () => ...`).
+  + **Never:** Assigning an inline function or closure onto another instance (`other.onFoo = () => ...` / `function(...)`). Where a plugin must wrap an owner method that has no hook, bind the plugin's own class method (`owner.onFoo = me.onFoo.bind(me)`), keep the original to delegate to, and restore it on destroy.
 * (30) Each class method has JSDoc comments.
   + **No empty line** allowed between the method description and the first `@param` tag.
   + `@returns` is used instead of `@return` for consistency.
