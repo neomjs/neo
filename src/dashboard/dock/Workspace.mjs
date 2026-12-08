@@ -2434,9 +2434,8 @@ class Workspace extends Container {
             set = me.workspaceSet;
 
         if (set && me.topologyGroupId && document !== me.dockModel) {
-            let manager      = Neo.manager.Transaction,
-                workspaceKey = me.workspaceKey ?? set.ids()
-                    .find(key => manager.getParticipant(me.topologyGroupId, key)?.componentId === me.id);
+            let workspaceKey = me.workspaceKey ?? set.ids()
+                .find(key => Neo.manager.Transaction.getParticipant(me.topologyGroupId, key)?.componentId === me.id);
 
             if (!workspaceKey) return Promise.reject(new Error('dock participant not registered'));
 
