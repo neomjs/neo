@@ -356,18 +356,15 @@ class TaskOperations extends Base {
 
     /**
      * @summary Converts a leaf task to a milestone (collapsing dates in one call) or back to a timed task.
-     * @param {Object|Neo.data.Model|String|Number} [data={}]
-     * @param {Object}                              [data.meta={}]        Edit metadata (`source`, `cascade`, `clamp`)
-     * @param {Boolean}                             [data.milestone]      Target milestone state; defaults to toggling current flag
-     * @param {Neo.data.Model|String|Number}        [data.taskIdOrRecord] Task record or key
+     * @param {Object}                       [data={}]
+     * @param {Object}                       [data.meta={}]        Edit metadata (`source`, `cascade`, `clamp`)
+     * @param {Boolean}                      [data.milestone]      Target milestone state; defaults to toggling current flag
+     * @param {Neo.data.Model|String|Number} [data.taskIdOrRecord] Task record or key
      * @returns {Object} Receipt `{status: 'committed'|'refused'|'unchanged'|'pending', ...}`
      */
-    convertTaskToMilestone(data={}) {
-        let me = this,
-            {meta={}, milestone, taskIdOrRecord} = Neo.isObject(data) && !data.isRecord && ('meta' in data || 'milestone' in data || 'taskIdOrRecord' in data)
-                ? data
-                : {taskIdOrRecord: data},
-            mismatch                             = me.refuseScheduleMismatch();
+    convertTaskToMilestone({meta={}, milestone, taskIdOrRecord}={}) {
+        let me       = this,
+            mismatch = me.refuseScheduleMismatch();
 
         if (mismatch) {
             return mismatch

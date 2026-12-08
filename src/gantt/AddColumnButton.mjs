@@ -206,16 +206,15 @@ class AddColumnButton extends Button {
 
     /**
      * @summary Appends the chosen column on the target chart and restores focus to this button.
-     * @param {Object|String}            data
+     * @param {Object}                   data
      * @param {String|null}              [data.expectedDataField=null] Expected `dataField` for stale-click guard
      * @param {Neo.gantt.Container|null} [data.expectedGantt=null]     Expected target chart for stale-click guard
      * @param {String}                   data.key                      Addable column key
      * @returns {Boolean}
      */
-    selectColumn(data) {
-        let me = this,
-            {expectedDataField=null, expectedGantt=null, key}     = Neo.isObject(data) ? data : {key: data},
-            gantt                                                 = me.resolveGantt();
+    selectColumn({expectedDataField=null, expectedGantt=null, key}={}) {
+        let me    = this,
+            gantt = me.resolveGantt();
 
         if (!gantt || (expectedGantt && gantt !== expectedGantt)) {
             return false

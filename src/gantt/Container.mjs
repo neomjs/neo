@@ -851,11 +851,6 @@ class Container extends SchedulerContainer {
     }
 
     /**
-     * @summary Cancels the active keyboard link gesture.
-     */
-    cancelKeyboardLink() { this.keyboardLinkSource = null }
-
-    /**
      * @summary Checks whether the configured link affordance accepts the endpoints.
      * @param {Neo.data.Model}      from      The predecessor task
      * @param {Neo.data.Model|null} [to=null] The successor task; null asks whether `from` can start a link
@@ -866,6 +861,11 @@ class Container extends SchedulerContainer {
         return Boolean(allowed && from && from !== to && !this.store?.isDerivedParent(to) &&
             (allowed === true || typeof allowed === 'function' && allowed(from, to)))
     }
+
+    /**
+     * @summary Cancels the active keyboard link gesture.
+     */
+    cancelKeyboardLink() { this.keyboardLinkSource = null }
 
     /**
      * @summary Discards a keyboard endpoint whose task is gone or whose row was recycled. An endpoint armed before its

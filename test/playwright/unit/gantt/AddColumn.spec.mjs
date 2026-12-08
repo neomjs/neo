@@ -131,7 +131,7 @@ test.describe('Neo.gantt.Container add-column control', () => {
         expect(button.menuList.items.map(item => item.text)).toEqual(['Start', 'End', 'Progress']);
 
         // Selecting via the persistent button adds exactly one real column and returns focus to the same button
-        expect(button.selectColumn('startDate')).toBe(true);
+        expect(button.selectColumn({key: 'startDate'})).toBe(true);
         expect(focusCalls).toBe(1);
         expect(gantt.columns.lockedStartColumns.map(col => col.dataField)).toEqual(['title', 'owner', 'startDate']);
         expect(fields()).toEqual(['title', 'owner', 'startDate', 'timeline']);
@@ -223,11 +223,11 @@ test.describe('Neo.gantt.Container add-column control', () => {
         expect(btnB.resolveGantt()).toBe(ganttB);
         expect(btnMissing.resolveGantt()).toBeNull();
 
-        expect(btnA.selectColumn('startDate')).toBe(true);
+        expect(btnA.selectColumn({key: 'startDate'})).toBe(true);
         expect(fields(ganttA)).toEqual(['title', 'owner', 'startDate', 'timeline']);
         expect(fields(ganttB)).toEqual(['title', 'owner', 'timeline']);
 
-        expect(btnB.selectColumn('endDate')).toBe(true);
+        expect(btnB.selectColumn({key: 'endDate'})).toBe(true);
         expect(fields(ganttA)).toEqual(['title', 'owner', 'startDate', 'timeline']);
         expect(fields(ganttB)).toEqual(['title', 'owner', 'endDate', 'timeline'])
     });
@@ -301,8 +301,8 @@ test.describe('Neo.gantt.Container add-column control', () => {
         expect(fields(chartA)).toEqual(['title', 'owner', 'timeline']);
         expect(fields(chartB)).toEqual(['title', 'owner', 'endDate', 'timeline']);
 
-        // Direct selectColumn(key) without optional expected args still targets the current chart
-        expect(button.selectColumn('startDate')).toBe(true);
+        // Direct selectColumn({key}) without optional expected args still targets the current chart
+        expect(button.selectColumn({key: 'startDate'})).toBe(true);
         expect(fields(chartB)).toEqual(['title', 'owner', 'endDate', 'startDate', 'timeline']);
         expect(fields(chartA)).toEqual(['title', 'owner', 'timeline'])
     });

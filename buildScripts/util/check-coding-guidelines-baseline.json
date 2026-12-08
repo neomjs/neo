@@ -4763,8 +4763,7 @@
     "max-positional-params": ["Column.getDrawnSpan"]
   },
   "src/gantt/Container.mjs": {
-    "max-positional-params": ["Container.commitTimelineEdit","Container.getBarDragContext","Container.moveEvent","Container.moveTask","Container.relayTimelineConfig"],
-    "method-order": ["Container.canLinkTasks"]
+    "max-positional-params": ["Container.commitTimelineEdit","Container.getBarDragContext","Container.moveEvent","Container.moveTask","Container.relayTimelineConfig"]
   },
   "src/gantt/TaskStore.mjs": {
     "max-positional-params": ["TaskStore.getRangeRecords","TaskStore.splice"]
