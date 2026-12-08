@@ -23,11 +23,6 @@ class MainContainer extends Viewport {
          */
         cls: ['neo-examples-grid-tree'],
         /**
-         * @member {Object} layout={ntype:'vbox',align:'stretch'}
-         * @reactive
-         */
-        layout: {ntype: 'vbox', align: 'stretch'},
-        /**
          * @member {Object[]} items
          */
         items: [{
@@ -85,7 +80,12 @@ class MainContainer extends Viewport {
             module   : GridContainer,
             flex     : 1,
             reference: 'treeGrid'
-        }]
+        }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         * @reactive
+         */
+        layout: {ntype: 'vbox', align: 'stretch'}
     }
 
     /**
@@ -116,6 +116,20 @@ class MainContainer extends Viewport {
     }
 
     /**
+     * @summary Focuses a toolbar button once its render has landed: a button the click just enabled is still
+     * disabled in the DOM until then, and a disabled button does not take focus.
+     * @param {Neo.button.Base} button
+     * @returns {Promise<void>}
+     */
+    async focusOnceEnabled(button) {
+        await button.promiseUpdate();
+
+        if (!button.disabled) {
+            button.focus()
+        }
+    }
+
+    /**
      * @summary Keeps the row count and the Expand all / Reset buttons in step with the hierarchy, and syncs the theme
      * toggle label to the initial boot theme (`?theme=` or `prefersDarkTheme`).
      */
@@ -142,8 +156,10 @@ class MainContainer extends Viewport {
      * @returns {Promise<void>}
      */
     async onExpandAllClick() {
-        this.getReference('treeGrid').store.expandAll();
-        await this.focusOnceEnabled(this.getReference('resetButton'))
+        let me = this;
+
+        me.getReference('treeGrid').store.expandAll();
+        await me.focusOnceEnabled(me.getReference('resetButton'))
     }
 
     /**
@@ -152,7 +168,8 @@ class MainContainer extends Viewport {
      * @returns {Promise<void>}
      */
     async onResetClick() {
-        const grid = this.getReference('treeGrid');
+        let me   = this,
+            grid = me.getReference('treeGrid');
 
         grid.store.resetHierarchy();
         grid.headerToolbar?.items?.forEach(column => {
@@ -161,21 +178,7 @@ class MainContainer extends Viewport {
             }
         });
 
-        await this.focusOnceEnabled(this.getReference('expandAllButton'))
-    }
-
-    /**
-     * @summary Focuses a toolbar button once its render has landed: a button the click just enabled is still
-     * disabled in the DOM until then, and a disabled button does not take focus.
-     * @param {Neo.button.Base} button
-     * @returns {Promise<void>}
-     */
-    async focusOnceEnabled(button) {
-        await button.promiseUpdate();
-
-        if (!button.disabled) {
-            button.focus()
-        }
+        await me.focusOnceEnabled(me.getReference('expandAllButton'))
     }
 
     /**
@@ -184,14 +187,16 @@ class MainContainer extends Viewport {
      * @returns {Promise<void>}
      */
     async onThemeButtonClick(data) {
+        let me = this;
+
         await Neo.main.DomAccess.startViewTransition({
             delay   : 100,
             reveal  : {x: data?.clientX, y: data?.clientY},
-            windowId: this.windowId
+            windowId: me.windowId
         }).catch(() => {});
 
-        this.theme = this.getTheme() === 'neo-theme-neo-dark' ? 'neo-theme-neo-light' : 'neo-theme-neo-dark';
-        this.syncThemeButton()
+        me.theme = me.getTheme() === 'neo-theme-neo-dark' ? 'neo-theme-neo-light' : 'neo-theme-neo-dark';
+        me.syncThemeButton()
     }
 
     /**
@@ -218,7 +223,7 @@ class MainContainer extends Viewport {
      * @summary Updates the theme button icon and label to name the opposite skin.
      */
     syncThemeButton() {
-        const dark = this.getTheme() === 'neo-theme-neo-dark';
+        let dark = this.getTheme() === 'neo-theme-neo-dark';
 
         this.getReference('themeButton').set({
             iconCls: dark ? 'fa-solid fa-sun' : 'fa-solid fa-moon',

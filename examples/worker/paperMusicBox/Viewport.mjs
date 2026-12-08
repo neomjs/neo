@@ -119,15 +119,6 @@ class Viewport extends BaseViewport {
     strikes = []
 
     /**
-     * @summary Clears the playback timer before tearing down the viewport.
-     * @param {...*} args Component teardown options.
-     */
-    destroy(...args) {
-        clearInterval(this.timer);
-        super.destroy(...args)
-    }
-
-    /**
      * @summary Appends a timestamped chord strike to the bounded ring buffer.
      * @param {Number} mask Tines plucked together.
      * @param {Number} when Millisecond score-clock time.
@@ -227,6 +218,15 @@ class Viewport extends BaseViewport {
             return previous ?? null
         }
         return previous && previous.every((value, i) => value === roll[i]) ? previous : roll.slice()
+    }
+
+    /**
+     * @summary Clears the playback timer before tearing down the viewport.
+     * @param {...*} args Component teardown options.
+     */
+    destroy(...args) {
+        clearInterval(this.timer);
+        super.destroy(...args)
     }
 
     /**

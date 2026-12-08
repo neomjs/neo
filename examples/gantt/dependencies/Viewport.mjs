@@ -75,20 +75,6 @@ class LaunchViewport extends Viewport {
          */
         cls: ['launch-viewport'],
         /**
-         * @member {Object} layout={ntype:'vbox',align:'stretch'}
-         */
-        layout: {ntype: 'vbox', align: 'stretch'},
-        /**
-         * @member {Object} stateProvider
-         */
-        stateProvider: {
-            module: StateProvider,
-            stores: {
-                dependencies: {module: DependencyStore},
-                tasks       : {module: TaskStore}
-            }
-        },
-        /**
          * @member {Object[]} items
          */
         items: [{
@@ -157,7 +143,21 @@ class LaunchViewport extends Viewport {
                 tickUnit   : 'day',
                 timeZone   : 'UTC'
             }
-        }]
+        }],
+        /**
+         * @member {Object} layout={ntype:'vbox',align:'stretch'}
+         */
+        layout: {ntype: 'vbox', align: 'stretch'},
+        /**
+         * @member {Object} stateProvider
+         */
+        stateProvider: {
+            module: StateProvider,
+            stores: {
+                dependencies: {module: DependencyStore},
+                tasks       : {module: TaskStore}
+            }
+        }
     }
 
     #isCompact = null
@@ -167,30 +167,6 @@ class LaunchViewport extends Viewport {
      * @member {Boolean} #showsSelection=false
      */
     #showsSelection = false
-
-    /**
-     * @summary Names each link a visitor adds or selects, and keeps whole-day columns at desktop and phone widths.
-     */
-    onConstructed() {
-        super.onConstructed();
-
-        let me    = this,
-            gantt = me.getReference('gantt');
-
-        me.getStateProvider().getStore('dependencies').on('mutate', me.onLinksChange, me);
-
-        if (gantt) {
-            me.observeConfig(gantt, 'selectedDependencyIds', ids => me.onSelectedLinksChange(ids))
-        }
-
-        if (gantt?.body) {
-            me.observeConfig(gantt.body, 'containerWidth', width => me.syncViewportDensity(width));
-
-            if (gantt.body.containerWidth > 0) {
-                me.syncViewportDensity(gantt.body.containerWidth)
-            }
-        }
-    }
 
     /**
      * @summary Names a link's two tasks, its type, and its lag when it has one, for example
@@ -218,17 +194,63 @@ class LaunchViewport extends Viewport {
     }
 
     /**
+     * @summary Names each link a visitor adds or selects, and keeps whole-day columns at desktop and phone widths.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me    = this,
+            gantt = me.getReference('gantt');
+
+        me.getStateProvider().getStore('dependencies').on('mutate', me.onLinksChange, me);
+
+        if (gantt) {
+            me.observeConfig(gantt, 'selectedDependencyIds', ids => me.onSelectedLinksChange(ids))
+        }
+
+        if (gantt?.body) {
+            me.observeConfig(gantt.body, 'containerWidth', width => me.syncViewportDensity(width));
+
+            if (gantt.body.containerWidth > 0) {
+                me.syncViewportDensity(gantt.body.containerWidth)
+            }
+        }
+    }
+
+    /**
      * @summary Shows the endpoints and type of a link a visitor adds in the status line.
      * @param {Object} data
      * @param {Object[]} data.addedItems
      */
     onLinksChange({addedItems}) {
-        const edge = addedItems?.length === 1 && addedItems[0];
+        let me   = this,
+            edge = addedItems?.length === 1 && addedItems[0];
 
         if (edge) {
-            this.#showsSelection = false;
-            this.getReference('status').text = `Linked ${this.describeLink(edge)}.`
+            me.#showsSelection = false;
+            me.getReference('status').text = `Linked ${me.describeLink(edge)}.`
         }
+    }
+
+    /**
+     * @summary Restores the fourteen tasks and the eight starting links.
+     */
+    onResetPlan() {
+        let me       = this,
+            provider = me.getStateProvider(),
+            links    = provider.getStore('dependencies'),
+            tasks    = provider.getStore('tasks');
+
+        // A link a visitor adds leaves the store's `data` config as it was, so assigning the seed again would equal
+        // it and change nothing: replace the records
+        me.getReference('gantt').cancelKeyboardLink();
+        links.clear();
+        tasks.clear();
+        tasks.add(TaskStore.buildSeedTasks());
+        links.add(SEED_DEPENDENCIES.map(edge => ({...edge})));
+
+        me.#showsSelection = false;
+        me.getReference('status').text = HINT
     }
 
     /**
@@ -252,27 +274,6 @@ class LaunchViewport extends Viewport {
             me.#showsSelection = false;
             status.text = HINT
         }
-    }
-
-    /**
-     * @summary Restores the fourteen tasks and the eight starting links.
-     */
-    onResetPlan() {
-        let me       = this,
-            provider = me.getStateProvider(),
-            links    = provider.getStore('dependencies'),
-            tasks    = provider.getStore('tasks');
-
-        // A link a visitor adds leaves the store's `data` config as it was, so assigning the seed again would equal
-        // it and change nothing: replace the records
-        me.getReference('gantt').cancelKeyboardLink();
-        links.clear();
-        tasks.clear();
-        tasks.add(TaskStore.buildSeedTasks());
-        links.add(SEED_DEPENDENCIES.map(edge => ({...edge})));
-
-        me.#showsSelection = false;
-        me.getReference('status').text = HINT
     }
 
     /**

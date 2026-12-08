@@ -68,7 +68,7 @@ class MainContainer extends ConfigurationViewport {
             listeners: {change: me.onConfigChange.bind(me, 'labelText')},
             value    : field.labelText
         },
-        ...me.createRadioGroup('labelPosition', ['left', 'top']),
+        ...me.createRadioGroup({config: 'labelPosition', values: ['left', 'top']}),
         {
             module   : NumberField,
             labelText: 'labelWidth',
@@ -100,10 +100,15 @@ class MainContainer extends ConfigurationViewport {
             labelText: 'disabled',
             listeners: {change: me.onConfigChange.bind(me, 'disabled')}
         },
-        ...me.createRadioGroup('snapMode', ['continuous', 'step', 'release']),
-        ...me.createRadioGroup('tooltipMode', ['never', 'active', 'always'], mode => {
-            me.onTooltipModeChange(mode)
-        }, field.sliderConfig?.tooltipMode || 'active')]
+        ...me.createRadioGroup({config: 'snapMode', values: ['continuous', 'step', 'release']}),
+        ...me.createRadioGroup({
+            config      : 'tooltipMode',
+            currentValue: field.sliderConfig?.tooltipMode || 'active',
+            onSelect    : mode => {
+                me.onTooltipModeChange(mode)
+            },
+            values      : ['never', 'active', 'always']
+        })]
     }
 
     /**
@@ -126,14 +131,15 @@ class MainContainer extends ConfigurationViewport {
 
     /**
      * @summary Generates a mutually-exclusive inspector radio group.
-     * @param {String}        config
-     * @param {String[]}      values
-     * @param {Function|null} [onSelect=null]
-     * @param {String|null}   [currentValue=null]
+     * @param {Object}        data
+     * @param {String}        data.config
+     * @param {String|null}   [data.currentValue=null]
+     * @param {Function|null} [data.onSelect=null]
+     * @param {String[]}      data.values
      * @returns {Object[]}
      * @protected
      */
-    createRadioGroup(config, values, onSelect=null, currentValue=null) {
+    createRadioGroup({config, currentValue=null, onSelect=null, values}={}) {
         let me       = this,
             selected = currentValue ?? me.exampleComponent[config];
 

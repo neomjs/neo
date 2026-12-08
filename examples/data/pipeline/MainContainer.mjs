@@ -55,12 +55,6 @@ class MainContainer extends Viewport {
          */
         cls: ['neo-examples-data-pipeline'],
         /**
-         * How many orders the payload holds. `null` takes a million where the device reports 8 GB of memory or
-         * more, and half a million elsewhere.
-         * @member {Number|null} orderCount=null
-         */
-        orderCount: null,
-        /**
          * @member {Object[]} items
          */
         items: [{
@@ -171,7 +165,13 @@ class MainContainer extends Viewport {
         /**
          * @member {Object} layout={ntype:'vbox',align:'stretch'}
          */
-        layout: {ntype: 'vbox', align: 'stretch'}
+        layout: {ntype: 'vbox', align: 'stretch'},
+        /**
+         * How many orders the payload holds. `null` takes a million where the device reports 8 GB of memory or
+         * more, and half a million elsewhere.
+         * @member {Number|null} orderCount=null
+         */
+        orderCount: null
     }
 
     /**
@@ -195,13 +195,12 @@ class MainContainer extends Viewport {
      * @static
      */
     static readHeartbeat(beats) {
-        const
-            start  = beats[0],
-            pauses = [];
-        let paused = 0;
+        let start  = beats[0],
+            pauses = [],
+            paused = 0;
 
         for (let index = 1; index < beats.length; index++) {
-            const duration = beats[index] - beats[index - 1];
+            let duration = beats[index] - beats[index - 1];
 
             if (duration >= PAUSE) {
                 paused += duration;
@@ -220,8 +219,7 @@ class MainContainer extends Viewport {
      * @static
      */
     static stageDuration(sample, stageId) {
-        const
-            start = sample?.[`${stageId}Start`],
+        let start = sample?.[`${stageId}Start`],
             end   = sample?.[`${stageId}End`];
 
         return start == null || end == null ? null : end - start
@@ -272,122 +270,20 @@ class MainContainer extends Viewport {
     samples = {}
 
     /**
-     * @summary Generates the payload and gives it an address, then builds the report once on the data worker.
-     * @returns {Promise<void>}
-     * @protected
-     */
-    async createPayload() {
-        const me = this;
-
-        try {
-            me.orderCount ??= navigator.deviceMemory >= 8 ? 1000000 : 500000;
-
-            const blob = await createOrdersBlob(me.orderCount, () => me.timeout(0));
-
-            // The view can be gone by now, and an address made after `destroy()` would never be taken back
-            if (me.isDestroyed) {
-                return
-            }
-
-            me.payloadBytes = blob.size;
-            me.payloadUrl   = URL.createObjectURL(blob);
-
-            me.getReference('payload').text = `The payload: ${MainContainer.formatNumber(me.orderCount)} fictional orders in one JSON document of ${(blob.size / 1048576).toFixed(1)} MB, generated on this page and served from memory. Nothing goes over the network.`;
-
-            await me.run('data')
-        } catch (error) {
-            if (error !== Neo.isDestroyed && !me.isDestroyed) {
-                me.showError(`The orders could not be generated: ${error?.message || error}. Reload the page to try again.`)
-            }
-        }
-    }
-
-    /**
-     * @summary Leaves the page as it was before a run that did not finish, and says so. The store's pipeline is
-     * given up, so the next run builds a new one.
-     * @param {String} mode 'app' or 'data'
-     * @param {String} reason
-     * @protected
-     */
-    failRun(mode, reason) {
-        const me = this;
-
-        me.mode = null;
-        me.showError(`The run on the ${mode} worker did not finish: ${reason}. The numbers on this page are from the runs before it. Press a button to run again.`)
-    }
-
-    /**
-     * @summary Lets the payload go.
-     * @param {...*} args
-     */
-    destroy(...args) {
-        this.payloadUrl && URL.revokeObjectURL(this.payloadUrl);
-        super.destroy(...args)
-    }
-
-    /**
-     * Starts the pulse and the payload once the items exist.
-     */
-    onConstructed() {
-        super.onConstructed();
-
-        this.runPulse();
-        this.showLegend();
-        this.createPayload()
-    }
-
-    /**
-     * @param {Object} data
-     */
-    onRunAppButtonClick(data) {
-        this.run('app')
-    }
-
-    /**
-     * @param {Object} data
-     */
-    onRunDataButtonClick(data) {
-        this.run('data')
-    }
-
-    /**
-     * @summary Downloads the comparison of the last successful runs.
-     * @returns {Promise<Boolean|undefined>}
-     */
-    async onDownloadComparisonButtonClick() {
-        const
-            me     = this,
-            report = me.createComparisonReport();
-
-        if (!report) {
-            return
-        }
-
-        const addon = await Neo.currentWorker.getAddon('FileDownload', me.windowId);
-
-        return addon.saveText({
-            content : JSON.stringify(report, null, 4),
-            fileName: 'data-pipeline-comparison.json',
-            mimeType: 'application/json',
-            windowId: me.windowId
-        })
-    }
-
-    /**
      * @summary Builds a comparison report from the last successful runs.
      * @returns {Object|null}
      * @protected
      */
     createComparisonReport() {
-        const me = this;
+        let me = this,
+            createWorkerReport;
 
         if (!me.samples.app || !me.samples.data || !me.runs.app || !me.runs.data) {
             return null
         }
 
-        const createWorkerReport = worker => {
-            const
-                sample = me.samples[worker],
+        createWorkerReport = worker => {
+            let sample = me.samples[worker],
                 run    = me.runs[worker];
 
             return {
@@ -421,6 +317,111 @@ class MainContainer extends Viewport {
     }
 
     /**
+     * @summary Generates the payload and gives it an address, then builds the report once on the data worker.
+     * @returns {Promise<void>}
+     * @protected
+     */
+    async createPayload() {
+        let me = this,
+            blob;
+
+        try {
+            me.orderCount ??= navigator.deviceMemory >= 8 ? 1000000 : 500000;
+
+            blob = await createOrdersBlob(me.orderCount, () => me.timeout(0));
+
+            // The view can be gone by now, and an address made after `destroy()` would never be taken back
+            if (me.isDestroyed) {
+                return
+            }
+
+            me.payloadBytes = blob.size;
+            me.payloadUrl   = URL.createObjectURL(blob);
+
+            me.getReference('payload').text = `The payload: ${MainContainer.formatNumber(me.orderCount)} fictional orders in one JSON document of ${(blob.size / 1048576).toFixed(1)} MB, generated on this page and served from memory. Nothing goes over the network.`;
+
+            await me.run('data')
+        } catch (error) {
+            if (error !== Neo.isDestroyed && !me.isDestroyed) {
+                me.showError(`The orders could not be generated: ${error?.message || error}. Reload the page to try again.`)
+            }
+        }
+    }
+
+    /**
+     * @summary Lets the payload go.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        this.payloadUrl && URL.revokeObjectURL(this.payloadUrl);
+        super.destroy(...args)
+    }
+
+    /**
+     * @summary Leaves the page as it was before a run that did not finish, and says so. The store's pipeline is
+     * given up, so the next run builds a new one.
+     * @param {String} mode 'app' or 'data'
+     * @param {String} reason
+     * @protected
+     */
+    failRun(mode, reason) {
+        let me = this;
+
+        me.mode = null;
+        me.showError(`The run on the ${mode} worker did not finish: ${reason}. The numbers on this page are from the runs before it. Press a button to run again.`)
+    }
+
+    /**
+     * Starts the pulse and the payload once the items exist.
+     */
+    onConstructed() {
+        super.onConstructed();
+
+        let me = this;
+
+        me.runPulse();
+        me.showLegend();
+        me.createPayload()
+    }
+
+    /**
+     * @summary Downloads the comparison of the last successful runs.
+     * @returns {Promise<Boolean|undefined>}
+     */
+    async onDownloadComparisonButtonClick() {
+        let me     = this,
+            report = me.createComparisonReport(),
+            addon;
+
+        if (!report) {
+            return
+        }
+
+        addon = await Neo.currentWorker.getAddon('FileDownload', me.windowId);
+
+        return addon.saveText({
+            content : JSON.stringify(report, null, 4),
+            fileName: 'data-pipeline-comparison.json',
+            mimeType: 'application/json',
+            windowId: me.windowId
+        })
+    }
+
+    /**
+     * @param {Object} data
+     */
+    onRunAppButtonClick(data) {
+        this.run('app')
+    }
+
+    /**
+     * @param {Object} data
+     */
+    onRunDataButtonClick(data) {
+        this.run('data')
+    }
+
+    /**
      * @summary Keeps the sample of the attempt in flight. `run()` files it once the store's load has succeeded.
      * @param {Object} data
      * @protected
@@ -446,9 +447,9 @@ class MainContainer extends Viewport {
      * @returns {Promise<void>}
      */
     async run(mode) {
-        const
-            me      = this,
-            {store} = me.getReference('report');
+        let me      = this,
+            {store} = me.getReference('report'),
+            report, run, sample;
 
         me.setButtonsDisabled(true);
         me.showError(null);
@@ -471,13 +472,12 @@ class MainContainer extends Viewport {
             me.attempt   = null;
             me.heartbeat = me.startHeartbeat();
 
-            const report = await store.load();
+            report = await store.load();
             // A few beats after the run, so the bar shows the app alive again
             await me.timeout(TAIL);
 
-            const
-                run    = me.stopHeartbeat(),
-                sample = me.attempt;
+            run    = me.stopHeartbeat();
+            sample = me.attempt;
 
             if (report == null) {
                 me.failRun(mode, 'its load brought no report')
@@ -507,8 +507,7 @@ class MainContainer extends Viewport {
      * @protected
      */
     async runPulse() {
-        const
-            me    = this,
+        let me    = this,
             pulse = me.getReference('pulse'),
             dot   = pulse.vdom.cn[1].cn[0];
 
@@ -532,7 +531,7 @@ class MainContainer extends Viewport {
      * @protected
      */
     setButtonsDisabled(disabled) {
-        const me = this;
+        let me = this;
 
         me.getReference('run-app') .disabled = disabled;
         me.getReference('run-data').disabled = disabled;
@@ -569,22 +568,20 @@ class MainContainer extends Viewport {
      * @protected
      */
     showRuns() {
-        const
-            me              = this,
+        let me              = this,
             {runs, samples} = me,
             sample          = samples[me.mode],
             megabytes       = (me.payloadBytes / 1048576).toFixed(1),
             scale           = Math.max(...Object.values(runs).map(run => run.duration));
 
-        for (const mode of ['app', 'data']) {
+        for (let mode of ['app', 'data']) {
             me.getReference(`heartbeat-${mode}`).set({run: runs[mode] || null, scale})
         }
 
         me.showLegend(scale);
 
         if (sample) {
-            const
-                orders  = MainContainer.formatNumber(sample.rawSize.records),
+            let orders  = MainContainer.formatNumber(sample.rawSize.records),
                 rows    = MainContainer.formatNumber(sample.parsedSize.records),
                 details = {
                     request   : 'took the paging params off the request',
@@ -612,10 +609,9 @@ class MainContainer extends Viewport {
      * @protected
      */
     startHeartbeat() {
-        const
-            me    = this,
-            beats = [performance.now()];
-        let running = true;
+        let me      = this,
+            beats   = [performance.now()],
+            running = true;
 
         (async () => {
             try {
@@ -645,8 +641,7 @@ class MainContainer extends Viewport {
      * @protected
      */
     stopHeartbeat() {
-        const
-            me   = this,
+        let me   = this,
             read = me.heartbeat?.stop() || null;
 
         me.heartbeat = null;

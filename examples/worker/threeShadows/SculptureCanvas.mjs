@@ -74,15 +74,6 @@ class SculptureCanvas extends SharedCanvas {
     }
 
     /**
-     * @summary Releases the worker preference listener.
-     * @param {...*} args
-     */
-    destroy(...args) {
-        Neo.currentWorker.un('neoConfigChange', this.onMotionChange, this);
-        super.destroy(...args)
-    }
-
-    /**
      * @summary Selects the corresponding elevation and repaints a direct axis edit.
      * @param {Number} value Index of the new light.
      */
@@ -189,6 +180,15 @@ class SculptureCanvas extends SharedCanvas {
         let me = this;
 
         return me.renderer.createStudy({canvasId: me.getCanvasId(), windowId: me.windowId, masks: masks.map(rows => rows.slice())})
+    }
+
+    /**
+     * @summary Releases the worker preference listener.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        Neo.currentWorker.un('neoConfigChange', this.onMotionChange, this);
+        super.destroy(...args)
     }
 
     /**
