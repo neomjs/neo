@@ -10,8 +10,5 @@
   },
   "src/gantt/TaskStore.mjs": {
     "max-positional-params": ["TaskStore.getRangeRecords","TaskStore.splice"]
-  },
-  "src/gantt/plugin/CellEditing.mjs": {
-    "max-positional-params": ["GanttCellEditing.writeEdit"]
   }
 }
