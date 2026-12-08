@@ -34,9 +34,11 @@ const ARROW_STUB_PX = DependencyRouter.ARROW_STUB_PX,
  * projected into `<path class="neo-gantt-dependency-arrow">` descriptors.
  *
  * The layer replaces the visible arrows and their marker definitions together as one SVG fragment. Each arrow lies
- * on a wider transparent hit path (`.neo-gantt-dependency-hit`) that takes the pointer and names the link for
- * assistive technology, and a link with a non-zero `lag` gets an HTML label (`.neo-gantt-dependency-lag`) before its
- * arrowhead. The label stays outside the SVG, so it still reads correctly where the SVG mirrors in RTL.
+ * above a dedicated visual halo (`.neo-gantt-dependency-halo`) tracing its full rounded route and a wider invisible
+ * hit path (`.neo-gantt-dependency-hit`) clipped off finish terminals to take the pointer and name the link for
+ * assistive technology. Links with a non-zero `lag` get an HTML label (`.neo-gantt-dependency-lag`) before their
+ * arrowhead (outside the SVG so text reads cleanly when the SVG mirrors in RTL), and selected links render in a top
+ * overlay `<svg>` (`.neo-gantt-dependency-svg-selected`) above both resting arrows and lag labels.
  * It escapes record-derived attributes and skips the DOM update when the fragment and its bounds are unchanged.
  *
  * An input that changes re-projects the arrows at once; a `set()` of several inputs projects once, after the last
@@ -1390,22 +1392,29 @@ class DependencyLayer extends Component {
             escActiveMarkerId    = esc(activeMarkerId),
             escHighlightMarkerId = esc(highlightMarkerId),
             escCompId            = esc(me.id),
-            // The transparent hit path below each arrow takes the pointer; the arrow itself does not. Only the arrow
-            // carries `data-dependency-id`, so that attribute still finds one node per link. Paint selected and
-            // highlighted links last so active routes sit cleanly above shared stems without changing `me.arrows` order.
-            paintOrder           = [
+            // The invisible clipped hit path takes the pointer, the visual halo traces the full rounded route, and only
+            // the arrow carries `data-dependency-id`. Highlighted links paint last in the base SVG; selected links
+            // paint in a top overlay SVG above both resting arrows and lag labels without changing `me.arrows` order.
+            baseOrder            = [
                 ...paths.filter(p => !p.data.selected && !p.data.highlighted),
-                ...paths.filter(p => p.data.highlighted && !p.data.selected),
-                ...paths.filter(p => p.data.selected)
+                ...paths.filter(p => p.data.highlighted && !p.data.selected)
             ],
-            pathHtml             = paintOrder.map(p => (p.hit.d === null ? '' :
+            selectedOrder        = paths.filter(p => p.data.selected),
+            renderPaths          = list => list.map(p => (p.hit.d === null ? '' :
                 `<path id="${escCompId}__hit__${esc(p.hit.key)}" class="neo-gantt-dependency-hit${p.data.selected ? ' neo-selected' : ''}" d="${esc(p.hit.d)}"` +
                 ` role="img" aria-label="${esc(p.hit.name)}" data-dependency-hit="${esc(p.hit.key)}"></path>`) +
+                `<path id="${esc(p.id)}__halo" class="neo-gantt-dependency-halo${p.data.selected ? ' neo-selected' : ''}" d="${esc(p.d)}"></path>` +
                 `<path id="${esc(p.id)}" class="${esc(p.cls.join(' '))}" d="${esc(p.d)}" marker-end="${esc(p['marker-end'])}"` +
                 ` data-dependency-id="${esc(p.data.dependencyId)}" data-from-id="${esc(p.data.fromId)}"` +
                 ` data-to-id="${esc(p.data.toId)}" data-type="${esc(p.data.type)}"` +
                 `${p.data.highlighted ? ' data-highlighted="true"' : ''}${p.data.selected ? ' data-selected="true"' : ''}></path>`
             ).join(''),
+            pathHtml             = renderPaths(baseOrder),
+            selectedSvgHtml      = selectedOrder.length
+                ? `<svg id="${escCompId}__svg-selected" class="neo-gantt-dependency-svg neo-gantt-dependency-svg-selected" xmlns="http://www.w3.org/2000/svg"` +
+                  ` style="--neo-gantt-marker-active:url(#${escActiveMarkerId})"` +
+                  ` width="${totalWidth}" height="${totalHeight}" viewBox="0 0 ${totalWidth} ${totalHeight}">${renderPaths(selectedOrder)}</svg>`
+                : '',
             lagHtml              = paths.filter(p => p.lagLabel).map(({data, id, lagLabel}) => {
                 let inset = 'insetInlineEnd' in lagLabel
                     ? `inset-inline-end:${lagLabel.insetInlineEnd}px`
@@ -1431,7 +1440,7 @@ class DependencyLayer extends Component {
                 `<marker id="${escHighlightMarkerId}" markerUnits="userSpaceOnUse" markerWidth="7.5" markerHeight="7.5" refX="6.5" refY="3" orient="auto" viewBox="0 0 7 6">` +
                 `<path id="${escHighlightMarkerId}__path" class="neo-gantt-dependency-arrowhead neo-gantt-dependency-arrowhead-highlighted" d="M 1 0.5 L 7 3 L 1 5.5 z"></path>` +
                 `</marker>` +
-                `</defs>${pathHtml}</svg>${lagHtml}`,
+                `</defs>${pathHtml}</svg>${lagHtml}${selectedSvgHtml}`,
             overflowY       = Number.isFinite(me.#pageHeight) ? 'clip' : null,
             changed         = vdom.style.insetInlineStart !== nextStart || vdom.style.width !== nextWidth || vdom.style.height !== nextHeight ||
                 vdom.html !== nextHtml || (vdom.style.overflowY ?? null) !== overflowY;
