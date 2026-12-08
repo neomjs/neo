@@ -1,4 +1,5 @@
-import Component from './Base.mjs';
+import Component          from './Base.mjs';
+import ViewportFullscreen from '../mixin/ViewportFullscreen.mjs';
 
 /**
  * @summary Reads illustrated pages as a book, with optional chapter navigation through an opening contents leaf
@@ -78,6 +79,10 @@ class GalleryBook extends Component {
          * @reactive
          */
         fullscreen_: false,
+        /**
+         * @member {Array} mixins=[ViewportFullscreen]
+         */
+        mixins: [ViewportFullscreen],
         /**
          * Stable selected page id, or `GalleryBook.contentsPageId` for a chaptered edition's opening contents spread.
          * A desktop spread can contain two independently addressable picture pages.
@@ -218,14 +223,25 @@ class GalleryBook extends Component {
 
     /**
      * @summary Projects a fullscreen change made by the host or the navigation button.
+     * @param {Boolean} value
      * @protected
      */
-    afterSetFullscreen() {
+    afterSetFullscreen(value) {
         let me = this;
 
         if (!me.isConstructed) return;
-        me.renderBook();
-        if (me.mounted) me.syncFullscreenFocus()
+
+        if (!me.mounted) {
+            me.renderBook();
+            return
+        }
+
+        me.transitionViewportFullscreen({
+            fullscreen  : Boolean(value),
+            onApplyState: () => me.renderBook(true),
+            onEnterStart: () => me.syncFullscreenFocus(),
+            onSettled   : () => me.syncFullscreenFocus()
+        })
     }
 
     /**
@@ -239,7 +255,11 @@ class GalleryBook extends Component {
 
         super.afterSetMounted(value, oldValue);
         if (value && me.fullscreen) me.syncFullscreenFocus();
-        if (!value && oldValue) me.resetBook()
+
+        if (!value && oldValue) {
+            me.clearViewportFullscreenTransition();
+            me.resetBook()
+        }
     }
 
     /**
@@ -1003,9 +1023,10 @@ class GalleryBook extends Component {
 
     /**
      * @summary Rebuilds the semantic resting pages, bounded animation surface and persistent navigation.
+     * @param {Boolean} [silent=false] Skip calling `update()` when the caller flushes via `promiseUpdate()`.
      * @protected
      */
-    renderBook() {
+    renderBook(silent=false) {
         let me = this,
             {compact, contentsOpen, cover, pages = [], turn} = me,
             root     = me.getVdomRoot(),
@@ -1068,7 +1089,7 @@ class GalleryBook extends Component {
                 : (me.pageId ? 'Open spread' : 'Open edition');
 
         root['aria-label'] = cover?.title || 'Gallery book';
-        root['data-book-fullscreen'] = me.fullscreen ? 'true' : null;
+        root['data-book-fullscreen'] = me.fullscreen || me.isViewportFullscreenActive() ? 'true' : null;
         root.cn = [
             stage,
             {tag: 'nav', cls: ['neo-book-controls'], 'aria-label': 'Book navigation', cn: [
@@ -1090,7 +1111,7 @@ class GalleryBook extends Component {
             me.renderContentsPanel(chapters, pages)
         ];
 
-        if (me.mounted) me.update()
+        if (me.mounted && !silent) me.update()
     }
 
     /**
