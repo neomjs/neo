@@ -41,14 +41,14 @@ Accepting the template's defaults creates:
 - **Worker mode:** Dedicated workers (`useSharedWorkers` off), keeping every visitor's browser tab self-contained on static hosting
 - **Starter view & publishing files:** `apps/portfolio/profile.mjs`, `apps/portfolio/view/Viewport.mjs` (including a small interactive type specimen), `resources/css/src/apps/portfolio/Viewport.css`, a root `index.html` entry redirect, a starter `README.md`, `.github/workflows/pages.yml`, and `AGENTS.md` / `CLAUDE.md` for coding agents
 
-When generation finishes, move into the workspace and launch the zero-build development server:
+When generation finishes, the generator automatically starts the zero-build local development server, opens your portfolio in a browser tab, and holds that terminal open. Leave it running while you edit your profile in another terminal or editor — because development mode runs native ES modules directly in the browser with no bundler wait, every edit you save shows up on the next reload.
+
+If you prefer not to start the server during scaffolding, pass `-s false` (`npx neo-app@latest --template portfolio -s false`). Whenever you close the server and want to restart your local preview later, run:
 
 ```bash readonly
 cd portfolio
 npm run server-start
 ```
-
-Open the local URL printed by the server. Because development mode runs native ES modules directly in the browser with no bundler wait, every edit you save shows up on the next reload.
 
 ## 2. Make It Yours in `apps/portfolio/profile.mjs`
 
@@ -76,37 +76,36 @@ Neo.mjs avoids that trap by design. When the production build runs:
 npm run build-all
 ```
 
-1. On its first run in a fresh workspace, `npm run build-all` installs the workspace's build tools automatically and compiles the main thread, workers, chunks, and themes into `dist/production/`.
+1. On its first run in a fresh workspace, `npm run build-all` adds the workspace's build tools to `package.json` and `package-lock.json` automatically and compiles the main thread, workers, chunks, and themes into `dist/production/`. Commit both updated package files when you push so GitHub Actions builds with the exact versions you verified locally.
 2. The generated `.github/workflows/pages.yml` workflow copies the root `index.html` redirect entry into `dist/production/index.html` (which forwards to `./apps/portfolio/` while preserving query parameters and URL hash) and uploads `dist/production/` as the GitHub Pages artifact.
 3. Each application keeps a path-anchored `neo-config.json` with relative `basePath` and `workerBasePath` pointers, while Webpack's native ESM worker bundles emit with `publicPath: 'auto'` (explained in detail in [Build Architecture & Service Workers](../guides/advanced/BuildArchitecture.md)).
 4. Because every worker script, lazy chunk, and theme CSS file resolves relative to the deployed entry rather than assuming the domain root `/`, serving `dist/production/` under `/portfolio/` works with zero custom rewrite hacks.
 5. Keeping dedicated workers (`useSharedWorkers` off) avoids cross-tab SharedWorker scoping subtleties on shared `github.io` origins.
 
-Before pushing, you can inspect the production output locally via `npm run server-start` and verify that the compiled entry loads cleanly with zero `404` responses in your browser's Network panel.
+Before pushing, you can inspect the production output locally via `npm run server-start` by opening `/dist/production/apps/portfolio/` on the server's local port (for example `http://localhost:8080/dist/production/apps/portfolio/`) and verifying zero `404` responses in your browser's Network panel.
 
 ## 4. Publish to GitHub Pages
 
-Create an **ordinary public repository named `portfolio`** under your GitHub account (not a fork of another repository, and you do not need to rename your account root site). Then initialize git if needed and push your workspace:
+Create an **ordinary public repository named `portfolio`** under your GitHub account (not a fork of another repository, and you do not need to rename your account root site). From inside `portfolio/`, initialize git and push your workspace, replacing `YOUR-USERNAME` with your GitHub login:
 
 ```bash readonly
-git init
+git init -b main
 git add .
 git commit -m "Initial portfolio site"
-git branch -M main
-git remote add origin https://github.com/<username>/portfolio.git
+git remote add origin https://github.com/YOUR-USERNAME/portfolio.git
 git push -u origin main
 ```
 
 Next, enable GitHub Pages in your repository settings:
 
-1. Open **Settings → Pages** in `https://github.com/<username>/portfolio`.
+1. Open **Settings → Pages** in `https://github.com/YOUR-USERNAME/portfolio`.
 2. Under **Build and deployment → Source**, choose **GitHub Actions**.
 3. Open **Actions → Deploy portfolio to GitHub Pages → Run workflow**, select your default branch (`main`), and wait for the workflow to finish building `dist/production/` and deploying the artifact. (Every subsequent push to `main` triggers the workflow automatically.)
 
 Once the workflow succeeds, open your live public URL in a clean browser window (or incognito tab, with no local dev server running):
 
 ```text
-https://<username>.github.io/portfolio/
+https://YOUR-USERNAME.github.io/portfolio/
 ```
 
 Verify three things as a cold visitor would:
@@ -129,7 +128,7 @@ git commit -m "Add second project to portfolio"
 git push
 ```
 
-4. Watch the Pages workflow complete in the **Actions** tab, then hard-refresh `https://<username>.github.io/portfolio/` and confirm your update is live.
+4. Watch the Pages workflow complete in the **Actions** tab, then hard-refresh `https://YOUR-USERNAME.github.io/portfolio/` and confirm your update is live.
 
 Once that second push lands cleanly, you have a durable personal publishing pipeline you control completely.
 
