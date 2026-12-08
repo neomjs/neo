@@ -96,11 +96,43 @@ test('punching a chord survives a shared window, a MIDI download and Undo', asyn
     await page.goto(route + '?roll=' + Buffer.alloc(24).toString('base64url'));
     let c = page.getByRole('button', {name: 'C4, column 2', exact: true}),
         e = page.getByRole('button', {name: 'E4, column 2', exact: true});
+    await expect(c).toBeVisible();
+    await page.evaluate(() => {
+        let score = document.querySelector('.pm-score');
+
+        window.__pmElementMutations = 0;
+        window.__pmE4Button         = document.querySelector('[aria-label="E4, column 2"]');
+        window.__pmScoreObserver    = new MutationObserver(records => {
+            for (let record of records) {
+                for (let node of [...record.addedNodes, ...record.removedNodes]) {
+                    if (node.nodeType === Node.ELEMENT_NODE) {
+                        window.__pmElementMutations++
+                    }
+                }
+            }
+        });
+        window.__pmScoreObserver.observe(score, {childList: true, subtree: true})
+    });
     await c.click();
     await c.press('ArrowUp');
     await expect(e).toBeFocused();
+    expect(await e.getAttribute('tabindex')).toBe('0');
     await page.keyboard.press('Space');
     await expect(e).toHaveAttribute('aria-pressed', 'true');
+    let domStability = await page.evaluate(() => {
+        window.__pmScoreObserver.disconnect();
+        let current = document.querySelector('[aria-label="E4, column 2"]');
+        return {
+            elementMutations: window.__pmElementMutations,
+            focused         : document.activeElement === window.__pmE4Button,
+            sameElement     : current !== null && current === window.__pmE4Button
+        }
+    });
+    expect(domStability).toEqual({
+        elementMutations: 0,
+        focused         : true,
+        sameElement     : true
+    });
     let owner  = await page.locator('.paper-music-box').getAttribute('id'),
         worker = page.workers().find(entry => entry.url().includes('/worker/App'));
     // A second writer adds a high note through the same mounted config that the Neural Link can set.

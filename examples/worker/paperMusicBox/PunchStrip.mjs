@@ -73,124 +73,145 @@ class PunchStrip extends Component {
 
     /**
      * @summary Renders the 8×24 punch matrix, bar selector, and undo/share/MIDI controls.
-     * @param {Object} edition Paper masks and artifact links derived from this revision.
+     * @param {Object}  edition               Paper masks and artifact links derived from this revision.
+     * @param {Boolean} [returnPromise=false] True to return `promiseUpdate()` instead of firing `update()`.
+     * @returns {Promise<any>|undefined}
      */
-    display(edition) {
+    display(edition, returnPromise=false) {
         let me                                   = this,
-            {roll, shareHref, midiHref, canUndo} = edition,
+            {id}                                 = me,
+            {canUndo, midiHref, roll, shareHref} = edition,
             count                                = roll.reduce((n, mask) => n + pitchNames.filter((_, r) => mask & (1 << r)).length, 0),
             lines                                = [],
-            heading                              = [{cls: ['pm-corner'], text: 'Tine'}];
+            heading                              = [{cls: ['pm-corner'], id: id + '-corner', text: 'Tine'}];
 
         me.edition                   = edition;
         me.getVdomRoot()['data-bar'] = String(me.bar);
 
         for (let col = 0; col < columns; col++) {
             heading.push({
-                'data-bar': String(Math.floor(col / 6)),
                 cls       : ['pm-count', col % 6 === 0 ? 'pm-downbeat' : 'pm-subbeat'],
+                'data-bar': String(Math.floor(col / 6)),
+                id        : id + '-measure-' + col,
                 text      : col % 6 === 0 ? 'Bar ' + (col / 6 + 1) : ''
             })
         }
 
-        lines.push({cls: ['pm-grid-row', 'pm-measures'], cn: heading});
+        lines.push({cls: ['pm-grid-row', 'pm-measures'], id: id + '-measures', cn: heading});
 
         for (let r = 7; r >= 0; r--) {
-            let cells = [{cls: ['pm-pitch'], text: pitchNames[r]}];
+            let cells = [{cls: ['pm-pitch'], id: id + '-pitch-' + r, text: pitchNames[r]}];
 
             for (let col = 0; col < columns; col++) {
                 let on = !!(roll[col] & (1 << r));
 
                 cells.push({
-                    id            : me.cellId(r, col),
                     tag           : 'button',
-                    type          : 'button',
-                    cls           : ['pm-hole', on ? 'pm-punched' : 'pm-solid', col % 6 === 0 ? 'pm-downbeat' : 'pm-subbeat'],
-                    'data-bar'    : String(Math.floor(col / 6)),
-                    tabIndex      : r === me.focusRow && col === me.focusColumn ? 0 : -1,
-                    'aria-pressed': String(on),
                     'aria-label'  : pitchNames[r] + ', column ' + (col + 1),
-                    data          : {boxAction: 'punch', row: r, column: col}
+                    'aria-pressed': String(on),
+                    cls           : ['pm-hole', on ? 'pm-punched' : 'pm-solid', col % 6 === 0 ? 'pm-downbeat' : 'pm-subbeat'],
+                    data          : {boxAction: 'punch', column: col, row: r},
+                    'data-bar'    : String(Math.floor(col / 6)),
+                    id            : me.cellId(r, col),
+                    tabIndex      : r === me.focusRow && col === me.focusColumn ? 0 : -1,
+                    type          : 'button'
                 })
             }
-            lines.push({cls: ['pm-grid-row'], cn: cells})
+            lines.push({cls: ['pm-grid-row'], id: id + '-row-' + r, cn: cells})
         }
 
         me.getVdomRoot().cn = [{
             cls: ['pm-score-head'],
+            id : id + '-head',
             cn : [{
                 tag : 'h2',
+                id  : id + '-title',
                 text: 'Punch strip'
             }, {
                 cls : ['pm-counts'],
+                id  : id + '-counts',
                 text: count + ' holes · 4 bars · ¾ time'
             }]
         }, {
             tag : 'p',
             cls : ['pm-score-instruction'],
+            id  : id + '-instruction',
             text: 'Choose a square to punch or close a hole. Arrow keys move along the paper.'
         }, {
-            cls         : ['pm-bar-nav'],
-            role        : 'group',
             'aria-label': 'Choose a bar',
+            cls         : ['pm-bar-nav'],
+            id          : id + '-bar-nav',
+            role        : 'group',
             cn          : Array.from({length: 4}, (_, bar) => ({
-                id            : me.id + '-bar-' + bar,
                 tag           : 'button',
-                type          : 'button',
-                text          : 'Bar ' + (bar + 1),
                 'aria-pressed': String(bar === me.bar),
-                data          : {boxAction: 'bar', bar}
+                data          : {bar, boxAction: 'bar'},
+                id            : id + '-bar-' + bar,
+                text          : 'Bar ' + (bar + 1),
+                type          : 'button'
             }))
         }, {
             cls: ['pm-paper-scroll'],
+            id : id + '-scroll',
             cn : [{
-                cls         : ['pm-paper-grid'],
-                role        : 'group',
                 'aria-label': 'Editable eight-tine paper roll',
-                cn          : [...lines, {cls: ['pm-scan-line'], 'aria-hidden': 'true'}]
+                cls         : ['pm-paper-grid'],
+                id          : id + '-grid',
+                role        : 'group',
+                cn          : [...lines, {
+                    'aria-hidden': 'true',
+                    cls          : ['pm-scan-line'],
+                    id           : id + '-scan-line'
+                }]
             }]
         }, {
             cls: ['pm-score-foot'],
+            id : id + '-foot',
             cn : [{
                 cls: ['pm-edits'],
+                id : id + '-edits',
                 cn : [{
-                    id      : me.id + '-undo',
                     tag     : 'button',
-                    type    : 'button',
                     data    : {boxAction: 'undo'},
+                    disabled: !canUndo,
+                    id      : id + '-undo',
                     text    : 'Undo',
-                    disabled: !canUndo
+                    type    : 'button'
                 }, {
-                    id  : me.id + '-reset',
                     tag : 'button',
-                    type: 'button',
                     data: {boxAction: 'reset'},
-                    text: 'Restore original'
+                    id  : id + '-reset',
+                    text: 'Restore original',
+                    type: 'button'
                 }]
             }, {
                 cls: ['pm-files'],
+                id : id + '-files',
                 cn : [{
                     tag   : 'a',
                     href  : shareHref,
-                    target: '_blank',
+                    id    : id + '-share',
                     rel   : 'noopener',
+                    target: '_blank',
                     text  : 'Share this roll ↗'
                 }, {
                     tag     : 'a',
-                    href    : midiHref,
                     download: 'paper-music-box.mid',
+                    href    : midiHref,
+                    id      : id + '-midi',
                     text    : 'Download MIDI ↓'
                 }]
             }]
         }];
-        me.update()
+
+        return returnPromise ? me.promiseUpdate() : me.update()
     }
 
     /**
      * @summary Moves roving keyboard focus across the punch matrix using arrow keys.
      * @param {Object} event Delegated key name and path of the focused hole.
      */
-    onScoreKey({key, path}) {
+    async onScoreKey({key, path}) {
         let me     = this,
             target = path?.find(node => node.data?.boxAction === 'punch')?.data,
             moves  = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]},
@@ -203,13 +224,28 @@ class PunchStrip extends Component {
         let focusRow    = Math.max(0, Math.min(7, Number(target.row) + move[1])),
             focusColumn = Math.max(0, Math.min(columns - 1, Number(target.column) + move[0]));
 
-        me.set({
+        me.setSilent({
             bar: Math.floor(focusColumn / 6),
             focusColumn,
             focusRow
         });
-        me.display(me.edition);
-        Neo.main.DomAccess.focus({id: me.cellId(focusRow, focusColumn), windowId: me.windowId})
+
+        try {
+            await me.display(me.edition, true);
+
+            while (!me.isDestroyed && (me.isVdomUpdating || me.needsVdomUpdate)) {
+                await me.promiseUpdate()
+            }
+        } catch (err) {
+            if (err !== Neo.isDestroyed) {
+                throw err
+            }
+            return
+        }
+
+        if (!me.isDestroyed && me.focusRow === focusRow && me.focusColumn === focusColumn) {
+            me.focus({id: me.cellId(focusRow, focusColumn)})
+        }
     }
 
     /**
@@ -222,7 +258,7 @@ class PunchStrip extends Component {
         if (me.bar === bar) {
             return
         }
-        me.set({
+        me.setSilent({
             bar,
             focusColumn: bar * 6 + (me.focusColumn % 6)
         });
