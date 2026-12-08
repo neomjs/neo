@@ -196,7 +196,9 @@ class MainContainer extends Viewport {
         }
     }
 
-    /** @summary Initializes the state-bound labels before the first booking is rendered. */
+    /**
+     * @summary Initializes the state-bound labels before the first booking is rendered.
+     */
     onConstructed() {
         super.onConstructed();
         this.refreshLocale()
@@ -207,10 +209,10 @@ class MainContainer extends Viewport {
      * @param {Object} event
      */
     onLanguageChange({value}) {
-        const provider = this.getLocaleProvider();
+        let provider = this.getLocaleProvider();
 
         if (value && value !== provider.getLocale()) {
-            provider.set({locale: value, dir: 'auto'})
+            provider.set({dir: 'auto', locale: value})
         }
     }
 
@@ -225,22 +227,24 @@ class MainContainer extends Viewport {
 
     /**
      * @summary Uses UTC ordinals for the night count while the selector uses local civil dates.
-     * @param {Object} options
+     * @param {Object}      options
      * @param {String|null} options.anchor
      * @param {Object|null} options.value
      */
     onSelectionChange({anchor, value}) {
-        const nights = value ? (Date.parse(value.end) - Date.parse(value.start)) / 86_400_000 : 0;
+        let nights = value ? (Date.parse(value.end) - Date.parse(value.start)) / 86_400_000 : 0;
 
         this.setState({anchor, confirmed: false, end: value?.end ?? null, nights, start: value?.start ?? null});
         this.refreshSummary()
     }
 
-    /** @summary Formats the booking summary and control captions with the owning locale provider. */
+    /**
+     * @summary Formats the booking summary and control captions with the owning locale provider.
+     */
     refreshLocale() {
-        const me       = this,
-              provider = me.getLocaleProvider(),
-              locale   = provider.getLocale();
+        let me       = this,
+            provider = me.getLocaleProvider(),
+            locale   = provider.getLocale();
 
         me.summaryDates   = new Intl.DateTimeFormat(locale, {dateStyle: 'medium'});
         me.summaryNumbers = new Intl.NumberFormat(locale);
@@ -259,7 +263,9 @@ class MainContainer extends Viewport {
         me.refreshSummary()
     }
 
-    /** @summary Formats the current draft, committed range or confirmation in the active language. */
+    /**
+     * @summary Formats the current draft, committed range or confirmation in the active language.
+     */
     refreshSummary() {
         let me                                      = this,
             {anchor, confirmed, end, nights, start} = me.getStateProvider().getHierarchyData(),
@@ -269,9 +275,12 @@ class MainContainer extends Viewport {
         if (anchor) {
             summary = me.t('stay.draft', {date: date(anchor)})
         } else if (start && nights) {
-            const duration = me.t('stay.nights', {number: me.summaryNumbers.format(nights)}, {count: nights});
+            let duration = me.t('stay.nights', {count: nights, params: {number: me.summaryNumbers.format(nights)}});
+
             summary = me.t(confirmed ? 'stay.confirmed' : 'stay.range', {
-                start: date(start), end: date(end), nights: duration
+                end   : date(end),
+                nights: duration,
+                start : date(start)
             })
         } else {
             summary = me.t(start ? 'stay.chooseLater' : 'stay.empty')
@@ -297,7 +306,8 @@ class MainContainer extends Viewport {
      * @summary Demonstrates the same calendar interaction in either direction.
      */
     toggleDirection() {
-        const provider = this.getLocaleProvider();
+        let provider = this.getLocaleProvider();
+
         provider.dir = provider.getEffectiveDir() === 'rtl' ? 'ltr' : 'rtl'
     }
 }

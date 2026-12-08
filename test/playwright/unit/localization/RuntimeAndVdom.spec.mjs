@@ -175,6 +175,10 @@ test.describe('Neo.localization.Catalog, Provider & App-Worker VDOM i18n boundar
                         one  : '{count} réservation',
                         other: '{count} réservations'
                     },
+                    'app.booking.formatted': {
+                        one  : '{number} nuit',
+                        other: '{number} nuits'
+                    },
                     'app.booking.missingOther': {
                         one: 'Une seule'
                     },
@@ -194,6 +198,18 @@ test.describe('Neo.localization.Catalog, Provider & App-Worker VDOM i18n boundar
             expect(provider.t('app.booking.count', {count: 1})).toBe('1 réservation');
             expect(provider.t('app.booking.count', {count: 5})).toBe('5 réservations');
             expect(provider.t('app.booking.count', {count: 1000000})).toBe('1000000 réservations');
+
+            // Explicit plural count combined with formatted params via the 2-argument options object form
+            expect(provider.t('app.booking.formatted', {count: 1, params: {number: '1'}})).toBe('1 nuit');
+            expect(provider.t('app.booking.formatted', {count: 5, params: {number: '5'}})).toBe('5 nuits');
+
+            const sampleComp = Neo.create(Component, {appName, localeProvider: provider});
+            try {
+                expect(sampleComp.t('app.booking.formatted', {count: 1, params: {number: '1'}})).toBe('1 nuit');
+                expect(sampleComp.t('app.booking.formatted', {count: 5, params: {number: '5'}})).toBe('5 nuits')
+            } finally {
+                sampleComp.destroy()
+            }
 
             // Missing 'other' warns in dev without throwing
             expect(provider.t('app.booking.missingOther', {count: 2})).toBe('Une seule');
