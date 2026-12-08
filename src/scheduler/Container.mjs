@@ -481,6 +481,54 @@ class Container extends GridContainer {
     }
 
     /**
+     * @summary Applies one horizontal keyboard move or end-edge resize step using the resolved writing direction.
+     * @param {Object}                   data
+     * @param {String|Number}            data.eventId  Event record id
+     * @param {Boolean}                  data.isRtl    True when horizontal timeline runs right-to-left
+     * @param {'ArrowLeft'|'ArrowRight'} data.key      Pressed arrow key
+     * @param {Boolean}                  data.shiftKey True to resize `endDate` instead of shifting the event
+     * @returns {Object|null}
+     * @protected
+     */
+    applyBarKeyStep({eventId, isRtl, key, shiftKey}) {
+        let me     = this,
+            axis   = me.timeAxis,
+            record = me.resolveEventRecord(eventId),
+            deltaMs, direction, endMs, rtlSign, startMs, stepMinutes;
+
+        if (!record || !axis) {
+            return null
+        }
+
+        rtlSign     = isRtl ? -1 : 1;
+        direction   = (key === 'ArrowRight' ? 1 : -1) * rtlSign;
+        stepMinutes = Math.max(1, axis.snapMinutes || me.minimumDuration || 15);
+        deltaMs     = direction * stepMinutes * MS_PER_MINUTE;
+        startMs     = new Date(record[me.startDateField]).getTime();
+        endMs       = new Date(record[me.endDateField]).getTime();
+
+        if (shiftKey) {
+            if (!me.resizableBars || record.milestone) {
+                return null
+            }
+
+            return me.moveEvent(record, {
+                endDate: new Date(endMs + deltaMs)
+            }, {
+                resizeEdge: 'end',
+                source    : 'keyboard'
+            })
+        }
+
+        return me.moveEvent(record, {
+            endDate  : new Date(endMs + deltaMs),
+            startDate: new Date(startMs + deltaMs)
+        }, {
+            source: 'keyboard'
+        })
+    }
+
+    /**
      * @summary Relays a container-level timeline config change to {@link #timelineColumn}, its header component, and/or {@link #eventDragZone}.
      * @description Consults {@link Neo.scheduler.Container.timelineRelays} for `configName`, forwarding `value` to
      * `timelineColumn`, `timelineColumn.headerComponent`, and `eventDragZone`, and refreshing mounted rows when `refreshRows` is set.
@@ -1268,17 +1316,17 @@ class Container extends GridContainer {
                     }
                 };
 
-                zone.onDragCancel = function(data={}) {
+                zone.onDragCancel = (data={}) => {
                     let result = prevCancel(data);
                     // Force unscheduled AFTER prevCancel (which may restore a seeded baseline).
-                    restoreEmptyTrackZone(this, {clearDates: true});
+                    restoreEmptyTrackZone(zone, {clearDates: true});
                     return result
                 };
 
-                zone.onDragEnd = function(data={}) {
+                zone.onDragEnd = (data={}) => {
                     let result = prevEnd(data);
                     // Successful drop/end: keep committed dates, only clear the flag + restore useProxy.
-                    restoreEmptyTrackZone(this, {clearDates: false});
+                    restoreEmptyTrackZone(zone, {clearDates: false});
                     return result
                 }
             }
@@ -1391,54 +1439,6 @@ class Container extends GridContainer {
     }
 
     /**
-     * @summary Applies one horizontal keyboard move or end-edge resize step using the resolved writing direction.
-     * @param {String|Number} eventId
-     * @param {'ArrowLeft'|'ArrowRight'} key
-     * @param {Boolean} shiftKey
-     * @param {Boolean} isRtl
-     * @returns {Object|null}
-     * @protected
-     */
-    applyBarKeyStep(eventId, key, shiftKey, isRtl) {
-        const
-            me     = this,
-            axis   = me.timeAxis,
-            record = me.resolveEventRecord(eventId);
-
-        if (!record || !axis) {
-            return null
-        }
-
-        const
-            rtlSign     = isRtl ? -1 : 1,
-            direction   = (key === 'ArrowRight' ? 1 : -1) * rtlSign,
-            stepMinutes = Math.max(1, axis.snapMinutes || me.minimumDuration || 15),
-            deltaMs     = direction * stepMinutes * MS_PER_MINUTE,
-            startMs     = new Date(record[me.startDateField]).getTime(),
-            endMs       = new Date(record[me.endDateField]).getTime();
-
-        if (shiftKey) {
-            if (!me.resizableBars || record.milestone) {
-                return null
-            }
-
-            return me.moveEvent(record, {
-                endDate: new Date(endMs + deltaMs)
-            }, {
-                resizeEdge: 'end',
-                source    : 'keyboard'
-            })
-        }
-
-        return me.moveEvent(record, {
-            endDate  : new Date(endMs + deltaMs),
-            startDate: new Date(startMs + deltaMs)
-        }, {
-            source: 'keyboard'
-        })
-    }
-
-    /**
      * @summary Keyboard handler for focused `.neo-timeline-bar` elements:
      * - `Enter` opens the shared {@link #eventEditor} when {@link #editable} is `true`;
      * - `Escape` aborts an active drag gesture;
@@ -1490,14 +1490,19 @@ class Container extends GridContainer {
 
         if (me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle) {
             run = () => !me.isDestroyed && me.syncRtlDirection().then(isRtl => (
-                me.isDestroyed ? null : me.applyBarKeyStep(eventId, key, shiftKey, isRtl)
+                me.isDestroyed ? null : me.applyBarKeyStep({eventId, isRtl, key, shiftKey})
             ));
 
             me.keyboardMoveQueue = (me.keyboardMoveQueue || Promise.resolve()).then(run, run);
             return me.keyboardMoveQueue
         }
 
-        return me.applyBarKeyStep(eventId, key, shiftKey, me.vdom?.dir ? me.vdom.dir === 'rtl' : me.isRtlDirection)
+        return me.applyBarKeyStep({
+            eventId,
+            isRtl: me.vdom?.dir ? me.vdom.dir === 'rtl' : me.isRtlDirection,
+            key,
+            shiftKey
+        })
     }
 
     /**
