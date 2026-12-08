@@ -1,6 +1,7 @@
 import BaseTreeList from '../../tree/List.mjs';
 
 /**
+ * @summary Navigation tree list for Learn, Blog, and Release content hierarchies with lazy child loading.
  * @class Neo.app.content.TreeList
  * @extends Neo.tree.List
  */
@@ -30,7 +31,8 @@ class TreeList extends BaseTreeList {
          */
         contentPath_: null,
         /**
-         * @member {Object} currentPageRecord=null
+         * @member {Object|null} currentPageRecord_=null
+         * @reactive
          */
         currentPageRecord_: null,
         /**
@@ -38,14 +40,14 @@ class TreeList extends BaseTreeList {
          */
         lazyChildLoad: false,
         /**
+         * @member {String} lazyChildUrlField='childrenUrl'
+         */
+        lazyChildUrlField: 'childrenUrl',
+        /**
          * Optional URL prefix for relative child chunk URLs.
          * @member {String|null} lazyChildUrlPrefix=null
          */
         lazyChildUrlPrefix: null,
-        /**
-         * @member {String} lazyChildUrlField='childrenUrl'
-         */
-        lazyChildUrlField: 'childrenUrl',
         /**
          * Optional prefix for the route (e.g. '/learn' or '/releases')
          * @member {String|null} routePrefix=null
@@ -59,19 +61,6 @@ class TreeList extends BaseTreeList {
          * @member {Boolean} showCollapseExpandAllIcons=false
          */
         showCollapseExpandAllIcons: false
-    }
-
-    /**
-     * Triggered after the store config got changed
-     * @param {Object|Neo.data.Store} value
-     * @param {Object|Neo.data.Store} oldValue
-     */
-    afterSetStore(value, oldValue) {
-        super.afterSetStore(value, oldValue);
-
-        if (value && this.contentPath) {
-            this.doLoadStore()
-        }
     }
 
     /**
@@ -95,11 +84,26 @@ class TreeList extends BaseTreeList {
     }
 
     /**
-     *
+     * Triggered after the store config got changed
+     * @param {Object|Neo.data.Store} value
+     * @param {Object|Neo.data.Store} oldValue
+     */
+    afterSetStore(value, oldValue) {
+        super.afterSetStore(value, oldValue);
+
+        if (value && this.contentPath) {
+            this.doLoadStore()
+        }
+    }
+
+    /**
+     * @summary Loads the tree index JSON from the configured `contentPath`.
      */
     doLoadStore() {
-        if (Neo.isFunction(this.store?.load)) {
-            this.store.load({url: `${this.contentPath}tree.json`})
+        let me = this;
+
+        if (Neo.isFunction(me.store?.load)) {
+            me.store.load({url: `${me.contentPath}tree.json`})
         }
     }
 
@@ -213,15 +217,17 @@ class TreeList extends BaseTreeList {
     onLeafItemClick(record) {
         super.onLeafItemClick(record);
 
+        let me = this;
+
         if (record.route) {
             Neo.Main.setRoute({
                 value   : record.route,
-                windowId: this.windowId
+                windowId: me.windowId
             })
-        } else if (this.routePrefix) {
+        } else if (me.routePrefix) {
             Neo.Main.setRoute({
-                value   : `${this.routePrefix}/${record.id}`,
-                windowId: this.windowId
+                value   : `${me.routePrefix}/${record.id}`,
+                windowId: me.windowId
             })
         }
     }

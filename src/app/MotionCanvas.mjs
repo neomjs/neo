@@ -20,25 +20,51 @@ class MotionCanvas extends SharedCanvas {
     /** @member {Number} motionRead=0 The latest motion-token read for this host. */
     motionRead = 0
 
-    /** @summary Checks the duration for each new renderer graph. */
+    /**
+     * @summary Observes OS motion changes delivered to the App Worker.
+     * @param {Object} config
+     */
+    construct(config) {
+        super.construct(config);
+        Neo.currentWorker.on('neoConfigChange', this.onMotionPreferenceChange, this)
+    }
+
+    /**
+     * @summary Checks the duration for each new renderer graph.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
     afterSetIsCanvasReady(value, oldValue) {
         super.afterSetIsCanvasReady(value, oldValue);
         value && this.readMotion()
     }
 
-    /** @summary Reads on mount and restores stillness when the host leaves the DOM. */
+    /**
+     * @summary Reads on mount and restores stillness when the host leaves the DOM.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
     afterSetMounted(value, oldValue) {
+        let me = this;
+
         if (value) {
-            this.readMotion()
+            me.readMotion()
         } else {
-            this.motionRead++;
-            this.still = true
+            me.motionRead++;
+            me.still = true
         }
 
         return super.afterSetMounted(value, oldValue)
     }
 
-    /** @summary Reads from the destination window when a mounted canvas moves. */
+    /**
+     * @summary Reads from the destination window when a mounted canvas moves.
+     * @param {Number|null} value
+     * @param {Number|null} oldValue
+     * @protected
+     */
     afterSetWindowId(value, oldValue) {
         super.afterSetWindowId(value, oldValue);
 
@@ -48,13 +74,10 @@ class MotionCanvas extends SharedCanvas {
         }
     }
 
-    /** @summary Observes OS motion changes delivered to the App Worker. */
-    construct(config) {
-        super.construct(config);
-        Neo.currentWorker.on('neoConfigChange', this.onMotionPreferenceChange, this)
-    }
-
-    /** @summary Releases this host's worker listener. */
+    /**
+     * @summary Releases this host's worker listener.
+     * @param {...*} args
+     */
     destroy(...args) {
         Neo.currentWorker.un('neoConfigChange', this.onMotionPreferenceChange, this);
         super.destroy(...args)
@@ -69,7 +92,11 @@ class MotionCanvas extends SharedCanvas {
         if ('prefersReducedMotion' in config) return this.readMotion()
     }
 
-    /** @summary Refreshes the host's CSS duration when the window returns. */
+    /**
+     * @summary Refreshes the host's CSS duration when the window returns.
+     * @param {Object} data
+     * @protected
+     */
     onWindowVisibility(data) {
         super.onWindowVisibility(data);
         !data.hidden && this.readMotion()
@@ -81,14 +108,17 @@ class MotionCanvas extends SharedCanvas {
      * @returns {Promise<void>}
      */
     async readMotion() {
-        const me = this;
+        let me = this;
+
         if (!me.mounted || me.isDestroyed) return;
 
-        const read = ++me.motionRead, graph = me.rendererGraph, {windowId} = me;
-        let duration;
+        let read       = ++me.motionRead,
+            graph      = me.rendererGraph,
+            {windowId} = me,
+            duration, styles;
 
         try {
-            const styles = await Neo.main.DomAccess.getComputedStyle({id: me.id, style: '--neo-duration-base', windowId});
+            styles   = await Neo.main.DomAccess.getComputedStyle({id: me.id, style: '--neo-duration-base', windowId});
             duration = parseFloat(styles?.['--neo-duration-base'])
         } catch {}
 
