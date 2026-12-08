@@ -81,10 +81,12 @@ class Viewport extends BaseViewport {
         stateProvider: {module: Desk}
     };
 
-    /** @summary Hydrates the proof register independently from URL routing. */
+    /**
+     * @summary Hydrates the proof register independently from URL routing.
+     */
     onConstructed() {
         super.onConstructed();
-        this.getStateProvider().loadProofs(this.windowId);
+        this.getStateProvider().loadProofs(this.windowId)
     }
 }
 export default Neo.setupClass(Viewport);

@@ -33,10 +33,12 @@ class WorkbenchDesktop extends Desktop {
      * @returns {Promise<Object>}
      */
     async getWindowConfig(record) {
-        const config = await super.getWindowConfig(record);
+        let config = await super.getWindowConfig(record);
+
         config.items[0].stateProvider = {module: Provider, parent: this.getStateProvider(), data: {followLamp: false}};
-        config.animateTargetId = null;
-        return config;
+        config.animateTargetId        = null;
+
+        return config
     }
 }
 export default Neo.setupClass(WorkbenchDesktop);

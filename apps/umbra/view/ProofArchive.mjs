@@ -46,11 +46,12 @@ class ProofArchive extends Container {
                         {
                             module: Component,
                             bind  : {
-                                text: (data) => {
-                                    const p = data.saved[b.id];
+                                text: data => {
+                                    let p = data.saved[b.id];
+
                                     return p
                                         ? `${p.count} accepted cut${p.count === 1 ? '' : 's'} · ${p.removed} cubic units removed · both plates matched`
-                                        : 'No signed proof yet.';
+                                        : 'No signed proof yet.'
                                 }
                             }
                         },

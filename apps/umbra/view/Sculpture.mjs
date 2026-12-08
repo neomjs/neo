@@ -14,17 +14,22 @@ class Sculpture extends Image {
         vdom: {draggable: 'false'}
     };
 
-    /** @summary Registers the native pan recognizer on the physical image. */
+    /**
+     * @summary Registers the native pan recognizer on the physical image.
+     */
     onConstructed() {
         super.onConstructed();
-        const pan = {fn: this.onPan, local: true, bubble: false};
-        this.addDomListeners({
+
+        let me  = this,
+            pan = {fn: me.onPan, local: true, bubble: false};
+
+        me.addDomListeners({
             'pan:start' : pan,
             'pan:move'  : {...pan},
             'pan:end'   : {...pan},
             'pan:cancel': {...pan},
-            scope       : this
-        });
+            scope       : me
+        })
     }
 
     /**
@@ -32,12 +37,13 @@ class Sculpture extends Image {
      * @param {Object} data
      */
     onPan({phase, deltaX, contacts}) {
-        const me = this,
+        let me   = this,
             desk = me.getStateProvider();
+
         if (phase === 'start') me.startAngle = desk.current ? desk.draft.angle : null;
         if (contacts?.length > 1) me.startAngle = null;
         if (Number.isFinite(me.startAngle) && phase !== 'cancel') desk.turn(me.startAngle + deltaX * 0.35);
-        if (phase === 'end' || phase === 'cancel') me.startAngle = null;
+        if (phase === 'end' || phase === 'cancel') me.startAngle = null
     }
 }
 export default Neo.setupClass(Sculpture);

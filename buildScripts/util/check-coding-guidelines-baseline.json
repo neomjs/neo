@@ -404,18 +404,6 @@
   "apps/shareddialog/view/MainContainerController.mjs": {
     "max-positional-params": ["MainContainerController.getProxyPosition"]
   },
-  "apps/umbra/view/Sculpture.mjs": {
-    "prefer-me-alias": ["Sculpture.onConstructed"]
-  },
-  "apps/umbra/view/StudioController.mjs": {
-    "prefer-me-alias": ["StudioController.onSave"]
-  },
-  "apps/umbra/view/ViewportController.mjs": {
-    "prefer-me-alias": ["ViewportController.onProofs","ViewportController.onStudio","ViewportController.onTrials"]
-  },
-  "apps/umbra/view/WorkingPlate.mjs": {
-    "prefer-me-alias": ["WorkingPlate.onConstructed"]
-  },
   "apps/webdesktop/view/PermissionList.mjs": {
     "max-positional-params": ["PermissionList.createItem"]
   },

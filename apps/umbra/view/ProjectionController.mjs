@@ -12,14 +12,18 @@ class ProjectionController extends Controller {
         className: 'Umbra.view.ProjectionController'
     };
 
-    /** @summary Keeps the untouched commission silhouette visible while the bench turns. */
-    onPin() {
-        this.getStateProvider().setData('followLamp', false);
+    /**
+     * @summary Follows the lamp angle on the bench.
+     */
+    onFollow() {
+        this.getStateProvider().setData('followLamp', true)
     }
 
-    /** @summary Follows the lamp angle on the bench. */
-    onFollow() {
-        this.getStateProvider().setData('followLamp', true);
+    /**
+     * @summary Keeps the untouched commission silhouette visible while the bench turns.
+     */
+    onPin() {
+        this.getStateProvider().setData('followLamp', false)
     }
 
     /**
@@ -27,8 +31,9 @@ class ProjectionController extends Controller {
      * @param {Object} data
      */
     onTurn({value}) {
-        const desk = this.getStateProvider().parent;
-        if (desk?.current && desk.draft.angle !== Number(value)) desk.turn(Number(value));
+        let desk = this.getStateProvider().parent;
+
+        if (desk?.current && desk.draft.angle !== Number(value)) desk.turn(Number(value))
     }
 }
 export default Neo.setupClass(ProjectionController);
