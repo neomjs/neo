@@ -895,6 +895,54 @@ class Container extends GridContainer {
     }
 
     /**
+     * @summary Resolves the horizontal track origin in viewport pixels for a timeline bar or empty-track gesture.
+     * @param {Object}              [data={}]
+     * @param {Object|null}         [data.barNode=null]   Dragged bar VDOM node, if dragging an existing bar
+     * @param {Neo.data.Model|null} [data.record=null]    Event or task record associated with the gesture
+     * @param {Boolean}             [data.rtl=false]      True when resolving the right-edge origin in RTL mode
+     * @param {Object|null}         [data.trackNode=null] Owning track VDOM node
+     * @returns {Number}
+     * @protected
+     */
+    getBarTrackOrigin({barNode=null, record=null, rtl=false, trackNode=null}={}) {
+        let me = this;
+
+        if (rtl) {
+            if (Number.isFinite(trackNode?.rect?.right)) {
+                return trackNode.rect.right
+            }
+
+            if (Number.isFinite(trackNode?.rect?.left) && Number.isFinite(trackNode?.rect?.width)) {
+                return trackNode.rect.left + trackNode.rect.width
+            }
+
+            if (Number.isFinite(barNode?.rect?.right)) {
+                return barNode.rect.right + me.timeAxis.dateToOffset(record[me.startDateField])
+            }
+
+            if (Number.isFinite(barNode?.rect?.left) && Number.isFinite(barNode?.rect?.width)) {
+                return barNode.rect.left + barNode.rect.width + me.timeAxis.dateToOffset(record[me.startDateField])
+            }
+
+            return 0
+        }
+
+        if (Number.isFinite(trackNode?.rect?.left)) {
+            return trackNode.rect.left
+        }
+
+        if (Number.isFinite(trackNode?.rect?.x)) {
+            return trackNode.rect.x
+        }
+
+        if (Number.isFinite(barNode?.rect?.left)) {
+            return barNode.rect.left - me.timeAxis.dateToOffset(record[me.startDateField])
+        }
+
+        return 0
+    }
+
+    /**
      * @summary Default config overrides for {@link #eventEditor} per container subclass.
      * @returns {Object}
      * @protected
@@ -1235,9 +1283,8 @@ class Container extends GridContainer {
      */
     onBarDragStart(data={}) {
         let me = this,
-            axis, barNode, clientX, computeOrigin, endDate, endVal, eventId, gesture, initialRtl, isRtl, left, offset,
-            origin, path, prevCancel, prevEnd, record, resizeEdge, restoreEmptyTrackZone, rowComp, rowId, seed,
-            startDate, startVal, trackCls, trackNode, width, zone;
+            axis, barNode, clientX, endDate, endVal, eventId, gesture, isRtl, left, offset, origin, path, record,
+            resizeEdge, rowComp, rowId, seed, startDate, startVal, trackCls, trackNode, width, zone;
 
         if ((!me.barDraggable && !me.eventDragZone) || !me.timeAxis || !me.getTimelineRecordStore()) {
             return
@@ -1283,121 +1330,30 @@ class Container extends GridContainer {
             }
         }
 
-        zone = me.ensureEventDragZone();
-
-        // Empty-track cancel/end hooks — force unscheduled after prevCancel, restore useProxy,
-        // and clear the cancel flag on successful end so a later cancel cannot null the wrong record.
-        if (!barNode) {
-            if (!zone._emptyTrackClearHook) {
-                zone._emptyTrackClearHook = true;
-                prevCancel                = zone.onDragCancel.bind(zone);
-                prevEnd                   = zone.onDragEnd.bind(zone);
-
-                restoreEmptyTrackZone = (zoneRef, {clearDates=false}={}) => {
-                    let clear = zoneRef._clearDatesOnCancel,
-                        rec   = zoneRef.eventRecord,
-                        updates;
-
-                    if (clearDates && clear && rec) {
-                        updates = {[clear.startField]: null, [clear.endField]: null};
-
-                        if (typeof rec.set === 'function') {
-                            rec.set(updates)
-                        } else {
-                            Object.assign(rec, updates)
-                        }
-                    }
-
-                    zoneRef._clearDatesOnCancel = null;
-
-                    if (zoneRef._emptyTrackPrevUseProxy !== undefined) {
-                        zoneRef.useProxy = zoneRef._emptyTrackPrevUseProxy;
-                        delete zoneRef._emptyTrackPrevUseProxy
-                    }
-                };
-
-                zone.onDragCancel = (data={}) => {
-                    let result = prevCancel(data);
-                    // Force unscheduled AFTER prevCancel (which may restore a seeded baseline).
-                    restoreEmptyTrackZone(zone, {clearDates: true});
-                    return result
-                };
-
-                zone.onDragEnd = (data={}) => {
-                    let result = prevEnd(data);
-                    // Successful drop/end: keep committed dates, only clear the flag + restore useProxy.
-                    restoreEmptyTrackZone(zone, {clearDates: false});
-                    return result
-                }
-            }
-        } else if (zone._clearDatesOnCancel) {
-            // A later real-bar drag must not inherit the empty-track cancel flag.
-            zone._clearDatesOnCancel = null
-        }
-
+        zone    = me.ensureEventDragZone();
         gesture = me.getBarDragContext(zone, path, record);
 
         if (!gesture) {
-            if (zone._emptyTrackPrevUseProxy !== undefined) {
-                zone.useProxy = zone._emptyTrackPrevUseProxy;
-                delete zone._emptyTrackPrevUseProxy
-            }
-
             return
         }
 
+        isRtl = me.vdom?.dir === 'rtl' || me.isRtlDirection;
+
         // Seed min-duration provisional dates only after the gesture is confirmed
         if (!barNode) {
-            axis      = me.timeAxis;
-            isRtl     = me.vdom?.dir === 'rtl' || me.isRtlDirection;
-            origin    = isRtl
-                ? (Number.isFinite(trackNode?.rect?.right)
-                    ? trackNode.rect.right
-                    : (Number.isFinite(trackNode?.rect?.left) && Number.isFinite(trackNode?.rect?.width)
-                        ? trackNode.rect.left + trackNode.rect.width
-                        : 0))
-                : (Number.isFinite(trackNode?.rect?.left) ? trackNode.rect.left
-                    : (Number.isFinite(trackNode?.rect?.x) ? trackNode.rect.x : 0));
-            clientX   = data.clientX ?? data.pageX ?? origin;
-            offset    = Math.max(0, isRtl ? origin - clientX : clientX - origin);
-            startDate = axis.snap(axis.offsetToDate(offset));
-            endDate   = new Date(startDate.getTime() + me.getMinimumDurationMs());
+            axis                 = me.timeAxis;
+            origin               = me.getBarTrackOrigin({rtl: isRtl, trackNode});
+            clientX              = data.clientX ?? data.pageX ?? origin;
+            offset               = Math.max(0, isRtl ? origin - clientX : clientX - origin);
+            startDate            = axis.snap(axis.offsetToDate(offset));
+            endDate              = new Date(startDate.getTime() + me.getMinimumDurationMs());
             zone._emptyTrackSeed = {endDate, startDate}
         }
-
-        computeOrigin = rtl => {
-            if (rtl) {
-                if (Number.isFinite(trackNode?.rect?.right)) {
-                    return trackNode.rect.right
-                }
-                if (Number.isFinite(trackNode?.rect?.left) && Number.isFinite(trackNode?.rect?.width)) {
-                    return trackNode.rect.left + trackNode.rect.width
-                }
-                if (Number.isFinite(barNode?.rect?.right)) {
-                    return barNode.rect.right + me.timeAxis.dateToOffset(record[me.startDateField])
-                }
-                if (Number.isFinite(barNode?.rect?.left) && Number.isFinite(barNode?.rect?.width)) {
-                    return barNode.rect.left + barNode.rect.width + me.timeAxis.dateToOffset(record[me.startDateField])
-                }
-                return 0
-            }
-            if (Number.isFinite(trackNode?.rect?.left)) {
-                return trackNode.rect.left
-            }
-            if (Number.isFinite(trackNode?.rect?.x)) {
-                return trackNode.rect.x
-            }
-            if (Number.isFinite(barNode?.rect?.left)) {
-                return barNode.rect.left - me.timeAxis.dateToOffset(record[me.startDateField])
-            }
-            return 0
-        };
-        initialRtl = me.vdom?.dir === 'rtl' || me.isRtlDirection;
 
         // Resolve computed RTL direction in parallel with zone.dragStart so synchronous
         // drag:move buffering (#activeStart) opens without yielding first.
         zone._pendingRtl = me.mounted && me.windowId && Neo.main?.DomAccess?.getComputedStyle
-            ? me.syncRtlDirection().then(rtl => ({rtl, trackOrigin: computeOrigin(rtl)}))
+            ? me.syncRtlDirection().then(rtl => ({rtl, trackOrigin: me.getBarTrackOrigin({barNode, record, rtl, trackNode})}))
             : null;
 
         zone.set({
@@ -1407,9 +1363,9 @@ class Container extends GridContainer {
             eventRecord: record,
             // Empty-track drag-create resizes from the end edge (createEdge)
             resizeEdge : barNode ? resizeEdge : 'end',
-            rtl        : initialRtl,
+            rtl        : isRtl,
             store      : me.getTimelineRecordStore(),
-            trackOrigin: computeOrigin(initialRtl)
+            trackOrigin: me.getBarTrackOrigin({barNode, record, rtl: isRtl, trackNode})
         });
 
         if (zone.useProxy) {
