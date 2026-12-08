@@ -19,7 +19,10 @@ test('a linked project edit and a new dependency survive reload', async ({page, 
     await expect(page.locator('.neo-gantt-bar-summary')).toHaveCount(3);
     await expect(page.locator('.neo-gantt-bar-milestone[data-event-id="water-ready"]')).toBeVisible();
     await expect(page.locator('.neo-gantt-dependency-arrow')).toHaveCount(9);
-    await expect(page.getByText('Edits stay on this device')).toBeVisible();
+    const saveStatus = page.locator('.project-save-status');
+    await expect(saveStatus).toHaveAttribute('role', 'status');
+    await expect(saveStatus).toHaveAttribute('aria-live', 'polite');
+    await expect(saveStatus).toHaveText('Edits stay on this device');
     const week    = page.getByRole('button', {name:'Week', exact:true});
     const day     = page.getByRole('button', {name:'Day', exact:true});
     const working = page.getByRole('button', {name:'Working time', exact:true});
@@ -124,7 +127,45 @@ test('a linked project edit and a new dependency survive reload', async ({page, 
     await expect(newArrow).toHaveAttribute('data-to-id', 'build');
     await expect(newArrow).toBeVisible();
     await expectArrowEnds('survey-design', true);
-    await expectArrowEnds(await newArrow.getAttribute('data-dependency-id'))
+    await expectArrowEnds(await newArrow.getAttribute('data-dependency-id'));
+
+    // Reset restores the original 15 seeded tasks and 9 dependencies, clears localStorage,
+    // updates the polite live-region status without moving focus, and survives a reload.
+    const reset = page.getByRole('button', {name: 'Reset', exact: true});
+    await reset.focus();
+    await reset.click();
+    await expect(saveStatus).toHaveText('Original plan restored');
+    await expect(reset).toBeFocused();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('neo-examples-gantt-project-plan-v1'))).toBeNull();
+    await expect(page.locator('.neo-gantt-dependency-arrow')).toHaveCount(9);
+    await expect(newArrow).toHaveCount(0);
+    await expect.poll(async () => {
+        const task = await restored.callMethod(chart.id, 'resolveTaskRecord', ['survey']);
+        return [task.startDate, task.endDate, task.percentDone]
+    }).toEqual(['2026-11-09T00:00:00.000Z', '2026-11-10T00:00:00.000Z', 100]);
+    await expect.poll(async () => {
+        const task = await restored.callMethod(chart.id, 'resolveTaskRecord', ['design']);
+        return [task.startDate, task.endDate, task.percentDone]
+    }).toEqual(['2026-11-10T00:00:00.000Z', '2026-11-11T00:00:00.000Z', 100]);
+
+    await page.reload();
+    await expect(survey).toBeVisible();
+    await expect(saveStatus).toHaveAttribute('role', 'status');
+    await expect(saveStatus).toHaveAttribute('aria-live', 'polite');
+    await expect(saveStatus).toHaveText('Edits stay on this device');
+    await expect(page.locator('.neo-gantt-dependency-arrow')).toHaveCount(9);
+    await expect(newArrow).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('neo-examples-gantt-project-plan-v1'))).toBeNull();
+    const afterReset = await neuralLink.connectToApp('GanttBasic');
+    const [fresh]    = await afterReset.findInstances({className: 'Neo.gantt.Container'}, ['id']);
+    await expect.poll(async () => {
+        const task = await afterReset.callMethod(fresh.id, 'resolveTaskRecord', ['survey']);
+        return [task.startDate, task.endDate, task.percentDone]
+    }).toEqual(['2026-11-09T00:00:00.000Z', '2026-11-10T00:00:00.000Z', 100]);
+    await expect.poll(async () => {
+        const task = await afterReset.callMethod(fresh.id, 'resolveTaskRecord', ['design']);
+        return [task.startDate, task.endDate, task.percentDone]
+    }).toEqual(['2026-11-10T00:00:00.000Z', '2026-11-11T00:00:00.000Z', 100])
 });
 
 test('task and link previews follow the pointer without mutating the plan until release', async ({page, neuralLink}) => {
