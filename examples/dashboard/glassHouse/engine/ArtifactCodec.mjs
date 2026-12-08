@@ -54,29 +54,28 @@ class ArtifactCodec extends Base {
      * @protected
      */
     static buildGridSpec(props={}, maxGridRows=25) {
-        const limit     = Number.isInteger(maxGridRows) && maxGridRows >= 0 ? maxGridRows : 25;
-        const rawRows   = Array.isArray(props.rows) ? props.rows : (Array.isArray(props.data) ? props.data : []);
-        const rows      = rawRows.slice(0, limit).map(row => ArtifactCodec.sanitizeJsonValue(row));
-        const totalRows = Number.isInteger(props.totalRows) ? props.totalRows : rawRows.length;
-
-        const columns = Array.isArray(props.columns) && props.columns.length > 0
-            ? props.columns.map(col => {
-                const clean = {};
-                if (col && typeof col === 'object') {
-                    Object.entries(col).forEach(([key, val]) => {
-                        if (SAFE_COLUMN_KEYS.has(key)) {
-                            clean[key] = ArtifactCodec.sanitizeJsonValue(val)
-                        }
-                    })
-                }
-                return clean
-            })
-            : [
-                {dataField: 'service',   text: 'Service'},
-                {dataField: 'region',    text: 'Region'},
-                {dataField: 'latencyMs', text: 'Latency (ms)'},
-                {dataField: 'status',    text: 'Status'}
-            ];
+        let limit     = Number.isInteger(maxGridRows) && maxGridRows >= 0 ? maxGridRows : 25,
+            rawRows   = Array.isArray(props.rows) ? props.rows : (Array.isArray(props.data) ? props.data : []),
+            rows      = rawRows.slice(0, limit).map(row => ArtifactCodec.sanitizeJsonValue(row)),
+            totalRows = Number.isInteger(props.totalRows) ? props.totalRows : rawRows.length,
+            columns   = Array.isArray(props.columns) && props.columns.length > 0
+                ? props.columns.map(col => {
+                    let clean = {};
+                    if (col && typeof col === 'object') {
+                        Object.entries(col).forEach(([key, val]) => {
+                            if (SAFE_COLUMN_KEYS.has(key)) {
+                                clean[key] = ArtifactCodec.sanitizeJsonValue(val)
+                            }
+                        })
+                    }
+                    return clean
+                })
+                : [
+                    {dataField: 'service',   text: 'Service'},
+                    {dataField: 'region',    text: 'Region'},
+                    {dataField: 'latencyMs', text: 'Latency (ms)'},
+                    {dataField: 'status',    text: 'Status'}
+                ];
 
         return {
             columns,
@@ -120,19 +119,19 @@ class ArtifactCodec extends Base {
         try {
             if (Array.isArray(value)) {
                 return value.map(item => {
-                    const clean = ArtifactCodec.sanitizeJsonValue(item, seen);
+                    let clean = ArtifactCodec.sanitizeJsonValue(item, seen);
                     return clean === undefined ? null : clean
                 })
             }
 
-            const out = {};
+            let out = {};
 
             Object.entries(value).forEach(([key, val]) => {
                 if (FORBIDDEN_KEYS.has(key)) {
                     return
                 }
 
-                const clean = ArtifactCodec.sanitizeJsonValue(val, seen);
+                let clean = ArtifactCodec.sanitizeJsonValue(val, seen);
                 if (clean !== undefined) {
                     out[key] = clean
                 }
@@ -155,18 +154,19 @@ class ArtifactCodec extends Base {
         }
 
         try {
-            const clean    = encoded.trim().replace(/^#/, '').replace(/^session=/, '');
-            const standard = clean.replace(/-/g, '+').replace(/_/g, '/');
-            const padded   = standard + '='.repeat((4 - (standard.length % 4)) % 4);
-            const binary   = atob(padded);
-            const bytes    = new Uint8Array(binary.length);
+            let clean    = encoded.trim().replace(/^#/, '').replace(/^session=/, ''),
+                standard = clean.replace(/-/g, '+').replace(/_/g, '/'),
+                padded   = standard + '='.repeat((4 - (standard.length % 4)) % 4),
+                binary   = atob(padded),
+                bytes    = new Uint8Array(binary.length),
+                json, session;
 
             for (let i = 0; i < binary.length; i++) {
                 bytes[i] = binary.charCodeAt(i)
             }
 
-            const json    = new TextDecoder().decode(bytes);
-            const session = JSON.parse(json);
+            json    = new TextDecoder().decode(bytes);
+            session = JSON.parse(json);
 
             if (!session || typeof session !== 'object' || typeof session.jsonl !== 'string') {
                 return {error: 'Decoded session missing required jsonl string', ok: false, session: null}
@@ -187,14 +187,14 @@ class ArtifactCodec extends Base {
      * @returns {String}
      */
     static encodeSession({jsonl='', meta=null, title='Glass House Session'}={}) {
-        const payload = JSON.stringify({
-            jsonl  : String(jsonl),
-            meta   : meta || null,
-            title  : String(title),
-            version: 1
-        });
-        const bytes  = new TextEncoder().encode(payload);
-        let   binary = '';
+        let payload = JSON.stringify({
+                jsonl  : String(jsonl),
+                meta   : meta || null,
+                title  : String(title),
+                version: 1
+            }),
+            bytes   = new TextEncoder().encode(payload),
+            binary  = '';
 
         for (let i = 0; i < bytes.length; i++) {
             binary += String.fromCharCode(bytes[i])
@@ -218,24 +218,25 @@ class ArtifactCodec extends Base {
             throw new Error('exportLiveInstanceTree requires a live rootComponent')
         }
 
-        const componentService = aiClient?.services?.component;
+        let componentService = aiClient?.services?.component,
+            params, tree, providerJson, payload;
 
         if (!componentService || typeof componentService.getComponentTree !== 'function') {
             throw new Error('exportLiveInstanceTree requires an initialized aiClient.services.component')
         }
 
-        const params = {lean: false, rootId: rootComponent.id};
+        params = {lean: false, rootId: rootComponent.id};
 
         if (Number.isInteger(depth) && depth > 0) {
             params.depth = depth
         }
 
-        const {tree}       = componentService.getComponentTree(params);
-        const providerJson = stateProvider && !stateProvider.isDestroyed && typeof stateProvider.toJSON === 'function'
+        ({tree}      = componentService.getComponentTree(params));
+        providerJson = stateProvider && !stateProvider.isDestroyed && typeof stateProvider.toJSON === 'function'
             ? stateProvider.toJSON()
             : null;
 
-        const payload = {
+        payload = {
             capturedAt   : new Date().toISOString(),
             format       : 'neo.live.toJSON.v1',
             rootId       : rootComponent.id,
@@ -260,209 +261,202 @@ class ArtifactCodec extends Base {
      * @returns {String} Pretty-printed JSON Blueprint string
      */
     static exportNeoBlueprint(snapshot, {maxGridRows=25}={}) {
-        const
-            components = Array.isArray(snapshot?.components) ? snapshot.components : [],
-            byId       = new Map(components.map(def => [def.id, def])),
-            modulesSet = new Set(),
-            rootDef    = byId.get(snapshot?.rootId || 'root') || components[0] || null;
-        let totalGridRows = 0;
-
-        const isUnresolvedBinding = val => Boolean(val && typeof val === 'object' && (val['@path'] || val.path));
-
-        const buildItem = (def, visited=new Set()) => {
-            if (!def || visited.has(def.id)) {
-                return null
-            }
-
-            const nextVisited = new Set(visited);
-            nextVisited.add(def.id);
-
-            const
-                entry = Object.hasOwn(MODULE_IMPORTS, def.type)
-                    ? MODULE_IMPORTS[def.type]
-                    : MODULE_IMPORTS.Text,
-                props = def.props || {},
-                item  = {className: entry.className};
-
-            modulesSet.add(entry.modulePath);
-
-            const extraCls = props.cls ? (Array.isArray(props.cls) ? props.cls.map(String) : [String(props.cls)]) : [];
-
-            if (props.flex !== undefined)   item.flex   = ArtifactCodec.sanitizeJsonValue(props.flex);
-            if (props.height !== undefined) item.height = ArtifactCodec.sanitizeJsonValue(props.height);
-            if (props.width !== undefined)  item.width  = ArtifactCodec.sanitizeJsonValue(props.width);
-            if (props.disabled === true)    item.disabled = true;
-
-            if (props.style && typeof props.style === 'object' && !isUnresolvedBinding(props.style)) {
-                item.style = ArtifactCodec.sanitizeJsonValue(props.style)
-            }
-
-            switch (def.type) {
-                case 'Column':
-                    item.cls    = ['gh-a2ui-column', ...extraCls];
-                    item.layout = {align: typeof props.align === 'string' ? props.align : 'stretch', ntype: 'vbox'};
-                    break;
-
-                case 'Row':
-                    item.cls    = ['gh-a2ui-row', ...extraCls];
-                    item.flex   = item.flex ?? 'none';
-                    item.layout = {align: typeof props.align === 'string' ? props.align : 'center', ntype: 'hbox', wrap: 'wrap'};
-                    break;
-
-                case 'Card':
-                    item.cls    = ['gh-a2ui-card', ...extraCls];
-                    item.flex   = item.flex ?? 'none';
-                    item.layout = {align: 'stretch', ntype: 'vbox'};
-
-                    if (props.title && !isUnresolvedBinding(props.title)) {
-                        item.headers = [{
-                            dock : 'top',
-                            items: [{ntype: 'label', text: String(props.title)}]
-                        }]
-                    }
-                    break;
-
-                case 'Tabs':
-                    item.cls         = ['gh-a2ui-tabs', ...extraCls];
-                    item.activeIndex = Number.isInteger(props.activeIndex) ? props.activeIndex : 0;
-                    break;
-
-                case 'Text': {
-                    const variant = typeof props.variant === 'string' ? props.variant : 'body';
-                    item.cls  = ['gh-a2ui-text', `gh-text-${variant}`, ...extraCls];
-                    item.flex = item.flex ?? 'none';
-                    item.text = !isUnresolvedBinding(props.text) && props.text != null ? String(props.text) : '';
-                    break
+        let components          = Array.isArray(snapshot?.components) ? snapshot.components : [],
+            byId                = new Map(components.map(def => [def.id, def])),
+            modulesSet          = new Set(),
+            rootDef             = byId.get(snapshot?.rootId || 'root') || components[0] || null,
+            totalGridRows       = 0,
+            isUnresolvedBinding = val => Boolean(val && typeof val === 'object' && (val['@path'] || val.path)),
+            buildItem           = (def, visited=new Set()) => {
+                if (!def || visited.has(def.id)) {
+                    return null
                 }
 
-                case 'Button':
-                    item.cls  = ['gh-a2ui-button', ...extraCls];
-                    item.flex = item.flex ?? 'none';
-                    item.text = !isUnresolvedBinding(props.label ?? props.text) && (props.label ?? props.text) != null
-                        ? String(props.label ?? props.text)
-                        : '';
-                    if (typeof props.iconCls === 'string' && props.iconCls) item.iconCls = props.iconCls;
-                    if (typeof props.ui === 'string' && props.ui)           item.ui      = props.ui;
-                    break;
+                let nextVisited = new Set(visited),
+                    entry       = Object.hasOwn(MODULE_IMPORTS, def.type)
+                        ? MODULE_IMPORTS[def.type]
+                        : MODULE_IMPORTS.Text,
+                    props       = def.props || {},
+                    item        = {className: entry.className},
+                    extraCls    = props.cls ? (Array.isArray(props.cls) ? props.cls.map(String) : [String(props.cls)]) : [];
 
-                case 'TextField':
-                    item.cls  = ['gh-a2ui-textfield', ...extraCls];
-                    item.flex = item.flex ?? 'none';
-                    if (props.labelWidth !== undefined) item.labelWidth = ArtifactCodec.sanitizeJsonValue(props.labelWidth);
-                    if (typeof props.clearable === 'boolean') item.clearable = props.clearable;
-                    if (props.label !== undefined && !isUnresolvedBinding(props.label)) item.labelText = String(props.label);
-                    if (props.placeholder !== undefined && !isUnresolvedBinding(props.placeholder)) item.placeholderText = String(props.placeholder);
-                    if (Object.hasOwn(props, 'value') && !isUnresolvedBinding(props.value) && props.value !== undefined) {
-                        item.value = String(props.value)
-                    }
-                    break;
+                nextVisited.add(def.id);
+                modulesSet.add(entry.modulePath);
 
-                case 'NumberField':
-                    item.cls  = ['gh-a2ui-numberfield', ...extraCls];
-                    item.flex = item.flex ?? 'none';
-                    if (props.labelWidth !== undefined) item.labelWidth = ArtifactCodec.sanitizeJsonValue(props.labelWidth);
-                    if (props.label !== undefined && !isUnresolvedBinding(props.label)) item.labelText = String(props.label);
-                    if (Number.isFinite(props.minValue)) item.minValue = props.minValue;
-                    if (Number.isFinite(props.maxValue)) item.maxValue = props.maxValue;
-                    if (Number.isFinite(props.stepSize)) item.stepSize = props.stepSize;
-                    if (Object.hasOwn(props, 'value') && !isUnresolvedBinding(props.value) && props.value !== undefined) {
-                        if (props.value === null || props.value === '') {
-                            item.value = null
-                        } else {
-                            const num = Number(props.value);
-                            if (Number.isFinite(num)) item.value = num
+                if (props.flex !== undefined)   item.flex   = ArtifactCodec.sanitizeJsonValue(props.flex);
+                if (props.height !== undefined) item.height = ArtifactCodec.sanitizeJsonValue(props.height);
+                if (props.width !== undefined)  item.width  = ArtifactCodec.sanitizeJsonValue(props.width);
+                if (props.disabled === true)    item.disabled = true;
+
+                if (props.style && typeof props.style === 'object' && !isUnresolvedBinding(props.style)) {
+                    item.style = ArtifactCodec.sanitizeJsonValue(props.style)
+                }
+
+                switch (def.type) {
+                    case 'Column':
+                        item.cls    = ['gh-a2ui-column', ...extraCls];
+                        item.layout = {align: typeof props.align === 'string' ? props.align : 'stretch', ntype: 'vbox'};
+                        break;
+
+                    case 'Row':
+                        item.cls    = ['gh-a2ui-row', ...extraCls];
+                        item.flex   = item.flex ?? 'none';
+                        item.layout = {align: typeof props.align === 'string' ? props.align : 'center', ntype: 'hbox', wrap: 'wrap'};
+                        break;
+
+                    case 'Card':
+                        item.cls    = ['gh-a2ui-card', ...extraCls];
+                        item.flex   = item.flex ?? 'none';
+                        item.layout = {align: 'stretch', ntype: 'vbox'};
+
+                        if (props.title && !isUnresolvedBinding(props.title)) {
+                            item.headers = [{
+                                dock : 'top',
+                                items: [{ntype: 'label', text: String(props.title)}]
+                            }]
                         }
+                        break;
+
+                    case 'Tabs':
+                        item.cls         = ['gh-a2ui-tabs', ...extraCls];
+                        item.activeIndex = Number.isInteger(props.activeIndex) ? props.activeIndex : 0;
+                        break;
+
+                    case 'Text': {
+                        let variant = typeof props.variant === 'string' ? props.variant : 'body';
+                        item.cls  = ['gh-a2ui-text', `gh-text-${variant}`, ...extraCls];
+                        item.flex = item.flex ?? 'none';
+                        item.text = !isUnresolvedBinding(props.text) && props.text != null ? String(props.text) : '';
+                        break
                     }
-                    break;
 
-                case 'CheckBox':
-                    item.cls        = ['gh-a2ui-checkbox', ...extraCls];
-                    item.flex       = item.flex ?? 'none';
-                    item.labelWidth = props.labelWidth ?? 'auto';
-                    if (props.label !== undefined && !isUnresolvedBinding(props.label)) item.labelText = String(props.label);
-                    if (Object.hasOwn(props, 'checked') && !isUnresolvedBinding(props.checked)) {
-                        item.checked = Boolean(props.checked)
-                    } else if (Object.hasOwn(props, 'value') && !isUnresolvedBinding(props.value)) {
-                        item.checked = Boolean(props.value)
-                    }
-                    break;
+                    case 'Button':
+                        item.cls  = ['gh-a2ui-button', ...extraCls];
+                        item.flex = item.flex ?? 'none';
+                        item.text = !isUnresolvedBinding(props.label ?? props.text) && (props.label ?? props.text) != null
+                            ? String(props.label ?? props.text)
+                            : '';
+                        if (typeof props.iconCls === 'string' && props.iconCls) item.iconCls = props.iconCls;
+                        if (typeof props.ui === 'string' && props.ui)           item.ui      = props.ui;
+                        break;
 
-                case 'Badge':
-                case 'StatusBadge': {
-                    const rawState = !isUnresolvedBinding(props.state) ? String(props.state || 'neutral') : 'neutral';
-                    const state    = STATUS_STATES.has(rawState) ? rawState : 'neutral';
-                    const labelKey = `label${state[0].toUpperCase()}${state.slice(1)}`;
-
-                    item.cls   = ['gh-a2ui-badge', ...extraCls];
-                    item.flex  = item.flex ?? 'none';
-                    item.state = state;
-
-                    ['labelAlert', 'labelError', 'labelInfo', 'labelNeutral', 'labelSuccess'].forEach(key => {
-                        if (typeof props[key] === 'string' && props[key].length > 0) {
-                            item[key] = props[key]
+                    case 'TextField':
+                        item.cls  = ['gh-a2ui-textfield', ...extraCls];
+                        item.flex = item.flex ?? 'none';
+                        if (props.labelWidth !== undefined) item.labelWidth = ArtifactCodec.sanitizeJsonValue(props.labelWidth);
+                        if (typeof props.clearable === 'boolean') item.clearable = props.clearable;
+                        if (props.label !== undefined && !isUnresolvedBinding(props.label)) item.labelText = String(props.label);
+                        if (props.placeholder !== undefined && !isUnresolvedBinding(props.placeholder)) item.placeholderText = String(props.placeholder);
+                        if (Object.hasOwn(props, 'value') && !isUnresolvedBinding(props.value) && props.value !== undefined) {
+                            item.value = String(props.value)
                         }
-                    });
+                        break;
 
-                    if (!item[labelKey] && !isUnresolvedBinding(props.label ?? props.text) && (props.label ?? props.text) != null) {
-                        item[labelKey] = String(props.label ?? props.text)
+                    case 'NumberField':
+                        item.cls  = ['gh-a2ui-numberfield', ...extraCls];
+                        item.flex = item.flex ?? 'none';
+                        if (props.labelWidth !== undefined) item.labelWidth = ArtifactCodec.sanitizeJsonValue(props.labelWidth);
+                        if (props.label !== undefined && !isUnresolvedBinding(props.label)) item.labelText = String(props.label);
+                        if (Number.isFinite(props.minValue)) item.minValue = props.minValue;
+                        if (Number.isFinite(props.maxValue)) item.maxValue = props.maxValue;
+                        if (Number.isFinite(props.stepSize)) item.stepSize = props.stepSize;
+                        if (Object.hasOwn(props, 'value') && !isUnresolvedBinding(props.value) && props.value !== undefined) {
+                            if (props.value === null || props.value === '') {
+                                item.value = null
+                            } else {
+                                let num = Number(props.value);
+                                if (Number.isFinite(num)) item.value = num
+                            }
+                        }
+                        break;
+
+                    case 'CheckBox':
+                        item.cls        = ['gh-a2ui-checkbox', ...extraCls];
+                        item.flex       = item.flex ?? 'none';
+                        item.labelWidth = props.labelWidth ?? 'auto';
+                        if (props.label !== undefined && !isUnresolvedBinding(props.label)) item.labelText = String(props.label);
+                        if (Object.hasOwn(props, 'checked') && !isUnresolvedBinding(props.checked)) {
+                            item.checked = Boolean(props.checked)
+                        } else if (Object.hasOwn(props, 'value') && !isUnresolvedBinding(props.value)) {
+                            item.checked = Boolean(props.value)
+                        }
+                        break;
+
+                    case 'Badge':
+                    case 'StatusBadge': {
+                        let rawState = !isUnresolvedBinding(props.state) ? String(props.state || 'neutral') : 'neutral',
+                            state    = STATUS_STATES.has(rawState) ? rawState : 'neutral',
+                            labelKey = `label${state[0].toUpperCase()}${state.slice(1)}`;
+
+                        item.cls   = ['gh-a2ui-badge', ...extraCls];
+                        item.flex  = item.flex ?? 'none';
+                        item.state = state;
+
+                        ['labelAlert', 'labelError', 'labelInfo', 'labelNeutral', 'labelSuccess'].forEach(key => {
+                            if (typeof props[key] === 'string' && props[key].length > 0) {
+                                item[key] = props[key]
+                            }
+                        });
+
+                        if (!item[labelKey] && !isUnresolvedBinding(props.label ?? props.text) && (props.label ?? props.text) != null) {
+                            item[labelKey] = String(props.label ?? props.text)
+                        }
+                        break
                     }
-                    break
+
+                    case 'Sparkline': {
+                        let vals = Array.isArray(props.values) ? props.values.map(Number).filter(Number.isFinite) : [];
+                        item.cls           = ['gh-a2ui-sparkline', ...extraCls];
+                        item.flex          = item.flex ?? 'none';
+                        item.usePulse      = Boolean(props.usePulse);
+                        item.useTransition = Boolean(props.useTransition);
+                        item.values        = vals;
+                        break
+                    }
+
+                    case 'Grid': {
+                        let {columns, rowHeight, store, totalRows} = ArtifactCodec.buildGridSpec(props, maxGridRows);
+
+                        totalGridRows  = totalRows;
+                        item.cls       = ['gh-a2ui-grid', ...extraCls];
+                        item.columns   = columns;
+                        item.rowHeight = rowHeight;
+                        item.store     = store;
+                        break
+                    }
+
+                    default:
+                        item.cls  = ['gh-a2ui-fallback', ...extraCls];
+                        item.text = `[${def.catalogId || 'custom'}:${def.type}]`;
+                        break
                 }
 
-                case 'Sparkline': {
-                    const vals = Array.isArray(props.values) ? props.values.map(Number).filter(Number.isFinite) : [];
-                    item.cls           = ['gh-a2ui-sparkline', ...extraCls];
-                    item.flex          = item.flex ?? 'none';
-                    item.usePulse      = Boolean(props.usePulse);
-                    item.useTransition = Boolean(props.useTransition);
-                    item.values        = vals;
-                    break
+                if (Array.isArray(props.children) && props.children.length > 0) {
+                    let childItems = props.children
+                        .map(childId => byId.get(childId))
+                        .filter(childDef => childDef && !nextVisited.has(childDef.id))
+                        .map(childDef => buildItem(childDef, nextVisited))
+                        .filter(Boolean);
+
+                    if (childItems.length > 0) {
+                        item.items = childItems
+                    }
                 }
 
-                case 'Grid': {
-                    const {columns, rowHeight, store, totalRows} = ArtifactCodec.buildGridSpec(props, maxGridRows);
-
-                    totalGridRows  = totalRows;
-                    item.cls       = ['gh-a2ui-grid', ...extraCls];
-                    item.columns   = columns;
-                    item.rowHeight = rowHeight;
-                    item.store     = store;
-                    break
+                return ArtifactCodec.sanitizeJsonValue(item)
+            },
+            rootItem            = rootDef ? buildItem(rootDef) : null,
+            blueprint           = {
+                modules: [...modulesSet].sort((a, b) => a.localeCompare(b)),
+                items  : rootItem ? [rootItem] : [],
+                meta   : {
+                    capturedAt      : snapshot?.capturedAt || new Date().toISOString(),
+                    format          : 'neo.json-blueprint.v1',
+                    includeLiveState: Boolean(snapshot?.includeLiveState),
+                    surfaceId       : String(snapshot?.surfaceId || 'surface'),
+                    totalGridRows
                 }
-
-                default:
-                    item.cls  = ['gh-a2ui-fallback', ...extraCls];
-                    item.text = `[${def.catalogId || 'custom'}:${def.type}]`;
-                    break
-            }
-
-            if (Array.isArray(props.children) && props.children.length > 0) {
-                const childItems = props.children
-                    .map(childId => byId.get(childId))
-                    .filter(childDef => childDef && !nextVisited.has(childDef.id))
-                    .map(childDef => buildItem(childDef, nextVisited))
-                    .filter(Boolean);
-
-                if (childItems.length > 0) {
-                    item.items = childItems
-                }
-            }
-
-            return ArtifactCodec.sanitizeJsonValue(item)
-        };
-
-        const rootItem  = rootDef ? buildItem(rootDef) : null;
-        const blueprint = {
-            modules: [...modulesSet].sort((a, b) => a.localeCompare(b)),
-            items  : rootItem ? [rootItem] : [],
-            meta   : {
-                capturedAt      : snapshot?.capturedAt || new Date().toISOString(),
-                format          : 'neo.json-blueprint.v1',
-                includeLiveState: Boolean(snapshot?.includeLiveState),
-                surfaceId       : String(snapshot?.surfaceId || 'surface'),
-                totalGridRows
-            }
-        };
+            };
 
         return JSON.stringify(blueprint, null, 2)
     }
@@ -478,97 +472,92 @@ class ArtifactCodec extends Base {
      * @returns {String}
      */
     static exportNeoModule(snapshot, {className='MyApp.view.ExportedSurface', maxGridRows=25, symbolName='ExportedSurface'}={}) {
-        const
-            safeClass  = typeof className === 'string' && DOTTED_IDENT_RE.test(className) ? className : 'MyApp.view.ExportedSurface',
-            safeSymbol = typeof symbolName === 'string' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(symbolName) ? symbolName : 'ExportedSurface',
-            surfaceId  = String(snapshot?.surfaceId || 'surface'),
-            components = Array.isArray(snapshot?.components) ? snapshot.components : [],
-            byId       = new Map(components.map(def => [def.id, def])),
-            importsMap = new Map([['Container', 'neo.mjs/src/container/Base.mjs']]),
-            rootDef    = byId.get(snapshot?.rootId || 'root') || components[0] || null;
-
-        const buildItemExpr = (def, depth=2, visited=new Set()) => {
-            if (!def || visited.has(def.id)) {
-                return '{}'
-            }
-
-            const nextVisited = new Set(visited);
-            nextVisited.add(def.id);
-
-            const
-                imp    = Object.hasOwn(MODULE_IMPORTS, def.type)
-                    ? MODULE_IMPORTS[def.type]
-                    : {alias: 'Label', path: 'neo.mjs/src/component/Label.mjs'},
-                indent = '    '.repeat(depth),
-                inner  = '    '.repeat(depth + 1),
-                lines  = [`${inner}module: ${imp.alias}`];
-
-            importsMap.set(imp.alias, imp.path);
-
-            if (def.type === 'Column') {
-                lines.push(`${inner}layout: {ntype: 'vbox', align: 'stretch'}`)
-            } else if (def.type === 'Row') {
-                lines.push(`${inner}layout: {ntype: 'hbox', align: 'center'}`)
-            }
-
-            Object.entries(def.props || {}).forEach(([key, val]) => {
-                if (key === 'children' || key === 'rows' || key === 'data' || key === 'totalRows' || key === 'action' || FORBIDDEN_KEYS.has(key)) {
-                    return
+        let safeClass     = typeof className === 'string' && DOTTED_IDENT_RE.test(className) ? className : 'MyApp.view.ExportedSurface',
+            safeSymbol    = typeof symbolName === 'string' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(symbolName) ? symbolName : 'ExportedSurface',
+            surfaceId     = String(snapshot?.surfaceId || 'surface'),
+            components    = Array.isArray(snapshot?.components) ? snapshot.components : [],
+            byId          = new Map(components.map(def => [def.id, def])),
+            importsMap    = new Map([['Container', 'neo.mjs/src/container/Base.mjs']]),
+            rootDef       = byId.get(snapshot?.rootId || 'root') || components[0] || null,
+            buildItemExpr = (def, depth=2, visited=new Set()) => {
+                if (!def || visited.has(def.id)) {
+                    return '{}'
                 }
 
-                if (def.type === 'Grid' && (key === 'columns' || key === 'rowHeight')) {
-                    return
+                let nextVisited = new Set(visited),
+                    imp         = Object.hasOwn(MODULE_IMPORTS, def.type)
+                        ? MODULE_IMPORTS[def.type]
+                        : {alias: 'Label', path: 'neo.mjs/src/component/Label.mjs'},
+                    indent      = '    '.repeat(depth),
+                    inner       = '    '.repeat(depth + 1),
+                    lines       = [`${inner}module: ${imp.alias}`];
+
+                nextVisited.add(def.id);
+                importsMap.set(imp.alias, imp.path);
+
+                if (def.type === 'Column') {
+                    lines.push(`${inner}layout: {ntype: 'vbox', align: 'stretch'}`)
+                } else if (def.type === 'Row') {
+                    lines.push(`${inner}layout: {ntype: 'hbox', align: 'center'}`)
                 }
 
-                if (key === 'disabled' && val === false) {
-                    return
+                Object.entries(def.props || {}).forEach(([key, val]) => {
+                    if (key === 'children' || key === 'rows' || key === 'data' || key === 'totalRows' || key === 'action' || FORBIDDEN_KEYS.has(key)) {
+                        return
+                    }
+
+                    if (def.type === 'Grid' && (key === 'columns' || key === 'rowHeight')) {
+                        return
+                    }
+
+                    if (key === 'disabled' && val === false) {
+                        return
+                    }
+
+                    if (val && typeof val === 'object' && (val['@path'] || val.path)) {
+                        return
+                    }
+
+                    if (typeof val === 'function' || val === undefined) {
+                        return
+                    }
+
+                    let mappedKey = key === 'label' && (def.type === 'TextField' || def.type === 'NumberField' || def.type === 'CheckBox')
+                            ? 'labelText'
+                            : key === 'placeholder' && def.type === 'TextField'
+                                ? 'placeholderText'
+                                : key === 'label' && def.type === 'Button'
+                                    ? 'text'
+                                    : key,
+                        safeVal   = ArtifactCodec.sanitizeJsonValue(val);
+
+                    lines.push(`${inner}${JSON.stringify(mappedKey)}: ${JSON.stringify(safeVal)}`)
+                });
+
+                if (def.type === 'Grid') {
+                    let {columns, rowHeight, store} = ArtifactCodec.buildGridSpec(def.props, maxGridRows);
+                    lines.push(`${inner}"columns": ${JSON.stringify(columns)}`);
+                    lines.push(`${inner}"rowHeight": ${JSON.stringify(rowHeight)}`);
+                    lines.push(`${inner}"store": ${JSON.stringify(store)}`)
                 }
 
-                if (val && typeof val === 'object' && (val['@path'] || val.path)) {
-                    return
+                if (Array.isArray(def.props?.children) && def.props.children.length > 0) {
+                    let childBlocks = def.props.children
+                        .map(childId => byId.get(childId))
+                        .filter(childDef => childDef && !nextVisited.has(childDef.id))
+                        .map(childDef => buildItemExpr(childDef, depth + 2, nextVisited));
+
+                    if (childBlocks.length > 0) {
+                        lines.push(`${inner}items: [\n${childBlocks.join(',\n')}\n${inner}]`)
+                    }
                 }
 
-                if (typeof val === 'function' || val === undefined) {
-                    return
-                }
-
-                const mappedKey = key === 'label' && (def.type === 'TextField' || def.type === 'NumberField' || def.type === 'CheckBox')
-                    ? 'labelText'
-                    : key === 'placeholder' && def.type === 'TextField'
-                        ? 'placeholderText'
-                        : key === 'label' && def.type === 'Button'
-                            ? 'text'
-                            : key;
-
-                const safeVal = ArtifactCodec.sanitizeJsonValue(val);
-                lines.push(`${inner}${JSON.stringify(mappedKey)}: ${JSON.stringify(safeVal)}`)
-            });
-
-            if (def.type === 'Grid') {
-                const {columns, rowHeight, store} = ArtifactCodec.buildGridSpec(def.props, maxGridRows);
-                lines.push(`${inner}"columns": ${JSON.stringify(columns)}`);
-                lines.push(`${inner}"rowHeight": ${JSON.stringify(rowHeight)}`);
-                lines.push(`${inner}"store": ${JSON.stringify(store)}`)
-            }
-
-            if (Array.isArray(def.props?.children) && def.props.children.length > 0) {
-                const childBlocks = def.props.children
-                    .map(childId => byId.get(childId))
-                    .filter(childDef => childDef && !nextVisited.has(childDef.id))
-                    .map(childDef => buildItemExpr(childDef, depth + 2, nextVisited));
-
-                if (childBlocks.length > 0) {
-                    lines.push(`${inner}items: [\n${childBlocks.join(',\n')}\n${inner}]`)
-                }
-            }
-
-            return `${indent}{\n${lines.join(',\n')}\n${indent}}`
-        };
-
-        const itemsSource = rootDef ? `[\n${buildItemExpr(rootDef, 3)}\n        ]` : '[]';
-        const importLines = [...importsMap.entries()]
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([alias, spec]) => `import ${alias} from '${spec}';`);
+                return `${indent}{\n${lines.join(',\n')}\n${indent}}`
+            },
+            itemsSource   = rootDef ? `[\n${buildItemExpr(rootDef, 3)}\n        ]` : '[]',
+            importLines   = [...importsMap.entries()]
+                .sort(([a], [b]) => a.localeCompare(b))
+                .map(([alias, spec]) => `import ${alias} from '${spec}';`);
 
         return [
             ...importLines,
@@ -618,15 +607,16 @@ class ArtifactCodec extends Base {
             throw new Error('exportVdomVnode requires a live rootComponent')
         }
 
-        const componentService = aiClient?.services?.component;
+        let componentService = aiClient?.services?.component,
+            vdom, vnode, payload;
 
         if (!componentService || typeof componentService.getVdomVnode !== 'function') {
             throw new Error('exportVdomVnode requires an initialized aiClient.services.component')
         }
 
-        const {vdom, vnode} = componentService.getVdomVnode({depth, rootId: rootComponent.id});
+        ({vdom, vnode} = componentService.getVdomVnode({depth, rootId: rootComponent.id}));
 
-        const payload = {
+        payload = {
             capturedAt: new Date().toISOString(),
             format    : 'neo.live.vdom-vnode.v1',
             rootId    : rootComponent.id,
@@ -651,13 +641,14 @@ class ArtifactCodec extends Base {
      * @returns {{items: Object[], meta: Object|null, modules: String[]}}
      */
     static prepareBlueprintForMount(blueprintInput, {appName=null, gridCellRenderer=null, gridStatusRenderer=null}={}) {
-        const parsed = typeof blueprintInput === 'string' ? JSON.parse(blueprintInput) : blueprintInput;
+        let parsed = typeof blueprintInput === 'string' ? JSON.parse(blueprintInput) : blueprintInput,
+            sanitizeItem;
 
         if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.items)) {
             throw new Error('Invalid Neo JSON Blueprint: expected an object with an items array')
         }
 
-        const sanitizeItem = (raw, isRoot=false) => {
+        sanitizeItem = (raw, isRoot=false) => {
             if (!raw || typeof raw !== 'object') {
                 return null
             }
@@ -666,7 +657,7 @@ class ArtifactCodec extends Base {
                 throw new Error(`Disallowed blueprint className: ${String(raw.className)}`)
             }
 
-            const item = ArtifactCodec.sanitizeJsonValue(raw);
+            let item = ArtifactCodec.sanitizeJsonValue(raw);
 
             if (isRoot && appName) {
                 item.appName = appName
@@ -674,7 +665,7 @@ class ArtifactCodec extends Base {
 
             if (item.className === 'Neo.grid.Container' && Array.isArray(item.columns)) {
                 item.columns = item.columns.map(col => {
-                    const next = {...col};
+                    let next = {...col};
                     if (next.dataField === 'status' && typeof gridStatusRenderer === 'function') {
                         next.renderer = gridStatusRenderer
                     } else if (typeof gridCellRenderer === 'function') {

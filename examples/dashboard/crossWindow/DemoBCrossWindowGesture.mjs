@@ -629,15 +629,18 @@ class DemoBCrossWindowGesture extends Base {
 
             let readiness = await me.waitForCrossWindowDragReadiness(me.crossWindowGestureContext);
 
-            me.lastGestureArming = readiness.ready ? await me.readArmingGeometry(sourceZone, buttonRect, {x: 28, y: 0}, (x, y) =>
-                me.interactionService.simulateEvent({events: [{
+            me.lastGestureArming = readiness.ready ? await me.readArmingGeometry({
+                move      : (x, y) => me.interactionService.simulateEvent({events: [{
                     delay   : 16,
                     targetId: sourceButton.id,
                     type    : 'mousemove',
                     windowId: sourceButton.windowId,
                     options : options(sourceX + x, sourceY + y, sourceScreenX + x, sourceScreenY + y, 1)
-                }]})
-            ) : null;
+                }]}),
+                sortZone  : sourceZone,
+                sourceRect: buttonRect,
+                travel    : {x: 28, y: 0}
+            }) : null;
 
             if (!readiness.ready) {
                 let cancellation = await me.cancelCrossWindowGesture(me.crossWindowGestureContext);
