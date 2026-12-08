@@ -113,12 +113,13 @@ function readHorizontal(page) {
 
 /**
  * @summary Scrolls the grid to its end through the scrollbar, the single source of the horizontal position, and
- * waits for the header to follow. The centre region overflows at 800 px.
+ * waits for the header to follow. The centre region overflows at 900 px while staying above the 760 px mobile lock
+ * breakpoint.
  * @param {import('@playwright/test').Page} page
  * @returns {Promise<{header: Number, scrollbar: Number}>}
  */
 async function scrollToEnd(page) {
-    await page.setViewportSize({width: 800, height: 600});
+    await page.setViewportSize({width: 900, height: 600});
     await page.evaluate(grid => {
         const node = document.querySelector(`${grid} .neo-grid-horizontal-scrollbar`);
         node.scrollLeft = node.scrollWidth
@@ -559,8 +560,8 @@ test.describe('Grid issues showcase', () => {
     });
 
     test('a header focused outside the centre clip brings its column along (#19955)', async ({page}) => {
-        // At this width the centre region overflows, and the Area menu trigger sits past its clip
-        await page.setViewportSize({width: 800, height: 600});
+        // At this width the centre region overflows while staying above the 760 px mobile lock breakpoint
+        await page.setViewportSize({width: 900, height: 600});
 
         const trigger = page.locator(`${GRID} .neo-grid-menu-wrapper`).filter({hasText: 'Area'}).locator('.neo-grid-menu-trigger'),
               read    = () => page.evaluate(grid => {
