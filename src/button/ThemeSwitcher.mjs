@@ -399,9 +399,11 @@ class ThemeSwitcher extends Button {
             }
             me.menuList?.refreshSelection()
         } else if (menuItems || me.menu) {
+            // The picker aligns to this button, and its theme reveal grows from the button's center too
             me.menu = menuItems ? {
-                align  : {edgeAlign: 't100-b100', axisLock: true, target: me.id},
-                choices: menuItems
+                align       : {edgeAlign: 't100-b100', axisLock: true, target: me.id},
+                choices     : menuItems,
+                revealOrigin: me.id
             } : null
         }
 
