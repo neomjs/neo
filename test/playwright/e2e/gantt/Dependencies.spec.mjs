@@ -176,7 +176,8 @@ test('a link takes the pointer on a band wider than its stroke, stays selected w
     await scroll(10_000);
     await expect.poll(() => bar(page, 'golive').evaluate(node => node.getBoundingClientRect().right <= innerWidth)).toBe(true);
 
-    expect(await arrow.evaluate(node => getComputedStyle(node).strokeWidth)).toBe('1.75px');
+    const restingStroke = await arrow.evaluate(node => getComputedStyle(node).stroke);
+    expect(await arrow.evaluate(node => getComputedStyle(node).strokeWidth)).toBe('1.35px');
     expect(parseFloat(await hit.evaluate(node => getComputedStyle(node).strokeWidth))).toBeGreaterThanOrEqual(8);
     await expect(hit).toHaveAttribute('role', 'img');
     await expect(hit).toHaveAttribute('aria-label', /^Link from .+ to .+$/);
@@ -196,12 +197,43 @@ test('a link takes the pointer on a band wider than its stroke, stays selected w
         await page.mouse.move(point.x, point.y + nudge);
         return hit.evaluate(node => node.matches(':hover') && getComputedStyle(node).stroke !== 'rgba(0, 0, 0, 0)')
     }).toBe(true);
+    // Hovering promotes the arrow stroke from muted resting slate (1.35px) to prominent active accent (2px)
+    // and switches to the dedicated active marker (compatible across Chromium, Safari/WebKit, and Firefox)
+    await expect.poll(() => arrow.evaluate((node, resting) => {
+        const style = getComputedStyle(node);
+        return style.strokeWidth === '2px' && style.stroke !== resting && style.markerEnd.includes('__arrowhead-active')
+    }, restingStroke)).toBe(true);
     await page.mouse.click(point.x, point.y);
     await expect(arrow).toHaveAttribute('data-selected', 'true');
     await expect(page.locator('[data-selected="true"]')).toHaveCount(1);
-    // The band shows the selection; the arrow keeps its stroke
+    // Selection keeps the band highlight, 2px active stroke, active marker, and resolved non-black marker fills
     await expect(hit).toHaveClass(/neo-selected/);
-    expect(await arrow.evaluate(node => getComputedStyle(node).strokeWidth)).toBe('1.75px');
+    await expect.poll(() => arrow.evaluate(node => {
+        const style      = getComputedStyle(node),
+              restHead   = document.querySelector('.neo-gantt-dependency-arrowhead:not(.neo-gantt-dependency-arrowhead-active):not(.neo-gantt-dependency-arrowhead-highlighted)'),
+              activeHead = document.querySelector('.neo-gantt-dependency-arrowhead-active');
+        return {
+            activeFill: getComputedStyle(activeHead).fill,
+            markerEnd : style.markerEnd,
+            restFill  : getComputedStyle(restHead).fill,
+            width     : style.strokeWidth
+        }
+    })).toMatchObject({
+        activeFill: expect.not.stringMatching(/^rgb\(0, 0, 0\)$/),
+        markerEnd : expect.stringContaining('__arrowhead-active'),
+        restFill  : restingStroke,
+        width     : '2px'
+    });
+
+    // Hovering a different link keeps the already-selected link at full opacity (never dimmed to 0.35)
+    const siblingHit   = page.locator('[data-dependency-hit="string:landing-golive"]'),
+          siblingPoint = await siblingHit.evaluate(path => {
+              const p = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM());
+              return {x: p.x, y: p.y}
+          });
+    await page.mouse.move(siblingPoint.x, siblingPoint.y);
+    await expect.poll(() => siblingHit.evaluate(node => node.matches(':hover'))).toBe(true);
+    await expect.poll(() => arrow.evaluate(node => getComputedStyle(node).opacity)).toBe('1');
 
     // Scroll out of the projected window and back: the layer redraws its links from the stores
     await arrow.evaluate(node => { node.dataset.before = 'true' });
