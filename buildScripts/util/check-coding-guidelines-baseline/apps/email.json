@@ -23,6 +23,7 @@
   },
   "apps/email/view/WorkspaceController.mjs": {
     "method-order": ["WorkspaceController.onCompose"],
+    "no-instance-method-patch": ["WorkspaceController.onComponentConstructed"],
     "no-method-const": ["WorkspaceController.onComponentConstructed","WorkspaceController.onCompose","WorkspaceController.openInWindow","WorkspaceController.selectInitialEmail","WorkspaceController.syncWindowControls"]
   }
 }

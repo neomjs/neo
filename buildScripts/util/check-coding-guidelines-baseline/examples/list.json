@@ -133,6 +133,7 @@
   "examples/list/swipeActions/MainContainer.mjs": {
     "method-jsdoc": ["MainContainer.onConstructed","MainContainer.refreshCount","MainContainer.showPreview"],
     "method-order": ["MainContainer.archive"],
+    "no-instance-method-patch": ["MainContainer.onConstructed"],
     "no-method-const": ["MainContainer.archive","MainContainer.onConstructed","MainContainer.refreshCount","MainContainer.showPreview"],
     "prefer-me-alias": ["MainContainer.onConstructed","MainContainer.refreshCount","MainContainer.showPreview"]
   },
