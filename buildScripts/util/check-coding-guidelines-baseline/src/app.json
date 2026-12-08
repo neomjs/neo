@@ -5,5 +5,8 @@
     "method-order": ["SharedCanvas.afterSetWindowId","SharedCanvas.clearRendererGraph","SharedCanvas.destroy","SharedCanvas.forwardPointer","SharedCanvas.getPointerPosition","SharedCanvas.initAsync","SharedCanvas.onDomResize","SharedCanvas.onMouseLeave"],
     "no-method-const": ["SharedCanvas.afterSetOffscreenRegistered","SharedCanvas.clearRendererGraph","SharedCanvas.getPointerPosition","SharedCanvas.onCanvasLoadFailed"],
     "prefer-me-alias": ["SharedCanvas.onMouseLeave"]
+  },
+  "src/app/content/Component.mjs": {
+    "no-instance-method-patch": ["Component.onHeadline"]
   }
 }

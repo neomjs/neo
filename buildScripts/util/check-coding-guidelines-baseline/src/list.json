@@ -28,6 +28,7 @@
     "max-positional-params": ["Animate.createItem","Animate.getItemIndex"],
     "method-jsdoc": ["Animate.endIndexedMotion","Animate.syncMotionOwner"],
     "method-order": ["Animate.adjustCreateItem","Animate.afterSetMeasureItemHeight","Animate.afterSetMinItemWidth","Animate.beginIndexedMotion","Animate.connectMotion","Animate.disconnectMotion","Animate.getItemIndex","Animate.getMotionMeta","Animate.getOwnerRules"],
+    "no-instance-method-patch": ["Animate.beginIndexedMotion","Animate.construct"],
     "no-method-const": ["Animate.beginIndexedMotion","Animate.connectMotion","Animate.construct","Animate.disconnectMotion","Animate.endIndexedMotion","Animate.get ownerSelector","Animate.getMotionMeta","Animate.onStoreFilter","Animate.onStoreLoad","Animate.sortComponentList","Animate.syncMotionOwner"],
     "prefer-batch-set": ["Animate.construct"],
     "prefer-me-alias": ["Animate.beginIndexedMotion","Animate.endIndexedMotion","Animate.syncMotionOwner"],

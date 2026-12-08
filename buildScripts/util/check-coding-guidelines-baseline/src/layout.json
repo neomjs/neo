@@ -15,7 +15,8 @@
   "src/layout/Cube.mjs": {
     "class-summary-first": ["Cube"],
     "max-positional-params": ["Cube.rotateTo"],
-    "no-function-keyword": ["Cube.nestVdom"]
+    "no-function-keyword": ["Cube.nestVdom"],
+    "no-instance-method-patch": ["Cube.nestVdom"]
   },
   "src/layout/Fit.mjs": {
     "class-summary-first": ["Fit"]

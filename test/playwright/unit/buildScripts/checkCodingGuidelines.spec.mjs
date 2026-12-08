@@ -424,6 +424,8 @@ Neo.app({mainView: {ntype: 'container', data, items: [
                 manyThis() { return this.a + this.b + this.c }
                 manyParams(a, b, c) {}
                 batchMe() { let me = this; me.a = 1; me.b = 2; me.c = 3 }
+                patchOther(zone) { zone.onDragCancel = () => {} }
+                unpackRest(...args) { let [a, b] = args; return a + b }
                 /** @return {Number} */
                 useLegacy() { const total = 1; return function() { return total } }
             `));
@@ -433,6 +435,7 @@ Neo.app({mainView: {ntype: 'container', data, items: [
                 ['compact-jsdoc-loss', '§12'], ['local-reactive-tag', '§5'], ['missing-config-jsdoc', '§4'],
                 ['static-config-order', '§5'], ['redundant-vdom-div', '§6'],
                 ['no-private-methods', '§8'], ['leaf-merge-config', '§8'],
+                ['no-instance-method-patch', '§8'], ['no-positional-rest-dodge', '§8'],
                 ['prefer-batch-set', '§8'], ['prefer-me-alias', '§8'], ['max-positional-params', '§8'],
                 ['class-summary-first', '§4'], ['method-order', '§4'], ['method-jsdoc', '§8'],
                 ['no-method-const', '§8'], ['no-function-keyword', '§10'], ['returns-tag', '§8']
@@ -919,6 +922,161 @@ Neo.app({mainView: {ntype: 'container', data, items: [
             {file: probeFile, rule: 'prefer-batch-set', name: 'Probe.inBranch', line: 15},
             {file: probeFile, rule: 'prefer-batch-set', name: 'Probe.construct', line: 23},
             {file: probeFile, rule: 'prefer-batch-set', name: 'Probe.afterDependency', line: 30}
+        ])
+    });
+
+    test('flags runtime instance method patching while allowing bound methods, self fields, local plain configs, registries, and browser IDL handlers', () => {
+        expect(ruleFindings('no-instance-method-patch', classSource(`
+            allowed(owner, port, registry, id, items) {
+                let me  = this,
+                    cfg = {text: 'Run'},
+                    row;
+
+                owner.onStoreLoad = me.onStoreLoad.bind(me);
+                owner.onStoreSort = me.boundHandler;
+                me.cleanup = () => {};
+                me.#cancel = () => {};
+                this.probe = () => {};
+                cfg.handler = () => me.onRun();
+                row = {text: 'Row'};
+                row.handler = record => me.onRow(record);
+                registry[id] = data => me.onData(data);
+                port.onmessage = event => me.onMessage(event);
+                port.onerror = () => me.onError();
+                globalThis.onerror = () => {};
+                return {
+                    items: items.map(item => item.id),
+                    btn  : {ntype: 'button', handler: () => me.count++}
+                }
+            }
+        `))).toEqual([]);
+
+        expect(ruleFindings('no-instance-method-patch', classSource(`
+            patchArrow(zone) {
+                zone.onDragCancel = () => {}
+            }
+            patchFunction(container) {
+                container.getVdomItemsRoot = function() { return this.vdom }
+            }
+            patchQuoted(zone) {
+                zone['onDragCancel'] = () => {}
+            }
+            patchNullish(lib) {
+                lib.declaredPerspectives ??= () => []
+            }
+            patchChildMember() {
+                let me = this;
+                me.zone.onDragCancel = () => {}
+            }
+            patchCallResult() {
+                let me = this;
+                me.getReference('btn').handler = () => me.onClick()
+            }
+            patchChained(owner) {
+                let me = this;
+                owner.getVdomUpdateMeta = me.motionMetaHandler = () => ({})
+            }
+            patchShadowedMe(items) {
+                let me = this;
+                items.forEach(me => { me.onDragCancel = () => {} })
+            }
+            patchReassignedLocal(zones) {
+                let cfg = {};
+                for (cfg of zones) {
+                    cfg.onDragCancel = () => {}
+                }
+            }
+            patchNestedPlainChild(zone) {
+                let cfg = {zone};
+                cfg.zone.onDragCancel = () => {}
+            }
+            patchNestedFunctionReassign(zone) {
+                let cfg = {};
+                let reset = function() { cfg = zone };
+                reset();
+                cfg.onDragCancel = () => {}
+            }
+        `))).toEqual([
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchArrow', line: 4},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchFunction', line: 7},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchQuoted', line: 10},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchNullish', line: 13},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchChildMember', line: 16},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchCallResult', line: 20},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchChained', line: 24},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchShadowedMe', line: 28},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchReassignedLocal', line: 32},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchNestedPlainChild', line: 38},
+            {file: probeFile, rule: 'no-instance-method-patch', name: 'Probe.patchNestedFunctionReassign', line: 42}
+        ])
+    });
+
+    test('flags positional rest-parameter unpacking while allowing genuine pass-through forwarding and shadowed locals', () => {
+        expect(ruleFindings('no-positional-rest-dodge', classSource(`
+            destroy(...args) {
+                super.destroy(...args)
+            }
+            forward(first, ...args) {
+                let {length} = args;
+                return length ? this.delegate(first, ...args) : args.map(item => item.id)
+            }
+            tailArg(...args) {
+                return args.at(-1)
+            }
+            loopDynamic(...args) {
+                let total = 0;
+                for (let i = 0; i < args.length; i++) total += args[i];
+                return total
+            }
+            shadowed(...args) {
+                let nested = [1, 2];
+                {
+                    let args = nested;
+                    if (args[0]) return args[1]
+                }
+                return [nested].map(args => args[0])
+            }
+        `))).toEqual([]);
+
+        expect(ruleFindings('no-positional-rest-dodge', classSource(`
+            declDestructure(...args) {
+                let [a, b, c] = args;
+                return a + b + c
+            }
+            assignDestructure(...args) {
+                let a, b;
+                [a, b] = args;
+                return a + b
+            }
+            spreadCopyDestructure(...args) {
+                let [a, b] = [...args];
+                return a + b
+            }
+            paramDestructure(...[a, b, c]) {
+                return a + b + c
+            }
+            objectIndexDestructure(...args) {
+                let {0: a, 1: b} = args;
+                return a + b
+            }
+            numericIndex(...args) {
+                return args[0] + args[1]
+            }
+            stringNumericIndex(first, ...rest) {
+                return first + rest['0']
+            }
+            nestedArrowIndex(...args) {
+                return [1].map(() => args[0])
+            }
+        `))).toEqual([
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.declDestructure', line: 4},
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.assignDestructure', line: 8},
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.spreadCopyDestructure', line: 13},
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.paramDestructure', line: 17},
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.objectIndexDestructure', line: 20},
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.numericIndex', line: 24},
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.stringNumericIndex', line: 27},
+            {file: probeFile, rule: 'no-positional-rest-dodge', name: 'Probe.nestedArrowIndex', line: 30}
         ])
     });
 

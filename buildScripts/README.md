@@ -147,7 +147,8 @@ Internal shared libraries used by the scripts above.
 
 Run `npm run check-coding-guidelines` to check tracked modules under `src`, `apps`, `examples` and
 `docs/app` against the [coding guidelines](../.github/CODING_GUIDELINES.md). Diagnostics identify
-the source location and rule. New findings fail the check. The baseline of existing findings is
+the source location and rule (including narrow anti-dodge guards `no-instance-method-patch` and
+`no-positional-rest-dodge`). New findings fail the check. The baseline of existing findings is
 one JSON shard per area in `util/check-coding-guidelines-baseline/` (for example `src/grid.json`),
 so changes in different areas never edit the same file. Remove repaired findings in the same commit,
 by hand or with `--write-baseline`. When a rebase conflicts on a shard, run `--write-baseline` and

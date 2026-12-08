@@ -72,7 +72,8 @@
   "src/data/connection/Xhr.mjs": {
     "class-summary-first": ["Xhr"],
     "method-order": ["Xhr.getResponse"],
-    "no-function-keyword": ["Xhr.promiseJson","Xhr.promiseRequest"]
+    "no-function-keyword": ["Xhr.promiseJson","Xhr.promiseRequest"],
+    "no-instance-method-patch": ["Xhr.promiseJson","Xhr.promiseRequest"]
   },
   "src/data/interceptor/Base.mjs": {
     "method-order": ["Base.postParse"]
