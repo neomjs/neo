@@ -1936,9 +1936,8 @@
     "prefer-me-alias": ["SharedCanvas.onMouseLeave"]
   },
   "src/app/content/Component.mjs": {
-    "max-positional-params": ["Component.onHeadline"],
     "no-private-methods": ["Component.#applyRouteSection","Component.#isCurrentContentRequest","Component.#observeSections"],
-    "prefer-me-alias": ["Component.#applyRouteSection","Component.destroy","Component.modifyMarkdown","Component.onFragmentChange","Component.onHeadline","Component.setRouteSection"],
+    "prefer-me-alias": ["Component.#applyRouteSection","Component.destroy","Component.modifyMarkdown","Component.onFragmentChange","Component.setRouteSection"],
     "static-config-order": ["Component.replaceTicketIds"]
   },
   "src/app/content/TreeList.mjs": {
@@ -2128,10 +2127,6 @@
     "prefer-me-alias": ["Gallery.afterSetMounted","Gallery.getRecordId"],
     "static-config-order": ["Gallery.amountRows_"]
   },
-  "src/component/GalleryBook.mjs": {
-    "max-positional-params": ["GalleryBook.beginTurnTo","GalleryBook.buildTurnLeaves","GalleryBook.leafZIndex","GalleryBook.renderSlotContent","GalleryBook.sampleIntermediatePage"],
-    "prefer-me-alias": ["GalleryBook.afterSetEnableFullscreen","GalleryBook.afterSetFullscreen","GalleryBook.afterSetMounted","GalleryBook.afterSetPageId","GalleryBook.finishTurn","GalleryBook.getStandaloneSpreadHref","GalleryBook.isValidPageId","GalleryBook.openContents","GalleryBook.reconcilePages","GalleryBook.resetBook","GalleryBook.spreadStart","GalleryBook.toggleFullscreen"]
-  },
   "src/component/Helix.mjs": {
     "max-positional-params": ["Helix.applyItemTransitions","Helix.createItem","Helix.recordGestureMotion"],
     "prefer-me-alias": ["Helix.applyGestureMotion","Helix.getRecordId","Helix.onGesturePan","Helix.onGesturePinch","Helix.onKeyDownSpace","Helix.recordGestureMotion","Helix.scheduleGestureFrame"],
@@ -2149,12 +2144,6 @@
     "prefer-me-alias": ["MagicMoveText.afterSetAutoCycle"],
     "static-config-order": ["MagicMoveText.colorFadeIn","MagicMoveText.renderSeoList_"]
   },
-  "src/component/Markdown.mjs": {
-    "compact-jsdoc-loss": ["Markdown.headOnlyFrontMatterKeys"],
-    "max-positional-params": ["Markdown.#createRenderComponent","Markdown.enhanceGalleryBooks","Markdown.onHeadline"],
-    "no-private-methods": ["Markdown.#createRenderComponent","Markdown.#isCurrentRender"],
-    "prefer-me-alias": ["Markdown.#createRenderComponent","Markdown.#isCurrentRender","Markdown.destroyComponents","Markdown.render"]
-  },
   "src/component/MonthYearSelector.mjs": {
     "max-positional-params": ["MonthYearSelector.createOption"],
     "prefer-me-alias": ["MonthYearSelector.isMonthDisabled","MonthYearSelector.isYearDisabled","MonthYearSelector.select"]
@@ -2166,10 +2155,6 @@
   },
   "src/component/Progress.mjs": {
     "redundant-vdom-div": ["Progress.config._vdom"]
-  },
-  "src/component/Slider.mjs": {
-    "max-positional-params": ["Slider.clampThumbValue","Slider.createMarkVdom","Slider.createThumbVdom","Slider.createTooltipVdom","Slider.fireDragEvent","Slider.getPathAttr","Slider.getValueForPoint","Slider.setThumbInteractionState","Slider.updateThumbValue"],
-    "prefer-me-alias": ["Slider.afterSetDisabled","Slider.afterSetTooltipFormatter","Slider.afterSetWindowId","Slider.formatTooltipContent","Slider.getEffectiveRange","Slider.isStepped","Slider.onRichTooltipTargetOver"]
   },
   "src/component/Sparkline.mjs": {
     "local-reactive-tag": ["Sparkline.usePulse_","Sparkline.useTransition_","Sparkline.values_"],

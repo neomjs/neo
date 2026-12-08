@@ -482,40 +482,41 @@ class Component extends Markdown {
 
     /**
      * @summary Creates the rendered heading and its matching contents-panel record.
-     * @param {String} tag
-     * @param {String} text
-     * @param {Number} index
+     * @param {Object} data
+     * @param {Number} data.index
+     * @param {String} data.tag
+     * @param {String} data.text
      * @returns {String}
      */
-    onHeadline(tag, text, index) {
+    onHeadline({index, tag, text}) {
         // Markdown titles can contain inline code, which we don't want to display inside SectionsList.
-        const sideNavTitle = text.replaceAll('`', ''),
-              headline     = marked.parseInline(text),
-              section      = {id: index, name: sideNavTitle, sourceId: this.id, tag};
+        let me           = this,
+            sideNavTitle = text.replaceAll('`', ''),
+            headline     = marked.parseInline(text),
+            section      = {id: index, name: sideNavTitle, sourceId: me.id, tag};
 
-        if (this.routeSections) {
-            const parser         = new marked.Parser(marked.getDefaults()),
-                  {textRenderer} = parser;
+        if (me.routeSections) {
+            let parser         = new marked.Parser(marked.getDefaults()),
+                {textRenderer} = parser;
 
             textRenderer.html  = () => '';
             textRenderer.image = () => '';
 
-            const headingText = parser.parseInline(marked.Lexer.lexInline(text), textRenderer),
-                  slugParts   = headingText.match(/&(?:#\w+|[a-z][\da-z]*);|[\p{L}\p{M}\p{N}_ -]+/giu) ?? [],
-                  slug        = slugParts.filter(part => !part.startsWith('&')).join('').trim().toLowerCase().replaceAll(' ', '-');
+            let headingText = parser.parseInline(marked.Lexer.lexInline(text), textRenderer),
+                slugParts   = headingText.match(/&(?:#\w+|[a-z][\da-z]*);|[\p{L}\p{M}\p{N}_ -]+/giu) ?? [],
+                slug        = slugParts.filter(part => !part.startsWith('&')).join('').trim().toLowerCase().replaceAll(' ', '-'),
+                anchor      = slug,
+                suffix      = 1;
 
-            let anchor = slug,
-                suffix = 1;
-
-            while (this.#sectionSlugs.has(anchor)) {
+            while (me.#sectionSlugs.has(anchor)) {
                 anchor = `${slug}-${suffix++}`
             }
 
-            this.#sectionSlugs.add(anchor);
+            me.#sectionSlugs.add(anchor);
             section.anchor = anchor
         }
 
-        this.headlineData.push(section);
+        me.headlineData.push(section);
 
         return `<${tag} class="neo-${tag}" data-record-id="${index}">${headline}</${tag}>`
     }

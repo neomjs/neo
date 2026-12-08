@@ -289,8 +289,8 @@ test.describe('Neo.form.field.Slider unit contract (#23124)', () => {
         expect(rangeField.isDirty).toBe(true);
 
         // Slider-driven interaction (keyboard/thumb update) fires change + fieldChange exactly once
-        volumeField.slider.updateThumbValue(0, 65, true);
-        rangeField.slider.updateThumbValue(1, 90, true);
+        volumeField.slider.updateThumbValue({nextValue: 65, snap: true, thumbIndex: 0});
+        rangeField.slider.updateThumbValue({nextValue: 90, snap: true, thumbIndex: 1});
 
         expect(volumeField.value).toBe(65);
         expect(rangeField.value).toEqual([30, 90]);
